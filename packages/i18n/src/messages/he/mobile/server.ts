@@ -361,7 +361,6 @@ export const messages = {
   "mobile.server.threads.stop": "עצירת השרשור",
   "mobile.server.threads.close": "העברה לארכיון",
   "mobile.server.threads.reopen": "שחזור",
-  "mobile.server.threads.closedNote": "השרשור הזה בארכיון. יש לשחזר אותו כדי לשלוח הודעה.",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
   "mobile.server.threads.failedTitle": "השרשור נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",

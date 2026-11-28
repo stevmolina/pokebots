@@ -242,8 +242,6 @@ export const messages = {
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archivieren",
   "mobile.server.threads.reopen": "Wiederherstellen",
-  "mobile.server.threads.closedNote":
-    "Dieser Thread ist archiviert. Stelle ihn wieder her, um eine Nachricht zu senden.",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
   "mobile.server.threads.failedBody":

@@ -308,7 +308,6 @@ export const messages = {
   "mobile.server.threads.stop": "إيقاف السلسلة",
   "mobile.server.threads.close": "أرشفة",
   "mobile.server.threads.reopen": "استعادة",
-  "mobile.server.threads.closedNote": "هذه السلسلة مؤرشفة. استعدها لإرسال رسالة.",
   "mobile.server.threads.queued": "الرسائل المنتظرة في هذه السلسلة",
   "mobile.server.threads.failedTitle": "فشلت السلسلة",
   "mobile.server.threads.failedBody": "لم يقدّم المزوّد سببًا. أرسل رسالة لإعادة المحاولة.",

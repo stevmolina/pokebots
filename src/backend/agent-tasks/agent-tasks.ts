@@ -272,6 +272,17 @@ export class AgentTasks implements TaskLanes {
     return task;
   }
 
+  /** The task of this agent, restored first when archived so a user message can land in it. */
+  ensureOpen(agentId: string, taskId: string): AgentThreadRecord {
+    const task = this.require(agentId, taskId);
+    if (task.closedAt !== null) {
+      this.reopen(task);
+      return this.require(agentId, taskId);
+    }
+    this.#conversation.registerTaskThread(agentId, task.threadId);
+    return task;
+  }
+
   /**
    * Validates that `taskId` is an open, non-routine side thread owned by `agentId`, and registers it
    * with the conversation runtime. Returns an error string when not usable for `send_message`.

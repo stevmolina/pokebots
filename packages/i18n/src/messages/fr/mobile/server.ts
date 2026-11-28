@@ -242,7 +242,6 @@ export const messages = {
   "mobile.server.threads.stop": "Arrêter le fil",
   "mobile.server.threads.close": "Archiver",
   "mobile.server.threads.reopen": "Restaurer",
-  "mobile.server.threads.closedNote": "Ce fil est archivé. Restaurez-le pour envoyer un message.",
   "mobile.server.threads.queued": "Messages en attente dans ce fil",
   "mobile.server.threads.failedTitle": "Le fil a échoué",
   "mobile.server.threads.failedBody": "Le fournisseur n’a donné aucune raison. Envoyez un message pour réessayer.",

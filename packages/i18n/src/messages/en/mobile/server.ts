@@ -371,7 +371,6 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.stop": "Stop thread",
   "mobile.server.threads.close": "Archive",
   "mobile.server.threads.reopen": "Restore",
-  "mobile.server.threads.closedNote": "This thread is archived. Restore it to send a message.",
   "mobile.server.threads.queued": "Messages that wait in this thread",
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
