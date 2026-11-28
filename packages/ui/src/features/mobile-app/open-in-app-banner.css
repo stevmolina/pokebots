@@ -3,16 +3,16 @@
   align-items: center;
   gap: 0.625rem;
   padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 0.75rem 0.5rem;
-  background: var(--surface-elevated, var(--surface-panel, #18181b));
-  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
-  color: var(--text-primary, #fafafa);
+  background: var(--openbot-bg-surface);
+  border-bottom: 1px solid var(--openbot-border-grouped);
+  color: var(--openbot-text-primary);
   z-index: 40;
   flex-shrink: 0;
 }
 
 .open-in-app-banner-close {
   flex-shrink: 0;
-  color: var(--text-muted, #a1a1aa);
+  color: var(--openbot-text-muted);
 }
 
 .open-in-app-banner-brand {
@@ -37,7 +37,7 @@
 }
 
 .open-in-app-banner-title {
-  font-size: 0.875rem;
+  font-size: var(--openbot-text-md);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -45,8 +45,8 @@
 }
 
 .open-in-app-banner-subtitle {
-  font-size: 0.75rem;
-  color: var(--text-muted, #a1a1aa);
+  font-size: var(--openbot-text-sm);
+  color: var(--openbot-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -54,5 +54,5 @@
 
 .open-in-app-banner-action {
   flex-shrink: 0;
-  border-radius: 9999px;
+  border-radius: var(--openbot-radius-grouped);
 }

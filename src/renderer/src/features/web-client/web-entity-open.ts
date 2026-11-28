@@ -60,7 +60,7 @@ export function isMobileWebBrowser(env?: MobileWebBrowserEnv): boolean {
  */
 export function watchWebEntityOpens(options: {
   startLink: () => ParsedEntityLink | null;
-  onConsumed?: () => void;
+  onConsumed?: (() => void) | undefined;
   hostListed: (hostId: string) => boolean;
   hasActiveHost: () => boolean;
   openServer: (hostId: string) => void;
