@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentSummary } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,7 +19,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
 });
 
-async function fixture() {
+async function fixture(turnActive = () => false) {
   const root = await mkdtemp(join(tmpdir(), "openbot-task-tool-"));
   const database = new OpenBotDatabase(root);
   cleanup.push(async () => {
@@ -58,7 +59,7 @@ async function fixture() {
       emit: vi.fn(),
       agent: () => agent,
       hold: () => "task-limit",
-      turnActive: () => false,
+      turnActive,
       defaultTaskLimit: () => 4,
       archived: () => Effect.void,
       agentActivityChanged,
@@ -138,4 +139,30 @@ it("tracks the latest open side-thread updatedAt per agent and notifies on activ
   // Archiving all threads removes the agent from the open side-thread map.
   store.close(first.taskId);
   expect(tasks.latestUpdatedAtByAgent().has("chief")).toBe(false);
+});
+
+it("ensureOpen restores an archived thread and returns it open", async () => {
+  const { tasks, store, conversation, agentActivityChanged } = await fixture();
+  const created = tasks.create("chief", "Archived thread", "user");
+  store.close(created.taskId);
+  expect(store.task(created.taskId)?.closedAt).not.toBeNull();
+  agentActivityChanged.mockClear();
+
+  const restored = tasks.ensureOpen("chief", created.taskId);
+  expect(restored.closedAt).toBeNull();
+  expect(store.task(created.taskId)?.closedAt).toBeNull();
+  expect(conversation.isTaskThread(restored.threadId)).toBe(true);
+  expect(agentActivityChanged).toHaveBeenCalledWith("chief");
+});
+
+it("ensureOpen rejects restoring an archived thread when all open thread slots are busy", async () => {
+  const { tasks, store } = await fixture(() => true);
+  const archived = tasks.create("chief", "Archived thread", "user");
+  store.close(archived.taskId);
+  for (let index = 0; index < INPUT_LIMITS.agentTasks; index++) {
+    tasks.create("chief", `Open thread ${index}`, "user");
+  }
+
+  expect(() => tasks.ensureOpen("chief", archived.taskId)).toThrow();
+  expect(store.task(archived.taskId)?.closedAt).not.toBeNull();
 });

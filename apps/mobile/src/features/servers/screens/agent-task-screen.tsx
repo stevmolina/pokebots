@@ -65,6 +65,7 @@ import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-s
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
+import { deliverAgentTaskMessage } from "@/features/servers/model/send-task-message";
 import { taskStartId } from "@/features/servers/model/task-start-id";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
@@ -216,6 +217,7 @@ function AgentTaskChat({
     loadAgentTasks,
     loadAgentTaskConversation,
     sendAgentTaskMessage,
+    controlAgentTask,
     respondToTaskPrompt,
     respondToApproval,
     readsWholeApprovals,
@@ -480,7 +482,7 @@ function AgentTaskChat({
     if (shownWithoutFocus) setUnreadOpening("done");
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
-  const canSend = online && !closed && (!isDraft || enabled);
+  const canSend = online && (!isDraft || enabled);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
@@ -609,9 +611,14 @@ function AgentTaskChat({
     setSending(true);
     const message = taskMessageId([serverId, agentId, taskId, text, files.map((file) => file.id)]);
     try {
-      await withFiles((attachmentDraftIds) =>
-        sendAgentTaskMessage({ agentId, taskId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
-      );
+      await deliverAgentTaskMessage({
+        closed,
+        reopen: () => controlAgentTask("reopen", { agentId, taskId }, serverId),
+        send: () =>
+          withFiles((attachmentDraftIds) =>
+            sendAgentTaskMessage({ agentId, taskId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
+          ),
+      });
       attachments.clear();
       if (startsTurn) setAwaitingTurn(true);
     } catch (error) {
@@ -822,21 +829,7 @@ function AgentTaskChat({
               {sendError}
             </Typography.Paragraph>
           ) : null}
-          {closed ? (
-            // A closed task takes no messages. Reopen in the header menu takes it back.
-            <Typography.Paragraph
-              type="body-xs"
-              align="center"
-              className="pt-2 text-text-secondary"
-              style={{
-                paddingLeft: insets.left + 24,
-                paddingRight: insets.right + 24,
-                paddingBottom: Math.max(insets.bottom, 10) + 6,
-              }}
-            >
-              {t("mobile.server.threads.closedNote")}
-            </Typography.Paragraph>
-          ) : secretRequest ? (
+          {secretRequest ? (
             <BrowserSecretComposer
               key={`${serverId}:${secretRequest.requestId}`}
               request={secretRequest}
