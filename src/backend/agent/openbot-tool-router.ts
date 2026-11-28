@@ -1999,12 +1999,17 @@ export class OpenBotToolRouter {
         schedule: routine.trigger.schedule,
         nextRunAt: routine.trigger.nextRunAt,
       })),
+      openThreads: this.#openThreads(agent.id),
       mcpServers: mcpServers.map((server) => ({
         name: server.name,
         transport: server.transport,
       })),
     };
   });
+
+  #openThreads(agentId: string): Array<{ taskId: string; title: string; state: string; updatedAt: string }> {
+    return this.#tasks.openThreadSummaries(agentId);
+  }
 
   readonly #handleOpenBotTool = Effect.fn("OpenBotToolRouter.handleOpenBotTool")(function* (
     this: OpenBotToolRouter,
@@ -2289,6 +2294,7 @@ export class OpenBotToolRouter {
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(lastActivity > 0 ? { lastActivityAt: new Date(lastActivity).toISOString() } : {}),
           ...(openWaits.has(agent.id) ? { openWaits: openWaits.get(agent.id) } : {}),
+          openThreads: this.#openThreads(agent.id),
         };
       });
       return openBotToolResult({ agents });

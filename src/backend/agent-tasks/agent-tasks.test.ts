@@ -92,7 +92,9 @@ it.each(["own-chat", "task-thread", "channel-thread", "messaging-thread"])(
     expect(task).toMatchObject({ agentId: "chief", title: "Research", state: "queued", hold: "task-limit" });
     expect(task?.threadId).not.toBe(threadId);
     expect(conversation.isTaskThread(task?.threadId ?? null)).toBe(true);
-    expect(mailbox.queuedTaskMessages("chief", task?.id ?? "")).toHaveLength(1);
+    const queuedMessages = mailbox.queuedTaskMessages("chief", task?.id ?? "");
+    expect(queuedMessages).toHaveLength(1);
+    expect(mailbox.getDelivery(queuedMessages[0]?.deliveryId ?? "")?.agentTaskStart).toBe(true);
     expect(queued).toHaveBeenCalledWith("chief");
   },
 );
