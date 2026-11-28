@@ -244,7 +244,6 @@ export const messages = {
   "mobile.server.threads.stop": "Diziyi durdur",
   "mobile.server.threads.close": "Arşivle",
   "mobile.server.threads.reopen": "Geri yükle",
-  "mobile.server.threads.closedNote": "Bu dizi arşivlendi. Mesaj göndermek için geri yükleyin.",
   "mobile.server.threads.queued": "Bu dizide bekleyen mesajlar",
   "mobile.server.threads.failedTitle": "Dizi başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",

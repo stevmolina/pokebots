@@ -239,7 +239,6 @@ export const messages = {
   "mobile.server.threads.stop": "Interrompi thread",
   "mobile.server.threads.close": "Archivia",
   "mobile.server.threads.reopen": "Ripristina",
-  "mobile.server.threads.closedNote": "Questo thread è archiviato. Ripristinalo per inviare un messaggio.",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
   "mobile.server.threads.failedBody": "Il provider non ha indicato un motivo. Invia un messaggio per riprovare.",
