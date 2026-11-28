@@ -25,6 +25,7 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { copyEntityLink } from "../links/copy-entity-link";
 import { useAllMachines } from "../servers/all-machines-context";
 import { mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
@@ -445,6 +446,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onPreloadDirectConversation={props.peopleEnabled ? () => void DirectConversation.preload() : undefined}
         onCreateAgent={createAgentHere}
         onEditAgent={editAgent}
+        onCopyAgentLink={(agentId) => copyEntityLink({ serverId: activeServerId(), agentId })}
+        onCopyChannelLink={(channelId) => copyEntityLink({ serverId: activeServerId(), channelId })}
         duplicateSupported={activeServerSupportsCapability("agent-duplication")}
         duplicatingAgentIds={duplicatingAgentIds()}
         onDuplicateAgent={duplicateAgent}

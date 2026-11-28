@@ -3,6 +3,13 @@ import {
   OPENBOT_AGENT_TEMPLATE_PATH_PREFIX,
   parseAgentTemplateUrl,
 } from "@pokebots/contracts/agent-template-links";
+import {
+  createOpenBotEntityUrl,
+  ENTITY_LINK_WEB_PATH,
+  hasEntityLinkParams,
+  type ParsedEntityLink,
+  parseEntityLinkUrl,
+} from "@pokebots/contracts/entity-links";
 import { parseInviteUrl, selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
 import { parseMobileConnectUrl } from "@pokebots/contracts/mobile-connect";
 import { createPluginShareUrl, parsePluginUrl } from "@pokebots/contracts/plugin-links";
@@ -12,6 +19,7 @@ export type IncomingLink =
   | { kind: "pairing"; url: string }
   | { kind: "plugin"; url: string }
   | { kind: "template"; url: string; templateId: string }
+  | { kind: "entity"; url: string; target: ParsedEntityLink }
   | { kind: "invalid" };
 
 function parseIncomingLink(value: string): IncomingLink {
@@ -30,6 +38,12 @@ function parseIncomingLink(value: string): IncomingLink {
       return { kind: "pairing", url: value };
     }
     return { kind: "plugin", url: createPluginShareUrl(parsePluginUrl(value)) };
+  } catch {
+    // Not a pairing or plugin link.
+  }
+  try {
+    const target = parseEntityLinkUrl(value);
+    return { kind: "entity", url: createOpenBotEntityUrl(target), target };
   } catch {
     return { kind: "invalid" };
   }
@@ -84,9 +98,11 @@ export function forgetIncomingLink(id: string | undefined): void {
   if (id) requests.delete(id);
 }
 
-/** The newest invitation or agent link, which the screen opens again after sign-in. */
+/** The newest invitation, agent, or entity link, which the screen opens again after sign-in. */
 export function pendingSignInLinkId(): string | undefined {
-  return [...requests].reverse().find(([, link]) => link.kind === "invite" || link.kind === "template")?.[0];
+  return [...requests]
+    .reverse()
+    .find(([, link]) => link.kind === "invite" || link.kind === "template" || link.kind === "entity")?.[0];
 }
 
 /**
@@ -99,10 +115,12 @@ export function redirectIncomingLink(path: string, initial: boolean): string | n
   if (/^exps?:\/\//u.test(path)) return path;
   if (path.startsWith("/") && !path.startsWith("//")) {
     const url = new URL(path, "https://openbot.run");
+    const isEntityAppPath = url.pathname === ENTITY_LINK_WEB_PATH && hasEntityLinkParams(url.search);
     if (
       url.pathname !== "/join" &&
       !url.pathname.startsWith("/plugins/") &&
-      !url.pathname.startsWith(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX)
+      !url.pathname.startsWith(OPENBOT_AGENT_TEMPLATE_PATH_PREFIX) &&
+      !isEntityAppPath
     )
       return path;
     path = url.toString();

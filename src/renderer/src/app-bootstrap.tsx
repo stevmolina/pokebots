@@ -1,8 +1,10 @@
+import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
 import { createEffect, flush, onSettled } from "solid-js";
 import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
 import { useSetup } from "./features/onboarding/onboarding-context";
+import { useServerSwitch } from "./features/servers/server-switch";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
 
@@ -31,6 +33,7 @@ export function AppBootstrap() {
   const { centralAuth } = useAuth();
   const { setupState, pendingInviteUrl, setPendingInviteUrl } = useSetup();
   const { setJoinServerOpen } = useServers();
+  const { setPendingEntityLink } = useServerSwitch();
   const { setPendingAgentTemplateId, setPendingPluginSlug, setPendingMarketplaceListing, setSkillsMarketplaceOpen } =
     useSettings();
 
@@ -69,6 +72,12 @@ export function AppBootstrap() {
     const unsubscribeAgentTemplate = appPort().agentTemplates.onOpenLink((id) => {
       receiveAgentTemplate(id);
     });
+    const receiveEntityLink = (target: ParsedEntityLink) => {
+      flush(() => setPendingEntityLink(target));
+    };
+    const unsubscribeEntityLink = appPort().onOpenEntityLink((target) => {
+      receiveEntityLink(target);
+    });
     // Every subscription is in place before any link is asked for, because the first of these
     // requests is what tells main that a window is listening.
     void appPort()
@@ -87,11 +96,16 @@ export function AppBootstrap() {
       .agentTemplates.takePendingLink()
       .then((id) => id && receiveAgentTemplate(id))
       .catch(() => undefined);
+    void appPort()
+      .takePendingEntityLink()
+      .then((target) => target && receiveEntityLink(target))
+      .catch(() => undefined);
     return () => {
       unsubscribeInvite();
       unsubscribePlugin();
       unsubscribeMarketplace();
       unsubscribeAgentTemplate();
+      unsubscribeEntityLink();
     };
   });
 

@@ -1,10 +1,15 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
+import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { providerDisplayName } from "@pokebots/contracts/ipc";
+import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
 import Info from "lucide-react-native/icons/info";
+import Link2 from "lucide-react-native/icons/link-2";
 import Pin from "lucide-react-native/icons/pin";
+import { useState } from "react";
 import { AgentSessionsSection } from "@/features/chat/components/agent-sessions-section";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
@@ -46,6 +51,20 @@ export function AgentSessionsScreen() {
   // design preview does.
   const calm = useCalmLook();
   const pinsEnabled = useMessagePinsEnabled(serverId);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const copySessionLink = () => {
+    void haptics.notification("success");
+    void Clipboard.setStringAsync(
+      createEntityShareUrl({
+        serverId,
+        agentId,
+        sessionId: current === MAIN_THREAD_ID || current === DRAFT_THREAD_ID ? null : current,
+      }),
+    );
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
 
   const open = (id: string) => {
     void haptics.selection();
@@ -126,6 +145,15 @@ export function AgentSessionsScreen() {
           </SettingsRow>
         </SettingsSection>
       )}
+      {agent ? (
+        <SettingsSection>
+          <SettingsRow leading={<RowIcon icon={copiedLink ? Check : Link2} />} onPress={copySessionLink}>
+            <Typography.Paragraph>
+              {copiedLink ? t("common.copied") : t("mobile.server.members.copyLink")}
+            </Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
     </SettingsContent>
   );
 }

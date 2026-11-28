@@ -1,4 +1,5 @@
 import type { BrainRequest, BrainResponse } from "./brain";
+import type { ParsedEntityLink } from "./entity-links";
 import type {
   AcpRegistryEntry,
   AcpRegistryInstallation,
@@ -871,6 +872,10 @@ export const IPC_ENDPOINTS = {
     // "Open Link in Side Panel" of the native menu of a chat link. Main sends the http or https address
     // to the window, and its open chat shows the page in the built-in browser.
     openLinkInPanel: event<string>()("app:open-link-in-panel"),
+    // Shareable entity deep links (server, bot, session, or channel). `takePendingEntityLink` is for a
+    // cold start; `openEntityLink` pushes a link that arrived while the window was already open.
+    takePendingEntityLink: request<undefined, ParsedEntityLink | null>()("app:take-pending-entity-link"),
+    openEntityLink: event<ParsedEntityLink>()("app:open-entity-link"),
     openExternal: request<ExternalDestination, void>()("app:open-external"),
     // Read only. The social toast asks for it to know how long and how much the user used OpenBot.
     getSentMessageStats: request<undefined, SentMessageStats>()("app:get-sent-message-stats"),

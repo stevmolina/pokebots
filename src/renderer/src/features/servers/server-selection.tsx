@@ -1,3 +1,4 @@
+import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import type {
   AddedAgent,
   AgentProviderId,
@@ -6,7 +7,7 @@ import type {
   WorkflowNotificationOpenedEvent,
 } from "@pokebots/contracts/ipc";
 import { currentText } from "@pokebots/ui/text";
-import { onSettled } from "solid-js";
+import { createEffect, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { usePlatform } from "../../platform";
@@ -44,7 +45,7 @@ import { activeServerId, serversPort } from "./servers-port";
 const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
-    const { servers, setServers, beginServerSelection } = useServers();
+    const { servers, serversLoaded, setServers, beginServerSelection } = useServers();
     const { pendingInviteUrl, setPendingInviteUrl, saveSetup } = useSetup();
     const { setSkillsMarketplaceOpen } = useSettings();
     const { disconnectRemoteDesktopWorkspace } = useRemoteDesktop();
@@ -53,6 +54,8 @@ const ServerSelection = createSimpleContext({
       setPendingAgentSelection,
       setPendingChannelSelection,
       setPendingThreadSelection,
+      pendingEntityLink,
+      setPendingEntityLink,
       setPreviousServerId,
     } = useServerSwitch();
     const { agentSetupOpen, creatingAgent } = useAgents();
@@ -169,6 +172,38 @@ const ServerSelection = createSimpleContext({
       if (event.threadId) setPendingThreadSelection({ agentId: event.agentId, threadId: event.threadId });
       setPendingAgentSelection(event.agentId);
     }
+
+    async function openEntityLink(target: ParsedEntityLink): Promise<void> {
+      if (target.serverId) {
+        const listed = servers().some((server) => server.id === target.serverId);
+        if (!listed) return;
+        const onServer = servers().find((server) => server.active)?.id === target.serverId;
+        if (!onServer && !(await selectServer(target.serverId, false))) return;
+      }
+      if (target.channelId) {
+        setPendingChannelSelection(target.channelId);
+        return;
+      }
+      if (target.agentId) {
+        if (target.sessionId) {
+          setPendingThreadSelection({ agentId: target.agentId, threadId: target.sessionId });
+        }
+        setPendingAgentSelection(target.agentId);
+      }
+    }
+
+    createEffect(
+      () => {
+        const target = pendingEntityLink();
+        if (!target || !serversLoaded()) return null;
+        return target;
+      },
+      (target) => {
+        if (!target) return;
+        setPendingEntityLink(null);
+        void openEntityLink(target).catch(() => undefined);
+      },
+    );
 
     onSettled(() =>
       serversPort().notifications.onOpened((event) => {
