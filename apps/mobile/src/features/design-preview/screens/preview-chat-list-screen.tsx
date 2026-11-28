@@ -44,8 +44,11 @@ import { previewSheet, previewSize as size, previewType as type } from "../model
 
 const LOOSE = "loose";
 
-/** The calm chat list: the main agent, quiet sections that open in place, plain rows, two floating bars. */
-export function PreviewChatListScreen() {
+/**
+ * The calm chat list: the main agent, quiet sections that open in place, plain rows, two floating bars.
+ * `channels` shows a block of channel rows over the sections, as the bridged channels mockup does.
+ */
+export function PreviewChatListScreen({ channels }: { channels?: ReactNode } = {}) {
   const { t } = useText();
   const router = useRouter();
   const colors = usePreviewColors();
@@ -118,6 +121,7 @@ export function PreviewChatListScreen() {
       >
         <Hero onPress={() => openChat(PREVIEW_MAIN_AGENT.id)} />
         <View style={{ height: size.sectionsTop }} />
+        {channels}
         {PREVIEW_SECTIONS.map((section) => (
           <Fragment key={section.id}>
             <SectionLabel
@@ -291,7 +295,7 @@ function Hero({ onPress }: { onPress: () => void }) {
   );
 }
 
-function SectionLabel({
+export function SectionLabel({
   name,
   count,
   open,

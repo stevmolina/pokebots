@@ -1,0 +1,190 @@
+/* Prototype only: bridged channels. Every rule is scoped to a `bridged-` class. */
+
+/* The app fills the story frame, as it fills the window. */
+.bridged-prototype {
+  height: 100vh;
+}
+
+.bridged-host {
+  display: contents;
+}
+
+/* One server mark, the size of the sidebar mark (14px) unless a size class says more. */
+.bridged-server-mark {
+  display: inline-grid;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xs);
+}
+.bridged-server-mark > * {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--openbot-radius-xs);
+}
+.bridged-server-mark-md {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  border-radius: var(--openbot-radius-sm);
+}
+.bridged-server-mark-md > * {
+  border-radius: var(--openbot-radius-sm);
+}
+
+.bridged-server-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.bridged-server-stack .bridged-server-mark {
+  box-shadow: 0 0 0 1px var(--openbot-bg-surface);
+}
+.bridged-server-stack .bridged-server-mark + .bridged-server-mark {
+  margin-inline-start: calc(var(--openbot-space-1) * -1);
+}
+
+/* Chat header: the badge sits on the title line, after the channel name. */
+.bridged-shared-badge {
+  gap: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-2);
+  white-space: nowrap;
+}
+
+/* The web client's phone layout: the title pill is narrow, so the badge shows only the marks. The
+   badge keeps its words for a screen reader. */
+@media (max-width: 720px) {
+  .bridged-shared-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bridged-shared-badge {
+    margin-inline-start: var(--openbot-space-1);
+  }
+}
+
+/* Sidebar: a small globe after the channel name. */
+.bridged-sidebar-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+}
+.bridged-sidebar-mark svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+/* A. The server name after the sender name. */
+.bridged-origin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+}
+
+/* B. A mark on the corner of the face. */
+.message-author-avatar:has(.bridged-origin-corner) {
+  position: relative;
+  overflow: visible;
+}
+.bridged-origin-corner {
+  position: absolute;
+  inset-inline-end: calc(var(--openbot-space-1) * -1);
+  inset-block-end: calc(var(--openbot-space-1) * -1);
+  display: grid;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xs);
+  box-shadow: 0 0 0 2px var(--openbot-bg-canvas);
+}
+.bridged-origin-corner > :not(.sr-only) {
+  width: 100%;
+  height: 100%;
+}
+.bridged-origin-inline {
+  display: inline-grid;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  margin-inline-end: var(--openbot-space-1);
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xs);
+  vertical-align: middle;
+}
+.bridged-origin-inline > :not(.sr-only) {
+  width: 100%;
+  height: 100%;
+}
+
+/* Settings section. */
+.bridged-settings-copy {
+  margin: 0 0 var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+.bridged-room {
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+}
+.bridged-room svg {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  color: var(--openbot-text-muted);
+}
+.bridged-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-1);
+}
+
+/* Join dialog. It uses the join-server dialog frame and adds two lists. */
+.bridged-join-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+}
+.bridged-join-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  text-align: center;
+}
+.bridged-join-title {
+  margin: 0;
+  font-size: var(--openbot-text-2xl);
+  line-height: var(--openbot-leading-2xl);
+  font-weight: var(--openbot-weight-semibold);
+}
+.bridged-join-description {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+.bridged-join-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+.bridged-join-server {
+  align-items: center;
+}
+.bridged-join-agent {
+  display: block;
+  cursor: pointer;
+}
+.bridged-join-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}

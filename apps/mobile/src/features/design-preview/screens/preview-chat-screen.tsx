@@ -42,13 +42,11 @@ export function PreviewChatScreen() {
   const colors = usePreviewColors();
   const insets = useSafeAreaInsets();
   const { agentId, sheet } = useLocalSearchParams<{ agentId: string; sheet?: string }>();
-  const { theme } = useUniwind();
   const agent = previewAgent(agentId ?? "");
   const userBubble = PREVIEW_USER_BUBBLE[agent.hue] ?? colors.accent;
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [sent, setSent] = useState<PreviewMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const modelId = usePreviewModelChoice((state) => state.modelId);
 
   const send = () => {
     const text = draft.trim();
@@ -58,7 +56,6 @@ export function PreviewChatScreen() {
     setDraft("");
   };
 
-  const composerMenu = useComposerMenu();
   const openSessions = () => router.push("/design-preview/sessions");
   const openMessageActions = () => {
     void haptics.longPress();
@@ -145,76 +142,114 @@ export function PreviewChatScreen() {
         </PreviewCircleButton>
       </View>
 
-      <KeyboardStickyView
-        style={{ position: "absolute", left: 0, right: 0, bottom: composerBottom }}
-        offset={{ opened: composerBottom - 8 }}
-      >
-        <View style={{ marginHorizontal: size.composerInset }}>
-          <PreviewGlass height={size.composerHeight}>
-            <View
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                alignItems: "center",
-                paddingHorizontal: size.composerButtonInset,
-                gap: 8,
-              }}
-            >
-              <MenuView
-                colorScheme={theme === "dark" ? "dark" : "light"}
-                actions={composerMenu}
-                onPressAction={() => void haptics.selection()}
-              >
-                <View
-                  accessible
-                  accessibilityRole="button"
-                  accessibilityLabel={t("mobile.workspace.preview.attach")}
-                  style={{
-                    width: size.composerButton,
-                    height: size.composerButton,
-                    borderRadius: size.composerButton / 2,
-                    backgroundColor: colors.composerButton,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Plus size={20} color={colors.icon} strokeWidth={1.7} />
-                </View>
-              </MenuView>
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                onSubmitEditing={send}
-                placeholder={t("mobile.workspace.preview.ask", { name: agent.name })}
-                placeholderTextColor={colors.placeholder}
-                returnKeyType="send"
-                style={[type.composer, { flex: 1, fontFamily: APP_FONT, color: colors.title, paddingVertical: 0 }]}
-              />
-              {/* The model of the chat, as the logo of its provider. It opens the same picker as the profile. */}
-              <ComposerCircle
-                label={t("mobile.workspace.preview.modelButton", { name: previewModelName(modelId) })}
-                fill={colors.composerButton}
-                onPress={() => router.push("/design-preview/model")}
-              >
-                <ProviderMark provider={previewModelMark(modelId)} size={17} />
-              </ComposerCircle>
-              <ComposerCircle label={t("mobile.workspace.preview.dictate")} fill={colors.composerButton}>
-                <Mic size={18} color={colors.icon} strokeWidth={1.8} />
-              </ComposerCircle>
-              {draft.trim() ? (
-                <ComposerCircle label={t("mobile.workspace.preview.send")} fill={userBubble} onPress={send}>
-                  <ArrowUp size={19} color="#ffffff" strokeWidth={2.4} />
-                </ComposerCircle>
-              ) : (
-                <ComposerCircle label={t("mobile.workspace.preview.voice", { name: agent.name })} fill={userBubble}>
-                  <AudioLines size={19} color="#ffffff" strokeWidth={2.2} />
-                </ComposerCircle>
-              )}
-            </View>
-          </PreviewGlass>
-        </View>
-      </KeyboardStickyView>
+      <PreviewComposer
+        bottom={composerBottom}
+        accent={userBubble}
+        draft={draft}
+        onChangeDraft={setDraft}
+        onSend={send}
+        placeholder={t("mobile.workspace.preview.ask", { name: agent.name })}
+        voiceLabel={t("mobile.workspace.preview.voice", { name: agent.name })}
+      />
     </View>
+  );
+}
+
+/**
+ * The floating composer: +, the field, the model, mic, and voice or send. It rides on the keyboard.
+ * The agent chat and the bridged channel chat of the preview both use it.
+ */
+export function PreviewComposer({
+  bottom,
+  accent,
+  draft,
+  onChangeDraft,
+  onSend,
+  placeholder,
+  voiceLabel,
+}: {
+  bottom: number;
+  /** The fill of the voice and send circles. */
+  accent: string;
+  draft: string;
+  onChangeDraft: (text: string) => void;
+  onSend: () => void;
+  placeholder: string;
+  voiceLabel: string;
+}) {
+  const { t } = useText();
+  const router = useRouter();
+  const colors = usePreviewColors();
+  const { theme } = useUniwind();
+  const modelId = usePreviewModelChoice((state) => state.modelId);
+  const composerMenu = useComposerMenu();
+  return (
+    <KeyboardStickyView style={{ position: "absolute", left: 0, right: 0, bottom }} offset={{ opened: bottom - 8 }}>
+      <View style={{ marginHorizontal: size.composerInset }}>
+        <PreviewGlass height={size.composerHeight}>
+          <View
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: size.composerButtonInset,
+              gap: 8,
+            }}
+          >
+            <MenuView
+              colorScheme={theme === "dark" ? "dark" : "light"}
+              actions={composerMenu}
+              onPressAction={() => void haptics.selection()}
+            >
+              <View
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.workspace.preview.attach")}
+                style={{
+                  width: size.composerButton,
+                  height: size.composerButton,
+                  borderRadius: size.composerButton / 2,
+                  backgroundColor: colors.composerButton,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Plus size={20} color={colors.icon} strokeWidth={1.7} />
+              </View>
+            </MenuView>
+            <TextInput
+              value={draft}
+              onChangeText={onChangeDraft}
+              onSubmitEditing={onSend}
+              placeholder={placeholder}
+              placeholderTextColor={colors.placeholder}
+              returnKeyType="send"
+              style={[type.composer, { flex: 1, fontFamily: APP_FONT, color: colors.title, paddingVertical: 0 }]}
+            />
+            {/* The model of the chat, as the logo of its provider. It opens the same picker as the profile. */}
+            <ComposerCircle
+              label={t("mobile.workspace.preview.modelButton", { name: previewModelName(modelId) })}
+              fill={colors.composerButton}
+              onPress={() => router.push("/design-preview/model")}
+            >
+              <ProviderMark provider={previewModelMark(modelId)} size={17} />
+            </ComposerCircle>
+            <ComposerCircle label={t("mobile.workspace.preview.dictate")} fill={colors.composerButton}>
+              <Mic size={18} color={colors.icon} strokeWidth={1.8} />
+            </ComposerCircle>
+            {draft.trim() ? (
+              <ComposerCircle label={t("mobile.workspace.preview.send")} fill={accent} onPress={onSend}>
+                <ArrowUp size={19} color="#ffffff" strokeWidth={2.4} />
+              </ComposerCircle>
+            ) : (
+              <ComposerCircle label={voiceLabel} fill={accent}>
+                <AudioLines size={19} color="#ffffff" strokeWidth={2.2} />
+              </ComposerCircle>
+            )}
+          </View>
+        </PreviewGlass>
+      </View>
+    </KeyboardStickyView>
   );
 }
 

@@ -41,12 +41,13 @@ export function setDesignPreview(on: boolean): void {
 }
 
 const PREVIEW_LINK =
-  /^(?:[a-z][\w+.-]*:\/\/)?\/?(design-preview(?:\/chat\/[\w-]+|\/agent\/[\w-]+(?:\/(?:edit|routines|library))?|\/(?:settings|search|grid))?)\/?(\?sheet=(?:sessions|message|model))?$/;
+  /^(?:[a-z][\w+.-]*:\/\/)?\/?(design-preview(?:\/chat\/[\w-]+|\/agent\/[\w-]+(?:\/(?:edit|routines|library))?|\/(?:settings|search|grid)|\/bridged(?:\/(?:chat-a|chat-b|settings|settings-linked|join|list))?)?)\/?(\?sheet=(?:sessions|message|model))?$/;
 
 /**
  * The route of a link to the preview, such as `openbot://design-preview` or
  * `openbot://design-preview/chat/flights?sheet=message` or
- * `openbot://design-preview/agent/flights?sheet=model`, or null for another link.
+ * `openbot://design-preview/agent/flights?sheet=model` or `openbot://design-preview/bridged/chat-a` (the
+ * bridged channels mockups), or null for another link.
  */
 export function designPreviewRoute(path: string): string | null {
   if (!DESIGN_PREVIEW_ALLOWED) return null;
