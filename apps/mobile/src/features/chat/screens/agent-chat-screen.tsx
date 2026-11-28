@@ -107,12 +107,9 @@ function AgentChatVisit({
       current.canUseTasks(serverId),
   );
   const [savedTask] = useState(() => (focusMessageId ? null : mainSession(serverId, agentId)));
-  const [entry, setEntry] = useState<"resolve" | "thread" | "return" | "chat">(savedTask ? "resolve" : "chat");
+  const [entry, setEntry] = useState<"resolve" | "chat">(savedTask ? "resolve" : "chat");
 
   useEffect(() => {
-    // Keep the chat unmounted under the saved thread. Back opens it once.
-    if (entry === "thread" && !focused) setEntry("return");
-    if (entry === "return" && focused) setEntry("chat");
     if (entry !== "resolve" || !focused || !savedTask) return;
     if (!canLoadTasks) {
       setEntry("chat");
@@ -141,8 +138,8 @@ function AgentChatVisit({
             return;
           }
           waiting = false;
-          setEntry("thread");
-          router.push({ pathname: "/task/[taskId]", params: { agentId, serverId, taskId: savedTask } });
+          // Replace this chat route so Back and swipe-back return directly to the bots home view.
+          router.replace({ pathname: "/task/[taskId]", params: { agentId, serverId, taskId: savedTask } });
         },
         () => {
           clearTimeout(timer);
