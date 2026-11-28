@@ -15,6 +15,7 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { SignInScreen } from "@/features/auth/screens/sign-in-screen";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
+import { openEntityLinkTarget } from "../model/entity-link-navigator";
 import { forgetIncomingLink, pendingSignInLinkId, readIncomingLink } from "../model/incoming-links";
 
 export function IncomingLinkScreen() {
@@ -49,6 +50,13 @@ function IncomingLinkContent({ request }: { request?: string }) {
     router.dismissTo("/connected");
     router.push({ pathname: "/install-agent", params: { request } });
   }, [link.kind, signedIn, request]);
+  useEffect(() => {
+    if (link.kind !== "entity" || !signedIn || opened.current) return;
+    opened.current = true;
+    forgetIncomingLink(request);
+    router.dismissTo("/connected");
+    openEntityLinkTarget(link.target);
+  }, [link, signedIn, request]);
   const locked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -104,7 +112,7 @@ function IncomingLinkContent({ request }: { request?: string }) {
     );
   }
 
-  if (link.kind === "template") {
+  if (link.kind === "template" || link.kind === "entity") {
     if (session) return null;
     return (
       <SignInScreen

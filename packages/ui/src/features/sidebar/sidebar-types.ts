@@ -299,6 +299,10 @@ export interface SidebarProps {
   createSupported?: boolean | undefined;
   onCreateAgent: () => void;
   onEditAgent: (agentId: string) => void;
+  /** Copies a shareable deep link to this agent. Missing when deep-link copying is unavailable. */
+  onCopyAgentLink?: ((agentId: string) => void) | undefined;
+  /** Copies a shareable deep link to this channel. Missing when deep-link copying is unavailable. */
+  onCopyChannelLink?: ((channelId: string) => void) | undefined;
   duplicateSupported?: boolean | undefined;
   duplicatingAgentIds?: ReadonlySet<string> | undefined;
   onDuplicateAgent?: ((agentId: string) => Promise<void>) | undefined;

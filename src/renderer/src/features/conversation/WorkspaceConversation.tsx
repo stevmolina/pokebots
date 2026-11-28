@@ -47,6 +47,7 @@ import { useChannels } from "../channels/channels-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
+import { copyEntityLink } from "../links/copy-entity-link";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useServerActions } from "../servers/server-actions";
 import { remoteMcpSignIn, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
@@ -489,6 +490,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       contextStates: threadContextStates,
       onCompactContext: compactTaskContext(),
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
+      onCopyLink: (id) =>
+        copyEntityLink({
+          serverId: activeServer()?.id,
+          agentId: agent.id,
+          sessionId: id === MAIN_THREAD_ID ? null : id,
+        }),
       // A chat window shows one agent, so its new session does not move to another agent.
       draftAgents: platform.chatWindow ? undefined : { agents: agentList(), open: openAgentThread },
     });

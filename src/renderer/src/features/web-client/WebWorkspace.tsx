@@ -251,6 +251,8 @@ import { decodeRoomsResultFromHost } from "./web-rooms";
 import "katex/contrib/copy-tex";
 // Copying a selection gives clean HTML, as on desktop.
 import "../../selection-copy";
+import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
+import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -319,6 +321,7 @@ import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { trackUsageLimitShown, usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { createCrmEnabled } from "../crm/crm-enabled";
 import type { FilesPort } from "../files/files-port";
+import { copyEntityLink } from "../links/copy-entity-link";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
@@ -400,6 +403,7 @@ import { createWebWorkspace, type WebRuntimeFactory } from "./web-client-context
 import { createWebConversationRuntime } from "./web-conversation-runtime";
 import { createWebConversationView } from "./web-conversation-view";
 import { webCrmHost } from "./web-crm";
+import { watchWebEntityOpens } from "./web-entity-open";
 import { createWebFileSaver } from "./web-file-download";
 import { webGitHubConnectorPort } from "./web-github-connector";
 import { createWebHostedServers } from "./web-hosted-server-state";
@@ -539,6 +543,9 @@ type WebWorkspaceProps = {
   /** An agent or skill that a `/app?marketplaceAgent=` or `?marketplaceSkill=` link named. */
   marketplaceListing?: MarketplaceListingLink | null;
   onMarketplaceListingConsumed?: () => void;
+  /** A server, bot, session, or channel that a `/app?host=...&bot=...&session=...` link named. */
+  entityLink?: ParsedEntityLink | null;
+  onEntityLinkConsumed?: () => void;
   /** What a pricing page button asked for: the add server dialog or Billing. */
   start?: WebAppStart | null;
   onStartConsumed?: () => void;
@@ -992,6 +999,32 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }
     if (workspace.state.host?.hostId === hostId) await channels.open(channelId);
   }
+  async function openEntityServer(hostId: string) {
+    if (hostId === workspace.state.host?.hostId) return;
+    const host = workspace.state.hosts.find((item) => item.hostId === hostId);
+    if (host) await workspace.connect(host);
+  }
+  async function openEntityAgent(hostId: string | null, agentId: string, sessionId: string | null) {
+    setMobilePane("conversation");
+    const targetHostId = hostId ?? workspace.state.host?.hostId ?? null;
+    if (targetHostId && targetHostId !== workspace.state.host?.hostId) {
+      const host = workspace.state.hosts.find((item) => item.hostId === targetHostId);
+      if (!host) return;
+      chatHistory.userOpens({ hostId: targetHostId, kind: "agent", id: agentId });
+      await workspace.connect(host);
+    }
+    if (targetHostId && workspace.state.host?.hostId !== targetHostId) return;
+    if (!workspace.state.agents.some((agent) => agent.id === agentId)) return;
+    await select(agentId);
+    if (sessionId) {
+      await agentThreads()?.tabs.openConversation(agentId, sessionId);
+    }
+  }
+  async function openEntityChannel(hostId: string | null, channelId: string) {
+    const targetHostId = hostId ?? workspace.state.host?.hostId ?? null;
+    if (!targetHostId) return;
+    await openNotifiedChannel(targetHostId, channelId);
+  }
   const hiddenAgentIds = createMemo(() => new Set(workspace.state.userHiddenAgents.map((entry) => entry.agentId)));
   const noAgentIds: ReadonlySet<string> = new Set();
   /** The host keeps a hidden agent at work. A host without `agent-hidden-work` stops it. */
@@ -1051,6 +1084,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     hostListed: (hostId) => workspace.state.hosts.some((host) => host.hostId === hostId),
     openAgent: (hostId, agentId) => void openNotified(hostId, agentId),
     openChannel: (hostId, channelId) => void openNotifiedChannel(hostId, channelId),
+  });
+  // A shareable `/app?host=...&bot=...&session=...` link opens its server, channel, or bot/session.
+  watchWebEntityOpens({
+    startLink: () => props.entityLink ?? null,
+    onConsumed: props.onEntityLinkConsumed,
+    hostListed: (hostId) => workspace.state.hosts.some((host) => host.hostId === hostId),
+    hasActiveHost: () => Boolean(workspace.state.host?.hostId),
+    openServer: (hostId) => void openEntityServer(hostId),
+    openAgent: (hostId, agentId, sessionId) => void openEntityAgent(hostId, agentId, sessionId),
+    openChannel: (hostId, channelId) => void openEntityChannel(hostId, channelId),
   });
   /** The host whose notification row the account settings show. Each nonce moves there once. */
   const [notificationFocusRequest, setNotificationFocusRequest] = createSignal<{
@@ -2219,6 +2262,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** The server items of the rail and of the server menu. */
   const serverActionCallbacks = {
     onOpenSettings: (serverId, trigger) => void openServerSettings(serverId, trigger),
+    onCopyLink: (serverId) => copyEntityLink({ serverId }),
     onSetMuted: setMuted,
     onOpenNotificationSettings: (serverId) => openNotificationSettings(serverId),
     onLeave: (hostId, trigger) => setLeaveRequest({ hostId, trigger }),
@@ -3073,6 +3117,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       contextStates: () => workspace.state.threadContextStates,
       onCompactContext: compactSelectedTaskContext(),
       onOpenMainMessage: (messageId) => openSelectedMessage(agent.id, messageId),
+      onCopyLink: (id) =>
+        copyEntityLink({
+          serverId: workspace.state.host?.hostId,
+          agentId: agent.id,
+          sessionId: id === MAIN_THREAD_ID ? null : id,
+        }),
     });
   });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
@@ -3865,6 +3915,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     activeChannelId={tasksOpen() ? null : channels.state.selectedId}
                     onSelectChannel={openChannel}
                     onEditChannel={(id) => openChannel(id, true)}
+                    onCopyChannelLink={(id) =>
+                      copyEntityLink({ serverId: workspace.state.host?.hostId, channelId: id })
+                    }
                     onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
                     onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
                     showingArchivedChannels={channelsListed() && channels.state.archived}
@@ -4003,6 +4056,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       void select(id);
                       setSettingsRequest({ agentId: id, nonce: Date.now() });
                     }}
+                    onCopyAgentLink={(id) => copyEntityLink({ serverId: workspace.state.host?.hostId, agentId: id })}
                     duplicateSupported={
                       workspace.state.status === "online" && workspace.state.capabilities.includes("agent-duplication")
                     }

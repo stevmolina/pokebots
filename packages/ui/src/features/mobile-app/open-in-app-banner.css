@@ -1,0 +1,58 @@
+.open-in-app-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 0.75rem 0.5rem;
+  background: var(--surface-elevated, var(--surface-panel, #18181b));
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  color: var(--text-primary, #fafafa);
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.open-in-app-banner-close {
+  flex-shrink: 0;
+  color: var(--text-muted, #a1a1aa);
+}
+
+.open-in-app-banner-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.open-in-app-banner-logo {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+}
+
+.open-in-app-banner-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.open-in-app-banner-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.open-in-app-banner-subtitle {
+  font-size: 0.75rem;
+  color: var(--text-muted, #a1a1aa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.open-in-app-banner-action {
+  flex-shrink: 0;
+  border-radius: 9999px;
+}

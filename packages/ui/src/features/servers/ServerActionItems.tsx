@@ -1,6 +1,6 @@
 import { canAdministerServer, type ServerNotificationLevel, type ServerSummary } from "@pokebots/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@pokebots/i18n";
-import { Bell, BellOff, ChevronRight, type ContextMenu, EyeOff, LogOut, RotateCcw, Trash2 } from "@pokebots/ui";
+import { Bell, BellOff, ChevronRight, type ContextMenu, EyeOff, Link2, LogOut, RotateCcw, Trash2 } from "@pokebots/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 
@@ -52,6 +52,8 @@ export interface ServerActionCallbacks {
   /** Opens the notification settings, where the user changes the level of the server and its agents. */
   onOpenNotificationSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onOpenSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
+  /** Copies a shareable deep link to this server. */
+  onCopyLink?: ((serverId: string) => void) | undefined;
   /** Asks to leave a joined server. The menu shows it for a remote server that the user does not own. */
   onLeave?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   /** Asks to delete a hosted server. The menu shows it only when `canDelete` accepts the server. */
@@ -160,6 +162,14 @@ export function ServerActionItems(
           <ServerSettingsGlyph />
           <span>{t("server.rail.settings")}</span>
         </Menu.Item>
+      </Show>
+      <Show when={props.onCopyLink}>
+        {(copyLink) => (
+          <Menu.Item onSelect={() => copyLink()(props.server.id)}>
+            <Link2 class="agent-context-icon size-4" aria-hidden="true" />
+            <span>{t("plugin.copyLink")}</span>
+          </Menu.Item>
+        )}
       </Show>
       <Show when={canRestart() || canLeave() || canDelete() || canRemove() || canHide()}>
         <Menu.Separator />
