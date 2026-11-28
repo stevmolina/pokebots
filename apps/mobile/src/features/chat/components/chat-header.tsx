@@ -305,6 +305,8 @@ export const ChatHeader = memo(function ChatHeader({
   const titleReserve = verticalBar ? 32 : 40 + (splitDetailRoot ? 0 : 56) + (actionsMenu === null ? 0 : 56);
   // In the native bar, the pill is as tall as the bar, as the bar buttons beside it are.
   const pillHeight = isIOS && !verticalBar ? NATIVE_BAR_HEIGHT : BAR_BUTTON_SIZE;
+  // Keep top slop at 0 so the pill touch target does not reach up into the iOS status bar.
+  const pillHitSlop = { top: 0, right: 8, bottom: 8, left: 8 };
   const titlePill = (
     <GlassView
       glassEffectStyle={liquidGlassAvailable ? "regular" : "none"}
@@ -331,7 +333,7 @@ export const ChatHeader = memo(function ChatHeader({
               : t("mobile.chat.threads.menu", { name: target.name })
           }
           className="min-w-0 flex-row items-center gap-2 pr-3 pl-2.5"
-          hitSlop={8}
+          hitSlop={pillHitSlop}
           style={{ height: pillHeight, maxWidth: kicker ? width - insets.left - insets.right - titleReserve : 220 }}
           onPress={pillMenu.open}
         >
@@ -349,7 +351,7 @@ export const ChatHeader = memo(function ChatHeader({
           className="min-w-0 shrink flex-row items-center gap-2 self-stretch pr-4 pl-2.5"
           accessibilityRole="button"
           accessibilityLabel={t("mobile.chat.header.info", { name: target.name })}
-          hitSlop={8}
+          hitSlop={pillHitSlop}
           // A long title, such as a side thread's, stays clear of the button on the other side.
           style={{ maxWidth: kicker ? width - insets.left - insets.right - titleReserve : 220 }}
           onPress={() => {

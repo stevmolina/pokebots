@@ -2326,6 +2326,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical
+        // Keep taps on the centered header pill directly under the iOS status bar from scrolling the chat to the top.
+        scrollsToTop={false}
         onContentSizeChange={onContentSizeChange}
         onLayout={onViewportLayout}
         onScrollBeginDrag={onScrollBeginDrag}
