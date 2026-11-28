@@ -7505,9 +7505,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     yield* lifecycleStep("validate message recipient", validateRecipient);
     // A message to a task runs in the task's own thread and lane, beside the agent's own chat.
+    // Sending to an archived thread restores it first.
     const taskId = input.taskId;
     const task = taskId
-      ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
+      ? yield* lifecycleStep("find message task", () => this.#tasks.ensureOpen(agent.id, taskId))
       : null;
     if (task)
       yield* this.#codingJobs.resumePaused(agent.id, agent.workspacePath, task.taskId, sender?.id).pipe(

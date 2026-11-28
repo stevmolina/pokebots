@@ -237,7 +237,6 @@ export const messages = {
   "mobile.server.threads.stop": "スレッドを停止",
   "mobile.server.threads.close": "アーカイブ",
   "mobile.server.threads.reopen": "復元",
-  "mobile.server.threads.closedNote": "このスレッドはアーカイブされています。メッセージを送るには復元してください。",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",

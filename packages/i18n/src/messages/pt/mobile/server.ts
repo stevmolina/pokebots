@@ -240,7 +240,6 @@ export const messages = {
   "mobile.server.threads.stop": "Parar tópico",
   "mobile.server.threads.close": "Arquivar",
   "mobile.server.threads.reopen": "Restaurar",
-  "mobile.server.threads.closedNote": "Este tópico está arquivado. Restaure-o para enviar uma mensagem.",
   "mobile.server.threads.queued": "Mensagens em espera neste tópico",
   "mobile.server.threads.failedTitle": "O tópico falhou",
   "mobile.server.threads.failedBody": "O provedor não deu um motivo. Envie uma mensagem para tentar de novo.",

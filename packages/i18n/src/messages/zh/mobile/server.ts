@@ -235,7 +235,6 @@ export const messages = {
   "mobile.server.threads.stop": "停止话题",
   "mobile.server.threads.close": "归档",
   "mobile.server.threads.reopen": "恢复",
-  "mobile.server.threads.closedNote": "此话题已归档。恢复后才能发送消息。",
   "mobile.server.threads.queued": "在此话题中等待的消息",
   "mobile.server.threads.failedTitle": "话题失败",
   "mobile.server.threads.failedBody": "服务商没有给出原因，发一条消息可以重试。",
