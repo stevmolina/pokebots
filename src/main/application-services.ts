@@ -389,6 +389,7 @@ import {
 import {
   DATA_SKILL_SLUG,
   ManagedSkillService,
+  POKEBOTS_GUIDE_SKILL_SLUG,
   ROOMS_SKILL_SLUG,
   SECOND_BRAIN_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
@@ -1448,8 +1449,8 @@ export async function createApplicationServices({
     undefined,
     DATA_SKILL_SLUG,
   );
-  // How to use two Apps marketplace listings. Each skill says it applies only when its app is connected.
-  const appSkills = [SECOND_BRAIN_SKILL_SLUG, ROOMS_SKILL_SLUG].map(
+  // Bundled Pokebots guide and two Apps marketplace guides (Second Brain and Rooms apply when connected).
+  const appSkills = [POKEBOTS_GUIDE_SKILL_SLUG, SECOND_BRAIN_SKILL_SLUG, ROOMS_SKILL_SLUG].map(
     (slug) =>
       new ManagedSkillService(
         app.isPackaged
