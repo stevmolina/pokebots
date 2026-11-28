@@ -102,10 +102,6 @@ const AWAIT_TURN_MS = 10_000;
  */
 const taskMessageId = retryOperationIds(() => Crypto.randomUUID());
 
-function onThreadDeleted(task: AgentTask) {
-  router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: task.agentId } });
-}
-
 /**
  * One thread of an agent, laid out as the agent's chat: the same header, message list and composer.
  * The agent's name in the header opens the thread menu, the header has the thread's actions in place
@@ -192,6 +188,13 @@ function AgentTaskChat({
     if (!isDraft) setMainSession(serverId, agentId, taskId);
   }, [serverId, agentId, taskId, isDraft]);
   const mentionReferences = useAgentMentionReferences(serverId, agentId, taskId);
+  const onThreadDeleted = useCallback(
+    (task: AgentTask) => {
+      setMainSession(serverId, task.agentId, null);
+      router.replace({ pathname: "/chat/[agentId]", params: { agentId: task.agentId } });
+    },
+    [serverId],
+  );
   // A deleted thread has no screen: the agent's chat takes its place.
   const threadActions = useThreadActions(target.serverId, onThreadDeleted);
   // The thread's menu also opens the pinned messages of the agent's chats, on a host with `message-pins-v1`.
@@ -283,7 +286,7 @@ function AgentTaskChat({
     link && sourceTitle !== null
       ? () => {
           if (link.sourceTaskId === null)
-            router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId, messageId: link.sourceMessageId } });
+            router.replace({ pathname: "/chat/[agentId]", params: { agentId, messageId: link.sourceMessageId } });
           else router.setParams<"/task/[taskId]">({ taskId: link.sourceTaskId, messageId: link.sourceMessageId });
         }
       : undefined;
