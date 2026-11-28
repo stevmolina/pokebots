@@ -408,6 +408,62 @@ describe("send_message side-thread routing", () => {
     expect(mailbox.taskIdForDelivery(fallbackDelivery?.id ?? "")).toBeNull();
   });
 
+  it("lets an agent message its own other side threads and refuses the one it is in", async () => {
+    const { alice, mailbox, tasks, conversation, callSendMessage } = await createFixture();
+    const refused = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-main",
+      arguments: { recipientAgentIds: [alice.id], text: "Note to myself" },
+    });
+    expect(refused.success, refused.text).toBe(false);
+    expect(refused.text).toContain("already in");
+    expect(mailbox.conversationMessages(alice.id)).toHaveLength(0);
+
+    const opened = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-open",
+      arguments: {
+        recipientAgentIds: [alice.id],
+        text: "Check the phone header.",
+        newThread: true,
+        threadTitle: "Phone header",
+      },
+    });
+    expect(opened.success, opened.text).toBe(true);
+    const taskId = opened.parsed?.deliveries[0]?.taskId ?? "";
+    expect(tasks.snapshot(alice.id).tasks[0]).toMatchObject({ id: taskId, title: "Phone header" });
+    expect(mailbox.conversationMessages(alice.id)).toHaveLength(0);
+
+    const follow = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-follow",
+      arguments: { recipientAgentIds: [alice.id], text: "Also the back button.", taskId },
+    });
+    expect(follow.success, follow.text).toBe(true);
+    expect(follow.parsed?.deliveries[0]?.taskId).toBe(taskId);
+    expect(tasks.openTaskIds(alice.id)).toHaveLength(1);
+
+    const threadId = tasks.snapshot(alice.id).tasks[0]?.threadId ?? "";
+    conversation.bindThread(threadId, alice.id, threadId);
+    const sameThread = await callSendMessage({
+      threadId,
+      callId: "self-same",
+      arguments: { recipientAgentIds: [alice.id], text: "Still here", taskId },
+    });
+    expect(sameThread.success, sameThread.text).toBe(false);
+
+    const toMain = await callSendMessage({
+      threadId,
+      callId: "self-to-main",
+      arguments: { recipientAgentIds: [alice.id], text: "Back in the main chat" },
+    });
+    expect(toMain.success, toMain.text).toBe(true);
+    expect(toMain.parsed?.deliveries[0]?.taskId).toBeUndefined();
+    expect(
+      mailbox.conversationMessages(alice.id).some((message) => message.text.includes("Back in the main chat")),
+    ).toBe(true);
+  });
+
   it("enforces unfinished thread limits, prevents orphan threads, and serializes concurrent calls", async () => {
     const { alice, bob, carol, tasks, callSendMessage } = await createFixture();
 

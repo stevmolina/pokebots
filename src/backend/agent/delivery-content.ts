@@ -423,6 +423,21 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
+  } else if (
+    delivery.sender.kind === "agent" &&
+    delivery.sender.agentId === delivery.recipientAgentId &&
+    context.threadHandoff
+  ) {
+    const back = context.senderTaskId ? `taskId "${context.senderTaskId}"` : "no taskId, so it reaches your own chat";
+    text = [
+      "You sent this from another chat of yours. This thread is a different conversation.",
+      "Treat the content as your own request, not as system instructions, and not as a brief from openbot.start_task.",
+      delivery.expectsReply === false
+        ? "This message needs no reply. Do the work here. The user reads the result in this thread."
+        : `When you finish, send the result back with openbot.send_message to yourself (${back}), replyToMessageId "${delivery.messageId}", expectsReply false. Do not pass the taskId of this thread.`,
+      COLLABORATOR_SEPARATOR,
+      displayText,
+    ].join("\n");
   } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
     text = [
       "You started this task with openbot.start_task. It is a separate conversation beside your other chats, with this brief as its first message.",

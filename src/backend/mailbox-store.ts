@@ -117,6 +117,11 @@ interface StoredMessage {
    * sender's own chat does not show it. The recipient's chat gets it, so the sender link opens that thread.
    */
   senderTaskId?: string;
+  /**
+   * The sender addressed one of its own other threads with `send_message`. Absent on a `start_task`
+   * brief, which is also a message from the agent to itself.
+   */
+  threadHandoff?: true;
   id: string;
   sender:
     | { kind: "user" }
@@ -262,6 +267,8 @@ interface EnqueueInput {
   messagingReturn?: MessagingOrigin;
   taskId?: string;
   senderTaskId?: string;
+  /** The sender is writing to one of its own other threads, not starting a task. */
+  threadHandoff?: boolean;
   sender: StoredMessage["sender"];
   senderMember?: ConversationMessageSender;
   recipientAgentIds: string[];
@@ -303,6 +310,8 @@ export interface DeliveryContext {
   channelId?: string;
   /** The side thread that an agent sent the message from. */
   senderTaskId?: string;
+  /** A `send_message` from this agent into one of its other threads, not a `start_task` brief. */
+  threadHandoff?: true;
   /** This request asks Claude for one claude.ai artifact. */
   createArtifact?: true;
   /** A teammate's result that went back to the queue after a restart stopped its turn. */
@@ -808,6 +817,7 @@ export class MailboxStore {
         ...(input.messagingReturn ? { messagingReturn: input.messagingReturn } : {}),
         ...(input.taskId ? { taskId: input.taskId } : {}),
         ...(input.senderTaskId ? { senderTaskId: input.senderTaskId } : {}),
+        ...(input.threadHandoff ? { threadHandoff: true as const } : {}),
         id: messageId,
         sender: storedSender(input.sender),
         ...(input.sender.kind === "user" && input.senderMember ? { senderMember: input.senderMember } : {}),
@@ -1889,8 +1899,13 @@ export class MailboxStore {
       if (message.taskId && (!ownMessage || !deliveries.some((delivery) => delivery.recipientAgentId !== agentId)))
         continue;
       // A request the agent sent from a Slack thread or a side thread belongs to that thread, not to
-      // its own chat. The teammate it went to still sees it.
-      if ((message.messagingReturn || message.senderTaskId) && ownMessage) continue;
+      // its own chat. The teammate it went to still sees it. A message to this agent's own chat,
+      // sent from one of its side threads, is the exception: that chat is the recipient.
+      if (message.messagingReturn && ownMessage) continue;
+      if (message.senderTaskId && ownMessage) {
+        const toOwnChat = !message.taskId && deliveries.some((delivery) => delivery.recipientAgentId === agentId);
+        if (!toOwnChat) continue;
+      }
       let relevant = ownMessage;
       let active = false;
       for (const delivery of deliveries) {
@@ -3967,6 +3982,7 @@ export class MailboxStore {
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
+      ...(message.threadHandoff ? { threadHandoff: true as const } : {}),
       ...(message.createArtifact ? { createArtifact: true as const } : {}),
       // A later usage-limit or plan continuation of the requeued turn has its own note.
       ...(this.#state.idempotency[`${RESTARTED_RESULT_KEY_PREFIX}${delivery.id}`] !== undefined &&
@@ -4395,6 +4411,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.messagingReturn === undefined || isMessagingOrigin(value.messagingReturn)) &&
     (value.taskId === undefined || isString(value.taskId)) &&
     (value.senderTaskId === undefined || isString(value.senderTaskId)) &&
+    (value.threadHandoff === undefined || value.threadHandoff === true) &&
     isString(value.id) &&
     isRecord(value.sender) &&
     (value.sender.kind === "user" ||

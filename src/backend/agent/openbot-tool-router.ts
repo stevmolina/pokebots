@@ -180,6 +180,7 @@ import {
   organizeLibrary,
   organizeLibraryToolSchema,
 } from "./library-folder-tools";
+import { listedOpenThreads } from "./listed-open-threads";
 import type { MailboxSync } from "./mailbox-sync";
 import {
   type AgentMcpServers,
@@ -2260,6 +2261,10 @@ export class OpenBotToolRouter {
       // A delivery that is starting holds no turn yet, and a channel turn runs on a thread of its own.
       const unresolved = new Set(this.#mailbox.unresolvedDeliveries().map(({ delivery }) => delivery.recipientAgentId));
       const openWaits = this.#waits.countByAgent();
+      const callerThreadIds = new Set([
+        params.threadId,
+        this.#conversation.publicThreadId(senderAgentId, params.threadId),
+      ]);
       const agents = this.#hooks.listAgents().map((agent) => {
         const deliveries = this.#mailbox.listQueue(agent.id).deliveries;
         const queuedMessages = deliveries.filter((delivery) => delivery.status === "queued").length;
@@ -2278,6 +2283,10 @@ export class OpenBotToolRouter {
           (latest, delivery) => Math.max(latest, Date.parse(delivery.createdAt) || 0),
           Math.max(lastEventAt ?? 0, startedAt ?? 0),
         );
+        const openThreads = listedOpenThreads(
+          this.#tasks.snapshot(agent.id).tasks,
+          agent.id === senderAgentId ? callerThreadIds : undefined,
+        );
         return {
           id: agent.id,
           name: agent.name,
@@ -2285,6 +2294,7 @@ export class OpenBotToolRouter {
           description: listedDescription(agent.description),
           status: working ? "working" : queuedMessages > 0 ? "queued" : "ready",
           queuedMessages,
+          ...(openThreads.length > 0 ? { openThreads } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(lastActivity > 0 ? { lastActivityAt: new Date(lastActivity).toISOString() } : {}),

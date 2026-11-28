@@ -44,6 +44,10 @@ type SentDelivery = QueuedMessageReceipt["deliveries"][number] & {
 const RECIPIENT_QUEUES_NOTE =
   "The recipient's While working setting is Queue, so the message waits for its next turn. The user can set it to Steer.";
 
+/** The one self-send that loops: the thread this call already runs in. */
+const SAME_THREAD_MESSAGE =
+  "An agent cannot message the thread it is already in. Pass taskId of another open thread from list_agents, or newThread.";
+
 /**
  * Adds how the recipient took the message to the receipt, when it was busy and may receive it. A
  * steered message shows as running. A queued one says why it waits while the recipient works. The
@@ -82,20 +86,13 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     if (recipientValues.length !== new Set(recipientValues).size) {
       throw new Error("Duplicate recipients are not allowed.");
     }
-    if (recipientValues.includes(senderAgentId)) throw new Error("An agent cannot message itself.");
     const agents = host.listAgents();
     const known = new Map(agents.map((agent) => [agent.id, agent]));
     for (const recipient of recipientValues) {
       const agent = known.get(recipient);
-      // Suggest only an agent that this tool takes: not the sender.
-      if (!agent)
-        throw new Error(
-          unknownAgentMessage(
-            recipient,
-            agents.filter((candidate) => candidate.id !== senderAgentId),
-          ),
-        );
+      if (!agent) throw new Error(unknownAgentMessage(recipient, agents));
     }
+    const messagingSelf = recipientValues.includes(senderAgentId);
     const paths = params.arguments.paths ?? [];
     if (!Array.isArray(paths) || !paths.every((item) => isString(item))) {
       throw new Error("paths must be an array of local file paths.");
@@ -221,6 +218,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
               ...(expectsReply === undefined ? {} : { expectsReply }),
               ...(messagingReturn ? { messagingReturn } : {}),
               ...(senderTaskId ? { senderTaskId } : {}),
+              ...(agentId === senderAgentId ? { threadHandoff: true as const } : {}),
               taskId,
               idempotencyKey,
             })
@@ -304,6 +302,11 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       messaging = host.mailbox.answerReturn(answeredRequestIds, recipientValues);
     }
 
+    if (messagingSelf) {
+      const destination = taskId ? host.tasks.threadId(taskId) : (known.get(senderAgentId)?.threadId ?? null);
+      if (destination !== null && destination === params.threadId) return openBotToolFailure(SAME_THREAD_MESSAGE);
+    }
+
     const receipt = yield* host.mailbox
       .enqueue({
         sender: { kind: "agent", agentId: senderAgentId },
@@ -315,6 +318,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
         ...(messaging ? { messaging } : {}),
         ...(messagingReturn ? { messagingReturn } : {}),
         ...(senderTaskId ? { senderTaskId } : {}),
+        ...(messagingSelf ? { threadHandoff: true as const } : {}),
         ...(taskId ? { taskId } : {}),
         idempotencyKey: toolCallIdempotencyKey(params),
       })

@@ -204,6 +204,7 @@ function openbotGuidance(namespace: string, tool: string): string {
         RECIPIENT_RULE,
         "Replies are never forwarded automatically. In a channel task, use channel_assign, channel_transfer, channel_reply, or channel_result instead of openbot.send_message.",
         "With expectsReply true, OpenBot sends the result back once, in a later turn. Provider tools such as wait_agent wait only for provider subagents. Never send a request only to thank, to confirm receipt, or to say that you are done.",
+        "You can message your own other side threads. openThreads on list_agents gives each id. Pass that id as taskId, or newThread to open one. The thread you are already in is refused.",
       ].join("\n");
     case "list_channels":
     case "send_to_channel":
