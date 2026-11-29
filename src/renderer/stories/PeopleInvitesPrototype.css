@@ -1,0 +1,1022 @@
+/*
+ * Prototype styles for the "People and invites" design directions.
+ * Uses only --openbot-* design tokens so every surface matches Pokebots' calm look
+ * across desktop (1440 px) and phone web (390 px).
+ */
+
+.pi-shell {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--openbot-bg-canvas);
+}
+
+.pi-shell .web-app {
+  width: 100%;
+  height: 100%;
+}
+
+/* Hide redundant stock channel header title/badge when a direction mounts its minimal live header. */
+.pi-shell[data-pi-custom-header="true"] header.conversation-header .conversation-heading-group > :not(.pi-header-slot) {
+  display: none;
+}
+
+.pi-shell[data-pi-custom-header="true"] header.conversation-header .bridged-shared-badge {
+  display: none;
+}
+
+/* Direction C hides the stock chat rows while the People tab is active in the sidebar. */
+.pi-shell[data-pi-sidebar-mode="people"] nav.sidebar-chat-list > :not(.pi-slot-people-tab) {
+  display: none;
+}
+
+/* Direction C renders the person profile directly inside the main conversation pane. */
+.pi-shell[data-pi-pane-profile="true"] .conversation-panel > :not(.pi-slot-pane-profile) {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- shared pieces */
+
+.pi-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.pi-avatar-wrap .person-avatar {
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+}
+
+.pi-avatar-cluster .person-avatar {
+  width: var(--openbot-control-xs);
+  height: var(--openbot-control-xs);
+}
+
+.pi-avatar-wrap[data-size="sm"] .person-avatar {
+  width: var(--openbot-control-sm);
+  height: var(--openbot-control-sm);
+}
+
+.pi-avatar-wrap[data-size="lg"] .person-avatar {
+  width: var(--openbot-control-xl);
+  height: var(--openbot-control-xl);
+}
+
+.pi-avatar-wrap[data-size="xl"] .person-avatar {
+  width: 56px;
+  height: 56px;
+}
+
+.pi-presence-dot {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--openbot-radius-pill);
+  border: 2px solid var(--openbot-bg-surface);
+  background: var(--openbot-text-muted);
+}
+
+.pi-presence-dot[data-online="true"] {
+  background: var(--openbot-success);
+}
+
+.pi-presence-dot[data-surface="sidebar"] {
+  border-color: var(--openbot-bg-sidebar);
+}
+
+.pi-live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-success);
+}
+
+.pi-server-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: nowrap;
+}
+
+.pi-agent-mini {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.pi-agent-md {
+  display: inline-flex;
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.pi-avatar-cluster {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pi-avatar-cluster > * {
+  width: var(--openbot-control-xs);
+  height: var(--openbot-control-xs);
+  border-radius: var(--openbot-radius-pill);
+  box-shadow: 0 0 0 2px var(--openbot-bg-canvas);
+}
+
+.pi-avatar-cluster > * + * {
+  margin-inline-start: -6px;
+}
+
+.pi-subtle-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-subtle-note svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex-shrink: 0;
+  color: var(--openbot-success-text);
+}
+
+/* ---------------------------------------------------------------- Direction A: Friends in sidebar */
+
+.pi-slot-sidebar-friends {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  padding: var(--openbot-space-1) var(--openbot-space-2) var(--openbot-space-2);
+  border-bottom: 1px solid var(--openbot-border);
+  margin-bottom: var(--openbot-space-2);
+}
+
+.pi-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+}
+
+.pi-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-section-count {
+  color: var(--openbot-success-text);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-add-email-row {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  padding: var(--openbot-space-1) var(--openbot-space-1);
+}
+
+.pi-add-email-row .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pi-person-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+}
+
+.pi-person-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-1-5) var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  color: var(--openbot-text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.pi-person-row:hover {
+  background: var(--openbot-hover);
+}
+
+.pi-person-row[data-active="true"] {
+  background: var(--openbot-bg-control-active);
+}
+
+.pi-person-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+}
+
+.pi-person-line {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  min-width: 0;
+}
+
+.pi-person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-md);
+}
+
+.pi-person-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-person-tag {
+  flex-shrink: 0;
+}
+
+/* Direction A anchored quick popover card */
+.pi-a-popover {
+  position: fixed;
+  z-index: 40;
+  top: 76px;
+  inset-inline-start: 288px;
+  width: 316px;
+  max-width: calc(100vw - var(--openbot-space-6));
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-palette);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 18px 44px var(--openbot-shadow-dialog);
+}
+
+.pi-popover-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+.pi-popover-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  min-width: 0;
+}
+
+.pi-popover-name {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-xl);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-xl);
+}
+
+.pi-popover-sub {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-divider {
+  height: 1px;
+  background: var(--openbot-border);
+}
+
+.pi-agent-invite-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.pi-agent-invite-info {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+
+.pi-agent-invite-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-md);
+}
+
+.pi-agent-invite-desc {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+/* Direction A floating Dynamic Island invite pill */
+.pi-a-island {
+  position: fixed;
+  z-index: 50;
+  top: var(--openbot-space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  max-width: calc(100vw - var(--openbot-space-6));
+  padding: var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface-raised);
+  box-shadow: 0 12px 32px var(--openbot-shadow-dynamic-island);
+}
+
+.pi-a-island-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pi-a-island-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-md);
+  white-space: nowrap;
+}
+
+.pi-a-island-meta {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: nowrap;
+}
+
+.pi-a-island-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------- Direction B: One "New" sheet */
+
+.pi-scrim {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--openbot-space-4);
+  background: color-mix(in srgb, var(--openbot-drawer-scrim) 58%, transparent);
+}
+
+.pi-b-sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100vh - var(--openbot-space-8));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 24px 56px var(--openbot-shadow-dialog);
+}
+
+.pi-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.pi-sheet-title {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-2xl);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-2xl);
+}
+
+.pi-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pi-search-icon {
+  position: absolute;
+  inset-inline-start: var(--openbot-space-3);
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  color: var(--openbot-text-muted);
+  pointer-events: none;
+}
+
+.pi-search-box .ui-input {
+  width: 100%;
+  padding-inline-start: 36px;
+}
+
+.pi-online-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  overflow-x: auto;
+  padding-block: var(--openbot-space-1);
+}
+
+.pi-online-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  padding: var(--openbot-space-1-5) var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-lg);
+  background: transparent;
+  color: var(--openbot-text-primary);
+  cursor: pointer;
+  min-width: 68px;
+}
+
+.pi-online-pill:hover {
+  background: var(--openbot-hover);
+}
+
+.pi-online-pill-name {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-b-profile-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  text-align: center;
+  padding-block: var(--openbot-space-2);
+}
+
+.pi-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.pi-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  padding: var(--openbot-space-1-5) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface-raised);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+  cursor: pointer;
+}
+
+.pi-toggle-chip[data-selected="true"] {
+  border-color: var(--openbot-accent);
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-text-primary);
+}
+
+/* Direction B slim full-width invite banner docked under conversation header */
+.pi-slot-b-banner {
+  position: relative;
+  z-index: 15;
+  flex-shrink: 0;
+}
+
+.pi-b-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface);
+}
+
+.pi-b-banner-left {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  min-width: 0;
+}
+
+.pi-b-banner-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pi-b-banner-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-md);
+}
+
+.pi-b-banner-sub {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-b-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------- Direction C: People tab & inbox cards */
+
+.pi-slot-c-tabs {
+  padding: 0 var(--openbot-space-3) var(--openbot-space-2);
+}
+
+.pi-c-tabs-list {
+  width: 100%;
+}
+
+.pi-slot-people-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-1) var(--openbot-space-3) var(--openbot-space-6);
+}
+
+.pi-slot-c-inbox-card {
+  padding: var(--openbot-space-1) var(--openbot-space-2) var(--openbot-space-2);
+}
+
+.pi-c-invite-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-surface);
+}
+
+.pi-c-invite-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-accent-text);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-c-invite-head {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.pi-c-invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--openbot-space-2);
+}
+
+/* Direction C full-pane profile (replaces main conversation pane cleanly, no modal) */
+.pi-slot-pane-profile {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--openbot-bg-canvas);
+}
+
+.pi-c-profile-page {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--openbot-space-8) var(--openbot-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-6);
+}
+
+.pi-c-profile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pi-c-profile-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  text-align: center;
+}
+
+.pi-c-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-2);
+}
+
+.pi-c-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-surface);
+}
+
+.pi-c-card-label {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pi-c-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface-raised);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+  cursor: pointer;
+}
+
+.pi-c-recent-row:hover {
+  background: var(--openbot-bg-control-active);
+}
+
+/* ---------------------------------------------------------------- Minimal Live Conversation Headers */
+
+.pi-header-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.pi-header-a {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  min-width: 0;
+}
+
+.pi-header-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pi-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-md);
+  white-space: nowrap;
+}
+
+.pi-header-sub {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: nowrap;
+}
+
+/* Direction B centered Grok-style live pill + popover */
+.pi-header-b-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+.pi-header-b-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-1-5) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-md);
+  cursor: pointer;
+}
+
+.pi-header-b-pill:hover {
+  background: var(--openbot-bg-control-hover);
+}
+
+.pi-header-b-popover {
+  position: fixed;
+  z-index: 42;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  max-width: calc(100vw - var(--openbot-space-6));
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-palette);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 18px 40px var(--openbot-shadow-dialog);
+}
+
+.pi-roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-1) var(--openbot-space-1-5);
+}
+
+.pi-roster-left {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+
+/* Direction C split header */
+.pi-header-c {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  min-width: 0;
+}
+
+.pi-header-c-right {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------- Settings surfaces (A, B, C) */
+
+/* Direction A: Agent settings drawer on right */
+.pi-a-drawer {
+  position: fixed;
+  z-index: 44;
+  top: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 380px;
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-4);
+  border-inline-start: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface);
+  box-shadow: -16px 0 40px var(--openbot-shadow-dialog);
+  overflow-y: auto;
+}
+
+.pi-scope-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--openbot-space-1-5);
+  margin: 0;
+  border: 0;
+  padding: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-canvas);
+}
+
+.pi-scope-option {
+  padding: var(--openbot-space-1-5) var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+  cursor: pointer;
+}
+
+.pi-scope-option[data-active="true"] {
+  background: var(--openbot-bg-surface-raised);
+  color: var(--openbot-text-primary);
+}
+
+/* Direction B: Central Settings -> People & agents modal */
+.pi-b-settings-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - var(--openbot-space-8));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-6);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 24px 56px var(--openbot-shadow-dialog);
+}
+
+.pi-profile-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.pi-agent-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.pi-agent-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+}
+
+/* Direction C: Compact Agent Quick Sheet popover dropped from header */
+.pi-c-quick-sheet {
+  position: fixed;
+  z-index: 44;
+  top: 56px;
+  inset-inline-start: 300px;
+  width: 340px;
+  max-width: calc(100vw - var(--openbot-space-6));
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-palette);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 18px 44px var(--openbot-shadow-dialog);
+}
+
+/* ---------------------------------------------------------------- Responsive 390 px phone web */
+
+@media (max-width: 720px) {
+  .pi-a-popover {
+    top: auto;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--openbot-radius-xl) var(--openbot-radius-xl) 0 0;
+    padding-bottom: var(--openbot-space-6);
+  }
+
+  .pi-scrim {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .pi-b-sheet,
+  .pi-b-settings-modal {
+    max-width: 100%;
+    max-height: 88vh;
+    border-radius: var(--openbot-radius-xl) var(--openbot-radius-xl) 0 0;
+    padding: var(--openbot-space-4) var(--openbot-space-4) var(--openbot-space-6);
+  }
+
+  .pi-a-island {
+    top: var(--openbot-space-2);
+    width: calc(100vw - var(--openbot-space-4));
+    max-width: calc(100vw - var(--openbot-space-4));
+    border-radius: var(--openbot-radius-card);
+    padding: var(--openbot-space-2) var(--openbot-space-3);
+  }
+
+  .pi-a-island-title,
+  .pi-a-island-meta {
+    white-space: normal;
+  }
+
+  .pi-b-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--openbot-space-2);
+    padding: var(--openbot-space-3);
+  }
+
+  .pi-b-banner-actions {
+    justify-content: flex-end;
+  }
+
+  .pi-c-quick-sheet {
+    top: auto;
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--openbot-radius-xl) var(--openbot-radius-xl) 0 0;
+    padding-bottom: var(--openbot-space-6);
+  }
+
+  .pi-a-drawer {
+    width: 100%;
+  }
+
+  .pi-c-profile-page {
+    padding: var(--openbot-space-4);
+  }
+
+  .pi-header-b-popover {
+    width: calc(100vw - var(--openbot-space-6));
+  }
+}
