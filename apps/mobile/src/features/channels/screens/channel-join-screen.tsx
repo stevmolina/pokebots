@@ -76,7 +76,6 @@ export function ChannelJoinScreen() {
             placeholder={t("mobile.channel.bridge.joinInvitePlaceholder")}
             autoCapitalize="none"
             autoCorrect={false}
-            keyboardType="url"
             value={invite}
             onChangeText={setInvite}
           />
