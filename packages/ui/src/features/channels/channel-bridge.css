@@ -45,25 +45,6 @@
   height: var(--openbot-icon-xs);
 }
 
-/* The web client's phone layout: the title pill is narrow, so the badge shows only the marks. The
-   badge keeps its words for a screen reader. */
-@media (max-width: 720px) {
-  .bridged-shared-long {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .bridged-shared-badge {
-    margin-inline-start: var(--openbot-space-1);
-  }
-  .channel-header-copy:has(.bridged-shared-badge) .channel-header-title {
-    display: none;
-  }
-}
-
 /* Sidebar: a small globe after the channel name. */
 .bridged-sidebar-mark {
   display: inline-flex;
@@ -137,18 +118,33 @@
   cursor: pointer;
 }
 
-/* The header pill is narrow beside an open panel: the channel name keeps its place, and the badge
-   and the channel title give way. */
-.channel-header-copy:has(.bridged-shared-badge) h1 {
-  flex: 0 0 auto;
-  max-width: 14em;
-}
+/* The header pill gives way in steps when the header is narrow: beside an open side panel, in a narrow
+   window, and on a phone. First the channel title goes, then the badge keeps only its server marks.
+   The badge never cuts its words, so the pill never shows two ellipses, and the channel name keeps
+   the room that is left. `channel-header` is the chat header (channels.css). The badge keeps its
+   words for a screen reader, and its tooltip says them too. */
 .bridged-shared-badge {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
+  flex: none;
 }
-.bridged-shared-long {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.bridged-shared-badge > .bridged-server-stack {
+  flex: none;
+}
+@container channel-header (width < 45rem) {
+  .channel-header-copy:has(.bridged-shared-badge) .channel-header-title {
+    display: none;
+  }
+}
+@container channel-header (width < 40rem) {
+  .bridged-shared-badge {
+    margin-inline-start: var(--openbot-space-1);
+    padding-inline: var(--openbot-space-1);
+  }
+  .bridged-shared-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

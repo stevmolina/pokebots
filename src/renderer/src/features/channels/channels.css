@@ -409,6 +409,8 @@
  */
 .conversation-header:has(> .conversation-heading-group > .channel-title) {
   position: relative;
+  /* The pill takes the width of its content, so the header is the container that its parts measure. */
+  container: channel-header / inline-size;
 }
 .conversation-heading-group > .channel-title.ui-button {
   position: absolute;
@@ -431,6 +433,26 @@
 }
 .conversation-heading-group > .channel-title h1 {
   font-weight: var(--openbot-weight-medium);
+}
+/* A narrow chat, as beside an open side panel at the smallest window, has no room for a centred pill
+   that keeps clear of the buttons on both sides. The pill then starts at the leading edge and takes
+   the room before the trailing buttons, so the channel name stays readable. The phone layout of the
+   web client keeps its centred pill (web-phone-chat.css). */
+@media (min-width: 721px) {
+  @container channel-header (width < 25rem) {
+    .conversation-heading-group > .channel-title.ui-button {
+      position: static;
+      min-width: 0;
+      max-width: 100%;
+      flex: 0 1 auto;
+    }
+  }
+  /* Narrower still, the pill shows one face, and the name takes the room of the others. */
+  @container channel-header (width < 16rem) {
+    .channel-title .channel-avatar .agent-avatar + .agent-avatar {
+      display: none;
+    }
+  }
 }
 /* The overlapping faces are cut out in the colour of the pill that they sit on. The window rules
    set this to the page colour with the same parts, so these name more of them. */
@@ -471,10 +493,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The topic shrinks long before the name does, so the name ends in an ellipsis only when the topic
+   is gone. */
 .channel-header-title {
   min-width: 0;
   overflow: hidden;
-  flex: 1 1 auto;
+  flex: 1 1000 auto;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);

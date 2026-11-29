@@ -29,9 +29,13 @@ export function BridgedServerMark(props: { server: BridgedServer; size?: "sm" | 
 }
 
 /** Overlapping server marks. */
-export function BridgedServerStack(props: { servers: readonly BridgedServer[]; size?: "sm" | "md" | undefined }) {
+export function BridgedServerStack(props: {
+  servers: readonly BridgedServer[];
+  size?: "sm" | "md" | undefined;
+  title?: string | undefined;
+}) {
   return (
-    <span class="bridged-server-stack" aria-hidden="true">
+    <span class="bridged-server-stack" aria-hidden="true" title={props.title}>
       <For each={props.servers.slice(0, 4)}>{(server) => <BridgedServerMark server={server} size={props.size} />}</For>
     </span>
   );
@@ -62,7 +66,8 @@ export function ChannelSharedBadge(props: { servers: readonly BridgedServer[]; r
       title={props.paused ? t("channel.bridge.pausedShort") : t("channel.bridge.linkedTo", { room: props.roomName })}
     >
       <Show when={props.servers.length} fallback={<Globe2 class="bridged-shared-globe" aria-hidden="true" />}>
-        <BridgedServerStack servers={props.servers} />
+        {/* A narrow header shows only the marks, so their tooltip says how many servers share it. */}
+        <BridgedServerStack servers={props.servers} title={label()} />
       </Show>
       <span class="bridged-shared-long">{label()}</span>
     </Badge>
