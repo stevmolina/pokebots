@@ -41,12 +41,12 @@ export const BRIDGED_CHANNEL = {
 } as const;
 
 /** A person: you, or a member on another server. Their round avatar has their initials. */
-export interface BridgedPerson {
+interface BridgedPerson {
   name: string;
   accent: string;
 }
 
-export const BRIDGED_PEOPLE = {
+const BRIDGED_PEOPLE = {
   steven: { name: "Steven", accent: "#2f7cf6" },
   vic: { name: "Vic", accent: "#e0691f" },
   renzo: { name: "Renzo", accent: "#3a9f7a" },
