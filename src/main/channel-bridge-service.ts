@@ -84,7 +84,7 @@ type BridgeErrorKey =
   | "error.team.bridgeNotLinked";
 const bridgeError = (key: BridgeErrorKey) => new ChannelBridgeError({ cause: new Error(sourceText(key)) });
 
-type Decision = { kind: BridgedKind; sender: string; text: string } | "skip" | "wait";
+type Decision = { kind: BridgedKind; sender: string; senderId?: string; text: string } | "skip" | "wait";
 
 /** What goes to the room for one channel message: a person's or an agent's finished answer. */
 export function outboundMessage(
@@ -101,7 +101,7 @@ export function outboundMessage(
   if (entry.author.kind === "member") {
     // A routine run, an agent's request from another chat and a workflow are not people.
     if (/^(?:routine|agent|workflow):/u.test(entry.author.id)) return "skip";
-    return { kind: "p", sender: entry.author.name, text: message.text };
+    return { kind: "p", sender: entry.author.name, senderId: entry.author.id, text: message.text };
   }
   if (message.author !== "assistant") return "skip";
   const answer =
@@ -121,8 +121,9 @@ export interface ChannelBridgeServiceOptions {
   channels: ChannelService;
   /** The name this server shows in the room. */
   serverName: () => string;
-  /** The name of the person who links or joins, for the note in the room. */
   agentName: (agentId: string) => string | null;
+  /** The name that other servers read for a person of this server. Absent: the stored name. */
+  personName?: (personId: string, storedName: string) => string;
   /** Milliseconds; the E2E check makes them short. */
   timing?: { scanDelay?: number; retry?: number; busy?: number };
 }
@@ -165,8 +166,10 @@ export class ChannelBridgeService {
   readonly execute = Effect.fn("ChannelBridgeService.execute")(function* (
     this: ChannelBridgeService,
     request: ChannelBridgeRequest,
-    actor: { id: string; name: string },
+    requester: { id: string; name: string },
   ) {
+    // The notes name the person as the other servers know them, not as "You".
+    const actor = { id: requester.id, name: this.#personName(requester.id, requester.name) };
     switch (request.kind) {
       case "rooms": {
         const reply = yield* this.#call({ path: "/rooms" });
@@ -352,6 +355,10 @@ export class ChannelBridgeService {
     return (yield* this.#decode(sendReply, reply)).id;
   });
 
+  #personName(personId: string, storedName: string): string {
+    return this.options.personName?.(personId, storedName) ?? storedName;
+  }
+
   #call(input: RoomsCallInput) {
     return this.options.rooms.call(input).pipe(Effect.mapError(() => bridgeError("error.team.roomsRequestFailed")));
   }
@@ -478,7 +485,8 @@ export class ChannelBridgeService {
       if (decision.kind === "a" && bridge.paused) continue;
       const receipt = `channel-bridge:${channelId}:${entry.id}`;
       if (store.database.commandResult(receipt) !== undefined) continue;
-      const sent = yield* this.#post(bridge, decision.kind, decision.sender, decision.text).pipe(
+      const sender = decision.senderId ? this.#personName(decision.senderId, decision.sender) : decision.sender;
+      const sent = yield* this.#post(bridge, decision.kind, sender, decision.text).pipe(
         Effect.catch((failure) => Effect.succeed(failure)),
       );
       if (sent === null) return SIGNED_OUT_MS;

@@ -2240,6 +2240,21 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   /**
+   * The name of a person of this server as other servers read it in a bridged channel. This
+   * computer's user is stored as "You" when the account has no name; the account name, or the start
+   * of its email, replaces it. A team member keeps the stored name.
+   */
+  channelPersonName(personId: string, storedName: string): string {
+    if (this.channelPersonIsRemote(personId)) return storedName;
+    try {
+      const user = this.#options.getSignedInUser();
+      return user.name?.trim() || user.email.split("@")[0] || storedName;
+    } catch {
+      return storedName;
+    }
+  }
+
+  /**
    * The level of `personId`, who asked a channel member to add or remove `agentId`, for that agent:
    * the level their own save through the Team API has. This computer's user manages every agent. A
    * person who is no longer an active member of the team has none.

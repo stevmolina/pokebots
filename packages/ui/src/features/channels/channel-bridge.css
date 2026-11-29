@@ -136,3 +136,19 @@
   display: block;
   cursor: pointer;
 }
+
+/* The header pill is narrow beside an open panel: the channel name keeps its place, and the badge
+   and the channel title give way. */
+.channel-header-copy:has(.bridged-shared-badge) h1 {
+  flex: 0 0 auto;
+  max-width: 14em;
+}
+.bridged-shared-badge {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.bridged-shared-long {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -448,15 +448,30 @@ export class ChannelService {
         if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
         const { bridge: _previous, ...rest } = channel;
         const updated: Channel = next ? { ...rest, bridge: next } : rest;
-        const messages = note
-          ? [this.message(channel.id, null, { kind: "coordinator", ...note.author }, note.text)]
-          : [];
+        const messages = note ? [this.bridgeNote(channel.id, note.author, note.text)] : [];
         const result = this.store.update(updated, { messages });
         this.publish(channel.id);
         return result;
       }),
     );
   });
+
+  /**
+   * A note of the room link: linked, unlinked, a server that joined or left. It is a channel-change
+   * row, as an agent's change of the channel is: clients show it as activity, and no model reads it.
+   */
+  private bridgeNote(channelId: string, author: { id: string; name: string }, text: string): ChannelMessage {
+    const note = this.message(
+      channelId,
+      null,
+      { kind: "coordinator", ...author },
+      text,
+      randomUUID(),
+      CHANNEL_CHANGE_ITEM_TYPE,
+    );
+    note.message = { ...note.message, source: "system" };
+    return note;
+  }
 
   /** The newest room message that the channel shows, so a restart reads the room from there. */
   bridgedThrough(channelId: string): number {
@@ -495,10 +510,9 @@ export class ChannelService {
         const servers = withBridgedServer(bridge.servers, remote);
         const linked: Channel = { ...channel, bridge: { ...bridge, servers } };
         if (remote.kind === "j" || remote.kind === "l") {
-          const note = this.message(
+          const note = this.bridgeNote(
             channel.id,
-            null,
-            { kind: "coordinator", id: `bridge:${remote.key}`, name: remote.server.slice(0, INPUT_LIMITS.accountName) },
+            { id: `bridge:${remote.key}`, name: remote.server.slice(0, INPUT_LIMITS.accountName) },
             remote.text,
           );
           note.roomMessageId = input.roomMessageId;

@@ -2787,6 +2787,7 @@ export async function createApplicationServices({
     channels: service.channels,
     serverName: () => devServerName ?? host.getStatus().serverName ?? hostname(),
     agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
+    personName: (personId, storedName) => host.channelPersonName(personId, storedName),
   });
   teardown.push(TEARDOWN_ORDER.channelBridge, "bridged channels", () => Effect.runPromise(channelBridge.stop()));
   teardown.push(TEARDOWN_ORDER.threadAutoArchive, "the automatic thread archive", () =>
