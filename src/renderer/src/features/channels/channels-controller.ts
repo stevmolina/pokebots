@@ -100,7 +100,7 @@ export interface ChannelsEnvironment {
   onList?: (channels: ChannelSummary[], scope: string) => void;
 }
 
-export interface ChannelBridgeEnvironment {
+interface ChannelBridgeEnvironment {
   /** Whether the host links channels to rooms (`channel-bridge-v1`). */
   supported: () => boolean;
   /** Whether this reader can link, unlink, invite and join: this computer, or an owner or admin. */
@@ -117,7 +117,7 @@ export interface ChannelBridgeEnvironment {
   joined: (serverId: string, channelId: string) => void;
 }
 
-export type ChannelBridgeJoinTarget = ServerMarkServer & { id: string; name: string; local: boolean };
+type ChannelBridgeJoinTarget = ServerMarkServer & { id: string; name: string; local: boolean };
 
 export type ChannelsController = ReturnType<typeof createChannelsController>;
 
