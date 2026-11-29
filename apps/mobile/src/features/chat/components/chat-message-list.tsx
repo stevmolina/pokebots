@@ -2,6 +2,7 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
+import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
@@ -51,6 +52,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { BridgedServerMark } from "@/features/channels/components/bridged-server-mark";
 import { ChatActivityRow, type ChatActivitySpec } from "@/features/chat/components/chat-activity-row";
 import { ChatAppSuggestion } from "@/features/chat/components/chat-app-suggestion";
 import { type ApprovalDecision, approvalTitle, ChatApprovalCard } from "@/features/chat/components/chat-approval-card";
@@ -817,6 +819,8 @@ const MessageRow = memo(function MessageRow({
   );
   // The author of a channel message: its agent, or a person.
   const speaker = message.kind === "message" && message.speaker ? agentsById.get(message.speaker.id) : undefined;
+  // A person or agent on another server, through a linked room: the name, then the server.
+  const speakerOrigin = message.kind === "message" && message.speaker ? bridgedAuthorOrigin(message.speaker) : null;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
@@ -1027,9 +1031,21 @@ const MessageRow = memo(function MessageRow({
             ) : null}
             <Typography.Paragraph type="body-xs" className="shrink text-muted" numberOfLines={1}>
               {message.superseded
-                ? t("mobile.chat.speaker.superseded", { name: message.speaker.name })
-                : message.speaker.name}
+                ? t("mobile.chat.speaker.superseded", { name: speakerOrigin?.sender ?? message.speaker.name })
+                : (speakerOrigin?.sender ?? message.speaker.name)}
             </Typography.Paragraph>
+            {speakerOrigin ? (
+              <View
+                className="shrink flex-row items-center gap-1"
+                accessible
+                accessibilityLabel={t("mobile.channel.bridge.from", { server: speakerOrigin.server })}
+              >
+                <BridgedServerMark serverKey={speakerOrigin.serverKey} name={speakerOrigin.server} size={14} />
+                <Typography.Paragraph type="body-xs" className="shrink text-muted opacity-70" numberOfLines={1}>
+                  {speakerOrigin.server}
+                </Typography.Paragraph>
+              </View>
+            ) : null}
           </View>
         ) : null}
         {message.imageGeneration ? (
@@ -2326,6 +2342,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical
+        // Keep taps on the centered header pill directly under the iOS status bar from scrolling the chat to the top.
+        scrollsToTop={false}
         onContentSizeChange={onContentSizeChange}
         onLayout={onViewportLayout}
         onScrollBeginDrag={onScrollBeginDrag}

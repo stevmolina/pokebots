@@ -12,7 +12,7 @@ import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
 /** One icon per wait reason, the same icons as the desktop sidebar. */
-const WAIT_ICON = {
+export const WAIT_ICON = {
   question: MessageCircleQuestionMark,
   approval: ShieldCheck,
   takeover: MousePointer2,

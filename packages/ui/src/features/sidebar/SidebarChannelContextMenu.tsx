@@ -1,7 +1,7 @@
 /** The right-click menu on a channel, in the pinned strip and in a section alike. */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
-import { ContextMenu, Hash, Pin, PinOff, RotateCcw } from "@pokebots/ui";
+import { ContextMenu, Hash, Link2, Pin, PinOff, RotateCcw } from "@pokebots/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { DeleteIcon, EditIcon } from "./SidebarIcons";
@@ -36,6 +36,14 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
           <EditIcon />
           <span>{t("sidebar.channelMenu.edit")}</span>
         </ContextMenu.Item>
+        <Show when={props.onCopyChannelLink}>
+          {(copyLink) => (
+            <ContextMenu.Item onSelect={() => copyLink()(menuProps.channel.id)}>
+              <Link2 class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("plugin.copyLink")}</span>
+            </ContextMenu.Item>
+          )}
+        </Show>
         <Show when={props.onDeleteChannel}>
           <ContextMenu.Separator />
           {/* The host refuses to delete a channel while a task runs there: the user stops it first. */}

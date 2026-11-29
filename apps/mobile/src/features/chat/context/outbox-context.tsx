@@ -136,6 +136,7 @@ async function deliverOutboxMessage(
           target.serverId,
           repeatSafe ? message.clientMessageId : undefined,
           message.createArtifact,
+          message.busy,
         );
       },
     });

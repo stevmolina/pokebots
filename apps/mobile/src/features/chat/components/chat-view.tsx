@@ -71,6 +71,7 @@ import type { MobileAgentActivity } from "@/features/workspace/model/agent-activ
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -106,6 +107,7 @@ import { ChatQueueButton } from "./chat-queue-button";
 import { ChatSelectionBar } from "./chat-selection-bar";
 import { addPastedFiles, ChatDropTarget } from "./composer-paste-target";
 import { type ComposerVoice, liveVoice } from "./composer-voice";
+import { useBusySend } from "./use-busy-send";
 import type { ChatQueueController } from "./use-chat-queue";
 import { useComposerDictation, useComposerDictationWithSettings } from "./use-composer-dictation";
 import { useGptLiveConversation } from "./use-gpt-live-conversation";
@@ -1083,7 +1085,7 @@ export function ChatView({
     };
   }, [stopTurn, activeTurnId, target.id, errorMessage, t, failureContext]);
 
-  function sendMessage(value: string): void {
+  function sendMessage(value: string, busy?: BusySendAction): void {
     if (!canSend) return;
     const body = value.trim();
     const files = attachments.items;
@@ -1126,7 +1128,7 @@ export function ChatView({
         createArtifact,
       );
     } else {
-      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces, createArtifact);
+      deliver(body, submittedReply ? hostMessageId(submittedReply.id) : null, files, replaces, createArtifact, busy);
     }
     setArtifactDraft(null);
     attachments.clear();
@@ -1151,6 +1153,7 @@ export function ChatView({
     files: typeof attachments.items,
     replaces: readonly string[] = [],
     createArtifact = false,
+    busy?: BusySendAction,
   ): OutboxMessage {
     setSendError(null);
     setSelection(null);
@@ -1175,7 +1178,14 @@ export function ChatView({
               target.members.map((member) => ({ agentId: member.id })),
             ),
           },
-      { text, replyToMessageId, files, ...(createArtifact ? { createArtifact: true } : {}) },
+      {
+        text,
+        replyToMessageId,
+        files,
+        ...(createArtifact ? { createArtifact: true } : {}),
+        // A long press on Send while the agent works, for an agent chat only.
+        ...(busy && target.kind === "agent" ? { busy } : {}),
+      },
       replaces,
     );
   }
@@ -1280,7 +1290,14 @@ export function ChatView({
   }, []);
   const latestSend = useRef(sendMessage);
   latestSend.current = sendMessage;
-  const send = useCallback((value: string) => latestSend.current(value), []);
+  const send = useCallback((value: string, busy?: BusySendAction) => latestSend.current(value, busy), []);
+  // As Enter and Cmd+Enter on desktop: a tap on Send follows the agent's mode, a hold does the other.
+  const busySend = useBusySend({
+    serverId: target.serverId,
+    agentId: target.kind === "agent" ? target.id : null,
+    busy: Boolean(activeTurnId),
+    steers: queue?.steers ?? false,
+  });
   const cancelReply = useCallback(() => setReplyTarget(null), []);
   const respondToApproval = useCallback(
     (approval: PendingApproval, decision: ApprovalDecision) =>
@@ -1673,7 +1690,7 @@ export function ChatView({
                         ? t("mobile.chat.question.answerPlaceholder")
                         : selection
                           ? t("mobile.chat.selection.describe")
-                          : undefined
+                          : busySend.placeholder
                     }
                     bottomInset={insets.bottom}
                     disabled={!canSend}
@@ -1687,6 +1704,7 @@ export function ChatView({
                     modelButton={modelButton}
                     onChangeDraft={setDraft}
                     onSend={send}
+                    busySend={busySend.choice}
                     onStop={requestStop}
                     keyboardProgress={motion.keyboardProgress}
                     menuOpen={attachments.menuOpen}

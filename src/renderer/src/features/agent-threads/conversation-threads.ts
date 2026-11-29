@@ -58,6 +58,8 @@ export interface ConversationThreadsInput {
    * not have the message. Without it, a click on "Branched from" opens the agent's own chat at its latest message.
    */
   onOpenMainMessage?: ((messageId: string) => Promise<boolean>) | undefined;
+  /** Copies a shareable deep link for a session (main chat or side thread). */
+  onCopyLink?: ((id: string) => void) | undefined;
   /**
    * The agents that a new session can move to, from the agent picker of its empty view. Missing in a
    * window that shows one agent.
@@ -168,6 +170,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     onRestore: (id) => void tabs.restore(agentId, id),
     onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
     onDelete: editable ? (id) => void tabs.remove(agentId, id) : undefined,
+    onCopyLink: input.onCopyLink,
   };
   return {
     background: list.filter((task) => task.state === "running" || task.state === "queued"),

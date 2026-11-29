@@ -82,6 +82,12 @@
     box-shadow: var(--phone-chat-glass-shadow);
   }
 
+  /* A channel pill is centred over the header. It keeps clear of the round buttons on each side and
+     takes the rest, so a long channel name has the most room. */
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-heading-group > .channel-title.ui-button {
+    max-width: calc(100% - 2 * (var(--phone-chat-button) + var(--openbot-space-3) + var(--openbot-space-2)));
+  }
+
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-title .agent-avatar {
     display: inline-flex;
     width: 28px;

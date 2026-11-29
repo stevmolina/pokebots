@@ -199,4 +199,13 @@ export const messages = {
   "error.team.providerUseInvalid": "Ten dostawca nie ma przełącznika włączania.",
   "error.team.brainContextUnsupported": "Ten serwer nie obsługuje kontekstu mózgu.",
   "error.team.roomsListeningUnsupported": "Ten serwer nie obsługuje słuchania Rooms.",
+  "error.team.bridgeUnavailable":
+    "Ten serwer nie może udostępniać kanałów innym serwerom. Zaktualizuj go do najnowszego Pokebots.",
+  "error.team.bridgeRoomLinked": "Inny kanał na tym serwerze jest połączony z tym pokojem.",
+  "error.team.bridgeInviteOwnerOnly": "Tylko właściciel pokoju może utworzyć link z zaproszeniem.",
+  "error.team.bridgeWaitingForOwner":
+    "Najpierw właściciel pokoju musi cię zatwierdzić. Spróbuj ponownie po zatwierdzeniu.",
+  "error.team.bridgeInviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",
+  "error.team.bridgeAlreadyLinked": "Ten kanał jest już połączony z pokojem.",
+  "error.team.bridgeNotLinked": "Ten kanał nie jest połączony z pokojem.",
 } as const satisfies PartialTranslation<typeof source>;

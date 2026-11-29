@@ -303,6 +303,8 @@ export interface DeliveryContext {
   channelId?: string;
   /** The side thread that an agent sent the message from. */
   senderTaskId?: string;
+  /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
+  agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
   createArtifact?: true;
   /** A teammate's result that went back to the queue after a restart stopped its turn. */
@@ -3953,6 +3955,14 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  /** True when this message is the opening brief of `openbot.start_task`, not a later self-session message. */
+  #isStartTaskBrief(messageId: string): boolean {
+    for (const [key, id] of Object.entries(this.#state.idempotency)) {
+      if (id === messageId && key.startsWith(AGENT_TASK_START_KEY_PREFIX)) return true;
+    }
+    return false;
+  }
+
   #context(
     delivery: StoredDelivery,
     positions?: ReadonlyMap<string, number>,
@@ -3967,6 +3977,14 @@ export class MailboxStore {
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
+      // A start_task brief is a message from the agent to itself. A later message to another
+      // session of the same agent is not, so the prompt must not treat every self-message as a brief.
+      ...(message.sender.kind === "agent" &&
+      message.sender.agentId === delivery.recipientAgentId &&
+      message.agentTaskRequest === undefined &&
+      this.#isStartTaskBrief(message.id)
+        ? { agentTaskStart: true as const }
+        : {}),
       ...(message.createArtifact ? { createArtifact: true as const } : {}),
       // A later usage-limit or plan continuation of the requeued turn has its own note.
       ...(this.#state.idempotency[`${RESTARTED_RESULT_KEY_PREFIX}${delivery.id}`] !== undefined &&

@@ -114,6 +114,7 @@ import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import {
@@ -150,6 +151,7 @@ import {
 } from "@pokebots/contracts/team-protocol/current";
 import { EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/events-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
+import { HOME_AGENT_RULES_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
@@ -172,6 +174,7 @@ import { MCP_SIGN_IN_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-si
 import { MEMORY_REVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
@@ -728,6 +731,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
     canUseRooms: (serverId) => has(serverId, ROOMS_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
+    canBridgeChannels: (serverId) => has(serverId, CHANNEL_BRIDGE_CAPABILITY),
     canUseBrain: (serverId) => has(serverId, BRAIN_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     // The host grants `agent-tasks-v1` with it, and the phone opens the new thread through those routes.
@@ -758,6 +762,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canInstallAgentTemplate: (serverId) => has(serverId, AGENT_INSTALL_CAPABILITY),
     canEditQueue: (serverId) => has(serverId, TEAM_QUEUE_EDIT_CAPABILITY),
     canCreateArtifact: (serverId) => has(serverId, ARTIFACT_REQUEST_CAPABILITY),
+    canQueueOnly: (serverId) => has(serverId, MESSAGE_QUEUE_ONLY_CAPABILITY),
     canReadModelSteering: (serverId) => has(serverId, MODEL_STEERING_CAPABILITY),
     canRetryMessage: (serverId) => has(serverId, TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
@@ -866,6 +871,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, SKILL_LEARNING_CAPABILITY, "mobile.server.settings.learningUnsupported");
   const homeAgentRulesAdmin = (serverId: string) =>
     capabilityApi(serverId, HOME_AGENT_RULES_CAPABILITY, "error.team.homeAgentRulesUnsupported");
+  /** A host with v2 offers every rule file; an older host offers the two v1 files. */
+  const homeAgentRulesV2 = (serverId: string) => hasCapability(capabilities, serverId, HOME_AGENT_RULES_V2_CAPABILITY);
   const threadAutoArchiveAdmin = (serverId: string) =>
     capabilityApi(serverId, THREAD_AUTO_ARCHIVE_CAPABILITY, "error.team.threadAutoArchiveUnsupported");
   const browsingMemoryAdmin = (serverId: string) =>
@@ -987,9 +994,10 @@ export function createHostRequestActions({
     loadSkillLearning: async (serverId) => runTeamRequest(getHostSkillLearning(skillLearningAdmin(serverId))),
     setSkillLearning: async (mode, serverId) =>
       runTeamRequest(setHostSkillLearning(skillLearningAdmin(serverId), mode)),
-    loadHomeAgentRules: async (serverId) => runTeamRequest(getHostHomeAgentRules(homeAgentRulesAdmin(serverId))),
+    loadHomeAgentRules: async (serverId) =>
+      runTeamRequest(getHostHomeAgentRules(homeAgentRulesAdmin(serverId), homeAgentRulesV2(serverId))),
     setHomeAgentRules: async (preference, serverId) =>
-      runTeamRequest(setHostHomeAgentRules(homeAgentRulesAdmin(serverId), preference)),
+      runTeamRequest(setHostHomeAgentRules(homeAgentRulesAdmin(serverId), preference, homeAgentRulesV2(serverId))),
     loadThreadAutoArchive: async (serverId) =>
       runTeamRequest(getHostThreadAutoArchive(threadAutoArchiveAdmin(serverId))),
     setThreadAutoArchive: async (setting, serverId) =>
@@ -1433,8 +1441,14 @@ export function createHostRequestActions({
       runTeamRequest(startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
-    sendAgentTaskMessage: async (input, serverId) =>
-      runTeamRequest(sendAgentTaskMessage(threadMessageApi(serverId, input.attachmentDraftIds), input)),
+    sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>
+      runTeamRequest(
+        sendAgentTaskMessage(
+          threadMessageApi(serverId, input.attachmentDraftIds),
+          // A host without `message-queue-only-v1` follows the agent's busy-message mode, as on desktop.
+          queueOnly && has(serverId, MESSAGE_QUEUE_ONLY_CAPABILITY) ? { ...input, queueOnly: true } : input,
+        ),
+      ),
     controlAgentTask: async (action, input, serverId) =>
       runTeamRequest(agentTaskControl(tasksApi(serverId), action, input)),
     renameAgentThread: async (input, serverId) => runTeamRequest(renameAgentThread(threadsApi(serverId), input)),

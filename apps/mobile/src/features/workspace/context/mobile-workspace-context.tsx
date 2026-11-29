@@ -67,6 +67,10 @@ import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac
 import { MACHINE_RESOURCES_CAPABILITY } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { MCP_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-access-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_QUEUE_ONLY_CAPABILITY,
+  MESSAGE_QUEUE_ONLY_ROUTE,
+} from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -237,6 +241,7 @@ import {
 } from "@/features/workspace/model/drawer-snapshot";
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
+import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
 import {
   dropApproval,
   InactiveRequestError,
@@ -316,8 +321,6 @@ const NO_IDS: string[] = [];
 /** A create whose answer got lost sends its id again and gets the first agent (`agent-create-operation-v1`). */
 const createOperationId = retryOperationIds(() => Crypto.randomUUID());
 const NO_AGENTS: MobileAgent[] = [];
-/** The longest that the servers which are not selected wait for the selected one on a return to the app. */
-const OTHER_SERVERS_RETURN_DELAY_MS = 3_000;
 /** How long the app waits at start for the first server before it opens a server that is online. */
 const STARTUP_SERVER_WAIT_MS = 4_000;
 /**
@@ -496,6 +499,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     startDrawerSnapshots(`${session.apiUrl}:${session.user.id}`);
     return createWorkspaceCache(`${session.apiUrl}:${session.user.id}`);
   }, [session.apiUrl, session.user.id]);
+  // The protocol, compact-rpc-v1 and Signal route of each server, so a new peer page connects in fewer
+  // round trips. They go with the workspace cache: sign-out, session end and server removal delete them.
+  const peerHints = useMemo<PeerHintCache | null>(
+    () =>
+      workspaceCache && {
+        read: (serverId) => workspaceCache.readHints(serverId),
+        write: (serverId, hints) => {
+          if (!removedServers.current.has(serverId))
+            void workspaceCache.writeHints(serverId, hints).catch(() => undefined);
+        },
+      },
+    [workspaceCache],
+  );
   useEffect(() => {
     startDrawerSnapshots(`${session.apiUrl}:${session.user.id}`);
     return () => startDrawerSnapshots(null);
@@ -1549,16 +1565,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     },
     [teamApi, liveState],
   );
-  /**
-   * Set on background entry with the selected server. Until it clears, the other servers stay
-   * inactive. A new selection ends it, so the server that the user leaves keeps its attempt. A
-   * selected server that cannot be online soon ends it too: the others do not wait for nothing.
-   */
-  const [hold, setHold] = useState<{ serverId: string | null } | null>(null);
-  const othersHeld = hold !== null && hold.serverId === activeServerId;
-  const handleServerUnavailable = useCallback((hostId: string) => {
-    if (hostId === activeServerIdRef.current) setHold(null);
-  }, []);
   const wakeReconnect = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(wakeReconnect.current), []);
   const limitFirstConnection = useCallback((hostId: string) => {
@@ -1635,7 +1641,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (status.phase === "online") connectionWaits.settle(hostId, null);
       else if (!resuming && status.phase !== "connecting")
         connectionWaits.settle(hostId, new Error(sourceText("error.remote.selectedServerOffline")));
-      if (status.phase === "online" && hostId === activeServerIdRef.current) setHold(null);
       // The status repeats each second while it waits, so each failed attempt asks once.
       if (status.phase === "online") wakeAttempts.current.delete(hostId);
       if (status.phase !== "waiting" && status.phase !== "cooldown") return;
@@ -1645,6 +1650,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     },
     [recoveryCountdowns, wakeSelectedServer, connectionWaits, limitFirstConnection],
   );
+  /** Signal says that the host of a server is not connected. The server shows as offline until it is online. */
+  const handleHostOffline = useCallback((hostId: string) => {
+    setServers((current) =>
+      current.some((server) => server.id === hostId && !server.hostOffline && server.state !== "online")
+        ? current.map((server) => (server.id === hostId ? { ...server, hostOffline: true } : server))
+        : current,
+    );
+  }, []);
   // The next retry of an offline server can be 30 seconds away, so a server starts when it is selected.
   useEffect(() => {
     if (!foreground || !activeServerId) return;
@@ -1679,26 +1692,6 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     }
     directoryRefresh.setActive(foreground);
   }, [foreground, directoryRefresh, conversationStore, connectionWaits, persistServer]);
-
-  // On a return to the app the selected server connects first; the others follow when it is online,
-  // or after a short wait. The phone then sets up the connection the user waits for alone, and the
-  // tickets of the other servers reach the account service later.
-  useEffect(() => {
-    if (!foreground) {
-      setHold({ serverId: activeServerIdRef.current });
-      return;
-    }
-    if (!activeServerIdRef.current) {
-      setHold(null);
-      return;
-    }
-    const timer = setTimeout(() => setHold(null), OTHER_SERVERS_RETURN_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [foreground]);
-  // A selection made during the hold ends it, also when the user then selects the first server again.
-  useEffect(() => {
-    if (hold && hold.serverId !== activeServerId) setHold(null);
-  }, [hold, activeServerId]);
 
   // The app starts on the first server of the list. When that server does not connect soon, such as
   // a computer that sleeps, the first server that is online opens instead. The saved order stays.
@@ -2431,14 +2424,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         targetServerId,
         clientMessageId,
         createArtifact,
+        busy,
       ) => {
         const serverId = targetServerId ?? agentsRef.current.find((candidate) => candidate.id === agentId)?.serverId;
         if (!serverId) throw new Error(currentText().t("mobile.workspace.error.agentUnavailable"));
         if (createArtifact && !hasCapability(serverCapabilities.current, serverId, ARTIFACT_REQUEST_CAPABILITY))
           throw new Error(currentText().t("error.team.claudeAiToolsUnsupported"));
+        // A host without `message-queue-only-v1` follows the agent's busy-message mode, as on desktop.
+        const queueOnly =
+          busy === "queue" && hasCapability(serverCapabilities.current, serverId, MESSAGE_QUEUE_ONLY_CAPABILITY);
         const receipt = await request(
           "POST",
-          createArtifact ? ARTIFACT_REQUEST_ROUTE : TEAM_API_ROUTES.agent.messages(agentId),
+          queueOnly
+            ? MESSAGE_QUEUE_ONLY_ROUTE
+            : createArtifact
+              ? ARTIFACT_REQUEST_ROUTE
+              : TEAM_API_ROUTES.agent.messages(agentId),
           (value) => {
             if (!isQueuedMessageReceipt(value)) throw new Error("The host returned an invalid message receipt.");
             return value;
@@ -2447,13 +2448,29 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             text,
             attachmentDraftIds,
             replyToMessageId,
-            ...(createArtifact ? { agentId } : {}),
+            ...(createArtifact || queueOnly ? { agentId } : {}),
+            ...(createArtifact && queueOnly ? { createArtifact: true } : {}),
             // The host uses this phone's zone for a routine the agent creates from the message.
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             ...(clientMessageId ? { clientMessageId } : {}),
           },
           serverId,
         );
+        // Steer: the message the host queued goes into the running turn, as Steer on its queue row.
+        // A host that steers each message took it in already. A failed steer leaves it in the queue.
+        const turnId = conversationStore.get(agentId)?.activeTurnId;
+        const queued = receipt.deliveries.find(
+          (delivery) => delivery.recipientAgentId === agentId && delivery.status === "queued",
+        );
+        if (busy === "steer" && turnId && queued) {
+          await request(
+            "POST",
+            TEAM_API_ROUTES.agent.queueSteer(agentId),
+            ignoreResponse,
+            { deliveryId: queued.id, expectedTurnId: turnId },
+            serverId,
+          ).catch(() => undefined);
+        }
         return conversationMessageId(receipt, agentId);
       },
       respondToPrompt: async (agentId, input) => {
@@ -2663,6 +2680,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         : NO_AGENTS,
     [activeServerHasPreferences, agents, activeServer.id, hiddenAgentIds],
   );
+  const searchAgents = useMemo(() => {
+    const joined = new Set(servers.map((server) => server.id));
+    const shown = (agent: MobileAgent) =>
+      joined.has(agent.serverId) &&
+      !preferences[agent.serverId]?.hidden.includes(agent.id) &&
+      !hostHidden[agent.serverId]?.includes(agent.id);
+    return [
+      ...agents.filter((agent) => agent.serverId === activeServer.id && shown(agent)),
+      ...agents.filter((agent) => agent.serverId !== activeServer.id && shown(agent)),
+    ];
+  }, [agents, servers, preferences, hostHidden, activeServer.id]);
   const hiddenAgents = useMemo(
     () => agents.filter((agent) => agent.serverId === activeServer.id && hiddenAgentIds.includes(agent.id)),
     [agents, activeServer.id, hiddenAgentIds],
@@ -2823,6 +2851,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       agents,
       activeServer,
       activeAgents,
+      searchAgents,
       hiddenAgents,
       hiddenAgentIdsByServer,
       pinnedAgentIds,
@@ -2858,6 +2887,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     servers,
     activeServer,
     activeAgents,
+    searchAgents,
     hiddenAgents,
     hiddenAgentIdsByServer,
     pinnedAgentIds,
@@ -2905,19 +2935,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             serversReady={serverDirectoryState === "ready"}
             agents={directoryAgents}
           />
+          {/* On a return to the app all servers connect at once. Each one has its own page, ticket and
+              Signal socket, and the account service and Signal take several at a time. */}
           {servers.map((server) => (
             <ServerConnection
               key={server.id}
               hostId={server.id}
               publicKey={server.publicKey}
-              active={foreground && (!othersHeld || server.id === activeServerId)}
+              active={foreground}
               directory={directory}
+              peerHints={peerHints}
               register={registerConnection}
               load={loadServer}
               onStatus={handleConnectionStatus}
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleTeamEvent}
-              onUnavailable={handleServerUnavailable}
+              onHostOffline={handleHostOffline}
             />
           ))}
         </View>

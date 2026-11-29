@@ -3,6 +3,7 @@ import {
   WEB_APP_AGENT_TEMPLATE_PARAM,
 } from "@pokebots/contracts/agent-template-links";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@pokebots/contracts/company-sign-in";
+import { createOpenBotEntityUrl } from "@pokebots/contracts/entity-links";
 import { type FirstTouch, readFirstTouch } from "@pokebots/contracts/first-touch";
 import { inviteUrlFromWebAppSearch, WEB_APP_INVITE_FIELDS } from "@pokebots/contracts/invite-links";
 import type { AppVariant, CentralAuthState, CentralAuthUser } from "@pokebots/contracts/ipc";
@@ -25,6 +26,7 @@ import { classifyFailure } from "@pokebots/telemetry";
 import { NotificationObserver } from "@pokebots/ui/alert";
 import { AccountLogin } from "@pokebots/ui/features/account/AccountLogin";
 import { AppLoadingScreen } from "@pokebots/ui/features/account/AppLoadingScreen";
+import { OpenInAppBanner } from "@pokebots/ui/features/mobile-app/OpenInAppBanner";
 import { currentText } from "@pokebots/ui/text";
 import { Toaster, toast } from "@pokebots/ui/toast";
 import { Dynamic } from "@solidjs/web";
@@ -57,6 +59,7 @@ import { createWebAppearancePreference } from "./web-appearance-preference";
 import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
 import { syncWebChatBackground } from "./web-chat-background";
 import type { WebRuntimeFactory } from "./web-client-context";
+import { isMobileWebBrowser, takeWebEntityOpenLink } from "./web-entity-open";
 import { takeHostingReturn } from "./web-hosted-servers";
 import { createWebLanguagePreference } from "./web-language-preference";
 import { retireSignInStyles } from "./web-sign-in-styles";
@@ -292,6 +295,10 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const [inviteUrl, setInviteUrl] = createSignal(takeInviteLink());
   const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
+  const initialEntityLink = takeWebEntityOpenLink();
+  const [entityLink, setEntityLink] = createSignal(initialEntityLink);
+  const [openInAppDismissed, setOpenInAppDismissed] = createSignal(false);
+  const openInAppHref = initialEntityLink && isMobileWebBrowser() ? createOpenBotEntityUrl(initialEntityLink) : null;
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const initialBillingReturn = takeBillingReturn();
   const initialHostingReturn = takeHostingReturn();
@@ -720,6 +727,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
             mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}
           />
           <WebServiceWorkerUpdates />
+          <Show when={!openInAppDismissed() ? openInAppHref : null}>
+            {(href) => (
+              <OpenInAppBanner href={href()} variant={variant} onDismiss={() => setOpenInAppDismissed(true)} />
+            )}
+          </Show>
           <Show when={state.loaded && phoneAppShown()}>
             <WebPhoneAppScreen variant={variant} onContinue={() => setPhoneAppShown(false)} />
           </Show>
@@ -804,6 +816,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   onPluginSlugConsumed={() => setPluginSlug(null)}
                   marketplaceListing={marketplaceListing()}
                   onMarketplaceListingConsumed={() => setMarketplaceListing(null)}
+                  entityLink={entityLink()}
+                  onEntityLinkConsumed={() => setEntityLink(null)}
                   start={startLink()}
                   onStartConsumed={() => setStartLink(null)}
                   billingReturn={billingReturn()}

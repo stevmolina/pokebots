@@ -1,3 +1,4 @@
+import { isBridgedAuthorId } from "@pokebots/contracts/channel-bridge";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentAccessLevel,
@@ -84,7 +85,9 @@ export function requestPerson(request: ChannelMessage | null): { id: string; nam
   if (
     request?.author.kind !== "member" ||
     request.author.id.startsWith("routine:") ||
-    request.author.id.startsWith("agent:")
+    request.author.id.startsWith("agent:") ||
+    // A person on another server, through a linked room: not a person of this computer.
+    isBridgedAuthorId(request.author.id)
   )
     return null;
   return { id: request.author.id, name: request.author.name };

@@ -44,7 +44,7 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({
   if (!first) return null;
   const openTask = (taskId: string) => {
     void haptics.selection();
-    router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId } });
+    router.replace({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId } });
   };
   return (
     <View

@@ -1,4 +1,6 @@
 import type { BrainRequest, BrainResponse } from "./brain";
+import type { ChannelBridgeRequest, ChannelBridgeResult } from "./channel-bridge";
+import type { ParsedEntityLink } from "./entity-links";
 import type {
   AcpRegistryEntry,
   AcpRegistryInstallation,
@@ -871,6 +873,10 @@ export const IPC_ENDPOINTS = {
     // "Open Link in Side Panel" of the native menu of a chat link. Main sends the http or https address
     // to the window, and its open chat shows the page in the built-in browser.
     openLinkInPanel: event<string>()("app:open-link-in-panel"),
+    // Shareable entity deep links (server, bot, session, or channel). `takePendingEntityLink` is for a
+    // cold start; `openEntityLink` pushes a link that arrived while the window was already open.
+    takePendingEntityLink: request<undefined, ParsedEntityLink | null>()("app:take-pending-entity-link"),
+    openEntityLink: event<ParsedEntityLink>()("app:open-entity-link"),
     openExternal: request<ExternalDestination, void>()("app:open-external"),
     // Read only. The social toast asks for it to know how long and how much the user used OpenBot.
     getSentMessageStats: request<undefined, SentMessageStats>()("app:get-sent-message-stats"),
@@ -1628,6 +1634,11 @@ export const IPC_ENDPOINTS = {
     execute: scopedRequest<RoomsRequest & { account?: "linked" | IntegrationProfile | "manual" }, RoomsResult>()(
       "rooms:execute",
     ),
+  },
+  // The link of a channel to a room on Rooms (`channel-bridge-v1` on a joined server). Only an owner
+  // or admin can use it: every request uses the server's Rooms sign-in.
+  channelBridge: {
+    execute: scopedRequest<ChannelBridgeRequest, ChannelBridgeResult, "required">()("channel-bridge:execute"),
   },
   agentComputer: {
     manage: scopedRequest<ComputerManagementInput, ComputerManagementResult, "required">()("agent-computer:manage"),
@@ -2613,6 +2624,7 @@ export const IPC_GROUP_PATHS = {
   githubConnector: "githubConnector",
   onePasswordConnector: "onePasswordConnector",
   rooms: "rooms",
+  channelBridge: "channelBridge",
   agentComputer: "agentComputer",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",

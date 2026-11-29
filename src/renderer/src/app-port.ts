@@ -27,6 +27,8 @@ export interface AppPort {
   onQuitShortcutHint: OpenBotDesktopApi["onQuitShortcutHint"];
   onRunShortcut: OpenBotDesktopApi["onRunShortcut"];
   onOpenLinkInPanel: OpenBotDesktopApi["onOpenLinkInPanel"];
+  takePendingEntityLink: OpenBotDesktopApi["takePendingEntityLink"];
+  onOpenEntityLink: OpenBotDesktopApi["onOpenEntityLink"];
   setAppAppearancePreference: OpenBotDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: OpenBotDesktopApi["setAppInterfaceSizePreference"];
   setAppLanguagePreference: OpenBotDesktopApi["setAppLanguagePreference"];

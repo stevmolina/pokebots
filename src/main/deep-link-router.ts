@@ -21,6 +21,7 @@
  */
 
 import { parseAgentTemplateUrl } from "@pokebots/contracts/agent-template-links";
+import { type ParsedEntityLink, parseEntityLinkUrl } from "@pokebots/contracts/entity-links";
 import { type InviteLinkOptions, parseInviteUrl } from "@pokebots/contracts/invite-links";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@pokebots/contracts/marketplace-links";
 import { parsePluginUrl } from "@pokebots/contracts/plugin-links";
@@ -32,7 +33,8 @@ export type DeepLink =
   | { kind: "marketplace"; link: MarketplaceListingLink }
   | { kind: "mcp-auth"; state: string; code: string }
   | { kind: "slack-workspace"; nonce: string; grant: string }
-  | { kind: "discord-guild"; nonce: string; grant: string };
+  | { kind: "discord-guild"; nonce: string; grant: string }
+  | { kind: "entity"; target: ParsedEntityLink };
 
 /**
  * Where an MCP grant comes back when this machine could not bind a loopback port.
@@ -74,7 +76,17 @@ export function parseDeepLink(value: string, options: InviteLinkOptions = {}): D
     // Not a Marketplace listing. It opens the listing's page only; adding it is still a press of Add.
   }
 
-  return parseMcpAuthUrl(value) ?? parseSlackUrl(value);
+  const authLink = parseMcpAuthUrl(value) ?? parseSlackUrl(value);
+  if (authLink) return authLink;
+
+  try {
+    return {
+      kind: "entity",
+      target: parseEntityLinkUrl(value, { allowLocalDevelopmentOrigin: options.allowLocalDevelopmentApiUrl }),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**

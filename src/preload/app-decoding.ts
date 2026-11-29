@@ -8,6 +8,7 @@ import { isAgentTemplateId } from "@pokebots/contracts/agent-template-links";
 import { type AppShortcutCommand, isAppShortcutCommand } from "@pokebots/contracts/app-shortcut";
 import { type BillingState, parseBillingState } from "@pokebots/contracts/billing";
 import { type BillingDetails, parseBillingDetails } from "@pokebots/contracts/billing-details";
+import { normalizeEntityLinkTarget, type ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import {
   type HostedServerCatalog,
   type HostedServerList,
@@ -917,4 +918,24 @@ export function decodeBitwardenConnectorStatus(value: unknown): BitwardenConnect
   )
     throw new Error("Invalid Bitwarden connector response.");
   return { connected: value.connected, connecting: value.connecting, serverUrl: value.serverUrl, error: value.error };
+}
+
+export function decodeEntityLink(value: unknown): ParsedEntityLink {
+  if (!isDynamicRecord(value)) throw new Error("Invalid entity link payload.");
+  const readOptional = (key: string): string | null => {
+    const field = value[key];
+    if (field === null || field === undefined) return null;
+    if (!isString(field)) throw new Error("Invalid entity link payload.");
+    return field;
+  };
+  return normalizeEntityLinkTarget({
+    serverId: readOptional("serverId"),
+    agentId: readOptional("agentId"),
+    sessionId: readOptional("sessionId"),
+    channelId: readOptional("channelId"),
+  });
+}
+
+export function decodePendingEntityLink(value: unknown): ParsedEntityLink | null {
+  return value === null ? null : decodeEntityLink(value);
 }

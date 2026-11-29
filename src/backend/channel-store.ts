@@ -904,6 +904,19 @@ export class ChannelStore {
     ).map((row) => requiredStringColumn(row, "thread_id"));
   }
 
+  /** The newest room message id among the channel's messages, or 0. */
+  bridgedThrough(channelId: string): number {
+    const row = databaseRow(
+      this.database.connection
+        .prepare(
+          "SELECT MAX(json_extract(message_json, '$.roomMessageId')) AS through FROM projection_channel_messages WHERE channel_id = ?",
+        )
+        .get(channelId),
+    );
+    const through = row?.through;
+    return typeof through === "number" ? through : 0;
+  }
+
   /** Permanently removes a channel and its execution threads from every local projection. */
   delete(channelId: string, operationId: string = randomUUID()): void {
     if (!this.exists(channelId)) throw new Error(sourceText("error.backend.channelNotFound"));
@@ -925,6 +938,8 @@ export class ChannelStore {
         const routineIds = channelRoutineIds(db, channelId);
         revokeRoutineWebhooks(db, "channel", routineIds, { forget: true });
         deleteAggregateHistory(db, "channel", [channelId]);
+        // The receipts of the messages that the room link posted (`channel-bridge-service.ts`).
+        deleteAggregateHistory(db, "channel-bridge", [channelId]);
         deleteAggregateHistory(db, "channel-memory", memoryIds);
         deleteAggregateHistory(db, "channel-routine", routineIds);
         // Routine run events use the routine id as their aggregate id; one routine can own many runs.

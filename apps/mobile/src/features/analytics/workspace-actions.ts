@@ -24,7 +24,8 @@ export function trackWorkspaceActions(
       run("agent_action", { action: "delete", ...agentProperties(id) }, () => workspace.deleteAgent(id, serverId)),
     duplicateAgent: (id) =>
       run("agent_action", { action: "duplicate", ...agentProperties(id) }, () => workspace.duplicateAgent(id)),
-    sendMessage: (id, text, attachments = [], reply = null, server, clientMessageId) =>
+    // Every argument goes on: the wrapper once dropped "Create an artifact", which then sent a plain message.
+    sendMessage: (id, text, attachments = [], reply = null, server, clientMessageId, createArtifact, busy) =>
       run(
         "message_send",
         {
@@ -34,7 +35,7 @@ export function trackWorkspaceActions(
           attachment_count: attachments.length,
           is_reply: reply !== null,
         },
-        () => workspace.sendMessage(id, text, attachments, reply, server, clientMessageId),
+        () => workspace.sendMessage(id, text, attachments, reply, server, clientMessageId, createArtifact, busy),
       ),
     respondToPrompt: (id, input) =>
       run("agent_input_action", { kind: "prompt", decision: "answered" }, () => workspace.respondToPrompt(id, input)),

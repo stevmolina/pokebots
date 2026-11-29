@@ -4,6 +4,7 @@ import {
   ChevronRight,
   DropdownMenu,
   Ellipsis,
+  Link2,
   MessageCirclePlus,
   PanelRight,
   Pin,
@@ -84,6 +85,14 @@ function ThreadMenuActions(props: ThreadHeaderProps) {
         <MessageCirclePlus aria-hidden="true" />
         {t("conversation.sessions.new")}
       </DropdownMenu.Item>
+      <Show when={props.activeId !== "draft" && props.onCopyLink}>
+        {(copyLink) => (
+          <DropdownMenu.Item onSelectAfterClose={() => copyLink()(props.activeId)}>
+            <Link2 aria-hidden="true" />
+            {t("plugin.copyLink")}
+          </DropdownMenu.Item>
+        )}
+      </Show>
       <Show when={props.phoneActions?.onOpenPins}>
         {(openPins) => (
           <DropdownMenu.Item onSelectAfterClose={openPins()}>

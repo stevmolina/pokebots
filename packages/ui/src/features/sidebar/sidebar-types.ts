@@ -213,6 +213,8 @@ export interface SidebarProps {
   showingArchivedChannels?: boolean | undefined;
   onToggleArchivedChannels?: (() => void) | undefined;
   onCreateChannel?: (() => void) | undefined;
+  /** "Join a shared channel": an invite link to a room that other servers share. */
+  onJoinSharedChannel?: (() => void) | undefined;
   /** Marks every agent chat and channel read. The free-area menu offers it while `hasUnread` is set. */
   onMarkAllRead?: (() => void) | undefined;
   hasUnread?: boolean | undefined;
@@ -299,6 +301,10 @@ export interface SidebarProps {
   createSupported?: boolean | undefined;
   onCreateAgent: () => void;
   onEditAgent: (agentId: string) => void;
+  /** Copies a shareable deep link to this agent. Missing when deep-link copying is unavailable. */
+  onCopyAgentLink?: ((agentId: string) => void) | undefined;
+  /** Copies a shareable deep link to this channel. Missing when deep-link copying is unavailable. */
+  onCopyChannelLink?: ((channelId: string) => void) | undefined;
   duplicateSupported?: boolean | undefined;
   duplicatingAgentIds?: ReadonlySet<string> | undefined;
   onDuplicateAgent?: ((agentId: string) => Promise<void>) | undefined;

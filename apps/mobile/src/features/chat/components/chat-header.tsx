@@ -5,6 +5,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
+import Globe from "lucide-react-native/icons/globe";
 import Trash from "lucide-react-native/icons/trash";
 import { memo, useMemo } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
@@ -13,6 +14,7 @@ import { useUniwind } from "uniwind";
 import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
+import { BridgedServerStack } from "@/features/channels/components/bridged-server-mark";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
@@ -91,6 +93,7 @@ export const ChatHeader = memo(function ChatHeader({
   const barTop = useBarTop();
   const splitShown = useSplitLayout() !== null;
   const warning = useThemeColor("warning");
+  const mutedColor = String(useThemeColor("muted"));
   const calm = useCalmLook();
   // Keep Sessions in More on the calm agent chat. A side thread has its own More actions.
   const sessionsInMore = calm && actionsMenu === undefined;
@@ -165,6 +168,22 @@ export const ChatHeader = memo(function ChatHeader({
       <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>
         {title ?? target.name}
       </Typography.Paragraph>
+      {target.kind === "channel" && target.bridge ? (
+        <View
+          accessible
+          accessibilityLabel={
+            target.bridge.servers.length
+              ? t("mobile.channel.bridge.sharedWith", { count: target.bridge.servers.length })
+              : t("mobile.channel.bridge.sharedWaiting")
+          }
+        >
+          {target.bridge.servers.length ? (
+            <BridgedServerStack servers={target.bridge.servers} size={16} />
+          ) : (
+            <Globe size={14} color={mutedColor} />
+          )}
+        </View>
+      ) : null}
     </>
   );
 
@@ -305,6 +324,8 @@ export const ChatHeader = memo(function ChatHeader({
   const titleReserve = verticalBar ? 32 : 40 + (splitDetailRoot ? 0 : 56) + (actionsMenu === null ? 0 : 56);
   // In the native bar, the pill is as tall as the bar, as the bar buttons beside it are.
   const pillHeight = isIOS && !verticalBar ? NATIVE_BAR_HEIGHT : BAR_BUTTON_SIZE;
+  // Keep top slop at 0 so the pill touch target does not reach up into the iOS status bar.
+  const pillHitSlop = { top: 0, right: 8, bottom: 8, left: 8 };
   const titlePill = (
     <GlassView
       glassEffectStyle={liquidGlassAvailable ? "regular" : "none"}
@@ -331,7 +352,7 @@ export const ChatHeader = memo(function ChatHeader({
               : t("mobile.chat.threads.menu", { name: target.name })
           }
           className="min-w-0 flex-row items-center gap-2 pr-3 pl-2.5"
-          hitSlop={8}
+          hitSlop={pillHitSlop}
           style={{ height: pillHeight, maxWidth: kicker ? width - insets.left - insets.right - titleReserve : 220 }}
           onPress={pillMenu.open}
         >
@@ -349,7 +370,7 @@ export const ChatHeader = memo(function ChatHeader({
           className="min-w-0 shrink flex-row items-center gap-2 self-stretch pr-4 pl-2.5"
           accessibilityRole="button"
           accessibilityLabel={t("mobile.chat.header.info", { name: target.name })}
-          hitSlop={8}
+          hitSlop={pillHitSlop}
           // A long title, such as a side thread's, stays clear of the button on the other side.
           style={{ maxWidth: kicker ? width - insets.left - insets.right - titleReserve : 220 }}
           onPress={() => {

@@ -119,7 +119,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
    * thread does not open, and the main session stays.
    */
   async function openConversation(agentId: string, threadId: string): Promise<void> {
-    const find = () => tasks.snapshot(agentId)?.tasks.find((entry) => entry.threadId === threadId);
+    const find = () =>
+      tasks.snapshot(agentId)?.tasks.find((entry) => entry.id === threadId || entry.threadId === threadId);
     if (!find() && tasks.available()) await tasks.loadTasks(agentId);
     if (!scopeIsCurrent()) return;
     const entry = find();

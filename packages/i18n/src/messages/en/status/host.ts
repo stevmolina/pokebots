@@ -11,4 +11,10 @@ export const messages = defineMessages("status.host", {
   "status.host.stopping": "Making this Pokebots private…",
   "status.host.private": "This Pokebots is private.",
   "status.host.removed": "This Pokebots was removed from your account. Publish it again to share it.",
+  "status.host.bridgeRoomNotice": "A channel that Pokebots servers share. Each message names its server.",
+  "status.host.bridgeJoinedNote": "{person} added #{channel} on {server}.",
+  "status.host.bridgeLeftNote": "{server} left this room.",
+  "status.host.bridgeLinkedNote":
+    "{person} linked this channel to the room {room}. Messages here now go to every server in the room.",
+  "status.host.bridgeUnlinkedNote": "{person} unlinked this channel from the room {room}.",
 });

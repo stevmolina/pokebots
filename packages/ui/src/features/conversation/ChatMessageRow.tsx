@@ -15,6 +15,7 @@ import { avatarHeadColor } from "../../bloub-avatar";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { BridgedOrigin } from "../channels/ChannelBridgeParts";
 import type { AttachmentDownloads, AttachmentMediaSource } from "./AttachmentCards";
 import { chatBubbleColor, useBackdropBubbles } from "./BackdropBubbles";
 import type { MessageImageFile } from "./MarkdownMessageText";
@@ -46,6 +47,8 @@ export interface ChatMessageAuthor {
    * Solid bubble style draws it. See `ownMessageAuthor`.
    */
   solidBubble?: boolean | undefined;
+  /** The other Pokebots server of a message that came through a linked room. Its name shows after the author's. */
+  origin?: { server: string; serverKey: string } | undefined;
 }
 
 export interface ChatMessageRowProps {
@@ -372,6 +375,9 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
                   {props.author.name}
                 </Button>
               )}
+            </Show>
+            <Show when={props.author.origin}>
+              {(origin) => <BridgedOrigin server={origin().server} serverKey={origin().serverKey} />}
             </Show>
             <Show when={props.showTime}>
               <time class="message-time" datetime={props.message.createdAt}>
