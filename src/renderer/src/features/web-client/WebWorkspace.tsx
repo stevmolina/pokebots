@@ -2,6 +2,7 @@ import { isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
 import type { AppAppearance } from "@pokebots/contracts/app-appearance";
 import type { AppLanguage } from "@pokebots/contracts/app-language";
 import { BRAIN_CAPABILITY } from "@pokebots/contracts/brain";
+import { decodeChannelBridgeResult } from "@pokebots/contracts/channel-bridge";
 import { HOSTED_SERVER_CONTACT_URL } from "@pokebots/contracts/hosted-servers";
 import {
   type AddedAgent,
@@ -55,6 +56,7 @@ import { BRAIN_CONTEXT_ROUTES, decodeBrainContextResponse } from "@pokebots/cont
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { TEAM_BROWSER_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-view-v1";
+import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_BROWSER_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-browser-v1";
 import { CHANNEL_ISOLATION_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-isolation-v1";
 import { CHANNEL_PICTURE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-picture-v1";
@@ -2375,6 +2377,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     deletesAnyMessage: () => canAdministerServer(workspace.state.host?.role),
     pictureSupported: () => workspace.state.capabilities.includes(CHANNEL_PICTURE_CAPABILITY),
     contextActionsSupported: () => workspace.state.capabilities.includes(CHAT_HISTORY_CAPABILITY),
+    // The browser client talks to one host, so a join adds the channel there.
+    bridge: {
+      supported: () => workspace.state.capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
+      canManage: () => canAdministerServer(workspace.state.host?.role),
+      execute: (request) => hostRequest()("POST", CHANNEL_BRIDGE_ROUTE, decodeChannelBridgeResult, request),
+      server: () => {
+        const host = workspace.state.host;
+        return host ? { id: host.hostId, name: host.name, logoUrl: null } : null;
+      },
+      joinTargets: () => {
+        const host = workspace.state.host;
+        return host &&
+          workspace.state.capabilities.includes(CHANNEL_BRIDGE_CAPABILITY) &&
+          canAdministerServer(host.role)
+          ? [{ id: host.hostId, name: host.name, logoUrl: null, local: false }]
+          : [];
+      },
+      agentsOf: async () => workspace.profiles().map((agent) => ({ id: agent.id, name: agent.name })),
+      joined: (_serverId, channelId) => void channels.refresh().then(() => openChannel(channelId)),
+    },
     beforeOpen: () => {
       setCreating(false);
       // Not `showAgents`: the list restores the saved channel after a host connects, and that must
@@ -3923,6 +3945,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     showingArchivedChannels={channelsListed() && channels.state.archived}
                     onToggleArchivedChannels={channelsListed() ? channels.toggleArchived : undefined}
                     onCreateChannel={channelsListed() ? channels.create : undefined}
+                    onJoinSharedChannel={
+                      channelsListed() && channels.bridgeJoinTargets().length ? channels.join : undefined
+                    }
                     onMarkAllRead={
                       workspace.state.status === "online"
                         ? () => {

@@ -2670,6 +2670,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelIsolation: true,
           channelPicture: true,
           channelBrowser: true,
+          channelBridge: true,
         }),
       );
       if (!response.ok) {

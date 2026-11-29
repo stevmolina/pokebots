@@ -201,4 +201,12 @@ export const messages = {
   "error.team.providerUseInvalid": "이 제공자에는 켜기/끄기 스위치가 없어요.",
   "error.team.brainContextUnsupported": "이 서버는 브레인 컨텍스트를 지원하지 않습니다.",
   "error.team.roomsListeningUnsupported": "이 서버는 Rooms 듣기를 지원하지 않습니다.",
+  "error.team.bridgeUnavailable": "이 서버는 다른 서버와 채널을 공유할 수 없습니다. 최신 Pokebots로 업데이트하세요.",
+  "error.team.bridgeRoomLinked": "이 서버의 다른 채널이 그 방에 연결되어 있습니다.",
+  "error.team.bridgeInviteOwnerOnly": "방 소유자만 초대 링크를 만들 수 있습니다.",
+  "error.team.bridgeNoAgents": "에이전트를 하나 이상 선택하세요.",
+  "error.team.bridgeWaitingForOwner": "먼저 방 소유자의 승인이 필요합니다. 승인 후 다시 시도하세요.",
+  "error.team.bridgeInviteInvalid": "이 초대 링크는 더 이상 작동하지 않습니다. 새 링크를 요청하세요.",
+  "error.team.bridgeAlreadyLinked": "이 채널은 이미 방에 연결되어 있습니다.",
+  "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -31,6 +31,7 @@ export function serverSupportsCapability(
       capability === "home-agent-rules-v2" ||
       capability === "brain-context-v1" ||
       capability === "rooms-listening-v1" ||
+      capability === "channel-bridge-v1" ||
       capability === "thread-auto-archive-v1" ||
       capability === "brain-v1" ||
       capability === "remote-desktop-setup" ||

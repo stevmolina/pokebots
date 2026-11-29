@@ -1838,6 +1838,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     linkAccount: createMockLinkAccount(),
     onePasswordConnector: createMockOnePasswordConnector(),
     rooms: { execute: async () => ({ connected: false }) },
+    channelBridge: { execute: (request) => mockChannels.bridgeExecute(request) },
     agentComputer: createMockAgentComputer(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),

@@ -136,6 +136,7 @@ interface HostServiceOptions {
   onePasswordConnector?: ForwardedApiOptions["onePasswordConnector"];
   bitwardenConnector?: ForwardedApiOptions["bitwardenConnector"];
   rooms?: ForwardedApiOptions["rooms"];
+  channelBridge?: ForwardedApiOptions["channelBridge"];
   pokebotsIntegrations?: ForwardedApiOptions["pokebotsIntegrations"];
   agentComputer?: ForwardedApiOptions["agentComputer"];
   computerLiveView?: ForwardedApiOptions["computerLiveView"];
@@ -514,6 +515,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.onePasswordConnector === undefined ? {} : { onePasswordConnector: options.onePasswordConnector }),
       ...(options.bitwardenConnector === undefined ? {} : { bitwardenConnector: options.bitwardenConnector }),
       ...(options.rooms === undefined ? {} : { rooms: options.rooms }),
+      ...(options.channelBridge === undefined ? {} : { channelBridge: options.channelBridge }),
       ...(options.pokebotsIntegrations ? { pokebotsIntegrations: options.pokebotsIntegrations } : {}),
       ...(options.agentComputer === undefined ? {} : { agentComputer: options.agentComputer }),
       ...(options.computerLiveView === undefined ? {} : { computerLiveView: options.computerLiveView }),

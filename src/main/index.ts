@@ -86,6 +86,7 @@ import { bitwardenConnectorIpcHandlers } from "./ipc/bitwarden-connector-handler
 import { brainIpcHandlers } from "./ipc/brain-handlers";
 import { browserDockIpcHandlers } from "./ipc/browser-dock-handlers";
 import { browserIpcHandlers } from "./ipc/browser-handlers";
+import { channelBridgeIpcHandlers } from "./ipc/channel-bridge-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
@@ -959,6 +960,7 @@ function registerIpcHandlers({
   onePasswordConnector,
   bitwardenConnector,
   rooms,
+  channelBridge,
   agentComputer,
   passwordManagers,
   vault,
@@ -1105,6 +1107,7 @@ function registerIpcHandlers({
     ...onePasswordConnectorIpcHandlers({ onePasswordConnector, remoteServers }),
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector, remoteServers }),
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
+    ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),

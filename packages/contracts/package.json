@@ -362,8 +362,10 @@
     "./team-protocol/v10": "./src/team-protocol/v10.ts",
     "./team-protocol/v10-webrtc-adapter": "./src/team-protocol/v10-webrtc-adapter.ts",
     "./rooms": "./src/rooms.ts",
+    "./channel-bridge": "./src/channel-bridge.ts",
     "./team-protocol/pokebots-integrations-v1": "./src/team-protocol/pokebots-integrations-v1.ts",
     "./team-protocol/rooms-v1": "./src/team-protocol/rooms-v1.ts",
+    "./team-protocol/channel-bridge-v1": "./src/team-protocol/channel-bridge-v1.ts",
     "./brain": "./src/brain.ts"
   },
   "scripts": {

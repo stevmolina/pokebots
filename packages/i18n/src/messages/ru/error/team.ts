@@ -201,4 +201,13 @@ export const messages = {
   "error.team.providerUseInvalid": "У этого провайдера нет переключателя включения.",
   "error.team.brainContextUnsupported": "Этот сервер не поддерживает контекст мозга.",
   "error.team.roomsListeningUnsupported": "Этот сервер не поддерживает прослушивание Rooms.",
+  "error.team.bridgeUnavailable":
+    "Этот сервер не умеет делиться каналами с другими серверами. Обновите его до новой версии Pokebots.",
+  "error.team.bridgeRoomLinked": "С этой комнатой уже связан другой канал этого сервера.",
+  "error.team.bridgeInviteOwnerOnly": "Создать приглашение может только владелец комнаты.",
+  "error.team.bridgeNoAgents": "Выберите хотя бы одного агента.",
+  "error.team.bridgeWaitingForOwner": "Сначала вас должен одобрить владелец комнаты. Попробуйте снова после одобрения.",
+  "error.team.bridgeInviteInvalid": "Это приглашение больше не работает. Попросите новое.",
+  "error.team.bridgeAlreadyLinked": "Этот канал уже связан с комнатой.",
+  "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
 } as const satisfies PartialTranslation<typeof source>;

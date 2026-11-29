@@ -59,6 +59,7 @@ import {
   browserProxyConnection,
   createBrowserProfileService,
 } from "./browser-profile-service";
+import { ChannelBridgeService } from "./channel-bridge-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { feedbackFacts, feedbackSender } from "./feedback";
 import { HostReleaseService, readInstallationMode } from "./host-release-service";
@@ -711,6 +712,8 @@ const TEARDOWN_ORDER = {
   threadAutoArchive: 106.9,
   // Before the agent service: a listener starts turns in it.
   roomsListener: 106.95,
+  // Before the agent service: it writes room messages into channels.
+  channelBridge: 106.97,
   // Before the agent service, so no agent is handed a token file that is being removed.
   githubConnector: 107,
   // Before the agent service, so no payment wait outlives the agents that asked for it.
@@ -810,6 +813,7 @@ export interface ApplicationServices {
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
   rooms: RoomsService;
+  channelBridge: ChannelBridgeService;
   agentComputer: AgentComputerService;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
@@ -2765,6 +2769,14 @@ export async function createApplicationServices({
   });
   const listener = roomsListener;
   teardown.push(TEARDOWN_ORDER.roomsListener, "Rooms listening", () => Effect.runPromise(listener.stop()));
+  // Bridged channels: a channel linked to a room on Rooms shares its messages with other servers.
+  const channelBridge = new ChannelBridgeService({
+    rooms: { call: (input) => rooms.call(input) },
+    channels: service.channels,
+    serverName: () => host.getStatus().serverName ?? hostname(),
+    agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
+  });
+  teardown.push(TEARDOWN_ORDER.channelBridge, "bridged channels", () => Effect.runPromise(channelBridge.stop()));
   teardown.push(TEARDOWN_ORDER.threadAutoArchive, "the automatic thread archive", () =>
     Effect.runPromise(threadAutoArchiveScheduler.close()),
   );
@@ -3902,6 +3914,8 @@ export async function createApplicationServices({
       : {}),
     // Rooms uses the host's encrypted MCP account and is restricted to owners and admins.
     rooms,
+    // Present, so the host advertises `channel-bridge-v1`: owners and admins link channels to rooms.
+    channelBridge,
     // Present, so the host advertises `agent-computer-v1`. An owner or admin connects it with an API key.
     agentComputer,
     // Present, so the host advertises `computer-live-view-v1`: the Open live view button of a chat card.
@@ -4933,6 +4947,7 @@ export async function createApplicationServices({
       });
       yield* eventsRuntime.start();
       roomsListener?.start();
+      yield* channelBridge.start();
       yield* automation.sync();
       // Picks up the flows a restart stopped between one agent's answer and the next agent's message.
       yield* routineFlowRuntime.sweep();
@@ -5198,6 +5213,7 @@ export async function createApplicationServices({
     onePasswordConnector,
     bitwardenConnector,
     rooms,
+    channelBridge,
     agentComputer,
     passwordManagers,
     vault,

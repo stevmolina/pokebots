@@ -71,6 +71,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-user-control-v1";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHAT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_AI_TOOLS_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-ai-tools-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-api-key-v1";
@@ -396,6 +397,7 @@ import { hiddenTabTest, routeBrowser, visibleControlState } from "./team-api/rou
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
+import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
@@ -1329,6 +1331,7 @@ export class TeamApiServer {
       if ((await routeBitwardenConnector(context, this.#options.bitwardenConnector)) === "handled") return;
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
+      if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
       if (
         (await routeAgentComputer(context, this.#options.agentComputer, this.#options.computerLiveView)) === "handled"
       )
@@ -2632,6 +2635,7 @@ export class TeamApiServer {
       channelIsolation: route.capabilities.has(CHANNEL_ISOLATION_CAPABILITY),
       channelPicture: route.capabilities.has(CHANNEL_PICTURE_CAPABILITY),
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
+      channelBridge: route.capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
@@ -2971,6 +2975,8 @@ export class TeamApiServer {
           return integration !== undefined && integration.available?.() !== false;
         }
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
+        if (capability === CHANNEL_BRIDGE_CAPABILITY)
+          return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;

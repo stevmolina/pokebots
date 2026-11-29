@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
+import {
+  type BridgedRoomMessage,
+  bridgedChannelAuthor,
+  CHANNEL_BRIDGE_MEMBER_LIMIT,
+  CHANNEL_BRIDGE_SERVER_LIMIT,
+  type ChannelBridge,
+  type ChannelBridgeServer,
+  ROOMS_SERVER_KEY,
+  storedBridge,
+} from "@pokebots/contracts/channel-bridge";
 import { chatTagReferences, leadingAddress } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
@@ -417,6 +427,110 @@ export class ChannelService {
         const author = { kind: "coordinator" as const, ...input.author };
         this.store.update(channel, { messages: [this.message(channel.id, null, author, input.text)] }, operationId);
         this.publish(channel.id);
+      }),
+    );
+    return result;
+  });
+
+  /**
+   * Sets or removes the link of a channel to a room on Rooms (`channel-bridge-service.ts`). Only the
+   * bridge changes it; a save keeps it. `note` is a coordinator note written in the same commit.
+   */
+  readonly setBridge = Effect.fn("ChannelService.setBridge")(function* (
+    this: ChannelService,
+    channelId: string,
+    change: (bridge: ChannelBridge | null) => ChannelBridge | null,
+    note?: { author: { id: string; name: string }; text: string },
+  ) {
+    return yield* this.#serialize(
+      channelId,
+      channelSync(() => {
+        const channel = this.store.get(channelId);
+        const current = storedBridge(channel);
+        const next = change(current);
+        if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
+        const { bridge: _previous, ...rest } = channel;
+        const updated: Channel = next ? { ...rest, bridge: next } : rest;
+        const messages = note
+          ? [this.message(channel.id, null, { kind: "coordinator", ...note.author }, note.text)]
+          : [];
+        const result = this.store.update(updated, { messages });
+        this.publish(channel.id);
+        return result;
+      }),
+    );
+  });
+
+  /** The newest room message that the channel shows, so a restart reads the room from there. */
+  bridgedThrough(channelId: string): number {
+    return this.store.bridgedThrough(channelId);
+  }
+
+  /**
+   * Shows a message that came through the linked room. A person's message is a request, as a
+   * person's message here is: the members it names answer, or else the lead routes it. An agent's
+   * message starts work only when it opens with a mention of a member here, so agents on several
+   * servers do not answer each other for ever; the room's loop cap stops the rest. A note (`j`, `l`)
+   * starts no work. The room message id is the operation id, so a message read twice shows once.
+   */
+  readonly receiveBridged = Effect.fn("ChannelService.receiveBridged")(function* (
+    this: ChannelService,
+    input: { channelId: string; roomMessageId: number; message: BridgedRoomMessage },
+  ) {
+    let result: "posted" | "skipped" | "missing" = "skipped";
+    yield* this.#serialize(
+      input.channelId,
+      Effect.gen({ self: this }, function* () {
+        const operationId = `bridge-in:${input.channelId}:${input.roomMessageId}`;
+        if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) return;
+        if (!this.store.exists(input.channelId)) {
+          result = "missing";
+          return;
+        }
+        const channel = this.store.get(input.channelId);
+        const bridge = storedBridge(channel);
+        if (!bridge) {
+          result = "missing";
+          return;
+        }
+        if (channel.archived) return;
+        const remote = input.message;
+        const servers = withBridgedServer(bridge.servers, remote);
+        const linked: Channel = { ...channel, bridge: { ...bridge, servers } };
+        if (remote.kind === "j" || remote.kind === "l") {
+          const note = this.message(
+            channel.id,
+            null,
+            { kind: "coordinator", id: `bridge:${remote.key}`, name: remote.server.slice(0, INPUT_LIMITS.accountName) },
+            remote.text,
+          );
+          note.roomMessageId = input.roomMessageId;
+          yield* channelSync(() => this.store.update(linked, { messages: [note] }, operationId));
+          this.publish(channel.id);
+          result = "posted";
+          return;
+        }
+        const text = remote.text.slice(0, INPUT_LIMITS.messageText);
+        if (!text.trim()) return;
+        const eligible = this.eligibleMembers(channel);
+        const recipients = this.#recipients(eligible, text, null);
+        const starts = recipients.length > 0 || (remote.kind === "p" && channel.leadAgentId !== null);
+        const id = randomUUID();
+        const [owner = null, ...rest] = starts ? (recipients.length ? recipients : [null]) : [];
+        const tasks = starts
+          ? [
+              this.newTask(channel.id, id, text, owner),
+              ...rest.map((agentId) => this.newTask(channel.id, id, text, agentId)),
+            ]
+          : [];
+        const message = this.message(channel.id, tasks[0]?.id ?? null, bridgedChannelAuthor(remote), text, id);
+        message.roomMessageId = input.roomMessageId;
+        if (remote.kind === "a")
+          message.message = { ...message.message, author: "assistant", itemType: "final_answer" };
+        yield* channelSync(() => this.store.update(linked, { messages: [message], tasks }, operationId));
+        this.publish(channel.id);
+        if (tasks.length) yield* this.wake(channel.id);
+        result = "posted";
       }),
     );
     return result;
@@ -4355,8 +4469,17 @@ export class ChannelService {
     if (withdrawn.length) for (const agent of this.hooks.agents()) this.hooks.schedule(agent.id);
   }
 
+  /** Called after each change of a channel, beside `hooks.changed`. The room link watches it. */
+  readonly #changeListeners = new Set<(channelId: string) => void>();
+
+  onChanged(listener: (channelId: string) => void): () => void {
+    this.#changeListeners.add(listener);
+    return () => this.#changeListeners.delete(listener);
+  }
+
   private publish(channelId: string): void {
     this.hooks.changed(channelId, this.store.get(channelId).revision);
+    for (const listener of this.#changeListeners) listener(channelId);
     this.#syncQueueHolds(channelId);
   }
 
@@ -4582,4 +4705,32 @@ function canonicalWorkspace(path: string): string {
     if (parent === path) return normalize(path);
     return join(canonicalWorkspace(parent), basename(path));
   }
+}
+
+/**
+ * The servers of a link with the sender of `message` in them: a new server at the end, a new name
+ * last in its server. A server that left goes. The lists stay bounded: the oldest go first.
+ */
+function withBridgedServer(
+  servers: readonly ChannelBridgeServer[],
+  message: BridgedRoomMessage,
+): ChannelBridgeServer[] {
+  if (message.kind === "l") return servers.filter((server) => server.key !== message.key);
+  const names =
+    message.kind === "j"
+      ? message.sender
+          .split(", ")
+          .map((name) => name.trim())
+          .filter(Boolean)
+      : [message.sender];
+  const found = servers.find((server) => server.key === message.key);
+  const name = message.key === ROOMS_SERVER_KEY ? "Rooms" : message.server.slice(0, 80);
+  const members = [...(found?.members ?? []).filter((member) => !names.includes(member)), ...names]
+    .map((member) => member.slice(0, 80))
+    .slice(-CHANNEL_BRIDGE_MEMBER_LIMIT);
+  const updated = { key: message.key, name, members };
+  const others = servers.filter((server) => server.key !== message.key);
+  return found
+    ? servers.map((server) => (server.key === message.key ? updated : server))
+    : [...others, updated].slice(-CHANNEL_BRIDGE_SERVER_LIMIT);
 }

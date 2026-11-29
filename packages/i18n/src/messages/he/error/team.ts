@@ -202,4 +202,12 @@ export const messages = {
   "error.team.remoteTerminalNeedsComputer": "קודם יש להפעיל שליטה במחשב עבור השרת הזה.",
   "error.team.brainContextUnsupported": "שרת זה אינו תומך בהקשר מהמוח.",
   "error.team.roomsListeningUnsupported": "שרת זה אינו תומך בהאזנה ל-Rooms.",
+  "error.team.bridgeUnavailable": "השרת הזה לא יכול לשתף ערוצים עם שרתים אחרים. עדכנו אותו לגרסה החדשה של Pokebots.",
+  "error.team.bridgeRoomLinked": "ערוץ אחר בשרת הזה מקושר לחדר הזה.",
+  "error.team.bridgeInviteOwnerOnly": "רק הבעלים של החדר יכולים ליצור קישור הזמנה.",
+  "error.team.bridgeNoAgents": "בחרו סוכן אחד לפחות.",
+  "error.team.bridgeWaitingForOwner": "הבעלים של החדר צריכים לאשר אתכם קודם. נסו שוב אחרי שיאשרו.",
+  "error.team.bridgeInviteInvalid": "קישור ההזמנה הזה כבר לא עובד. בקשו קישור חדש.",
+  "error.team.bridgeAlreadyLinked": "הערוץ הזה כבר מקושר לחדר.",
+  "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
 } as const satisfies PartialTranslation<typeof source>;

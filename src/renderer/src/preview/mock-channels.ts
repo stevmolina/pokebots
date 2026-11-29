@@ -1,3 +1,4 @@
+import type { ChannelBridgeRequest, ChannelBridgeResult, ChannelBridgeView } from "@pokebots/contracts/channel-bridge";
 import { leadingAddress } from "@pokebots/contracts/chat-tag-references";
 import type {
   AgentEvent,
@@ -71,7 +72,46 @@ export function createMockChannels(
     if (!channel) throw new Error("Channel not found.");
     return channel;
   };
+  /** The preview's Rooms: one room to pick, and a link that names no other server yet. */
+  const bridgeExecute = async (request: ChannelBridgeRequest): Promise<ChannelBridgeResult> => {
+    if (request.kind === "rooms") return { connected: true, rooms: [{ id: "r_preview", name: "Launch room" }] };
+    if (request.kind === "join") {
+      const channelId = `channel-joined-${channels.size + 1}`;
+      const now = new Date().toISOString();
+      channels.set(channelId, {
+        id: channelId,
+        name: "launch",
+        title: "Launch room",
+        instructions: "",
+        members: request.agentIds.map((agentId) => ({ agentId })),
+        leadAgentId: request.agentIds[0] ?? null,
+        archived: false,
+        revision: 1,
+        createdAt: now,
+        bridge: { roomId: "r_preview", roomName: "Launch room", servers: [], paused: false },
+      });
+      changed(channelId, 1);
+      return { connected: true, channelId };
+    }
+    const channel = requireChannel(request.channelId);
+    if (request.kind === "invite") return { connected: true, invite: "https://rooms.mcpbox.dev/join/preview" };
+    const bridge: ChannelBridgeView | null =
+      request.kind === "unlink"
+        ? null
+        : {
+            roomId: request.kind === "link" ? request.roomId : "r_new",
+            roomName: request.kind === "create" ? request.roomName : "Launch room",
+            servers: [],
+            paused: false,
+          };
+    const { bridge: _previous, ...rest } = channel;
+    const next: Channel = { ...rest, ...(bridge ? { bridge } : {}), revision: channel.revision + 1 };
+    channels.set(channel.id, next);
+    changed(channel.id, next.revision);
+    return { connected: true, bridge };
+  };
   return {
+    bridgeExecute,
     listChannels: async (): Promise<ChannelSummary[]> =>
       [...channels.values()].map((channel) => {
         const latest = (messages.get(channel.id) ?? []).at(-1);
@@ -105,6 +145,8 @@ export function createMockChannels(
               // A draft without `isolated` keeps the stored value, as the service does.
               ...(channels.get(input.channelId)?.isolated ? { isolated: true } : {}),
               ...storedBrowser(channels.get(input.channelId)),
+              // A save keeps the room link, as the service does: only the bridge changes it.
+              ...(channels.get(input.channelId)?.bridge ? { bridge: channels.get(input.channelId)?.bridge } : {}),
               ...input.draft,
               id: input.channelId,
               revision: channels.get(input.channelId)?.revision ?? 0,
