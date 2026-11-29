@@ -653,7 +653,10 @@ function DrawerServerTools({
   const roomsAvailable = useMobileWorkspaceSelector(
     (current) =>
       current.canUseRooms(serverId) &&
-      (current.canUsePokebotsIntegrations(serverId) || server.role === "owner" || server.role === "admin"),
+      (current.canUseDirectRooms ||
+        current.canUsePokebotsIntegrations(serverId) ||
+        server.role === "owner" ||
+        server.role === "admin"),
   );
   const tasksRow = useMobileWorkspaceSelector((current) =>
     serverRowState(current, serverId, (checks) => checks.canUseTasks(serverId)),

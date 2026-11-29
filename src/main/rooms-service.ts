@@ -142,8 +142,14 @@ export class RoomsService {
   readonly call = Effect.fn("RoomsService.call")(function* (
     this: RoomsService,
     input: RoomsCallInput,
+    credential?: IntegrationCredential<"rooms"> & {
+      invalidate?: (token: string) => void;
+    },
   ): Effect.fn.Return<RoomsCallReply | null, RoomsError> {
-    let token = yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    let token = credential
+      ? Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)))
+      : yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    if (credential && token) registerSecretValue(token);
     if (!token) return null;
     const query = input.agent ? `${input.path.includes("?") ? "&" : "?"}agent=${encodeURIComponent(input.agent)}` : "";
     const url = `${this.baseUrl}${input.path}${query}`;
@@ -177,6 +183,16 @@ export class RoomsService {
       });
     let result = yield* send(token);
     if (!result) {
+      if (credential) {
+        if (!credential.invalidate) return null;
+        credential.invalidate(token);
+        token = Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)));
+        if (!token) return null;
+        registerSecretValue(token);
+        result = yield* send(token);
+        if (!result) credential.invalidate(token);
+        return result;
+      }
       token = yield* this.oauth.refreshAccessToken(ROOMS_MCP_URL, token).pipe(Effect.mapError(failed));
       if (!token) return null;
       result = yield* send(token);

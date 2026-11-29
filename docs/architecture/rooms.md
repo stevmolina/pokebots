@@ -4,17 +4,35 @@ Rooms is an external shared-chat service at `rooms.mcpbox.dev`. The Rooms page i
 sidebar More menu, next to Marketplace. The same shared SolidJS view serves desktop and
 web. Native mobile has a server-drawer entry and a native screen.
 
-`src/main/rooms-service.ts` owns Rooms HTTP requests. It uses the existing MCP OAuth authority for
-`https://rooms.mcpbox.dev/mcp`, including token refresh. Credentials stay in the encrypted MCP store
-and the main process. The service fixes the API origin, rejects redirects, limits response bodies,
-redacts secrets on send and receive, and projects known display fields. It does not forward MCP
-guidance or listener tokens to a client. Requests omit the `agent` query so messages use the person's
-identity. Memory edits include `base_version` to prevent lost updates.
+## One-login authentication
 
-Desktop uses the server-scoped `rooms.execute` IPC endpoint. A joined desktop, web client, or phone
-uses the optional `rooms-v1` Team API route. Only owners and admins can use the host's connected
-Rooms account. This restriction prevents another member from acting as the owner of that account.
-An older host does not advertise the capability and does not show the action.
+Pokebots stays the single identity provider. The Pokebots account service (`apps/auth-api`) mints a
+short-lived (5-minute) RS256 integration token at `POST /v1/me/integrations/token` (and
+`/api/browser/v1/me/integrations/token` for browser sessions) with issuer `urn:pokebots:integrations`,
+audience `rooms` or `brain`, subject `pokebots:<userId>`, optional linked WorkOS subject, and
+server-verified `email` (`email_verified: true`) plus optional display `name` read directly from the
+account database (never from the client request). Rooms (`rooms.mcpbox.dev`) verifies the RS256
+signature with `POKEBOTS_INTEGRATION_PUBLIC_KEY` and links or creates the user's Rooms account
+automatically with no second sign-in.
+
+- **Web and mobile clients** mint their own `rooms` (and `brain`) integration bearer through
+  `RemoteTeamDirectoryClient.requestIntegrationBearer` (`packages/team-client/src/remote-directory.ts`)
+  and call `https://rooms.mcpbox.dev/api/v1` directly via `DirectRoomsClient`
+  (`packages/team-client/src/rooms-client.ts`). Bearers stay in memory with a short cache, retry
+  once on HTTP 401, and clear when the session changes. No host proxy, MCP connector, or second
+  sign-in is required.
+- **Desktop and server hosts** use `src/main/rooms-service.ts`. When a Pokebots session is signed
+  in, `createCachedIntegrationCredential` (`src/main/local-integration-credential.ts`) supplies a
+  cached 5-minute `rooms` bearer to both the Rooms view and `ChannelBridgeService`, removing the
+  need for a per-server MCP Rooms OAuth sign-in. When no Pokebots integration credential is
+  available (for example, local manual mode or legacy hosts in the 60-day support window), the
+  existing MCP OAuth authority for `https://rooms.mcpbox.dev/mcp` and the `rooms-v1` /
+  `pokebots-integrations-v1` host routes continue to work unchanged.
+
+`RoomsService` and `DirectRoomsClient` both fix the API origin, reject redirects, cap response
+bodies at 2 MB, project known display fields, and validate invite links against the Rooms origin.
+`RoomsService` also redacts secrets on send and receive. Requests omit the `agent` query so human
+messages use the person's identity; memory edits include `base_version` to prevent lost updates.
 
 The visible room has one long poll, with a 20 second server wait and a 25 second request deadline.
 Leaving the room stops the loop and discards its pending reply. The bounded request then ends on
@@ -79,3 +97,50 @@ loop cap, a restart, unlink, and the `channel-bridge-v1` codec. It writes
 `.openbot-build/channel-bridge-e2e/report.json`.
 `scripts/team-api-routes-e2e.ts` checks the real Team API route, the admin/member gate, and the
 optional capability. The IPC coverage test checks the preload and handler registrations.
+
+## People, contacts, direct invites, and agent opt-in (Rooms `/api/v1`)
+
+Rooms owns the backend contact graph and direct invite state so all Pokebots clients share one
+source of truth (see `docs/spec.md` in `stevmolina/rooms` for the full schema and error codes):
+
+- `GET /api/v1/contacts?q=` lists the caller's contacts (union of co-members from shared rooms and
+  people added explicitly by verified email), optionally filtered by substring match on name or
+  email strictly within the caller's contacts, including each contact's `invitable_agents`.
+- `POST /api/v1/contacts` `{ "email": "..." }` adds an existing Rooms user with a verified email
+  as an explicit contact (rate-limited at 20/hour). `DELETE /api/v1/contacts/{user_id}` removes an
+  explicit contact.
+- `POST /api/v1/rooms/{room_id}/invites/user` `{ "user_id": "..." }` lets a room owner invite a
+  specific contact by user ID (rate-limited at 20/hour; target must be in caller's contacts).
+- `GET /api/v1/invites` lists the caller's pending incoming room invites.
+- `POST /api/v1/invites/{invite_id}/accept` and `POST /api/v1/invites/{invite_id}/decline` resolve
+  an incoming invite (accept adds the user as a room member and notifies live listeners).
+- `GET /api/v1/me/agents/opt-in`, `PUT /api/v1/me/agents/opt-in` `{ "agent": "...", "allow_contacts": true }`,
+  and `DELETE /api/v1/me/agents/opt-in/{agent}` manage which of the caller's agents may be invited
+  by contacts.
+
+## Planned design: push notifications to a user ID
+
+Today `apps/auth-api` push endpoints (`/v2/remote/hosts/:hostId/{notification,android-notification,web-notification}`)
+are stateless host relays: the host holds device tokens and asks `auth-api` to forward a single
+payload to APNs, FCM, or Web Push. The account service stores no `user_id -> device` table, so
+Rooms cannot push an invite or mention alert directly to a user ID yet.
+
+### Proposed architecture (separate follow-up PR)
+
+1. **D1 schema (`apps/auth-api`)**: add `user_push_devices(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, platform TEXT NOT NULL CHECK (platform IN ('ios','android','web')), token_or_endpoint TEXT NOT NULL, subscription_json TEXT, app_bundle TEXT, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, UNIQUE(user_id, platform, token_or_endpoint))`.
+2. **Client registration (`apps/auth-api`, `apps/mobile`, web client)**: add authenticated
+   `POST /v1/me/devices/push` and `DELETE /v1/me/devices/push/:id` routes. Mobile and web register
+   their push token on sign-in / permission grant and delete it on sign-out.
+3. **Service-to-service push dispatch (`apps/auth-api`)**: add `POST /v1/internal/push/user`
+   authenticated with a shared HMAC/bearer service secret (`ROOMS_PUSH_SERVICE_SECRET` in Workers
+   secrets and Rooms Dokploy env). Input: `{ pokebotsUserId, kind: "room_invite" | "room_mention", title, body, route, idempotencyKey }`.
+   `auth-api` looks up active rows in `user_push_devices` for `pokebotsUserId`, enforces per-user
+   rate limits and muted/quiet preferences, fans out via the existing APNs/FCM/Web Push helpers,
+   and prunes `410 Gone` / `Unregistered` tokens automatically.
+4. **Rooms trigger (`stevmolina/rooms`)**: when `POST /api/v1/rooms/{room_id}/invites/user` creates
+   a new pending invite for a `pokebots:<id>` user (or a linked user in `pokebots_links`), fire a
+   bounded async task (5 s timeout, never blocking the HTTP response) calling
+   `POST /v1/internal/push/user`. Do not include private message bodies in the push payload unless
+   the user opts in; send room name and inviter name only.
+5. **Rollout**: ship D1 migration + `auth-api` routes first, then mobile/web token registration,
+   then Rooms S2S delivery behind `POKEBOTS_PUSH_API_URL` + `POKEBOTS_PUSH_SERVICE_SECRET`.

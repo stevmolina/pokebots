@@ -942,7 +942,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** The Marketplace page. As on desktop, opening another page closes it. */
   const [marketplaceOpen, setMarketplaceOpen] = createSignal(false);
   /** The Usage, Schedule or Tasks page of the connected host. As on desktop, it follows a host switch. */
-  const [hostPage, setHostPage] = createSignal<{ view: HostPageView; trigger: HTMLElement | null } | null>(null);
+  const [hostPage, setHostPage] = createSignal<{
+    view: HostPageView;
+    trigger: HTMLElement | null;
+  } | null>(null);
   /** The server whose CRM page opens its connectors. The page takes it once. */
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
   /** A server at its site limit offers the server plans, which have more sites, to its owner. */
@@ -1742,7 +1745,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     ),
   });
   /** The app that a suggestion card opens in Marketplace. A plugin link from the address comes in props. */
-  const [suggestedApp, setSuggestedApp] = createSignal<{ appId: string; connect: boolean } | null>(null);
+  const [suggestedApp, setSuggestedApp] = createSignal<{
+    appId: string;
+    connect: boolean;
+  } | null>(null);
   /** The app whose Connect the person pressed on a suggestion card. It connects in a dialog over the chat. */
   const [connectingApp, setConnectingApp] = createSignal<string | null>(null);
   const agentTemplateCalls = createWebAgentTemplateCalls(props.accountFetch, hostRequest);
@@ -1771,7 +1777,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const [billingOpen, setBillingOpen] = createSignal(false);
   /** `/app?start=license` opens Billing with the license dialog open, and with the order of the pricing page. */
-  const [licenseStart, setLicenseStart] = createSignal<{ order: PricingOrder | null } | null>(null);
+  const [licenseStart, setLicenseStart] = createSignal<{
+    order: PricingOrder | null;
+  } | null>(null);
   const billingCalls = createWebBillingCalls(props.accountFetch);
   const billing = createBillingStore(() => billingCalls, billingOpen);
   const licenseCalls = createWebLicenseCalls(props.accountFetch);
@@ -1828,9 +1836,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return () => leaveFromSettings(hostId, true);
   }
   /** The hosted server that the restart confirmation asks about, and the element that asked. */
-  const [restartRequest, setRestartRequest] = createSignal<{ hostId: string; trigger: HTMLElement | null } | null>(
-    null,
-  );
+  const [restartRequest, setRestartRequest] = createSignal<{
+    hostId: string;
+    trigger: HTMLElement | null;
+  } | null>(null);
   const restartServer = createMemo(() => servers().find((item) => item.id === restartRequest()?.hostId) ?? null);
   createEffect(
     () => restartRequest() !== null && restartServer() === null,
@@ -2692,24 +2701,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
    * while the reader can read the loaded chat is read at once, as on the desktop: the chat keeps the
    * line of its opening. The messages of the opening, of a time away and of Mark unread keep theirs.
    */
-  const shownReadState = createMemo<{ visit: string; seen: boolean; unreadCount: number; firstUnread: string | null }>(
-    (previous) => {
-      const conversation = workspace.conversation();
-      const page = conversation?.page;
-      const visit = `${workspace.state.host?.hostId ?? ""}:${workspace.state.selectedId ?? ""}:${page?.threadId ?? ""}`;
-      const readable = readsOpenChat();
-      const seenBefore = previous?.visit === visit && previous.seen;
-      // A time away ends the visit's read: what comes next keeps its unread line.
-      const seen = readable && (seenBefore || (Boolean(page) && conversation?.loading === false));
-      if (seenBefore && readable) return { visit, seen, unreadCount: 0, firstUnread: null };
-      return {
-        visit,
-        seen,
-        unreadCount: page?.readState?.unreadCount ?? 0,
-        firstUnread: page?.readState?.firstUnreadMessageId ?? null,
-      };
-    },
-  );
+  const shownReadState = createMemo<{
+    visit: string;
+    seen: boolean;
+    unreadCount: number;
+    firstUnread: string | null;
+  }>((previous) => {
+    const conversation = workspace.conversation();
+    const page = conversation?.page;
+    const visit = `${workspace.state.host?.hostId ?? ""}:${workspace.state.selectedId ?? ""}:${page?.threadId ?? ""}`;
+    const readable = readsOpenChat();
+    const seenBefore = previous?.visit === visit && previous.seen;
+    // A time away ends the visit's read: what comes next keeps its unread line.
+    const seen = readable && (seenBefore || (Boolean(page) && conversation?.loading === false));
+    if (seenBefore && readable) return { visit, seen, unreadCount: 0, firstUnread: null };
+    return {
+      visit,
+      seen,
+      unreadCount: page?.readState?.unreadCount ?? 0,
+      firstUnread: page?.readState?.firstUnreadMessageId ?? null,
+    };
+  });
   // Keyed on the newest loaded message, not on the read state: the host can count a message that
   // this page has not loaded yet, and marking the same message again would not clear it. Focus
   // coming back reads the page again.
@@ -3472,6 +3484,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** As on desktop: the pages, the provider usage and the account switch of the chat sidebar. */
   const builtInIntegrations = () => workspace.state.capabilities.includes(POKEBOTS_INTEGRATIONS_CAPABILITY);
+  const roomsBuiltIn = () => Boolean(workspace.runtime.directRooms) || builtInIntegrations();
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -3480,7 +3493,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onChats: () => showSidebarView("agents"),
     onRoutines: routinesSupported() ? () => showSidebarView("routines") : undefined,
     onRooms:
-      builtInIntegrations() ||
+      roomsBuiltIn() ||
       (workspace.state.capabilities.includes(ROOMS_CAPABILITY) && canAdministerServer(workspace.state.host?.role))
         ? () => {
             const id = server()?.id;
@@ -3817,20 +3830,25 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         <Show when={page() === "rooms" ? server()?.id : undefined} keyed>
                           {(roomServerId) => (
                             <IntegrationProfiles
-                              builtIn={builtInIntegrations()}
+                              builtIn={roomsBuiltIn()}
                               openUrl={(url) => window.open(url, "_blank", "noopener,noreferrer")}
                             >
                               {(account, controls) => (
                                 <RoomsPanel
-                                  accountControls={builtInIntegrations() ? controls : undefined}
+                                  accountControls={roomsBuiltIn() ? controls : undefined}
                                   request={(input) =>
                                     account !== "manual"
-                                      ? hostRequest(roomServerId)(
-                                          "POST",
-                                          POKEBOTS_INTEGRATIONS_ROUTES.rooms,
-                                          decodeRoomsResultFromHost,
-                                          integrationRequest(input, account === "native" ? account : undefined),
-                                        )
+                                      ? workspace.runtime.directRooms
+                                        ? workspace.runtime.directRooms(
+                                            input,
+                                            account === "native" ? account : undefined,
+                                          )
+                                        : hostRequest(roomServerId)(
+                                            "POST",
+                                            POKEBOTS_INTEGRATIONS_ROUTES.rooms,
+                                            decodeRoomsResultFromHost,
+                                            integrationRequest(input, account === "native" ? account : undefined),
+                                          )
                                       : hostRequest(roomServerId)("POST", ROOMS_ROUTE, decodeRoomsResultFromHost, input)
                                   }
                                   onConnect={openMarketplace}

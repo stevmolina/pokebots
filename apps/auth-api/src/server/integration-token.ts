@@ -55,7 +55,10 @@ const createGrant = Effect.fn("IntegrationToken.createGrant")(function* (
                 WHERE g.session_id = s.session_id AND g.expires_at > ?) < 64
          RETURNING host_id AS hostId, expires_at AS expiresAt`,
       ).bind(grantHash, now + GRANT_LIFETIME_MS, sessionId, userId, authSessionHash, now, now, now);
-      const [, result] = await bindings.DB.batch<{ hostId: string; expiresAt: number }>([prune, insert]);
+      const [, result] = await bindings.DB.batch<{
+        hostId: string;
+        expiresAt: number;
+      }>([prune, insert]);
       return result?.results[0];
     },
     catch: unavailable,
@@ -249,10 +252,30 @@ const signToken = Effect.fn("IntegrationToken.sign")(function* (
               .first<LinkedIdentity>(),
           catch: unavailable,
         });
-  const claims =
-    identity && identity.issuer === linkIssuer(bindings)
-      ? { scope, linked_workos_iss: identity.issuer, linked_workos_sub: identity.subject }
-      : { scope };
+  const account =
+    audience === "computer"
+      ? null
+      : yield* Effect.tryPromise({
+          try: () =>
+            bindings.DB.prepare("SELECT email, name FROM users WHERE id = ?")
+              .bind(userId)
+              .first<{ email: string | null; name: string | null }>(),
+          catch: unavailable,
+        });
+  const verifiedEmail = account?.email?.trim().toLowerCase() ?? "";
+  const accountName = account?.name?.trim().slice(0, 80) ?? "";
+  const claims: Record<string, string | boolean> = {
+    scope,
+    ...(profile === "native" ? { profile } : {}),
+    ...(verifiedEmail ? { email: verifiedEmail, email_verified: true } : {}),
+    ...(accountName ? { name: accountName } : {}),
+    ...(identity && identity.issuer === linkIssuer(bindings)
+      ? {
+          linked_workos_iss: identity.issuer,
+          linked_workos_sub: identity.subject,
+        }
+      : {}),
+  };
   const issuedAt = Math.floor(Date.now() / 1000);
   const expiresAt = Math.min(issuedAt + TOKEN_LIFETIME_SECONDS, Math.floor(expiryLimit / 1000));
   if (expiresAt <= issuedAt) return yield* invalidGrant();

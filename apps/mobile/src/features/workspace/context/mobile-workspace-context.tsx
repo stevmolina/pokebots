@@ -132,6 +132,7 @@ import type {
   RemoteTeamEvent,
 } from "@pokebots/team-client/remote-peer";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
+import { DirectRoomsClient } from "@pokebots/team-client/rooms-client";
 import { withWholeApproval } from "@pokebots/team-client/runtime-attention";
 import {
   createHostLocalServer,
@@ -420,6 +421,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }),
     [session.apiUrl, session.sessionToken, session.user.id, session.host],
   );
+  const directRoomsClient = useMemo(
+    () =>
+      new DirectRoomsClient({
+        requestBearer: (profile) =>
+          directory.requestIntegrationBearer({
+            audience: "rooms",
+            ...(profile ? { profile } : {}),
+          }),
+        fetch,
+      }),
+    [directory],
+  );
+  useEffect(() => () => directRoomsClient.clearCache(), [directRoomsClient]);
   const connections = useRef(new Map<string, ServerConnectionHandle>());
   const [connectionWaits] = useState(() => new ConnectionWaits());
   const loadGeneration = useRef(0);
@@ -451,7 +465,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   // The parts that do not show the latest message get a list that a message does not change. A new
   // saved photo changes their pictures, so it gives a new list.
   const savedAvatars = useSyncExternalStore(subscribeSavedAgentAvatars, savedAgentAvatarCount);
-  const directoryAgentsRef = useRef<{ agents: readonly MobileAgent[]; savedAvatars: number }>({
+  const directoryAgentsRef = useRef<{
+    agents: readonly MobileAgent[];
+    savedAvatars: number;
+  }>({
     agents,
     savedAvatars,
   });
@@ -1989,8 +2006,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         capabilities: serverCapabilities.current,
         attachmentDownloads,
         largeAttachmentDownloads,
+        directRooms: (input, profile) => runTeamEffect(directRoomsClient.execute(input, profile)),
       }),
-    [request, teamApi, queryClient, queryScope],
+    [request, teamApi, queryClient, queryScope, directRoomsClient],
   );
   useSyncedNotificationLevelsLoader({
     servers,
@@ -2252,6 +2270,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         void refreshHosts().catch(() => undefined);
         return host.hostId;
       },
+      requestIntegrationBearer: (input) => runTeamEffect(directory.requestIntegrationBearer(input)),
       ...hostRequests.actions,
       loadAgentAnalytics: async (input, serverId) => {
         if (!agentsRef.current.some((agent) => agent.id === input.agentId && agent.serverId === serverId))
@@ -2732,7 +2751,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             hasCapability(capabilities, serverId, MCP_MEMBER_ACCESS_CAPABILITY),
         );
       return {
-        ...createHostRequestChecks(capabilities),
+        ...createHostRequestChecks(capabilities, { directRooms: true }),
         canEditServerIdentity: (serverId) => administers(serverId, HOST_ADMIN_CAPABILITY),
         canEditServerAppearance: (serverId) => administers(serverId, HOST_APPEARANCE_CAPABILITY),
         canRotateServerKey: (serverId) =>
@@ -2842,6 +2861,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
         return known ? serverChecks(new Map([[serverId, known]]), () => true) : null;
       },
+      canUseDirectRooms: true,
       browserViewSupport: browser.browserViewSupport,
       sidebarByServer,
       servers: orderedServers,

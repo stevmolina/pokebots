@@ -208,6 +208,7 @@ import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokeb
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
+import type { IntegrationAudience, IntegrationBearer } from "@pokebots/team-client/integration-authorization";
 import type { PlanLimits } from "@pokebots/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@pokebots/team-client/remote-peer";
 import type {
@@ -351,7 +352,12 @@ type MobileBrowserTabAction =
   | { type: "navigate"; tabId: string; direction: "back" | "forward" }
   | { type: "reload"; tabId: string }
   | { type: "load"; tabId: string; url: string }
-  | { type: "open"; url: string; ownerAgentId: string; ownerThreadId: string | null }
+  | {
+      type: "open";
+      url: string;
+      ownerAgentId: string;
+      ownerThreadId: string | null;
+    }
   | { type: "close"; tabId: string };
 
 export interface MobileWorkspaceContextValue {
@@ -413,7 +419,11 @@ export interface MobileWorkspaceContextValue {
     agentId: string,
     serverId: string,
     action: "cancel" | "steer" | "reorder",
-    input: { deliveryId?: string; expectedTurnId?: string; deliveryIds?: string[] },
+    input: {
+      deliveryId?: string;
+      expectedTurnId?: string;
+      deliveryIds?: string[];
+    },
   ) => Promise<void>;
   editQueue: (agentId: string, serverId: string, input: QueueEditRequest) => Promise<QueueSnapshot>;
   /** Sets the reader's reaction on a message of an agent chat. `null` removes it. */
@@ -690,6 +700,12 @@ export interface MobileWorkspaceContextValue {
   /** The host deletes its access key. The vault stays in the manager. */
   disconnectPasswordManager: (manager: PasswordManagerId, serverId: string) => Promise<PasswordManagerStatus>;
   /** The host's Rooms account. Only an owner or admin can use it. */
+  /** Mints a short-lived Pokebots integration bearer (`rooms`, `brain`, `computer`) with this mobile session. */
+  requestIntegrationBearer: (request: {
+    audience: IntegrationAudience;
+    profile?: "native";
+  }) => Promise<IntegrationBearer>;
+  /** Calls Rooms directly using the signed-in Pokebots session (or falls back to the host when direct Rooms is unavailable). */
   roomsRequest: (input: RoomsRequest, serverId: string, profile?: IntegrationProfile) => Promise<RoomsResult>;
   agentComputer: AgentComputerPort;
   loadVault: (serverId: string) => Promise<VaultState>;
@@ -1163,6 +1179,8 @@ export interface MobileWorkspaceContextValue {
    * a chat card's machine, and it answers only for a machine that the member may open.
    */
   servesComputerLiveView: (serverId: string) => boolean;
+  /** True when mobile calls Rooms directly with its own Pokebots session token (no host proxy or second sign-in). */
+  canUseDirectRooms: boolean;
   canUseRooms: (serverId: string) => boolean;
   /** True when the host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
   canBridgeChannels: (serverId: string) => boolean;
@@ -1230,7 +1248,12 @@ export interface MobileWorkspaceContextValue {
   loadAgentTaskConversation: (input: AgentTaskInput, serverId: string) => Promise<ConversationSnapshot>;
   /** Files need `canAttachThreadFiles`: `agent-tasks-v1` carries text only. */
   startAgentTask: (
-    input: { agentId: string; text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: {
+      agentId: string;
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+    },
     serverId: string,
   ) => Promise<AgentTask>;
   /**
@@ -1492,6 +1515,7 @@ type MobileWorkspaceStateKey =
   | "hiddenAgentsWorkOnServer"
   | "canUnhideAgent"
   | "localServerKind"
+  | "canUseDirectRooms"
   | "canSendNotifications";
 
 /**
