@@ -26,6 +26,21 @@ function isTranslatedLocale(value: string): value is TranslatedLocale {
   return TRANSLATED_LOCALES.some((locale) => locale === value);
 }
 
+/** The language subtag of a tag. Some platform APIs write `es_AR`, so `_` also ends the subtag. */
+function languageSubtag(tag: string): string {
+  return tag.split(/[-_]/)[0]?.toLowerCase() ?? "";
+}
+
+/**
+ * The system locale to follow, from the system's languages in the user's order, such as the
+ * phone's preferred languages. It is the first language that has a catalog, as the system itself
+ * picks the language of an app: a phone set to Galician, then Spanish, reads Spanish, not English.
+ * With no such language it is the first one, so dates keep the system's format. Empty gives `en`.
+ */
+export function preferredSystemLocale(languages: readonly string[]): string {
+  return languages.find((tag) => isTranslatedLocale(languageSubtag(tag))) ?? languages[0] ?? "en";
+}
+
 /**
  * The locale to draw in, given the saved preference and the computer's own language.
  *
@@ -36,7 +51,7 @@ export function resolveLocale(language: AppLanguage, systemLocale: string): Tran
   if (language !== "system") {
     return isTranslatedLocale(language) ? language : "en";
   }
-  const subtag = systemLocale.split("-")[0]?.toLowerCase() ?? "";
+  const subtag = languageSubtag(systemLocale);
   return isTranslatedLocale(subtag) ? subtag : "en";
 }
 
@@ -66,10 +81,9 @@ export function withHourCycle(tag: string, hourCycle: HourCycle | undefined): st
 
 function dateLocale(language: AppLanguage, systemLocale: string): string {
   const locale = resolveLocale(language, systemLocale);
-  const subtag = systemLocale.split("-")[0]?.toLowerCase() ?? "";
-  if (language !== "system" && subtag !== locale) return locale;
+  if (language !== "system" && languageSubtag(systemLocale) !== locale) return locale;
   try {
-    return Intl.getCanonicalLocales(systemLocale)[0] ?? locale;
+    return Intl.getCanonicalLocales(systemLocale.replaceAll("_", "-"))[0] ?? locale;
   } catch {
     return locale;
   }
