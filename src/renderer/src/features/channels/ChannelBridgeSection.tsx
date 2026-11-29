@@ -190,10 +190,17 @@ export function ChannelBridgeSection(props: { channel: Channel }) {
 function ChannelLinkDialog(props: { channel: Channel; onClose: () => void }) {
   const channels = useChannels();
   const { t, errorMessage } = useText();
-  const [state, setState] = createStore({
+  const [state, setState] = createStore<{
+    loading: boolean;
+    connected: boolean;
+    rooms: ChannelBridgeRoom[];
+    choice: string;
+    busy: boolean;
+    error: string;
+  }>({
     loading: true,
     connected: true,
-    rooms: [] as ChannelBridgeRoom[],
+    rooms: [],
     choice: NEW_ROOM,
     busy: false,
     error: "",

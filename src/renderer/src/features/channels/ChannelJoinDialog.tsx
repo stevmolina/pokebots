@@ -27,11 +27,19 @@ export function ChannelJoinDialog() {
   const channels = useChannels();
   const { t, errorMessage } = useText();
   const targets = () => channels.bridgeJoinTargets();
-  const [state, setState] = createStore({
+  const [state, setState] = createStore<{
+    invite: string;
+    serverId: string;
+    agents: Array<{ id: string; name: string }>;
+    chosen: string[];
+    loading: boolean;
+    busy: boolean;
+    error: string;
+  }>({
     invite: "",
     serverId: targets()[0]?.id ?? "",
-    agents: [] as Array<{ id: string; name: string }>,
-    chosen: [] as string[],
+    agents: [],
+    chosen: [],
     loading: false,
     busy: false,
     error: "",
