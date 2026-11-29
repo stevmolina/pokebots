@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { ChannelBridgeSection } from "@/features/channels/components/channel-bridge-section";
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -72,6 +73,7 @@ export function ChannelFormScreen({ create = false }: { create?: boolean }) {
       available={available}
       pictureSupported={state.canSetPicture}
       contextActionsSupported={state.canUseContextActions}
+      bridgeSupported={state.canBridge}
       store={state.store}
     />
   );
@@ -85,6 +87,7 @@ function ChannelForm({
   available,
   pictureSupported,
   contextActionsSupported,
+  bridgeSupported,
   store,
 }: {
   create: boolean;
@@ -96,11 +99,16 @@ function ChannelForm({
   pictureSupported: boolean;
   /** The host takes "New conversation", "Compact context" and "Delete history" (`chat-history-v1`). */
   contextActionsSupported: boolean;
+  /** The host links channels to rooms on Rooms (`channel-bridge-v1`). */
+  bridgeSupported: boolean;
   store: MobileChannelStore;
 }) {
   const { t, errorMessage } = useText();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const role = useMobileWorkspaceSelector((current) => current.servers.find((server) => server.id === serverId)?.role);
+  const serverName = useMobileWorkspaceSelector(
+    (current) => current.servers.find((server) => server.id === serverId)?.name ?? "",
+  );
   const canManage = role !== "member";
   const { theme } = useUniwind();
   const openAgentPicker = useChannelAgentPicker((state) => state.open);
@@ -363,6 +371,20 @@ function ChannelForm({
           store={store}
           available={available && !saving && !finished}
           canDeleteHistory={canAdministerServer(role)}
+        />
+      ) : null}
+      {!create && channel && !channel.archived && bridgeSupported ? (
+        <ChannelBridgeSection
+          serverId={serverId}
+          serverName={serverName}
+          channel={channel}
+          memberNames={channel.members.flatMap((member) => {
+            const agent = agentsById.get(member.agentId);
+            return agent ? [agent.name] : [];
+          })}
+          store={store}
+          canManage={canAdministerServer(role)}
+          disabled={!available || saving || finished}
         />
       ) : null}
       {!create && !channel?.archived ? (

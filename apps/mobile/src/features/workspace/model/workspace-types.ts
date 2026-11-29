@@ -1164,6 +1164,8 @@ export interface MobileWorkspaceContextValue {
    */
   servesComputerLiveView: (serverId: string) => boolean;
   canUseRooms: (serverId: string) => boolean;
+  /** True when the host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
+  canBridgeChannels: (serverId: string) => boolean;
   canUseBrain: (serverId: string) => boolean;
   /** True when the host advertises agent-tasks-v1. */
   canUseTasks: (serverId: string) => boolean;
@@ -1378,6 +1380,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUsePokebotsIntegrations"
   | "servesComputerLiveView"
   | "canUseRooms"
+  | "canBridgeChannels"
   | "canUseBrain"
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"

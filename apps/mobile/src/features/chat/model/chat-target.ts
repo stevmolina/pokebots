@@ -12,6 +12,8 @@ export type ChatTarget =
       /** The channel picture, which takes the place of the member faces. */
       icon?: ChannelIcon | null;
       imageUrl?: string | null;
+      /** The other servers of a channel linked to a room on Rooms. Absent for a channel that is not shared. */
+      bridge?: { servers: readonly { key: string; name: string }[] } | null;
     };
 
 /** The target of a chat with one agent, such as an agent task. */
