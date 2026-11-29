@@ -69,7 +69,7 @@ const sendReply = Schema.Struct({ id: Schema.Number });
 const inviteReply = Schema.Struct({ invite: Schema.String });
 const waitingReply = Schema.Struct({ waiting_for_owner: Schema.Literal(true) });
 
-export class ChannelBridgeError extends Schema.TaggedError<ChannelBridgeError>()("ChannelBridgeError", {
+class ChannelBridgeError extends Schema.TaggedError<ChannelBridgeError>()("ChannelBridgeError", {
   cause: Schema.Defect(),
 }) {}
 type BridgeErrorKey =
@@ -87,7 +87,7 @@ const bridgeError = (key: BridgeErrorKey) => new ChannelBridgeError({ cause: new
 type Decision = { kind: BridgedKind; sender: string; senderId?: string; text: string } | "skip" | "wait";
 
 /** What goes to the room for one channel message: a person's or an agent's finished answer. */
-export function outboundMessage(
+function outboundMessage(
   entry: ChannelMessage,
   task: ChannelTask | null,
   streamingTurns: Set<string>,
