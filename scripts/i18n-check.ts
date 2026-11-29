@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { Message, PluralMessage } from "@pokebots/i18n";
-import { TRANSLATED_LOCALES } from "@pokebots/i18n";
+import { formatLocale, preferredSystemLocale, resolveLocale, TRANSLATED_LOCALES } from "@pokebots/i18n";
 import { matchingSourceKeys } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 
@@ -14,7 +14,8 @@ import { createOpenBotLogger } from "@pokebots/logging";
 //   a string where English has plural forms (and the reverse);
 // - a source template that more than one source key can match, so the reverse lookup is ambiguous;
 // - an English key no code names. Write keys as literals, so this check and a search find them;
-// - a key that a locale does not translate and packages/i18n/untranslated.json does not list.
+// - a key that a locale does not translate and packages/i18n/untranslated.json does not list;
+// - a system language list, such as a phone's, that resolves to the wrong interface language.
 //
 // Reports, and does not fail on, translated modules whose keys are not in the English order.
 // `--fix` puts those keys in the English order; it moves each key with the comments and blank lines
@@ -343,8 +344,37 @@ for (const [key, name] of owner) {
   }
 }
 
+// The phone and the computer follow their system languages. A Spanish or English system must never
+// read Portuguese, and a first language without a catalog gives way to the next one that has one.
+const SYSTEM_LANGUAGE_CASES: { languages: string[]; locale: string }[] = [
+  { languages: ["es-AR"], locale: "es" },
+  { languages: ["es-419"], locale: "es" },
+  { languages: ["es"], locale: "es" },
+  { languages: ["es_AR"], locale: "es" },
+  { languages: ["en-AR"], locale: "en" },
+  { languages: ["en-US"], locale: "en" },
+  { languages: ["en"], locale: "en" },
+  { languages: ["pt-BR"], locale: "pt" },
+  { languages: ["es-AR", "en-US"], locale: "es" },
+  { languages: ["en-AR", "es-AR"], locale: "en" },
+  { languages: ["es-AR", "pt-BR"], locale: "es" },
+  { languages: ["gl-ES", "es-ES"], locale: "es" },
+  { languages: ["ca-ES", "en-US"], locale: "en" },
+  { languages: ["gl-ES"], locale: "en" },
+  { languages: [], locale: "en" },
+];
+const systemLanguages = SYSTEM_LANGUAGE_CASES.map(({ languages, locale }) => {
+  const system = preferredSystemLocale(languages);
+  const resolved = resolveLocale("system", system);
+  if (resolved !== locale) {
+    failures.push(`System languages ${JSON.stringify(languages)} resolve to ${resolved}, not ${locale}.`);
+  }
+  return { languages, expected: locale, resolved, formats: formatLocale("system", system) };
+});
+
 const report = {
   keys: owner.size,
+  systemLanguages,
   coverage,
   untranslated,
   outOfOrder,
