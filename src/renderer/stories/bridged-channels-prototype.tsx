@@ -410,7 +410,7 @@ export function JoinRoomDialog(props: { agents: AgentProfile[] }) {
                   Join #launch
                 </Dialog.Title>
                 <Dialog.Description as="p" class="bridged-join-description">
-                  Steven invited you from Personal VPS. The channel is shared through Launch room: 2 servers, 7 members.
+                  Steven invited you from Personal VPS. The channel is shared through Launch room: 3 servers, 7 members.
                 </Dialog.Description>
               </header>
 

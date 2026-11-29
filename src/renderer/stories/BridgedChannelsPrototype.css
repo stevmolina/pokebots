@@ -64,6 +64,10 @@
   .bridged-shared-badge {
     margin-inline-start: var(--openbot-space-1);
   }
+  /* The channel name wins the room: the channel title line hides while the badge shows. */
+  .channel-header-copy:has(.bridged-shared-badge) .channel-header-title {
+    display: none;
+  }
 }
 
 /* Sidebar: a small globe after the channel name. */
