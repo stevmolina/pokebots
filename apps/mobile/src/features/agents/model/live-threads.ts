@@ -2,7 +2,7 @@ import type { AgentTask } from "@pokebots/contracts/ipc";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 
 /** The live threads that show under an agent row before the "Show N more" pill, as on desktop. */
-export const LIVE_THREAD_LIMIT = 3;
+const LIVE_THREAD_LIMIT = 3;
 
 /** What a live thread shows at its start: what it waits on from the user, its work, or its unread replies. */
 export type LiveThreadState =
