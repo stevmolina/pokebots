@@ -228,6 +228,9 @@ import type { LiveWorkspaceStore } from "./live-workspace-store";
 import type { PendingApproval } from "./pending-approvals";
 
 /** An export file on this phone, read when it is sent. */
+
+/** What one message sent while the agent works does, against the agent's busy-message mode. */
+export type BusySendAction = "queue" | "steer";
 export interface AgentExportFile extends AgentExportParts {
   /** The whole file as Base64. */
   readAll: () => Promise<string>;
@@ -395,6 +398,11 @@ export interface MobileWorkspaceContextValue {
   /** True when the host advertises `message-client-id-v1`: a repeat of a message is stored once. */
   canRetryMessage: (serverId: string) => boolean;
   canCreateArtifact: (serverId: string) => boolean;
+  /**
+   * True when the host advertises `message-queue-only-v1`: one message sent while the agent works can
+   * wait in the queue, also when the agent steers each message (desktop Cmd+Enter).
+   */
+  canQueueOnly: (serverId: string) => boolean;
   /** True when the host advertises `message-delete-v1`. */
   canDeleteMessages: (serverId: string) => boolean;
   /** True when the host advertises `conversation-unread-from-v1`: a message of an agent chat can be marked unread. */
@@ -1230,7 +1238,13 @@ export interface MobileWorkspaceContextValue {
   runQueuedMessageAsTask: (input: { agentId: string; deliveryId: string }, serverId: string) => Promise<AgentTask>;
   /** Steers the running turn of the task, or queues the message in the task. */
   sendAgentTaskMessage: (
-    input: AgentTaskInput & { text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: AgentTaskInput & {
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+      /** Holds the message for after the running turn, on a host with `message-queue-only-v1`. */
+      queueOnly?: boolean;
+    },
     serverId: string,
   ) => Promise<QueuedMessageReceipt>;
   /** Stops the running turn of a task, closes the task, or reopens it. */
@@ -1275,6 +1289,11 @@ export interface MobileWorkspaceContextValue {
     /** Names the message for the host, which stores a repeat of it once. Send it only when `canRetryMessage`. */
     clientMessageId?: string,
     createArtifact?: boolean,
+    /**
+     * While the agent works: `queue` holds the message for after the turn (`message-queue-only-v1`),
+     * and `steer` takes it into the running turn. Absent, the agent's busy-message mode decides.
+     */
+    busy?: BusySendAction,
   ) => Promise<string>;
   uploadAttachment: (
     agentId: string,
@@ -1345,6 +1364,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canReadModelSteering"
   | "canRetryMessage"
   | "canCreateArtifact"
+  | "canQueueOnly"
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"

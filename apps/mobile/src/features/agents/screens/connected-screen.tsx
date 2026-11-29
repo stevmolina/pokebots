@@ -286,6 +286,7 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
               lane={lane}
               snoozedUntil={snoozedUntil}
               now={now}
+              liveThreads
             />
           ) : channel && serverId && channelAgents ? (
             <ChannelListRow

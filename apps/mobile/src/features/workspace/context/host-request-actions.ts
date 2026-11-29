@@ -173,6 +173,7 @@ import { MCP_SIGN_IN_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-si
 import { MEMORY_REVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
@@ -759,6 +760,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canInstallAgentTemplate: (serverId) => has(serverId, AGENT_INSTALL_CAPABILITY),
     canEditQueue: (serverId) => has(serverId, TEAM_QUEUE_EDIT_CAPABILITY),
     canCreateArtifact: (serverId) => has(serverId, ARTIFACT_REQUEST_CAPABILITY),
+    canQueueOnly: (serverId) => has(serverId, MESSAGE_QUEUE_ONLY_CAPABILITY),
     canReadModelSteering: (serverId) => has(serverId, MODEL_STEERING_CAPABILITY),
     canRetryMessage: (serverId) => has(serverId, TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
     canDeleteMessages: (serverId) => has(serverId, MESSAGE_DELETE_CAPABILITY),
@@ -1437,8 +1439,14 @@ export function createHostRequestActions({
       runTeamRequest(startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
-    sendAgentTaskMessage: async (input, serverId) =>
-      runTeamRequest(sendAgentTaskMessage(threadMessageApi(serverId, input.attachmentDraftIds), input)),
+    sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>
+      runTeamRequest(
+        sendAgentTaskMessage(
+          threadMessageApi(serverId, input.attachmentDraftIds),
+          // A host without `message-queue-only-v1` follows the agent's busy-message mode, as on desktop.
+          queueOnly && has(serverId, MESSAGE_QUEUE_ONLY_CAPABILITY) ? { ...input, queueOnly: true } : input,
+        ),
+      ),
     controlAgentTask: async (action, input, serverId) =>
       runTeamRequest(agentTaskControl(tasksApi(serverId), action, input)),
     renameAgentThread: async (input, serverId) => runTeamRequest(renameAgentThread(threadsApi(serverId), input)),
