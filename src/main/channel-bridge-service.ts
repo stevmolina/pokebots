@@ -68,6 +68,10 @@ const messagesReply = Schema.Struct({
 const sendReply = Schema.Struct({ id: Schema.Number });
 const inviteReply = Schema.Struct({ invite: Schema.String });
 const waitingReply = Schema.Struct({ waiting_for_owner: Schema.Literal(true) });
+const decodeRoomList = Schema.decodeUnknownSync(roomList);
+const decodeRoomReply = Schema.decodeUnknownSync(roomReply);
+const decodeSendReply = Schema.decodeUnknownSync(sendReply);
+const decodeInviteReply = Schema.decodeUnknownSync(inviteReply);
 
 class ChannelBridgeError extends Schema.TaggedError<ChannelBridgeError>()("ChannelBridgeError", {
   cause: Schema.Defect(),
@@ -87,11 +91,7 @@ const bridgeError = (key: BridgeErrorKey) => new ChannelBridgeError({ cause: new
 type Decision = { kind: BridgedKind; sender: string; senderId?: string; text: string } | "skip" | "wait";
 
 /** What goes to the room for one channel message: a person's or an agent's finished answer. */
-function outboundMessage(
-  entry: ChannelMessage,
-  task: ChannelTask | null,
-  streamingTurns: Set<string>,
-): Decision {
+function outboundMessage(entry: ChannelMessage, task: ChannelTask | null, streamingTurns: Set<string>): Decision {
   const message = entry.message;
   if (entry.superseded || entry.author.kind === "coordinator" || isBridgedAuthorId(entry.author.id)) return "skip";
   if (channelRoutingConversationEvent(message) !== null || isChannelChangeMarker(message)) return "skip";
@@ -174,7 +174,7 @@ export class ChannelBridgeService {
       case "rooms": {
         const reply = yield* this.#call({ path: "/rooms" });
         if (!reply) return { connected: false } satisfies ChannelBridgeResult;
-        const rooms = yield* this.#decode(roomList, reply);
+        const rooms = yield* this.#decode(decodeRoomList, reply);
         const linked = new Set(this.#linkedRooms().values());
         return {
           connected: true,
@@ -188,7 +188,7 @@ export class ChannelBridgeService {
           body: { name: request.roomName.slice(0, 80), notice: sourceText("status.host.bridgeRoomNotice") },
         });
         if (!reply) return { connected: false } satisfies ChannelBridgeResult;
-        const room = (yield* this.#decode(roomReply, reply)).room;
+        const room = (yield* this.#decode(decodeRoomReply, reply)).room;
         const bridge = yield* this.#link(request.channelId, room, actor);
         return { connected: true, bridge: channelBridgeView(bridge) } satisfies ChannelBridgeResult;
       }
@@ -198,7 +198,7 @@ export class ChannelBridgeService {
           return yield* bridgeError("error.team.bridgeRoomLinked");
         const reply = yield* this.#call({ path: `/rooms/${encodeURIComponent(request.roomId)}` });
         if (!reply) return { connected: false } satisfies ChannelBridgeResult;
-        const room = (yield* this.#decode(roomReply, reply)).room;
+        const room = (yield* this.#decode(decodeRoomReply, reply)).room;
         const bridge = yield* this.#link(request.channelId, room, actor);
         return { connected: true, bridge: channelBridgeView(bridge) } satisfies ChannelBridgeResult;
       }
@@ -210,7 +210,7 @@ export class ChannelBridgeService {
         });
         if (!reply) return { connected: false } satisfies ChannelBridgeResult;
         if (reply.status === 403) return yield* bridgeError("error.team.bridgeInviteOwnerOnly");
-        const invite = (yield* this.#decode(inviteReply, reply)).invite;
+        const invite = (yield* this.#decode(decodeInviteReply, reply)).invite;
         return { connected: true, invite } satisfies ChannelBridgeResult;
       }
       case "unlink": {
@@ -238,7 +238,7 @@ export class ChannelBridgeService {
         if (reply.status === 403 && Schema.is(waitingReply)(reply.json))
           return yield* bridgeError("error.team.bridgeWaitingForOwner");
         if (reply.status >= 400) return yield* bridgeError("error.team.bridgeInviteInvalid");
-        const room = (yield* this.#decode(roomReply, reply)).room;
+        const room = (yield* this.#decode(decodeRoomReply, reply)).room;
         const existing = [...this.#linkedRooms()].find(([, roomId]) => roomId === room.id)?.[0];
         if (existing) return { connected: true, channelId: existing } satisfies ChannelBridgeResult;
         const channelId = crypto.randomUUID();
@@ -352,7 +352,7 @@ export class ChannelBridgeService {
     });
     if (!reply) return null;
     if (reply.status >= 400) return yield* new ChannelBridgeError({ cause: new RoomsStatus(reply.status) });
-    return (yield* this.#decode(sendReply, reply)).id;
+    return (yield* this.#decode(decodeSendReply, reply)).id;
   });
 
   #personName(personId: string, storedName: string): string {
@@ -363,10 +363,10 @@ export class ChannelBridgeService {
     return this.options.rooms.call(input).pipe(Effect.mapError(() => bridgeError("error.team.roomsRequestFailed")));
   }
 
-  #decode<S extends Schema.Top>(schema: S, reply: { status: number; json: unknown }) {
+  #decode<T>(decode: (value: unknown) => T, reply: { status: number; json: unknown }) {
     if (reply.status >= 400) return Effect.fail(bridgeError("error.team.roomsRequestFailed"));
     return Effect.try({
-      try: () => Schema.decodeUnknownSync(schema as never)(reply.json) as S["Type"],
+      try: () => decode(reply.json),
       catch: () => bridgeError("error.team.roomsRequestFailed"),
     });
   }

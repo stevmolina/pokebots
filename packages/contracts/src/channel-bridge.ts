@@ -144,6 +144,7 @@ export interface BridgedRoomMessage {
   text: string;
 }
 
+const BRIDGED_KINDS: readonly BridgedKind[] = ["p", "a", "j", "l"];
 const FOOTER = /\n\n\[pb:([pajl]):([0-9a-f]{12})\] ([^\n]+)$/u;
 
 /**
@@ -152,13 +153,14 @@ const FOOTER = /\n\n\[pb:([pajl]):([0-9a-f]{12})\] ([^\n]+)$/u;
  */
 export function parseBridgedRoomMessage(message: { author: string; kind: string; body: string }): BridgedRoomMessage {
   const match = FOOTER.exec(message.body);
-  if (match?.[1] && match[2] && match[3]) {
+  const kind = BRIDGED_KINDS.find((candidate) => candidate === match?.[1]);
+  if (kind && match?.[2] && match[3]) {
     const names = match[3];
     const at = names.lastIndexOf(SEPARATOR);
     const sender = at < 0 ? names : names.slice(0, at);
     const server = at < 0 ? "" : names.slice(at + SEPARATOR.length);
     return {
-      kind: match[1] as BridgedKind,
+      kind,
       key: match[2],
       sender: sender.trim() || "?",
       server: server.trim() || "?",
