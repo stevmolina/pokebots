@@ -37,7 +37,7 @@ export const BRIDGED_CHANNEL_ID = "channel-launch";
 
 type PrototypeServer = ServerMarkServer & { id: string; name: string };
 
-export const SERVERS = {
+const SERVERS = {
   personal: { id: "server-personal-vps", name: "Personal VPS", logoUrl: null },
   resorsi: { id: "server-resorsi-vps", name: "Resorsi VPS", logoUrl: null },
   contabo: { id: "server-contabo", name: "Contabo", logoUrl: null },
@@ -45,7 +45,7 @@ export const SERVERS = {
 } satisfies Record<string, PrototypeServer>;
 
 /** The servers in the room other than this one, in the order they joined. */
-export const OTHER_SERVERS: PrototypeServer[] = [SERVERS.resorsi, SERVERS.contabo];
+const OTHER_SERVERS: PrototypeServer[] = [SERVERS.resorsi, SERVERS.contabo];
 
 /** Which server a message came from, for each message that came through the room. */
 export const REMOTE_ORIGIN: Record<string, PrototypeServer> = {
@@ -145,7 +145,7 @@ export function bridgedPreviewOptions(selfId = "local-user:user-1", now = new Da
       status: "signed_in",
       user: { id: "user-1", email: "steven@example.com", name: "Steven", avatarUrl: null },
     },
-    servers,
+    ...(servers ? { servers } : {}),
     channels: [
       {
         channel: {
@@ -204,7 +204,7 @@ function sameElements(a: Element[], b: Element[]) {
  */
 type Where = "before" | "after" | "append" | "prepend";
 
-export function Place(props: { target: Element; where: Where; children: JSX.Element }) {
+function Place(props: { target: Element; where: Where; children: JSX.Element }) {
   const host = document.createElement("span");
   host.className = "bridged-host";
   const target = props.target;
@@ -238,7 +238,7 @@ export function PlaceAll(props: {
  * --------------------------------------------------------------------------------------------- */
 
 /** Overlapping server marks, as a small stack. */
-export function ServerStack(props: { servers: PrototypeServer[]; size?: "sm" | "md" }) {
+function ServerStack(props: { servers: PrototypeServer[]; size?: "sm" | "md" }) {
   return (
     <span class="bridged-server-stack" aria-hidden="true">
       <For each={props.servers}>

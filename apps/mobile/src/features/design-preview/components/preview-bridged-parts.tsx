@@ -35,7 +35,7 @@ function previewServer(server: BridgedServer): MobileServer {
 }
 
 /** The server mark of the server drawer (its plush squircle), with the online dot. */
-export function BridgedServerAvatar({ server, size }: { server: BridgedServer; size: number }) {
+function BridgedServerAvatar({ server, size }: { server: BridgedServer; size: number }) {
   return <ServerAvatar server={previewServer(server)} size={size} />;
 }
 
@@ -44,7 +44,7 @@ export function BridgedServerAvatar({ server, size }: { server: BridgedServer; s
  * matches the squircle in the drawer and in the channel settings. `ring` is the colour around it,
  * which cuts it out of the avatar it sits on.
  */
-export function BridgedServerMark({ server, size, ring }: { server: BridgedServer; size: number; ring?: string }) {
+function BridgedServerMark({ server, size, ring }: { server: BridgedServer; size: number; ring?: string }) {
   const border = ring ? Math.max(1.5, size * 0.12) : 0;
   return (
     <View
