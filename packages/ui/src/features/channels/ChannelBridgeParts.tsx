@@ -17,7 +17,7 @@ export interface BridgedServer {
 }
 
 /** One server's mark, small (the size of a sidebar mark) or medium (a list row). */
-export function BridgedServerMark(props: { server: BridgedServer; size?: "sm" | "md" }) {
+export function BridgedServerMark(props: { server: BridgedServer; size?: "sm" | "md" | undefined }) {
   return (
     <span
       class={props.size === "md" ? "bridged-server-mark bridged-server-mark-md" : "bridged-server-mark"}
@@ -29,7 +29,7 @@ export function BridgedServerMark(props: { server: BridgedServer; size?: "sm" | 
 }
 
 /** Overlapping server marks. */
-export function BridgedServerStack(props: { servers: readonly BridgedServer[]; size?: "sm" | "md" }) {
+export function BridgedServerStack(props: { servers: readonly BridgedServer[]; size?: "sm" | "md" | undefined }) {
   return (
     <span class="bridged-server-stack" aria-hidden="true">
       <For each={props.servers.slice(0, 4)}>{(server) => <BridgedServerMark server={server} size={props.size} />}</For>

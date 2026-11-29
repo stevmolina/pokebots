@@ -46,6 +46,11 @@ function storedBrowser(channel: Channel | undefined): Pick<Channel, "browser"> {
   return channel?.browser === undefined ? {} : { browser: channel.browser };
 }
 
+/** A save keeps the room link, as the service does: only the bridge operations change it. */
+function storedLink(channel: Channel | undefined): Pick<Channel, "bridge"> {
+  return channel?.bridge === undefined ? {} : { bridge: channel.bridge };
+}
+
 /** A channel that exists when the preview starts, with its history. */
 export interface MockChannelSeed {
   channel: Channel;
@@ -146,7 +151,7 @@ export function createMockChannels(
               ...(channels.get(input.channelId)?.isolated ? { isolated: true } : {}),
               ...storedBrowser(channels.get(input.channelId)),
               // A save keeps the room link, as the service does: only the bridge changes it.
-              ...(channels.get(input.channelId)?.bridge ? { bridge: channels.get(input.channelId)?.bridge } : {}),
+              ...storedLink(channels.get(input.channelId)),
               ...input.draft,
               id: input.channelId,
               revision: channels.get(input.channelId)?.revision ?? 0,
