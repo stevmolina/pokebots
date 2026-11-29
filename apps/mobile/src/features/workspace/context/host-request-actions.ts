@@ -114,6 +114,7 @@ import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import {
@@ -730,6 +731,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
     canUseRooms: (serverId) => has(serverId, ROOMS_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
+    canBridgeChannels: (serverId) => has(serverId, CHANNEL_BRIDGE_CAPABILITY),
     canUseBrain: (serverId) => has(serverId, BRAIN_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     // The host grants `agent-tasks-v1` with it, and the phone opens the new thread through those routes.

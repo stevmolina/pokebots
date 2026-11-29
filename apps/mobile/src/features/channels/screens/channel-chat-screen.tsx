@@ -294,8 +294,9 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       members,
       icon: channel?.icon,
       imageUrl: channel?.imageUrl,
+      bridge: channel?.bridge ? { servers: channel.bridge.servers } : null,
     }),
-    [channelId, serverId, name, members, channel?.icon, channel?.imageUrl],
+    [channelId, serverId, name, members, channel?.icon, channel?.imageUrl, channel?.bridge],
   );
   // A pull past the latest message opens the channel's info sheet on top of this chat, unless
   // Settings turns the pull off.

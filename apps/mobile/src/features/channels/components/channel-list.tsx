@@ -5,6 +5,7 @@ import * as Crypto from "expo-crypto";
 import { Link, router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import Globe from "lucide-react-native/icons/globe";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -414,9 +415,15 @@ export const ChannelListRow = memo(function ChannelListRow({
             {avatar}
             <View style={{ flex: 1, minWidth: 0, marginLeft: previewSize.rowTextGap }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
-                <Typography numberOfLines={1} style={[previewType.rowTitle, { flex: 1, color: calmColors.title }]}>
-                  {channel.name}
-                </Typography>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Typography
+                    numberOfLines={1}
+                    style={[previewType.rowTitle, { flexShrink: 1, color: calmColors.title }]}
+                  >
+                    {channel.name}
+                  </Typography>
+                  {channel.bridge ? <SharedMark color={calmColors.time} /> : null}
+                </View>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
                 </Typography>
@@ -445,13 +452,16 @@ export const ChannelListRow = memo(function ChannelListRow({
             <View className="min-w-0 flex-1 gap-0.5">
               <View className="flex-row items-center gap-2">
                 {unread ? <View className="size-2 rounded-full bg-accent" /> : null}
-                <Typography.Paragraph
-                  className="font-semibold min-w-0 flex-1"
-                  numberOfLines={1}
-                  style={typeScale.rowTitle}
-                >
-                  {channel.name}
-                </Typography.Paragraph>
+                <View className="min-w-0 flex-1 flex-row items-center gap-1">
+                  <Typography.Paragraph
+                    className="font-semibold min-w-0 shrink"
+                    numberOfLines={1}
+                    style={typeScale.rowTitle}
+                  >
+                    {channel.name}
+                  </Typography.Paragraph>
+                  {channel.bridge ? <SharedMark /> : null}
+                </View>
                 <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
                 </Typography.Paragraph>
@@ -501,3 +511,14 @@ export const ChannelListRow = memo(function ChannelListRow({
     </AgentPinSwipeRow>
   );
 });
+
+/** The mark of a channel that other Pokebots servers share through a room on Rooms. */
+function SharedMark({ color }: { color?: string }) {
+  const { t } = useText();
+  const muted = String(useThemeColor("muted"));
+  return (
+    <View accessible accessibilityLabel={t("mobile.channel.bridge.sharedMark")}>
+      <Globe size={12} color={color ?? muted} />
+    </View>
+  );
+}

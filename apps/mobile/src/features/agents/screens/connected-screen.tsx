@@ -1,4 +1,4 @@
-import type { ChannelSummary, SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
+import { type ChannelSummary, canAdministerServer, type SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { type Href, router, Stack, useIsFocused } from "expo-router";
@@ -470,6 +470,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const collapsedSectionIds = useMobileWorkspaceSelector((current) => current.collapsedSectionIds);
   const channels = useChannels(activeServer.id);
+  // "Join a shared channel": a server of this person, owner or admin, that links channels to rooms.
+  const canJoinShared = useMobileWorkspaceSelector((current) =>
+    current.servers.some((server) => canAdministerServer(server.role) && current.canBridgeChannels(server.id)),
+  );
   const channelAgents = useMemo(
     () => new Map(agents.filter((agent) => agent.serverId === activeServer.id).map((agent) => [agent.id, agent])),
     [agents, activeServer.id],
@@ -1074,6 +1078,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           { id: "add-agent", title: t("mobile.agent.home.addAgent") },
           ...(sidebar?.layout ? [{ id: "add-section", title: t("mobile.agent.sectionForm.newTitle") }] : []),
           ...(channels.supported ? [{ id: "add-channel", title: t("mobile.agent.home.newChannel") }] : []),
+          ...(canJoinShared ? [{ id: "join-shared-channel", title: t("mobile.channel.bridge.joinAction") }] : []),
         ],
       },
       ...(chatActions.length > 0 ? [{ id: "chats", title: "", displayInline: true, subactions: chatActions }] : []),
@@ -1084,6 +1089,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     hasSelectedServer,
     canMarkAllRead,
     channels.supported,
+    canJoinShared,
     sidebar?.layout,
     chatOrder,
     t,
@@ -1093,6 +1099,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     if (event === "add-section") router.push({ pathname: "/section-form", params: { serverId: activeServer.id } });
     if (event === "add-agent") router.push("/add-agent");
     if (event === "add-channel") router.push({ pathname: "/add-channel", params: { serverId: activeServer.id } });
+    if (event === "join-shared-channel") router.push("/join-shared-channel");
     if (event === "hidden-chats") router.push("/hidden-chats");
     if (event === "deleted-chats") router.push({ pathname: "/deleted-chats", params: { serverId: activeServer.id } });
     if (event === "mark-all-read") markAllChatsRead();
@@ -1576,6 +1583,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                       onPress={() => openFromMenu({ pathname: "/add-channel", params: { serverId: activeServer.id } })}
                     >
                       {t("mobile.agent.home.newChannel")}
+                    </Stack.Toolbar.MenuAction>
+                  ) : null}
+                  {canJoinShared ? (
+                    <Stack.Toolbar.MenuAction icon="globe" onPress={() => openFromMenu("/join-shared-channel")}>
+                      {t("mobile.channel.bridge.joinAction")}
                     </Stack.Toolbar.MenuAction>
                   ) : null}
                 </Stack.Toolbar.Menu>

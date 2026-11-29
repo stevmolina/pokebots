@@ -5,6 +5,7 @@ import { useThemeColor } from "heroui-native/hooks";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
+import Globe from "lucide-react-native/icons/globe";
 import Trash from "lucide-react-native/icons/trash";
 import { memo, useMemo } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
@@ -13,6 +14,7 @@ import { useUniwind } from "uniwind";
 import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
+import { BridgedServerStack } from "@/features/channels/components/bridged-server-mark";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
@@ -91,6 +93,7 @@ export const ChatHeader = memo(function ChatHeader({
   const barTop = useBarTop();
   const splitShown = useSplitLayout() !== null;
   const warning = useThemeColor("warning");
+  const mutedColor = String(useThemeColor("muted"));
   const calm = useCalmLook();
   // Keep Sessions in More on the calm agent chat. A side thread has its own More actions.
   const sessionsInMore = calm && actionsMenu === undefined;
@@ -165,6 +168,22 @@ export const ChatHeader = memo(function ChatHeader({
       <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>
         {title ?? target.name}
       </Typography.Paragraph>
+      {target.kind === "channel" && target.bridge ? (
+        <View
+          accessible
+          accessibilityLabel={
+            target.bridge.servers.length
+              ? t("mobile.channel.bridge.sharedWith", { count: target.bridge.servers.length })
+              : t("mobile.channel.bridge.sharedWaiting")
+          }
+        >
+          {target.bridge.servers.length ? (
+            <BridgedServerStack servers={target.bridge.servers} size={16} />
+          ) : (
+            <Globe size={14} color={mutedColor} />
+          )}
+        </View>
+      ) : null}
     </>
   );
 
