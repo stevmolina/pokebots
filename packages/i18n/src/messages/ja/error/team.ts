@@ -201,4 +201,12 @@ export const messages = {
   "error.team.providerUseInvalid": "このプロバイダーにはオン・オフの切り替えがありません。",
   "error.team.brainContextUnsupported": "このサーバーはブレインのコンテキストに対応していません。",
   "error.team.roomsListeningUnsupported": "このサーバーは Rooms のリッスンに対応していません。",
+  "error.team.bridgeUnavailable":
+    "このサーバーは他のサーバーとチャンネルを共有できません。最新の Pokebots に更新してください。",
+  "error.team.bridgeRoomLinked": "このサーバーの別のチャンネルがそのルームにリンクされています。",
+  "error.team.bridgeInviteOwnerOnly": "招待リンクを作れるのはルームのオーナーだけです。",
+  "error.team.bridgeWaitingForOwner": "まずルームのオーナーの承認が必要です。承認後にもう一度お試しください。",
+  "error.team.bridgeInviteInvalid": "この招待リンクはもう使えません。新しいリンクを頼んでください。",
+  "error.team.bridgeAlreadyLinked": "このチャンネルはすでにルームにリンクされています。",
+  "error.team.bridgeNotLinked": "このチャンネルはルームにリンクされていません。",
 } as const satisfies PartialTranslation<typeof source>;

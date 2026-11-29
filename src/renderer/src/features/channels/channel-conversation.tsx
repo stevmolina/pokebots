@@ -1,3 +1,4 @@
+import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 /*
  * The open channel as the props of the conversation view. The desktop and the browser client build
  * the view from the same channel store; each gives the reader, the waiting requests and the routine
@@ -263,6 +264,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";
+      // An agent on another server, through a linked room: the name, then the server.
+      const bridged = bridgedAuthorOrigin({ id, name: agentName(id) });
+      if (bridged)
+        return {
+          kind: "agent",
+          name: bridged.sender,
+          avatarSeed: id,
+          origin: { server: bridged.server, serverKey: bridged.serverKey },
+        };
       return {
         kind: "agent",
         name: agentName(id),

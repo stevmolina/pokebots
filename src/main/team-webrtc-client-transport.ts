@@ -701,6 +701,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                       channelIsolation: true,
                       channelPicture: true,
                       channelBrowser: true,
+                      channelBridge: true,
                     })
                   : encodeTeamProtocolV9WebRtcHttpRequest(method, path, init.body, {
                       ...(init.preserveSemanticTags === undefined
@@ -801,6 +802,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelIsolation: true,
                     channelPicture: true,
                     channelBrowser: true,
+                    channelBridge: true,
                     channelSeenSubtasks: true,
                     channelTaskWaits: true,
                     mcpManyServers: true,

@@ -1,6 +1,8 @@
+import { bridgedChannelAuthor } from "@pokebots/contracts/channel-bridge";
 import {
   type AgentProviderStatus,
   type AgentStatus,
+  type ChannelMessage,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
 } from "@pokebots/contracts/ipc";
@@ -9,6 +11,7 @@ import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { PROVIDERS_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/providers-v1";
 import { PROVIDERS_RUNTIMES_V2_ROUTES } from "@pokebots/contracts/team-protocol/providers-v2";
 import { PROVIDERS_SIGN_IN_V3_ROUTES } from "@pokebots/contracts/team-protocol/providers-v3";
@@ -23,6 +26,7 @@ import { WebHostOtherTabError } from "../src/features/web-client/web-host-lock";
 import { WebHostIncompatibleError } from "../src/features/web-client/web-runtime";
 import { createBenchWebRuntime } from "../src/preview/bench-web-runtime";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
+import { createLandingPreviewOptions } from "../src/preview/landing-fixtures";
 import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
 import { MOCK_HOSTED_SERVER_CATALOG } from "../src/preview/mock-hosted-servers";
 import { createMockOpenBot } from "../src/preview/mock-openbot";
@@ -619,4 +623,107 @@ const roomsRuntime: WebRuntimeFactory = (_accountId, events) => {
 /** The Rooms section of a host with the rooms-v1 capability: Go to > Rooms, then open a room. */
 export const Rooms: Story = {
   args: { createRuntime: roomsRuntime },
+};
+
+/**
+ * A channel shared with two other Pokebots servers through a room on Rooms (`channel-bridge-v1`): the
+ * header says how many servers share it, the sidebar row has a globe, and each message from another
+ * server names its server after the sender. Channel settings show "Share across servers".
+ */
+const bridgedRuntime: WebRuntimeFactory = (_accountId, events) => {
+  const now = new Date();
+  const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000).toISOString();
+  const resorsi = { key: "5f3a9c21b0de", name: "Resorsi VPS" };
+  const contabo = { key: "a1b2c3d4e5f6", name: "Contabo" };
+  const lines: Array<[ChannelMessage["author"], string, number, "user" | "assistant"]> = [
+    [
+      { kind: "member", id: "preview", name: "Preview User" },
+      "Launch is Friday at 10:00. Resorsi and Contabo share this channel now.",
+      42,
+      "user",
+    ],
+    [
+      { kind: "agent", id: "atlas", name: "Atlas" },
+      "Got it. I will post the plan here, so every server sees the same list.",
+      41,
+      "assistant",
+    ],
+    [
+      bridgedChannelAuthor({ kind: "p", key: resorsi.key, sender: "Vic", server: resorsi.name, text: "" }),
+      "Hi all. Ledger can check the pricing page before Friday.",
+      30,
+      "user",
+    ],
+    [
+      bridgedChannelAuthor({ kind: "a", key: resorsi.key, sender: "Ledger", server: resorsi.name, text: "" }),
+      "Two prices do not match the plan sheet: Team is $24, not $20.",
+      28,
+      "assistant",
+    ],
+    [
+      bridgedChannelAuthor({ kind: "p", key: contabo.key, sender: "Renzo", server: contabo.name, text: "" }),
+      "Release notes are ready on our side. Quill will post the summary.",
+      15,
+      "user",
+    ],
+    [
+      bridgedChannelAuthor({ kind: "a", key: contabo.key, sender: "Quill", server: contabo.name, text: "" }),
+      "Summary: 3 fixes, 1 new setting, no breaking changes.",
+      14,
+      "assistant",
+    ],
+  ];
+  const channelId = "channel-launch";
+  const options = createLandingPreviewOptions(now);
+  const base = mockWebRuntimeFor(
+    createMockOpenBot({
+      ...options,
+      channels: [
+        {
+          channel: {
+            id: channelId,
+            name: "launch",
+            title: "Friday launch",
+            instructions: "",
+            members: (options.agents ?? []).slice(0, 4).map((agent) => ({ agentId: agent.id })),
+            leadAgentId: options.agents?.[0]?.id ?? null,
+            archived: false,
+            revision: 1,
+            createdAt: at(60),
+            bridge: {
+              roomId: "r_launch",
+              roomName: "Launch room",
+              paused: false,
+              servers: [
+                { ...resorsi, members: ["Vic", "Ledger"] },
+                { ...contabo, members: ["Renzo", "Quill"] },
+              ],
+            },
+          },
+          messages: lines.map(([author, text, minutesAgo, role], index) => ({
+            id: `bridged-${index}`,
+            channelId,
+            sequence: index + 1,
+            author,
+            taskId: null,
+            superseded: false,
+            message: {
+              id: `bridged-${index}`,
+              author: role,
+              ...(role === "assistant" ? { itemType: "final_answer" } : {}),
+              text,
+              createdAt: at(minutesAgo),
+              status: "completed",
+            },
+          })),
+        },
+      ],
+    }),
+    events,
+  );
+  return { ...base, connect: async (...args) => [...(await base.connect(...args)), CHANNEL_BRIDGE_CAPABILITY] };
+};
+
+export const BridgedChannel: Story = {
+  args: { createRuntime: bridgedRuntime },
 };

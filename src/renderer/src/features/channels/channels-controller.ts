@@ -1,6 +1,8 @@
+import type { ChannelBridgeRequest, ChannelBridgeResult } from "@pokebots/contracts/channel-bridge";
 import type { AvatarImageInput, ChannelCommand, ChannelPage, ChannelSummary } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import type { AgentProfile } from "@pokebots/ui/data";
+import type { ServerMarkServer } from "@pokebots/ui/features/servers/ServerRail";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, flush, onSettled, reconcile, snapshot, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -32,7 +34,7 @@ interface ChannelsState {
   error: string | null;
   /** The code of the failure in `error`. It shows only while `error` is set. */
   errorReference: string | null;
-  editing: "create" | "settings" | null;
+  editing: "create" | "settings" | "join" | null;
   archived: boolean;
   collapsed: boolean;
 }
@@ -85,6 +87,11 @@ export interface ChannelsEnvironment {
    * joined server with `chat-history-v1`.
    */
   contextActionsSupported: () => boolean;
+  /**
+   * Bridged channels (`channel-bridge-v1`): a channel linked to a room on Rooms, shared with other
+   * Pokebots servers. Absent where the client has no way to reach the host for it.
+   */
+  bridge?: ChannelBridgeEnvironment;
   /** Clears whatever else covers the workspace, because a channel is about to cover it. */
   beforeOpen: () => void;
   /** Whether a message that arrives now is in front of the reader. */
@@ -92,6 +99,25 @@ export interface ChannelsEnvironment {
   /** Each channel list that the reader of `scope` gets, before the read marks the open channel read. */
   onList?: (channels: ChannelSummary[], scope: string) => void;
 }
+
+interface ChannelBridgeEnvironment {
+  /** Whether the host links channels to rooms (`channel-bridge-v1`). */
+  supported: () => boolean;
+  /** Whether this reader can link, unlink, invite and join: this computer, or an owner or admin. */
+  canManage: () => boolean;
+  /** `serverId` names a server other than the open one, for a join. */
+  execute: (request: ChannelBridgeRequest, serverId?: string) => Promise<ChannelBridgeResult>;
+  /** The server that holds the channels, for the "This server" row. */
+  server: () => (ServerMarkServer & { name: string }) | null;
+  /** The servers where this reader can add a shared channel: owner or admin, with `channel-bridge-v1`. */
+  joinTargets: () => ChannelBridgeJoinTarget[];
+  /** The agents of one of those servers. */
+  agentsOf: (serverId: string) => Promise<Array<{ id: string; name: string }>>;
+  /** A join added `channelId` to `serverId`: open it when that server is open. */
+  joined: (serverId: string, channelId: string) => void;
+}
+
+type ChannelBridgeJoinTarget = ServerMarkServer & { id: string; name: string; local: boolean };
 
 export type ChannelsController = ReturnType<typeof createChannelsController>;
 
@@ -588,6 +614,30 @@ export function createChannelsController(env: ChannelsEnvironment) {
     taskCancelSupported: () => supported() && env.taskCancelSupported(),
     isolationSupported: () => supported() && env.isolationSupported(),
     browserSupported: () => supported() && env.browserSupported(),
+    /** Whether the host links channels to rooms on Rooms. Every reader sees a link. */
+    bridgeSupported: () => supported() && env.bridge?.supported() === true,
+    /** Whether this reader can link, unlink, invite and join. The host checks it again. */
+    bridgeCanManage: () => env.bridge?.canManage() === true,
+    bridgeServer: () => env.bridge?.server() ?? null,
+    bridgeJoinTargets: () => env.bridge?.joinTargets() ?? [],
+    bridgeAgentsOf: (serverId: string) => env.bridge?.agentsOf(serverId) ?? Promise.resolve([]),
+    /** Joins a room from an invite link into a new channel of `serverId`, then opens it there. */
+    bridgeJoin: async (serverId: string, invite: string, agentIds: string[]) => {
+      const bridge = env.bridge;
+      if (!bridge) throw new Error(currentText().t("error.team.bridgeUnavailable"));
+      const result = await bridge.execute({ kind: "join", invite, agentIds }, serverId);
+      if (!result.connected) throw new Error(currentText().t("channel.bridge.notConnected"));
+      if (result.channelId) bridge.joined(serverId, result.channelId);
+      return result;
+    },
+    /** One request about a link. A failure rejects, for the section or dialog to show. */
+    bridgeExecute: async (request: ChannelBridgeRequest): Promise<ChannelBridgeResult> => {
+      const execute = env.bridge?.execute;
+      if (!execute) throw new Error(currentText().t("error.team.bridgeUnavailable"));
+      const result = await execute(request);
+      if (request.kind !== "rooms" && request.kind !== "invite") await refreshAfter();
+      return result;
+    },
     messageDeletionSupported,
     deletesAnyMessage: env.deletesAnyMessage,
     deleteMessage,
@@ -728,6 +778,12 @@ export function createChannelsController(env: ChannelsEnvironment) {
         state.error = null;
       });
     },
+    /** "Join a shared channel": an invite link to a room on Rooms. */
+    join: () =>
+      setState((state) => {
+        state.editing = "join";
+        state.error = null;
+      }),
     toggleArchived: () =>
       setState((state) => {
         Object.assign(state, { archived: !state.archived });

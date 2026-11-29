@@ -1914,6 +1914,7 @@ export function createRemoteTeamPeer(
                 channelIsolation: true,
                 channelPicture: true,
                 channelBrowser: true,
+                channelBridge: true,
                 channelSeenSubtasks: true,
                 channelTaskWaits: true,
                 mcpManyServers: true,
@@ -2212,7 +2213,12 @@ export function createRemoteTeamPeer(
           ? null
           : sideRoute
             ? yield* peerDecode(() =>
-                sideRoute.request(path, body, { channelIsolation: true, channelPicture: true, channelBrowser: true }),
+                sideRoute.request(path, body, {
+                  channelIsolation: true,
+                  channelPicture: true,
+                  channelBrowser: true,
+                  channelBridge: true,
+                }),
               )
             : // A caller names a provider and model on agent creation only when the host advertises
               // `agent-create-model`, so the pair is kept whenever it is present.

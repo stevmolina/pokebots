@@ -17,6 +17,7 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark, type ServerMarkServer } from "../servers/ServerRail";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
@@ -46,6 +47,8 @@ export function sidebarChatTime(at: string | null | undefined, format: AppFormat
 
 /** What one chat shows, the same for its row and its face. */
 interface ChatView {
+  /** A small mark after the name, such as the globe of a channel that other servers share. */
+  nameMark?: () => JSX.Element | null;
   /** The chat's id, unique across agents and channels. */
   id: string;
   /** The agent whose side threads show under the row. Undefined for a channel or an agent of another server. */
@@ -226,6 +229,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     },
     avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
     mark: () => null,
+    nameMark: () => (channel().bridge ? <ChannelSharedMark /> : null),
     menu: () => <SidebarChannelContextMenu channel={channel()} pinned={pinned()} />,
     open: () => props.onSelectChannel?.(channel().id),
   };
@@ -345,7 +349,10 @@ function SidebarChatView(viewProps: {
         </span>
         <Show when={viewProps.look === "row"}>
           <span class="sidebar-chat-copy" aria-hidden="true">
-            <strong class="sidebar-chat-name">{view.name}</strong>
+            <strong class="sidebar-chat-name">
+              {view.name}
+              {view.nameMark?.()}
+            </strong>
             <span class={["sidebar-chat-preview", { "sidebar-chat-preview-wait": view.waiting }]}>{view.preview}</span>
           </span>
         </Show>

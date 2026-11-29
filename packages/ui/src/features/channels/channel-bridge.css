@@ -1,0 +1,154 @@
+/* Bridged channels: a channel linked to a room on Rooms, shared with other Pokebots servers. */
+
+/* One server mark, the size of the sidebar mark unless the size class says more. */
+.bridged-server-mark {
+  display: inline-grid;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xs);
+}
+.bridged-server-mark > * {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--openbot-radius-xs);
+}
+.bridged-server-mark-md {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  border-radius: var(--openbot-radius-sm);
+}
+.bridged-server-mark-md > * {
+  border-radius: var(--openbot-radius-sm);
+}
+
+.bridged-server-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.bridged-server-stack .bridged-server-mark {
+  box-shadow: 0 0 0 1px var(--openbot-bg-surface);
+}
+.bridged-server-stack .bridged-server-mark + .bridged-server-mark {
+  margin-inline-start: calc(var(--openbot-space-1) * -1);
+}
+
+/* Chat header: the badge sits on the title line, after the channel name. */
+.bridged-shared-badge {
+  gap: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-2);
+  white-space: nowrap;
+}
+.bridged-shared-globe {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+/* The web client's phone layout: the title pill is narrow, so the badge shows only the marks. The
+   badge keeps its words for a screen reader. */
+@media (max-width: 720px) {
+  .bridged-shared-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .bridged-shared-badge {
+    margin-inline-start: var(--openbot-space-1);
+  }
+  .channel-header-copy:has(.bridged-shared-badge) .channel-header-title {
+    display: none;
+  }
+}
+
+/* Sidebar: a small globe after the channel name. */
+.bridged-sidebar-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+}
+.bridged-sidebar-mark svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+/* The server of a message from another server, after the sender's name. */
+.bridged-origin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  margin-inline-start: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+}
+
+/* Settings section. */
+.bridged-settings-copy {
+  margin: 0 0 var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+.bridged-room {
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+}
+.bridged-room svg {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  color: var(--openbot-text-muted);
+}
+.bridged-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-1);
+}
+.bridged-settings-paused {
+  margin: var(--openbot-space-1) 0;
+  color: var(--openbot-text-warning, var(--openbot-text-muted));
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+/* Link and join dialogs. */
+.bridged-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+}
+.bridged-dialog-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+.bridged-dialog-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+.bridged-join-agent {
+  display: block;
+  cursor: pointer;
+}
+
+/* The header pill is narrow beside an open panel: the channel name keeps its place, and the badge
+   and the channel title give way. */
+.channel-header-copy:has(.bridged-shared-badge) h1 {
+  flex: 0 0 auto;
+  max-width: 14em;
+}
+.bridged-shared-badge {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.bridged-shared-long {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

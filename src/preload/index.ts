@@ -269,6 +269,7 @@ import {
   decodeBrowserDockPresentation,
   decodeBrowserDockShown,
 } from "./browser-dock-decoding";
+import { decodeChannelBridgeResultFromMain } from "./channel-bridge-decoding";
 import { clipboardFiles } from "./clipboard-files";
 import {
   decodeComputerUseHighlightPlacement,
@@ -1142,6 +1143,7 @@ const openbotApi: OpenBotDesktopApi = {
     hostOpenSignIn: decodeVoid,
   }),
   rooms: bridgeGroup(IPC_ENDPOINTS.rooms, { execute: decodeRoomsResultFromMain }),
+  channelBridge: bridgeGroup(IPC_ENDPOINTS.channelBridge, { execute: decodeChannelBridgeResultFromMain }),
   agentComputer: bridgeGroup(IPC_ENDPOINTS.agentComputer, {
     manage: decodeComputerManagementResultFromMain,
     status: decodeAgentComputerStatusFromMain,

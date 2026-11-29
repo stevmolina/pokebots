@@ -8,6 +8,7 @@ import type { ChannelPage } from "@pokebots/contracts/ipc";
 import { Button, ErrorReference } from "@pokebots/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@pokebots/ui/components/SettingsPanel";
 import { ChannelAvatar } from "@pokebots/ui/features/channels/ChannelAvatar";
+import { ChannelSharedBadge } from "@pokebots/ui/features/channels/ChannelBridgeParts";
 import { ChannelStoppedTasks } from "@pokebots/ui/features/channels/ChannelStoppedTasks";
 import { useText } from "@pokebots/ui/text";
 import type { ComponentProps } from "@solidjs/web";
@@ -102,6 +103,11 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
             <h1>{current().channel.name}</h1>
             <Show when={current().channel.title.trim()}>
               {(title) => <span class="channel-header-title">{title()}</span>}
+            </Show>
+            <Show when={current().channel.bridge}>
+              {(bridge) => (
+                <ChannelSharedBadge servers={bridge().servers} roomName={bridge().roomName} paused={bridge().paused} />
+              )}
             </Show>
           </span>
         </Button>

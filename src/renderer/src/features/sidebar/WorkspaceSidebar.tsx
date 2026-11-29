@@ -320,6 +320,9 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         showingArchivedChannels={channelsListed() && !allMachinesOn() && channels.state.archived}
         onToggleArchivedChannels={channelsListed() && !allMachinesOn() ? channels.toggleArchived : undefined}
         onCreateChannel={channelsListed() && !allMachinesOn() ? channels.create : undefined}
+        onJoinSharedChannel={
+          channelsListed() && !allMachinesOn() && channels.bridgeJoinTargets().length ? channels.join : undefined
+        }
         onMarkAllRead={() => {
           // In "All machines", Mark all read reads the chats that the chips show: every server, or
           // the one chosen. A chosen server that is not open keeps the chats of the open one.

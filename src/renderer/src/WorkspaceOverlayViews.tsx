@@ -8,6 +8,7 @@ import type { ComponentProps } from "@solidjs/web";
 import { createMemo, Loading, omit, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
+import { ChannelJoinDialog } from "./features/channels/ChannelJoinDialog";
 import { useChannels } from "./features/channels/channels-context";
 import type { ConnectorRegistry } from "./features/connectors/connector-registry";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
@@ -402,8 +403,13 @@ export function NewInstancePickerOverlay(props: ComponentProps<typeof NewInstanc
 export function ChannelCreateOverlay() {
   const channels = useChannels();
   return (
-    <Show when={channels.state.editing === "create"}>
-      <ChannelCreateDialog />
-    </Show>
+    <>
+      <Show when={channels.state.editing === "create"}>
+        <ChannelCreateDialog />
+      </Show>
+      <Show when={channels.state.editing === "join"}>
+        <ChannelJoinDialog />
+      </Show>
+    </>
   );
 }

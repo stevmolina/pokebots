@@ -1,4 +1,5 @@
 import type { BrainRequest, BrainResponse } from "./brain";
+import type { ChannelBridgeRequest, ChannelBridgeResult } from "./channel-bridge";
 import type { ParsedEntityLink } from "./entity-links";
 import type {
   AcpRegistryEntry,
@@ -1634,6 +1635,11 @@ export const IPC_ENDPOINTS = {
       "rooms:execute",
     ),
   },
+  // The link of a channel to a room on Rooms (`channel-bridge-v1` on a joined server). Only an owner
+  // or admin can use it: every request uses the server's Rooms sign-in.
+  channelBridge: {
+    execute: scopedRequest<ChannelBridgeRequest, ChannelBridgeResult, "required">()("channel-bridge:execute"),
+  },
   agentComputer: {
     manage: scopedRequest<ComputerManagementInput, ComputerManagementResult, "required">()("agent-computer:manage"),
     status: scopedQuery<AgentComputerStatus, "required">()("agent-computer:status"),
@@ -2618,6 +2624,7 @@ export const IPC_GROUP_PATHS = {
   githubConnector: "githubConnector",
   onePasswordConnector: "onePasswordConnector",
   rooms: "rooms",
+  channelBridge: "channelBridge",
   agentComputer: "agentComputer",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",

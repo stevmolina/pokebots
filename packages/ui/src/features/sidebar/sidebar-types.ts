@@ -213,6 +213,8 @@ export interface SidebarProps {
   showingArchivedChannels?: boolean | undefined;
   onToggleArchivedChannels?: (() => void) | undefined;
   onCreateChannel?: (() => void) | undefined;
+  /** "Join a shared channel": an invite link to a room that other servers share. */
+  onJoinSharedChannel?: (() => void) | undefined;
   /** Marks every agent chat and channel read. The free-area menu offers it while `hasUnread` is set. */
   onMarkAllRead?: (() => void) | undefined;
   hasUnread?: boolean | undefined;

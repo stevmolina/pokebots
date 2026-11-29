@@ -12,4 +12,10 @@ export const messages = {
   "status.host.stopping": "이 Pokebots을 비공개로 전환하는 중…",
   "status.host.private": "이 Pokebots은 비공개예요.",
   "status.host.removed": "이 Pokebots이 계정에서 삭제되었어요. 공유하려면 다시 게시하세요.",
+  "status.host.bridgeRoomNotice": "Pokebots 서버들이 공유하는 채널입니다. 각 메시지에 서버 이름이 붙습니다.",
+  "status.host.bridgeJoinedNote": "{person}님이 {server}에 #{channel}을(를) 추가했습니다.",
+  "status.host.bridgeLeftNote": "{server}이(가) 이 방을 나갔습니다.",
+  "status.host.bridgeLinkedNote":
+    "{person}님이 이 채널을 {room} 방에 연결했습니다. 이제 여기의 메시지는 방의 모든 서버로 갑니다.",
+  "status.host.bridgeUnlinkedNote": "{person}님이 이 채널과 {room} 방의 연결을 해제했습니다.",
 } as const satisfies PartialTranslation<typeof source>;
