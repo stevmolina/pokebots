@@ -23,7 +23,7 @@ import type { AgentSummary, ChannelMessage, ChannelTask } from "@pokebots/contra
 import { CHANNEL_BRIDGE_CODECS, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -48,7 +48,7 @@ const report: Report = { checks: [], room: [], channelA: [], channelB: [], passe
 const check = (name: string, ok: boolean, detail?: unknown) => {
   assert.ok(ok, `${name}${detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
   report.checks.push(name);
-  console.log(`ok  ${name}`);
+  process.stdout.write(`ok  ${name}\n`);
 };
 
 /* ---------------------------------------------------------------------------------------------
@@ -90,6 +90,18 @@ function summary(room: NonNullable<ReturnType<typeof rooms.get>>, userId: string
   };
 }
 
+/** The JSON fields that the fixture reads from a request. */
+const decodeBody = Schema.decodeUnknownSync(
+  Schema.Struct({
+    name: Schema.optionalKey(Schema.String),
+    notice: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    invite: Schema.optionalKey(Schema.String),
+    body: Schema.optionalKey(Schema.String),
+    uses: Schema.optionalKey(Schema.Number),
+    expires_hours: Schema.optionalKey(Schema.Number),
+  }),
+);
+
 const fixture = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -99,10 +111,12 @@ const fixture = Bun.serve({
     const person = people[token];
     if (!person) return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
     const path = url.pathname.replace(/^\/api\/v1/u, "");
-    const body = request.method === "POST" ? ((await request.json().catch(() => ({}))) as Record<string, unknown>) : {};
+    const body = request.method === "POST" ? decodeBody(await request.json().catch(() => ({}))) : {};
     if (path === "/rooms" && request.method === "GET")
       return Response.json({
-        rooms: [...rooms.values()].filter((room) => room.members.has(person.id)).map((room) => summary(room, person.id)),
+        rooms: [...rooms.values()]
+          .filter((room) => room.members.has(person.id))
+          .map((room) => summary(room, person.id)),
       });
     if (path === "/rooms" && request.method === "POST") {
       const id = `r_${rooms.size + 1}`;
@@ -127,8 +141,7 @@ const fixture = Bun.serve({
     }
     const match = /^\/rooms\/([^/]+)(\/.*)?$/u.exec(path);
     const room = match?.[1] ? rooms.get(match[1]) : undefined;
-    if (!room || !room.members.has(person.id))
-      return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    if (!room?.members.has(person.id)) return Response.json({ error: { code: "not_found" } }, { status: 404 });
     const rest = match?.[2] ?? "";
     if (rest === "") return Response.json({ room: summary(room, person.id), members: [], agents: [] });
     if (rest === "/invite") {
@@ -350,7 +363,7 @@ try {
   const linkedBridge = storedBridge(hostA.channels.store.get(channelA));
   check(
     "The link starts after A's own join note",
-    linkedBridge !== null && linkedBridge.startAfter === 1 && messages[0]?.body.includes("[pb:j:"),
+    linkedBridge !== null && linkedBridge.startAfter === 1 && messages[0]?.body.includes("[pb:j:") === true,
   );
   check(
     "A link of a channel that does not exist is refused",
@@ -370,7 +383,9 @@ try {
   const channelOnB = hostB.channels.store.get(channelB);
   check(
     "B's new channel has the agent that joined as its lead",
-    channelOnB.leadAgentId === "ledger" && channelOnB.members.length === 1 && storedBridge(channelOnB)?.roomId === "r_1",
+    channelOnB.leadAgentId === "ledger" &&
+      channelOnB.members.length === 1 &&
+      storedBridge(channelOnB)?.roomId === "r_1",
   );
   await until("A sees that B joined", () =>
     storedBridge(hostA.channels.store.get(channelA))?.servers.find((server) => server.name === "Resorsi VPS"),
@@ -433,7 +448,10 @@ try {
   const agentPost = messages.find((message) => message.body.startsWith("Two prices"));
   check("B posted the answer as the agent Ledger, so the loop cap counts it", agentPost?.agent === "Ledger");
   await settle();
-  check("An agent's message that names nobody here starts no work", hostA.channels.store.tasks(channelA).length === tasksOnA);
+  check(
+    "An agent's message that names nobody here starts no work",
+    hostA.channels.store.tasks(channelA).length === tasksOnA,
+  );
 
   // A mention of an agent here does start its work.
   await agentAnswer(hostB, channelB, "ledger", "@Atlas can you add both prices to the launch plan?");
@@ -472,16 +490,21 @@ try {
   const reopened = a;
   await settle();
   await settle();
-  check("After a restart, nothing is posted again", messages.length === roomCount, { before: roomCount, after: messages.length });
-  check(
-    "After a restart, nothing is shown twice",
-    reopened.channels.store.messages(channelA).length === shownOnA,
-    { before: shownOnA, after: reopened.channels.store.messages(channelA).length },
-  );
+  check("After a restart, nothing is posted again", messages.length === roomCount, {
+    before: roomCount,
+    after: messages.length,
+  });
+  check("After a restart, nothing is shown twice", reopened.channels.store.messages(channelA).length === shownOnA, {
+    before: shownOnA,
+    after: reopened.channels.store.messages(channelA).length,
+  });
 
   // Unlink: the link goes, a note says so, and B drops A from its list.
   const unlinked = await runCauseEffect(reopened.bridge.execute({ kind: "unlink", channelId: channelA }, STEVEN));
-  check("A unlinks its channel", unlinked.bridge === null && storedBridge(reopened.channels.store.get(channelA)) === null);
+  check(
+    "A unlinks its channel",
+    unlinked.bridge === null && storedBridge(reopened.channels.store.get(channelA)) === null,
+  );
   await until("B drops A", () =>
     storedBridge(hostB.channels.store.get(channelB))?.servers.every((server) => server.name !== "Personal VPS"),
   );
@@ -544,7 +567,7 @@ try {
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
   report.room = messages.map(({ id, kind, author, body }) => ({ id, kind, author, body }));
-  console.error(report.failure);
+  process.stderr.write(`${report.failure}\n`);
 } finally {
   if (a) await closeHost(a).catch(() => {});
   if (b) await closeHost(b).catch(() => {});
@@ -552,6 +575,6 @@ try {
   await rm(root, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  console.log(`${report.passed ? "passed" : "FAILED"}: ${join(OUT, "report.json")}`);
+  process.stdout.write(`${report.passed ? "passed" : "FAILED"}: ${join(OUT, "report.json")}\n`);
   process.exit(report.passed ? 0 : 1);
 }

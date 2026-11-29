@@ -4703,4 +4703,3 @@ function canonicalWorkspace(path: string): string {
     return join(canonicalWorkspace(parent), basename(path));
   }
 }
-

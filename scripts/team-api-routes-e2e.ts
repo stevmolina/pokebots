@@ -1,5 +1,6 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
+import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import {
   integrationRequest,
   POKEBOTS_BRAIN_ID,
@@ -7,10 +8,9 @@ import {
   POKEBOTS_INTEGRATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
-import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { BrainService } from "../src/backend/brain-service";
-import { JoinedIntegrationAccess } from "../src/main/joined-integration-access";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
+import { JoinedIntegrationAccess } from "../src/main/joined-integration-access";
 import { RoomsService } from "../src/main/rooms-service";
 // Drives the real `TeamApiServer` on a loopback port over HTTP, as a remote client does. The team
 // store and the direct-message store are the real ones on temporary files. The agent service, the
@@ -9727,8 +9727,16 @@ async function runRouteChecks() {
 
     // channel-bridge-v1: the owner or admin route reads the host's Rooms account; a member gets 403.
     const bridgeUse = { base: at, protocol: TEAM_PROTOCOL_V9, capabilities: [CHANNEL_BRIDGE_CAPABILITY] };
-    const bridgeAdmin = await call("POST", CHANNEL_BRIDGE_ROUTE, { ...bridgeUse, token: adaToken, json: { kind: "rooms" } });
-    const bridgeMember = await call("POST", CHANNEL_BRIDGE_ROUTE, { ...bridgeUse, token: bobToken, json: { kind: "rooms" } });
+    const bridgeAdmin = await call("POST", CHANNEL_BRIDGE_ROUTE, {
+      ...bridgeUse,
+      token: adaToken,
+      json: { kind: "rooms" },
+    });
+    const bridgeMember = await call("POST", CHANNEL_BRIDGE_ROUTE, {
+      ...bridgeUse,
+      token: bobToken,
+      json: { kind: "rooms" },
+    });
     const bridgeUnsupported = await call("POST", CHANNEL_BRIDGE_ROUTE, {
       ...bridgeUse,
       capabilities: [],
