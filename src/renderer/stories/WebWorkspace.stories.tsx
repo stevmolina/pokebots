@@ -682,8 +682,8 @@ const bridgedRuntime: WebRuntimeFactory = (_accountId, events) => {
         {
           channel: {
             id: channelId,
-            name: "launch",
-            title: "Friday launch",
+            name: "Launch room",
+            title: "Ship the 1.0 release on Friday",
             instructions: "",
             members: (options.agents ?? []).slice(0, 4).map((agent) => ({ agentId: agent.id })),
             leadAgentId: options.agents?.[0]?.id ?? null,
