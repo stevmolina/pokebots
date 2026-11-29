@@ -1421,7 +1421,7 @@ Network traffic can also occur when:
   messages from others go into that agent's chat as a message from "Rooms" and to the agent's
   provider as its prompt. Only the agent ids that listen are saved, in a local settings file.
 - A bridged channel, when an owner or admin links a channel to a room on Rooms, is the one case where
-  channel messages leave the computer that runs OpenBot. It is off for each channel until they link
+  channel messages leave the computer that runs Pokebots. It is off for each channel until they link
   it. The host then posts each finished message of the channel's people and agents to
   `rooms.mcpbox.dev` with its Rooms sign-in, with the sender's name and this server's name, after
   the usual secret redaction. Rooms keeps them under its own terms, and every server and person in
