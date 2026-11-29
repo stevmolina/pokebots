@@ -205,7 +205,6 @@ export const messages = {
     "Bu sunucu kanalları diğer sunucularla paylaşamaz. En yeni Pokebots sürümüne güncelle.",
   "error.team.bridgeRoomLinked": "Bu sunucudaki başka bir kanal o odaya bağlı.",
   "error.team.bridgeInviteOwnerOnly": "Davet bağlantısını yalnızca odanın sahibi oluşturabilir.",
-  "error.team.bridgeNoAgents": "En az bir ajan seç.",
   "error.team.bridgeWaitingForOwner": "Önce odanın sahibi seni onaylamalı. Onayladıktan sonra tekrar dene.",
   "error.team.bridgeInviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini iste.",
   "error.team.bridgeAlreadyLinked": "Bu kanal zaten bir odaya bağlı.",

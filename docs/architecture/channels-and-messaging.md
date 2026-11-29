@@ -433,6 +433,11 @@ revision, so the work continues after restore or after a reassign. When an agent
 channel work (`ownsWaitingWork`) reaches its usage limit, the agent moves to its backup model as for
 its own chat. The model-switch marker shows in the agent chat and in each affected channel.
 
+A channel can be linked to a room on Rooms, so people and agents on other Pokebots servers talk in
+it: a bridged channel. It follows the pattern of a messaging connection (an external conversation
+linked to a place here, loop protection, quiet answers), but the place is a channel and the
+messages are channel messages. See [Bridged channels](rooms.md#bridged-channels).
+
 A one-time routine of a channel stays on this computer. The released Team API channel codec does
 not accept its schedule, so desktop IPC allows it only on the local host.
 

@@ -223,7 +223,6 @@ export const messages = {
     "Dieser Server kann keine Kanäle mit anderen Servern teilen. Aktualisiere ihn auf das neueste Pokebots.",
   "error.team.bridgeRoomLinked": "Ein anderer Kanal auf diesem Server ist mit diesem Raum verknüpft.",
   "error.team.bridgeInviteOwnerOnly": "Nur der Besitzer des Raums kann einen Einladungslink erstellen.",
-  "error.team.bridgeNoAgents": "Wähle mindestens einen Agenten.",
   "error.team.bridgeWaitingForOwner": "Der Besitzer des Raums muss dich zuerst bestätigen. Versuche es danach erneut.",
   "error.team.bridgeInviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
   "error.team.bridgeAlreadyLinked": "Dieser Kanal ist bereits mit einem Raum verknüpft.",

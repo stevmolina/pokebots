@@ -7,8 +7,10 @@ import {
   POKEBOTS_INTEGRATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { BrainService } from "../src/backend/brain-service";
 import { JoinedIntegrationAccess } from "../src/main/joined-integration-access";
+import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
 // Drives the real `TeamApiServer` on a loopback port over HTTP, as a remote client does. The team
 // store and the direct-message store are the real ones on temporary files. The agent service, the
@@ -9672,6 +9674,13 @@ async function runRouteChecks() {
       mailbox,
       browser,
       channels: pictures,
+      // channel-bridge-v1 over the real bridge, with a Rooms account that is not connected.
+      channelBridge: new ChannelBridgeService({
+        rooms: { call: () => Effect.succeed(null) },
+        channels: pictures,
+        serverName: () => "Team API E2E",
+        agentName: () => null,
+      }),
       now: () => clock,
       logger: createOpenBotLogger("team-api-e2e-channels", (line) => logged.push(line)),
     });
@@ -9714,6 +9723,31 @@ async function runRouteChecks() {
         !list(field(older.body, "capabilities")).includes(CHANNEL_PICTURE_CAPABILITY) &&
         !list(field(mainHost.body, "capabilities")).includes(CHANNEL_PICTURE_CAPABILITY),
       [list(field(advertised.body, "capabilities")).length, list(field(older.body, "capabilities")).length],
+    );
+
+    // channel-bridge-v1: the owner or admin route reads the host's Rooms account; a member gets 403.
+    const bridgeUse = { base: at, protocol: TEAM_PROTOCOL_V9, capabilities: [CHANNEL_BRIDGE_CAPABILITY] };
+    const bridgeAdmin = await call("POST", CHANNEL_BRIDGE_ROUTE, { ...bridgeUse, token: adaToken, json: { kind: "rooms" } });
+    const bridgeMember = await call("POST", CHANNEL_BRIDGE_ROUTE, { ...bridgeUse, token: bobToken, json: { kind: "rooms" } });
+    const bridgeUnsupported = await call("POST", CHANNEL_BRIDGE_ROUTE, {
+      ...bridgeUse,
+      capabilities: [],
+      token: adaToken,
+      json: { kind: "rooms" },
+    });
+    const bridgeUnlinked = await call("POST", CHANNEL_BRIDGE_ROUTE, {
+      ...bridgeUse,
+      token: adaToken,
+      json: { kind: "unlink", channelId },
+    });
+    check(
+      "channel-bridge-v1: an admin reads a disconnected Rooms account, a member gets 403, a client without the capability gets no route, and an unlinked channel cannot be unlinked",
+      bridgeAdmin.status === 200 &&
+        field(bridgeAdmin.body, "connected") === false &&
+        bridgeMember.status === 403 &&
+        bridgeUnsupported.status !== 200 &&
+        errorIs(bridgeUnlinked, 400, sourceText("error.team.bridgeNotLinked")),
+      [summary(bridgeAdmin), summary(bridgeMember), summary(bridgeUnsupported), summary(bridgeUnlinked)],
     );
 
     const set = await put(png);

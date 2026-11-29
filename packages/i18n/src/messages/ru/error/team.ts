@@ -205,7 +205,6 @@ export const messages = {
     "Этот сервер не умеет делиться каналами с другими серверами. Обновите его до новой версии Pokebots.",
   "error.team.bridgeRoomLinked": "С этой комнатой уже связан другой канал этого сервера.",
   "error.team.bridgeInviteOwnerOnly": "Создать приглашение может только владелец комнаты.",
-  "error.team.bridgeNoAgents": "Выберите хотя бы одного агента.",
   "error.team.bridgeWaitingForOwner": "Сначала вас должен одобрить владелец комнаты. Попробуйте снова после одобрения.",
   "error.team.bridgeInviteInvalid": "Это приглашение больше не работает. Попросите новое.",
   "error.team.bridgeAlreadyLinked": "Этот канал уже связан с комнатой.",

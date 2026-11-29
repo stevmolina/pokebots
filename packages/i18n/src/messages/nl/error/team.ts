@@ -216,7 +216,6 @@ export const messages = {
     "Deze server kan geen kanalen delen met andere servers. Werk hem bij naar de nieuwste Pokebots.",
   "error.team.bridgeRoomLinked": "Een ander kanaal op deze server is aan die ruimte gekoppeld.",
   "error.team.bridgeInviteOwnerOnly": "Alleen de eigenaar van de ruimte kan een uitnodigingslink maken.",
-  "error.team.bridgeNoAgents": "Kies minstens één agent.",
   "error.team.bridgeWaitingForOwner": "De eigenaar van de ruimte moet je eerst goedkeuren. Probeer het daarna opnieuw.",
   "error.team.bridgeInviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag om een nieuwe.",
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",

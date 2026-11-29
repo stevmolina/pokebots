@@ -559,6 +559,15 @@ that turn's prompt, for every provider. Only owners and admins can use them (els
 carry only the switch, never brain content. `src/main/team-api/route-brain-context.ts` owns them.
 Without the capability a client hides the switch for that host.
 
+The optional `channel-bridge-v1` capability (Pokebots) adds `bridge` to each channel record of the
+channel list, page and command answers: the room id and name, `paused`, and the other servers in the
+room with the names that wrote from them. It never carries the link key or cursors. It also adds
+`POST /v1/admin/channel-bridge`, a variant request (`rooms`, `create`, `link`, `invite`, `unlink`,
+`join`) that only owners and admins can use (else 403); a refusal of the bridge is a 400 with its
+sentence. `src/main/team-api/route-channel-bridge.ts` owns the route. Without the capability a
+client hides "Share across servers" and "Join a shared channel" for that host, and shows the
+messages from other servers by their author name (`<sender> · <server>`).
+
 The optional `rooms-listening-v1` capability (Pokebots) adds `POST /v1/admin/host/rooms-listening`
 (empty request) and `POST /v1/admin/host/rooms-listening/update` (`agentId`, `listening`). The answer
 lists each agent of the host with `listening` and `roomsConnected` (the agent has the Rooms app). On,

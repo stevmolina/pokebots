@@ -199,7 +199,6 @@ export const messages = {
   "error.team.bridgeUnavailable": "此服务器无法与其他服务器共享频道。请将它更新到最新的 Pokebots。",
   "error.team.bridgeRoomLinked": "此服务器上的另一个频道已链接到该房间。",
   "error.team.bridgeInviteOwnerOnly": "只有房间的所有者才能创建邀请链接。",
-  "error.team.bridgeNoAgents": "请至少选择一个智能体。",
   "error.team.bridgeWaitingForOwner": "需要房间所有者先批准你。批准后请重试。",
   "error.team.bridgeInviteInvalid": "此邀请链接已失效。请索要新的链接。",
   "error.team.bridgeAlreadyLinked": "此频道已链接到房间。",

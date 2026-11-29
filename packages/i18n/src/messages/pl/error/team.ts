@@ -203,7 +203,6 @@ export const messages = {
     "Ten serwer nie może udostępniać kanałów innym serwerom. Zaktualizuj go do najnowszego Pokebots.",
   "error.team.bridgeRoomLinked": "Inny kanał na tym serwerze jest połączony z tym pokojem.",
   "error.team.bridgeInviteOwnerOnly": "Tylko właściciel pokoju może utworzyć link z zaproszeniem.",
-  "error.team.bridgeNoAgents": "Wybierz co najmniej jednego agenta.",
   "error.team.bridgeWaitingForOwner":
     "Najpierw właściciel pokoju musi cię zatwierdzić. Spróbuj ponownie po zatwierdzeniu.",
   "error.team.bridgeInviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",

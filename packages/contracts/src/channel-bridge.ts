@@ -336,3 +336,31 @@ export function decodeChannelBridgeResult(value: unknown): ChannelBridgeResult {
   }
   return result;
 }
+
+/**
+ * The servers of a link with the sender of `message` in them: a new server at the end, a new name
+ * last in its server. A server that left goes. The lists stay bounded: the oldest go first.
+ */
+export function withBridgedServer(
+  servers: readonly ChannelBridgeServer[],
+  message: BridgedRoomMessage,
+): ChannelBridgeServer[] {
+  if (message.kind === "l") return servers.filter((server) => server.key !== message.key);
+  const names =
+    message.kind === "j"
+      ? message.sender
+          .split(", ")
+          .map((name) => name.trim())
+          .filter(Boolean)
+      : [message.sender];
+  const found = servers.find((server) => server.key === message.key);
+  const name = message.key === ROOMS_SERVER_KEY ? "Rooms" : message.server.slice(0, 80);
+  const members = [...(found?.members ?? []).filter((member) => !names.includes(member)), ...names]
+    .map((member) => member.slice(0, 80))
+    .slice(-CHANNEL_BRIDGE_MEMBER_LIMIT);
+  const updated = { key: message.key, name, members };
+  const others = servers.filter((server) => server.key !== message.key);
+  return found
+    ? servers.map((server) => (server.key === message.key ? updated : server))
+    : [...others, updated].slice(-CHANNEL_BRIDGE_SERVER_LIMIT);
+}

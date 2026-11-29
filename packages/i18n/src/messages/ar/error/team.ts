@@ -205,7 +205,6 @@ export const messages = {
   "error.team.bridgeUnavailable": "لا يمكن لهذا الخادم مشاركة القنوات مع خوادم أخرى. حدّثه إلى أحدث إصدار من Pokebots.",
   "error.team.bridgeRoomLinked": "قناة أخرى على هذا الخادم مرتبطة بتلك الغرفة.",
   "error.team.bridgeInviteOwnerOnly": "يمكن لمالك الغرفة فقط إنشاء رابط دعوة.",
-  "error.team.bridgeNoAgents": "اختر وكيلًا واحدًا على الأقل.",
   "error.team.bridgeWaitingForOwner": "يجب أن يوافق مالك الغرفة عليك أولًا. حاول مرة أخرى بعد موافقته.",
   "error.team.bridgeInviteInvalid": "رابط الدعوة هذا لم يعد يعمل. اطلب رابطًا جديدًا.",
   "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",

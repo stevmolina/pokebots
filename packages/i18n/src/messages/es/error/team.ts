@@ -213,7 +213,6 @@ export const messages = {
     "Este servidor no puede compartir canales con otros servidores. Actualízalo a la última versión de Pokebots.",
   "error.team.bridgeRoomLinked": "Otro canal de este servidor ya está vinculado a esa sala.",
   "error.team.bridgeInviteOwnerOnly": "Solo el propietario de la sala puede crear un enlace de invitación.",
-  "error.team.bridgeNoAgents": "Elige al menos un agente.",
   "error.team.bridgeWaitingForOwner":
     "El propietario de la sala debe aprobarte primero. Inténtalo de nuevo cuando lo haga.",
   "error.team.bridgeInviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",

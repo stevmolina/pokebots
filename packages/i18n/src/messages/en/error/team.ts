@@ -215,7 +215,6 @@ export const messages = defineMessages("error.team", {
     "This server cannot share channels with other servers. Update it to the newest Pokebots.",
   "error.team.bridgeRoomLinked": "Another channel on this server is linked to that room.",
   "error.team.bridgeInviteOwnerOnly": "Only the owner of the room can make an invite link.",
-  "error.team.bridgeNoAgents": "Choose at least one agent.",
   "error.team.bridgeWaitingForOwner": "The owner of the room must approve you first. Try again after they approve.",
   "error.team.bridgeInviteInvalid": "This invite link does not work any more. Ask for a new one.",
   "error.team.bridgeAlreadyLinked": "This channel is already linked to a room.",

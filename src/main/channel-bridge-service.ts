@@ -3,6 +3,7 @@ import {
   bridgedBody,
   type ChannelBridge,
   type ChannelBridgeRequest,
+  type ChannelBridgeServer,
   type ChannelBridgeResult,
   channelBridgeView,
   isBridgedAuthorId,
@@ -10,6 +11,7 @@ import {
   parseBridgedRoomMessage,
   roomsAgentName,
   storedBridge,
+  withBridgedServer,
 } from "@pokebots/contracts/channel-bridge";
 import {
   type Channel,
@@ -50,6 +52,8 @@ const ROOM_GONE_MS = 10 * 60_000;
 const BUSY_MS = 15_000;
 const INVITE_USES = 25;
 const INVITE_HOURS = 24 * 7;
+/** At most this many pages of 50 earlier messages are read to learn the servers of a room. */
+const HISTORY_PAGES = 20;
 
 const roomList = Schema.Struct({ rooms: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })) });
 const roomReply = Schema.Struct({
@@ -73,7 +77,7 @@ type BridgeErrorKey =
   | "error.backend.channelNotFound"
   | "error.team.bridgeRoomLinked"
   | "error.team.bridgeInviteOwnerOnly"
-  | "error.team.bridgeNoAgents"
+  | "error.vault.agentsRequired"
   | "error.team.bridgeWaitingForOwner"
   | "error.team.bridgeInviteInvalid"
   | "error.team.bridgeAlreadyLinked"
@@ -225,7 +229,7 @@ export class ChannelBridgeService {
         return { connected: true, bridge: null } satisfies ChannelBridgeResult;
       }
       case "join": {
-        if (!request.agentIds.length) return yield* bridgeError("error.team.bridgeNoAgents");
+        if (!request.agentIds.length) return yield* bridgeError("error.vault.agentsRequired");
         const reply = yield* this.#call({ path: "/join", body: { invite: request.invite } });
         if (!reply) return { connected: false } satisfies ChannelBridgeResult;
         if (reply.status === 403 && Schema.is(waitingReply)(reply.json))
@@ -290,7 +294,9 @@ export class ChannelBridgeService {
         server: this.options.serverName(),
       }),
     );
-    const bridge: ChannelBridge = { ...draft, startAfter: posted ?? 0 };
+    const startAfter = posted ?? 0;
+    const servers = yield* this.#serversBefore(draft, startAfter);
+    const bridge: ChannelBridge = { ...draft, startAfter, servers };
     yield* this.#channels
       .setBridge(channelId, () => bridge, {
         author: { id: `bridge:${bridge.key}`, name: this.options.serverName() },
@@ -299,6 +305,33 @@ export class ChannelBridgeService {
       .pipe(Effect.mapError((failure) => new ChannelBridgeError({ cause: failure.cause })));
     this.#listen(channelId);
     return bridge;
+  });
+
+  /**
+   * The servers already in the room, from the footers of its earlier messages. The channel does not
+   * show those messages; the list only names who is there. Bounded, so a long room costs a few reads.
+   */
+  readonly #serversBefore = Effect.fn("ChannelBridgeService.serversBefore")(function* (
+    this: ChannelBridgeService,
+    bridge: ChannelBridge,
+    through: number,
+  ) {
+    let servers: ChannelBridgeServer[] = [];
+    let since = 0;
+    for (let page = 0; page < HISTORY_PAGES && since < through; page += 1) {
+      const reply = yield* this.#call({
+        path: `/rooms/${encodeURIComponent(bridge.roomId)}/messages?since=${since}&limit=50`,
+      }).pipe(Effect.catch(() => Effect.succeed(null)));
+      const decoded = reply && reply.status < 400 ? Schema.decodeUnknownOption(messagesReply)(reply.json) : null;
+      if (!decoded || decoded._tag === "None" || !decoded.value.messages.length) break;
+      for (const message of decoded.value.messages) {
+        since = Math.max(since, message.id);
+        if (message.id >= through || message.kind === "system") continue;
+        const parsed = parseBridgedRoomMessage(message);
+        if (parsed.key !== bridge.key) servers = withBridgedServer(servers, parsed);
+      }
+    }
+    return servers;
   });
 
   /** Posts one message in the room. Returns its id, or null when the host has no Rooms sign-in. */
