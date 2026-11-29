@@ -2770,10 +2770,22 @@ export async function createApplicationServices({
   const listener = roomsListener;
   teardown.push(TEARDOWN_ORDER.roomsListener, "Rooms listening", () => Effect.runPromise(listener.stop()));
   // Bridged channels: a channel linked to a room on Rooms shares its messages with other servers.
+  // Development only: `OPENBOT_DEV_ROOMS_URL` points bridged channels at a local fixture of the Rooms
+  // REST API (`scripts/rooms-api-fixture.ts`), signed in with `OPENBOT_DEV_ROOMS_TOKEN`, and
+  // `OPENBOT_DEV_SERVER_NAME` names this server in the room. A release build ignores all three.
+  const devRoomsUrl = appVariant === "dev" ? process.env.OPENBOT_DEV_ROOMS_URL : undefined;
+  const devRoomsToken = process.env.OPENBOT_DEV_ROOMS_TOKEN ?? null;
+  const bridgeRooms = devRoomsUrl
+    ? new RoomsService(
+        { accessToken: () => Effect.succeed(devRoomsToken), refreshAccessToken: () => Effect.succeed(null) },
+        devRoomsUrl,
+      )
+    : rooms;
+  const devServerName = appVariant === "dev" ? process.env.OPENBOT_DEV_SERVER_NAME : undefined;
   const channelBridge = new ChannelBridgeService({
-    rooms: { call: (input) => rooms.call(input) },
+    rooms: { call: (input) => bridgeRooms.call(input) },
     channels: service.channels,
-    serverName: () => host.getStatus().serverName ?? hostname(),
+    serverName: () => devServerName ?? host.getStatus().serverName ?? hostname(),
     agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
   });
   teardown.push(TEARDOWN_ORDER.channelBridge, "bridged channels", () => Effect.runPromise(channelBridge.stop()));

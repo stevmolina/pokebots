@@ -23,7 +23,7 @@ import type { AgentSummary, ChannelMessage, ChannelTask } from "@pokebots/contra
 import { CHANNEL_BRIDGE_CODECS, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -31,6 +31,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
+import { startRoomsApiFixture } from "./rooms-api-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-bridge-e2e");
 const WAIT_MS = 15_000;
@@ -51,152 +52,14 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   process.stdout.write(`ok  ${name}\n`);
 };
 
-/* ---------------------------------------------------------------------------------------------
- * A fixture of the Rooms REST API v1: people by bearer token, rooms, invites, messages with ids in
- * one sequence, `?agent=` posts that count toward the loop cap, a person's post that resets it, and
- * a person's wait that returns every message after `since`.
- * ------------------------------------------------------------------------------------------- */
-interface FixtureMessage {
-  id: number;
-  room: string;
-  thread: null;
-  author: string;
-  kind: "human" | "agent" | "system";
-  body: string;
-  mentions: string[];
-  at: string;
-  agent: string | null;
-}
-const people: Record<string, { id: string; name: string; tag: string }> = {
-  "token-a": { id: "user-a", name: "Steven", tag: "aaaa" },
-  "token-b": { id: "user-b", name: "Vic", tag: "bbbb" },
-};
-const rooms = new Map<
-  string,
-  { id: string; name: string; notice: string; owner: string; members: Set<string>; paused: boolean; streak: number }
->();
-const invites = new Map<string, string>();
-const messages: FixtureMessage[] = [];
-let nextMessage = 1;
-const waiters = new Set<() => void>();
-
-function summary(room: NonNullable<ReturnType<typeof rooms.get>>, userId: string) {
-  return {
-    id: room.id,
-    name: room.name,
-    notice: room.notice,
-    paused: room.paused,
-    role: room.owner === userId ? "owner" : "member",
-  };
-}
-
-/** The JSON fields that the fixture reads from a request. */
-const decodeBody = Schema.decodeUnknownSync(
-  Schema.Struct({
-    name: Schema.optionalKey(Schema.String),
-    notice: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    invite: Schema.optionalKey(Schema.String),
-    body: Schema.optionalKey(Schema.String),
-    uses: Schema.optionalKey(Schema.Number),
-    expires_hours: Schema.optionalKey(Schema.Number),
-  }),
-);
-
-const fixture = Bun.serve({
-  port: 0,
-  hostname: "127.0.0.1",
-  async fetch(request) {
-    const url = new URL(request.url);
-    const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer /u, "");
-    const person = people[token];
-    if (!person) return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
-    const path = url.pathname.replace(/^\/api\/v1/u, "");
-    const body = request.method === "POST" ? decodeBody(await request.json().catch(() => ({}))) : {};
-    if (path === "/rooms" && request.method === "GET")
-      return Response.json({
-        rooms: [...rooms.values()]
-          .filter((room) => room.members.has(person.id))
-          .map((room) => summary(room, person.id)),
-      });
-    if (path === "/rooms" && request.method === "POST") {
-      const id = `r_${rooms.size + 1}`;
-      const room = {
-        id,
-        name: String(body.name),
-        notice: String(body.notice ?? ""),
-        owner: person.id,
-        members: new Set([person.id]),
-        paused: false,
-        streak: 0,
-      };
-      rooms.set(id, room);
-      return Response.json({ room: summary(room, person.id) });
-    }
-    if (path === "/join") {
-      const roomId = invites.get(String(body.invite).split("/").at(-1) ?? "");
-      const room = roomId ? rooms.get(roomId) : undefined;
-      if (!room) return Response.json({ error: { code: "invalid_request" } }, { status: 400 });
-      room.members.add(person.id);
-      return Response.json({ room: summary(room, person.id), memory: null });
-    }
-    const match = /^\/rooms\/([^/]+)(\/.*)?$/u.exec(path);
-    const room = match?.[1] ? rooms.get(match[1]) : undefined;
-    if (!room?.members.has(person.id)) return Response.json({ error: { code: "not_found" } }, { status: 404 });
-    const rest = match?.[2] ?? "";
-    if (rest === "") return Response.json({ room: summary(room, person.id), members: [], agents: [] });
-    if (rest === "/invite") {
-      if (room.owner !== person.id) return Response.json({ error: { code: "forbidden" } }, { status: 403 });
-      const invite = `invite-${invites.size + 1}`;
-      invites.set(invite, room.id);
-      return Response.json({ invite: `https://rooms.example/join/${invite}`, uses: body.uses, expires_at: null });
-    }
-    const since = Number(url.searchParams.get("since") ?? "0");
-    const after = () => messages.filter((message) => message.room === room.id && message.id > since).slice(0, 50);
-    const shown = (list: FixtureMessage[]) => list.map(({ agent: _agent, ...message }) => message);
-    if (rest === "/messages" && request.method === "GET")
-      return Response.json({ room: summary(room, person.id), messages: shown(after()) });
-    if (rest === "/messages" && request.method === "POST") {
-      const agent = url.searchParams.get("agent");
-      if (agent) {
-        if (room.paused) return Response.json({ error: { code: "invalid_request" } }, { status: 400 });
-        if (room.streak + 1 > LOOP_CAP) {
-          room.paused = true;
-          return Response.json({ error: { code: "invalid_request" } }, { status: 400 });
-        }
-        room.streak += 1;
-      } else room.streak = 0;
-      const message: FixtureMessage = {
-        id: nextMessage++,
-        room: room.id,
-        thread: null,
-        author: agent ? `${agent} · ${person.name} #${person.tag}` : `${person.name} #${person.tag}`,
-        kind: agent ? "agent" : "human",
-        body: String(body.body),
-        mentions: [],
-        at: new Date().toISOString(),
-        agent,
-      };
-      messages.push(message);
-      for (const wake of [...waiters]) wake();
-      return Response.json({ id: message.id, message, room: summary(room, person.id) });
-    }
-    if (rest === "/wait") {
-      const deadline = Date.now() + Math.min(Number(url.searchParams.get("timeout") ?? "20"), 2) * 1000;
-      while (!after().length && Date.now() < deadline) {
-        await new Promise<void>((done) => {
-          const wake = () => {
-            waiters.delete(wake);
-            done();
-          };
-          waiters.add(wake);
-          setTimeout(wake, 100);
-        });
-      }
-      return Response.json({ room: summary(room, person.id), messages: shown(after()) });
-    }
-    return Response.json({ error: { code: "not_found" } }, { status: 404 });
+const fixture = startRoomsApiFixture({
+  people: {
+    "token-a": { id: "user-a", name: "Steven", tag: "aaaa" },
+    "token-b": { id: "user-b", name: "Vic", tag: "bbbb" },
   },
+  loopCap: LOOP_CAP,
 });
+const { messages, rooms } = fixture;
 
 /* ---------------------------------------------------------------------------------------------
  * Two hosts.
@@ -253,7 +116,7 @@ async function openHost(name: string, token: string, directory: string, agents: 
   );
   const rooms = new RoomsService(
     { accessToken: () => Effect.succeed(token), refreshAccessToken: () => Effect.succeed(null) },
-    `http://127.0.0.1:${fixture.port}/api/v1`,
+    fixture.url,
   );
   const bridge = new ChannelBridgeService({
     rooms: { call: (input) => rooms.call(input) },
@@ -571,7 +434,7 @@ try {
 } finally {
   if (a) await closeHost(a).catch(() => {});
   if (b) await closeHost(b).catch(() => {});
-  fixture.stop(true);
+  fixture.stop();
   await rm(root, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
