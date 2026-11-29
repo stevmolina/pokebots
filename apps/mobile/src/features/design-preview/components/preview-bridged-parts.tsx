@@ -151,7 +151,11 @@ export function BridgedServerRow({
   const colors = usePreviewColors();
   const body = (
     <>
-      <View style={{ width: SERVER_ROW_TEXT_INSET - 16, paddingLeft: 16, opacity: dimmed ? 0.45 : 1 }}>
+      {/* The width includes the left padding, so the text starts at the inset, as the separators do.
+          `flex-start` keeps the mark at its own width: stretched, its online dot moves to the text. */}
+      <View
+        style={{ width: SERVER_ROW_TEXT_INSET, paddingLeft: 16, alignItems: "flex-start", opacity: dimmed ? 0.45 : 1 }}
+      >
         <BridgedServerAvatar server={server} size={SERVER_ROW_AVATAR} />
       </View>
       <View style={{ flex: 1, marginLeft: 0, opacity: dimmed ? 0.45 : 1 }}>

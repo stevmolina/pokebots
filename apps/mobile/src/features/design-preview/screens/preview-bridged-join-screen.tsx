@@ -46,7 +46,10 @@ export function PreviewBridgedJoinScreen() {
   const [agents, setAgents] = useState<Readonly<Record<string, boolean>>>(() =>
     Object.fromEntries(BRIDGED_JOIN_AGENTS.map((item) => [item.agent.id, item.on])),
   );
-  const members = IN_ROOM.reduce((sum, item) => sum + item.members, 0);
+  // After the join the room has one more server, with this person and the agents switched on: with the
+  // default switches that is 3 servers and 7 members, as the channel settings show.
+  const members =
+    IN_ROOM.reduce((sum, item) => sum + item.members, 0) + 1 + Object.values(agents).filter(Boolean).length;
   return (
     <PreviewPage title={BRIDGED_TEXT.joinTitle}>
       <View style={{ alignItems: "center", paddingTop: 12 }}>
@@ -55,7 +58,7 @@ export function PreviewBridgedJoinScreen() {
           {BRIDGED_CHANNEL.name}
         </Typography>
         <Typography style={[type.rowDetail, { color: colors.rowValue, marginTop: 2 }]}>
-          {`${BRIDGED_CHANNEL.room} · ${BRIDGED_TEXT.membersCount(members)}`}
+          {`${BRIDGED_CHANNEL.room} · ${BRIDGED_TEXT.afterJoin(IN_ROOM.length + 1, members)}`}
         </Typography>
         <Typography style={[type.rowDetail, { color: colors.rowValue, marginTop: 2 }]}>
           {BRIDGED_TEXT.invitedBy}

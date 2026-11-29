@@ -170,6 +170,8 @@ export const BRIDGED_TEXT = {
   message: (name: string) => `Message ${name}`,
   talk: (name: string) => `Talk in ${name}`,
   joinTitle: "Join channel",
+  afterJoin: (servers: number, members: number) =>
+    `${String(servers)} servers, ${String(members)} members after you join`,
   invitedBy: "Steven invited you from Personal VPS",
   addTo: "Add it to",
   alreadyIn: "Already in this room",
