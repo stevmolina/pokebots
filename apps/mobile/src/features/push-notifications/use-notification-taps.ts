@@ -7,6 +7,7 @@ import type { NotificationTarget } from "./push-notifications-native.types";
 export function useNotificationTaps(
   _open: (target: NotificationTarget) => void,
   _onScreen: (target: NotificationTarget) => boolean,
+  _shownKey?: string | null,
 ): void {}
 
 export function installNotificationHandler(): void {}

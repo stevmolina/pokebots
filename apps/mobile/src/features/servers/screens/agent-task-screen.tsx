@@ -14,6 +14,7 @@ import { AppState, Keyboard, Pressable, useColorScheme, View } from "react-nativ
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import {
@@ -31,6 +32,7 @@ import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/c
 import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
 import { useMarkThreadRead, useThreadOpeningUnread } from "@/features/chat/components/use-agent-thread-reads";
 import { useBranchThread } from "@/features/chat/components/use-branch-thread";
+import { useBusySend } from "@/features/chat/components/use-busy-send";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useChatMotion } from "@/features/chat/components/use-chat-motion";
 import {
@@ -83,6 +85,7 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
+import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -217,6 +220,7 @@ function AgentTaskChat({
     loadAgentTasks,
     loadAgentTaskConversation,
     sendAgentTaskMessage,
+    changeQueue,
     controlAgentTask,
     respondToTaskPrompt,
     respondToApproval,
@@ -248,6 +252,9 @@ function AgentTaskChat({
   const accountUserId = useMobileSession().session?.user.id ?? null;
   const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
   const activeTurnId = task?.activeTurnId ?? null;
+  // As in the agent's chat: a tap on Send follows the agent's mode while the thread works, a hold does the other.
+  const { steers } = useAgentSteers(serverAgents.find((item) => item.id === agentId) ?? { serverId });
+  const busySend = useBusySend({ serverId, agentId, busy: activeTurnId !== null, steers });
   const messages = useMemo(
     () =>
       conversation.data
@@ -549,7 +556,7 @@ function AgentTaskChat({
    * As in a chat, the text leaves the composer at once; a failed send puts it back in an empty composer.
    * The files stay in the composer until the host takes the message, because they upload first.
    */
-  async function send(value: string) {
+  async function send(value: string, busy?: BusySendAction) {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
     // The files of a send in progress are still in the composer, so they do not go twice. A second
@@ -614,10 +621,31 @@ function AgentTaskChat({
       await deliverAgentTaskMessage({
         closed,
         reopen: () => controlAgentTask("reopen", { agentId, taskId }, serverId),
-        send: () =>
-          withFiles((attachmentDraftIds) =>
-            sendAgentTaskMessage({ agentId, taskId, text, attachmentDraftIds, clientMessageId: message.id }, serverId),
-          ),
+        send: async () => {
+          const turnId = activeTurnId;
+          const receipt = await withFiles((attachmentDraftIds) =>
+            sendAgentTaskMessage(
+              {
+                agentId,
+                taskId,
+                text,
+                attachmentDraftIds,
+                clientMessageId: message.id,
+                ...(busy === "queue" ? { queueOnly: true } : {}),
+              },
+              serverId,
+            ),
+          );
+          // Steer: the message the host queued goes into the running turn, as Steer on its queue row.
+          // A failed steer leaves it in the queue.
+          const queued = receipt.deliveries.find((delivery) => delivery.status === "queued");
+          if (busy === "steer" && turnId && queued) {
+            await changeQueue(agentId, serverId, "steer", { deliveryId: queued.id, expectedTurnId: turnId }).catch(
+              () => undefined,
+            );
+          }
+          return receipt;
+        },
       });
       attachments.clear();
       if (startsTurn) setAwaitingTurn(true);
@@ -872,11 +900,12 @@ function AgentTaskChat({
                   ? t("mobile.chat.question.answerPlaceholder")
                   : isDraft
                     ? t("mobile.chat.threads.draftPlaceholder", { name: target.name })
-                    : t(
+                    : (busySend.placeholder ??
+                      t(
                         task?.state === "running" || task?.state === "queued"
                           ? "mobile.server.threads.messagePlaceholder"
                           : "mobile.server.threads.continuePlaceholder",
-                      )
+                      ))
               }
               bottomInset={insets.bottom}
               disabled={!canSend || (sending && (isDraft || attachments.items.length > 0))}
@@ -890,7 +919,8 @@ function AgentTaskChat({
               muted={muted}
               raised={raised}
               onChangeDraft={setDraft}
-              onSend={(text) => void send(text)}
+              onSend={(text, busy) => void send(text, busy)}
+              busySend={answersQuestion ? undefined : busySend.choice}
               onStop={task?.state === "running" && !answersQuestion ? () => threadActions.run(task, "stop") : undefined}
               stopping={task ? threadActions.acting(task) : false}
               keyboardProgress={motion.keyboardProgress}

@@ -334,7 +334,9 @@ function AuthenticatedStack() {
     },
     [targetSources],
   );
-  useNotificationTaps(openTarget, onScreen);
+  // The chat or the thread on the screen: opening it closes its delivered notifications.
+  const shownKey = shown.current ? `${shown.current.agentId}:${shown.current.taskId ?? ""}` : null;
+  useNotificationTaps(openTarget, onScreen, shownKey);
 
   return (
     <Stack

@@ -15,6 +15,7 @@ import X from "lucide-react-native/icons/x";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Alert,
   Text as NativeText,
   Pressable,
   ScrollView,
@@ -47,7 +48,7 @@ import { useCSSVariable } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
-import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import type { BusySendAction, MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import {
   COMPOSER_FIELD_VERTICAL_PADDING,
@@ -129,6 +130,15 @@ const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
   .easing(SHAPE_EASING_FN)
   .reduceMotion(ReduceMotion.System);
 
+/** What a press and hold on Send does while the agent works. */
+export interface BusySendChoice {
+  /** The question over the two actions. */
+  title: string;
+  /** Says what the hold does, for VoiceOver and TalkBack. */
+  hint: string;
+  actions: readonly { action: BusySendAction; label: string }[];
+}
+
 interface ChatComposerProps {
   sendLabel?: string;
   action: ViewStyle["backgroundColor"];
@@ -154,7 +164,13 @@ interface ChatComposerProps {
   muted: ViewStyle["backgroundColor"];
   raised: ViewStyle["backgroundColor"];
   onChangeDraft: (value: string) => void;
-  onSend: (text: string) => void;
+  /** `busy` is the long-press choice while the agent works: queue or steer, against its mode. */
+  onSend: (text: string, busy?: BusySendAction) => void;
+  /**
+   * While the agent works, a press and hold on Send does what a tap does not, as Cmd+Enter on desktop.
+   * One action sends at once; two ask which one, when the phone does not know the agent's mode.
+   */
+  busySend?: BusySendChoice | undefined;
   createArtifact?: boolean;
   onRemoveArtifact?: () => void;
   /** Present only while a turn is running and the surface can stop it. */
@@ -266,6 +282,7 @@ export const ChatComposer = memo(function ChatComposer({
   modelButton,
   onChangeDraft,
   onSend,
+  busySend,
   createArtifact,
   onRemoveArtifact,
   onStop,
@@ -817,11 +834,30 @@ export const ChatComposer = memo(function ChatComposer({
   const accentGlyph =
     dark && (voiceAccent?.lightGlyph ?? true) ? String(foreground) : (voiceAccent?.glyph ?? String(actionForeground));
 
-  function requestSend(): void {
+  // The long-press choice of a send that waits for the keyboard to commit the last words.
+  const pendingBusy = useRef<BusySendAction | undefined>(undefined);
+  function requestSend(busyAction?: BusySendAction): void {
     if (disabled || preparing) return;
     const action = sendGate.request();
-    if (action === "blur") inputRef.current?.blur();
-    else if (action === "send") onSend(latestTextRef.current);
+    if (action === "blur") {
+      pendingBusy.current = busyAction;
+      inputRef.current?.blur();
+    } else if (action === "send") onSend(latestTextRef.current, busyAction);
+  }
+
+  // Press and hold Send while the agent works: the other of queue and steer, as Cmd+Enter on desktop.
+  function holdSend(): void {
+    if (control.mode !== "send" || !controlReady || !busySend || busySend.actions.length === 0) return;
+    void haptics.longPress();
+    const [only] = busySend.actions;
+    if (busySend.actions.length === 1 && only) {
+      requestSend(only.action);
+      return;
+    }
+    Alert.alert(busySend.title, undefined, [
+      ...busySend.actions.map((choice) => ({ text: choice.label, onPress: () => requestSend(choice.action) })),
+      { text: t("common.cancel"), style: "cancel" as const },
+    ]);
   }
 
   // Return on a hardware keyboard. The field still has focus, so it sends the native text, as a submit does.
@@ -856,6 +892,22 @@ export const ChatComposer = memo(function ChatComposer({
   }, []);
   const voiceSettingsLabel = t("mobile.chat.composer.voiceSettings");
 
+  const holdsSend = control.mode === "send" && (busySend?.actions.length ?? 0) > 0;
+  // The hold is a gesture-handler long press, as on the dictation mic: inside the composer's pan, a
+  // Pressable loses a long touch before its own long press fires. The press then ends without a send.
+  const holdSendRef = useRef(holdSend);
+  holdSendRef.current = holdSend;
+  const runHoldSend = useCallback(() => holdSendRef.current(), []);
+  const holdGesture = useMemo(
+    () =>
+      Gesture.LongPress()
+        .enabled(holdsSend && controlReady)
+        .minDuration(LONG_PRESS_MS)
+        .onStart(() => {
+          scheduleOnRN(runHoldSend);
+        }),
+    [holdsSend, controlReady, runHoldSend],
+  );
   const controlLabel = {
     send: sendLabel ?? t("mobile.chat.composer.send"),
     stop: t("mobile.chat.composer.stop", { name: agentName }),
@@ -1245,7 +1297,9 @@ export const ChatComposer = memo(function ChatComposer({
                         // Native editing can end before the send button's release event,
                         // while TextInput.isFocused() is still waiting for onBlur.
                         latestTextRef.current = editMentionDraft(latestTextRef.current, text);
-                        if (sendGate.commit() && !disabled) onSend(latestTextRef.current);
+                        const busyAction = pendingBusy.current;
+                        pendingBusy.current = undefined;
+                        if (sendGate.commit() && !disabled) onSend(latestTextRef.current, busyAction);
                       }}
                     >
                       {/* TextInput requires native text children for editable attributed text. */}
@@ -1392,48 +1446,53 @@ export const ChatComposer = memo(function ChatComposer({
                       />
                     </Animated.View>
                   ) : null}
-                  <Pressable
-                    key="control"
-                    accessibilityLabel={controlLabel}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: !controlReady, busy: control.spinner }}
-                    // Words still arrive into the draft: a send now would leave them behind.
-                    disabled={!controlReady}
-                    className="size-10 items-center justify-center rounded-full"
-                    style={{
-                      // Nothing to send reads as a bare glyph on the card, not as a
-                      // filled control the user could press. The voice mode is always filled:
-                      // it sets it apart from the dictation mic beside it.
-                      backgroundColor: control.primed || control.mode === "dictate" ? accentFill : "transparent",
-                      // The card dims as a whole when the composer is disabled.
-                      // Dim only this control for a state the card does not show.
-                      opacity: disabled || controlReady ? 1 : 0.45,
-                    }}
-                    onPress={pressControl}
-                    onLongPress={control.mode === "dictate" ? openVoiceSettings : undefined}
-                    delayLongPress={LONG_PRESS_MS}
-                    accessibilityActions={
-                      control.mode === "dictate" && controlReady
-                        ? [{ name: "activate" }, { name: "longpress", label: voiceSettingsLabel }]
-                        : undefined
-                    }
-                    onAccessibilityAction={({ nativeEvent }) => {
-                      if (!controlReady) return;
-                      if (nativeEvent.actionName === "activate") pressControl();
-                      else if (nativeEvent.actionName === "longpress" && control.mode === "dictate")
-                        openVoiceSettings();
-                    }}
-                  >
-                    {control.spinner ? (
-                      <Spinner size="sm" color={accentGlyph} />
-                    ) : control.mode === "stop" ? (
-                      <Square color={accentGlyph} fill={accentGlyph} size={14} strokeWidth={2} />
-                    ) : control.mode === "dictate" ? (
-                      <AudioLines color={accentGlyph} size={20} strokeWidth={2} />
-                    ) : (
-                      <ArrowUp color={control.primed ? accentGlyph : String(muted)} size={21} strokeWidth={2.2} />
-                    )}
-                  </Pressable>
+                  <GestureDetector key="control" gesture={holdGesture}>
+                    <Pressable
+                      accessibilityLabel={controlLabel}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !controlReady, busy: control.spinner }}
+                      // Words still arrive into the draft: a send now would leave them behind.
+                      disabled={!controlReady}
+                      className="size-10 items-center justify-center rounded-full"
+                      style={{
+                        // Nothing to send reads as a bare glyph on the card, not as a
+                        // filled control the user could press. The voice mode is always filled:
+                        // it sets it apart from the dictation mic beside it.
+                        backgroundColor: control.primed || control.mode === "dictate" ? accentFill : "transparent",
+                        // The card dims as a whole when the composer is disabled.
+                        // Dim only this control for a state the card does not show.
+                        opacity: disabled || controlReady ? 1 : 0.45,
+                      }}
+                      onPress={pressControl}
+                      onLongPress={control.mode === "dictate" ? openVoiceSettings : undefined}
+                      delayLongPress={LONG_PRESS_MS}
+                      accessibilityHint={holdsSend ? busySend?.hint : undefined}
+                      accessibilityActions={
+                        control.mode === "dictate" && controlReady
+                          ? [{ name: "activate" }, { name: "longpress", label: voiceSettingsLabel }]
+                          : holdsSend && controlReady
+                            ? [{ name: "activate" }, { name: "longpress", label: busySend?.hint }]
+                            : undefined
+                      }
+                      onAccessibilityAction={({ nativeEvent }) => {
+                        if (!controlReady) return;
+                        if (nativeEvent.actionName === "activate") pressControl();
+                        else if (nativeEvent.actionName === "longpress" && control.mode === "dictate")
+                          openVoiceSettings();
+                        else if (nativeEvent.actionName === "longpress" && holdsSend) holdSend();
+                      }}
+                    >
+                      {control.spinner ? (
+                        <Spinner size="sm" color={accentGlyph} />
+                      ) : control.mode === "stop" ? (
+                        <Square color={accentGlyph} fill={accentGlyph} size={14} strokeWidth={2} />
+                      ) : control.mode === "dictate" ? (
+                        <AudioLines color={accentGlyph} size={20} strokeWidth={2} />
+                      ) : (
+                        <ArrowUp color={control.primed ? accentGlyph : String(muted)} size={21} strokeWidth={2.2} />
+                      )}
+                    </Pressable>
+                  </GestureDetector>
                 </Animated.View>
               </View>
             </View>

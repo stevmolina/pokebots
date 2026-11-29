@@ -1,6 +1,7 @@
 import { isString } from "@pokebots/contracts/runtime-values";
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { type NotificationTarget, SOUND_PREVIEW_KEY } from "./push-notifications-native.types";
 
 /**
@@ -25,6 +26,8 @@ let handled: string | null = null;
 export function useNotificationTaps(
   open: (target: NotificationTarget) => void,
   onScreen: (target: NotificationTarget) => boolean,
+  /** A key of the chat or the thread on the screen, or null. A change closes its delivered notifications. */
+  shownKey: string | null = null,
 ): void {
   const response = Notifications.useLastNotificationResponse();
   const openRef = useRef(open);
@@ -47,6 +50,18 @@ export function useNotificationTaps(
     return () => Notifications.setNotificationHandler(null);
   }, []);
 
+  // As on desktop, a chat that the person reads closes its notifications in Notification Center. The
+  // chat on the screen is read, also when the app comes back to the front on it.
+  useEffect(() => {
+    if (!shownKey) return;
+    const close = () => void closeShownNotifications((target) => onScreenRef.current(target));
+    close();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") close();
+    });
+    return () => subscription.remove();
+  }, [shownKey]);
+
   useEffect(() => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const identifier = response.notification.request.identifier;
@@ -55,6 +70,23 @@ export function useNotificationTaps(
     const target = notificationTarget(response.notification);
     if (target) openRef.current(target);
   }, [response]);
+}
+
+/** Closes the delivered notifications of the chat or the thread on the screen. A failure keeps them. */
+async function closeShownNotifications(onScreen: (target: NotificationTarget) => boolean): Promise<void> {
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    await Promise.all(
+      presented.flatMap((notification) => {
+        const target = notificationTarget(notification);
+        return target && onScreen(target)
+          ? [Notifications.dismissNotificationAsync(notification.request.identifier)]
+          : [];
+      }),
+    );
+  } catch {
+    // The list stays as iOS or Android keeps it.
+  }
 }
 
 function notificationTarget(notification: Notifications.Notification): NotificationTarget | null {

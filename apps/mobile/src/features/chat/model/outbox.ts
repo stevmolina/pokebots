@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { ChatMessage } from "./chat-messages";
 import type { ImageDimensions } from "./image-dimensions";
 
@@ -30,6 +31,11 @@ export interface OutboxFile {
 
 export interface OutboxMessage {
   createArtifact?: boolean;
+  /**
+   * Sent with a long press on Send while the agent worked: `queue` waits for the turn to end, `steer`
+   * goes into the running turn. Absent, the agent's busy-message mode decides. An older bundle drops it.
+   */
+  busy?: BusySendAction;
   /** The `clientMessageId` of an agent message, and the `operationId` of a channel message. */
   clientMessageId: string;
   target: OutboxTarget;
@@ -212,6 +218,7 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     !isString(value.clientMessageId) ||
     !/^[a-zA-Z0-9_-]{1,128}$/u.test(value.clientMessageId) ||
     (value.createArtifact !== undefined && !isBoolean(value.createArtifact)) ||
+    !(value.busy === undefined || value.busy === "queue" || value.busy === "steer") ||
     !isString(value.text) ||
     !isNullableString(value.replyToMessageId) ||
     !Array.isArray(value.files) ||
@@ -234,6 +241,7 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     clientMessageId: value.clientMessageId,
     target,
     ...(value.createArtifact ? { createArtifact: true } : {}),
+    ...(value.busy === "queue" || value.busy === "steer" ? { busy: value.busy } : {}),
     text: value.text,
     replyToMessageId: value.replyToMessageId,
     files: files.filter((file) => file !== null),

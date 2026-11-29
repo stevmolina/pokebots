@@ -67,6 +67,10 @@ import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac
 import { MACHINE_RESOURCES_CAPABILITY } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { MCP_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-access-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/memory-review-v1";
+import {
+  MESSAGE_QUEUE_ONLY_CAPABILITY,
+  MESSAGE_QUEUE_ONLY_ROUTE,
+} from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -2420,14 +2424,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         targetServerId,
         clientMessageId,
         createArtifact,
+        busy,
       ) => {
         const serverId = targetServerId ?? agentsRef.current.find((candidate) => candidate.id === agentId)?.serverId;
         if (!serverId) throw new Error(currentText().t("mobile.workspace.error.agentUnavailable"));
         if (createArtifact && !hasCapability(serverCapabilities.current, serverId, ARTIFACT_REQUEST_CAPABILITY))
           throw new Error(currentText().t("error.team.claudeAiToolsUnsupported"));
+        // A host without `message-queue-only-v1` follows the agent's busy-message mode, as on desktop.
+        const queueOnly =
+          busy === "queue" && hasCapability(serverCapabilities.current, serverId, MESSAGE_QUEUE_ONLY_CAPABILITY);
         const receipt = await request(
           "POST",
-          createArtifact ? ARTIFACT_REQUEST_ROUTE : TEAM_API_ROUTES.agent.messages(agentId),
+          queueOnly
+            ? MESSAGE_QUEUE_ONLY_ROUTE
+            : createArtifact
+              ? ARTIFACT_REQUEST_ROUTE
+              : TEAM_API_ROUTES.agent.messages(agentId),
           (value) => {
             if (!isQueuedMessageReceipt(value)) throw new Error("The host returned an invalid message receipt.");
             return value;
@@ -2436,13 +2448,29 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             text,
             attachmentDraftIds,
             replyToMessageId,
-            ...(createArtifact ? { agentId } : {}),
+            ...(createArtifact || queueOnly ? { agentId } : {}),
+            ...(createArtifact && queueOnly ? { createArtifact: true } : {}),
             // The host uses this phone's zone for a routine the agent creates from the message.
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             ...(clientMessageId ? { clientMessageId } : {}),
           },
           serverId,
         );
+        // Steer: the message the host queued goes into the running turn, as Steer on its queue row.
+        // A host that steers each message took it in already. A failed steer leaves it in the queue.
+        const turnId = conversationStore.get(agentId)?.activeTurnId;
+        const queued = receipt.deliveries.find(
+          (delivery) => delivery.recipientAgentId === agentId && delivery.status === "queued",
+        );
+        if (busy === "steer" && turnId && queued) {
+          await request(
+            "POST",
+            TEAM_API_ROUTES.agent.queueSteer(agentId),
+            ignoreResponse,
+            { deliveryId: queued.id, expectedTurnId: turnId },
+            serverId,
+          ).catch(() => undefined);
+        }
         return conversationMessageId(receipt, agentId);
       },
       respondToPrompt: async (agentId, input) => {
