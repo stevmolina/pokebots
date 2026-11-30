@@ -39,7 +39,9 @@ from keepercommander.record import get_totp_code  # noqa: E402
 from keepercommander.commands.utils import ThisDeviceCommand  # noqa: E402
 from keepercommander.loginv3 import LoginV3API  # noqa: E402
 
-SHARED_FOLDER = "Shared with OpenBot"
+SHARED_FOLDER = "Shared with Pokebots"
+# The folder name before the rename. A vault that has only this folder keeps using it.
+LEGACY_SHARED_FOLDER = "Shared with OpenBot"
 CODE_CHANNELS = (
     login_steps.TwoFactorChannel.Authenticator,
     login_steps.TwoFactorChannel.TextMessage,
@@ -219,10 +221,11 @@ def login_failure(error):
 
 def find_shared_folder(params):
     root = params.root_folder
-    for uid in (root.subfolders if root else []):
-        folder = params.folder_cache.get(uid)
-        if folder and folder.name == SHARED_FOLDER:
-            return folder
+    folders = [params.folder_cache.get(uid) for uid in (root.subfolders if root else [])]
+    for name in (SHARED_FOLDER, LEGACY_SHARED_FOLDER):
+        for folder in folders:
+            if folder and folder.name == name:
+                return folder
     return None
 
 
@@ -324,14 +327,16 @@ def op_login(request, holder):
         cli.do_command(params, 'mkdir --user-folder "%s"' % SHARED_FOLDER)
         api.sync_down(params)
     count = sum(1 for uid in shared_record_uids(params) if login_entry(params, uid))
-    return {"folder": SHARED_FOLDER, "loginCount": count}
+    folder = find_shared_folder(params)
+    return {"folder": folder.name if folder else SHARED_FOLDER, "loginCount": count}
 
 
 def op_list(request, holder):
     session = open_stored(request, holder)
     params = session.params
     logins = [entry for entry in (login_entry(params, uid) for uid in sorted(shared_record_uids(params))) if entry]
-    return {"logins": logins, "folder": SHARED_FOLDER if find_shared_folder(params) else None}
+    folder = find_shared_folder(params)
+    return {"logins": logins, "folder": folder.name if folder else None}
 
 
 def op_secret(request, holder):

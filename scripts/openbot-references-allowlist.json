@@ -57,6 +57,10 @@
       "pattern": "app\\.setName\\(\\\"OpenBot\\\"\\)",
       "reason": "The data folder and the keychain item come from the app name."
     },
-    { "pattern": "@openbot\\/logging", "reason": "Released migrations import this specifier." }
+    { "pattern": "@openbot\\/logging", "reason": "Released migrations import this specifier." },
+    {
+      "pattern": "^\\s*(?:const )?LEGACY_[A-Z_]+ = \"Shared with OpenBot\";?$",
+      "reason": "The vault and folder name before the rename. Existing setups keep using it."
+    }
   ]
 }

@@ -167,7 +167,7 @@ try {
   await writeFile(join(state, "approved"), "");
   await runCauseEffect(engine.connect({ manager: "keeper", method: { kind: "code", code: "" } }));
   const connected = await waitFor(driver, "the connection", (status) => status.state === "connected");
-  assert.deepEqual(connected.vaultNames, ["Shared with OpenBot"]);
+  assert.deepEqual(connected.vaultNames, ["Shared with Pokebots"]);
   const counted = await waitFor(driver, "the login count", (status) => status.loginCount !== null);
   assert.equal(counted.loginCount, 1, "The login with an id that is not a Keeper uid is left out.");
   pass("a sign-in asks for a code again after a wrong code, waits for the device approval, then connects");
