@@ -46,6 +46,7 @@ import {
   withWhatsAppWorkingMessages,
   withWorkspaceOnlyLimit,
 } from "@pokebots/contracts/ipc";
+import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -179,6 +180,7 @@ import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@pokebots/cont
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import {
+  type IntegrationProfile,
   integrationRequest,
   POKEBOTS_BRAIN_ID,
   POKEBOTS_INTEGRATIONS_CAPABILITY,
@@ -720,17 +722,28 @@ export async function writeHostAgentColor(
   agentId: string,
   color: AvatarColor | null,
 ): Promise<AgentColorsSnapshot["agents"]> {
-  return (await request("POST", AGENT_COLORS_ROUTES.set, decodeAgentColorsSnapshot, { agentId, color })).agents;
+  return (
+    await request("POST", AGENT_COLORS_ROUTES.set, decodeAgentColorsSnapshot, {
+      agentId,
+      color,
+    })
+  ).agents;
 }
 
 /** The checks of the capabilities that each server advertised. */
-export function createHostRequestChecks(capabilities: ServerCapabilities): HostRequestChecks {
+export function createHostRequestChecks(
+  capabilities: ServerCapabilities,
+  options?: { readonly directRooms?: boolean },
+): HostRequestChecks {
   const has = (serverId: string, capability: string) => hasCapability(capabilities, serverId, capability);
   return {
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
-    canUseRooms: (serverId) => has(serverId, ROOMS_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
+    canUseRooms: (serverId) =>
+      options?.directRooms === true ||
+      has(serverId, ROOMS_CAPABILITY) ||
+      has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canBridgeChannels: (serverId) => has(serverId, CHANNEL_BRIDGE_CAPABILITY),
     canUseBrain: (serverId) => has(serverId, BRAIN_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
@@ -791,6 +804,7 @@ export function createHostRequestActions({
   capabilities,
   attachmentDownloads,
   largeAttachmentDownloads,
+  directRooms,
 }: {
   request: WorkspaceRequest;
   teamApi: (serverId: string, onUploadProgress?: (fraction: number) => void) => TeamApiRequest;
@@ -801,6 +815,7 @@ export function createHostRequestActions({
   attachmentDownloads: { current: Promise<void> };
   /** The lane of the files above the attachment limit, one at a time. */
   largeAttachmentDownloads: { current: Promise<void> };
+  directRooms?: (input: RoomsRequest, profile?: IntegrationProfile) => Promise<RoomsResult>;
 }): { checks: HostRequestChecks; actions: HostRequestActions } {
   const has = (serverId: string, capability: string) => hasCapability(capabilities, serverId, capability);
   /** The Team API of a server that serves `capability`, for an optional admin route set. */
@@ -949,22 +964,26 @@ export function createHostRequestActions({
         catch: (cause) => new TeamRequestError({ cause }),
       });
   }
-  const checks = createHostRequestChecks(capabilities);
+  const checks = createHostRequestChecks(capabilities, {
+    directRooms: Boolean(directRooms),
+  });
   const actions: HostRequestActions = {
     roomsRequest: (input, serverId, profile) =>
-      checks.canUsePokebotsIntegrations(serverId)
-        ? capabilityApi(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY, "rooms.unavailable")(
-            "POST",
-            POKEBOTS_INTEGRATIONS_ROUTES.rooms,
-            decodeRoomsResultFromHost,
-            integrationRequest(input, profile),
-          )
-        : capabilityApi(serverId, ROOMS_CAPABILITY, "rooms.unavailable")(
-            "POST",
-            ROOMS_ROUTE,
-            decodeRoomsResultFromHost,
-            input,
-          ),
+      directRooms
+        ? directRooms(input, profile)
+        : checks.canUsePokebotsIntegrations(serverId)
+          ? capabilityApi(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY, "rooms.unavailable")(
+              "POST",
+              POKEBOTS_INTEGRATIONS_ROUTES.rooms,
+              decodeRoomsResultFromHost,
+              integrationRequest(input, profile),
+            )
+          : capabilityApi(serverId, ROOMS_CAPABILITY, "rooms.unavailable")(
+              "POST",
+              ROOMS_ROUTE,
+              decodeRoomsResultFromHost,
+              input,
+            ),
     agentComputer: createAgentComputerPort(
       (serverId) => (method, path, decode, body) =>
         capabilityApi(

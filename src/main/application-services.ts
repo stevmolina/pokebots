@@ -352,7 +352,7 @@ import {
   setAboveAppsXWayland,
   usesX11Windows,
 } from "./linux-wayland-output";
-import { currentIntegrationCredential } from "./local-integration-credential";
+import { createCachedIntegrationCredential, currentIntegrationCredential } from "./local-integration-credential";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
@@ -986,7 +986,10 @@ async function createMessagingServices({
   readHostId,
   issueGitHubRoute,
   openLink,
-}: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
+}: MessagingServicesContext): Promise<{
+  messaging: MessagingService;
+  signalIngress: SignalIngress;
+}> {
   /*
    * The Slack workspaces, Discord guilds and Telegram chats where the agents answer. The tokens use the same cipher as every other
    * secret; an unreadable file is reported, not fatal, and each workspace then connects again.
@@ -1236,8 +1239,11 @@ export async function createApplicationServices({
   // startup because its window must be able to appear immediately, but the two services its
   // critical actions drive are built hundreds of lines below. A single named local rather than
   // two lazy getters, so the gap is visible and bounded.
-  let criticalActionTargets: { agents: AgentService; host: HostService; remoteServers: RemoteServerManager } | null =
-    null;
+  let criticalActionTargets: {
+    agents: AgentService;
+    host: HostService;
+    remoteServers: RemoteServerManager;
+  } | null = null;
   const windowKind = aboveAppsWindowKind(Boolean(hostedServer || serverModeEnvironment || localServerChild));
   // Made here so the island menu can read it; it loads the saved language below, before the first window.
   const language = new LanguageService({
@@ -2777,13 +2783,23 @@ export async function createApplicationServices({
   const devRoomsToken = process.env.OPENBOT_DEV_ROOMS_TOKEN ?? null;
   const bridgeRooms = devRoomsUrl
     ? new RoomsService(
-        { accessToken: () => Effect.succeed(devRoomsToken), refreshAccessToken: () => Effect.succeed(null) },
+        {
+          accessToken: () => Effect.succeed(devRoomsToken),
+          refreshAccessToken: () => Effect.succeed(null),
+        },
         devRoomsUrl,
       )
     : rooms;
   const devServerName = appVariant === "dev" ? process.env.OPENBOT_DEV_SERVER_NAME : undefined;
+  const bridgeCredential = devRoomsUrl ? null : createCachedIntegrationCredential(centralAuth, "rooms");
+  if (bridgeCredential) centralAuth.on("changed", () => bridgeCredential.clear());
   const channelBridge = new ChannelBridgeService({
-    rooms: { call: (input) => bridgeRooms.call(input) },
+    rooms: {
+      call: (input) => {
+        const credential = bridgeCredential?.current();
+        return credential ? bridgeRooms.call(input, credential) : bridgeRooms.call(input);
+      },
+    },
     channels: service.channels,
     serverName: () => devServerName ?? host.getStatus().serverName ?? hostname(),
     agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
