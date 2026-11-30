@@ -208,6 +208,7 @@ import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokeb
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
+import type { IntegrationAudience, IntegrationBearer } from "@pokebots/team-client/integration-authorization";
 import type { PlanLimits } from "@pokebots/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@pokebots/team-client/remote-peer";
 import type {
@@ -228,6 +229,9 @@ import type { LiveWorkspaceStore } from "./live-workspace-store";
 import type { PendingApproval } from "./pending-approvals";
 
 /** An export file on this phone, read when it is sent. */
+
+/** What one message sent while the agent works does, against the agent's busy-message mode. */
+export type BusySendAction = "queue" | "steer";
 export interface AgentExportFile extends AgentExportParts {
   /** The whole file as Base64. */
   readAll: () => Promise<string>;
@@ -267,6 +271,11 @@ export interface MobileServer {
    * its quiet time. The app shows the server as online, and a request waits for the connection.
    */
   resuming?: boolean;
+  /**
+   * Signal said that the host is not connected to it. Until the server is online again, it shows as
+   * offline. Without it, a server that the app tries again shows as reconnecting.
+   */
+  hostOffline?: boolean;
   address: string | null;
   accent: string;
   publicKey: string;
@@ -343,7 +352,12 @@ type MobileBrowserTabAction =
   | { type: "navigate"; tabId: string; direction: "back" | "forward" }
   | { type: "reload"; tabId: string }
   | { type: "load"; tabId: string; url: string }
-  | { type: "open"; url: string; ownerAgentId: string; ownerThreadId: string | null }
+  | {
+      type: "open";
+      url: string;
+      ownerAgentId: string;
+      ownerThreadId: string | null;
+    }
   | { type: "close"; tabId: string };
 
 export interface MobileWorkspaceContextValue {
@@ -390,6 +404,11 @@ export interface MobileWorkspaceContextValue {
   /** True when the host advertises `message-client-id-v1`: a repeat of a message is stored once. */
   canRetryMessage: (serverId: string) => boolean;
   canCreateArtifact: (serverId: string) => boolean;
+  /**
+   * True when the host advertises `message-queue-only-v1`: one message sent while the agent works can
+   * wait in the queue, also when the agent steers each message (desktop Cmd+Enter).
+   */
+  canQueueOnly: (serverId: string) => boolean;
   /** True when the host advertises `message-delete-v1`. */
   canDeleteMessages: (serverId: string) => boolean;
   /** True when the host advertises `conversation-unread-from-v1`: a message of an agent chat can be marked unread. */
@@ -400,7 +419,11 @@ export interface MobileWorkspaceContextValue {
     agentId: string,
     serverId: string,
     action: "cancel" | "steer" | "reorder",
-    input: { deliveryId?: string; expectedTurnId?: string; deliveryIds?: string[] },
+    input: {
+      deliveryId?: string;
+      expectedTurnId?: string;
+      deliveryIds?: string[];
+    },
   ) => Promise<void>;
   editQueue: (agentId: string, serverId: string, input: QueueEditRequest) => Promise<QueueSnapshot>;
   /** Sets the reader's reaction on a message of an agent chat. `null` removes it. */
@@ -427,6 +450,12 @@ export interface MobileWorkspaceContextValue {
   agents: MobileAgent[];
   activeServer: MobileServer;
   activeAgents: MobileAgent[];
+  /**
+   * The agents that search finds: those of every server, from the phone's copy while a server connects
+   * or is offline, without the hidden ones. The open server's agents come first. A server whose
+   * preferences are not read yet does not wait for them: only its host's hidden list applies.
+   */
+  searchAgents: MobileAgent[];
   hiddenAgents: MobileAgent[];
   /** The hidden agents of each server, the phone's own list and the host's, for views of every server. */
   hiddenAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
@@ -671,6 +700,12 @@ export interface MobileWorkspaceContextValue {
   /** The host deletes its access key. The vault stays in the manager. */
   disconnectPasswordManager: (manager: PasswordManagerId, serverId: string) => Promise<PasswordManagerStatus>;
   /** The host's Rooms account. Only an owner or admin can use it. */
+  /** Mints a short-lived Pokebots integration bearer (`rooms`, `brain`, `computer`) with this mobile session. */
+  requestIntegrationBearer: (request: {
+    audience: IntegrationAudience;
+    profile?: "native";
+  }) => Promise<IntegrationBearer>;
+  /** Calls Rooms directly using the signed-in Pokebots session (or falls back to the host when direct Rooms is unavailable). */
   roomsRequest: (input: RoomsRequest, serverId: string, profile?: IntegrationProfile) => Promise<RoomsResult>;
   agentComputer: AgentComputerPort;
   loadVault: (serverId: string) => Promise<VaultState>;
@@ -1144,7 +1179,11 @@ export interface MobileWorkspaceContextValue {
    * a chat card's machine, and it answers only for a machine that the member may open.
    */
   servesComputerLiveView: (serverId: string) => boolean;
+  /** True when mobile calls Rooms directly with its own Pokebots session token (no host proxy or second sign-in). */
+  canUseDirectRooms: boolean;
   canUseRooms: (serverId: string) => boolean;
+  /** True when the host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
+  canBridgeChannels: (serverId: string) => boolean;
   canUseBrain: (serverId: string) => boolean;
   /** True when the host advertises agent-tasks-v1. */
   canUseTasks: (serverId: string) => boolean;
@@ -1209,7 +1248,12 @@ export interface MobileWorkspaceContextValue {
   loadAgentTaskConversation: (input: AgentTaskInput, serverId: string) => Promise<ConversationSnapshot>;
   /** Files need `canAttachThreadFiles`: `agent-tasks-v1` carries text only. */
   startAgentTask: (
-    input: { agentId: string; text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: {
+      agentId: string;
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+    },
     serverId: string,
   ) => Promise<AgentTask>;
   /**
@@ -1219,7 +1263,13 @@ export interface MobileWorkspaceContextValue {
   runQueuedMessageAsTask: (input: { agentId: string; deliveryId: string }, serverId: string) => Promise<AgentTask>;
   /** Steers the running turn of the task, or queues the message in the task. */
   sendAgentTaskMessage: (
-    input: AgentTaskInput & { text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: AgentTaskInput & {
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+      /** Holds the message for after the running turn, on a host with `message-queue-only-v1`. */
+      queueOnly?: boolean;
+    },
     serverId: string,
   ) => Promise<QueuedMessageReceipt>;
   /** Stops the running turn of a task, closes the task, or reopens it. */
@@ -1264,6 +1314,11 @@ export interface MobileWorkspaceContextValue {
     /** Names the message for the host, which stores a repeat of it once. Send it only when `canRetryMessage`. */
     clientMessageId?: string,
     createArtifact?: boolean,
+    /**
+     * While the agent works: `queue` holds the message for after the turn (`message-queue-only-v1`),
+     * and `steer` takes it into the running turn. Absent, the agent's busy-message mode decides.
+     */
+    busy?: BusySendAction,
   ) => Promise<string>;
   uploadAttachment: (
     agentId: string,
@@ -1334,6 +1389,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canReadModelSteering"
   | "canRetryMessage"
   | "canCreateArtifact"
+  | "canQueueOnly"
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
@@ -1347,6 +1403,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUsePokebotsIntegrations"
   | "servesComputerLiveView"
   | "canUseRooms"
+  | "canBridgeChannels"
   | "canUseBrain"
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"
@@ -1446,6 +1503,7 @@ type MobileWorkspaceStateKey =
   | "agents"
   | "activeServer"
   | "activeAgents"
+  | "searchAgents"
   | "hiddenAgents"
   | "hiddenAgentIdsByServer"
   | "pinnedAgentIds"
@@ -1457,6 +1515,7 @@ type MobileWorkspaceStateKey =
   | "hiddenAgentsWorkOnServer"
   | "canUnhideAgent"
   | "localServerKind"
+  | "canUseDirectRooms"
   | "canSendNotifications";
 
 /**

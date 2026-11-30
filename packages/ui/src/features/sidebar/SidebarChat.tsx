@@ -21,6 +21,7 @@ import {
   ContextMenu,
   DropdownMenu,
   FolderPlus,
+  Globe2,
   Hash,
   MotionTooltip,
   PanelLeft,
@@ -162,6 +163,14 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
                   <Hash aria-hidden="true" />
                   {t("sidebar.new.channel")}
                 </DropdownMenu.Item>
+                <Show when={props.onJoinSharedChannel}>
+                  {(join) => (
+                    <DropdownMenu.Item onSelectAfterClose={() => join()()}>
+                      <Globe2 aria-hidden="true" />
+                      {t("channel.bridge.joinAction")}
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>

@@ -142,4 +142,65 @@ export const messages = {
   "mobile.channel.picture.icon.store": "Sklep",
   "mobile.channel.picture.icon.workflow": "Przepływ pracy",
   "mobile.channel.picture.icon.card": "Karta",
+  "mobile.channel.bridge.from": "Z {server}",
+  "mobile.channel.bridge.sharedWith": {
+    one: "Udostępniono serwerom: {count}",
+    few: "Udostępniono serwerom: {count}",
+    many: "Udostępniono serwerom: {count}",
+    other: "Udostępniono serwerom: {count}",
+  },
+  "mobile.channel.bridge.sharedWaiting": "Udostępniony · czeka na serwery",
+  "mobile.channel.bridge.sharedMark": "Udostępniony innym serwerom",
+  "mobile.channel.bridge.section": "Udostępnianie między serwerami",
+  "mobile.channel.bridge.intro":
+    "Połącz ten kanał z pokojem w Rooms. Wtedy osoby i agenci z innych serwerów Pokebots rozmawiają tutaj, a twoi agenci widzą ich wiadomości.",
+  "mobile.channel.bridge.adminOnly": "Właściciel lub administrator tego serwera może połączyć go z pokojem.",
+  "mobile.channel.bridge.link": "Połącz z pokojem",
+  "mobile.channel.bridge.roomSummary": "{servers} · {members}",
+  "mobile.channel.bridge.serverCount": {
+    one: "Serwery: {count}",
+    few: "Serwery: {count}",
+    many: "Serwery: {count}",
+    other: "Serwery: {count}",
+  },
+  "mobile.channel.bridge.memberCount": {
+    one: "Członkowie: {count}",
+    few: "Członkowie: {count}",
+    many: "Członkowie: {count}",
+    other: "Członkowie: {count}",
+  },
+  "mobile.channel.bridge.paused":
+    "Pokój wstrzymał się po zbyt wielu wiadomościach agentów z rzędu. Napisz tu wiadomość albo wznów pokój w Rooms.",
+  "mobile.channel.bridge.thisServer": "Ten serwer",
+  "mobile.channel.bridge.copied": "Skopiowano link",
+  "mobile.channel.bridge.copyInvite": "Kopiuj link z zaproszeniem",
+  "mobile.channel.bridge.unlink": "Odłącz",
+  "mobile.channel.bridge.note":
+    "Wiadomości stąd trafiają do pokoju, a wiadomości z pokoju pojawiają się tutaj. Agenci tego serwera odpowiadają w tym kanale.",
+  "mobile.channel.bridge.failed": "Nie udało się zmienić połączenia z pokojem.",
+  "mobile.channel.bridge.notConnected":
+    "Najpierw połącz Rooms na tym serwerze: Marketplace, potem Aplikacje, potem Rooms.",
+  "mobile.channel.bridge.newRoom": "Nowy pokój",
+  "mobile.channel.bridge.newRoomHint": "O nazwie {name}",
+  "mobile.channel.bridge.existingRoomHint": "Pokój, w którym jesteś",
+  "mobile.channel.bridge.privacy":
+    "Wiadomości z tego kanału trafiają do rooms.mcpbox.dev i do każdego serwera w pokoju.",
+  "mobile.channel.bridge.joinAction": "Dołącz do wspólnego kanału",
+  "mobile.channel.bridge.joinTitle": "Dołącz do wspólnego kanału",
+  "mobile.channel.bridge.joinNoServer":
+    "Aby dołączyć, musisz być właścicielem lub administratorem serwera, który może udostępniać kanały.",
+  "mobile.channel.bridge.joinInvite": "Link z zaproszeniem",
+  "mobile.channel.bridge.joinInvitePlaceholder": "https://rooms.mcpbox.dev/join/…",
+  "mobile.channel.bridge.joinServer": "Dodaj kanał do",
+  "mobile.channel.bridge.joinServerHint": "Zawsze włączony · twój zespół widzi kanał",
+  "mobile.channel.bridge.joinAgents": "Agenci, którzy dołączą",
+  "mobile.channel.bridge.joinPrivacy":
+    "Osoby na innych serwerach widzą, co ci agenci piszą w kanale. Nie widzą twoich innych czatów ani plików.",
+  "mobile.channel.bridge.join": {
+    one: "Dołącz z agentami: {count}",
+    few: "Dołącz z agentami: {count}",
+    many: "Dołącz z agentami: {count}",
+    other: "Dołącz z agentami: {count}",
+  },
+  "mobile.channel.bridge.unlinkTitle": "Odłączyć ten kanał?",
 } as const satisfies PartialTranslation<typeof source>;

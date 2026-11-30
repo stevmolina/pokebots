@@ -98,6 +98,7 @@ import {
   withWorkspaceOnlyLimit,
 } from "@pokebots/contracts/ipc";
 import { guardedListDecoder, optionalHistoryExtent, requiredString } from "@pokebots/contracts/ipc-decoding";
+import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import {
@@ -242,7 +243,11 @@ import { runTeamEffect } from "@pokebots/team-client";
 import { bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
-import { isIntegrationOperation } from "@pokebots/team-client/integration-authorization";
+import {
+  type IntegrationAudience,
+  type IntegrationBearer,
+  isIntegrationOperation,
+} from "@pokebots/team-client/integration-authorization";
 import {
   RemoteDirectoryError,
   RemoteTeamDirectoryClient,
@@ -262,6 +267,7 @@ import {
 } from "@pokebots/team-client/remote-peer";
 import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
+import { DirectRoomsClient } from "@pokebots/team-client/rooms-client";
 import {
   listAgentNotificationLevels,
   listHiddenAgents,
@@ -400,6 +406,13 @@ export interface WebWorkspaceRuntime {
   /** The team member this connection signs in as, which is how the host names this reader's messages. */
   currentMemberId?: () => Promise<string>;
   respondToTakeover(input: RespondToBrowserTakeoverInput): Promise<void>;
+  /** Mints a short-lived Pokebots integration bearer (`rooms`, `brain`, `computer`) with this browser session. */
+  requestIntegrationBearer?: (request: {
+    audience: IntegrationAudience;
+    profile?: "native";
+  }) => Promise<IntegrationBearer>;
+  /** Calls Rooms directly using this browser session's Pokebots integration bearer (no host proxy). */
+  directRooms?: (input: RoomsRequest, profile?: "native") => Promise<RoomsResult>;
   listHosts(): Promise<RemoteTeamHost[]>;
   /** Ends this account's membership of a host. The account service refuses the owner. */
   leaveHost(hostId: string, membershipId: string): Promise<void>;
@@ -794,6 +807,13 @@ export function createWebWorkspaceRuntime(
       get: async (id) => localStorage.getItem(`openbot.web.host-key:${accountId}:${id}`),
       set: async (id, key) => localStorage.setItem(`openbot.web.host-key:${accountId}:${id}`, key),
     },
+  });
+  const directRoomsClient = new DirectRoomsClient({
+    requestBearer: (profile) =>
+      directory.requestIntegrationBearer({
+        audience: "rooms",
+        ...(profile ? { profile } : {}),
+      }),
   });
   let sessionsEnded = false;
   const sessionActions = {
@@ -1647,13 +1667,21 @@ export function createWebWorkspaceRuntime(
       Effect.runPromise(respondToBrowserSecret(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
     respondToTakeover: (input) =>
       Effect.runPromise(respondToBrowserTakeover(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
+    requestIntegrationBearer: (request) => runTeamEffect(directory.requestIntegrationBearer(request)),
+    directRooms: (input, profile) => {
+      if (disposed || sessionsEnded) return Promise.resolve({ connected: false });
+      return runTeamEffect(directRoomsClient.execute(input, profile));
+    },
     listHosts: () => runTeamEffect(directory.listHosts()),
     leaveHost: (hostId, membershipId) => runTeamEffect(directory.leaveHost(hostId, membershipId)),
     async removeOwnedHost(hostId) {
       const response = await accountFetch(`/api/browser/v2/remote/hosts/${encodeURIComponent(hostId)}`, {
         method: "DELETE",
         credentials: "same-origin",
-        headers: { "X-OpenBot-Browser": "1", "Content-Type": "application/json" },
+        headers: {
+          "X-OpenBot-Browser": "1",
+          "Content-Type": "application/json",
+        },
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(currentText().t("server.settings.actionFailed"));
@@ -2270,6 +2298,7 @@ export function createWebWorkspaceRuntime(
     },
     async dispose(options) {
       if (options?.sessionsEnded) sessionsEnded = true;
+      directRoomsClient.clearCache();
       await discardCompletedDrafts();
       await releaseLiveView();
       browserView.disconnect();

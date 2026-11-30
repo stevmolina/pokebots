@@ -12,4 +12,9 @@ export const messages = {
   "status.host.stopping": "正在将本 Pokebots 设为私有…",
   "status.host.private": "本 Pokebots 已设为私有。",
   "status.host.removed": "本 Pokebots 已从你的账户中移除。如需共享，请重新发布。",
+  "status.host.bridgeRoomNotice": "由多台 Pokebots 服务器共享的频道。每条消息都会注明来自哪台服务器。",
+  "status.host.bridgeJoinedNote": "{person} 在 {server} 上添加了 #{channel}。",
+  "status.host.bridgeLeftNote": "{server} 已离开此房间。",
+  "status.host.bridgeLinkedNote": "{person} 把这个频道链接到了房间 {room}。现在这里的消息会发到房间里的每台服务器。",
+  "status.host.bridgeUnlinkedNote": "{person} 取消了此频道与房间 {room} 的链接。",
 } as const satisfies PartialTranslation<typeof source>;

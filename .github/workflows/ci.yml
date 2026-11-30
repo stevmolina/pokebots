@@ -194,6 +194,10 @@ jobs:
             if: env.CODE == 'true'
             run: bun run i18n:check
 
+          - name: Check released English messages
+            if: env.CODE == 'true'
+            run: bun scripts/pokebots-wire-compat-e2e.ts
+
           - name: Check ratcheted TypeScript options
             if: env.CODE == 'true'
             run: bun run types:ratchet
@@ -369,6 +373,10 @@ jobs:
       - name: Run the Rooms proxy E2E check
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bun scripts/rooms-proxy-e2e.ts
+
+      - name: Run the bridged channels E2E check
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bun scripts/channel-bridge-e2e.ts
 
       - name: Run the Team API routes E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}

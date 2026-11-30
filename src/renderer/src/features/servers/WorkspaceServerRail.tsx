@@ -4,6 +4,7 @@ import { onSettled, Show } from "solid-js";
 import { playActionSound } from "../../action-sounds";
 import { useLayout } from "../../layout";
 import { usePlatform } from "../../platform";
+import { copyEntityLink } from "../links/copy-entity-link";
 import { useServerActions } from "./server-actions";
 import { useServers } from "./servers-context";
 
@@ -67,6 +68,7 @@ export function WorkspaceServerRail() {
         addCreatesServer={addCreatesServer()}
         hiddenLocal={hiddenLocal()}
         {...callbacks}
+        onCopyLink={(serverId) => copyEntityLink({ serverId })}
       />
     </Show>
   );

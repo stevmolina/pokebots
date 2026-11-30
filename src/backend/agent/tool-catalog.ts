@@ -347,6 +347,12 @@ const WORKFLOW_WORDS = new Set(["workflow", "workflows"]);
  * add the workflow tools and keep the other results.
  */
 const CANVAS_WORDS = new Set(["canvas", "canvases"]);
+/**
+ * People say session or thread for a side chat. Those words are not in the tool names, so a search
+ * returned unrelated list tools. These tools are the ones that open, continue, stop, or read a session.
+ */
+const SESSION_WORDS = new Set(["session", "sessions", "thread", "threads"]);
+const SESSION_TOOLS = new Set(["send_message", "start_task", "start_agent_task", "stop_agent_task", "history_search"]);
 const WORKFLOW_TOOLS = BUILTIN_TOOL_CATALOG.filter(
   (entry) =>
     entry.namespace === OPENBOT_DYNAMIC_TOOLS.name && words(entry.tool).some((word) => WORKFLOW_WORDS.has(word)),
@@ -600,12 +606,45 @@ function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number]
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
+const SEARCH_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+  session: ["task", "thread", "chat", "history", "send", "message"],
+  sessions: ["task", "thread", "chat", "history", "send", "message"],
+  thread: ["task", "send", "message", "history"],
+  threads: ["task", "send", "message", "history"],
+  conversation: ["chat", "history", "thread", "task"],
+  conversations: ["chat", "history", "thread", "task"],
+  pokebot: ["agent", "agents"],
+  pokebots: ["agent", "agents"],
+  bot: ["agent", "agents"],
+  bots: ["agent", "agents"],
+  teammate: ["agent", "agents"],
+  teammates: ["agent", "agents"],
+  setting: ["show", "setting"],
+  settings: ["show", "setting"],
+  preference: ["show", "setting"],
+  preferences: ["show", "setting"],
+  feature: ["show", "setting"],
+  features: ["show", "setting"],
+  config: ["show", "setting"],
+  folder: ["section", "sections", "library"],
+  folders: ["section", "sections", "library"],
+  schedule: ["routine", "routines"],
+  scheduled: ["routine", "routines"],
+  cron: ["routine", "routines"],
+  reminder: ["routine", "routines"],
+  reminders: ["routine", "routines"],
+};
+
 export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   if (params.tool === "tool_search") {
     const search = searchTerms(params);
     if (!search) throw new Error(sourceText("error.agent.toolRequestInvalid"));
     const { queries, terms } = search;
+    const sessionSearch = [...terms].some((term) => SESSION_WORDS.has(term));
+    const expandedTerms = new Set(
+      [...terms].flatMap((term) => SEARCH_SYNONYMS[term] ?? []).filter((term) => !terms.has(term)),
+    );
     const matches = catalog
       .map((entry, index) => {
         const nameWords = new Set(words(entry.name));
@@ -613,11 +652,18 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
         const exact = queries.some((query) => query === entry.name || query === entry.tool);
         // A strong result matches each word of its tool name. Namespace words, such as "browser", match a whole
         // namespace, and one shared verb, such as "read", matches many unrelated tools.
-        const strong = exact || words(entry.tool).every((word) => terms.has(word));
-        const score = [...terms].reduce(
+        const sessionHit = sessionSearch && SESSION_TOOLS.has(entry.tool);
+        const strong =
+          exact || sessionHit || words(entry.tool).every((word) => terms.has(word) || expandedTerms.has(word));
+        const directScore = [...terms].reduce(
           (sum, term) => sum + (nameWords.has(term) ? 3 : descriptionWords.has(term) ? 1 : 0),
           0,
         );
+        const synonymScore = [...expandedTerms].reduce(
+          (sum, term) => sum + (nameWords.has(term) ? 2 : descriptionWords.has(term) ? 1 : 0),
+          0,
+        );
+        const score = directScore * 2 + synonymScore + (sessionHit ? 40 : 0);
         return { entry, index, exact, strong, score };
       })
       .filter((result) => result.exact || result.score > 0)

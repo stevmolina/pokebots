@@ -27,6 +27,7 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useAgentChatPreview } from "@/features/agents/components/agent-chat-preview";
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
+import { AgentLiveThreads } from "@/features/agents/components/agent-live-threads";
 import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
@@ -129,6 +130,8 @@ interface AgentListRowProps {
   snoozedUntil?: number | undefined;
   /** The minute clock of the list, for the time a card has worked or a snooze has left. */
   now?: number | undefined;
+  /** Shows the agent's live side threads under the row, as the desktop chat list does. */
+  liveThreads?: boolean;
 }
 
 type ListTranslate = ReturnType<typeof useText>["t"];
@@ -187,10 +190,46 @@ export const AgentMachineRow = memo(function AgentMachineRow({
  * the menu mount when the list stops. Building both for every chat a fast scroll passed left the
  * screen empty until that work finished.
  */
-export const AgentListRow = memo(function AgentListRow({ scrolling = false, index = 0, ...props }: AgentListRowProps) {
+export const AgentListRow = memo(function AgentListRow({
+  scrolling = false,
+  index = 0,
+  liveThreads = false,
+  ...props
+}: AgentListRowProps) {
   const chrome = useListRowChrome(true, scrolling, index);
-  return chrome ? <InteractiveAgentListRow {...props} /> : <PlainAgentListRow {...props} />;
+  const row = chrome ? <InteractiveAgentListRow {...props} /> : <PlainAgentListRow {...props} />;
+  return liveThreads ? (
+    <View>
+      {row}
+      <AgentRowLiveThreads agent={props.agent} leftInset={props.leftInset ?? 20} rightInset={props.rightInset ?? 20} />
+    </View>
+  ) : (
+    row
+  );
 });
+
+/** The live side threads under a row, lined up with the agent's name in either row look. */
+function AgentRowLiveThreads({
+  agent,
+  leftInset,
+  rightInset,
+}: {
+  agent: MobileAgent;
+  leftInset: number;
+  rightInset: number;
+}) {
+  const calm = useCalmRows();
+  const calmColors = usePreviewColors();
+  const background = useChatRowBackground(agent.id);
+  return (
+    <AgentLiveThreads
+      agent={agent}
+      indent={calm ? previewSize.rowAvatarInset + previewSize.rowAvatar + previewSize.rowTextGap : leftInset + 54 + 12}
+      trailingInset={calm ? previewSize.rowTrailingInset : rightInset}
+      background={calm ? calmColors.background : background}
+    />
+  );
+}
 
 function PlainAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: AgentListRowProps) {
   return (

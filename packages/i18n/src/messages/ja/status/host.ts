@@ -12,4 +12,11 @@ export const messages = {
   "status.host.stopping": "この Pokebots を非公開にしています…",
   "status.host.private": "この Pokebots は非公開です。",
   "status.host.removed": "この Pokebots はアカウントから削除されました。共有するには、もう一度公開してください。",
+  "status.host.bridgeRoomNotice":
+    "Pokebots サーバーが共有するチャンネルです。各メッセージに送信元サーバーが書かれます。",
+  "status.host.bridgeJoinedNote": "{person} が {server} に #{channel} を追加しました。",
+  "status.host.bridgeLeftNote": "{server} がこのルームから抜けました。",
+  "status.host.bridgeLinkedNote":
+    "{person} がこのチャンネルをルーム {room} にリンクしました。ここのメッセージはルーム内のすべてのサーバーに送られます。",
+  "status.host.bridgeUnlinkedNote": "{person} がこのチャンネルとルーム {room} のリンクを解除しました。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -2,7 +2,7 @@ import "./service-endpoint-environment";
 
 import { uptime } from "node:os";
 import { join, resolve } from "node:path";
-import { parseInviteUrl, selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
+import { selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
 import {
   type AgentEvent,
   type AgentSummary,
@@ -86,6 +86,7 @@ import { bitwardenConnectorIpcHandlers } from "./ipc/bitwarden-connector-handler
 import { brainIpcHandlers } from "./ipc/brain-handlers";
 import { browserDockIpcHandlers } from "./ipc/browser-dock-handlers";
 import { browserIpcHandlers } from "./ipc/browser-handlers";
+import { channelBridgeIpcHandlers } from "./ipc/channel-bridge-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
@@ -959,6 +960,7 @@ function registerIpcHandlers({
   onePasswordConnector,
   bitwardenConnector,
   rooms,
+  channelBridge,
   agentComputer,
   passwordManagers,
   vault,
@@ -1045,6 +1047,7 @@ function registerIpcHandlers({
       trace,
       resources: resourceMonitor,
       startup,
+      takePendingEntityLink: () => takePendingDeepLink("entity")?.target ?? null,
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
@@ -1104,6 +1107,7 @@ function registerIpcHandlers({
     ...onePasswordConnectorIpcHandlers({ onePasswordConnector, remoteServers }),
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector, remoteServers }),
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
+    ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
@@ -1556,6 +1560,8 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
       return sendToRenderer(window, IPC_ENDPOINTS.agentTemplates.openLink, link.id);
     case "marketplace":
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
+    case "entity":
+      return sendToRenderer(window, IPC_ENDPOINTS.app.openEntityLink, link.target);
   }
 }
 
@@ -1651,13 +1657,10 @@ app.on("open-url", (event, url) => {
 
 app.on("continue-activity", (event, type, _userInfo, details) => {
   if (type !== "NSUserActivityTypeBrowsingWeb" || !details.webpageURL) return;
-  try {
-    parseInviteUrl(details.webpageURL, inviteLinkOptions);
-  } catch {
-    return;
-  }
+  const link = parseDeepLink(details.webpageURL, inviteLinkOptions);
+  if (!link || (link.kind !== "invite" && link.kind !== "entity")) return;
   event.preventDefault();
-  acceptDeepLink({ kind: "invite", url: details.webpageURL });
+  acceptDeepLink(link);
 });
 
 if (!hasSingleInstanceLock) {

@@ -1,4 +1,4 @@
-import { formatLocale, resolveLocale, type TranslatedLocale } from "@pokebots/i18n/mobile";
+import { formatLocale, preferredSystemLocale, resolveLocale, type TranslatedLocale } from "@pokebots/i18n/mobile";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useAppLanguage } from "@/features/settings/model/app-language";
@@ -7,8 +7,9 @@ import { type MobileText, textFor } from "./text-value";
 
 export type { MobileText } from "./text-value";
 
+/** The phone's language for the app: the first of its languages that has a catalog, as iOS picks. */
 function phoneLocale(): string {
-  return phoneLanguages()[0] ?? "en";
+  return preferredSystemLocale(phoneLanguages());
 }
 
 let systemLocale: string | null = null;
@@ -67,4 +68,9 @@ export function useText(): MobileText {
   const language = useAppLanguage((state) => state.value);
   const locale = useSyncExternalStore(subscribeSystemLocale, systemLocaleNow);
   return sharedText(resolveLocale(language, locale), formatLocale(language, locale));
+}
+
+/** The language that "System default" draws in now, also while another language is chosen. */
+export function useSystemLanguage(): TranslatedLocale {
+  return resolveLocale("system", useSyncExternalStore(subscribeSystemLocale, systemLocaleNow));
 }

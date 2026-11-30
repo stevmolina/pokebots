@@ -51,8 +51,19 @@ const reply = Schema.Struct({
   invite: Schema.optionalKey(Schema.String),
 });
 
-class RoomsError extends Schema.TaggedError<RoomsError>()("RoomsError", { cause: Schema.Defect() }) {}
+export class RoomsError extends Schema.TaggedError<RoomsError>()("RoomsError", { cause: Schema.Defect() }) {}
 const failed = () => new RoomsError({ cause: new Error(sourceText("error.team.roomsRequestFailed")) });
+
+export interface RoomsCallInput {
+  path: string;
+  body?: object;
+  agent?: string;
+  timeoutMs?: number;
+}
+export interface RoomsCallReply {
+  status: number;
+  json: unknown;
+}
 
 /** Fixed origin, no redirects, bounded replies, and no upstream error text or credentials in replies. */
 export class RoomsService {
@@ -61,6 +72,12 @@ export class RoomsService {
     private readonly baseUrl = "https://rooms.mcpbox.dev/api/v1",
     private readonly fetcher: (input: string, init: RequestInit) => Promise<Response> = fetch,
   ) {}
+
+  /** True when this host already has a Rooms MCP sign-in. Never starts a new one. */
+  readonly hasStoredSignIn = Effect.fn("RoomsService.hasStoredSignIn")(function* (this: RoomsService) {
+    const token = yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    return typeof token === "string" && token.length > 0;
+  });
 
   readonly execute = Effect.fn("RoomsService.execute")(function* (
     this: RoomsService,
@@ -122,6 +139,73 @@ export class RoomsService {
     // Schemas project known display fields. MCP guidance, listener tokens, and arbitrary upstream data stay private.
     return { connected: true, ...result };
   });
+  /**
+   * One call of the Rooms REST API for the channel bridge (`channel-bridge-service.ts`), with the
+   * host's Rooms sign-in. `agent` posts or reads as that agent of the person, so the room's loop cap
+   * counts the post. The answer is redacted JSON and its status; an upstream error text never leaves.
+   * Null when the host has no Rooms sign-in.
+   */
+  readonly call = Effect.fn("RoomsService.call")(function* (
+    this: RoomsService,
+    input: RoomsCallInput,
+    credential?: IntegrationCredential<"rooms"> & {
+      invalidate?: (token: string) => void;
+    },
+  ): Effect.fn.Return<RoomsCallReply | null, RoomsError> {
+    let token = credential
+      ? Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)))
+      : yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    if (credential && token) registerSecretValue(token);
+    if (!token) return null;
+    const query = input.agent ? `${input.path.includes("?") ? "&" : "?"}agent=${encodeURIComponent(input.agent)}` : "";
+    const url = `${this.baseUrl}${input.path}${query}`;
+    const fetcher = this.fetcher;
+    const send = (accessToken: string) =>
+      Effect.gen(function* () {
+        const response = yield* Effect.tryPromise({
+          try: (signal) =>
+            fetcher(url, {
+              method: input.body ? "POST" : "GET",
+              redirect: "error",
+              headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+              ...(input.body ? { body: redactSecrets(JSON.stringify(input.body)) } : {}),
+              signal: AbortSignal.any([signal, AbortSignal.timeout(input.timeoutMs ?? 25000)]),
+            }),
+          catch: failed,
+        });
+        if (response.status === 401) {
+          yield* Effect.promise(() => response.body?.cancel() ?? Promise.resolve());
+          return null;
+        }
+        const bytes = yield* readLimitedBody(response, 2_000_000, failed);
+        const json = yield* Effect.try({
+          try: (): unknown => {
+            const text = bytes.toString("utf8");
+            return text.trim() ? JSON.parse(redactSecrets(text)) : null;
+          },
+          catch: failed,
+        });
+        return { status: response.status, json };
+      });
+    let result = yield* send(token);
+    if (!result) {
+      if (credential) {
+        if (!credential.invalidate) return null;
+        credential.invalidate(token);
+        token = Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)));
+        if (!token) return null;
+        registerSecretValue(token);
+        result = yield* send(token);
+        if (!result) credential.invalidate(token);
+        return result;
+      }
+      token = yield* this.oauth.refreshAccessToken(ROOMS_MCP_URL, token).pipe(Effect.mapError(failed));
+      if (!token) return null;
+      result = yield* send(token);
+    }
+    return result;
+  });
+
   private readonly executePart = Effect.fn("RoomsService.executePart")(function* (
     this: RoomsService,
     roomId: string,
@@ -146,6 +230,28 @@ export class RoomsService {
       try: () => Schema.decodeUnknownSync(reply)(JSON.parse(redactSecrets(bytes.toString("utf8")))),
       catch: failed,
     });
+  });
+}
+
+type BridgeCredential = IntegrationCredential<"rooms"> & {
+  invalidate?: (token: string) => void;
+};
+
+/**
+ * Bridged channels keep an existing Rooms sign-in. The integration token is used only when this
+ * host has never signed in to Rooms. A null factory (the dev fixture) skips the sign-in check.
+ */
+export function callBridgedRooms(
+  rooms: RoomsService,
+  credentialFactory: (() => BridgeCredential | undefined) | null,
+  input: RoomsCallInput,
+) {
+  return Effect.gen(function* () {
+    if (credentialFactory && !(yield* rooms.hasStoredSignIn())) {
+      const current = credentialFactory();
+      if (current) return yield* rooms.call(input, current);
+    }
+    return yield* rooms.call(input);
   });
 }
 

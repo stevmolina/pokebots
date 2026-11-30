@@ -202,4 +202,11 @@ export const messages = {
   "error.team.providerUseInvalid": "هذا المزوّد ليس له مفتاح تشغيل وإيقاف.",
   "error.team.brainContextUnsupported": "هذا الخادم لا يدعم سياق الدماغ.",
   "error.team.roomsListeningUnsupported": "هذا الخادم لا يدعم الاستماع إلى Rooms.",
+  "error.team.bridgeUnavailable": "لا يمكن لهذا الخادم مشاركة القنوات مع خوادم أخرى. حدّثه إلى أحدث إصدار من Pokebots.",
+  "error.team.bridgeRoomLinked": "قناة أخرى على هذا الخادم مرتبطة بتلك الغرفة.",
+  "error.team.bridgeInviteOwnerOnly": "يمكن لمالك الغرفة فقط إنشاء رابط دعوة.",
+  "error.team.bridgeWaitingForOwner": "يجب أن يوافق مالك الغرفة عليك أولًا. حاول مرة أخرى بعد موافقته.",
+  "error.team.bridgeInviteInvalid": "رابط الدعوة هذا لم يعد يعمل. اطلب رابطًا جديدًا.",
+  "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",
+  "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
 } as const satisfies PartialTranslation<typeof source>;

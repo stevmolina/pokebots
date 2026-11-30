@@ -1,3 +1,4 @@
+import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import type { AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useGlobalSearchParams, useSegments } from "expo-router";
@@ -16,6 +17,7 @@ import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
 import { QueuedMessagesProvider } from "@/features/chat/context/queued-messages-context";
 import { requestComposerText } from "@/features/chat/model/composer-requests";
+import { setEntityLinkNavigator } from "@/features/links/model/entity-link-navigator";
 import { setLiveActivityNavigator } from "@/features/live-activity/model/live-activity-link";
 import { HomeOnboardingProvider, useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import type { NotificationTarget } from "@/features/push-notifications/push-notifications-native.types";
@@ -297,6 +299,31 @@ function AuthenticatedStack() {
     [targetSources, openFromOutside, showChat, showThread, showsChat, closeDrawer],
   );
   useEffect(() => setLiveActivityNavigator(openTarget), [openTarget]);
+  const openEntityLink = useCallback(
+    (target: ParsedEntityLink) => {
+      const current = workspace();
+      const targetServerId = target.serverId ?? current.activeServer.id;
+      if (target.serverId && target.serverId !== current.activeServer.id) {
+        current.selectServer(target.serverId);
+      }
+      if (target.channelId) {
+        const channelId = target.channelId;
+        whenUnlocked(() => {
+          closeDrawer();
+          if (router.canDismiss()) router.dismissAll();
+          router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId: targetServerId } });
+        });
+        return;
+      }
+      if (target.agentId) {
+        openTarget({ agentId: target.agentId, serverId: targetServerId, threadId: target.sessionId });
+        return;
+      }
+      openFromOutside(null);
+    },
+    [workspace, openTarget, openFromOutside, closeDrawer],
+  );
+  useEffect(() => setEntityLinkNavigator(openEntityLink), [openEntityLink]);
   /** A notification of the chat or the thread on the screen is not shown again. */
   const onScreen = useCallback(
     (target: NotificationTarget) => {
@@ -307,7 +334,9 @@ function AuthenticatedStack() {
     },
     [targetSources],
   );
-  useNotificationTaps(openTarget, onScreen);
+  // The chat or the thread on the screen: opening it closes its delivered notifications.
+  const shownKey = shown.current ? `${shown.current.agentId}:${shown.current.taskId ?? ""}` : null;
+  useNotificationTaps(openTarget, onScreen, shownKey);
 
   return (
     <Stack
@@ -517,6 +546,18 @@ function AuthenticatedStack() {
       />
       <Stack.Screen
         name="add-channel"
+        // The header comes from the route's `_layout.tsx`: Android draws no header on a formSheet route.
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
+        name="join-shared-channel"
         // The header comes from the route's `_layout.tsx`: Android draws no header on a formSheet route.
         options={{
           contentStyle: { backgroundColor: sheetBackground },

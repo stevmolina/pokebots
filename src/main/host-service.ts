@@ -136,6 +136,7 @@ interface HostServiceOptions {
   onePasswordConnector?: ForwardedApiOptions["onePasswordConnector"];
   bitwardenConnector?: ForwardedApiOptions["bitwardenConnector"];
   rooms?: ForwardedApiOptions["rooms"];
+  channelBridge?: ForwardedApiOptions["channelBridge"];
   pokebotsIntegrations?: ForwardedApiOptions["pokebotsIntegrations"];
   agentComputer?: ForwardedApiOptions["agentComputer"];
   computerLiveView?: ForwardedApiOptions["computerLiveView"];
@@ -514,6 +515,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.onePasswordConnector === undefined ? {} : { onePasswordConnector: options.onePasswordConnector }),
       ...(options.bitwardenConnector === undefined ? {} : { bitwardenConnector: options.bitwardenConnector }),
       ...(options.rooms === undefined ? {} : { rooms: options.rooms }),
+      ...(options.channelBridge === undefined ? {} : { channelBridge: options.channelBridge }),
       ...(options.pokebotsIntegrations ? { pokebotsIntegrations: options.pokebotsIntegrations } : {}),
       ...(options.agentComputer === undefined ? {} : { agentComputer: options.agentComputer }),
       ...(options.computerLiveView === undefined ? {} : { computerLiveView: options.computerLiveView }),
@@ -2235,6 +2237,21 @@ export class HostService extends EventEmitter<HostEvents> {
       return { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
     }
     return { id: this.#currentAgentReaderId(), name: user.name ?? "You" };
+  }
+
+  /**
+   * The name of a person of this server as other servers read it in a bridged channel. This
+   * computer's user is stored as "You" when the account has no name; the account name, or the start
+   * of its email, replaces it. A team member keeps the stored name.
+   */
+  channelPersonName(personId: string, storedName: string): string {
+    if (this.channelPersonIsRemote(personId)) return storedName;
+    try {
+      const user = this.#options.getSignedInUser();
+      return user.name?.trim() || user.email.split("@")[0] || storedName;
+    } catch {
+      return storedName;
+    }
   }
 
   /**

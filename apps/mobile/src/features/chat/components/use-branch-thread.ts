@@ -76,9 +76,9 @@ export function useBranchThread({
         // The thread shows in the menu before its list event arrives.
         addStartedTask(queryClient, queryScope, serverId, task);
         void haptics.notification("success");
-        // From a thread, the branch replaces it on the screen, so Back still returns to the agent's chat.
+        // Replace the chat route so Back and swipe-back still return to the bots home view.
         if (sourceTaskId === null)
-          router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: task.id } });
+          router.replace({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: task.id } });
         else router.setParams<"/task/[taskId]">({ taskId: task.id });
       } catch (cause) {
         void haptics.notification("error");

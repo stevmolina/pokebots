@@ -166,6 +166,7 @@ export interface AppIpcDependencies {
   resources: ResourceMonitor;
   /** Null for a local server child, which reports no start. */
   startup: StartupTiming | null;
+  takePendingEntityLink: () => import("@pokebots/contracts/entity-links").ParsedEntityLink | null;
 }
 
 export function appIpcHandlers({
@@ -203,6 +204,7 @@ export function appIpcHandlers({
   trace,
   resources,
   startup,
+  takePendingEntityLink,
 }: AppIpcDependencies): Pick<IpcGroupHandlers, "app" | "maintenance"> {
   return {
     app: {
@@ -347,6 +349,7 @@ export function appIpcHandlers({
       }),
       openChatWindow: payloadHandler(parseChatWindowTarget, openChatWindow),
       getChatWindows: handler(chatWindowTargets),
+      takePendingEntityLink: handler(takePendingEntityLink),
     },
     maintenance: {
       exportData: handler(() =>

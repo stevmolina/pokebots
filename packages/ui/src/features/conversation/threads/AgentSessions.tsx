@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   Ellipsis,
   Input,
+  Link2,
   PanelRight,
   PencilLine,
   Plus,
@@ -39,6 +40,14 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="agent-sessions-menu">
+          <Show when={props.session.kind !== "draft" && props.onCopyLink}>
+            {(copyLink) => (
+              <DropdownMenu.Item onSelect={() => copyLink()(props.session.id)}>
+                <Link2 aria-hidden="true" />
+                {t("plugin.copyLink")}
+              </DropdownMenu.Item>
+            )}
+          </Show>
           <Show when={side() && props.onRename}>
             <DropdownMenu.Item onSelectAfterClose={props.onRename}>
               <PencilLine aria-hidden="true" />
@@ -65,11 +74,13 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
             A running thread stops first. The archive of a delete cancels the queued messages, and Undo
             cannot bring them back, so a queued thread has no delete.
           */}
-          <DropdownMenu.Item disabled={busy()} onSelect={() => props.onArchive(props.session.id)}>
-            <Archive aria-hidden="true" />
-            {t("conversation.threads.archive")}
-          </DropdownMenu.Item>
-          <Show when={props.onDelete}>
+          <Show when={side()}>
+            <DropdownMenu.Item disabled={busy()} onSelect={() => props.onArchive(props.session.id)}>
+              <Archive aria-hidden="true" />
+              {t("conversation.threads.archive")}
+            </DropdownMenu.Item>
+          </Show>
+          <Show when={side() && props.onDelete}>
             {(remove) => (
               <DropdownMenu.Item
                 class="ui-action-menu-danger"
@@ -92,8 +103,8 @@ function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
   const { t, format } = useText();
   const [renaming, setRenaming] = createSignal(false);
   const current = () => (props.session.id === props.activeId ? "true" : undefined);
-  /** The agent's own chat and a new session have no actions: they are not threads of the host. */
-  const actions = () => props.session.kind === "side";
+  /** Side threads have full actions; the agent's own chat gets the menu when Copy link is available. */
+  const actions = () => props.session.kind === "side" || (props.session.kind === "main" && Boolean(props.onCopyLink));
   const finishRename = (value: string | null) => {
     if (!renaming()) return;
     setRenaming(false);

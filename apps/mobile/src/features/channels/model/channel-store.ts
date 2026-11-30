@@ -1,5 +1,10 @@
 import { isAvatarMimeType } from "@pokebots/contracts/avatar-images";
 import {
+  type ChannelBridgeRequest,
+  type ChannelBridgeResult,
+  decodeChannelBridgeResult,
+} from "@pokebots/contracts/channel-bridge";
+import {
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
@@ -19,6 +24,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_PICTURE_ROUTES,
@@ -52,6 +58,8 @@ export interface ChannelState {
   canSetPicture: boolean;
   /** The host takes "New conversation", "Compact context" and "Delete history" (`chat-history-v1`). */
   canUseContextActions: boolean;
+  /** The host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
+  canBridge: boolean;
   loading: boolean;
   /** The host list has loaded at least once, or the host has no channels to list. */
   listed: boolean;
@@ -66,6 +74,7 @@ const FLAG_KEYS: readonly (keyof ChannelFlags)[] = [
   "canCancelTasks",
   "canSetPicture",
   "canUseContextActions",
+  "canBridge",
   "loading",
   "listed",
   "error",
@@ -94,6 +103,7 @@ const EMPTY: ChannelState = {
   canCancelTasks: false,
   canSetPicture: false,
   canUseContextActions: false,
+  canBridge: false,
   loading: false,
   listed: false,
   error: null,
@@ -228,6 +238,7 @@ export class MobileChannelStore {
       canCancelTasks: capabilities.includes(CHANNEL_TASK_CANCEL_CAPABILITY),
       canSetPicture: capabilities.includes(CHANNEL_PICTURE_CAPABILITY),
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
+      canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
       // A host without channels has its whole list already: none. A kept copy goes.
       ...(supported ? {} : { listed: true, channels: [], pages: new Map() }),
     });
@@ -246,6 +257,7 @@ export class MobileChannelStore {
       canCancelTasks: capabilities.includes(CHANNEL_TASK_CANCEL_CAPABILITY),
       canSetPicture: capabilities.includes(CHANNEL_PICTURE_CAPABILITY),
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
+      canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
       channels,
       pages: new Map(pages.filter((page) => ids.has(page.channel.id)).map((page) => [page.channel.id, page])),
     });
@@ -599,6 +611,23 @@ export class MobileChannelStore {
         ? entry.state.channels.map((channel) => (channel.id === result.id ? summary : channel))
         : [...entry.state.channels, summary],
     });
+  }
+  /**
+   * One request about the link of a channel to a room on Rooms (`channel-bridge-v1`). The host
+   * answers it for an owner or admin only. A change reads the list again, so the link shows.
+   */
+  async bridge(serverId: string, request: ChannelBridgeRequest): Promise<ChannelBridgeResult> {
+    const entry = this.entry(serverId);
+    if (!entry.state.canBridge) throw new Error(sourceText("error.team.bridgeUnavailable"));
+    const result = await this.request(
+      "POST",
+      CHANNEL_BRIDGE_ROUTE,
+      decodeChannelBridgeResult,
+      decodeTeamProtocolV2Json(request),
+      serverId,
+    );
+    if (request.kind !== "rooms" && request.kind !== "invite") await this.refresh(serverId);
+    return result;
   }
   /**
    * Sets or removes the uploaded image of a channel (`channel-picture-v1`). The host gives the image a

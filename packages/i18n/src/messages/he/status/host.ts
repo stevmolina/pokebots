@@ -12,4 +12,9 @@ export const messages = {
   "status.host.stopping": "הופך את ה-Pokebots הזה לפרטי…",
   "status.host.private": "ה-Pokebots הזה פרטי.",
   "status.host.removed": "ה-Pokebots הזה הוסר מהחשבון שלך. יש לפרסם אותו שוב כדי לשתף אותו.",
+  "status.host.bridgeRoomNotice": "ערוץ ששרתי Pokebots משתפים. כל הודעה מציינת את השרת שלה.",
+  "status.host.bridgeJoinedNote": "{person} הוסיף/ה את #{channel} ב־{server}.",
+  "status.host.bridgeLeftNote": "{server} עזב את החדר.",
+  "status.host.bridgeLinkedNote": "{person} קישר/ה את הערוץ לחדר {room}. מעכשיו הודעות כאן נשלחות לכל שרת בחדר.",
+  "status.host.bridgeUnlinkedNote": "{person} ביטל/ה את קישור הערוץ לחדר {room}.",
 } as const satisfies PartialTranslation<typeof source>;
