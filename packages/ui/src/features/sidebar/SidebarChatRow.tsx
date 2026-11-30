@@ -96,7 +96,7 @@ function useWaitText() {
 }
 
 function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
-  const { props } = useSidebarScope();
+  const { agentThreadsOpen, props, toggleAgentThreads } = useSidebarScope();
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
@@ -170,10 +170,17 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
         other.view.onOpenAgent(other.ref.serverId, other.ref.agentId);
         return;
       }
+      const id = agent().id;
+      const hasThreads = !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0;
       const current = wait();
       const lanes = props.threadLanes;
-      if (current && lanes && current.threadId !== MAIN_THREAD_ID) lanes.onOpenThread(agent().id, current.threadId);
-      else props.onSelectAgent(agent().id);
+      if (current && lanes && current.threadId !== MAIN_THREAD_ID) {
+        lanes.onOpenThread(id, current.threadId);
+        if (hasThreads && !agentThreadsOpen(id)) toggleAgentThreads(id);
+      } else {
+        props.onSelectAgent(id);
+        if (hasThreads) toggleAgentThreads(id);
+      }
     },
     prefetch: () => {
       // A chat of a server that is not open has no conversation to read here.
