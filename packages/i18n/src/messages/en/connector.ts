@@ -586,6 +586,16 @@ export const messages = defineMessages("connector", {
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots sets up each new server that you own or manage once. It does not set up a server again after you remove it.",
   "connector.onePassword.machinesEmpty": "You have no joined servers yet.",
+  // {count} is a number, such as 2.
+  "connector.onePassword.machinesOthers": {
+    one: "{count} other server can’t be set up",
+    other: "{count} other servers can’t be set up",
+  },
+  // {done} and {total} are numbers, such as 3 and 4.
+  "connector.onePassword.machinesSummary": "{done} of {total} machines set up",
+  "connector.onePassword.machinesSetUpAll": "Set up all",
+  "connector.onePassword.machinesShow": "Show machines",
+  "connector.onePassword.machinesHide": "Hide machines",
   // {count} is a number, such as 3.
   "connector.onePassword.machineConnected": { one: "Connected · {count} login", other: "Connected · {count} logins" },
   "connector.onePassword.machineConnectedNoCount": "Connected",

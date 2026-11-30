@@ -152,3 +152,34 @@ export const MachinesThree: Story = {
 
 /** No joined server yet, with the automatic setup off. */
 export const MachinesNone: Story = { args: machinesArgs({ automatic: false, machines: [] }) };
+
+const SIMPLE_MACHINES: OnePasswordMachines = {
+  automatic: true,
+  machines: [
+    machine("resorsi", "Resorsi VPS", {
+      state: "connected",
+      loginCount: 12,
+      serviceAccountName: "Pokebots on Resorsi VPS",
+    }),
+    machine("personal", "Personal VPS", {}),
+    machine("friends", "Friends server", { state: "member" }),
+    machine("old-box", "Old box", { state: "needs-update" }),
+  ],
+};
+
+const simpleArgs = (variant: "default" | "quiet" | "summary" | "chips") => {
+  const base = machinesArgs(SIMPLE_MACHINES);
+  return { ...base, machines: { ...base.machines, variant } };
+};
+
+/** Today's look, with the four machines that the simpler options use. */
+export const MachinesSimpleCurrent: Story = { args: simpleArgs("default") };
+
+/** A. One line per machine. Servers that cannot be set up fold into one line. */
+export const MachinesSimpleQuiet: Story = { args: simpleArgs("quiet") };
+
+/** B. One summary line and one button. The list is behind "Show machines". */
+export const MachinesSimpleSummary: Story = { args: simpleArgs("summary") };
+
+/** C. Machines as chips. A chip shows its status and action when chosen. */
+export const MachinesSimpleChips: Story = { args: simpleArgs("chips") };
