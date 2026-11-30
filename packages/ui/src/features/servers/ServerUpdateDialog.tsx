@@ -2,7 +2,7 @@ import type { UpdateRestartMode } from "@pokebots/contracts/ipc";
 import { Button, ConfirmDialog, Progress, Spinner, SwitchField } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { CircleCheck, CircleDot, RotateCcw, TriangleAlert } from "../../icons";
+import { Check, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
 import { restartReasonKey } from "../updates/restart-reasons";
 
@@ -30,7 +30,7 @@ export interface ServerUpdateView {
   elapsedSeconds: number;
 }
 
-type StepStatus = "done" | "active" | "failed" | "pending";
+type StepStatus = "done" | "active" | "ready" | "failed" | "pending";
 
 /**
  * The OpenBot update of a joined server: the download, the restart, and the server back online. One
@@ -88,7 +88,7 @@ export function ServerUpdateDialog(props: {
   const title = () => {
     switch (stage()) {
       case "offer":
-        return t("server.update.dialog.offerTitle", { name: name(), version: version() });
+        return t("server.update.dialog.updateTitle", { name: name() });
       case "online":
         return t("server.update.dialog.doneTitle", { name: name(), version: version() });
       case "failed":
@@ -101,9 +101,7 @@ export function ServerUpdateDialog(props: {
     const current = view();
     switch (stage()) {
       case "offer":
-        return current?.download === "done"
-          ? t("server.update.dialog.offerReadyDescription", { name: name(), current: current.currentVersion })
-          : t("server.update.dialog.offerDescription", { name: name(), current: current?.currentVersion ?? "" });
+        return t("server.update.dialog.offerSummary", { version: version() });
       case "online":
         return t("server.update.dialog.doneDescription", { time: elapsed() });
       case "failed":
@@ -143,61 +141,60 @@ export function ServerUpdateDialog(props: {
     if (!current) return "pending";
     if (index === 0) {
       if (current.download === "running") return "active";
-      return current.download;
+      if (current.download === "done") return "done";
+      if (current.download === "failed") return "failed";
+      return current.stage === "offer" ? "ready" : "pending";
     }
     if (current.stage === "online") return "done";
     if (index === 2) return "pending";
     if (current.stage === "waiting" || current.stage === "restarting") return "active";
-    return current.stage === "failed" && current.failure !== "download" ? "failed" : "pending";
+    if (current.stage === "failed" && current.failure !== "download") return "failed";
+    if (current.stage === "offer" && current.download === "done") return "ready";
+    return "pending";
   };
-  const restartDetail = () => {
+
+  const liveDetail = (): string | null => {
     const current = view();
-    if (current?.stage === "restarting") return t("server.update.dialog.restartRunning", { version: version() });
-    if (current?.stage === "waiting")
+    if (!current) return null;
+    if (current.download === "running") {
+      const progress = progressText();
+      return progress
+        ? t("server.update.dialog.downloadRunning", { progress })
+        : t("server.update.dialog.downloadPreparing");
+    }
+    if (current.stage === "restarting") {
+      return t("server.update.dialog.restartRunning", { version: version() });
+    }
+    if (current.stage === "waiting") {
       return current.waitingFor.length > 0
         ? t("server.update.dialog.restartWaiting", {
             reasons: format.list(current.waitingFor.map((reason) => t(restartReasonKey(reason)))),
           })
         : t("server.update.dialog.restartSoon");
-    return t("server.update.dialog.restartPending");
-  };
-  const downloadDetail = () => {
-    switch (view()?.download) {
-      case "running": {
-        const progress = progressText();
-        return progress
-          ? t("server.update.dialog.downloadRunning", { progress })
-          : t("server.update.dialog.downloadPreparing");
-      }
-      case "done":
-        return t("server.update.dialog.downloadDone");
-      default:
-        return t("server.update.dialog.downloadPending");
     }
+    return null;
   };
-  const steps = () => [
-    { label: t("server.update.dialog.downloadStep", { version: version() }), detail: downloadDetail() },
-    { label: t("server.update.dialog.restartStep", { name: name() }), detail: restartDetail() },
-    {
-      label: t("server.update.dialog.onlineStep"),
-      detail:
-        stage() === "online"
-          ? t("server.update.dialog.onlineDone", { version: version(), time: elapsed() })
-          : t("server.update.dialog.onlinePending"),
-    },
+
+  const stepLabels = () => [
+    view()?.download === "done" ? t("server.update.dialog.stepDownloaded") : t("server.update.dialog.stepDownload"),
+    t("server.update.dialog.stepRestart"),
+    t("server.update.dialog.onlineStep"),
   ];
-  const stepAt = (index: number) => steps()[index] ?? { label: "", detail: "" };
+  const stepLabelAt = (index: number) => stepLabels()[index] ?? "";
+
   const restartActions = () =>
     props.canManage &&
     view()?.restartMode !== null &&
     view()?.restartMode !== undefined &&
     (stage() === "downloading" || stage() === "waiting");
 
+  const showLiveStatus = () => view()?.download === "running" || liveDetail() !== null || restartActions();
+
   return (
     <ConfirmDialog
       open={props.update !== null}
       tone="default"
-      icon={stage() === "failed" ? <TriangleAlert /> : <RotateCcw />}
+      icon={null}
       initialFocus={running() ? "cancel" : "confirm"}
       title={title()}
       description={description()}
@@ -217,79 +214,85 @@ export function ServerUpdateDialog(props: {
         else if (stage() === "online" || stage() === "failed") props.onDone();
       }}
     >
-      <div class="server-update-dialog-body">
-        <ol class="restart-server-steps" aria-label={t("server.update.dialog.steps")}>
+      <div class="server-update-dialog-body" data-stage={stage()}>
+        <ol class="server-update-stepper" aria-label={t("server.update.dialog.steps")}>
           <For each={[0, 1, 2]}>
             {(index) => (
               <li
-                class="restart-server-step"
+                class="server-update-stepper-item"
                 data-status={stepStatus(index)}
-                aria-current={stepStatus(index) === "active" ? "step" : undefined}
+                aria-current={stepStatus(index) === "active" || stepStatus(index) === "ready" ? "step" : undefined}
               >
-                <span class="restart-server-step-icon" aria-hidden="true">
-                  <StepIcon status={stepStatus(index)} />
+                <span class="server-update-stepper-node" aria-hidden="true">
+                  <StepNode status={stepStatus(index)} />
                 </span>
-                <span class="restart-server-step-text">
-                  <span class="restart-server-step-label">{stepAt(index).label}</span>
-                  <span class="restart-server-step-detail">{stepAt(index).detail}</span>
-                  <Show when={index === 0 && view()?.download === "running"}>
-                    <Progress
-                      class="server-update-step-progress"
-                      value={view()?.progress ?? 0}
-                      indeterminate={view()?.progress === null}
-                      aria-label={stepAt(0).label}
-                    />
-                  </Show>
-                  <Show when={index === 1 && restartActions()}>
-                    <span class="server-update-step-actions">
-                      <Show when={view()?.restartMode === "when-idle"}>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          loading={props.busy === "now"}
-                          disabled={props.busy !== null}
-                          onClick={() => props.onRestartNow()}
-                        >
-                          {t("server.update.restartNow")}
-                        </Button>
-                      </Show>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        loading={props.busy === "cancel"}
-                        disabled={props.busy !== null}
-                        onClick={() => props.onCancelRestart()}
-                      >
-                        {t("server.update.dialog.cancelRestart")}
-                      </Button>
-                    </span>
-                  </Show>
-                </span>
+                <span class="server-update-stepper-label">{stepLabelAt(index)}</span>
               </li>
             )}
           </For>
         </ol>
+        <Show when={showLiveStatus()}>
+          <div class="server-update-live-status">
+            <Show when={liveDetail()}>{(detail) => <p class="server-update-live-detail">{detail()}</p>}</Show>
+            <Show when={view()?.download === "running"}>
+              <Progress
+                class="server-update-step-progress"
+                value={view()?.progress ?? 0}
+                indeterminate={view()?.progress === null}
+                aria-label={stepLabelAt(0)}
+              />
+            </Show>
+            <Show when={restartActions()}>
+              <div class="server-update-step-actions">
+                <Show when={view()?.restartMode === "when-idle"}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    loading={props.busy === "now"}
+                    disabled={props.busy !== null}
+                    onClick={() => props.onRestartNow()}
+                  >
+                    {t("server.update.restartNow")}
+                  </Button>
+                </Show>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  loading={props.busy === "cancel"}
+                  disabled={props.busy !== null}
+                  onClick={() => props.onCancelRestart()}
+                >
+                  {t("server.update.dialog.cancelRestart")}
+                </Button>
+              </div>
+            </Show>
+          </div>
+        </Show>
         <Show when={stage() === "offer" && props.canManage}>
-          <SwitchField
-            checked={whenIdle()}
-            onChange={setWhenIdle}
-            label={t("server.update.dialog.waitIdle")}
-            description={t("server.update.dialog.waitIdleDescription")}
-          />
+          <div class="server-update-idle-row">
+            <SwitchField
+              checked={whenIdle()}
+              onChange={setWhenIdle}
+              label={t("server.update.dialog.waitIdle")}
+              description={t("server.update.dialog.waitIdleDescription")}
+            />
+          </div>
         </Show>
       </div>
     </ConfirmDialog>
   );
 }
 
-function StepIcon(props: { status: StepStatus }): JSX.Element {
+function StepNode(props: { status: StepStatus }): JSX.Element {
   return (
-    <Show when={props.status !== "active"} fallback={<Spinner />}>
-      <Show when={props.status !== "done"} fallback={<CircleCheck />}>
-        <Show when={props.status === "failed"} fallback={<CircleDot />}>
-          <TriangleAlert />
+    <Show when={props.status !== "active"} fallback={<Spinner size="sm" />}>
+      <Show when={props.status !== "done"} fallback={<Check />}>
+        <Show when={props.status !== "failed"} fallback={<TriangleAlert />}>
+          <Show when={props.status === "ready"}>
+            <span class="server-update-stepper-dot" />
+          </Show>
         </Show>
       </Show>
     </Show>

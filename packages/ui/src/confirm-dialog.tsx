@@ -30,8 +30,8 @@ export interface ConfirmDialogProps {
   children?: JSX.Element;
   /** Replaces the tone icon, for example with an agent avatar. */
   media?: JSX.Element;
-  /** Replaces the tone icon in the same frame. */
-  icon?: JSX.Element;
+  /** Replaces the tone icon in the same frame, or `null` to omit the icon column. */
+  icon?: JSX.Element | null;
   tone?: ConfirmDialogTone;
   /** A string, or a `StableLabel` when the label changes while the dialog is open. */
   confirmLabel: JSX.Element;
@@ -111,13 +111,15 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               });
             }}
           >
-            <div class="ui-confirm-dialog-main">
+            <div class="ui-confirm-dialog-main" data-no-icon={!props.media && props.icon === null ? "" : undefined}>
               <Show
                 when={props.media}
                 fallback={
-                  <span class="ui-confirm-dialog-icon" aria-hidden="true">
-                    {props.icon ?? (tone() === "destructive" ? <Trash2 /> : <ShieldCheck />)}
-                  </span>
+                  <Show when={props.icon !== null}>
+                    <span class="ui-confirm-dialog-icon" aria-hidden="true">
+                      {props.icon ?? (tone() === "destructive" ? <Trash2 /> : <ShieldCheck />)}
+                    </span>
+                  </Show>
                 }
               >
                 <div class="ui-confirm-dialog-media">{props.media}</div>

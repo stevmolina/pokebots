@@ -620,10 +620,6 @@ export const messages = {
   "server.update.hostAction": "Ana makineyi güncelle",
   // Güncelleme iletişim kutusu: indirme, yeniden başlatma ve sunucunun tekrar çevrim içi olması.
   "server.update.dialog.offerTitle": "{name} sunucusunu Pokebots {version} sürümüne güncelle",
-  "server.update.dialog.offerDescription":
-    "{name}, Pokebots {current} kullanıyor. Önce güncellemeyi indirir, ardından yeniden başlar.",
-  "server.update.dialog.offerReadyDescription":
-    "{name}, Pokebots {current} kullanıyor. Güncelleme indirildi. {name}, güncellemeyi yüklemek için yeniden başlar.",
   "server.update.dialog.progressTitle": "{name} güncelleniyor",
   "server.update.dialog.progressDescription": "{time} · Bu pencereyi gizleyebilirsiniz.",
   "server.update.dialog.doneTitle": "{name}, Pokebots {version} sürümünde",
@@ -633,19 +629,12 @@ export const messages = {
     "{name} tekrar çevrim içi olmadı. Ana makineyi kontrol edin, ardından tekrar deneyin.",
   "server.update.dialog.notInstalled": "{name}, Pokebots {current} ile yeniden başladı. Güncellemeyi tekrar deneyin.",
   "server.update.dialog.steps": "Güncelleme adımları",
-  "server.update.dialog.downloadStep": "Pokebots {version} sürümünü indir",
-  "server.update.dialog.downloadPending": "İndirme sırasında ajanlar çalışmaya devam eder.",
   "server.update.dialog.downloadPreparing": "İndirme hazırlanıyor…",
   "server.update.dialog.downloadRunning": "{progress} · Ajanlar çalışmaya devam ediyor.",
-  "server.update.dialog.downloadDone": "İndirildi.",
-  "server.update.dialog.restartStep": "{name} sunucusunu yeniden başlat",
-  "server.update.dialog.restartPending": "Üyelerin bağlantısı yaklaşık bir dakika kesilir.",
   "server.update.dialog.restartWaiting": "Bitmesi beklenen işler: {reasons}.",
   "server.update.dialog.restartSoon": "Yeniden başlatma birazdan başlıyor.",
   "server.update.dialog.restartRunning": "Pokebots {version} başlatılıyor…",
   "server.update.dialog.onlineStep": "Tekrar çevrim içi",
-  "server.update.dialog.onlinePending": "Üyeler otomatik olarak tekrar bağlanır.",
-  "server.update.dialog.onlineDone": "{time} sonra Pokebots {version} sürümünde.",
   "server.update.dialog.waitIdle": "Ajanlar boşta olana kadar bekle",
   "server.update.dialog.waitIdleDescription":
     "Yeniden başlatma, ajan turlarının ve rutin çalıştırmalarının bitmesini bekler.",
