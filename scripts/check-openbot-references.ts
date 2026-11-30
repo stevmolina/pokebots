@@ -19,9 +19,8 @@
 // - A line that is only a comment is skipped: it is not text that a person reads in the app.
 // - A file in `paths` of the allowlist is skipped: released identities, history and legal text.
 // - A line that matches a `lines` pattern is skipped: data paths, keychain names and similar.
-// - An `@openbot/<package>` import is a warning, not an error, while `scripts/legacy-openbot-scope.ts`
-//   exists: open branches still add them and the alias resolves them. Delete the alias, and the check
-//   makes them errors.
+// - New `@openbot/<package>` imports are errors (except allowlisted entries such as
+//   `@openbot/logging`).
 //
 // A pull request that brings upstream OpenBot text on purpose (the daily upstream sync) takes the label
 // `allow-openbot-references`, and CI skips the check.
@@ -29,12 +28,11 @@
 // To allow something, add an entry with its reason to the allowlist. An entry needs a reason that names
 // the released thing (a folder, a keychain item, a wire value), not "it was easier".
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const ALLOWLIST_FILE = "scripts/openbot-references-allowlist.json";
-const ALIAS_FILE = "scripts/legacy-openbot-scope.ts";
 
 interface Allowlist {
   readonly paths: readonly { readonly path: string; readonly reason: string }[];
@@ -182,30 +180,20 @@ function main(): void {
     return;
   }
   const diff = git(["diff", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR", base, head]);
-  const aliasExists = existsSync(resolve(ROOT, ALIAS_FILE));
   const found = findReferences(diff, readAllowlist());
-  const errors = found.filter((reference) => reference.kind === "name" || !aliasExists);
-  const warnings = found.filter((reference) => !errors.includes(reference));
-  for (const reference of warnings) {
-    process.stdout.write(
-      `::warning file=${reference.file},line=${reference.line}::The old scope @openbot/ still resolves through ${ALIAS_FILE}. Use @pokebots/ instead: ${reference.text}\n`,
-    );
-  }
-  for (const reference of errors) {
+  for (const reference of found) {
     process.stderr.write(`${reference.file}:${reference.line}: ${reference.text}\n`);
   }
-  if (errors.length > 0) {
+  if (found.length > 0) {
     process.stderr.write(
-      `\n${errors.length} new "OpenBot" reference${errors.length === 1 ? "" : "s"}. The source says "Pokebots": ` +
-        `write the product name as "Pokebots", or run \`bun scripts/pokebots-rename-catalogs.ts\` for catalog text. ` +
+      `\n${found.length} new "OpenBot" reference${found.length === 1 ? "" : "s"}. The source says "Pokebots": ` +
+        `write the product name as "Pokebots", use \`@pokebots/\` for workspace imports, or run \`bun scripts/pokebots-rename-catalogs.ts\` for catalog text. ` +
         `For a released identity (a data folder, a keychain item, a wire value), add an entry with its reason to ${ALLOWLIST_FILE}.\n`,
     );
     process.exitCode = 1;
     return;
   }
-  process.stdout.write(
-    `No new "OpenBot" references (${warnings.length} old-scope import warning${warnings.length === 1 ? "" : "s"}).\n`,
-  );
+  process.stdout.write('No new "OpenBot" references.\n');
 }
 
 if (import.meta.main) main();

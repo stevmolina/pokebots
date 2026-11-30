@@ -5,7 +5,6 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
-import { LEGACY_SCOPE_NAMES } from "./scripts/legacy-openbot-scope";
 import { serviceDefaultsPlugins } from "./scripts/service-defaults";
 import { tailwindPropertyFallbackRemoval } from "./scripts/tailwind-property-fallback";
 
@@ -38,8 +37,6 @@ export default defineConfig({
           "@pokebots/user-errors",
           // Its vendored Baileys source is TypeScript too. Baileys' own dependencies stay external.
           "@pokebots/whatsapp",
-          // Temporary: the old `@openbot/<package>` names of open branches (scripts/legacy-openbot-scope.ts).
-          ...LEGACY_SCOPE_NAMES,
         ],
       }),
     ],
