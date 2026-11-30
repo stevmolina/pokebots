@@ -1002,7 +1002,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 - The Proton Pass connection (Marketplace › Apps › Proton Pass) runs Proton's `pass-cli`, which
   OpenBot downloads from proton.me and checks against a pinned SHA-256. The computer or server talks
   to Proton directly. A sign-in on Proton's web page makes an agent access key that reads only the
-  vault `Shared with Pokebots`; you can also paste an agent access key that you made. OpenBot keeps
+  vault `Shared with Pokebots`; you can also paste an agent access key that you made. Pokebots keeps
   only that access key, in `openbot-protonpass-connector-v1.json` in its application data folder,
   encrypted by the operating system's secret storage, and the CLI's session in
   `provider-state/protonpass-host` in the same folder. An extra password goes to the CLI once,
@@ -1335,7 +1335,7 @@ Network traffic can also occur when:
   SHA-256, and keeps it in `provider-state/bitwarden-cli` in its application data folder. That
   download carries no user data;
 - the user connects 1Password. Connect runs the user's own 1Password CLI (`op`) on this computer to
-  create the vault "Shared with Pokebots" and a service account that can read only it. OpenBot then
+  create the vault "Shared with Pokebots" and a service account that can read only it. Pokebots then
   reads that vault from 1Password's servers with the token: the vault names, the login titles and
   web addresses, and, when an agent signs in to a site, that login's username and password or code.
   Nothing about the user's agents, conversations or files is sent to 1Password;
