@@ -91,4 +91,16 @@ export const messages = {
     'L’amministratore di Keeper ha disattivato "Stay logged in", che serve a Pokebots. Chiedigli di consentirlo, poi riconnetti.',
   "error.connector.keeperSignInTimeout": "L’accesso a Keeper ha richiesto troppo tempo. Connetti di nuovo.",
   "error.connector.keeperFileUnreadable": "Il file di connessione di Keeper non è leggibile.",
+  "error.connector.keeperKsmToken":
+    "Questo non è un token di accesso monouso di Keeper Secrets Manager. Crea un nuovo token per questa macchina e incollalo.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper non ha accettato il token di accesso monouso. Un token vale una volta e scade dopo 60 minuti. Crea un nuovo token per questa macchina.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager ha rimosso l’accesso di questa macchina. Crea un nuovo token per lei sul computer che ha configurato Keeper.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager non ha risposto. Riprova più tardi.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager non è attivo per questo account. Un amministratore di Keeper attiva il componente aggiuntivo Secrets Manager nella Admin Console. Poi riprova.",
+  "error.connector.keeperKsmPrivateFolder":
+    "La tua cassaforte ha una cartella privata chiamata “{folder}”. Rinominala e riprova: Pokebots crea una cartella condivisa con questo nome.",
+  "error.connector.keeperAccountNeeded": "Prima accedi a Keeper con il tuo account su questo computer.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -8,13 +8,16 @@ export const KEEPER_HELPER_SCRIPT = String.raw`# OpenBot's bridge to Keeper Comm
 # install ('python -I'). It does not change Commander; it calls Commander's login flow and vault.
 #
 # Protocol: one JSON object per line. The first stdin line is the request:
-#   {"op": "login" | "list" | "secret" | "logout", "config": {...} | null, ...}
-# 'login' also has "email" and "password"; 'secret' has "uid" and "kind" ("password" | "totp").
+#   {"op": "login" | "list" | "secret" | "logout" | "ksm-setup" | "ksm-client-add" | "ksm-client-remove",
+#    "config": {...} | null, ...}
+# 'login' also has "email" and "password"; 'secret' has "uid" and "kind" ("password" | "totp");
+# 'ksm-client-add' and 'ksm-client-remove' have "name", the name of one machine in the application.
 # During 'login', stdout can send {"event": "step", "step": "two-factor" | "device-approval",
 # "error": null | "code" | "pending"}; the next stdin line answers it: {"code": "..."}.
 # The last stdout line is {"event": "done", "config": {...}, ...} or {"event": "error", "code": "...",
 # "config": {...} | null}. Secrets come only on stdin, never in an argument. Commander's own output
-# goes to stderr, which OpenBot does not log.
+# goes to stderr, which OpenBot does not log. The one-time access token of 'ksm-client-add' comes back
+# only in its "done" line.
 
 import json
 import os
@@ -40,6 +43,10 @@ from keepercommander.commands.utils import ThisDeviceCommand  # noqa: E402
 from keepercommander.loginv3 import LoginV3API  # noqa: E402
 
 SHARED_FOLDER = "Shared with Pokebots"
+# The Keeper Secrets Manager application that reads the shared folder for every machine.
+KSM_APP = "Pokebots"
+# A one-time access token works for this many minutes, then Keeper refuses it.
+KSM_TOKEN_MINUTES = 60
 # The folder name before the rename. A vault that has only this folder keeps using it.
 LEGACY_SHARED_FOLDER = "Shared with OpenBot"
 CODE_CHANNELS = (
@@ -323,8 +330,10 @@ def op_login(request, holder):
         logging.error("Keeper Commander could not set the device timeout.")
     api.sync_down(params)
     if not find_shared_folder(params):
+        # A shared folder, so the folder can also be shared to the Secrets Manager application later. With
+        # no permission flags, the folder gives no one else any right. An older private folder keeps working.
         params.current_folder = ""
-        cli.do_command(params, 'mkdir --user-folder "%s"' % SHARED_FOLDER)
+        cli.do_command(params, 'mkdir -sf "%s"' % SHARED_FOLDER)
         api.sync_down(params)
     count = sum(1 for uid in shared_record_uids(params) if login_entry(params, uid))
     folder = find_shared_folder(params)
@@ -370,7 +379,143 @@ def op_logout(request, holder):
     return {}
 
 
-OPERATIONS = {"login": op_login, "list": op_list, "secret": op_secret, "logout": op_logout}
+def ksm_failure(error):
+    """The code of a Keeper error in a Secrets Manager call. Keeper refuses these calls when the account
+    has no Secrets Manager add-on, or when the admin does not allow it."""
+    text = ("%s %s" % (getattr(error, "result_code", ""), error)).lower()
+    if "throttl" in text:
+        return "throttled"
+    for word in ("forbidden", "not_allowed", "not allowed", "access_denied", "restrict", "secrets manager",
+                 "secrets_manager", "ksm", "license", "add-on", "addon", "not enabled", "permission"):
+        if word in text:
+            return "ksm-off"
+    return "failed"
+
+
+def root_folder(params, name):
+    root = params.root_folder
+    for uid in (root.subfolders if root else []):
+        folder = params.folder_cache.get(uid)
+        if folder and folder.name == name:
+            return folder
+    return None
+
+
+def ksm_prepare(params):
+    """Finds or makes the shared folder, the application and the read-only share of the folder to the
+    application. Each part that is there already stays, so a second call changes nothing. As Commander
+    commands: 'mkdir -sf "Shared with Pokebots"', 'secrets-manager app create Pokebots' and
+    'secrets-manager share add --app Pokebots --secret <folder uid>' (read-only without --editable)."""
+    from keepercommander.commands.ksm import KSMCommand
+    from keepercommander.subfolder import BaseFolderNode
+
+    folder = root_folder(params, SHARED_FOLDER)
+    if folder and folder.type != BaseFolderNode.SharedFolderType:
+        raise Failure("folder-private")
+    if not folder:
+        params.current_folder = ""
+        cli.do_command(params, 'mkdir -sf "%s"' % SHARED_FOLDER)
+        api.sync_down(params)
+        folder = root_folder(params, SHARED_FOLDER)
+        if not folder or folder.type != BaseFolderNode.SharedFolderType:
+            raise Failure("failed")
+    try:
+        app = KSMCommand.get_app_record(params, KSM_APP)
+        if not app:
+            KSMCommand.add_new_v5_app(params, KSM_APP, False, "json")
+            api.sync_down(params)
+            app = KSMCommand.get_app_record(params, KSM_APP)
+            if not app:
+                raise Failure("failed")
+        app_uid = app.get("record_uid")
+        shares = {}
+        for info in KSMCommand.get_app_info(params, app_uid):
+            for share in info.shares or []:
+                shares[utils.base64_url_encode(share.secretUid)] = share
+        share = shares.get(folder.uid)
+        if share is None:
+            KSMCommand.add_app_share(params, [folder.uid], app_uid, False)
+        elif share.editable:
+            KSMCommand.update_app_share(params, [folder.uid], app_uid, False)
+    except KeeperApiError as error:
+        raise Failure(ksm_failure(error)) from None
+    return folder, app_uid
+
+
+def ksm_clients(params, app_uid, name):
+    from keepercommander.commands.ksm import KSMCommand
+
+    return [client for info in KSMCommand.get_app_info(params, app_uid) for client in info.clients if client.id == name]
+
+
+def ksm_client_name(request):
+    name = request.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 128:
+        raise Failure("failed")
+    return name
+
+
+def op_ksm_setup(request, holder):
+    session = open_stored(request, holder)
+    folder, _ = ksm_prepare(session.params)
+    return {"folder": folder.name}
+
+
+def op_ksm_client_add(request, holder):
+    """A new one-time access token for one machine, after 'ksm-setup'. A machine of the same name loses
+    its device first, so a new token replaces the old access. As a Commander command:
+    'secrets-manager client add --app Pokebots --name <name> --first-access-expires-in-min 60
+    --unlock-ip --return-tokens'."""
+    from keepercommander.commands.ksm import KSMCommand
+
+    name = ksm_client_name(request)
+    session = open_stored(request, holder)
+    params = session.params
+    folder, app_uid = ksm_prepare(params)
+    try:
+        if ksm_clients(params, app_uid, name):
+            KSMCommand.remove_client(params, app_uid, [name], force=True)
+        tokens = KSMCommand.add_client(
+            params, app_uid, 1, True, KSM_TOKEN_MINUTES, None, client_name=name, silent=True
+        )
+    except KeeperApiError as error:
+        raise Failure(ksm_failure(error)) from None
+    token = tokens[0].get("oneTimeToken") if tokens else None
+    if not isinstance(token, str) or not token:
+        raise Failure("failed")
+    return {"token": token, "folder": folder.name}
+
+
+def op_ksm_client_remove(request, holder):
+    """Removes one machine's device from the application: that machine stops reading at once. As a
+    Commander command: 'secrets-manager client remove --app Pokebots --client <name> --force'."""
+    from keepercommander.commands.ksm import KSMCommand
+
+    name = ksm_client_name(request)
+    session = open_stored(request, holder)
+    params = session.params
+    try:
+        app = KSMCommand.get_app_record(params, KSM_APP)
+        if not app:
+            return {"removed": False}
+        app_uid = app.get("record_uid")
+        if not ksm_clients(params, app_uid, name):
+            return {"removed": False}
+        KSMCommand.remove_client(params, app_uid, [name], force=True)
+    except KeeperApiError as error:
+        raise Failure(ksm_failure(error)) from None
+    return {"removed": True}
+
+
+OPERATIONS = {
+    "login": op_login,
+    "list": op_list,
+    "secret": op_secret,
+    "logout": op_logout,
+    "ksm-setup": op_ksm_setup,
+    "ksm-client-add": op_ksm_client_add,
+    "ksm-client-remove": op_ksm_client_remove,
+}
 
 
 def main():
