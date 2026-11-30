@@ -42,7 +42,7 @@ export interface KeeperKsmRecord {
   readonly data: unknown;
 }
 
-export interface KeeperKsmFolder {
+interface KeeperKsmFolder {
   readonly folderUid: string;
   readonly parentUid?: string | undefined;
   readonly name?: string | undefined;

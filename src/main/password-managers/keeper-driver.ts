@@ -112,7 +112,7 @@ type KeeperKsmStoredRecord = typeof keeperKsmRecordSchema.Type;
  * The name of one machine in the Keeper application: "Pokebots on <name>", without control characters,
  * cut to the length that Keeper shows.
  */
-export function keeperMachineName(machine: string): string {
+function keeperMachineName(machine: string): string {
   const name = machine
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
     .replace(/\s+/gu, " ")
