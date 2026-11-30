@@ -475,9 +475,11 @@ to the issuer used by those services. Send the same authenticated request with
 A successful link returns `{ "linked": true }`. Each service account can link
 to one Pokebots account. A conflicting request returns HTTP 409.
 
-Later tokens include `linked_workos_iss` and `linked_workos_sub` for that service.
-Request `profile: "native"` to use the Pokebots identity after linking. This
-keeps resources created under either identity accessible through that identity.
+For `brain` and `rooms`, tokens also carry the account's server-verified `email`,
+`email_verified: true`, and optional display `name` from the `users` table (never
+from client input). Later tokens include `linked_workos_iss` and `linked_workos_sub`
+when explicitly linked. Request `profile: "native"` to include `profile: "native"`
+and omit WorkOS link claims so the receiver stays strictly on the Pokebots identity.
 The receiver verifies signature, issuer, audience, expiry, and scope before
 using its existing permissions. Ending the Pokebots session stops issuance.
 Issued tokens expire after five minutes.

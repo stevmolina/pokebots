@@ -31,7 +31,12 @@ import {
   remoteHostFingerprint,
 } from "./host-key-handover";
 import type { TeamClientFetch } from "./index";
-import { decodeIntegrationGrant } from "./integration-authorization";
+import {
+  decodeIntegrationBearer,
+  decodeIntegrationGrant,
+  type IntegrationAudience,
+  type IntegrationBearer,
+} from "./integration-authorization";
 
 export interface RemoteTeamHost {
   hostId: string;
@@ -620,9 +625,29 @@ export class RemoteTeamDirectoryClient {
     return yield* directoryDecode(() => decodeIntegrationGrant(value, hostId, sessionId));
   }).bind(this);
 
+  readonly requestIntegrationBearer = Effect.fn("RemoteDirectory.requestIntegrationBearer")(function* (
+    this: RemoteTeamDirectoryClient,
+    request: { audience: IntegrationAudience; profile?: "native" },
+  ): Effect.fn.Return<IntegrationBearer, DirectoryFailure> {
+    const body = request.profile
+      ? { audience: request.audience, profile: request.profile }
+      : { audience: request.audience };
+    const value = yield* this.#request("/v1/me/integrations/token", {
+      method: "POST",
+      body,
+      redirect: "error",
+    });
+    return yield* directoryDecode(() => decodeIntegrationBearer(value));
+  }).bind(this);
+
   #request(
     path: string,
-    options: { method?: string; body?: object; authenticated?: boolean; redirect?: RequestRedirect } = {},
+    options: {
+      method?: string;
+      body?: object;
+      authenticated?: boolean;
+      redirect?: RequestRedirect;
+    } = {},
   ): Effect.Effect<unknown, DirectoryFailure> {
     return Effect.acquireUseRelease(
       Effect.sync(() => {

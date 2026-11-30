@@ -73,6 +73,12 @@ export class RoomsService {
     private readonly fetcher: (input: string, init: RequestInit) => Promise<Response> = fetch,
   ) {}
 
+  /** True when this host already has a Rooms MCP sign-in. Never starts a new one. */
+  readonly hasStoredSignIn = Effect.fn("RoomsService.hasStoredSignIn")(function* (this: RoomsService) {
+    const token = yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    return typeof token === "string" && token.length > 0;
+  });
+
   readonly execute = Effect.fn("RoomsService.execute")(function* (
     this: RoomsService,
     input: RoomsRequest,
@@ -142,8 +148,14 @@ export class RoomsService {
   readonly call = Effect.fn("RoomsService.call")(function* (
     this: RoomsService,
     input: RoomsCallInput,
+    credential?: IntegrationCredential<"rooms"> & {
+      invalidate?: (token: string) => void;
+    },
   ): Effect.fn.Return<RoomsCallReply | null, RoomsError> {
-    let token = yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    let token = credential
+      ? Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)))
+      : yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    if (credential && token) registerSecretValue(token);
     if (!token) return null;
     const query = input.agent ? `${input.path.includes("?") ? "&" : "?"}agent=${encodeURIComponent(input.agent)}` : "";
     const url = `${this.baseUrl}${input.path}${query}`;
@@ -177,6 +189,16 @@ export class RoomsService {
       });
     let result = yield* send(token);
     if (!result) {
+      if (credential) {
+        if (!credential.invalidate) return null;
+        credential.invalidate(token);
+        token = Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)));
+        if (!token) return null;
+        registerSecretValue(token);
+        result = yield* send(token);
+        if (!result) credential.invalidate(token);
+        return result;
+      }
       token = yield* this.oauth.refreshAccessToken(ROOMS_MCP_URL, token).pipe(Effect.mapError(failed));
       if (!token) return null;
       result = yield* send(token);
@@ -208,6 +230,28 @@ export class RoomsService {
       try: () => Schema.decodeUnknownSync(reply)(JSON.parse(redactSecrets(bytes.toString("utf8")))),
       catch: failed,
     });
+  });
+}
+
+type BridgeCredential = IntegrationCredential<"rooms"> & {
+  invalidate?: (token: string) => void;
+};
+
+/**
+ * Bridged channels keep an existing Rooms sign-in. The integration token is used only when this
+ * host has never signed in to Rooms. A null factory (the dev fixture) skips the sign-in check.
+ */
+export function callBridgedRooms(
+  rooms: RoomsService,
+  credentialFactory: (() => BridgeCredential | undefined) | null,
+  input: RoomsCallInput,
+) {
+  return Effect.gen(function* () {
+    if (credentialFactory && !(yield* rooms.hasStoredSignIn())) {
+      const current = credentialFactory();
+      if (current) return yield* rooms.call(input, current);
+    }
+    return yield* rooms.call(input);
   });
 }
 

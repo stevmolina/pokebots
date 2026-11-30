@@ -539,6 +539,9 @@ try {
     sub: "forged",
     workos_sub: "forged",
     workos_iss: "forged",
+    email: "victim@forged.example",
+    email_verified: "true",
+    name: "Forged Name",
   });
   assert.equal(integration.status, 200);
   assert.equal(integration.headers.get("Cache-Control"), "no-store");
@@ -556,10 +559,57 @@ try {
   assert.equal(payload.workos_sub, undefined);
   assert.equal(payload.aud, "rooms");
   assert.equal(payload.scope, "integration:use");
+  assert.equal(payload.email, "browser@example.test");
+  assert.equal(payload.email_verified, true);
+  assert.equal(payload.profile, undefined);
+  const nativeIntegration = await requestIntegration({
+    audience: "rooms",
+    profile: "native",
+  });
+  assert.equal(nativeIntegration.status, 200);
+  const nativeResult = Schema.decodeUnknownSync(
+    Schema.Struct({ accessToken: Schema.String, expiresAt: Schema.Number }),
+  )(await nativeIntegration.json());
+  const { payload: nativePayload } = await jwtVerify(nativeResult.accessToken, integrationKeys.publicKey, {
+    algorithms: ["RS256"],
+    issuer: "urn:pokebots:integrations",
+    audience: "rooms",
+    subject: `pokebots:${browserUser?.id}`,
+  });
+  assert.equal(nativePayload.profile, "native");
+  assert.equal(nativePayload.email, "browser@example.test");
+  assert.equal(nativePayload.email_verified, true);
+  const computerIntegration = await requestIntegration({
+    audience: "computer",
+    email: "victim@forged.example",
+    email_verified: "true",
+    name: "Forged Name",
+  });
+  assert.equal(computerIntegration.status, 200);
+  const computerResult = Schema.decodeUnknownSync(
+    Schema.Struct({ accessToken: Schema.String, expiresAt: Schema.Number }),
+  )(await computerIntegration.json());
+  const { payload: computerPayload } = await jwtVerify(computerResult.accessToken, integrationKeys.publicKey, {
+    algorithms: ["RS256"],
+    issuer: "urn:pokebots:integrations",
+    audience: "computer",
+    subject: `pokebots:${browserUser?.id}`,
+  });
+  assert.equal(computerPayload.email, undefined);
+  assert.equal(computerPayload.email_verified, undefined);
+  assert.equal(computerPayload.name, undefined);
   assert(typeof payload.exp === "number" && typeof payload.iat === "number");
   assert.equal(payload.exp - payload.iat, 300);
   assert.equal(integrationResult.expiresAt, payload.exp * 1000);
-  assert.equal((await requestIntegration({ audience: "computer", scope: "integration:link" })).status, 400);
+  assert.equal(
+    (
+      await requestIntegration({
+        audience: "computer",
+        scope: "integration:link",
+      })
+    ).status,
+    400,
+  );
   assert.equal((await requestIntegration({ audience: "invalid" })).status, 400);
   assert.equal((await requestIntegration({ audience: "brain" }, { Cookie: "" })).status, 401);
   const deniedOrigin = await requestIntegration({ audience: "brain" }, { Origin: "https://other.example" });

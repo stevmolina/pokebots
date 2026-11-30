@@ -2,18 +2,38 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RemoteTeamDirectoryClient } from "@pokebots/team-client/remote-directory";
+import { DirectRoomsClient } from "@pokebots/team-client/rooms-client";
 import { Effect, Redacted } from "effect";
 import { AgentComputerApi } from "../src/backend/agent-computer/agent-computer-api";
 import { BrainService } from "../src/backend/brain-service";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { joinedIntegrationCredential, localIntegrationCredential } from "../src/main/integration-credentials";
-import { RoomsService } from "../src/main/rooms-service";
+import { createCachedIntegrationCredential } from "../src/main/local-integration-credential";
+import { callBridgedRooms, RoomsService } from "../src/main/rooms-service";
 
 const bearer = "fixture-adapter-bearer";
 const localSession = "fixture-local-session";
-const localUser = { id: "local-user", email: "local@example.invalid", name: null, avatarUrl: null };
+const localUser = {
+  id: "local-user",
+  email: "local@example.invalid",
+  name: null,
+  avatarUrl: null,
+};
 const checks: string[] = [];
-const allowance = { seconds_remaining: 90, minutes_remaining: 1.5, resets_at: null };
+let mintCount = 0;
+let activeRoomsBearer = "fixture-rooms-bearer-1";
+let lastRoomsAuthorization: string | null = null;
+const legacyRoomsBearer = "legacy-rooms-signin";
+let expireRoomsBearerOnce = false;
+let browserModeHits = 0;
+let nativeProfileHits = 0;
+let serveForgedInvite = false;
+const allowance = {
+  seconds_remaining: 90,
+  minutes_remaining: 1.5,
+  resets_at: null,
+};
 const exchange = {
   hostId: "fixture-host",
   userId: "fixture-user",
@@ -29,10 +49,40 @@ const server = Bun.serve({
     if (pathname === "/health/live") return Response.json({ status: "ok" });
     if (pathname === "/v1/me" && request.headers.get("Authorization") === `Bearer ${localSession}`)
       return Response.json(localUser);
-    if (pathname === "/v1/me/integrations/token" && request.method === "POST") {
-      assert.ok(request.headers.get("Authorization") === `Bearer ${localSession}`);
-      assert.deepEqual(await request.json(), { audience: "brain" });
-      return Response.json({ accessToken: bearer, expiresAt: Date.now() + 60_000 });
+    if (
+      (pathname === "/v1/me/integrations/token" || pathname === "/api/browser/v1/me/integrations/token") &&
+      request.method === "POST"
+    ) {
+      if (pathname.startsWith("/api/browser/")) {
+        assert.equal(request.headers.get("Authorization"), null);
+        browserModeHits += 1;
+      } else {
+        assert.equal(request.headers.get("Authorization"), `Bearer ${localSession}`);
+      }
+      const body = await request.json();
+      assert.ok(typeof body === "object" && body !== null);
+      const audience = "audience" in body ? body.audience : undefined;
+      const profile = "profile" in body ? body.profile : undefined;
+      assert.ok(audience === "brain" || audience === "rooms");
+      if (profile === "native") {
+        nativeProfileHits += 1;
+        return Response.json({
+          accessToken: `${activeRoomsBearer}-native`,
+          expiresAt: Date.now() + 300_000,
+        });
+      }
+      if (audience === "rooms") {
+        mintCount += 1;
+        activeRoomsBearer = `fixture-rooms-bearer-${mintCount}`;
+        return Response.json({
+          accessToken: activeRoomsBearer,
+          expiresAt: Date.now() + 300_000,
+        });
+      }
+      return Response.json({
+        accessToken: bearer,
+        expiresAt: Date.now() + 60_000,
+      });
     }
     if (pathname === "/v2/remote/hosts/fixture-host/integrations/token" && request.method === "POST") {
       const body = await request.json();
@@ -50,9 +100,59 @@ const server = Bun.serve({
         sessionId: exchange.sessionId,
       });
     }
-    if (request.headers.get("Authorization") !== `Bearer ${bearer}`) return new Response(null, { status: 401 });
+    const authHeader = request.headers.get("Authorization");
+    if (pathname.startsWith("/rooms")) lastRoomsAuthorization = authHeader;
+    const validRoomsAuth =
+      authHeader === `Bearer ${bearer}` ||
+      authHeader === `Bearer ${activeRoomsBearer}` ||
+      authHeader === `Bearer ${activeRoomsBearer}-native` ||
+      authHeader === `Bearer ${legacyRoomsBearer}`;
+    if (pathname.startsWith("/rooms") && expireRoomsBearerOnce && authHeader === `Bearer ${activeRoomsBearer}`) {
+      expireRoomsBearerOnce = false;
+      return new Response(null, { status: 401 });
+    }
+    if (!validRoomsAuth) return new Response(null, { status: 401 });
     if (pathname === "/allowance" && request.method === "GET") return Response.json(allowance);
-    if (pathname === "/rooms") return Response.json({ rooms: [] });
+    if (pathname === "/rooms") {
+      return Response.json({
+        rooms: authHeader?.endsWith("-native")
+          ? [
+              {
+                id: "r-native",
+                name: "Native",
+                notice: "",
+                paused: false,
+                role: "owner",
+              },
+            ]
+          : [],
+      });
+    }
+    if (pathname === "/rooms/r1/memory") {
+      return Response.json({
+        memory: { version: 1, about: "A", decided: "", open: "" },
+      });
+    }
+    if (pathname === "/rooms/r1") {
+      return Response.json({
+        room: {
+          id: "r1",
+          name: "Room One",
+          notice: "",
+          paused: false,
+          role: "owner",
+        },
+        agents: [{ label: "Atlas", status: "online", status_note: null }],
+      });
+    }
+    if (pathname === "/rooms/r1/tasks") {
+      return Response.json({ tasks: [] });
+    }
+    if (pathname === "/rooms/r1/invite" && request.method === "POST") {
+      return Response.json({
+        invite: serveForgedInvite ? "https://evil.example/join/abc" : `${new URL(request.url).origin}/join/abc`,
+      });
+    }
     if (pathname === "/machines/start" && request.headers.get("Idempotency-Key") === "fixture-start") {
       return Response.json({
         id: "fixture-computer",
@@ -127,10 +227,170 @@ try {
   assert.deepEqual(await Effect.runPromise(brain.request({ operation: "brains" }, localBrain)), { brains: [] });
   await assert.rejects(
     Effect.runPromise(
-      rooms.execute({ kind: "list" }, { audience: "rooms", bearer: Effect.succeed(Redacted.make("rejected")) }),
+      rooms.execute(
+        { kind: "list" },
+        {
+          audience: "rooms",
+          bearer: Effect.succeed(Redacted.make("rejected")),
+        },
+      ),
     ),
   );
   checks.push("Brain and Rooms use the supplied credential without MCP lookup or OAuth fallback");
+
+  // Browser cookie mode & mobile bearer mode integration token minting (rooms + brain)
+  const memoryHostKeys = { get: async () => null, set: async () => undefined };
+  const stubVerify = () => Effect.succeed(false);
+  const browserDirectory = new RemoteTeamDirectoryClient({
+    apiUrl: server.url.origin,
+    authentication: { kind: "browser" },
+    hostKeys: memoryHostKeys,
+    verifyHostKeySignature: stubVerify,
+    fetch,
+  });
+  const browserBrain = await Effect.runPromise(browserDirectory.requestIntegrationBearer({ audience: "brain" }));
+  assert.equal(browserBrain.accessToken, bearer);
+  assert.equal(browserModeHits, 1);
+
+  const mobileDirectory = new RemoteTeamDirectoryClient({
+    apiUrl: server.url.origin,
+    token: localSession,
+    hostKeys: memoryHostKeys,
+    verifyHostKeySignature: stubVerify,
+    fetch,
+  });
+  const mobileRooms = await Effect.runPromise(mobileDirectory.requestIntegrationBearer({ audience: "rooms" }));
+  assert.equal(mobileRooms.accessToken, activeRoomsBearer);
+
+  // DirectRoomsClient: in-memory cache reuse, retry-once on 401, native profile separation, detail fan-out, invite origin check
+  const mintBeforeDirect = mintCount;
+  const direct = new DirectRoomsClient({
+    baseUrl: server.url.origin,
+    requestBearer: (profile) =>
+      browserDirectory.requestIntegrationBearer({
+        audience: "rooms",
+        ...(profile ? { profile } : {}),
+      }),
+    fetch,
+  });
+  assert.deepEqual(await Effect.runPromise(direct.execute({ kind: "list" })), {
+    connected: true,
+    rooms: [],
+  });
+  assert.deepEqual(await Effect.runPromise(direct.execute({ kind: "list" })), {
+    connected: true,
+    rooms: [],
+  });
+  assert.equal(mintCount, mintBeforeDirect + 1, "DirectRoomsClient must reuse cached bearer across calls");
+
+  expireRoomsBearerOnce = true;
+  assert.deepEqual(await Effect.runPromise(direct.execute({ kind: "list" })), {
+    connected: true,
+    rooms: [],
+  });
+  assert.equal(mintCount, mintBeforeDirect + 2, "DirectRoomsClient must refresh bearer once on 401");
+
+  const nativeList = await Effect.runPromise(direct.execute({ kind: "list" }, "native"));
+  assert.equal(nativeProfileHits, 1);
+  assert.equal(nativeList.rooms?.[0]?.id, "r-native");
+
+  const detail = await Effect.runPromise(direct.execute({ kind: "detail", roomId: "r1" }));
+  assert.equal(detail.memory?.about, "A");
+  assert.equal(detail.agents?.[0]?.label, "Atlas");
+  assert.deepEqual(detail.tasks, []);
+
+  serveForgedInvite = true;
+  await assert.rejects(Effect.runPromise(direct.execute({ kind: "invite", roomId: "r1" })));
+  serveForgedInvite = false;
+  const validInvite = await Effect.runPromise(direct.execute({ kind: "invite", roomId: "r1" }));
+  assert.equal(validInvite.invite, `${server.url.origin}/join/abc`);
+  checks.push(
+    "DirectRoomsClient caches per profile, refreshes once on 401, loads detail, and rejects foreign invite origins",
+  );
+
+  // Cached host integration credential for RoomsService.call (used by ChannelBridgeService without MCP OAuth)
+  const mintBeforeCached = mintCount;
+  const cachedRooms = createCachedIntegrationCredential(
+    {
+      getState: () => auth.getState(),
+      requestIntegrationBearer: (userId, request) => auth.requestIntegrationBearer(userId, request),
+      integrationAccountsAvailable: () => true,
+    },
+    "rooms",
+  );
+  const heldCred = cachedRooms.current();
+  assert.ok(heldCred);
+  const call1 = await Effect.runPromise(rooms.call({ path: "/rooms" }, heldCred));
+  assert.deepEqual(call1, { status: 200, json: { rooms: [] } });
+  const call2 = await Effect.runPromise(rooms.call({ path: "/rooms" }, cachedRooms.current()));
+  assert.deepEqual(call2, { status: 200, json: { rooms: [] } });
+  assert.equal(mintCount, mintBeforeCached + 1, "Cached host credential must reuse Rooms bearer");
+
+  expireRoomsBearerOnce = true;
+  const callAfter401 = await Effect.runPromise(rooms.call({ path: "/rooms" }, cachedRooms.current()));
+  assert.deepEqual(callAfter401, { status: 200, json: { rooms: [] } });
+  assert.equal(mintCount, mintBeforeCached + 2, "RoomsService.call must invalidate and retry once on 401");
+
+  let legacyRoomsToken: string | null = legacyRoomsBearer;
+  let storedReads = 0;
+  const legacyRooms = new RoomsService(
+    {
+      accessToken: () => {
+        storedReads += 1;
+        return Effect.succeed(legacyRoomsToken);
+      },
+      refreshAccessToken: () => Effect.succeed(legacyRoomsToken),
+    },
+    server.url.href.replace(/\/$/u, ""),
+  );
+  const mintAtLegacy = mintCount;
+  let factoryCalls = 0;
+  const kept = await Effect.runPromise(
+    callBridgedRooms(
+      legacyRooms,
+      () => {
+        factoryCalls += 1;
+        return cachedRooms.current();
+      },
+      { path: "/rooms" },
+    ),
+  );
+  assert.equal(kept?.status, 200);
+  assert.equal(lastRoomsAuthorization, `Bearer ${legacyRoomsBearer}`);
+  assert.equal(mintCount, mintAtLegacy, "A stored Rooms sign-in must not mint an integration token");
+  assert.equal(factoryCalls, 0, "A stored Rooms sign-in must not read the integration credential");
+  assert.equal(storedReads, 2);
+
+  storedReads = 0;
+  const devStyle = await Effect.runPromise(callBridgedRooms(legacyRooms, null, { path: "/rooms" }));
+  assert.equal(devStyle?.status, 200);
+  assert.equal(lastRoomsAuthorization, `Bearer ${legacyRoomsBearer}`);
+  assert.equal(storedReads, 1, "A null credential factory skips the extra sign-in probe");
+
+  legacyRoomsToken = null;
+  cachedRooms.clear();
+  factoryCalls = 0;
+  const mintAtFallback = mintCount;
+  const fellBack = await Effect.runPromise(
+    callBridgedRooms(
+      legacyRooms,
+      () => {
+        factoryCalls += 1;
+        return cachedRooms.current();
+      },
+      { path: "/rooms" },
+    ),
+  );
+  assert.equal(fellBack?.status, 200);
+  assert.equal(factoryCalls, 1);
+  assert.equal(mintCount, mintAtFallback + 1, "Without a stored Rooms sign-in the bridge mints an integration token");
+  assert.equal(lastRoomsAuthorization, `Bearer ${activeRoomsBearer}`);
+  checks.push("Bridged Rooms calls keep a stored sign-in and use the integration token only when it is absent");
+
+  await Effect.runPromise(auth.logout());
+  assert.equal(cachedRooms.current(), undefined);
+  await assert.rejects(Effect.runPromise(heldCred.bearer));
+  checks.push("createCachedIntegrationCredential caches, refreshes on 401, and clears on sign-out without MCP OAuth");
   const output = ".openbot-build/integration-credential-adapters-e2e";
   await mkdir(output, { recursive: true });
   await writeFile(`${output}/report.json`, JSON.stringify({ checks }, null, 2));
