@@ -722,6 +722,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 variant="ghost"
                 type="button"
                 class="agent-settings-routines-row"
+                aria-label={`${t("agentSettings.links.routines")}: ${
+                  activeRoutinesCount() > 0
+                    ? t("agentSettings.links.routinesActive", { count: activeRoutinesCount() })
+                    : draft.routines.count > 0
+                      ? t("agentSettings.links.routinesCount", { count: draft.routines.count })
+                      : t("agentSettings.links.routinesNone")
+                }`}
                 onClick={() => {
                   setLocalRoutineRequest(null);
                   setDraft((state) => {
