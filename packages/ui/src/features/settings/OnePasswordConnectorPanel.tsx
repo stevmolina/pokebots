@@ -23,6 +23,7 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { OnePasswordTile } from "./brand-marks";
 import { IntegrationPage, type IntegrationPageSlots } from "./IntegrationLayout";
+import { OnePasswordMachinesSection, type OnePasswordMachinesSectionProps } from "./OnePasswordMachinesSection";
 import {
   SharedVaultSection,
   VaultDangerZone,
@@ -59,6 +60,11 @@ export interface OnePasswordConnectorPanelProps extends IntegrationPageSlots {
   statusError?: string | null | undefined;
   /** Reads the status again. */
   onRetry?: (() => void) | undefined;
+  /**
+   * The user's joined servers, which this computer sets up with their own service accounts. Only
+   * this computer's page has it: the tokens come from its 1Password app and CLI.
+   */
+  machines?: OnePasswordMachinesSectionProps | undefined;
 }
 
 /** The status of the connection, as its page header and every list of connectors show it. */
@@ -333,6 +339,10 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
               </Text>
             </Show>
           </SharedVaultSection>
+        </Show>
+
+        <Show when={props.status.state === "connected" && !props.hostName && props.machines}>
+          {(machines) => <OnePasswordMachinesSection {...machines()} />}
         </Show>
       </Show>
     </IntegrationPage>

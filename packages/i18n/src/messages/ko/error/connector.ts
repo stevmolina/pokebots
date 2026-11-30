@@ -34,6 +34,12 @@ export const messages = {
     "서비스 계정이 볼트를 읽을 수 없어요. 볼트에 대한 접근 권한을 부여한 후 다시 시도해 주세요.",
   "error.connector.onePasswordFileUnreadable": "1Password 연결 파일을 읽을 수 없어요.",
   "error.connector.onePasswordFileTooLarge": "1Password 연결 파일이 너무 커요.",
+  "error.connector.onePasswordMachineNeedsConnection": "먼저 이 컴퓨터에서 1Password를 연결하세요.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI가 둘 이상의 계정에 로그인되어 있어요. 이 컴퓨터에서 1Password 연결을 해제하고 CLI로 다시 연결한 뒤 계정을 선택하세요.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots가 서버에 연결할 수 없어요. 서버가 온라인인지 확인한 뒤 다시 시도하세요.",
+  "error.connector.onePasswordMachineNotConnected": "서버가 1Password에 연결되지 않았어요.",
   "error.connector.bitwardenFailed":
     "Bitwarden을 읽을 수 없어요. bw CLI를 설치하고, 로그인한 후 잠금을 해제하고, Shared with Pokebots이라는 폴더를 하나 만들어 주세요. 새 세션 키로 연결해 주세요.",
   "error.connector.bitwardenCliMissing":

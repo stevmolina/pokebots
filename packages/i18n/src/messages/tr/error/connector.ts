@@ -34,6 +34,12 @@ export const messages = {
     "Hizmet hesabı bir kasayı okuyamıyor. Ona bir kasaya erişim verin, ardından tekrar deneyin.",
   "error.connector.onePasswordFileUnreadable": "1Password bağlantı dosyası okunamıyor.",
   "error.connector.onePasswordFileTooLarge": "1Password bağlantı dosyası çok büyük.",
+  "error.connector.onePasswordMachineNeedsConnection": "Önce bu bilgisayarda 1Password'ü bağlayın.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI birden fazla hesapta oturum açmış. Bu bilgisayarda 1Password bağlantısını kesin, CLI ile yeniden bağlayın ve bir hesap seçin.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots sunucuya ulaşamıyor. Sunucunun çevrimiçi olduğundan emin olun, sonra yeniden deneyin.",
+  "error.connector.onePasswordMachineNotConnected": "Sunucu 1Password'e bağlanmadı.",
   "error.connector.bitwardenFailed":
     "Bitwarden okunamadı. bw CLI'yi yükleyin, oturum açın, kilidini açın ve Shared with Pokebots adlı bir klasör oluşturun. Yeni bir oturum anahtarıyla bağlanın.",
   "error.connector.bitwardenCliMissing":

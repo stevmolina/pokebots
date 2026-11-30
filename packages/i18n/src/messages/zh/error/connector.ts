@@ -30,6 +30,11 @@ export const messages = {
   "error.connector.onePasswordNoVault": "该服务账号无法读取任何保险库。请授予其保险库访问权限后重试。",
   "error.connector.onePasswordFileUnreadable": "1Password 连接文件无法读取。",
   "error.connector.onePasswordFileTooLarge": "1Password 连接文件过大。",
+  "error.connector.onePasswordMachineNeedsConnection": "先在这台电脑上连接 1Password。",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI 登录了多个账户。在这台电脑上断开 1Password，再用 CLI 重新连接并选择一个账户。",
+  "error.connector.onePasswordMachineUnreachable": "Pokebots 无法连接到该服务器。确认它在线，然后重试。",
+  "error.connector.onePasswordMachineNotConnected": "该服务器没有连接到 1Password。",
   "error.connector.bitwardenFailed":
     "无法读取 Bitwarden。请安装 bw CLI、登录并解锁，然后创建一个名为 Shared with Pokebots 的文件夹，用新的会话密钥连接。",
   "error.connector.bitwardenCliMissing":

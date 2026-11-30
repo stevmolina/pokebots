@@ -33,6 +33,12 @@ export const messages = {
     "Konto usługi nie może odczytać żadnego sejfu. Daj mu dostęp do sejfu i spróbuj ponownie.",
   "error.connector.onePasswordFileUnreadable": "Nie można odczytać pliku połączenia z 1Password.",
   "error.connector.onePasswordFileTooLarge": "Plik połączenia z 1Password jest za duży.",
+  "error.connector.onePasswordMachineNeedsConnection": "Najpierw połącz 1Password na tym komputerze.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI jest zalogowane do więcej niż jednego konta. Odłącz 1Password na tym komputerze, połącz je ponownie przez CLI i wybierz konto.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots nie może połączyć się z serwerem. Upewnij się, że jest online, i spróbuj ponownie.",
+  "error.connector.onePasswordMachineNotConnected": "Serwer nie połączył się z 1Password.",
   "error.connector.bitwardenFailed":
     "Nie udało się odczytać danych Bitwarden. Zainstaluj bw CLI, zaloguj się, odblokuj je i utwórz jeden folder o nazwie Shared with Pokebots. Połącz ponownie z nowym kluczem sesji.",
   "error.connector.bitwardenCliMissing":

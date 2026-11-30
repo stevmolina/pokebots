@@ -160,3 +160,101 @@ export function decodeHostOnePasswordConnectorStatus(value: unknown): OnePasswor
     error: value.error,
   };
 }
+
+/**
+ * One joined server that this computer can set up with its own read-only 1Password service account.
+ *
+ * - `connected`: the host reads the shared vault. `loginCount` is null until the host counted the logins.
+ * - `not-set-up`: the host has no 1Password connection.
+ * - `setting-up`: this computer creates the service account and sends its token to the host.
+ * - `failed`: the last setup failed. `error` tells why.
+ * - `removed`: the user removed it. The host forgot its token; the service account stays in 1Password
+ *   until the user revokes it there.
+ * - `member`: the user is not an owner or admin of the server.
+ * - `offline`: the server is not connected now.
+ * - `needs-update`: the server does not have `onepassword-connector-v1`.
+ * - `checking`: the server's capabilities or its 1Password status are not known yet.
+ */
+export type OnePasswordMachineState =
+  | "connected"
+  | "not-set-up"
+  | "setting-up"
+  | "failed"
+  | "removed"
+  | "member"
+  | "offline"
+  | "needs-update"
+  | "checking";
+
+const ONEPASSWORD_MACHINE_STATES: ReadonlySet<string> = new Set<OnePasswordMachineState>([
+  "connected",
+  "not-set-up",
+  "setting-up",
+  "failed",
+  "removed",
+  "member",
+  "offline",
+  "needs-update",
+  "checking",
+]);
+
+function isOnePasswordMachineState(value: unknown): value is OnePasswordMachineState {
+  return isString(value) && ONEPASSWORD_MACHINE_STATES.has(value);
+}
+
+export interface OnePasswordMachine {
+  serverId: string;
+  name: string;
+  state: OnePasswordMachineState;
+  loginCount: number | null;
+  /**
+   * The name of the service account that this computer made for the server, such as "Pokebots on
+   * Studio", so the user can find it on 1Password.com. Null when this computer did not make one.
+   */
+  serviceAccountName: string | null;
+  /** Why the last setup or status read failed, as a sentence. */
+  error: string | null;
+}
+
+/** The joined servers that this computer sets up with 1Password. It never holds a token. */
+export interface OnePasswordMachines {
+  /** Sets up each new server that this computer can set up, once. */
+  automatic: boolean;
+  machines: OnePasswordMachine[];
+}
+
+export const NO_ONEPASSWORD_MACHINES: OnePasswordMachines = { automatic: true, machines: [] };
+
+function parseOnePasswordMachine(value: unknown): OnePasswordMachine | null {
+  if (
+    !isDynamicRecord(value) ||
+    !isString(value.serverId) ||
+    !isString(value.name) ||
+    !isOnePasswordMachineState(value.state) ||
+    !(value.loginCount === null || isNumber(value.loginCount)) ||
+    !(value.serviceAccountName === null || isString(value.serviceAccountName)) ||
+    !(value.error === null || isString(value.error))
+  ) {
+    return null;
+  }
+  return {
+    serverId: value.serverId,
+    name: value.name,
+    state: value.state,
+    loginCount: value.loginCount,
+    serviceAccountName: value.serviceAccountName,
+    error: value.error,
+  };
+}
+
+/** Returns null for a value that is not a machine list. */
+export function parseOnePasswordMachines(value: unknown): OnePasswordMachines | null {
+  if (!isDynamicRecord(value) || !isBoolean(value.automatic) || !Array.isArray(value.machines)) return null;
+  const machines: OnePasswordMachine[] = [];
+  for (const item of value.machines) {
+    const machine = parseOnePasswordMachine(item);
+    if (!machine) return null;
+    machines.push(machine);
+  }
+  return { automatic: value.automatic, machines };
+}

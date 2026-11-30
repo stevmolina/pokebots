@@ -33,6 +33,12 @@ export const messages = {
     "Das Dienstkonto kann keinen Tresor lesen. Gib ihm Zugriff auf einen Tresor und versuche es erneut.",
   "error.connector.onePasswordFileUnreadable": "Die 1Password-Verbindungsdatei ist nicht lesbar.",
   "error.connector.onePasswordFileTooLarge": "Die 1Password-Verbindungsdatei ist zu groß.",
+  "error.connector.onePasswordMachineNeedsConnection": "Verbinde zuerst 1Password auf diesem Computer.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "Die 1Password CLI ist bei mehr als einem Konto angemeldet. Trenne 1Password auf diesem Computer, verbinde es erneut mit der CLI und wähle ein Konto.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots erreicht den Server nicht. Stelle sicher, dass er online ist, und versuche es dann erneut.",
+  "error.connector.onePasswordMachineNotConnected": "Der Server hat sich nicht mit 1Password verbunden.",
   "error.connector.bitwardenFailed":
     "Bitwarden konnte nicht gelesen werden. Installiere die bw CLI, melde dich an, entsperre sie und erstelle einen Ordner mit dem Namen „Shared with Pokebots“. Verbinde dich mit einem neuen Sitzungsschlüssel.",
   "error.connector.bitwardenCliMissing":

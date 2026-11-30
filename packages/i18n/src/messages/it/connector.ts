@@ -540,6 +540,29 @@ export const messages = {
     "{host} si connette con un token di account di servizio. Su 1Password.com, crea un account di servizio che può leggere solo il vault che condividi con Pokebots, poi incolla qui il suo token. {host} verifica il token e lo conserva; questo computer no. Gli agenti non vedono mai una password.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} dimentica il token. Il vault e l'account di servizio restano in 1Password: rimuovili lì se non ti servono più.",
+  "connector.onePassword.machinesTitle": "I tuoi dispositivi",
+  "connector.onePassword.machinesDescription":
+    "Pokebots crea un account di servizio di sola lettura separato per ogni server che possiedi o gestisci. Ogni server legge il vault condiviso con il proprio token, così puoi scollegare un solo server.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots non sceglie chi altro può leggere il vault. Per dare accesso ai colleghi, condividi il vault in 1Password.",
+  "connector.onePassword.connectAllMachines": "Collega tutti i dispositivi",
+  "connector.onePassword.machinesAutomatic": "Configura i nuovi dispositivi in automatico",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots configura una volta ogni nuovo server che possiedi o gestisci. Non configura di nuovo un server dopo che lo hai rimosso.",
+  "connector.onePassword.machinesEmpty": "Non sei ancora entrato in nessun server.",
+  "connector.onePassword.machineConnected": { one: "Connesso · {count} accesso", other: "Connesso · {count} accessi" },
+  "connector.onePassword.machineConnectedNoCount": "Connesso",
+  "connector.onePassword.machineNotSetUp": "Non configurato",
+  "connector.onePassword.machineSettingUp": "Configurazione",
+  "connector.onePassword.machineFailed": "Non riuscito: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Rimosso. Il server ha dimenticato il suo token. Per fermare anche “{name}”, revocalo su 1Password.com in Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Solo un proprietario o un amministratore può configurare questo server",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Aggiorna il server per usare 1Password",
+  "connector.onePassword.machineChecking": "Verifica",
+  "connector.onePassword.machineConnect": "Collega",
+  "connector.onePassword.machineRemove": "Rimuovi",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Compila gli accessi del browser da Bitwarden.",
   "connector.bitwarden.setup":

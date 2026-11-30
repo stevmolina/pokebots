@@ -575,6 +575,33 @@ export const messages = defineMessages("connector", {
     "{host} connects with a service account token. On 1Password.com, create a service account that can read only the vault you share with Pokebots, then paste its token here. {host} checks the token and keeps it; this computer does not. Agents never see a password.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} forgets the token. The vault and the service account stay in 1Password; remove them there if you no longer need them.",
+  // The joined servers that this computer sets up, each with its own read-only service account.
+  "connector.onePassword.machinesTitle": "Your machines",
+  "connector.onePassword.machinesDescription":
+    "Pokebots makes a separate read-only service account for each server that you own or manage. Each server reads the shared vault with its own token, so you can cut off one server alone.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots does not choose who else can read the vault. To give teammates access, share the vault in 1Password.",
+  "connector.onePassword.connectAllMachines": "Connect all my machines",
+  "connector.onePassword.machinesAutomatic": "Set up new machines automatically",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots sets up each new server that you own or manage once. It does not set up a server again after you remove it.",
+  "connector.onePassword.machinesEmpty": "You have no joined servers yet.",
+  // {count} is a number, such as 3.
+  "connector.onePassword.machineConnected": { one: "Connected · {count} login", other: "Connected · {count} logins" },
+  "connector.onePassword.machineConnectedNoCount": "Connected",
+  "connector.onePassword.machineNotSetUp": "Not set up",
+  "connector.onePassword.machineSettingUp": "Setting up",
+  // {reason} is a sentence that tells why, such as "Pokebots cannot reach the server."
+  "connector.onePassword.machineFailed": "Failed: {reason}",
+  // {name} is the service account name, such as “Pokebots on Studio”.
+  "connector.onePassword.machineRemoved":
+    "Removed. The server forgot its token. To stop “{name}” too, revoke it on 1Password.com in Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Only an owner or admin can set up this server",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Update the server to use 1Password",
+  "connector.onePassword.machineChecking": "Checking",
+  "connector.onePassword.machineConnect": "Connect",
+  "connector.onePassword.machineRemove": "Remove",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Fill browser logins from Bitwarden.",
   "connector.bitwarden.setup":

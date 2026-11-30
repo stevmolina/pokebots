@@ -575,6 +575,33 @@ export const messages = {
     "{host} מתחבר באמצעות אסימון של חשבון שירות. ב-1Password.com יש ליצור חשבון שירות שיכול לקרוא רק את הכספת ששיתפת עם Pokebots, ולהדביק כאן את האסימון שלו. {host} בודק את האסימון ושומר אותו; המחשב הזה לא. סוכנים אף פעם לא רואים סיסמה.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} שוכח את האסימון. הכספת וחשבון השירות נשארים ב-1Password; אם אין בהם צורך, יש להסיר אותם שם.",
+  "connector.onePassword.machinesTitle": "המכונות שלך",
+  "connector.onePassword.machinesDescription":
+    "Pokebots יוצר חשבון שירות נפרד לקריאה בלבד לכל שרת שבבעלותך או בניהולך. כל שרת קורא את הכספת המשותפת עם אסימון משלו, כך שאפשר לנתק שרת אחד בלבד.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots לא בוחר מי עוד יכול לקרוא את הכספת. כדי לתת גישה לחברי הצוות, יש לשתף את הכספת ב־1Password.",
+  "connector.onePassword.connectAllMachines": "חיבור כל המכונות",
+  "connector.onePassword.machinesAutomatic": "הגדרה אוטומטית של מכונות חדשות",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots מגדיר פעם אחת כל שרת חדש שבבעלותך או בניהולך. הוא לא מגדיר מחדש שרת שהסרת.",
+  "connector.onePassword.machinesEmpty": "עדיין לא הצטרפת לשרתים.",
+  "connector.onePassword.machineConnected": {
+    one: "מחובר · כניסה אחת",
+    two: "מחובר · שתי כניסות",
+    other: "מחובר · {count} כניסות",
+  },
+  "connector.onePassword.machineConnectedNoCount": "מחובר",
+  "connector.onePassword.machineNotSetUp": "לא הוגדר",
+  "connector.onePassword.machineSettingUp": "בהגדרה",
+  "connector.onePassword.machineFailed": "נכשל: {reason}",
+  "connector.onePassword.machineRemoved":
+    "הוסר. השרת שכח את האסימון שלו. כדי לעצור גם את ״{name}״, יש לבטל אותו ב־1Password.com תחת Developer ← Service accounts.",
+  "connector.onePassword.machineMember": "רק בעלים או מנהל יכולים להגדיר את השרת הזה",
+  "connector.onePassword.machineOffline": "לא מקוון",
+  "connector.onePassword.machineNeedsUpdate": "יש לעדכן את השרת כדי להשתמש ב־1Password",
+  "connector.onePassword.machineChecking": "בבדיקה",
+  "connector.onePassword.machineConnect": "חיבור",
+  "connector.onePassword.machineRemove": "הסרה",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "מילוי פרטי כניסה בדפדפן מ-Bitwarden.",
   "connector.bitwarden.setup":

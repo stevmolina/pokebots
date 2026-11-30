@@ -10,7 +10,12 @@ import { createGitHubConnector } from "./github-connector";
 import type { GitHubConnectorPort } from "./github-connector-port";
 import { createMessagingConnector, type MessagingApi, type MessagingConnectorOptions } from "./messaging-connector";
 import { createOnePasswordConnector } from "./onepassword-connector";
-import { type OnePasswordConnectorPort, onePasswordConnectorPort } from "./onepassword-connector-port";
+import {
+  type OnePasswordConnectorPort,
+  type OnePasswordMachinesPort,
+  onePasswordConnectorPort,
+  onePasswordMachinesPort,
+} from "./onepassword-connector-port";
 import { createPasswordManagerConnector } from "./password-manager-connector";
 import { type PasswordManagerPort, passwordManagerPort } from "./password-manager-port";
 import { createWhatsAppConnector, type WhatsAppPort } from "./whatsapp-connector";
@@ -22,6 +27,8 @@ export type ConnectorSet = Partial<Record<ConnectorId, ConnectorController>>;
 export interface ConnectorTransports {
   github?: () => GitHubConnectorPort;
   onePassword?: () => OnePasswordConnectorPort;
+  /** The joined servers that this computer sets up with 1Password. This computer's set only. */
+  onePasswordMachines?: () => OnePasswordMachinesPort;
   bitwarden?: () => BitwardenConnectorPort;
   /** The shared password manager engine, for the managers that have no port of their own (Proton Pass, Keeper). */
   passwordManagers?: () => PasswordManagerPort;
@@ -32,6 +39,7 @@ export interface ConnectorTransports {
 /** This computer's transports, through main. */
 export const LOCAL_CONNECTOR_TRANSPORTS = {
   onePassword: onePasswordConnectorPort,
+  onePasswordMachines: onePasswordMachinesPort,
   bitwarden: bitwardenConnectorPort,
   passwordManagers: passwordManagerPort,
 } as const satisfies ConnectorTransports;
@@ -50,7 +58,12 @@ export function createConnectorSet(transports: ConnectorTransports, options: Mes
   }
   if (transports.whatsapp) set.whatsapp = createWhatsAppConnector(transports.whatsapp, options);
   if (transports.github) set.github = createGitHubConnector(transports.github, options.hostName);
-  if (transports.onePassword) set.onepassword = createOnePasswordConnector(transports.onePassword, options.hostName);
+  if (transports.onePassword)
+    set.onepassword = createOnePasswordConnector(
+      transports.onePassword,
+      options.hostName,
+      transports.onePasswordMachines,
+    );
   if (transports.bitwarden) set.bitwarden = createBitwardenConnector(transports.bitwarden, options.hostName);
   if (transports.passwordManagers) {
     set.protonpass = createPasswordManagerConnector("protonpass", transports.passwordManagers, options.hostName);

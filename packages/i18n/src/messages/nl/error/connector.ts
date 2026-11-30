@@ -33,6 +33,12 @@ export const messages = {
     "Het serviceaccount kan geen kluis lezen. Geef het toegang tot een kluis en probeer het opnieuw.",
   "error.connector.onePasswordFileUnreadable": "Het verbindingsbestand van 1Password is onleesbaar.",
   "error.connector.onePasswordFileTooLarge": "Het verbindingsbestand van 1Password is te groot.",
+  "error.connector.onePasswordMachineNeedsConnection": "Verbind eerst 1Password op deze computer.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "De 1Password CLI is aangemeld bij meer dan één account. Verbreek 1Password op deze computer, verbind het opnieuw met de CLI en kies een account.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots kan de server niet bereiken. Controleer of hij online is en probeer het opnieuw.",
+  "error.connector.onePasswordMachineNotConnected": "De server heeft geen verbinding gemaakt met 1Password.",
   "error.connector.bitwardenFailed":
     "Kan Bitwarden niet lezen. Installeer de bw-CLI, log in, ontgrendel deze en maak één map met de naam Shared with Pokebots. Verbind met een nieuwe sessiesleutel.",
   "error.connector.bitwardenCliMissing":

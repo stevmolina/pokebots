@@ -570,6 +570,34 @@ export const messages = {
     "{host} подключается по токену сервисного аккаунта. На 1Password.com создайте сервисный аккаунт, который может читать только хранилище, открытое для Pokebots, и вставьте сюда его токен. {host} проверяет токен и хранит его; этот компьютер его не хранит. Агенты никогда не видят пароль.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} забудет токен. Хранилище и сервисный аккаунт останутся в 1Password; если они больше не нужны, удалите их там.",
+  "connector.onePassword.machinesTitle": "Ваши устройства",
+  "connector.onePassword.machinesDescription":
+    "Pokebots создаёт отдельный сервисный аккаунт только для чтения для каждого сервера, которым вы владеете или управляете. Каждый сервер читает общее хранилище своим токеном, поэтому можно отключить один сервер.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots не решает, кто ещё может читать хранилище. Чтобы дать доступ коллегам, откройте общий доступ к хранилищу в 1Password.",
+  "connector.onePassword.connectAllMachines": "Подключить все устройства",
+  "connector.onePassword.machinesAutomatic": "Настраивать новые устройства автоматически",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots один раз настраивает каждый новый сервер, которым вы владеете или управляете. Удалённый вами сервер он не настраивает снова.",
+  "connector.onePassword.machinesEmpty": "Вы ещё не присоединились ни к одному серверу.",
+  "connector.onePassword.machineConnected": {
+    one: "Подключено · {count} логин",
+    few: "Подключено · {count} логина",
+    many: "Подключено · {count} логинов",
+    other: "Подключено · {count} логина",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Подключено",
+  "connector.onePassword.machineNotSetUp": "Не настроено",
+  "connector.onePassword.machineSettingUp": "Настройка",
+  "connector.onePassword.machineFailed": "Ошибка: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Удалено. Сервер забыл свой токен. Чтобы остановить и «{name}», отзовите его на 1Password.com в разделе Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Настроить этот сервер может только владелец или администратор",
+  "connector.onePassword.machineOffline": "Не в сети",
+  "connector.onePassword.machineNeedsUpdate": "Обновите сервер, чтобы использовать 1Password",
+  "connector.onePassword.machineChecking": "Проверка",
+  "connector.onePassword.machineConnect": "Подключить",
+  "connector.onePassword.machineRemove": "Удалить",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Подставлять логины в браузере из Bitwarden.",
   "connector.bitwarden.setup":
