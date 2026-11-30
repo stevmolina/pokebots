@@ -551,15 +551,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} olvida el token. La bóveda y la cuenta de servicio permanecen en 1Password; elimínalas allí si ya no las necesitas.",
   "connector.onePassword.machinesTitle": "Tus equipos",
-  "connector.onePassword.machinesDescription":
-    "Pokebots crea una cuenta de servicio de solo lectura distinta para cada servidor que tienes o administras. Cada servidor lee la bóveda compartida con su propio token, así puedes desconectar un solo servidor.",
   "connector.onePassword.machinesShareNote":
     "Pokebots no elige quién más puede leer la bóveda. Para dar acceso a tu equipo, comparte la bóveda en 1Password.",
-  "connector.onePassword.connectAllMachines": "Conectar todos mis equipos",
   "connector.onePassword.machinesAutomatic": "Configurar equipos nuevos automáticamente",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots configura una vez cada servidor nuevo que tienes o administras. No vuelve a configurar un servidor después de que lo quitas.",
   "connector.onePassword.machinesEmpty": "Aún no te has unido a ningún servidor.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} otro servidor no se puede configurar",
+    other: "{count} otros servidores no se pueden configurar",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} de {count} equipo configurado",
+    other: "{done} de {count} equipos configurados",
+  },
+  "connector.onePassword.machinesSetUpAll": "Configurar todos",
+  "connector.onePassword.machinesShow": "Mostrar equipos",
+  "connector.onePassword.machinesHide": "Ocultar equipos",
   "connector.onePassword.machineConnected": {
     one: "Conectado · {count} inicio de sesión",
     other: "Conectado · {count} inicios de sesión",

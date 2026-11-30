@@ -576,15 +576,25 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} שוכח את האסימון. הכספת וחשבון השירות נשארים ב-1Password; אם אין בהם צורך, יש להסיר אותם שם.",
   "connector.onePassword.machinesTitle": "המכונות שלך",
-  "connector.onePassword.machinesDescription":
-    "Pokebots יוצר חשבון שירות נפרד לקריאה בלבד לכל שרת שבבעלותך או בניהולך. כל שרת קורא את הכספת המשותפת עם אסימון משלו, כך שאפשר לנתק שרת אחד בלבד.",
   "connector.onePassword.machinesShareNote":
     "Pokebots לא בוחר מי עוד יכול לקרוא את הכספת. כדי לתת גישה לחברי הצוות, יש לשתף את הכספת ב־1Password.",
-  "connector.onePassword.connectAllMachines": "חיבור כל המכונות",
   "connector.onePassword.machinesAutomatic": "הגדרה אוטומטית של מכונות חדשות",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots מגדיר פעם אחת כל שרת חדש שבבעלותך או בניהולך. הוא לא מגדיר מחדש שרת שהסרת.",
   "connector.onePassword.machinesEmpty": "עדיין לא הצטרפת לשרתים.",
+  "connector.onePassword.machinesOthers": {
+    one: "שרת אחר אחד לא ניתן להגדרה",
+    two: "שני שרתים אחרים לא ניתנים להגדרה",
+    other: "{count} שרתים אחרים לא ניתנים להגדרה",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} מתוך מכונה אחת הוגדרה",
+    two: "{done} מתוך שתי מכונות הוגדרו",
+    other: "{done} מתוך {count} מכונות הוגדרו",
+  },
+  "connector.onePassword.machinesSetUpAll": "הגדרת הכול",
+  "connector.onePassword.machinesShow": "הצגת מכונות",
+  "connector.onePassword.machinesHide": "הסתרת מכונות",
   "connector.onePassword.machineConnected": {
     one: "מחובר · כניסה אחת",
     two: "מחובר · שתי כניסות",

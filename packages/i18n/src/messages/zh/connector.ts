@@ -534,15 +534,17 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} 会忘记该令牌。保险库和服务账号仍保留在 1Password 中，如不再需要请在那里删除。",
   "connector.onePassword.machinesTitle": "你的设备",
-  "connector.onePassword.machinesDescription":
-    "Pokebots 为你拥有或管理的每台服务器单独创建一个只读服务账户。每台服务器用自己的令牌读取共享保险库，所以你可以单独切断一台服务器。",
   "connector.onePassword.machinesShareNote":
     "Pokebots 不决定还有谁可以读取该保险库。要让队友访问，在 1Password 中共享该保险库。",
-  "connector.onePassword.connectAllMachines": "连接我的所有设备",
   "connector.onePassword.machinesAutomatic": "自动设置新设备",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots 会为你拥有或管理的每台新服务器设置一次。你移除服务器后，它不会再次设置。",
   "connector.onePassword.machinesEmpty": "你还没有加入任何服务器。",
+  "connector.onePassword.machinesOthers": { other: "另有 {count} 台服务器无法设置" },
+  "connector.onePassword.machinesSummary": { other: "{done}/{count} 台设备已设置" },
+  "connector.onePassword.machinesSetUpAll": "全部设置",
+  "connector.onePassword.machinesShow": "显示设备",
+  "connector.onePassword.machinesHide": "隐藏设备",
   "connector.onePassword.machineConnected": {
     one: "已连接 · {count} 条登录信息",
     other: "已连接 · {count} 条登录信息",
