@@ -8,7 +8,7 @@ export interface ToolGuidanceOptions {
 
 /** The same rule for the section tools and the teammate message tools. */
 const RECIPIENT_RULE =
-  "Choose recipients for new work from your own sidebar section first: a section_teammates block in your instructions, or the latest openbot_section_teammates block in a user message, lists them. Go outside it only when no section teammate fits, more expertise is needed, or the user names another agent. With no section list, choose by name, title, and description, and give ungrouped agents no priority. Recipients that the user names and replies to existing messages come first. Use openbot.list_agents to compare descriptions and status, and openbot.list_sections only to see other sections. Send only to the selected stable ids.";
+  "Pick recipients for new work from your sidebar section first (section_teammates or the latest openbot_section_teammates block). Go outside it only when no section teammate fits, more expertise is needed, or the user names another agent. Without a section list, pick by name, title, and description; ungrouped agents have no priority. User-named recipients and replies come first. Use openbot.list_agents for descriptions, status, and openThreads, and openbot.list_sections only for other sections. Send only to selected stable ids.";
 
 /**
  * Owns detailed tool workflows. It does not import the prompt builder or tool catalog. A search or describe
@@ -190,7 +190,9 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "run_coding_task":
       return "The user follows the job in its task tab, and signs in on the remote machine. Do not promise that Stop ends remote processes, or a published PR.";
     case "start_task":
-      return "Default to openbot.start_task for a new session of long, independent work, so this chat stays free; follow an explicit request for a fresh chat. Avoid quick work, work this turn needs next, and files another task uses: tasks share the workspace. Tasks have their own browser tabs and can use Computer Use with desktop turns. Tell the user to follow the new thread in its chat header tab.";
+    case "start_agent_task":
+    case "stop_agent_task":
+      return "Use openbot.start_task for a new side thread of long independent work so this chat stays free; tell the user to follow it in the chat header tab. Use openbot.start_agent_task (omit agentId for yourself) to launch a fresh side thread whose result posts back here, and openbot.stop_agent_task to stop it. Tasks share the workspace and have their own browser tabs.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":
@@ -202,8 +204,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_message":
       return [
         RECIPIENT_RULE,
-        "Replies are never forwarded automatically. In a channel task, use channel_assign, channel_transfer, channel_reply, or channel_result instead of openbot.send_message.",
-        "With expectsReply true, OpenBot sends the result back once, in a later turn. Provider tools such as wait_agent wait only for provider subagents. Never send a request only to thank, to confirm receipt, or to say that you are done.",
+        'Side threads: use newThread true (optional threadTitle) for a new side thread, taskId for an open non-routine thread (openThreads in list_agents/read_agent), or taskId "main" for main chat. You may message another session of yourself, not the current thread; self-session messages default expectsReply to false.',
+        "Replies never forward automatically. In channels, use channel_assign, channel_transfer, channel_reply, or channel_result. With expectsReply true, Pokebots sends the result back once later; wait_agent is only for provider subagents. Never message only to thank, confirm receipt, or say done.",
       ].join("\n");
     case "list_channels":
     case "send_to_channel":

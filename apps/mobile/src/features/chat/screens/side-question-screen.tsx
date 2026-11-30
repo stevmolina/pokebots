@@ -105,7 +105,7 @@ function SideQuestionNote({ note }: { note: string }) {
 
 function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   const { t, errorMessage } = useText();
-  const leave = useLeaveChat();
+  const leave = useLeaveChat({ skipStackedChats: false });
   const { serverId, id: agentId } = target;
   const { askSideQuestion: askHost } = useMobileWorkspaceActions();
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === serverId));

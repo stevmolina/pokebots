@@ -443,4 +443,109 @@ describe("send_message side-thread routing", () => {
     expect(tasks.openTaskIds(carol.id)).toHaveLength(0);
     expect(tasks.openTaskIds(bob.id)).toHaveLength(8);
   });
+
+  it("messages another session of the sender and refuses the current thread", async () => {
+    const { alice, bob, mailbox, tasks, conversation, callSendMessage } = await createFixture();
+
+    const sameChat = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-main",
+      arguments: { recipientAgentIds: [alice.id], text: "Talk to myself here." },
+    });
+    expect(sameChat.success).toBe(false);
+    expect(sameChat.text).toContain("current thread");
+
+    const opened = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-new",
+      arguments: {
+        recipientAgentIds: [alice.id],
+        text: "Do this in another session.",
+        newThread: true,
+        threadTitle: "Self session",
+      },
+    });
+    expect(opened.success, opened.text).toBe(true);
+    const openedTaskId = opened.parsed?.deliveries[0]?.taskId ?? "";
+    expect(openedTaskId).toBeTruthy();
+    expect(mailbox.taskIdForDelivery(opened.parsed?.deliveries[0]?.id ?? "")).toBe(openedTaskId);
+    expect(mailbox.expectsReply(opened.parsed?.messageId ?? "")).toBe(false);
+    expect(mailbox.getDelivery(opened.parsed?.deliveries[0]?.id ?? "")?.agentTaskStart).toBeUndefined();
+    expect(tasks.openThreadSummaries(alice.id).some((thread) => thread.taskId === openedTaskId)).toBe(true);
+
+    const explicitReply = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-reply-flag",
+      arguments: {
+        recipientAgentIds: [alice.id],
+        text: "Answer this session.",
+        newThread: true,
+        threadTitle: "Needs an answer",
+        expectsReply: true,
+      },
+    });
+    expect(explicitReply.success, explicitReply.text).toBe(true);
+    expect(mailbox.expectsReply(explicitReply.parsed?.messageId ?? "")).toBe(true);
+
+    const side = tasks.create(alice.id, "Alice side", "user");
+    conversation.bindThread(side.threadId, alice.id, side.threadId);
+    const seed = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "user" },
+        recipientAgentIds: [alice.id],
+        taskId: side.taskId,
+        text: "Work in the side thread",
+      }),
+    );
+    const seedDeliveryId = seed.deliveries[0]?.id ?? "";
+    await runCauseEffect(mailbox.markStarting(seedDeliveryId));
+    await runCauseEffect(mailbox.markRunning(seedDeliveryId, "alice-side-turn"));
+
+    const sameSide = await callSendMessage({
+      threadId: side.threadId,
+      turnId: "alice-side-turn",
+      callId: "self-same-side",
+      arguments: { recipientAgentIds: [alice.id], text: "Loop", taskId: side.taskId },
+    });
+    expect(sameSide.success).toBe(false);
+    expect(sameSide.text).toContain("current thread");
+
+    const toMain = await callSendMessage({
+      threadId: side.threadId,
+      turnId: "alice-side-turn",
+      callId: "self-to-main",
+      arguments: { recipientAgentIds: [alice.id], text: "Hand this to the main chat.", taskId: "main" },
+    });
+    expect(toMain.success, toMain.text).toBe(true);
+    expect(toMain.parsed?.deliveries[0]?.taskId).toBeUndefined();
+    expect(mailbox.taskIdForDelivery(toMain.parsed?.deliveries[0]?.id ?? "")).toBeNull();
+    expect(mailbox.expectsReply(toMain.parsed?.messageId ?? "")).toBe(false);
+
+    const mainFromMain = await callSendMessage({
+      threadId: alice.threadId,
+      callId: "self-main-explicit",
+      arguments: { recipientAgentIds: [alice.id], text: "Still this chat.", taskId: "main" },
+    });
+    expect(mainFromMain.success).toBe(false);
+
+    const toTeammateMain = await callSendMessage({
+      threadId: side.threadId,
+      turnId: "alice-side-turn",
+      callId: "bob-main",
+      arguments: { recipientAgentIds: [bob.id], text: "Bob, in your main chat.", taskId: "main" },
+    });
+    expect(toTeammateMain.success, toTeammateMain.text).toBe(true);
+    expect(mailbox.taskIdForDelivery(toTeammateMain.parsed?.deliveries[0]?.id ?? "")).toBeNull();
+    expect(mailbox.expectsReply(toTeammateMain.parsed?.messageId ?? "")).toBe(true);
+
+    const other = tasks.create(alice.id, "Other side", "user");
+    const toOther = await callSendMessage({
+      threadId: side.threadId,
+      turnId: "alice-side-turn",
+      callId: "self-other",
+      arguments: { recipientAgentIds: [alice.id], text: "Continue the other session.", taskId: other.taskId },
+    });
+    expect(toOther.success, toOther.text).toBe(true);
+    expect(mailbox.taskIdForDelivery(toOther.parsed?.deliveries[0]?.id ?? "")).toBe(other.taskId);
+  });
 });

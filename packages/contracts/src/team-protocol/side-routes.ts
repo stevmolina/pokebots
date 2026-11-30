@@ -10,6 +10,7 @@ import { withAgentTaskSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
 import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment-preview-v1";
 import { isChannelAttentionRoute, withChannelAttention } from "./channel-attention-v1";
+import { withChannelBridge } from "./channel-bridge-v1";
 import { withChannelBrowser, withChannelDraftBrowser } from "./channel-browser-v1";
 import { withChannelDraftIsolation, withChannelIsolation } from "./channel-isolation-v1";
 import {
@@ -56,6 +57,8 @@ export interface TeamSideRouteOptions {
   channelPicture?: boolean;
   /** channel-browser-v1: a channel keeps `browser`, as `channelIsolation` keeps `isolated`. */
   channelBrowser?: boolean;
+  /** channel-bridge-v1: a channel keeps `bridge`, its link to a room. Passed as `channelIsolation` is. */
+  channelBridge?: boolean;
   /** channel-seen-subtasks-v1: a waiting task of a channel page keeps `seenDependencies`. Passed as `channelAttention` is. */
   channelSeenSubtasks?: boolean;
   /** channel-task-waits-v1: the first page of a channel keeps `waits`. Passed as `channelAttention` is. */
@@ -92,7 +95,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
         : projected;
     const isolated = options?.channelIsolation && status < 400 ? withChannelIsolation(path, extended, value) : extended;
     const pictured = options?.channelPicture && status < 400 ? withChannelPicture(path, isolated, value) : isolated;
-    const browser = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
+    const browsed = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
+    const browser = options?.channelBridge && status < 400 ? withChannelBridge(path, browsed, value) : browsed;
     const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, browser, value) : browser;
     const waits = options?.channelTaskWaits && status < 400 ? withChannelTaskWaits(path, seen, value) : seen;
     return options?.channelAttention && status < 400 && isChannelAttentionRoute(path)
@@ -110,7 +114,8 @@ const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
       ? withChannelIsolation(CHANNEL_ROUTES.command, projected, value)
       : projected;
     const pictured = options?.channelPicture ? withChannelPicture(path, isolated, value) : isolated;
-    return options?.channelBrowser ? withChannelBrowser(CHANNEL_ROUTES.command, pictured, value) : pictured;
+    const browsed = options?.channelBrowser ? withChannelBrowser(CHANNEL_ROUTES.command, pictured, value) : pictured;
+    return options?.channelBridge ? withChannelBridge(CHANNEL_ROUTES.command, browsed, value) : browsed;
   },
 };
 const MCP_CODEC: TeamSideRouteCodec = {

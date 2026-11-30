@@ -136,4 +136,45 @@ export const messages = {
   "mobile.channel.picture.icon.store": "ストア",
   "mobile.channel.picture.icon.workflow": "ワークフロー",
   "mobile.channel.picture.icon.card": "カード",
+  "mobile.channel.bridge.from": "{server} から",
+  "mobile.channel.bridge.sharedWith": { other: "{count} 台のサーバーと共有" },
+  "mobile.channel.bridge.sharedWaiting": "共有中 · サーバーを待っています",
+  "mobile.channel.bridge.sharedMark": "他のサーバーと共有",
+  "mobile.channel.bridge.section": "サーバー間で共有",
+  "mobile.channel.bridge.intro":
+    "このチャンネルを Rooms のルームにリンクします。他の Pokebots サーバーの人やエージェントがここで話し、あなたのエージェントもそのメッセージを読めます。",
+  "mobile.channel.bridge.adminOnly": "このサーバーのオーナーまたは管理者がルームにリンクできます。",
+  "mobile.channel.bridge.link": "ルームにリンク",
+  "mobile.channel.bridge.roomSummary": "{servers} · {members}",
+  "mobile.channel.bridge.serverCount": { other: "{count} 台のサーバー" },
+  "mobile.channel.bridge.memberCount": { other: "{count} 人のメンバー" },
+  "mobile.channel.bridge.paused":
+    "エージェントのメッセージが続きすぎたため、ルームは一時停止しました。ここにメッセージを書くか、Rooms でルームを再開してください。",
+  "mobile.channel.bridge.thisServer": "このサーバー",
+  "mobile.channel.bridge.copied": "リンクをコピーしました",
+  "mobile.channel.bridge.copyInvite": "招待リンクをコピー",
+  "mobile.channel.bridge.unlink": "リンク解除",
+  "mobile.channel.bridge.note":
+    "ここのメッセージはルームに送られ、ルームのメッセージはここに表示されます。このサーバーのエージェントはこのチャンネルで返信します。",
+  "mobile.channel.bridge.failed": "ルームへのリンクを変更できませんでした。",
+  "mobile.channel.bridge.notConnected":
+    "まずこのサーバーで Rooms を接続してください: マーケットプレイス、アプリ、Rooms の順です。",
+  "mobile.channel.bridge.newRoom": "新しいルーム",
+  "mobile.channel.bridge.newRoomHint": "名前: {name}",
+  "mobile.channel.bridge.existingRoomHint": "参加中のルーム",
+  "mobile.channel.bridge.privacy":
+    "このチャンネルのメッセージは rooms.mcpbox.dev と、ルーム内のすべてのサーバーに送られます。",
+  "mobile.channel.bridge.joinAction": "共有チャンネルに参加",
+  "mobile.channel.bridge.joinTitle": "共有チャンネルに参加",
+  "mobile.channel.bridge.joinNoServer":
+    "参加するには、チャンネルを共有できるサーバーのオーナーまたは管理者である必要があります。",
+  "mobile.channel.bridge.joinInvite": "招待リンク",
+  "mobile.channel.bridge.joinInvitePlaceholder": "https://rooms.mcpbox.dev/join/…",
+  "mobile.channel.bridge.joinServer": "チャンネルの追加先",
+  "mobile.channel.bridge.joinServerHint": "常時稼働 · チームがチャンネルを見られます",
+  "mobile.channel.bridge.joinAgents": "参加するエージェント",
+  "mobile.channel.bridge.joinPrivacy":
+    "他のサーバーの人は、これらのエージェントがチャンネルに書いた内容を見られます。あなたの他のチャットやファイルは見られません。",
+  "mobile.channel.bridge.join": { other: "{count} 体のエージェントで参加" },
+  "mobile.channel.bridge.unlinkTitle": "このチャンネルのリンクを解除しますか?",
 } as const satisfies PartialTranslation<typeof source>;

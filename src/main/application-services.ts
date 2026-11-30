@@ -59,14 +59,17 @@ import {
   browserProxyConnection,
   createBrowserProfileService,
 } from "./browser-profile-service";
+import { ChannelBridgeService } from "./channel-bridge-service";
 import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-store";
 import { feedbackFacts, feedbackSender } from "./feedback";
 import { HostReleaseService, readInstallationMode } from "./host-release-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
+  currentServerImageBuild,
   HOSTED_UPDATE_TRIGGER,
   HostedUpdateAdapter,
+  serverBuildVersion,
 } from "./hosted-update-adapter";
 import { JoinedIntegrationAccess } from "./joined-integration-access";
 import { LicenseDesktopService } from "./license-service";
@@ -79,7 +82,8 @@ import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
-import { RoomsService } from "./rooms-service";
+import { callBridgedRooms, RoomsService } from "./rooms-service";
+import { initialPreferredProvider, needsServerDefaultCliDownload } from "./server-default-provider-clis";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 /**
  * The composition root. Every long-lived service the desktop app owns is built here, in one
@@ -348,7 +352,7 @@ import {
   setAboveAppsXWayland,
   usesX11Windows,
 } from "./linux-wayland-output";
-import { currentIntegrationCredential } from "./local-integration-credential";
+import { createCachedIntegrationCredential, currentIntegrationCredential } from "./local-integration-credential";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
@@ -386,6 +390,7 @@ import {
 import {
   DATA_SKILL_SLUG,
   ManagedSkillService,
+  POKEBOTS_GUIDE_SKILL_SLUG,
   ROOMS_SKILL_SLUG,
   SECOND_BRAIN_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
@@ -563,8 +568,6 @@ const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
 const PUSH_NOTIFICATION_FILE = "openbot-push-notifications-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const PROVIDER_CLI_APP_VERSION_FILE = "openbot-provider-cli-app-version-v1.json";
-/** The provider CLIs that a server downloads at start when it has none of them. */
-const SERVER_DEFAULT_PROVIDER_CLIS: readonly ManagedProviderId[] = ["claude", "codex", "cursor", "grok"];
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
@@ -709,6 +712,8 @@ const TEARDOWN_ORDER = {
   threadAutoArchive: 106.9,
   // Before the agent service: a listener starts turns in it.
   roomsListener: 106.95,
+  // Before the agent service: it writes room messages into channels.
+  channelBridge: 106.97,
   // Before the agent service, so no agent is handed a token file that is being removed.
   githubConnector: 107,
   // Before the agent service, so no payment wait outlives the agents that asked for it.
@@ -808,6 +813,7 @@ export interface ApplicationServices {
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
   rooms: RoomsService;
+  channelBridge: ChannelBridgeService;
   agentComputer: AgentComputerService;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
@@ -980,7 +986,10 @@ async function createMessagingServices({
   readHostId,
   issueGitHubRoute,
   openLink,
-}: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
+}: MessagingServicesContext): Promise<{
+  messaging: MessagingService;
+  signalIngress: SignalIngress;
+}> {
   /*
    * The Slack workspaces, Discord guilds and Telegram chats where the agents answer. The tokens use the same cipher as every other
    * secret; an unreadable file is reported, not fatal, and each workspace then connects again.
@@ -1230,8 +1239,11 @@ export async function createApplicationServices({
   // startup because its window must be able to appear immediately, but the two services its
   // critical actions drive are built hundreds of lines below. A single named local rather than
   // two lazy getters, so the gap is visible and bounded.
-  let criticalActionTargets: { agents: AgentService; host: HostService; remoteServers: RemoteServerManager } | null =
-    null;
+  let criticalActionTargets: {
+    agents: AgentService;
+    host: HostService;
+    remoteServers: RemoteServerManager;
+  } | null = null;
   const windowKind = aboveAppsWindowKind(Boolean(hostedServer || serverModeEnvironment || localServerChild));
   // Made here so the island menu can read it; it loads the saved language below, before the first window.
   const language = new LanguageService({
@@ -1447,8 +1459,8 @@ export async function createApplicationServices({
     undefined,
     DATA_SKILL_SLUG,
   );
-  // How to use two Apps marketplace listings. Each skill says it applies only when its app is connected.
-  const appSkills = [SECOND_BRAIN_SKILL_SLUG, ROOMS_SKILL_SLUG].map(
+  // Bundled Pokebots guide and two Apps marketplace guides (Second Brain and Rooms apply when connected).
+  const appSkills = [POKEBOTS_GUIDE_SKILL_SLUG, SECOND_BRAIN_SKILL_SLUG, ROOMS_SKILL_SLUG].map(
     (slug) =>
       new ManagedSkillService(
         app.isPackaged
@@ -2571,7 +2583,10 @@ export async function createApplicationServices({
               ),
             )
         : Effect.void,
-    preferredProvider: setupState.preferredProvider ?? "codex",
+    preferredProvider: initialPreferredProvider(
+      setupState.preferredProvider,
+      hostedServer !== null || serverModeEnvironment !== null,
+    ),
     bundledExecutables: providerRuntimes.bundledExecutables(),
     prepareAgentWorkspace: (agent) =>
       Effect.gen(function* () {
@@ -2760,6 +2775,36 @@ export async function createApplicationServices({
   });
   const listener = roomsListener;
   teardown.push(TEARDOWN_ORDER.roomsListener, "Rooms listening", () => Effect.runPromise(listener.stop()));
+  // Bridged channels: a channel linked to a room on Rooms shares its messages with other servers.
+  // Development only: `OPENBOT_DEV_ROOMS_URL` points bridged channels at a local fixture of the Rooms
+  // REST API (`scripts/rooms-api-fixture.ts`), signed in with `OPENBOT_DEV_ROOMS_TOKEN`, and
+  // `OPENBOT_DEV_SERVER_NAME` names this server in the room. A release build ignores all three.
+  const devRoomsUrl = appVariant === "dev" ? process.env.OPENBOT_DEV_ROOMS_URL : undefined;
+  const devRoomsToken = process.env.OPENBOT_DEV_ROOMS_TOKEN ?? null;
+  const bridgeRooms = devRoomsUrl
+    ? new RoomsService(
+        {
+          accessToken: () => Effect.succeed(devRoomsToken),
+          refreshAccessToken: () => Effect.succeed(null),
+        },
+        devRoomsUrl,
+      )
+    : rooms;
+  const devServerName = appVariant === "dev" ? process.env.OPENBOT_DEV_SERVER_NAME : undefined;
+  const bridgeCredential = devRoomsUrl ? null : createCachedIntegrationCredential(centralAuth, "rooms");
+  if (bridgeCredential) centralAuth.on("changed", () => bridgeCredential.clear());
+  const channelBridge = new ChannelBridgeService({
+    rooms: {
+      // An existing Rooms sign-in stays the bridge identity. The integration
+      // token is only for a host that has never signed in to Rooms.
+      call: (input) => callBridgedRooms(bridgeRooms, bridgeCredential ? () => bridgeCredential.current() : null, input),
+    },
+    channels: service.channels,
+    serverName: () => devServerName ?? host.getStatus().serverName ?? hostname(),
+    agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
+    personName: (personId, storedName) => host.channelPersonName(personId, storedName),
+  });
+  teardown.push(TEARDOWN_ORDER.channelBridge, "bridged channels", () => Effect.runPromise(channelBridge.stop()));
   teardown.push(TEARDOWN_ORDER.threadAutoArchive, "the automatic thread archive", () =>
     Effect.runPromise(threadAutoArchiveScheduler.close()),
   );
@@ -3237,10 +3282,9 @@ export async function createApplicationServices({
       }
       if (
         downloadsServerDefaultClis &&
-        provider.state === "not-installed" &&
-        SERVER_DEFAULT_PROVIDER_CLIS.includes(provider.id) &&
         !startedServerDefaultClis.has(provider.id) &&
-        !providerUse.off().includes(provider.id)
+        !providerUse.off().includes(provider.id) &&
+        needsServerDefaultCliDownload(provider, providerRuntimes.getStatus().providers[provider.id]?.phase)
       ) {
         startedServerDefaultClis.add(provider.id);
         const id = provider.id;
@@ -3898,6 +3942,8 @@ export async function createApplicationServices({
       : {}),
     // Rooms uses the host's encrypted MCP account and is restricted to owners and admins.
     rooms,
+    // Present, so the host advertises `channel-bridge-v1`: owners and admins link channels to rooms.
+    channelBridge,
     // Present, so the host advertises `agent-computer-v1`. An owner or admin connects it with an API key.
     agentComputer,
     // Present, so the host advertises `computer-live-view-v1`: the Open live view button of a chat card.
@@ -4278,7 +4324,7 @@ export async function createApplicationServices({
     ? new ReportQueue(
         fileReportStorage(join(app.getPath("userData"), "openbot-error-reports-v1.json")),
         openPanelTransport({
-          clientId: "6c989975-87ef-4f0c-857e-ab449a65b5c2",
+          clientId: "3b690d6f-e603-4207-b494-5d9e523ae63d",
           origin: "openbot-app://app",
           ...(analyticsCaptureUrl ? { endpoint: `${analyticsCaptureUrl}/track` } : {}),
         }),
@@ -4847,11 +4893,16 @@ export async function createApplicationServices({
   let updaterEnabled = updatesEnabled;
   let updaterCacheDirectory: string | undefined;
   let appImagePath: string | undefined;
+  // A Pokebots server image says its commit. All its images have one version, so its host stages
+  // and offers them by build, and Server Settings > Updates shows the commit ("0.73.0+5dfb288b7").
+  const imageBuild = containerInstaller ? currentServerImageBuild(currentVersion, process.env) : null;
+  const updaterVersion = imageBuild ? serverBuildVersion(imageBuild) : currentVersion;
   if (updatesEnabled && hostedInstaller) {
     updateAdapter = new HostedUpdateAdapter({
       currentVersion,
       arch: process.arch,
       ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : {}),
+      ...(imageBuild ? { imageBuild } : {}),
     });
   } else if (updatesEnabled) {
     const realAdapter = await loadElectronUpdater();
@@ -4864,7 +4915,7 @@ export async function createApplicationServices({
     }
   }
   const updater = new UpdateService(updateAdapter, {
-    currentVersion,
+    currentVersion: updaterVersion,
     enabled: updaterEnabled,
     autoDownload: updatePreference.autoDownload,
     beforeInstall: prepareForUpdateInstall,
@@ -4924,6 +4975,7 @@ export async function createApplicationServices({
       });
       yield* eventsRuntime.start();
       roomsListener?.start();
+      yield* channelBridge.start();
       yield* automation.sync();
       // Picks up the flows a restart stopped between one agent's answer and the next agent's message.
       yield* routineFlowRuntime.sweep();
@@ -5189,6 +5241,7 @@ export async function createApplicationServices({
     onePasswordConnector,
     bitwardenConnector,
     rooms,
+    channelBridge,
     agentComputer,
     passwordManagers,
     vault,

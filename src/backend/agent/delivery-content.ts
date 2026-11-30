@@ -423,13 +423,35 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
-  } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
+  } else if (context.agentTaskStart) {
     text = [
       "You started this task with openbot.start_task. It is a separate conversation beside your other chats, with this brief as its first message.",
       "Do the work in the brief here, and end with the result for the user: the user reads it in this task. Do not send it with openbot.send_message.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");
+  } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
+    const returnTaskId = context.senderTaskId ?? "main";
+    const sessionProtocol = delivery.replyToMessageId
+      ? [
+          "Another session of yours replied to a message you sent.",
+          `Message ID: ${delivery.messageId}`,
+          `This replies to message: ${delivery.replyToMessageId}`,
+          `Use this result and continue your work. Reply only if that session needs new information, with openbot.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false; never send an acknowledgement.`,
+        ]
+      : delivery.expectsReply === false
+        ? [
+            "Another session of yours sent this message with openbot.send_message.",
+            `Message ID: ${delivery.messageId}`,
+            NO_ANSWER_LINE,
+            "Use it if it changes your work, and continue. Send no reply, acknowledgement, or result back.",
+          ]
+        : [
+            "Another session of yours sent this message with openbot.send_message.",
+            `Message ID: ${delivery.messageId}`,
+            `Finish the request, then reply to that session with openbot.send_message: recipientAgentIds ["${delivery.sender.agentId}"], replyToMessageId "${delivery.messageId}", taskId "${returnTaskId}", expectsReply false.`,
+          ];
+    text = [...sessionProtocol, COLLABORATOR_SEPARATOR, displayText].join("\n");
   } else if (
     delivery.sender.kind === "agent" &&
     sources.steerFramedAsUser &&

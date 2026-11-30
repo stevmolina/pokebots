@@ -374,6 +374,10 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bun scripts/rooms-proxy-e2e.ts
 
+      - name: Run the bridged channels E2E check
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bun scripts/channel-bridge-e2e.ts
+
       - name: Run the Team API routes E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bun run test:team-api-routes

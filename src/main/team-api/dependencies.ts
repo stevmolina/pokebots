@@ -15,6 +15,7 @@ import type { PreviewFile } from "../attachment-previews";
 import type { listBackgroundProcesses, stopBackgroundProcess } from "../background-processes";
 import type { BrowserProfileService } from "../browser-profile-service";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
+import type { ChannelBridgeService } from "../channel-bridge-service";
 import type { ClaudeAiToolsControl } from "../claude-ai-tools-preference-store";
 import type { ClaudeCompactWindowControl } from "../claude-compact-window-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
@@ -824,6 +825,8 @@ export interface TeamApiOptions {
   onePasswordConnector?: TeamApiOnePasswordConnector | undefined;
   bitwardenConnector?: TeamApiBitwardenConnector | undefined;
   rooms?: RoomsService;
+  /** `channel-bridge-v1`: the links of channels to rooms on Rooms. */
+  channelBridge?: ChannelBridgeService;
   pokebotsIntegrations?: PokebotsIntegrationRoutes;
   agentComputer?: TeamApiAgentComputer | undefined;
   /** `computer-live-view-v1`: the live view link of one machine that this member may open, or null. */

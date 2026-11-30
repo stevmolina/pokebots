@@ -231,4 +231,13 @@ export const messages = {
   "error.team.providerUseInvalid": "Ce fournisseur n’a pas d’interrupteur d’activation.",
   "error.team.brainContextUnsupported": "Ce serveur ne prend pas en charge le contexte du cerveau.",
   "error.team.roomsListeningUnsupported": "Ce serveur ne prend pas en charge l'écoute de Rooms.",
+  "error.team.bridgeUnavailable":
+    "Ce serveur ne peut pas partager de canaux avec d’autres serveurs. Mettez-le à jour vers la dernière version de Pokebots.",
+  "error.team.bridgeRoomLinked": "Un autre canal de ce serveur est déjà lié à ce salon.",
+  "error.team.bridgeInviteOwnerOnly": "Seul le propriétaire du salon peut créer un lien d’invitation.",
+  "error.team.bridgeWaitingForOwner":
+    "Le propriétaire du salon doit d’abord vous approuver. Réessayez après son approbation.",
+  "error.team.bridgeInviteInvalid": "Ce lien d’invitation ne fonctionne plus. Demandez-en un nouveau.",
+  "error.team.bridgeAlreadyLinked": "Ce canal est déjà lié à un salon.",
+  "error.team.bridgeNotLinked": "Ce canal n’est lié à aucun salon.",
 } as const satisfies PartialTranslation<typeof source>;

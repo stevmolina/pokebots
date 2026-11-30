@@ -71,6 +71,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-user-control-v1";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHAT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_AI_TOOLS_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-ai-tools-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-api-key-v1";
@@ -208,6 +209,7 @@ import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-u
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
+import { HOME_AGENT_RULES_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import {
   HOST_APPEARANCE_CAPABILITY,
   HOST_APPEARANCE_EVENT,
@@ -395,6 +397,7 @@ import { hiddenTabTest, routeBrowser, visibleControlState } from "./team-api/rou
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
+import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
@@ -1328,6 +1331,7 @@ export class TeamApiServer {
       if ((await routeBitwardenConnector(context, this.#options.bitwardenConnector)) === "handled") return;
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
+      if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
       if (
         (await routeAgentComputer(context, this.#options.agentComputer, this.#options.computerLiveView)) === "handled"
       )
@@ -2631,6 +2635,7 @@ export class TeamApiServer {
       channelIsolation: route.capabilities.has(CHANNEL_ISOLATION_CAPABILITY),
       channelPicture: route.capabilities.has(CHANNEL_PICTURE_CAPABILITY),
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
+      channelBridge: route.capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
@@ -2970,6 +2975,8 @@ export class TeamApiServer {
           return integration !== undefined && integration.available?.() !== false;
         }
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
+        if (capability === CHANNEL_BRIDGE_CAPABILITY)
+          return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
@@ -3101,7 +3108,8 @@ export class TeamApiServer {
         if (capability === BROWSING_MEMORY_CAPABILITY) return this.#options.admin?.browsingMemory !== undefined;
         if (capability === PROMPT_CACHE_TTL_CAPABILITY) return this.#options.admin?.promptCacheTtl !== undefined;
         if (capability === CLAUDE_USER_SETUP_CAPABILITY) return this.#options.admin?.claudeUserSetup !== undefined;
-        if (capability === HOME_AGENT_RULES_CAPABILITY) return this.#options.admin?.homeAgentRules !== undefined;
+        if (capability === HOME_AGENT_RULES_CAPABILITY || capability === HOME_AGENT_RULES_V2_CAPABILITY)
+          return this.#options.admin?.homeAgentRules !== undefined;
         if (capability === BRAIN_CONTEXT_CAPABILITY) return this.#options.admin?.brainContext !== undefined;
         if (capability === ROOMS_LISTENING_CAPABILITY) return this.#options.admin?.roomsListening !== undefined;
         if (capability === THREAD_AUTO_ARCHIVE_CAPABILITY) return this.#options.admin?.threadAutoArchive !== undefined;

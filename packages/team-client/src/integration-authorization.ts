@@ -2,10 +2,32 @@ import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime
 import { POKEBOTS_INTEGRATIONS_ROUTES } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { Effect, Schema, Semaphore } from "effect";
 
+export type IntegrationAudience = "brain" | "rooms" | "computer";
+
+export interface IntegrationBearer {
+  accessToken: string;
+  expiresAt: number;
+}
+
 class IntegrationAuthorizationError extends Schema.TaggedError<IntegrationAuthorizationError>()(
   "IntegrationAuthorizationError",
   {},
 ) {}
+
+export function decodeIntegrationBearer(value: unknown): IntegrationBearer {
+  if (
+    isDynamicRecord(value) &&
+    isString(value.accessToken) &&
+    value.accessToken.length > 0 &&
+    value.accessToken.length <= 8192 &&
+    /^[A-Za-z0-9._~+/-]+=*$/u.test(value.accessToken) &&
+    isNumber(value.expiresAt) &&
+    Number.isSafeInteger(value.expiresAt) &&
+    value.expiresAt > Date.now()
+  )
+    return { accessToken: value.accessToken, expiresAt: value.expiresAt };
+  throw new IntegrationAuthorizationError();
+}
 
 export function decodeIntegrationGrant(value: unknown, hostId: string, sessionId: string): string {
   if (

@@ -89,6 +89,45 @@ export const CompactSidebar: Story = {
   render: () => <SidebarStatePlayground compact={true} />,
 };
 
+/**
+ * A channel shared with two other servers through a room on Rooms. Open it, then open its settings, to
+ * see the header pill give way: the channel title goes first, then the badge keeps only its marks.
+ */
+export const BridgedChannel: Story = {
+  render: () => (
+    <SidebarStatePlayground
+      compact={false}
+      options={{
+        channels: [
+          {
+            channel: {
+              id: "channel-launch-room",
+              name: "Launch room",
+              title: "Ship the 1.0 release on Friday",
+              instructions: "",
+              members: STORY_AGENT_SUMMARIES.slice(0, 3).map((agent) => ({ agentId: agent.id })),
+              leadAgentId: STORY_AGENT_SUMMARIES[0]?.id ?? null,
+              archived: false,
+              revision: 1,
+              createdAt: "2026-11-29T15:00:00.000Z",
+              bridge: {
+                roomId: "r_launch",
+                roomName: "Ship Pokebots 1.0",
+                paused: false,
+                servers: [
+                  { key: "5f3a9c21b0de", name: "Resorsi VPS", members: ["Vic", "Ledger"] },
+                  { key: "a1b2c3d4e5f6", name: "Contabo", members: ["Renzo", "Quill"] },
+                ],
+              },
+            },
+            messages: [],
+          },
+        ],
+      }}
+    />
+  ),
+};
+
 export const LinuxWindow: Story = {
   render: () => (
     <SidebarStatePlayground compact={false} options={{ appInfo: { ...STORY_APP_INFO, platform: "linux" } }} />

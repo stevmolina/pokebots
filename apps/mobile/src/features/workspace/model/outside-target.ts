@@ -87,7 +87,7 @@ export async function sideThreadDestination(
   try {
     // A host without side threads, or one that is offline, rejects: the agent's chat stays.
     const threads = await Promise.race([sources.loadThreads(serverId, agentId).catch(() => null), late]);
-    const thread = threads?.find((item) => item.threadId === threadId);
+    const thread = threads?.find((item) => item.id === threadId || item.threadId === threadId);
     return thread ? { type: "thread", serverId, agentId, taskId: thread.id } : null;
   } finally {
     clearTimeout(timer);
@@ -101,6 +101,8 @@ export function knownSideThread(
 ): SideThreadDestination | null {
   const { agentId, serverId, threadId } = target;
   if (!serverId || !threadId) return null;
-  const thread = sources.knownThreads(serverId, agentId)?.find((item) => item.threadId === threadId);
+  const thread = sources
+    .knownThreads(serverId, agentId)
+    ?.find((item) => item.id === threadId || item.threadId === threadId);
   return thread ? { type: "thread", serverId, agentId, taskId: thread.id } : null;
 }

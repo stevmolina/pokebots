@@ -282,7 +282,7 @@ its env file keeps that tag and offers no update in the app. An instance made be
 ### Automatic updates (Pokebots)
 
 `openbot-instance-auto-update.timer` runs `openbot-instance auto-update --all` every 10 minutes, so
-each instance updates by itself, as the Mac app and the main VPS server do. A push to `main` publishes
+each instance updates by itself, as the Mac app does. A push to `main` publishes
 `ghcr.io/stevmolina/pokebots:latest`, the default image of the instances. For each instance it:
 
 1. pulls the image and stops when the container already runs it, or when it is older than the
@@ -406,6 +406,91 @@ OpenBot does not update itself in a container. A new image replaces it. An insta
 `docker/instances` can ask the host for that from the app, see
 [Updates from the app](#updates-from-the-app). Do not go back to an older tag: an older OpenBot cannot
 open a database that a newer one migrated, so it does not start.
+
+### Updates from the app on a VPS (Pokebots)
+
+A VPS that runs one OpenBot container from a Compose stack, such as `/srv/stacks/openbot`, downloads
+new images by itself and installs one only when the owner or an admin selects Install in Server
+Settings > Updates, on the desktop, the web client or the phone. An install restarts the server, and
+each restart drops every client, so it never happens by itself.
+
+Set it up once, as root, from a checkout of this repository on the VPS:
+
+```sh
+sudo BACKUP_NAME=resorsi docker/vps-update/openbot-vps-update setup --recreate
+```
+
+`setup` writes `/etc/openbot-vps-update.env` (`STACK_DIR`, `CONTAINER_NAME`, `IMAGE_REF`,
+`BACKUP_DIR=/home/ubuntu/backups`, `BACKUP_NAME`, `BACKUP_KEEP=3`), installs
+`/usr/local/sbin/openbot-vps-update` and the units of `docker/vps-update`, and copies the files that
+it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes the old automatic swap
+(`openbot-vps-auto-update`). It adds `compose.update.yaml` to the stack through `COMPOSE_FILE` in its
+`.env`. `--recreate` makes the container again once, with the update folders; clients reconnect.
+`setup` needs `rsync`. At its end, it starts the first pre-copy (see below) in the background.
+
+| Part | What it does |
+| --- | --- |
+| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. |
+| `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
+| `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. |
+| `status/enabled` | OpenBot offers updates from the app only when this file is there. |
+
+All Pokebots images of one release have the same version, such as `0.73.0-custom`. So the host and
+the app compare builds: a newer version is newer; with the same version, the commit must differ and
+its time (`org.opencontainers.image.created`, the commit time) must be later. An older build is never
+offered: an older OpenBot cannot open a database that a newer one migrated. The app shows the build
+as `0.73.0+<commit>`, and "Update ready: build <commit>".
+
+The backup is a mirror of the data volume, `BACKUP_DIR/openbot-<BACKUP_NAME>-mirror/data` (root
+only), on the same disk. It needs about as much free space as the volume. While a build is staged, a
+background job (`openbot-vps-update precopy`, the transient unit `openbot-vps-update-precopy`, at the
+lowest CPU and disk priority) copies the volume to the mirror with rsync while the server runs, when
+the mirror is older than `MIRROR_REFRESH_SECONDS` (600). The first copy takes minutes; later copies
+take only the changes. The mirror leaves out download caches, such as the Bun, npm and Playwright
+caches and the Chromium caches (`BACKUP_EXCLUDES` in the script has the list and the reasons). It
+keeps all user data: agent folders, databases, provider state, sessions and browser logins.
+
+When a person selects Install, the app tells the clients that the server restarts, stops its work and
+writes `update-install`. The host then:
+
+1. takes the staged image without a new download, so it installs the build that the app showed
+   (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
+   image and checks that it is a newer build; when it is not, it only restarts the container;
+2. stops a pre-copy or archive job that runs, tags the running image `openbot-vps:previous` and stops
+   the container;
+3. syncs the changes since the pre-copy to the mirror (the final sync). The container is stopped, so
+   the copy is consistent, also for SQLite with its `-wal` and `-shm` files. It runs one rsync for
+   each folder in `OpenBot/Agents/<agent>/`, one for each other folder at the root of the volume and
+   one for the rest, `SYNC_JOBS` (the CPU count) at once. It leaves out the `node_modules` folders in
+   agent folders: only a package manager that an agent runs writes them, never OpenBot, and they are
+   most of the files. A failed sync starts the old container again and changes nothing;
+4. moves `openbot-vps:current` to the new image, makes the container again and waits until it answers,
+   and is online when it was online before;
+5. when it does not come back, restores the data from the mirror (the caches and the agent
+   `node_modules` folders on the volume stay) and the old image, and skips that image until a newer
+   one is published;
+6. starts a background job (`openbot-vps-update archive`) that copies the agent `node_modules`
+   folders to the mirror, then compresses the mirror to
+   `BACKUP_DIR/openbot-<BACKUP_NAME>-<time>.tar.zst` (or `.tgz`), with a `.sha256` file, and keeps
+   the newest `BACKUP_KEEP` archives. It writes one line to `/var/lib/openbot-vps-update/host/archives.log`.
+
+On the Personal VPS (20 GB, 1.5 million files, 1.2 million of them in agent `node_modules` folders),
+the old install stopped the server for 288 s to make the archive. A final sync of all files took
+about 9 s there; without the agent `node_modules` folders it walks about 1.6 s. The script checks a
+starting container every 0.25 s (`POLL_SECONDS`).
+
+`sudo openbot-vps-update status` shows the running and the staged build, the mirror, and the last
+install and archive. `sudo openbot-vps-update install` installs the staged build from the shell. Each
+install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with the seconds from the
+stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`) and of each phase.
+`journalctl -u openbot-vps-update -u openbot-vps-update-stage -u openbot-vps-update-precopy -u
+openbot-vps-update-archive` shows what the host did. To restore an archive by hand, stop the
+container, empty the volume folder and extract the archive into it with `tar --numeric-owner`.
+`scripts/vps-update-e2e.ts` checks the request flow, the build rule, the mirror and the rollback.
+
+To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-stage.timer`, remove
+`COMPOSE_FILE` from the `.env` of the stack and the requests line from `/etc/fstab`, then
+`docker compose up -d`. Remove the mirror folder to free its disk space.
 
 ### Update automation
 

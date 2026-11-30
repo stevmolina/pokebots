@@ -12,9 +12,9 @@ import { useAppForeground } from "@/shared/lib/use-app-foreground";
 
 export function RoomsScreen() {
   const { serverId = "" } = useLocalSearchParams<{ serverId: string }>();
-  const { canUsePokebotsIntegrations } = useMobileWorkspace();
+  const { canUseDirectRooms, canUsePokebotsIntegrations } = useMobileWorkspace();
   const [native, onSelect] = useState(false);
-  const builtIn = canUsePokebotsIntegrations(serverId);
+  const builtIn = canUseDirectRooms || canUsePokebotsIntegrations(serverId);
   const profile = builtIn && native ? "native" : undefined;
   return (
     <RoomsServerScreen

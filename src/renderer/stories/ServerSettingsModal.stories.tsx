@@ -97,7 +97,7 @@ function hostRulesStory(capabilities: string[]): Story {
     },
     render: (args) => {
       const [preference, setPreference] = createSignal<HomeAgentRulesPreference>({ enabled: false, files: [] });
-      const availableFiles: HomeAgentRuleFile[] = ["agents.md", "proof.md"];
+      const availableFiles: HomeAgentRuleFile[] = ["approval.md", "writing.md", "brain.md", "agents.md", "proof.md"];
       return (
         <ServerSettingsStory
           settings={{
@@ -653,6 +653,24 @@ const remoteUpdateArgs = {
 export const RemoteUpdateAvailable: Story = {
   args: remoteUpdateArgs,
   render: (args) => <ServerSettingsStory settings={args} hostUpdate={STORY_HOST_UPDATE} />,
+};
+
+/** A VPS on a Pokebots server image: all its images have one version, so the host offers a build. */
+export const RemoteUpdateBuildReady: Story = {
+  args: remoteUpdateArgs,
+  render: (args) => (
+    <ServerSettingsStory
+      settings={args}
+      hostUpdate={{
+        ...STORY_HOST_UPDATE,
+        phase: "ready",
+        progress: 100,
+        currentVersion: "0.73.0+5dfb288b7",
+        availableVersion: "0.73.0+9c41d2e07",
+        autoInstall: false,
+      }}
+    />
+  ),
 };
 
 export const RemoteUpdateWaiting: Story = {

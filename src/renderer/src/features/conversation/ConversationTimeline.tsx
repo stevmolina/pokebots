@@ -1,4 +1,5 @@
 import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
+import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import type { AgentApproval, ConversationMessageSender, MessageReaction } from "@pokebots/contracts/ipc";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
@@ -475,6 +476,15 @@ export function ConversationTimeline() {
   // the team. The member id seeds the colour of the name and the bubble, so it stays the same before
   // presence loads, after the person leaves, and on mobile.
   const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
+    // A person on another server, through a linked room: the name, then the server.
+    const bridged = bridgedAuthorOrigin(sender);
+    if (bridged)
+      return {
+        kind: "member",
+        name: bridged.sender || t("chat.message.memberFallback"),
+        avatarSeed: sender.id,
+        origin: { server: bridged.server, serverKey: bridged.serverKey },
+      };
     const member = props.presence.members.find((candidate) => candidate.id === sender.id);
     return {
       kind: "member",

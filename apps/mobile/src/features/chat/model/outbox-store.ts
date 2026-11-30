@@ -1,4 +1,5 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@pokebots/team-client/remote-peer";
+import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import {
   type DecodedOutbox,
@@ -233,6 +234,7 @@ export class OutboxStore {
       replyToMessageId: string | null;
       files: readonly ChatAttachment[];
       createArtifact?: boolean;
+      busy?: BusySendAction;
     },
     replaces: readonly string[] = [],
   ): OutboxMessage {
@@ -246,6 +248,7 @@ export class OutboxStore {
       clientMessageId,
       target,
       ...(input.createArtifact ? { createArtifact: true } : {}),
+      ...(input.busy ? { busy: input.busy } : {}),
       text: input.text,
       replyToMessageId: input.replyToMessageId,
       files: files.map((file) => ({
