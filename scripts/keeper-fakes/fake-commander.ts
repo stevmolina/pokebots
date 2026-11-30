@@ -114,7 +114,7 @@ export function saveKsmState(state: string, value: FakeKsmState): void {
 }
 
 /** As `ksm_prepare` of the bridge: each part that is there stays. A failure is the bridge's error code. */
-function ksmPrepare(): FakeKsmState | string {
+function ksmPrepare(): FakeKsmState | "folder-private" | "ksm-off" {
   if (existsSync(join(STATE, "private-folder"))) return "folder-private";
   if (existsSync(join(STATE, "ksm-off"))) return "ksm-off";
   const ksm = readKsmState(STATE);
