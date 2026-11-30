@@ -20,6 +20,7 @@ import { agentLaunchPath, isExecutable, isWindowsRunnable } from "./cli";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
+import type { McpSignInOffer } from "./mcp-oauth-provider";
 import { getRecord } from "./protocol";
 import { isRemoteComputerMcpServerId, remoteComputerMcpServerAgentId } from "./remote-computer-mcp";
 
@@ -126,6 +127,13 @@ export type McpEndpointSource = (
 ) => Effect.Effect<McpEndpoint | McpEndpointRefusal, McpOperationError>;
 
 /**
+ * What Sign in would do for an http server that the hand-off gives with no credential
+ * (`McpGateway.signInOffer`). Muse asks it: a session server that fails its start in Muse is left
+ * out with no report to OpenBot, so OpenBot must find a server that asks for a sign-in itself.
+ */
+export type McpSignInOfferSource = (config: McpServerConfig) => Effect.Effect<McpSignInOffer>;
+
+/**
  * Why an enabled configuration was not given to a provider.
  *
  * `working_directory_unsupported` is the only one that describes a perfectly valid server: it names
@@ -134,7 +142,8 @@ export type McpEndpointSource = (
  *
  * `failed_in_provider` is a failed start that the provider's other report of the same failure also
  * shows, such as a sign-in. Its `detail` is the whole sentence that the other report shows, so the
- * user reads it once.
+ * user reads it once. Muse has no other report: it starts each session server as optional and leaves
+ * out one that fails, so this is the only report of a server that asks for a sign-in.
  */
 type McpDropReason =
   | "command_not_found"
