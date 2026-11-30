@@ -645,7 +645,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Compila gli accessi del browser su {host} da Bitwarden o Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} accede con la propria CLI di Bitwarden. Nella tua cassaforte, crea una cartella chiamata Shared with OpenBot e mettici solo gli accessi che gli agenti possono usare. Nella cassaforte web, apri Impostazioni › Sicurezza › Chiavi e mostra la tua chiave API.",
+    "{host} accede con la propria CLI di Bitwarden. Nella tua cassaforte, crea una cartella chiamata Shared with Pokebots e mettici solo gli accessi che gli agenti possono usare. Nella cassaforte web, apri Impostazioni › Sicurezza › Chiavi e mostra la tua chiave API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Indirizzo del server",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, o l’indirizzo del tuo server Vaultwarden. {host} deve raggiungerlo tramite HTTPS.",
@@ -659,7 +659,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} sta accedendo a Bitwarden. Il primo accesso può richiedere alcuni minuti.",
   "mobile.server.connectors.bitwarden.folderTitle": "Cartella condivisa",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with OpenBot",
+  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Cartella in Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Sposta un accesso in questa cartella in Bitwarden per permettere agli agenti di usarlo. Rimuovilo per smettere.",

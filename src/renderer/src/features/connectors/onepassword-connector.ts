@@ -1,5 +1,11 @@
-import { DISCONNECTED_ONEPASSWORD_CONNECTOR, type OnePasswordConnectorStatus } from "@pokebots/contracts/ipc";
+import {
+  DISCONNECTED_ONEPASSWORD_CONNECTOR,
+  NO_ONEPASSWORD_MACHINES,
+  type OnePasswordConnectorStatus,
+  type OnePasswordMachines,
+} from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
+import type { OnePasswordMachinesSectionProps } from "@pokebots/ui/features/settings/OnePasswordMachinesSection";
 import { currentText } from "@pokebots/ui/text";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -9,7 +15,11 @@ import {
   createConnectorActions,
   NO_WATCH,
 } from "./connector-controller";
-import { type OnePasswordConnectorPort, onePasswordConnectorPort } from "./onepassword-connector-port";
+import {
+  type OnePasswordConnectorPort,
+  type OnePasswordMachinesPort,
+  onePasswordConnectorPort,
+} from "./onepassword-connector-port";
 
 /**
  * The 1Password connection of this computer or of a joined server. Reads the status once and then
@@ -25,6 +35,8 @@ export function createOnePasswordConnector(
   port: () => OnePasswordConnectorPort = onePasswordConnectorPort,
   /** The joined server whose connection this is, or undefined for this computer's. */
   hostName?: () => string | undefined,
+  /** This computer's joined servers, which it sets up with 1Password. Absent on other pages. */
+  machinesPort?: () => OnePasswordMachinesPort,
 ): ConnectorController {
   const [status, setStatus] = createSignal<OnePasswordConnectorStatus>(DISCONNECTED_ONEPASSWORD_CONNECTOR);
   /** False until the first status read ends. Until then, the page does not show the default status. */
@@ -88,6 +100,8 @@ export function createOnePasswordConnector(
       });
   };
 
+  const machines = machinesPort ? createOnePasswordMachines(machinesPort) : undefined;
+
   return {
     id: "onepassword",
     ready: read,
@@ -124,7 +138,41 @@ export function createOnePasswordConnector(
         onConnectWithToken: (token) => run(() => port().connectWithToken(token), true, "connected"),
         onCancel: () => run(() => port().cancel(), false),
         onDisconnect: () => run(() => port().disconnect(), true, "disconnected"),
+        machines,
       },
     },
+  };
+}
+
+/**
+ * The machine list of this computer's page. It reads the list while the section shows and follows
+ * main's event: an automatic setup can start while the page is open. The tokens stay in main.
+ */
+function createOnePasswordMachines(port: () => OnePasswordMachinesPort): OnePasswordMachinesSectionProps {
+  const [machines, setMachines] = createSignal<OnePasswordMachines>(NO_ONEPASSWORD_MACHINES);
+  const actions = createConnectorActions("connector.onePassword.actionFailed", "onepassword");
+  const show = (next: OnePasswordMachines) => {
+    if (!actions.disposed()) setMachines(next);
+  };
+  const run = (action: () => Promise<OnePasswordMachines>) => actions.run(action, { done: show });
+  return {
+    get machines() {
+      return machines();
+    },
+    get busy() {
+      return actions.busy();
+    },
+    onWatch: () => {
+      const stop = port().onMachinesChanged(show);
+      void port()
+        .machines()
+        .then(show)
+        .catch(() => undefined);
+      return stop;
+    },
+    onConnect: (serverId) => run(() => port().connectMachine(serverId)),
+    onConnectAll: () => run(() => port().connectAllMachines()),
+    onRemove: (serverId) => run(() => port().removeMachine(serverId)),
+    onSetAutomatic: (automatic) => run(() => port().setAutomaticMachines(automatic)),
   };
 }

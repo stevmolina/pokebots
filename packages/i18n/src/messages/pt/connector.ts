@@ -490,7 +490,7 @@ export const messages = {
   "connector.onePassword.description":
     "Compartilhe um cofre dedicado do 1Password com o Pokebots por meio de uma conta de serviço, para que os agentes possam entrar em sites no navegador do Pokebots.",
   "connector.onePassword.howItWorks":
-    "A conexão cria um cofre “Shared with OpenBot” na sua conta do 1Password e uma conta de serviço que só consegue ler esse cofre. O Pokebots preenche os logins salvos no navegador deste computador, então só os itens que você mover para esse cofre são compartilhados. Os agentes nunca veem uma senha.",
+    "A conexão cria um cofre “Shared with Pokebots” na sua conta do 1Password e uma conta de serviço que só consegue ler esse cofre. O Pokebots preenche os logins salvos no navegador deste computador, então só os itens que você mover para esse cofre são compartilhados. Os agentes nunca veem uma senha.",
   "connector.onePassword.connect": "Conectar o 1Password",
   "connector.onePassword.setupTitle": "Configuração",
   "connector.onePassword.stepCliTitle": "Instalar a CLI do 1Password",
@@ -511,7 +511,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "Verificar de novo",
   "connector.onePassword.stepVaultTitle": "Criar o cofre compartilhado",
   "connector.onePassword.stepVaultDescription":
-    "O Pokebots cria o cofre “Shared with OpenBot” e uma conta de serviço que só consegue lê-lo. O 1Password pede sua aprovação.",
+    "O Pokebots cria o cofre “Shared with Pokebots” e uma conta de serviço que só consegue lê-lo. O 1Password pede sua aprovação.",
   "connector.onePassword.useTokenDescription":
     "Em vez destes passos, cole um token de conta de serviço do 1Password.com.",
   "connector.onePassword.useTokenAction": "Usar token",
@@ -541,12 +541,35 @@ export const messages = {
     "{host} se conecta com um token de conta de serviço. No 1Password.com, crie uma conta de serviço que possa ler apenas o cofre que você compartilha com o Pokebots e cole o token dela aqui. {host} verifica o token e o guarda; este computador não. Os agentes nunca veem uma senha.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} esquece o token. O cofre e a conta de serviço continuam no 1Password; remova-os lá se não precisar mais deles.",
+  "connector.onePassword.machinesTitle": "Suas máquinas",
+  "connector.onePassword.machinesDescription":
+    "O Pokebots cria uma conta de serviço somente leitura separada para cada servidor que você tem ou administra. Cada servidor lê o cofre compartilhado com o próprio token, então você pode cortar um servidor sozinho.",
+  "connector.onePassword.machinesShareNote":
+    "O Pokebots não escolhe quem mais pode ler o cofre. Para dar acesso a colegas, compartilhe o cofre no 1Password.",
+  "connector.onePassword.connectAllMachines": "Conectar todas as máquinas",
+  "connector.onePassword.machinesAutomatic": "Configurar novas máquinas automaticamente",
+  "connector.onePassword.machinesAutomaticDescription":
+    "O Pokebots configura uma vez cada novo servidor que você tem ou administra. Ele não configura de novo um servidor que você removeu.",
+  "connector.onePassword.machinesEmpty": "Você ainda não entrou em nenhum servidor.",
+  "connector.onePassword.machineConnected": { one: "Conectado · {count} login", other: "Conectado · {count} logins" },
+  "connector.onePassword.machineConnectedNoCount": "Conectado",
+  "connector.onePassword.machineNotSetUp": "Não configurado",
+  "connector.onePassword.machineSettingUp": "Configurando",
+  "connector.onePassword.machineFailed": "Falhou: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Removido. O servidor esqueceu o token. Para parar também “{name}”, revogue-a em 1Password.com em Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Só um proprietário ou administrador pode configurar este servidor",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Atualize o servidor para usar o 1Password",
+  "connector.onePassword.machineChecking": "Verificando",
+  "connector.onePassword.machineConnect": "Conectar",
+  "connector.onePassword.machineRemove": "Remover",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Preencher logins do navegador a partir do Bitwarden.",
   "connector.bitwarden.setup":
-    "Instale a CLI do Bitwarden e entre com bw login. Crie uma pasta chamada Shared with OpenBot e coloque nela apenas os logins que os agentes podem usar. Execute bw unlock --raw e cole a chave de sessão abaixo. Não cole sua senha mestra.",
+    "Instale a CLI do Bitwarden e entre com bw login. Crie uma pasta chamada Shared with Pokebots e coloque nela apenas os logins que os agentes podem usar. Execute bw unlock --raw e cole a chave de sessão abaixo. Não cole sua senha mestra.",
   "connector.bitwarden.scope":
-    "Todos os agentes deste computador podem usar logins correspondentes em Shared with OpenBot. O Pokebots usa origens HTTPS exatas. Ele não usa itens que exigem senha mestra ou regra personalizada de URI.",
+    "Todos os agentes deste computador podem usar logins correspondentes em Shared with Pokebots. O Pokebots usa origens HTTPS exatas. Ele não usa itens que exigem senha mestra ou regra personalizada de URI.",
   "connector.bitwarden.session":
     "A chave de sessão fica na memória. Conecte de novo após 8 horas sem uso do cofre ou após o Pokebots fechar. Desconectar interrompe o acesso do Pokebots; não bloqueia outros clientes Bitwarden.",
   "connector.bitwarden.sessionKey": "Chave de sessão do Bitwarden",
@@ -562,16 +585,16 @@ export const messages = {
   "connector.bitwarden.descriptionHost":
     "Preencha logins do navegador em {host} a partir do Bitwarden ou do Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} entra com a própria CLI do Bitwarden. No seu cofre, crie uma pasta chamada Shared with OpenBot e coloque nela apenas os logins que os agentes podem usar. No cofre web, abra Configurações › Segurança › Chaves e veja sua chave de API. Informe abaixo o endereço do servidor, client_id, client_secret e sua senha mestra.",
+    "{host} entra com a própria CLI do Bitwarden. No seu cofre, crie uma pasta chamada Shared with Pokebots e coloque nela apenas os logins que os agentes podem usar. No cofre web, abra Configurações › Segurança › Chaves e veja sua chave de API. Informe abaixo o endereço do servidor, client_id, client_secret e sua senha mestra.",
   "connector.bitwarden.scopeHost":
-    "Todos os agentes em {host} podem usar os logins correspondentes em Shared with OpenBot. O Pokebots usa origens HTTPS exatas. Ele não usa itens que pedem a senha mestra nem itens com uma regra personalizada de correspondência de URI.",
+    "Todos os agentes em {host} podem usar os logins correspondentes em Shared with Pokebots. O Pokebots usa origens HTTPS exatas. Ele não usa itens que pedem a senha mestra nem itens com uma regra personalizada de correspondência de URI.",
   "connector.bitwarden.sessionHost":
     "{host} guarda a chave de API e a senha mestra criptografadas, para desbloquear de novo depois de reiniciar. Este computador não as guarda. Desconectar as remove de {host}. {host} precisa acessar o endereço do servidor por HTTPS.",
   "connector.bitwarden.serverUrl": "Endereço do servidor",
   "connector.bitwarden.folderTitle": "Pasta compartilhada",
   "connector.bitwarden.folderDescription":
     "Mova um login para esta pasta no Bitwarden para que os agentes possam usá-lo. Remova-o para parar.",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Pasta no Bitwarden",
   "connector.bitwarden.clientId": "client_id da chave de API",
   "connector.bitwarden.clientSecret": "client_secret da chave de API",
@@ -592,7 +615,7 @@ export const messages = {
     "Conectar abre o login do Proton no seu navegador. Depois, o Pokebots cria o cofre compartilhado e guarda só uma chave somente leitura.",
   "connector.protonPass.setupDescriptionHost":
     "Conectar abre o login do Proton no seu navegador. Depois, {host} cria o cofre compartilhado e guarda só uma chave somente leitura.",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup":
     "O Pokebots cria este cofre quando você conecta. Mova logins para ele para compartilhá-los.",
   "connector.protonPass.showSteps": "Ver etapas",
@@ -658,7 +681,7 @@ export const messages = {
     "Digite seu e-mail e sua senha mestra do Keeper. {host} os entrega ao Keeper Commander uma única vez e não os guarda. Keeper Commander é a ferramenta de linha de comando do Keeper.",
   "connector.keeper.emailLabel": "E-mail",
   "connector.keeper.passwordLabel": "Senha mestra",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "O Pokebots cria esta pasta no seu cofre quando você conecta. Mova logins para ela para compartilhá-los.",
   "connector.keeper.showSteps": "Ver etapas",

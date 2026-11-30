@@ -38,7 +38,7 @@ function connected(manager: PasswordManagerId): PasswordManagerStatus {
   return {
     ...idle(manager),
     state: "connected",
-    vaultNames: ["Shared with OpenBot"],
+    vaultNames: ["Shared with Pokebots"],
     loginCount: 12,
     // Keeper keeps no access key, so its connection does not expire on a date.
     expiresAt: manager === "keeper" ? null : Date.now() + MOCK_KEY_DAYS * 24 * 60 * 60 * 1_000,

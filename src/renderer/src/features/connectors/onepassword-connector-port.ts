@@ -1,14 +1,35 @@
 import type { OnePasswordConnectorStatus, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 
+/** The endpoints that set up the user's joined servers from this computer. */
+type MachineEndpoints =
+  | "machines"
+  | "connectMachine"
+  | "connectAllMachines"
+  | "removeMachine"
+  | "setAutomaticMachines"
+  | "onMachinesChanged";
+
 /** What the 1Password page reaches: one 1Password connection, of this computer or of a joined server. */
 export type OnePasswordConnectorPort = Omit<
   OpenBotDesktopApi["onePasswordConnector"],
-  "hostStatus" | "hostConnectWithToken" | "hostDisconnect"
+  "hostStatus" | "hostConnectWithToken" | "hostDisconnect" | MachineEndpoints
 >;
+
+/**
+ * The joined servers that this computer sets up, each with its own service account. Only this
+ * computer has it: its 1Password app and CLI make the tokens. A joined server's page and the web
+ * client have no such port.
+ */
+export type OnePasswordMachinesPort = Pick<OpenBotDesktopApi["onePasswordConnector"], MachineEndpoints>;
 
 /** Read on each call: tests and stories replace `window.openbot` per case. */
 export function onePasswordConnectorPort(): OnePasswordConnectorPort {
+  return window.openbot.onePasswordConnector;
+}
+
+/** Read on each call, as `onePasswordConnectorPort` is. */
+export function onePasswordMachinesPort(): OnePasswordMachinesPort {
   return window.openbot.onePasswordConnector;
 }
 
