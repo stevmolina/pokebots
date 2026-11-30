@@ -1,5 +1,4 @@
 import type { KnipConfig } from "knip";
-import { LEGACY_SCOPE_NAMES } from "./scripts/legacy-openbot-scope";
 
 // Stylesheets load packages with `@import`. Knip reads only script files, so this turns each
 // `@import "<package>"` into a script import that it can follow.
@@ -97,8 +96,6 @@ const config: KnipConfig = {
       ],
       project: ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts"],
       ignoreDependencies: [
-        // Temporary `@openbot/<package>` aliases for open branches (scripts/legacy-openbot-scope.ts).
-        ...LEGACY_SCOPE_NAMES,
         // `packages/ui` declares and imports these. The root copies date from before the UI moved to
         // that package; removing them changes what electron-builder packs, so it needs a package check.
         "@speed-highlight/core",

@@ -12,7 +12,6 @@
     { "path": "vendor/", "reason": "Vendored third-party sources and patches." },
     { "path": "scripts/openbot-references-allowlist.json", "reason": "This file." },
     { "path": "scripts/check-openbot-references.ts", "reason": "The check names what it looks for." },
-    { "path": "scripts/legacy-openbot-scope.ts", "reason": "The temporary alias list names the old scope." },
     { "path": "scripts/pokebots-rename-packages.ts", "reason": "The rename script names the old scope." },
     { "path": "scripts/pokebots-rename-catalogs.ts", "reason": "The rename script names the old product word." },
     { "path": "scripts/pokebots-brand-text.ts", "reason": "The text rules name the old product word." },

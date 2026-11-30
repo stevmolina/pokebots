@@ -49,21 +49,7 @@
         "@electron/fuses": "1.8.0",
         "@fontsource-variable/inter": "catalog:",
         "@kobalte/core": "catalog:",
-        "@openbot/auth-api": "workspace:@pokebots/auth-api@*",
-        "@openbot/brand": "workspace:@pokebots/brand@*",
-        "@openbot/contracts": "workspace:@pokebots/contracts@*",
-        "@openbot/i18n": "workspace:@pokebots/i18n@*",
         "@openbot/logging": "workspace:@pokebots/logging@*",
-        "@openbot/mobile": "workspace:@pokebots/mobile@*",
-        "@openbot/mobile-updates": "workspace:@pokebots/mobile-updates@*",
-        "@openbot/remote-api": "workspace:@pokebots/remote-api@*",
-        "@openbot/site-router": "workspace:@pokebots/site-router@*",
-        "@openbot/status": "workspace:@pokebots/status@*",
-        "@openbot/team-client": "workspace:@pokebots/team-client@*",
-        "@openbot/telemetry": "workspace:@pokebots/telemetry@*",
-        "@openbot/ui": "workspace:@pokebots/ui@*",
-        "@openbot/user-errors": "workspace:@pokebots/user-errors@*",
-        "@openbot/whatsapp": "workspace:@pokebots/whatsapp@*",
         "@paper-design/shaders": "catalog:",
         "@pokebots/brand": "workspace:*",
         "@pokebots/contracts": "workspace:*",
@@ -1181,35 +1167,7 @@
 
     "@oozcitak/util": ["@oozcitak/util@10.0.0", "", {}, "sha512-hAX0pT/73190NLqBPPWSdBVGtbY6VOhWYK3qqHqtXQ1gK7kS2yz4+ivsN07hpJ6I3aeMtKP6J6npsEKOAzuTLA=="],
 
-    "@openbot/auth-api": ["@pokebots/auth-api@workspace:apps/auth-api"],
-
-    "@openbot/brand": ["@pokebots/brand@workspace:packages/brand"],
-
-    "@openbot/contracts": ["@pokebots/contracts@workspace:packages/contracts"],
-
-    "@openbot/i18n": ["@pokebots/i18n@workspace:packages/i18n"],
-
     "@openbot/logging": ["@pokebots/logging@workspace:packages/logging"],
-
-    "@openbot/mobile": ["@pokebots/mobile@workspace:apps/mobile"],
-
-    "@openbot/mobile-updates": ["@pokebots/mobile-updates@workspace:apps/mobile-updates"],
-
-    "@openbot/remote-api": ["@pokebots/remote-api@workspace:remote/api"],
-
-    "@openbot/site-router": ["@pokebots/site-router@workspace:apps/site-router"],
-
-    "@openbot/status": ["@pokebots/status@workspace:apps/status"],
-
-    "@openbot/team-client": ["@pokebots/team-client@workspace:packages/team-client"],
-
-    "@openbot/telemetry": ["@pokebots/telemetry@workspace:packages/telemetry"],
-
-    "@openbot/ui": ["@pokebots/ui@workspace:packages/ui"],
-
-    "@openbot/user-errors": ["@pokebots/user-errors@workspace:packages/user-errors"],
-
-    "@openbot/whatsapp": ["@pokebots/whatsapp@workspace:packages/whatsapp"],
 
     "@openpanel/react-native": ["@openpanel/react-native@1.4.2", "", { "dependencies": { "@openpanel/sdk": "1.3.2" }, "peerDependencies": { "expo-application": "5 - 7", "expo-constants": "14 - 18", "react-native": "*" } }, "sha512-VC9axx2jcyTIuaAVpx2TTR3W7G31n3M2/yOjXLe7TY1Bqv73uyRw+4ZBoNM5OnbKjg/XFYx6sPKMT602omTxpA=="],
 
