@@ -6,7 +6,7 @@
  * The icon of each thread shows its state, as the tabs of the chat header do.
  */
 
-import { Button, ChevronDown, MessageCirclePlus, Popover } from "@pokebots/ui";
+import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
@@ -14,11 +14,15 @@ import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import type { ThreadItem } from "../conversation/threads/thread-types";
 import { sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
-import { type SidebarThreadListMode, sidebarThreadList, sidebarThreadListMode } from "./sidebar-thread-list";
+import {
+  type SidebarThreadListMode,
+  sidebarThreadList,
+  sidebarThreadListMode,
+  THREAD_CARD_OPEN_DELAY,
+  threadIsLive,
+} from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
 
-/** A pointer that stays this long on an agent row opens its thread card. A pass over the list does not. */
-const CARD_OPEN_DELAY = 700;
 /** Time to move the pointer from the row into the card before it closes. */
 const CARD_CLOSE_DELAY = 220;
 
@@ -220,7 +224,7 @@ export function SidebarAgentThreads(threadProps: {
     if (expanded()) return;
     openTimer = setTimeout(() => {
       if (!expanded() && !threadProps.menuOpen && threads().length > 0) setCard(true);
-    }, CARD_OPEN_DELAY);
+    }, THREAD_CARD_OPEN_DELAY);
   };
   const leave = () => {
     clear();
@@ -279,15 +283,21 @@ export function SidebarAgentThreads(threadProps: {
         variant="ghost"
         class="sidebar-threads-toggle"
         data-open={expanded() ? "" : undefined}
+        data-live={threads().some(threadIsLive) ? "" : undefined}
+        data-thread-count={threads().length}
         aria-expanded={expanded() ? "true" : "false"}
         aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
         title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
-        onClick={() => {
+        onClick={(event: MouseEvent) => {
+          event.stopPropagation();
           close();
           toggleAgentThreads(threadProps.agentId);
         }}
       >
-        <ChevronDown class="sidebar-threads-toggle-icon" aria-hidden="true" />
+        <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
+        <span class="sidebar-threads-toggle-count" aria-hidden="true">
+          {threads().length}
+        </span>
       </Button>
       <InlineThreads
         model={threadProps.model}
