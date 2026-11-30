@@ -590,15 +590,31 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "ينسى {host} الرمز. تبقى الخزنة وحساب الخدمة في 1Password؛ أزِلهما هناك إذا لم تعد تحتاج إليهما.",
   "connector.onePassword.machinesTitle": "أجهزتك",
-  "connector.onePassword.machinesDescription":
-    "ينشئ Pokebots حساب خدمة منفصلًا للقراءة فقط لكل خادم تملكه أو تديره. يقرأ كل خادم الخزنة المشتركة برمزه الخاص، فيمكنك قطع خادم واحد وحده.",
   "connector.onePassword.machinesShareNote":
     "لا يختار Pokebots من يمكنه قراءة الخزنة أيضًا. لمنح زملائك الوصول، شارك الخزنة في 1Password.",
-  "connector.onePassword.connectAllMachines": "ربط كل أجهزتي",
   "connector.onePassword.machinesAutomatic": "إعداد الأجهزة الجديدة تلقائيًا",
   "connector.onePassword.machinesAutomaticDescription":
     "يُعدّ Pokebots كل خادم جديد تملكه أو تديره مرة واحدة. ولا يُعدّ الخادم مرة أخرى بعد أن تزيله.",
   "connector.onePassword.machinesEmpty": "لم تنضم إلى أي خادم بعد.",
+  "connector.onePassword.machinesOthers": {
+    zero: "لا يوجد خادم آخر لا يمكن إعداده",
+    one: "لا يمكن إعداد خادم آخر واحد",
+    two: "لا يمكن إعداد خادمين آخرين",
+    few: "لا يمكن إعداد {count} خوادم أخرى",
+    many: "لا يمكن إعداد {count} خادمًا آخر",
+    other: "لا يمكن إعداد {count} خادم آخر",
+  },
+  "connector.onePassword.machinesSummary": {
+    zero: "لا توجد أجهزة للإعداد",
+    one: "تم إعداد {done} من أصل جهاز واحد",
+    two: "تم إعداد {done} من أصل جهازين",
+    few: "تم إعداد {done} من أصل {count} أجهزة",
+    many: "تم إعداد {done} من أصل {count} جهازًا",
+    other: "تم إعداد {done} من أصل {count} جهاز",
+  },
+  "connector.onePassword.machinesSetUpAll": "إعداد الكل",
+  "connector.onePassword.machinesShow": "عرض الأجهزة",
+  "connector.onePassword.machinesHide": "إخفاء الأجهزة",
   "connector.onePassword.machineConnected": {
     zero: "متصل · لا بيانات دخول",
     one: "متصل · بيانات دخول واحدة",

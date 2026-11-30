@@ -577,15 +577,25 @@ export const messages = defineMessages("connector", {
     "{host} forgets the token. The vault and the service account stay in 1Password; remove them there if you no longer need them.",
   // The joined servers that this computer sets up, each with its own read-only service account.
   "connector.onePassword.machinesTitle": "Your machines",
-  "connector.onePassword.machinesDescription":
-    "Pokebots makes a separate read-only service account for each server that you own or manage. Each server reads the shared vault with its own token, so you can cut off one server alone.",
   "connector.onePassword.machinesShareNote":
     "Pokebots does not choose who else can read the vault. To give teammates access, share the vault in 1Password.",
-  "connector.onePassword.connectAllMachines": "Connect all my machines",
   "connector.onePassword.machinesAutomatic": "Set up new machines automatically",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots sets up each new server that you own or manage once. It does not set up a server again after you remove it.",
   "connector.onePassword.machinesEmpty": "You have no joined servers yet.",
+  // {count} is a number, such as 2.
+  "connector.onePassword.machinesOthers": {
+    one: "{count} other server can’t be set up",
+    other: "{count} other servers can’t be set up",
+  },
+  // {done} and {count} are numbers, such as 1 and 2. {count} is the number of servers that can be set up.
+  "connector.onePassword.machinesSummary": {
+    one: "{done} of {count} machine set up",
+    other: "{done} of {count} machines set up",
+  },
+  "connector.onePassword.machinesSetUpAll": "Set up all",
+  "connector.onePassword.machinesShow": "Show machines",
+  "connector.onePassword.machinesHide": "Hide machines",
   // {count} is a number, such as 3.
   "connector.onePassword.machineConnected": { one: "Connected · {count} login", other: "Connected · {count} logins" },
   "connector.onePassword.machineConnectedNoCount": "Connected",
