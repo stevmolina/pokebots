@@ -42,21 +42,20 @@ causes.
 Both scripts take `--check` (change nothing, exit 1 when a rewrite is pending), `--no-format`,
 `--root <dir>` and `--report <file>`. The JSON report goes to `.openbot-build/` by default.
 
-### Temporary `@openbot/*` aliases
+### `@openbot/*` aliases
 
-Open branches still add new `@openbot/<package>` imports. Until they merge, the root `package.json`
-keeps an alias for each package (`"@openbot/x": "workspace:@pokebots/x@*"`), so the old name resolves
-to the same package in TypeScript, Vite, Metro and Bun. `scripts/legacy-openbot-scope.ts` lists them.
-Remove the aliases once no open branch imports `@openbot/`.
+The temporary `@openbot/*` workspace aliases are removed. Only `@openbot/logging` stays in the root
+`package.json` and `electron.vite.config.ts`, because released SQLite migrations import it.
 
 ### New "OpenBot" references
 
 `bun run check:openbot-references` (the CI step "Check for the old product name") fails a pull request that
 adds the word "OpenBot" or an `@openbot/` import to first-party code. It reads only the added lines, and
 `scripts/openbot-references-allowlist.json` lists the released identities that may keep the old name:
-data paths, keychain names, wire values, history and legal files. An `@openbot/` import is only a warning
-while `scripts/legacy-openbot-scope.ts` exists. A pull request that brings upstream text on purpose, such
-as the daily upstream sync, takes the label `allow-openbot-references`, and CI skips the check.
+data paths, keychain names, wire values, history and legal files. New `@openbot/` imports (other than
+allowlisted entries such as `@openbot/logging`) are errors. A pull request that brings upstream text on
+purpose, such as the daily upstream sync, takes the label `allow-openbot-references`, and CI skips the
+check.
 
 ### Bring a branch up to date
 
