@@ -92,22 +92,24 @@ skipped in `stevmolina/pokebots`: `release.yml`, `release-regression.yml`, `rele
 `mobile-ota.yml`, `mobile-updates-deploy.yml`, `mobile-release-announcement.yml` and the Cloudflare
 preview upload. The Cloudflare production deploy in `ci.yml` is already off for this repository.
 
-These still name upstream and wait for a Pokebots target:
+`docker/compose.yaml`, `docs/docker.md`, the `package.json` repository, bugs and homepage links,
+and `scripts/github-app/manifest.json` now point to `stevmolina/pokebots` and
+`ghcr.io/stevmolina/pokebots:latest` (from `server-image.yml`). The installed package metadata and
+Docker service and volume names (`openbot`, `openbot-data`) stay unchanged until Release B.
+
+These still name upstream and wait for a Pokebots release tag or Release B:
 
 - `electron-builder.yml` publishes to `nightly-labs/openbot`. Only the gated `release.yml` uses it.
   The Pokebots build uses `electron-builder.custom.yml`, which has no feed.
 - `scripts/install-server.sh`, `scripts/hosting/openbot-hosted-update`,
   `scripts/hosting/leaseweb-pool.ts`, `scripts/host-manager-macos.ts` and `nix/package.nix` download
-  the newest upstream release. Pokebots has no release to point them at.
-- `docker/compose.yaml` and `docs/docker.md` name `ghcr.io/nightly-labs/openbot`. The Pokebots image
-  is `ghcr.io/stevmolina/pokebots`, from `server-image.yml`. Point the compose file at it after the
-  image is public and tested.
+  the newest upstream release. Pokebots has no release tag to point them at.
+- `scripts/release-health.ts` checks `nightly-labs/openbot` releases and runs only in the gated
+  `release-health.yml` workflow. It waits for Pokebots release tags.
 - `native-runtime.lock.json` takes the remote desktop runtime from upstream releases, checked by
   SHA-256. `remote-desktop-runtime.yml` can build a Pokebots copy. Choose one.
 - `apps/mobile/app.json` names the Expo owner `openbot`, `updates.openbot.run` and the
   `applinks:openbot.run` domain. The personal iPhone build turns these off.
-- `package.json`, `scripts/github-app/manifest.json`, `scripts/release-health.ts` name `nightly-labs/openbot` for links and the GitHub App. The
-  rename pull requests own these.
 - `ci.yml` checks out the private `nightly-labs/openbot-laser-flow` repository only when the secret
   `LASER_FLOW_DEPLOY_KEY` exists. Pokebots has no such secret, so the step is skipped.
 
