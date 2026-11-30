@@ -76,7 +76,13 @@ import { kimiSavedSignInCheck, kimiSavedSignInVersion } from "./kimi-sign-in-che
 import { readKimiUsage } from "./kimi-usage";
 import type { McpOAuthAuthority } from "./mcp-oauth-provider";
 import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
-import type { McpDropReporter, McpEndpointSource, McpServerSource, McpToolRuntimeSource } from "./mcp-provider-shapes";
+import type {
+  McpDropReporter,
+  McpEndpointSource,
+  McpServerSource,
+  McpSignInOfferSource,
+  McpToolRuntimeSource,
+} from "./mcp-provider-shapes";
 import { MuseAgentClient } from "./muse-client";
 import { openCodeAgentDefaultsEnv } from "./opencode-agent-defaults";
 import {
@@ -624,6 +630,11 @@ export interface ProviderClientContext {
    */
   readonly mcpEndpoint?: McpEndpointSource;
   /**
+   * What Sign in would do for an http server with no credential. Only Muse reads it: Muse leaves out
+   * a server that fails its start and does not say so. Optional for the same reason as `mcpEndpoint`.
+   */
+  readonly mcpSignInOffer?: McpSignInOfferSource;
+  /**
    * The sign-ins this machine holds for http MCP servers. Read by `AgentService` and by nothing
    * else: a driver is given `mcpEndpoint` above, which never holds an OAuth token. This is
    * the whole authority - it signs in, refreshes and forgets - so it travels no further.
@@ -1061,6 +1072,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(context.reportMcpDrops ? { reportMcpDrops: context.reportMcpDrops } : {}),
         ...(context.mcpToolRuntimes ? { mcpToolRuntimes: context.mcpToolRuntimes } : {}),
         ...(context.mcpEndpoint ? { mcpEndpoint: context.mcpEndpoint } : {}),
+        ...(context.mcpSignInOffer ? { mcpSignInOffer: context.mcpSignInOffer } : {}),
       }),
     createProfileClient: (cli, timeout, context) =>
       new MuseAgentClient(cli, {
