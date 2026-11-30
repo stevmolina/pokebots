@@ -302,7 +302,7 @@ stage() {
 # builds, filled the 72 GB disk of the Resorsi VPS. Docker keeps an image that has a tag or that a
 # container uses, so the running, previous and staged images stay.
 prune_images() {
-  "$DOCKER" image prune --force --filter "label=$IMAGE_LABEL" >/dev/null || log "Could not delete the old OpenBot images."
+  "$DOCKER" image prune --force --filter "label=$IMAGE_LABEL" >/dev/null || log "Could not delete the old images."
 }
 
 # The complete backups of this stack, newest first.

@@ -54,6 +54,10 @@
     },
     { "pattern": "OpenBot Host Manager|OpenBot Docker", "reason": "Installed components keep their released names." },
     {
+      "pattern": "org\\.opencontainers\\.image\\.title=OpenBot",
+      "reason": "Published server images keep the OCI title OpenBot. The VPS image prune matches that label."
+    },
+    {
       "pattern": "app\\.setName\\(\\\"OpenBot\\\"\\)",
       "reason": "The data folder and the keychain item come from the app name."
     },

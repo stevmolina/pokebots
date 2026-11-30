@@ -384,7 +384,7 @@ async function main(): Promise<void> {
       `exit ${result.status}: ${await read(join(work, "update/status/staged.ready"))}`,
     );
     check(
-      "stage deletes the untagged OpenBot images",
+      "stage deletes the untagged images",
       (await fakeLog()).includes("image prune --force --filter label=org.opencontainers.image.title=OpenBot"),
       "no image prune in the docker log",
     );
