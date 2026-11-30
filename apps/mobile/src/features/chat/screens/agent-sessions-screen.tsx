@@ -3,7 +3,7 @@ import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { providerDisplayName } from "@pokebots/contracts/ipc";
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
+import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import Info from "lucide-react-native/icons/info";
@@ -14,6 +14,7 @@ import { AgentSessionsSection } from "@/features/chat/components/agent-sessions-
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { setMainSession } from "@/features/chat/model/main-session";
+import { sessionSwitchAction } from "@/features/chat/model/session-switch";
 import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -45,8 +46,6 @@ export function AgentSessionsScreen() {
   const { agents } = useMobileWorkspace();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
-  /** The screen under the sheet shows a side thread or a new session, not the agent's own chat. */
-  const inThread = current !== MAIN_THREAD_ID;
   // The new design puts the agent's model on top and the pinned messages under the sessions, as the
   // design preview does.
   const calm = useCalmLook();
@@ -78,10 +77,17 @@ export function AgentSessionsScreen() {
       router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId } });
       return;
     }
-    if (inThread) {
-      // The thread on the screen takes the new session, so Back still returns to the agent's chat.
-      router.back();
-      router.setParams<"/task/[taskId]">({ taskId: id });
+    const stack = sheetStack?.getState();
+    const action = stack ? sessionSwitchAction(stack.routes, stack.index) : { kind: "replace" as const };
+    if (action.kind === "retarget" && stack) {
+      // One step for the session under the list, then close the list. Setting the id after going
+      // back writes it onto the list, which is already closing, so the chat never moves.
+      sheetStack?.dispatch({
+        ...CommonActions.setParams({ serverId, agentId, taskId: id, messageId: "", focusAt: "" }),
+        source: action.taskKey,
+        target: stack.key,
+      });
+      sheetStack?.dispatch({ ...StackActions.pop(1), source: action.sheetKey, target: stack.key });
       return;
     }
     sheetStack?.dispatch(StackActions.replace(TASK_ROUTE, { serverId, agentId, taskId: id }));
