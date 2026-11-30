@@ -577,15 +577,27 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} zapomina token. Sejf i konto usługi zostają w 1Password; usuń je tam, jeśli już ich nie potrzebujesz.",
   "connector.onePassword.machinesTitle": "Twoje urządzenia",
-  "connector.onePassword.machinesDescription":
-    "Pokebots tworzy osobne konto usługi tylko do odczytu dla każdego serwera, którego jesteś właścicielem lub administratorem. Każdy serwer czyta udostępniony sejf własnym tokenem, więc możesz odciąć jeden serwer.",
   "connector.onePassword.machinesShareNote":
     "Pokebots nie decyduje, kto jeszcze może czytać sejf. Aby dać dostęp współpracownikom, udostępnij sejf w 1Password.",
-  "connector.onePassword.connectAllMachines": "Połącz wszystkie urządzenia",
   "connector.onePassword.machinesAutomatic": "Konfiguruj nowe urządzenia automatycznie",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots konfiguruje raz każdy nowy serwer, którego jesteś właścicielem lub administratorem. Nie konfiguruje ponownie serwera, który usuniesz.",
   "connector.onePassword.machinesEmpty": "Nie dołączyłeś jeszcze do żadnego serwera.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} inny serwer nie może zostać skonfigurowany",
+    few: "{count} inne serwery nie mogą zostać skonfigurowane",
+    many: "{count} innych serwerów nie może zostać skonfigurowanych",
+    other: "{count} innych serwerów nie może zostać skonfigurowanych",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "Skonfigurowano {done} z {count} urządzenia",
+    few: "Skonfigurowano {done} z {count} urządzeń",
+    many: "Skonfigurowano {done} z {count} urządzeń",
+    other: "Skonfigurowano {done} z {count} urządzeń",
+  },
+  "connector.onePassword.machinesSetUpAll": "Skonfiguruj wszystkie",
+  "connector.onePassword.machinesShow": "Pokaż urządzenia",
+  "connector.onePassword.machinesHide": "Ukryj urządzenia",
   "connector.onePassword.machineConnected": {
     one: "Połączono · {count} login",
     few: "Połączono · {count} loginy",

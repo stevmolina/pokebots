@@ -544,15 +544,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} oublie le jeton. Le coffre et le compte de service restent dans 1Password ; supprimez-les là-bas si vous n’en avez plus besoin.",
   "connector.onePassword.machinesTitle": "Vos machines",
-  "connector.onePassword.machinesDescription":
-    "Pokebots crée un compte de service en lecture seule distinct pour chaque serveur que vous possédez ou gérez. Chaque serveur lit le coffre partagé avec son propre jeton : vous pouvez couper un seul serveur.",
   "connector.onePassword.machinesShareNote":
     "Pokebots ne choisit pas qui d’autre peut lire le coffre. Pour donner l’accès à vos coéquipiers, partagez le coffre dans 1Password.",
-  "connector.onePassword.connectAllMachines": "Connecter toutes mes machines",
   "connector.onePassword.machinesAutomatic": "Configurer automatiquement les nouvelles machines",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots configure une fois chaque nouveau serveur que vous possédez ou gérez. Il ne configure pas de nouveau un serveur que vous avez retiré.",
   "connector.onePassword.machinesEmpty": "Vous n’avez encore rejoint aucun serveur.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} autre serveur ne peut pas être configuré",
+    other: "{count} autres serveurs ne peuvent pas être configurés",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} sur {count} machine configurée",
+    other: "{done} sur {count} machines configurées",
+  },
+  "connector.onePassword.machinesSetUpAll": "Tout configurer",
+  "connector.onePassword.machinesShow": "Afficher les machines",
+  "connector.onePassword.machinesHide": "Masquer les machines",
   "connector.onePassword.machineConnected": {
     one: "Connecté · {count} identifiant",
     other: "Connecté · {count} identifiants",

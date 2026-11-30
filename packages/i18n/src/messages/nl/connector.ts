@@ -536,15 +536,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} vergeet het token. De kluis en het serviceaccount blijven in 1Password; verwijder ze daar als je ze niet meer nodig hebt.",
   "connector.onePassword.machinesTitle": "Je apparaten",
-  "connector.onePassword.machinesDescription":
-    "Pokebots maakt een apart serviceaccount met alleen leesrechten voor elke server die je bezit of beheert. Elke server leest de gedeelde kluis met een eigen token, zodat je één server los kunt afsluiten.",
   "connector.onePassword.machinesShareNote":
     "Pokebots kiest niet wie de kluis nog meer kan lezen. Deel de kluis in 1Password om teamleden toegang te geven.",
-  "connector.onePassword.connectAllMachines": "Al mijn apparaten verbinden",
   "connector.onePassword.machinesAutomatic": "Nieuwe apparaten automatisch instellen",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots stelt elke nieuwe server die je bezit of beheert één keer in. Een server die je hebt verwijderd, stelt het niet opnieuw in.",
   "connector.onePassword.machinesEmpty": "Je bent nog geen servers toegetreden.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} andere server kan niet worden ingesteld",
+    other: "{count} andere servers kunnen niet worden ingesteld",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} van {count} apparaat ingesteld",
+    other: "{done} van {count} apparaten ingesteld",
+  },
+  "connector.onePassword.machinesSetUpAll": "Alles instellen",
+  "connector.onePassword.machinesShow": "Apparaten tonen",
+  "connector.onePassword.machinesHide": "Apparaten verbergen",
   "connector.onePassword.machineConnected": { one: "Verbonden · {count} login", other: "Verbonden · {count} logins" },
   "connector.onePassword.machineConnectedNoCount": "Verbonden",
   "connector.onePassword.machineNotSetUp": "Niet ingesteld",
