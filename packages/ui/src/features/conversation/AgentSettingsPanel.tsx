@@ -212,8 +212,10 @@ export interface AgentSettingsPanelProps {
    * `detailOpen`, only the page changes.
    */
   reveal?: AgentSettingReveal | null | undefined;
+  /** Inline muted metadata under the agent's name (model picker and computer status). */
+  heroMeta?: JSX.Element;
   /**
-   * The calm Activity view under the agent's face: model, computer, sessions, and routines.
+   * The calm Activity view under the agent's face: sessions and routines.
    */
   overview?: JSX.Element;
   /** The Library tab content shown when the segmented control selects "Library". */
@@ -1415,13 +1417,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </Popover.Root>
                 </div>
                 <h3 class="agent-settings-hero-name">{draft.fields.name || props.agent.name}</h3>
-                {/* One line under the name: the agent's title, else the start of its description. */}
-                <Show when={draft.fields.title || props.agent.title || props.agent.description.trim()}>
-                  {(title) => (
-                    <p class="agent-settings-hero-title" dir="auto">
-                      {title()}
-                    </p>
-                  )}
+                <Show when={props.heroMeta}>
+                  <div class="agent-settings-hero-meta">{props.heroMeta}</div>
                 </Show>
                 <div class="agent-settings-hero-actions">
                   <div class="agent-settings-tabs">

@@ -665,68 +665,79 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         })
       }
       detailOpen={draft.routines.open || draft.files.open || draft.memories.open || draft.instructions.open}
+      heroMeta={
+        props.modelPicker || props.computer ? (
+          <>
+            <Show when={props.modelPicker}>
+              {(picker) => (
+                <ProviderModelPicker {...picker()} variant="pill" ariaLabel={t("agentSettings.runtime.model")} />
+              )}
+            </Show>
+            <Show when={props.modelPicker && props.computer}>
+              <span class="agent-settings-hero-meta-sep" aria-hidden="true">
+                ·
+              </span>
+            </Show>
+            <Show when={props.computer}>
+              {(computer) => {
+                const statusLabel = () =>
+                  computer().active
+                    ? t("agentSettings.links.computerActive")
+                    : computer().enabled
+                      ? t("agentSettings.links.computerAsleep")
+                      : t("agentSettings.links.computerOffline");
+                return (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    class="agent-settings-hero-computer"
+                    disabled={!computer().enabled}
+                    aria-label={`${t("agentSettings.links.computer")}: ${statusLabel()}`}
+                    onClick={(event) => {
+                      if (computer().enabled) computer().onOpen(event.currentTarget);
+                    }}
+                  >
+                    <span
+                      class={[
+                        "agent-settings-computer-dot",
+                        { "agent-settings-computer-dot-active": computer().active },
+                      ]}
+                      aria-hidden="true"
+                    />
+                    <span>{statusLabel()}</span>
+                  </Button>
+                );
+              }}
+            </Show>
+          </>
+        ) : undefined
+      }
       overview={
         <>
-          <Show when={props.modelPicker || props.computer}>
-            <SettingsLinkGroup inset class="agent-settings-overview-card agent-settings-summary-card">
-              <Show when={props.modelPicker}>
-                {(picker) => (
-                  <div class="agent-settings-model-row">
-                    <span class="settings-link-text">{t("agentSettings.groups.model")}</span>
-                    <ProviderModelPicker {...picker()} variant="pill" ariaLabel={t("agentSettings.runtime.model")} />
-                  </div>
-                )}
-              </Show>
-              <Show when={props.computer}>
-                {(computer) => (
-                  <SettingsLinkRow
-                    label={t("agentSettings.links.computer")}
-                    value={
-                      <span class="agent-settings-computer-status">
-                        <span
-                          class={[
-                            "agent-settings-computer-dot",
-                            { "agent-settings-computer-dot-active": computer().active },
-                          ]}
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {computer().active
-                            ? t("agentSettings.links.computerActive")
-                            : computer().enabled
-                              ? t("agentSettings.links.computerAsleep")
-                              : t("agentSettings.links.computerOffline")}
-                        </span>
-                      </span>
-                    }
-                    onClick={(trigger) => {
-                      if (computer().enabled) computer().onOpen(trigger);
-                    }}
-                  />
-                )}
-              </Show>
-            </SettingsLinkGroup>
-          </Show>
           <Show when={props.sessions}>{(sessions) => <AgentSessions {...sessions()} />}</Show>
           <Show when={routinesShown()}>
-            <SettingsLinkGroup inset class="agent-settings-overview-card">
-              <SettingsLinkRow
-                label={t("agentSettings.links.routines")}
-                value={
-                  activeRoutinesCount() > 0
-                    ? t("agentSettings.links.routinesActive", { count: activeRoutinesCount() })
-                    : draft.routines.count > 0
-                      ? t("agentSettings.links.routinesCount", { count: draft.routines.count })
-                      : t("agentSettings.links.routinesNone")
-                }
+            <div class="agent-settings-routines-footer">
+              <Button
+                variant="ghost"
+                type="button"
+                class="agent-settings-routines-row"
                 onClick={() => {
                   setLocalRoutineRequest(null);
                   setDraft((state) => {
                     state.routines.open = true;
                   });
                 }}
-              />
-            </SettingsLinkGroup>
+              >
+                <span class="agent-settings-routines-label">{t("agentSettings.links.routines")}</span>
+                <span class="agent-settings-routines-meta">
+                  <span class="agent-settings-routines-count">
+                    {activeRoutinesCount() > 0 ? activeRoutinesCount() : draft.routines.count}
+                  </span>
+                  <ChevronRight aria-hidden="true" />
+                </span>
+              </Button>
+            </div>
           </Show>
         </>
       }
