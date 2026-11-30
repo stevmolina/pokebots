@@ -132,7 +132,7 @@ const A = {
         hands(dark(c, 0.12), [[236, 278]]),
     };
   },
-  writer: (s, c) => ({
+  writer: (_s, c) => ({
     front:
       felt(`<rect x="146" y="238" width="78" height="64" rx="8" fill="#5d67ee"/><rect x="150" y="242" width="70" height="56" rx="6" fill="#fdfbf5"/>
 <g stroke="#c9c4e8" stroke-width="3" stroke-linecap="round"><line x1="160" y1="256" x2="210" y2="256"/><line x1="160" y1="268" x2="210" y2="268"/><line x1="160" y1="280" x2="196" y2="280"/></g>
@@ -145,7 +145,7 @@ const A = {
         [246, 262],
       ]),
   }),
-  analyst: (s, c) => ({
+  analyst: (_s, c) => ({
     front:
       felt(`<rect x="132" y="228" width="120" height="82" rx="10" fill="#fdfbf5" stroke="#e1dccd" stroke-width="4"/>
 <rect x="150" y="270" width="18" height="28" rx="4" fill="#5cc79e"/><rect x="176" y="254" width="18" height="44" rx="4" fill="#f5b83d"/><rect x="202" y="240" width="18" height="58" rx="4" fill="#f2706a"/>
@@ -155,7 +155,7 @@ const A = {
         [252, 270],
       ]),
   }),
-  finance: (s, c) => ({
+  finance: (_s, c) => ({
     front:
       felt(`<circle cx="192" cy="266" r="46" fill="#f2b630"/><circle cx="192" cy="266" r="36" fill="#f8cb4f"/><circle cx="192" cy="266" r="36" fill="none" stroke="#e3a623" stroke-width="3" stroke-dasharray="4 5"/>
 <text x="192" y="284" text-anchor="middle" font-family="Arial Rounded MT Bold, Helvetica, sans-serif" font-weight="800" font-size="48" fill="#d4951a">$</text>
@@ -175,7 +175,7 @@ const A = {
         [244, 266],
       ]),
   }),
-  teacher: (s, c) => ({
+  teacher: (s) => ({
     front:
       felt(`<path d="M150 ${s.top + 4} Q192 ${s.top - 6} 234 ${s.top + 4} L234 ${s.top - 22} L150 ${s.top - 22}Z" fill="#2b2838"/>
 <path d="M192 ${s.top - 52} L270 ${s.top - 30} L192 ${s.top - 8} L114 ${s.top - 30}Z" fill="#363247"/><circle cx="192" cy="${s.top - 30}" r="5" fill="#f5b83d"/>
@@ -197,7 +197,7 @@ const A = {
         ]),
     };
   },
-  musician: (s, c) => ({
+  musician: (_s, c) => ({
     front:
       felt(`<g transform="rotate(-35 192 262)"><rect x="185" y="160" width="14" height="80" rx="4" fill="#8a5a33"/><rect x="181" y="148" width="22" height="20" rx="5" fill="#6e4426"/>
 <circle cx="192" cy="252" r="30" fill="#e3a865"/><circle cx="192" cy="288" r="36" fill="#e3a865"/><circle cx="192" cy="262" r="10" fill="#5a3a22"/><rect x="178" y="296" width="28" height="7" rx="3" fill="#8a5a33"/>
@@ -207,7 +207,7 @@ const A = {
         [226, 290],
       ]),
   }),
-  photographer: (s, c) => ({
+  photographer: (s) => ({
     front:
       `<path d="M136 ${s.eye + 50} Q150 262 160 258 M248 ${s.eye + 50} Q234 262 224 258" fill="none" stroke="#3a3350" stroke-width="6"/>` +
       felt(`<rect x="146" y="246" width="92" height="62" rx="12" fill="#3a3a48"/><rect x="160" y="236" width="28" height="14" rx="4" fill="#4a4a5a"/>
@@ -228,7 +228,7 @@ const A = {
         [226, 290],
       ]),
   }),
-  astronaut: (s, c) => ({
+  astronaut: (s) => ({
     back: "",
     front:
       felt(
@@ -260,7 +260,7 @@ const A = {
         [218, 296],
       ]),
   }),
-  doctor: (s, c) => ({
+  doctor: (s) => ({
     front:
       felt(`<path d="M132 ${s.top + 58} Q192 ${s.top + 30} 252 ${s.top + 58} L250 ${s.top + 74} Q192 ${s.top + 46} 134 ${s.top + 74}Z" fill="#fdfbf5"/>
 <circle cx="192" cy="${s.top + 46}" r="17" fill="#fdfbf5"/><rect x="187" y="${s.top + 35}" width="10" height="22" rx="2" fill="#e0525c"/><rect x="181" y="${s.top + 41}" width="22" height="10" rx="2" fill="#e0525c"/>`) +
@@ -269,7 +269,7 @@ const A = {
         `<path d="M170 ${s.eye + 110} Q186 ${s.eye + 112} 186 ${s.eye + 128}" fill="none" stroke="#3b3a4a" stroke-width="7" stroke-linecap="round"/><circle cx="186" cy="${s.eye + 136}" r="13" fill="#b9bfcc" stroke="#8a90a0" stroke-width="4"/>`,
       ),
   }),
-  gamer: (s, c) => ({
+  gamer: (_s, c) => ({
     mouth: "tongue",
     front:
       felt(`<path d="M146 258 C160 248 224 248 238 258 C254 270 260 304 246 310 C234 316 226 296 214 292 L170 292 C158 296 150 316 138 310 C124 304 130 270 146 258Z" fill="#3a3a52"/>
@@ -309,7 +309,7 @@ const A = {
         ]),
     };
   },
-  barista: (s, c) => ({
+  barista: (_s, c) => ({
     front:
       `<g fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".85"><path d="M180 232 Q172 220 180 208 Q188 196 180 184"/><path d="M204 232 Q196 220 204 208 Q212 196 204 184"/></g>` +
       felt(`<path d="M154 240 L230 240 L224 304 C222 312 216 316 208 316 L176 316 C168 316 162 312 160 304Z" fill="#fdfbf5"/><path d="M228 254 C254 252 256 290 224 290" fill="none" stroke="#fdfbf5" stroke-width="10"/>
@@ -319,13 +319,13 @@ const A = {
         [232, 292],
       ]),
   }),
-  wizard: (s, c) => ({
+  wizard: (s) => ({
     front:
       felt(`<path d="M128 ${s.top + 34} L188 ${s.top - 104} Q198 ${s.top - 118} 212 ${s.top - 100} L256 ${s.top + 34}Z" fill="#3355c7"/>
 <ellipse cx="192" cy="${s.top + 34}" rx="${s.width + 20}" ry="18" fill="#2a47ad"/>
 <g fill="#f8d14a"><path d="M180 ${s.top - 30} l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1Z"/><circle cx="214" cy="${s.top - 60}" r="5"/><circle cx="226" cy="${s.top}" r="6"/><circle cx="160" cy="${s.top + 8}" r="4"/></g>`),
   }),
-  data: (s, c) => ({
+  data: (_s, c) => ({
     front:
       `<circle cx="192" cy="272" r="56" fill="#8ff3ff" opacity=".55" filter="url(#glow)"/>` +
       felt(`<path d="M192 228 L234 250 L192 272 L150 250Z" fill="#c9fbff"/><path d="M150 250 L192 272 L192 318 L150 296Z" fill="#5fd8ea"/><path d="M234 250 L192 272 L192 318 L234 296Z" fill="#3dbfd1"/>
@@ -342,7 +342,7 @@ const A = {
 <rect x="190" y="282" width="76" height="44" rx="10" fill="#a8744a"/><path d="M190 286 Q228 312 266 286 L266 296 Q228 318 190 296Z" fill="#8f603a"/><circle cx="228" cy="304" r="5" fill="#f5b83d"/>`) +
       hands(dark(c, 0.12), [[176, 292]]),
   }),
-  planner: (s, c) => ({
+  planner: (_s, c) => ({
     front:
       felt(`<rect x="142" y="232" width="100" height="88" rx="10" fill="#b98352"/><rect x="152" y="246" width="80" height="68" rx="5" fill="#fdfbf5"/><rect x="172" y="224" width="40" height="16" rx="5" fill="#8a8f9e"/>
 <g stroke="#5cc79e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M160 262 l5 5 9 -10"/><path d="M160 282 l5 5 9 -10"/></g>
@@ -353,7 +353,7 @@ const A = {
         [242, 286],
       ]),
   }),
-  security: (s, c) => ({
+  security: (_s, c) => ({
     front:
       felt(`<path d="M192 226 L246 244 C246 290 228 314 192 328 C156 314 138 290 138 244Z" fill="#f5b83d"/><path d="M192 238 L234 252 C234 288 220 306 192 316 C164 306 150 288 150 252Z" fill="#1f4fb8"/>
 <circle cx="192" cy="268" r="11" fill="#f5b83d"/><path d="M186 274 L198 274 L202 296 L182 296Z" fill="#f5b83d"/>`) +
@@ -362,7 +362,7 @@ const A = {
         [246, 270],
       ]),
   }),
-  translator: (s, c) => ({
+  translator: (s) => ({
     mouth: "o",
     front:
       felt(`<path d="M42 ${s.top - 6} h86 a16 16 0 0 1 16 16 v34 a16 16 0 0 1 -16 16 h-44 l-22 18 4 -18 h-24 a16 16 0 0 1 -16 -16 v-34 a16 16 0 0 1 16 -16Z" fill="#fdfbf5"/>

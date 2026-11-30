@@ -2619,6 +2619,10 @@ html.ui-textarea-resizing {
   padding: var(--openbot-space-6);
 }
 
+.ui-confirm-dialog-main[data-no-icon] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .ui-confirm-dialog-icon {
   width: var(--openbot-control-xl);
   height: var(--openbot-control-xl);
@@ -2651,6 +2655,10 @@ html.ui-textarea-resizing {
   flex-direction: column;
   gap: var(--openbot-space-2);
   padding-top: var(--openbot-space-1-5);
+}
+
+.ui-confirm-dialog-main[data-no-icon] .ui-confirm-dialog-content {
+  padding-top: 0;
 }
 
 .ui-confirm-dialog-title {
