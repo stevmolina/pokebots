@@ -84,13 +84,9 @@ export const SKIPPED_PATHS: readonly { readonly path: string; readonly reason: s
   },
   { path: "changelog.d/", reason: "Release notes describe the rename and name the old scope on purpose." },
   { path: "apps/mobile/changelog.d/", reason: "Release notes describe the rename and name the old scope on purpose." },
-  { path: "docs/custom-fork-sync.md", reason: "This guide explains the rename and the temporary old-scope aliases." },
+  { path: "docs/custom-fork-sync.md", reason: "This guide explains the rename and the old-scope policy." },
   { path: "scripts/check-openbot-references.ts", reason: "The check names the old scope it looks for." },
   { path: "scripts/openbot-references-allowlist.json", reason: "The allowlist names the old scope it allows." },
-  {
-    path: "scripts/legacy-openbot-scope.ts",
-    reason: "The temporary alias list. It names the old scope on purpose.",
-  },
 ];
 
 /** Where the logging alias lives. Released migrations import this name, so it must keep resolving. */
@@ -131,8 +127,6 @@ export interface RewriteResult {
  */
 function isAliasLine(file: string, line: string, previous: string): boolean {
   if (line.includes(`"${ALIAS_NAME}": "${ALIAS_TARGET}"`)) return true; // package.json and bun.lock
-  // The temporary `@openbot/<package>` aliases of every package (`scripts/legacy-openbot-scope.ts`).
-  if (LEGACY_ALIAS_LINE.test(line)) return true;
   if (file === LOCKFILE && line.includes(LOCK_ALIAS_ENTRY)) return true;
   if (file === "electron.vite.config.ts" && line.trim() === `"${ALIAS_NAME}",` && previous.includes(ALIAS_COMMENT)) {
     return true;
@@ -166,9 +160,6 @@ export function renameScopes(code: string, file = ""): RewriteResult {
 }
 
 const LOCKFILE = "bun.lock";
-/** A root `package.json` or `bun.lock` line of the temporary alias: `"@openbot/x": "workspace:@pokebots/x@*"`. */
-const LEGACY_ALIAS_LINE =
-  /^\s*"@openbot\/([a-z0-9-]+)": (?:"workspace:@pokebots\/\1@\*"|\["@pokebots\/\1@workspace:[^"]+"\]),?$/;
 /** The lockfile entry that maps the alias to the renamed workspace package. */
 const LOCK_ALIAS_ENTRY = `"${ALIAS_NAME}": ["@pokebots/logging@workspace:packages/logging"],`;
 const ALIAS_COMMENT = "Released SQLite migrations keep this specifier. Bundle its workspace alias too.";
