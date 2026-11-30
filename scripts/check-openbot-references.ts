@@ -14,8 +14,8 @@
 // contain the word (`OpenBotDesktopApi`, `createMockOpenBot`), headers such as `X-OpenBot-Browser`,
 // lowercase `openbot` (addresses, identifiers, the `openbot:` protocol) and `OPENBOT_*` settings are
 // not matched: they are names in code or released identities, not text that a person reads.
-// - Phrases that keep their name ("Shared with OpenBot", "OpenBot GitHub App", "OpenBot Mobile", "OpenBot
-//   Shared") are fine.
+// - Phrases that keep their name ("OpenBot GitHub App", "OpenBot Mobile", "OpenBot Shared") are fine.
+//   The older vault name "Shared with OpenBot" is allowed only in the lines that the allowlist names.
 // - A line that is only a comment is skipped: it is not text that a person reads in the app.
 // - A file in `paths` of the allowlist is skipped: released identities, history and legal text.
 // - A line that matches a `lines` pattern is skipped: data paths, keychain names and similar.
@@ -49,7 +49,7 @@ export interface Reference {
 /** The product word as a whole word (not a code symbol such as `OpenBotDesktopApi` or a header such as `X-OpenBot-Browser`), or the old scope. */
 const REFERENCE = /(?<![\w$-])OpenBot(?![\w$-])|@openbot\//;
 /** The phrases that keep "OpenBot" (`KEPT_PHRASES` in `scripts/pokebots-brand-text.ts`). */
-const KEPT_PHRASE_WORDS = /Shared with OpenBot|OpenBot (?:GitHub App|Mobile|Shared)\b/g;
+const KEPT_PHRASE_WORDS = /OpenBot (?:GitHub App|Mobile|Shared)\b/g;
 /** A line that is only a comment: nobody reads it in the app. */
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#|<!--)/;
 const OLD_SCOPE = /@openbot\/[a-z0-9-]+/;
@@ -142,7 +142,13 @@ function selfTest(): void {
       expect: 1,
       kind: "import",
     },
-    { name: "kept phrase", diff: diff("src/renderer/a.ts", 'const a = "Shared with OpenBot";'), expect: 0 },
+    { name: "kept phrase", diff: diff("src/renderer/a.ts", 'const a = "OpenBot GitHub App";'), expect: 0 },
+    { name: "old vault name", diff: diff("src/renderer/a.ts", 'const a = "Shared with OpenBot";'), expect: 1 },
+    {
+      name: "legacy vault constant",
+      diff: diff("src/main/a.ts", 'const LEGACY_VAULT = "Shared with OpenBot";'),
+      expect: 0,
+    },
     { name: "lowercase address", diff: diff("src/renderer/a.ts", 'const a = "https://openbot.run";'), expect: 0 },
     { name: "environment setting", diff: diff("src/main/a.ts", "process.env.OPENBOT_HOME;"), expect: 0 },
     { name: "history file", diff: diff("CHANGELOG.md", "- OpenBot did a thing"), expect: 0 },

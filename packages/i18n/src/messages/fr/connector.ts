@@ -491,7 +491,7 @@ export const messages = {
   "connector.onePassword.description":
     "Partagez un coffre 1Password dédié avec Pokebots via un compte de service, pour que les agents puissent se connecter aux sites dans le navigateur d’Pokebots.",
   "connector.onePassword.howItWorks":
-    "La connexion crée un coffre « Shared with OpenBot » dans votre compte 1Password et un compte de service qui peut lire uniquement ce coffre. Pokebots remplit les identifiants enregistrés dans son navigateur sur cet ordinateur : seuls les éléments que vous déplacez dans ce coffre sont partagés. Les agents ne voient jamais de mot de passe.",
+    "La connexion crée un coffre « Shared with Pokebots » dans votre compte 1Password et un compte de service qui peut lire uniquement ce coffre. Pokebots remplit les identifiants enregistrés dans son navigateur sur cet ordinateur : seuls les éléments que vous déplacez dans ce coffre sont partagés. Les agents ne voient jamais de mot de passe.",
   "connector.onePassword.connect": "Connecter 1Password",
   "connector.onePassword.setupTitle": "Configuration",
   "connector.onePassword.stepCliTitle": "Installer la CLI 1Password",
@@ -512,7 +512,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "Revérifier",
   "connector.onePassword.stepVaultTitle": "Créer le coffre partagé",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots crée le coffre « Shared with OpenBot » et un compte de service qui peut seulement le lire. 1Password vous demande votre approbation.",
+    "Pokebots crée le coffre « Shared with Pokebots » et un compte de service qui peut seulement le lire. 1Password vous demande votre approbation.",
   "connector.onePassword.useTokenDescription":
     "Au lieu de ces étapes, collez un jeton de compte de service de 1Password.com.",
   "connector.onePassword.useTokenAction": "Utiliser un jeton",
@@ -543,12 +543,38 @@ export const messages = {
     "{host} se connecte avec un jeton de compte de service. Sur 1Password.com, créez un compte de service qui ne peut lire que le coffre que vous partagez avec Pokebots, puis collez son jeton ici. {host} vérifie le jeton et le conserve ; cet ordinateur ne le conserve pas. Les agents ne voient jamais de mot de passe.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} oublie le jeton. Le coffre et le compte de service restent dans 1Password ; supprimez-les là-bas si vous n’en avez plus besoin.",
+  "connector.onePassword.machinesTitle": "Vos machines",
+  "connector.onePassword.machinesDescription":
+    "Pokebots crée un compte de service en lecture seule distinct pour chaque serveur que vous possédez ou gérez. Chaque serveur lit le coffre partagé avec son propre jeton : vous pouvez couper un seul serveur.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots ne choisit pas qui d’autre peut lire le coffre. Pour donner l’accès à vos coéquipiers, partagez le coffre dans 1Password.",
+  "connector.onePassword.connectAllMachines": "Connecter toutes mes machines",
+  "connector.onePassword.machinesAutomatic": "Configurer automatiquement les nouvelles machines",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots configure une fois chaque nouveau serveur que vous possédez ou gérez. Il ne configure pas de nouveau un serveur que vous avez retiré.",
+  "connector.onePassword.machinesEmpty": "Vous n’avez encore rejoint aucun serveur.",
+  "connector.onePassword.machineConnected": {
+    one: "Connecté · {count} identifiant",
+    other: "Connecté · {count} identifiants",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Connecté",
+  "connector.onePassword.machineNotSetUp": "Non configuré",
+  "connector.onePassword.machineSettingUp": "Configuration",
+  "connector.onePassword.machineFailed": "Échec : {reason}",
+  "connector.onePassword.machineRemoved":
+    "Retiré. Le serveur a oublié son jeton. Pour arrêter aussi « {name} », révoquez-le sur 1Password.com dans Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Seul un propriétaire ou un administrateur peut configurer ce serveur",
+  "connector.onePassword.machineOffline": "Hors ligne",
+  "connector.onePassword.machineNeedsUpdate": "Mettez à jour le serveur pour utiliser 1Password",
+  "connector.onePassword.machineChecking": "Vérification",
+  "connector.onePassword.machineConnect": "Connecter",
+  "connector.onePassword.machineRemove": "Retirer",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Remplir les identifiants du navigateur depuis Bitwarden.",
   "connector.bitwarden.setup":
-    "Installez la CLI Bitwarden et connectez-vous avec bw login. Créez un dossier nommé Shared with OpenBot et placez-y uniquement les identifiants que les agents peuvent utiliser. Exécutez bw unlock --raw et collez la clé de session ci-dessous. Ne collez pas votre mot de passe principal.",
+    "Installez la CLI Bitwarden et connectez-vous avec bw login. Créez un dossier nommé Shared with Pokebots et placez-y uniquement les identifiants que les agents peuvent utiliser. Exécutez bw unlock --raw et collez la clé de session ci-dessous. Ne collez pas votre mot de passe principal.",
   "connector.bitwarden.scope":
-    "Tous les agents de cet ordinateur peuvent utiliser les identifiants correspondants dans Shared with OpenBot. Pokebots utilise des origines HTTPS exactes. Il n’utilise pas les éléments qui demandent une invite de mot de passe principal ou une règle de correspondance d’URI personnalisée.",
+    "Tous les agents de cet ordinateur peuvent utiliser les identifiants correspondants dans Shared with Pokebots. Pokebots utilise des origines HTTPS exactes. Il n’utilise pas les éléments qui demandent une invite de mot de passe principal ou une règle de correspondance d’URI personnalisée.",
   "connector.bitwarden.session":
     "La clé de session reste en mémoire. Reconnectez-vous après 8 heures sans utilisation du coffre ou après la fermeture d’Pokebots. La déconnexion arrête l’accès d’Pokebots ; elle ne verrouille pas les autres clients Bitwarden.",
   "connector.bitwarden.sessionKey": "Clé de session Bitwarden",
@@ -564,16 +590,16 @@ export const messages = {
   "connector.bitwarden.descriptionHost":
     "Remplir les identifiants du navigateur sur {host} depuis Bitwarden ou Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} se connecte avec sa propre CLI Bitwarden. Dans votre coffre, créez un dossier nommé « Shared with OpenBot » et placez-y uniquement les identifiants que les agents peuvent utiliser. Dans le coffre web, ouvrez Paramètres › Sécurité › Clés et affichez votre clé d’API. Saisissez ci-dessous l’adresse du serveur, client_id, client_secret et votre mot de passe principal.",
+    "{host} se connecte avec sa propre CLI Bitwarden. Dans votre coffre, créez un dossier nommé « Shared with Pokebots » et placez-y uniquement les identifiants que les agents peuvent utiliser. Dans le coffre web, ouvrez Paramètres › Sécurité › Clés et affichez votre clé d’API. Saisissez ci-dessous l’adresse du serveur, client_id, client_secret et votre mot de passe principal.",
   "connector.bitwarden.scopeHost":
-    "Tous les agents de {host} peuvent utiliser les identifiants correspondants de « Shared with OpenBot ». Pokebots utilise des origines HTTPS exactes. Il n’utilise pas les éléments qui demandent le mot de passe principal ni ceux qui ont une règle de correspondance d’URI personnalisée.",
+    "Tous les agents de {host} peuvent utiliser les identifiants correspondants de « Shared with Pokebots ». Pokebots utilise des origines HTTPS exactes. Il n’utilise pas les éléments qui demandent le mot de passe principal ni ceux qui ont une règle de correspondance d’URI personnalisée.",
   "connector.bitwarden.sessionHost":
     "{host} conserve la clé d’API et le mot de passe principal chiffrés, pour pouvoir déverrouiller à nouveau après un redémarrage. Cet ordinateur ne les conserve pas. Déconnecter les supprime de {host}. {host} doit joindre l’adresse du serveur en HTTPS.",
   "connector.bitwarden.serverUrl": "Adresse du serveur",
   "connector.bitwarden.folderTitle": "Dossier partagé",
   "connector.bitwarden.folderDescription":
     "Déplacez un identifiant dans ce dossier dans Bitwarden pour permettre aux agents de se connecter avec. Retirez-le pour arrêter.",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Dossier dans Bitwarden",
   "connector.bitwarden.clientId": "client_id de la clé d’API",
   "connector.bitwarden.clientSecret": "client_secret de la clé d’API",
@@ -594,7 +620,7 @@ export const messages = {
     "Connecter ouvre la connexion Proton dans votre navigateur. Ensuite, Pokebots crée le coffre partagé et ne garde qu’une clé en lecture seule.",
   "connector.protonPass.setupDescriptionHost":
     "Connecter ouvre la connexion Proton dans votre navigateur. Ensuite, {host} crée le coffre partagé et ne garde qu’une clé en lecture seule.",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup":
     "Pokebots crée ce coffre à la connexion. Déplacez-y des identifiants pour les partager.",
   "connector.protonPass.showSteps": "Voir les étapes",
@@ -662,7 +688,7 @@ export const messages = {
     "Saisissez votre e-mail et votre mot de passe principal Keeper. {host} les transmet une seule fois à Keeper Commander et ne les garde pas. Keeper Commander est l’outil en ligne de commande de Keeper.",
   "connector.keeper.emailLabel": "E-mail",
   "connector.keeper.passwordLabel": "Mot de passe principal",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots crée ce dossier dans votre coffre à la connexion. Déplacez-y des identifiants pour les partager.",
   "connector.keeper.showSteps": "Voir les étapes",

@@ -33,7 +33,7 @@ const args = (status: Partial<PasswordManagerStatus>, hostName?: string) => ({
 
 const CONNECTED: Partial<PasswordManagerStatus> = {
   state: "connected",
-  vaultNames: ["Shared with OpenBot"],
+  vaultNames: ["Shared with Pokebots"],
   loginCount: 12,
   expiresAt: NEXT_YEAR,
 };

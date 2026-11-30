@@ -22,6 +22,10 @@ const logger = createOpenBotLogger("bitwarden-connector");
 const { io: vaultCall } = causeHelpers(PasswordVaultError);
 
 const IDLE_MS = 8 * 60 * 60 * 1000;
+/** The folder that the user makes in Bitwarden for the logins that Pokebots may use. */
+const BITWARDEN_SHARED_FOLDER = "Shared with Pokebots";
+/** The folder name before the rename. A vault with no folder of the new name uses this one. */
+const LEGACY_BITWARDEN_SHARED_FOLDER = "Shared with OpenBot";
 const foldersSchema = Schema.Array(Schema.Struct({ id: Schema.NullOr(Schema.String), name: Schema.String }));
 const cliStatusSchema = Schema.Struct({
   status: Schema.String,
@@ -546,7 +550,10 @@ export class BitwardenConnectorService implements PasswordVault {
     );
   }).bind(this);
 
-  /** Syncs and finds the one folder named "Shared with OpenBot". */
+  /**
+   * Syncs and finds the one folder named "Shared with Pokebots". A vault with no folder of that name
+   * uses the one folder of the older name "Shared with OpenBot", so an existing setup keeps working.
+   */
   readonly #openFolder = Effect.fn("BitwardenConnector.openFolder")(function* (
     this: BitwardenConnectorService,
     session: Session,
@@ -557,7 +564,9 @@ export class BitwardenConnectorService implements PasswordVault {
       try: () => Schema.decodeUnknownSync(foldersSchema)(JSON.parse(output)),
       catch: failure,
     });
-    const shared = folders.filter((folder) => folder.name === "Shared with OpenBot");
+    const named = (name: string) => folders.filter((folder) => folder.name === name);
+    const current = named(BITWARDEN_SHARED_FOLDER);
+    const shared = current.length > 0 ? current : named(LEGACY_BITWARDEN_SHARED_FOLDER);
     if (shared.length !== 1 || !shared[0]?.id)
       return yield* new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenFolderMissing")) });
     session.folderId = shared[0].id;

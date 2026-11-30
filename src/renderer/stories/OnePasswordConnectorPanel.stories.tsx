@@ -1,6 +1,8 @@
 import {
   DISCONNECTED_ONEPASSWORD_CONNECTOR,
   type OnePasswordConnectorStatus,
+  type OnePasswordMachine,
+  type OnePasswordMachines,
   type OnePasswordSetup,
 } from "@pokebots/contracts/ipc";
 import { OnePasswordConnectorPanel } from "@pokebots/ui/features/settings/OnePasswordConnectorPanel";
@@ -64,12 +66,12 @@ export const ChooseAccount: Story = {
 };
 
 export const Connected: Story = {
-  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with OpenBot"], loginCount: 3 }),
+  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with Pokebots"], loginCount: 3 }),
 };
 
 /** The login count has not arrived from 1Password. */
 export const ConnectedLoading: Story = {
-  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with OpenBot"], loginCount: null }),
+  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with Pokebots"], loginCount: null }),
 };
 
 export const InstallFailed: Story = {
@@ -87,7 +89,66 @@ export const HostTokenRejected: Story = {
 
 export const HostConnected: Story = {
   args: {
-    ...args({ state: "connected", vaultNames: ["Shared with OpenBot"], loginCount: 3 }),
+    ...args({ state: "connected", vaultNames: ["Shared with Pokebots"], loginCount: 3 }),
     hostName: "Studio",
   },
 };
+
+const machine = (serverId: string, name: string, rest: Partial<OnePasswordMachine>): OnePasswordMachine => ({
+  serverId,
+  name,
+  state: "not-set-up",
+  loginCount: null,
+  serviceAccountName: null,
+  error: null,
+  ...rest,
+});
+
+const machinesArgs = (machines: OnePasswordMachines, busy = false) => ({
+  ...args({ state: "connected", setup: READY, vaultNames: ["Shared with Pokebots"], loginCount: 3 }),
+  machines: {
+    machines,
+    busy,
+    onWatch: fn(() => () => undefined),
+    onConnect: fn(),
+    onConnectAll: fn(),
+    onRemove: fn(),
+    onSetAutomatic: fn(),
+  },
+});
+
+/** This computer sets up the user's joined servers, each with its own read-only service account. */
+export const MachinesInDifferentStates: Story = {
+  args: machinesArgs({
+    automatic: true,
+    machines: [
+      machine("studio", "Studio", { state: "connected", loginCount: 3, serviceAccountName: "Pokebots on Studio" }),
+      machine("office-vps", "Office VPS", { state: "setting-up" }),
+      machine("lab", "Lab server", {
+        state: "failed",
+        serviceAccountName: "Pokebots on Lab server",
+        error: "Pokebots cannot reach the server. Make sure that it is online, then try again.",
+      }),
+      machine("home", "Home NAS", { state: "removed", serviceAccountName: "Pokebots on Home NAS" }),
+      machine("new-vps", "New VPS", {}),
+      machine("team-box", "Team box", { state: "member" }),
+      machine("travel", "Travel laptop", { state: "offline" }),
+      machine("old-mini", "Old mini", { state: "needs-update" }),
+    ],
+  }),
+};
+
+/** Three machines, as most users have them. */
+export const MachinesThree: Story = {
+  args: machinesArgs({
+    automatic: true,
+    machines: [
+      machine("studio", "Studio", { state: "connected", loginCount: 3, serviceAccountName: "Pokebots on Studio" }),
+      machine("office-vps", "Office VPS", {}),
+      machine("team-box", "Team box", { state: "member" }),
+    ],
+  }),
+};
+
+/** No joined server yet, with the automatic setup off. */
+export const MachinesNone: Story = { args: machinesArgs({ automatic: false, machines: [] }) };
