@@ -502,7 +502,7 @@ export const messages = {
   "connector.onePassword.description":
     "Teile einen eigenen 1Password-Tresor über ein Dienstkonto mit Pokebots. So können sich Agenten im Pokebots-Browser auf Websites anmelden.",
   "connector.onePassword.howItWorks":
-    "Beim Verbinden werden in deinem 1Password-Konto ein Tresor „Shared with OpenBot“ und ein Dienstkonto erstellt, das nur diesen Tresor lesen kann. Pokebots füllt gespeicherte Anmeldedaten in seinem Browser auf diesem Computer aus. Nur Einträge, die du in diesen Tresor verschiebst, werden geteilt. Agenten sehen niemals ein Passwort.",
+    "Beim Verbinden werden in deinem 1Password-Konto ein Tresor „Shared with Pokebots“ und ein Dienstkonto erstellt, das nur diesen Tresor lesen kann. Pokebots füllt gespeicherte Anmeldedaten in seinem Browser auf diesem Computer aus. Nur Einträge, die du in diesen Tresor verschiebst, werden geteilt. Agenten sehen niemals ein Passwort.",
   "connector.onePassword.connect": "1Password verbinden",
   "connector.onePassword.setupTitle": "Einrichten",
   "connector.onePassword.stepCliTitle": "1Password CLI installieren",
@@ -523,7 +523,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "Erneut prüfen",
   "connector.onePassword.stepVaultTitle": "Geteilten Tresor erstellen",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots erstellt den Tresor „Shared with OpenBot“ und ein Dienstkonto, das ihn nur lesen kann. 1Password bittet dich um Bestätigung.",
+    "Pokebots erstellt den Tresor „Shared with Pokebots“ und ein Dienstkonto, das ihn nur lesen kann. 1Password bittet dich um Bestätigung.",
   "connector.onePassword.useTokenDescription":
     "Füge statt dieser Schritte ein Dienstkonto-Token von 1Password.com ein.",
   "connector.onePassword.useTokenAction": "Token verwenden",
@@ -557,12 +557,38 @@ export const messages = {
     "{host} verbindet sich mit einem Dienstkonto-Token. Erstelle auf 1Password.com ein Dienstkonto, das nur den Tresor lesen kann, den du mit Pokebots teilst, und füge sein Token hier ein. {host} prüft das Token und speichert es; dieser Computer speichert es nicht. Agenten sehen nie ein Passwort.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} vergisst das Token. Der Tresor und das Dienstkonto bleiben in 1Password; entferne sie dort, wenn du sie nicht mehr brauchst.",
+  "connector.onePassword.machinesTitle": "Deine Geräte",
+  "connector.onePassword.machinesDescription":
+    "Pokebots erstellt für jeden Server, den du besitzt oder verwaltest, ein eigenes Dienstkonto mit Lesezugriff. Jeder Server liest den geteilten Tresor mit seinem eigenen Token, damit du einen Server allein trennen kannst.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots legt nicht fest, wer den Tresor sonst noch lesen darf. Teile den Tresor in 1Password, um Teammitgliedern Zugriff zu geben.",
+  "connector.onePassword.connectAllMachines": "Alle Geräte verbinden",
+  "connector.onePassword.machinesAutomatic": "Neue Geräte automatisch einrichten",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots richtet jeden neuen Server, den du besitzt oder verwaltest, einmal ein. Nachdem du einen Server entfernt hast, richtet Pokebots ihn nicht erneut ein.",
+  "connector.onePassword.machinesEmpty": "Du hast noch keine beigetretenen Server.",
+  "connector.onePassword.machineConnected": {
+    one: "Verbunden · {count} Anmeldung",
+    other: "Verbunden · {count} Anmeldungen",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Verbunden",
+  "connector.onePassword.machineNotSetUp": "Nicht eingerichtet",
+  "connector.onePassword.machineSettingUp": "Wird eingerichtet",
+  "connector.onePassword.machineFailed": "Fehlgeschlagen: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Entfernt. Der Server hat sein Token vergessen. Um auch „{name}“ zu stoppen, widerrufe es auf 1Password.com unter Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Nur ein Eigentümer oder Admin kann diesen Server einrichten",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Aktualisiere den Server, um 1Password zu nutzen",
+  "connector.onePassword.machineChecking": "Wird geprüft",
+  "connector.onePassword.machineConnect": "Verbinden",
+  "connector.onePassword.machineRemove": "Entfernen",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Anmeldedaten aus Bitwarden im Browser ausfüllen.",
   "connector.bitwarden.setup":
-    "Installiere die Bitwarden CLI und melde dich mit bw login an. Erstelle einen Ordner namens Shared with OpenBot und lege dort nur Anmeldedaten ab, die Agenten verwenden dürfen. Führe bw unlock --raw aus und füge den Sitzungsschlüssel unten ein. Füge nicht dein Master-Passwort ein.",
+    "Installiere die Bitwarden CLI und melde dich mit bw login an. Erstelle einen Ordner namens Shared with Pokebots und lege dort nur Anmeldedaten ab, die Agenten verwenden dürfen. Führe bw unlock --raw aus und füge den Sitzungsschlüssel unten ein. Füge nicht dein Master-Passwort ein.",
   "connector.bitwarden.scope":
-    "Alle Agenten auf diesem Computer können passende Anmeldedaten in Shared with OpenBot verwenden. Pokebots verwendet exakte HTTPS-Ursprünge. Einträge, die eine Master-Passwort-Abfrage oder eine eigene URI-Abgleichsregel erfordern, werden nicht verwendet.",
+    "Alle Agenten auf diesem Computer können passende Anmeldedaten in Shared with Pokebots verwenden. Pokebots verwendet exakte HTTPS-Ursprünge. Einträge, die eine Master-Passwort-Abfrage oder eine eigene URI-Abgleichsregel erfordern, werden nicht verwendet.",
   "connector.bitwarden.session":
     "Der Sitzungsschlüssel bleibt im Arbeitsspeicher. Verbinde dich erneut, wenn der Tresor 8 Stunden nicht verwendet wurde oder Pokebots beendet wurde. Trennen beendet den Zugriff von Pokebots. Andere Bitwarden-Clients werden dadurch nicht gesperrt.",
   "connector.bitwarden.sessionKey": "Bitwarden-Sitzungsschlüssel",
@@ -577,16 +603,16 @@ export const messages = {
   "connector.bitwarden.actionFailed": "Pokebots konnte die Bitwarden-Verbindung nicht ändern.",
   "connector.bitwarden.descriptionHost": "Browser-Anmeldungen auf {host} aus Bitwarden oder Vaultwarden ausfüllen.",
   "connector.bitwarden.setupHost":
-    "{host} meldet sich mit seiner eigenen Bitwarden CLI an. Erstelle in deinem Tresor einen Ordner mit dem Namen Shared with OpenBot und lege nur die Anmeldungen hinein, die Agenten verwenden dürfen. Öffne im Web-Tresor Einstellungen › Sicherheit › Schlüssel und zeige deinen API-Schlüssel an. Gib unten die Serveradresse, client_id, client_secret und dein Master-Passwort ein.",
+    "{host} meldet sich mit seiner eigenen Bitwarden CLI an. Erstelle in deinem Tresor einen Ordner mit dem Namen Shared with Pokebots und lege nur die Anmeldungen hinein, die Agenten verwenden dürfen. Öffne im Web-Tresor Einstellungen › Sicherheit › Schlüssel und zeige deinen API-Schlüssel an. Gib unten die Serveradresse, client_id, client_secret und dein Master-Passwort ein.",
   "connector.bitwarden.scopeHost":
-    "Alle Agenten auf {host} können passende Anmeldungen in Shared with OpenBot verwenden. Pokebots verwendet exakte HTTPS-Ursprünge. Einträge mit Master-Passwort-Abfrage oder eigener URI-Erkennungsregel werden nicht verwendet.",
+    "Alle Agenten auf {host} können passende Anmeldungen in Shared with Pokebots verwenden. Pokebots verwendet exakte HTTPS-Ursprünge. Einträge mit Master-Passwort-Abfrage oder eigener URI-Erkennungsregel werden nicht verwendet.",
   "connector.bitwarden.sessionHost":
     "{host} speichert den API-Schlüssel und das Master-Passwort verschlüsselt, damit es nach einem Neustart wieder entsperren kann. Dieser Computer speichert sie nicht. Trennen entfernt sie von {host}. {host} muss die Serveradresse über HTTPS erreichen.",
   "connector.bitwarden.serverUrl": "Serveradresse",
   "connector.bitwarden.folderTitle": "Geteilter Ordner",
   "connector.bitwarden.folderDescription":
     "Verschiebe Anmeldedaten in diesen Ordner in Bitwarden, damit Agenten sie verwenden können. Entferne sie, um die Nutzung zu beenden.",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Ordner in Bitwarden",
   "connector.bitwarden.clientId": "API-Schlüssel client_id",
   "connector.bitwarden.clientSecret": "API-Schlüssel client_secret",
@@ -607,7 +633,7 @@ export const messages = {
     "Verbinden öffnet die Proton-Anmeldung im Browser. Dann erstellt Pokebots den geteilten Tresor und behält nur einen Schlüssel mit Lesezugriff.",
   "connector.protonPass.setupDescriptionHost":
     "Verbinden öffnet die Proton-Anmeldung im Browser. Dann erstellt {host} den geteilten Tresor und behält nur einen Schlüssel mit Lesezugriff.",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup":
     "Pokebots erstellt diesen Tresor beim Verbinden. Verschieben Sie Zugangsdaten hinein, um sie zu teilen.",
   "connector.protonPass.showSteps": "Schritte zeigen",
@@ -675,7 +701,7 @@ export const messages = {
     "Gib deine Keeper-E-Mail-Adresse und dein Master-Passwort ein. {host} gibt sie einmal an Keeper Commander weiter und speichert sie nicht. Keeper Commander ist das Kommandozeilen-Tool von Keeper.",
   "connector.keeper.emailLabel": "E-Mail",
   "connector.keeper.passwordLabel": "Master-Passwort",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots erstellt diesen Ordner beim Verbinden in deinem Tresor. Verschiebe Zugangsdaten hinein, um sie zu teilen.",
   "connector.keeper.showSteps": "Schritte zeigen",

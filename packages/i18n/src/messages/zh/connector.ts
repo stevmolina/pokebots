@@ -478,12 +478,12 @@ export const messages = {
   "connector.whatsapp.requestDetail": "代码 {code} · {number}",
   "connector.whatsapp.approve": "批准",
   "connector.whatsapp.deny": "拒绝",
-  // Marketplace > 1Password: a vault that the user shares with OpenBot through a service account.
+  // Marketplace > 1Password: a vault that the user shares with Pokebots through a service account.
   "connector.onePassword.title": "1Password",
   "connector.onePassword.description":
     "通过服务账号把一个专用的 1Password 保险库共享给 Pokebots，让助手可以在 Pokebots 浏览器中登录网站。",
   "connector.onePassword.howItWorks":
-    "连接时会在你的 1Password 账号中创建“Shared with OpenBot”保险库，以及一个只能读取该保险库的服务账号。Pokebots 在这台电脑的浏览器中填充已保存的登录信息，因此只会共享你移入该保险库的条目。助手永远看不到密码。",
+    "连接时会在你的 1Password 账号中创建“Shared with Pokebots”保险库，以及一个只能读取该保险库的服务账号。Pokebots 在这台电脑的浏览器中填充已保存的登录信息，因此只会共享你移入该保险库的条目。助手永远看不到密码。",
   "connector.onePassword.connect": "连接 1Password",
   // The three setup steps before a connection, each with the one button it needs.
   "connector.onePassword.setupTitle": "设置",
@@ -503,7 +503,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "重新检查",
   "connector.onePassword.stepVaultTitle": "创建共享保险库",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots 会创建“Shared with OpenBot”保险库和一个只能读取它的服务账号。1Password 会请求你批准。",
+    "Pokebots 会创建“Shared with Pokebots”保险库和一个只能读取它的服务账号。1Password 会请求你批准。",
   "connector.onePassword.useTokenDescription": "不走这些步骤，改为粘贴 1Password.com 上的服务账号令牌。",
   "connector.onePassword.useTokenAction": "使用令牌",
   "connector.onePassword.tokenLabel": "服务账号令牌",
@@ -533,12 +533,38 @@ export const messages = {
     "{host} 使用服务账号令牌连接。请在 1Password.com 上创建一个只能读取你共享给 Pokebots 的保险库的服务账号，然后把它的令牌粘贴到这里。{host} 会校验并保存该令牌，这台电脑不保存。助手永远看不到密码。",
   "connector.onePassword.disconnectSummaryHost":
     "{host} 会忘记该令牌。保险库和服务账号仍保留在 1Password 中，如不再需要请在那里删除。",
+  "connector.onePassword.machinesTitle": "你的设备",
+  "connector.onePassword.machinesDescription":
+    "Pokebots 为你拥有或管理的每台服务器单独创建一个只读服务账户。每台服务器用自己的令牌读取共享保险库，所以你可以单独切断一台服务器。",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots 不决定还有谁可以读取该保险库。要让队友访问，在 1Password 中共享该保险库。",
+  "connector.onePassword.connectAllMachines": "连接我的所有设备",
+  "connector.onePassword.machinesAutomatic": "自动设置新设备",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots 会为你拥有或管理的每台新服务器设置一次。你移除服务器后，它不会再次设置。",
+  "connector.onePassword.machinesEmpty": "你还没有加入任何服务器。",
+  "connector.onePassword.machineConnected": {
+    one: "已连接 · {count} 条登录信息",
+    other: "已连接 · {count} 条登录信息",
+  },
+  "connector.onePassword.machineConnectedNoCount": "已连接",
+  "connector.onePassword.machineNotSetUp": "未设置",
+  "connector.onePassword.machineSettingUp": "正在设置",
+  "connector.onePassword.machineFailed": "失败：{reason}",
+  "connector.onePassword.machineRemoved":
+    "已移除。该服务器已忘记它的令牌。要同时停用“{name}”，在 1Password.com 的 Developer > Service accounts 中将其撤销。",
+  "connector.onePassword.machineMember": "只有所有者或管理员可以设置该服务器",
+  "connector.onePassword.machineOffline": "离线",
+  "connector.onePassword.machineNeedsUpdate": "更新该服务器以使用 1Password",
+  "connector.onePassword.machineChecking": "正在检查",
+  "connector.onePassword.machineConnect": "连接",
+  "connector.onePassword.machineRemove": "移除",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "用 Bitwarden 填充浏览器登录信息。",
   "connector.bitwarden.setup":
-    "请安装 Bitwarden CLI 并用 bw login 登录。创建一个名为 Shared with OpenBot 的文件夹，只把允许助手使用的登录信息放进去。运行 bw unlock --raw，把会话密钥粘贴到下方。请勿粘贴主密码。",
+    "请安装 Bitwarden CLI 并用 bw login 登录。创建一个名为 Shared with Pokebots 的文件夹，只把允许助手使用的登录信息放进去。运行 bw unlock --raw，把会话密钥粘贴到下方。请勿粘贴主密码。",
   "connector.bitwarden.scope":
-    "这台电脑上的所有助手都可以使用 Shared with OpenBot 中匹配的登录信息。Pokebots 只按精确的 HTTPS 来源匹配，不会使用需要主密码提示或自定义 URI 匹配规则的条目。",
+    "这台电脑上的所有助手都可以使用 Shared with Pokebots 中匹配的登录信息。Pokebots 只按精确的 HTTPS 来源匹配，不会使用需要主密码提示或自定义 URI 匹配规则的条目。",
   "connector.bitwarden.session":
     "会话密钥只保存在内存中。连续 8 小时未使用保险库或 Pokebots 退出后，需要重新连接。断开只停止 Pokebots 的访问，不会锁定其他 Bitwarden 客户端。",
   "connector.bitwarden.sessionKey": "Bitwarden 会话密钥",
@@ -553,15 +579,15 @@ export const messages = {
   "connector.bitwarden.actionFailed": "Pokebots 无法更改 Bitwarden 连接。",
   "connector.bitwarden.descriptionHost": "在 {host} 上用 Bitwarden 或 Vaultwarden 填充浏览器登录信息。",
   "connector.bitwarden.setupHost":
-    "{host} 使用自己的 Bitwarden CLI 登录。请在你的保险库中创建一个名为 Shared with OpenBot 的文件夹，只把允许助手使用的登录信息放进去。在网页版保险库中打开“设置 › 安全 › 密钥”，查看你的 API 密钥。然后在下方填写服务器地址、client_id、client_secret 和你的主密码。",
+    "{host} 使用自己的 Bitwarden CLI 登录。请在你的保险库中创建一个名为 Shared with Pokebots 的文件夹，只把允许助手使用的登录信息放进去。在网页版保险库中打开“设置 › 安全 › 密钥”，查看你的 API 密钥。然后在下方填写服务器地址、client_id、client_secret 和你的主密码。",
   "connector.bitwarden.scopeHost":
-    "{host} 上的所有助手都可以使用 Shared with OpenBot 中匹配的登录信息。Pokebots 只按精确的 HTTPS 来源匹配，不会使用需要主密码提示或自定义 URI 匹配规则的条目。",
+    "{host} 上的所有助手都可以使用 Shared with Pokebots 中匹配的登录信息。Pokebots 只按精确的 HTTPS 来源匹配，不会使用需要主密码提示或自定义 URI 匹配规则的条目。",
   "connector.bitwarden.sessionHost":
     "{host} 会加密保存 API 密钥和主密码，因此重启后可以再次解锁。这台电脑不保存它们。断开连接会把它们从 {host} 上移除。{host} 必须能通过 HTTPS 访问该服务器地址。",
   "connector.bitwarden.serverUrl": "服务器地址",
   "connector.bitwarden.folderTitle": "共享文件夹",
   "connector.bitwarden.folderDescription": "在 Bitwarden 中把登录信息移入该文件夹，助手即可用它登录。移出后即停止。",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Bitwarden 中的文件夹",
   "connector.bitwarden.clientId": "API 密钥 client_id",
   "connector.bitwarden.clientSecret": "API 密钥 client_secret",
@@ -580,7 +606,7 @@ export const messages = {
     "“连接”会在浏览器中打开 Proton 登录。然后 Pokebots 创建共享保管库，并只保留它的只读密钥。",
   "connector.protonPass.setupDescriptionHost":
     "“连接”会在浏览器中打开 Proton 登录。然后 {host} 创建共享保管库，并只保留它的只读密钥。",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup": "连接时 Pokebots 会创建此保管库。将登录信息移入其中即可共享。",
   "connector.protonPass.showSteps": "显示步骤",
   "connector.protonPass.stepsLabel": "连接步骤",
@@ -640,7 +666,7 @@ export const messages = {
     "输入你的 Keeper 邮箱和主密码。{host} 只会把它们交给 Keeper Commander 一次，不会保存。Keeper Commander 是 Keeper 的命令行工具。",
   "connector.keeper.emailLabel": "邮箱",
   "connector.keeper.passwordLabel": "主密码",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup": "连接时 Pokebots 会在你的保险库中创建此文件夹。将登录信息移入其中即可共享。",
   "connector.keeper.showSteps": "显示步骤",
   "connector.keeper.stepsLabel": "连接步骤",

@@ -919,10 +919,10 @@ export const messages = {
   "mobile.server.connectors.later": "אחר כך",
   "mobile.server.connectors.bitwarden.title": "Bitwarden",
   // Bitwarden of a joined server that signs in with its own Bitwarden CLI. Keep "Shared with
-  // OpenBot" as the folder name that the user creates in Bitwarden.
+  // Pokebots" as the folder name that the user creates in Bitwarden.
   "mobile.server.connectors.bitwarden.description": "מילוי התחברויות דפדפן ב-{host} מתוך Bitwarden או Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} מתחבר באמצעות Bitwarden CLI משלו. בכספת שלך יש ליצור תיקייה בשם Shared with OpenBot ולהכניס אליה רק את ההתחברויות שסוכנים רשאים להשתמש בהן. בכספת באינטרנט יש לפתוח הגדרות › אבטחה › מפתחות ולהציג את מפתח ה-API שלך.",
+    "{host} מתחבר באמצעות Bitwarden CLI משלו. בכספת שלך יש ליצור תיקייה בשם Shared with Pokebots ולהכניס אליה רק את ההתחברויות שסוכנים רשאים להשתמש בהן. בכספת באינטרנט יש לפתוח הגדרות › אבטחה › מפתחות ולהציג את מפתח ה-API שלך.",
   "mobile.server.connectors.bitwarden.serverUrl": "כתובת השרת",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, או הכתובת של שרת Vaultwarden שלך. {host} חייב להגיע אליו דרך HTTPS.",
@@ -936,7 +936,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} מתחבר ל-Bitwarden. ההתחברות הראשונה יכולה להימשך כמה דקות.",
   "mobile.server.connectors.bitwarden.folderTitle": "תיקייה משותפת",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with OpenBot",
+  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "תיקייה ב-Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "כדי לאפשר לסוכנים להתחבר עם התחברות מסוימת, יש להעביר אותה לתיקייה הזו ב-Bitwarden. כדי להפסיק, יש להסיר אותה.",

@@ -484,12 +484,12 @@ export const messages = {
   "connector.whatsapp.requestDetail": "コード {code} · {number}",
   "connector.whatsapp.approve": "承認",
   "connector.whatsapp.deny": "拒否",
-  // Marketplace > 1Password: a vault that the user shares with OpenBot through a service account.
+  // Marketplace > 1Password: a vault that the user shares with Pokebots through a service account.
   "connector.onePassword.title": "1Password",
   "connector.onePassword.description":
     "専用の 1Password 保管庫をサービスアカウント経由で Pokebots と共有すると、エージェントが Pokebots のブラウザーでサイトにサインインできます。",
   "connector.onePassword.howItWorks":
-    "接続すると、1Password アカウントに「Shared with OpenBot」保管庫と、その保管庫だけを読み取れるサービスアカウントが設定されます。Pokebots はこのコンピューターの自分のブラウザーで保存済みのログイン情報を入力するので、共有されるのはその保管庫に移動した項目だけです。エージェントがパスワードを見ることはありません。",
+    "接続すると、1Password アカウントに「Shared with Pokebots」保管庫と、その保管庫だけを読み取れるサービスアカウントが設定されます。Pokebots はこのコンピューターの自分のブラウザーで保存済みのログイン情報を入力するので、共有されるのはその保管庫に移動した項目だけです。エージェントがパスワードを見ることはありません。",
   "connector.onePassword.connect": "1Password を接続",
   "connector.onePassword.setupTitle": "設定",
   "connector.onePassword.stepCliTitle": "1Password CLI をインストール",
@@ -510,7 +510,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "再確認",
   "connector.onePassword.stepVaultTitle": "共有保管庫を作成",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots は「Shared with OpenBot」保管庫と、それを読み取ることだけができるサービスアカウントを作成します。1Password から承認を求められます。",
+    "Pokebots は「Shared with Pokebots」保管庫と、それを読み取ることだけができるサービスアカウントを作成します。1Password から承認を求められます。",
   "connector.onePassword.useTokenDescription":
     "これらの手順の代わりに、1Password.com のサービスアカウントのトークンを貼り付けます。",
   "connector.onePassword.useTokenAction": "トークンを使う",
@@ -540,12 +540,35 @@ export const messages = {
     "{host} はサービスアカウントのトークンで接続します。1Password.com で、Pokebots と共有する保管庫だけを読み取れるサービスアカウントを作成し、そのトークンをここに貼り付けてください。{host} がトークンを確認して保存します。このコンピューターには保存されません。エージェントがパスワードを見ることはありません。",
   "connector.onePassword.disconnectSummaryHost":
     "{host} はトークンを削除します。保管庫とサービスアカウントは 1Password に残ります。不要になった場合は 1Password で削除してください。",
+  "connector.onePassword.machinesTitle": "あなたのマシン",
+  "connector.onePassword.machinesDescription":
+    "Pokebots は、あなたが所有または管理する各サーバーに専用の読み取り専用サービスアカウントを作成します。各サーバーは自分のトークンで共有保管庫を読むため、1 台のサーバーだけを切り離せます。",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots は、ほかに誰が保管庫を読めるかを決めません。チームメンバーにアクセスを与えるには、1Password で保管庫を共有してください。",
+  "connector.onePassword.connectAllMachines": "すべてのマシンを接続",
+  "connector.onePassword.machinesAutomatic": "新しいマシンを自動で設定",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots は、あなたが所有または管理する新しいサーバーを 1 回だけ設定します。削除したサーバーを再び設定することはありません。",
+  "connector.onePassword.machinesEmpty": "参加しているサーバーはまだありません。",
+  "connector.onePassword.machineConnected": { other: "接続済み · ログイン情報 {count} 件" },
+  "connector.onePassword.machineConnectedNoCount": "接続済み",
+  "connector.onePassword.machineNotSetUp": "未設定",
+  "connector.onePassword.machineSettingUp": "設定中",
+  "connector.onePassword.machineFailed": "失敗: {reason}",
+  "connector.onePassword.machineRemoved":
+    "削除しました。サーバーはトークンを破棄しました。「{name}」も止めるには、1Password.com の Developer > Service accounts で取り消してください。",
+  "connector.onePassword.machineMember": "このサーバーを設定できるのはオーナーまたは管理者だけです",
+  "connector.onePassword.machineOffline": "オフライン",
+  "connector.onePassword.machineNeedsUpdate": "1Password を使うにはサーバーを更新してください",
+  "connector.onePassword.machineChecking": "確認中",
+  "connector.onePassword.machineConnect": "接続",
+  "connector.onePassword.machineRemove": "削除",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Bitwarden のログイン情報をブラウザーに入力します。",
   "connector.bitwarden.setup":
-    "Bitwarden CLI をインストールし、bw login でサインインしてください。Shared with OpenBot という名前のフォルダーを作成し、エージェントに使わせてよいログイン情報だけを入れてください。bw unlock --raw を実行し、表示されたセッションキーを下に貼り付けてください。マスターパスワードは貼り付けないでください。",
+    "Bitwarden CLI をインストールし、bw login でサインインしてください。Shared with Pokebots という名前のフォルダーを作成し、エージェントに使わせてよいログイン情報だけを入れてください。bw unlock --raw を実行し、表示されたセッションキーを下に貼り付けてください。マスターパスワードは貼り付けないでください。",
   "connector.bitwarden.scope":
-    "このコンピューターのすべてのエージェントが、Shared with OpenBot 内の一致するログイン情報を使えます。Pokebots は HTTPS のオリジンが完全に一致する場合にのみ使います。マスターパスワードの再入力が必要な項目や、カスタムの URI 一致ルールがある項目は使いません。",
+    "このコンピューターのすべてのエージェントが、Shared with Pokebots 内の一致するログイン情報を使えます。Pokebots は HTTPS のオリジンが完全に一致する場合にのみ使います。マスターパスワードの再入力が必要な項目や、カスタムの URI 一致ルールがある項目は使いません。",
   "connector.bitwarden.session":
     "セッションキーはメモリーにのみ保持されます。保管庫を 8 時間使わなかった場合や Pokebots を終了した場合は、もう一度接続してください。切断すると Pokebots のアクセスは停止しますが、他の Bitwarden クライアントはロックされません。",
   "connector.bitwarden.sessionKey": "Bitwarden のセッションキー",
@@ -561,16 +584,16 @@ export const messages = {
   "connector.bitwarden.descriptionHost":
     "{host} のブラウザーのログインを Bitwarden または Vaultwarden から入力します。",
   "connector.bitwarden.setupHost":
-    "{host} は自分の Bitwarden CLI でサインインします。保管庫に Shared with OpenBot という名前のフォルダーを作成し、エージェントが使ってよいログインだけを入れてください。ウェブ保管庫で 設定 › セキュリティ › キー を開き、API キーを表示します。下にサーバーのアドレス、client_id、client_secret、マスターパスワードを入力してください。",
+    "{host} は自分の Bitwarden CLI でサインインします。保管庫に Shared with Pokebots という名前のフォルダーを作成し、エージェントが使ってよいログインだけを入れてください。ウェブ保管庫で 設定 › セキュリティ › キー を開き、API キーを表示します。下にサーバーのアドレス、client_id、client_secret、マスターパスワードを入力してください。",
   "connector.bitwarden.scopeHost":
-    "{host} のすべてのエージェントが Shared with OpenBot の一致するログインを使えます。Pokebots は完全に一致する HTTPS オリジンを使います。マスターパスワードの再入力が必要なアイテムや、カスタムの URI 一致ルールを持つアイテムは使いません。",
+    "{host} のすべてのエージェントが Shared with Pokebots の一致するログインを使えます。Pokebots は完全に一致する HTTPS オリジンを使います。マスターパスワードの再入力が必要なアイテムや、カスタムの URI 一致ルールを持つアイテムは使いません。",
   "connector.bitwarden.sessionHost":
     "{host} は API キーとマスターパスワードを暗号化して保存し、再起動の後にもう一度ロックを解除できます。このコンピューターには保存しません。切断すると {host} から削除されます。{host} は HTTPS でサーバーのアドレスに接続できる必要があります。",
   "connector.bitwarden.serverUrl": "サーバーのアドレス",
   "connector.bitwarden.folderTitle": "共有フォルダ",
   "connector.bitwarden.folderDescription":
     "エージェントにログイン情報でサインインさせるには、Bitwarden でそのログイン情報をこのフォルダに移動してください。やめるには削除してください。",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Bitwarden のフォルダー",
   "connector.bitwarden.clientId": "API キーの client_id",
   "connector.bitwarden.clientSecret": "API キーの client_secret",
@@ -591,7 +614,7 @@ export const messages = {
     "「接続」でブラウザーに Proton のサインインが開きます。その後、Pokebots が共有保管庫を作成し、読み取り専用キーだけを保持します。",
   "connector.protonPass.setupDescriptionHost":
     "「接続」でブラウザーに Proton のサインインが開きます。その後、{host} が共有保管庫を作成し、読み取り専用キーだけを保持します。",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup":
     "接続すると Pokebots がこの保管庫を作成します。共有するログイン情報をここに移動してください。",
   "connector.protonPass.showSteps": "手順を表示",
@@ -659,7 +682,7 @@ export const messages = {
     "Keeper のメールアドレスとマスターパスワードを入力してください。{host} はそれらを Keeper Commander に一度だけ渡し、保存しません。Keeper Commander は Keeper のコマンドラインツールです。",
   "connector.keeper.emailLabel": "メールアドレス",
   "connector.keeper.passwordLabel": "マスターパスワード",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "接続すると、Pokebots が保管庫にこのフォルダーを作成します。共有したいログイン情報をこのフォルダーに移動してください。",
   "connector.keeper.showSteps": "手順を表示",

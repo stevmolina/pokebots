@@ -127,6 +127,8 @@ export const releasedSourceMessages = {
   "error.connector.agentComputerUnreachable": "OpenBot cannot reach Agent Computer. Check the network and try again.",
   "error.connector.bitwardenCliMissing":
     "OpenBot cannot find the Bitwarden CLI. Install bw, make sure that it works in a new terminal, then connect again.",
+  "error.connector.protonPassSetupFailed":
+    "Could not make the vault Shared with OpenBot or its access key in Proton Pass. Connect again.",
   "error.connector.githubUnavailable": "This build of OpenBot has no GitHub App.",
   "error.connector.githubUnreachable": "OpenBot cannot reach GitHub: {detail}",
   "error.connector.keeperPersistentLogin":

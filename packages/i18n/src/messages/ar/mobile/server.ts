@@ -904,7 +904,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "املأ بيانات تسجيل الدخول في المتصفح على {host} من Bitwarden أو Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "يسجّل {host} الدخول باستخدام Bitwarden CLI الخاص به. في خزنتك، أنشئ مجلدًا باسم Shared with OpenBot وضع فيه فقط بيانات تسجيل الدخول التي يجوز للوكلاء استخدامها. في خزنة الويب، افتح Settings › Security › Keys واعرض مفتاح API.",
+    "يسجّل {host} الدخول باستخدام Bitwarden CLI الخاص به. في خزنتك، أنشئ مجلدًا باسم Shared with Pokebots وضع فيه فقط بيانات تسجيل الدخول التي يجوز للوكلاء استخدامها. في خزنة الويب، افتح Settings › Security › Keys واعرض مفتاح API.",
   "mobile.server.connectors.bitwarden.serverUrl": "عنوان الخادم",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden، أو عنوان خادم Vaultwarden الخاص بك. يجب أن يصل إليه {host} عبر HTTPS.",
@@ -918,7 +918,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "يسجّل {host} الدخول إلى Bitwarden. قد يستغرق تسجيل الدخول الأول بضع دقائق.",
   "mobile.server.connectors.bitwarden.folderTitle": "المجلد المشترك",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with OpenBot",
+  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "مجلد في Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "انقل بيانات تسجيل دخول إلى هذا المجلد في Bitwarden ليتمكن الوكلاء من تسجيل الدخول بها. أزلها لإيقاف ذلك.",

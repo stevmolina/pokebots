@@ -114,11 +114,13 @@ import {
   type NotificationOpenedEvent,
   type NotificationPreference,
   type OnePasswordConnectorStatus,
+  type OnePasswordMachines,
   type ProviderDetectionSettings,
   parseGitHubConnectorRepositories,
   parseGitHubConnectorStatus,
   parseLinkAccountStatus,
   parseOnePasswordConnectorStatus,
+  parseOnePasswordMachines,
   QUIT_GUARDS,
   type RemoteDesktopSetupStatus,
   type RemoteDesktopTestStatus,
@@ -774,6 +776,12 @@ export function decodeOnePasswordConnectorStatus(value: unknown): OnePasswordCon
   const status = parseOnePasswordConnectorStatus(value);
   if (!status) throw new Error("Invalid 1Password connector response.");
   return status;
+}
+
+export function decodeOnePasswordMachines(value: unknown): OnePasswordMachines {
+  const machines = parseOnePasswordMachines(value);
+  if (!machines) throw new Error("Invalid 1Password machines response.");
+  return machines;
 }
 
 export function decodeBillingState(value: unknown): BillingState {
