@@ -1,4 +1,5 @@
 import { CHANNEL_CHATS_CAPABILITY, CHANNEL_TASK_CANCEL_CAPABILITY } from "@pokebots/contracts/ipc";
+import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_BROWSER_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-browser-v1";
 import { CHANNEL_ISOLATION_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-isolation-v1";
 import { CHANNEL_PICTURE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-picture-v1";
@@ -10,7 +11,7 @@ import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
+import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { readChannelSelection, writeChannelSelection } from "./channel-selection";
@@ -34,7 +35,7 @@ export function ChannelsControllerProvider(props: ParentProps<{ controller: Chan
 
 /** The desktop channels domain: preload is the runtime, and the app's contexts are the environment. */
 export function ChannelsProvider(props: ParentProps) {
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, servers } = useServers();
   const { agentList, setAgentSetupOpen } = useAgents();
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
   const windowPage = useWindowPage();
@@ -88,6 +89,24 @@ export function ChannelsProvider(props: ParentProps) {
     // Until the server is known, the rows stay hidden.
     contextActionsSupported: () =>
       activeServer() !== undefined && activeServerSupportsCapability(CHAT_HISTORY_CAPABILITY),
+    bridge: {
+      supported: () => activeServerSupportsCapability(CHANNEL_BRIDGE_CAPABILITY),
+      canManage: () => serverRoleCanAdminister(activeServer()),
+      execute: (request, serverId) => window.openbot.channelBridge.execute(request, serverId ?? activeServerId()),
+      server: () => {
+        const server = activeServer();
+        return server ? { ...server, thisComputer: server.kind === "local" } : null;
+      },
+      joinTargets: () =>
+        servers()
+          .filter((server) => serverCanAdminister(server, CHANNEL_BRIDGE_CAPABILITY))
+          .map((server) => ({ ...server, local: server.kind === "local" })),
+      agentsOf: async (serverId) =>
+        (await window.openbot.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
+      joined: (serverId, channelId) => {
+        if (serverId === activeServerId()) void controller.refresh().then(() => controller.open(channelId));
+      },
+    },
     beforeOpen: () => {
       setAgentSetupOpen(false);
       // The channel covers the workspace, and a direct conversation left selected under it is read

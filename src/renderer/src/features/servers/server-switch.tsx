@@ -1,3 +1,4 @@
+import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import type { DynamicIslandAction } from "@pokebots/contracts/ipc";
 import { createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
@@ -48,6 +49,7 @@ const ServerSwitch = createSimpleContext({
       threadId: string;
     } | null>(null);
     const [pendingIslandAction, setPendingIslandAction] = createSignal<ServerScopedIslandAction | null>(null);
+    const [pendingEntityLink, setPendingEntityLink] = createSignal<ParsedEntityLink | null>(null);
     const [previousServerId, setPreviousServerId] = createSignal<string | null>(null);
     return {
       browserVisibilitySuspended,
@@ -60,6 +62,8 @@ const ServerSwitch = createSimpleContext({
       setPendingThreadSelection,
       pendingIslandAction,
       setPendingIslandAction,
+      pendingEntityLink,
+      setPendingEntityLink,
       previousServerId,
       setPreviousServerId,
     };

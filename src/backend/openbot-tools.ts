@@ -459,7 +459,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status (working, queued or ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser) while working, lastActivityAt, openWaits. Changed files are not tracked.",
+      "List local Pokebots agents: name, title, description (300 chars; read_agent has all), status (working, queued, ready), queuedMessages, turnStartedAt, waitingFor while working, lastActivityAt, openWaits, openThreads. Changed files are not tracked.",
     shape: {},
   },
   {
@@ -477,7 +477,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_agent",
     description:
-      "Read the setup of one local OpenBot agent, or your own when you omit agentId: profile, provider, model, reasoning effort, account, backup models, the model it returns to after a usage limit or a provider error, access, permissions, Computer Use, notifications, browser profile, installed skills, routines, and the MCP servers it gets. Read-only. Call it before you change another agent.",
+      "Read one local Pokebots agent's setup (omit agentId for yourself): profile, provider, model, reasoning effort, account, backup models, return model after a limit or error, access, permissions, Computer Use, notifications, browser profile, skills, routines, openThreads, and MCP servers. Read-only. Call before changing an agent.",
     shape: readAgentToolSchema.shape,
   },
   {
@@ -894,7 +894,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       expectsReply: z
         .boolean()
         .describe(
-          "True (default) for a request, question or delegated task: OpenBot sends the recipient's result back. False for information the recipient must not answer, such as a status or your reply to a task; it ends the exchange.",
+          "True (default for teammates) returns the result; false (default for self-session) sends info or a reply without expecting an answer.",
         )
         .optional(),
       newThread: z
@@ -913,7 +913,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       taskId: z
         .string()
         .nullable()
-        .describe("Open side thread of one recipient to continue. Not with newThread.")
+        .describe('Open side thread id to continue, or "main" for main chat. Not with newThread.')
         .optional(),
     },
   },

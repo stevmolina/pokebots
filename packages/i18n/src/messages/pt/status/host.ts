@@ -12,4 +12,10 @@ export const messages = {
   "status.host.stopping": "Tornando este Pokebots privado…",
   "status.host.private": "Este Pokebots é privado.",
   "status.host.removed": "Este Pokebots foi removido da sua conta. Publique-o novamente para compartilhá-lo.",
+  "status.host.bridgeRoomNotice": "Um canal que servidores Pokebots compartilham. Cada mensagem indica seu servidor.",
+  "status.host.bridgeJoinedNote": "{person} adicionou #{channel} em {server}.",
+  "status.host.bridgeLeftNote": "{server} saiu desta sala.",
+  "status.host.bridgeLinkedNote":
+    "{person} vinculou este canal à sala {room}. Agora as mensagens daqui vão para cada servidor da sala.",
+  "status.host.bridgeUnlinkedNote": "{person} desvinculou este canal da sala {room}.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -196,6 +196,7 @@ import {
   decodeDetectedAcpAgents,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
+  decodeEntityLink,
   decodeExportResult,
   decodeExternalLinkBrowserOrNull,
   decodeExternalLinkBrowsers,
@@ -220,6 +221,7 @@ import {
   decodeNullablePath,
   decodeOnePasswordConnectorStatus,
   decodePendingAgentTemplate,
+  decodePendingEntityLink,
   decodePendingListing,
   decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
@@ -267,6 +269,7 @@ import {
   decodeBrowserDockPresentation,
   decodeBrowserDockShown,
 } from "./browser-dock-decoding";
+import { decodeChannelBridgeResultFromMain } from "./channel-bridge-decoding";
 import { clipboardFiles } from "./clipboard-files";
 import {
   decodeComputerUseHighlightPlacement,
@@ -843,6 +846,8 @@ const openbotApi: OpenBotDesktopApi = {
     openUpdateSettings: decodeVoid,
     runShortcut: decodeAppShortcutCommand,
     openLinkInPanel: decodeLinkInPanelUrl,
+    takePendingEntityLink: decodePendingEntityLink,
+    openEntityLink: dropInvalid(decodeEntityLink),
     openExternal: decodeVoid,
     getSentMessageStats: decodeSentMessageStats,
     openUrl: decodeVoid,
@@ -1138,6 +1143,7 @@ const openbotApi: OpenBotDesktopApi = {
     hostOpenSignIn: decodeVoid,
   }),
   rooms: bridgeGroup(IPC_ENDPOINTS.rooms, { execute: decodeRoomsResultFromMain }),
+  channelBridge: bridgeGroup(IPC_ENDPOINTS.channelBridge, { execute: decodeChannelBridgeResultFromMain }),
   agentComputer: bridgeGroup(IPC_ENDPOINTS.agentComputer, {
     manage: decodeComputerManagementResultFromMain,
     status: decodeAgentComputerStatusFromMain,

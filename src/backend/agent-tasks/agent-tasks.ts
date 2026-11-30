@@ -219,6 +219,28 @@ export class AgentTasks implements TaskLanes {
     return this.#store.latestUpdatedAtByAgent();
   }
 
+  /**
+   * Open side threads that are not routine runs, newest first. `list_agents` and `read_agent`
+   * return this so another session can be named by `taskId`.
+   */
+  openThreadSummaries(
+    agentId: string,
+    limit = 20,
+  ): Array<{ taskId: string; title: string; state: "running" | "queued" | "idle"; updatedAt: string }> {
+    const queued = new Set(this.#mailbox.queuedTaskIds(agentId));
+    return this.#store
+      .list(agentId)
+      .filter((task) => task.closedAt === null && task.routineId === null)
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
+      .slice(0, limit)
+      .map((task) => ({
+        taskId: task.taskId,
+        title: task.title,
+        state: this.#mailbox.laneActive(agentId, task.taskId) ? "running" : queued.has(task.taskId) ? "queued" : "idle",
+        updatedAt: task.updatedAt,
+      }));
+  }
+
   snapshot(agentId: string): AgentTasksSnapshot {
     const awaited = this.#mailbox.awaitedThreadRequests();
     return {
@@ -246,6 +268,17 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(taskId);
     if (!task || task.agentId !== agentId) throw new Error(sourceText("error.backend.threadNotFound"));
     if (task.closedAt !== null) throw new Error(sourceText("error.backend.threadArchived"));
+    this.#conversation.registerTaskThread(agentId, task.threadId);
+    return task;
+  }
+
+  /** The task of this agent, restored first when archived so a user message can land in it. */
+  ensureOpen(agentId: string, taskId: string): AgentThreadRecord {
+    const task = this.require(agentId, taskId);
+    if (task.closedAt !== null) {
+      this.reopen(task);
+      return this.require(agentId, taskId);
+    }
     this.#conversation.registerTaskThread(agentId, task.threadId);
     return task;
   }

@@ -30,6 +30,7 @@ import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPict
 import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createStore, For, onSettled, Show } from "solid-js";
+import { ChannelBridgeSection } from "./ChannelBridgeSection";
 import { useChannels } from "./channels-context";
 import { matchesAgentSearch, toggleChannelMember } from "./channels-draft";
 
@@ -476,6 +477,10 @@ export function ChannelEditor(props: ChannelEditorProps) {
             deleteHistory={deleteHistoryAction(current().id)}
           />
         )}
+      </Show>
+      {/* A host without `channel-bridge-v1` cannot link the channel to a room. */}
+      <Show when={channels.bridgeSupported() && channel()}>
+        {(current) => <ChannelBridgeSection channel={current()} />}
       </Show>
       <section class="channel-members" aria-label={t("channel.members.title")}>
         <h3 class="channel-members-title">{t("channel.members.title")}</h3>

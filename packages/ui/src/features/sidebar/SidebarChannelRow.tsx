@@ -13,6 +13,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
@@ -94,6 +95,9 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
           <span class="agent-row-heading">
             <span class="agent-row-title">
               <strong dir="auto">{rowProps.channel.name}</strong>
+              <Show when={rowProps.channel.bridge}>
+                <ChannelSharedMark />
+              </Show>
               <Show when={title()}>
                 {(label) => (
                   <Badge class="agent-role-badge" title={label()}>

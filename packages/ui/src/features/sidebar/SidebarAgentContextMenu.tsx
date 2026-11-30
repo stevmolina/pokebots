@@ -14,6 +14,7 @@ import {
   ContextMenu,
   Copy,
   Ellipsis,
+  Link2,
   MessageCirclePlus,
   Moon,
   Pin,
@@ -172,6 +173,14 @@ export function SidebarAgentContextMenu(menuProps: {
           <EditIcon />
           <span>{t("sidebar.agentMenu.edit")}</span>
         </ContextMenu.Item>
+        <Show when={props.onCopyAgentLink}>
+          {(copyLink) => (
+            <ContextMenu.Item onSelect={() => copyLink()(menuProps.agent.id)}>
+              <Link2 class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("plugin.copyLink")}</span>
+            </ContextMenu.Item>
+          )}
+        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />

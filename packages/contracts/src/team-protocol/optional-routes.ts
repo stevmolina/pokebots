@@ -56,6 +56,7 @@ import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
 import { BROWSER_TEACH_CODECS } from "./browser-teach-v1";
 import { BROWSER_USER_CONTROL_CODECS } from "./browser-user-control-v1";
 import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
+import { CHANNEL_BRIDGE_CODECS } from "./channel-bridge-v1";
 import { CHAT_COLORS_CODECS } from "./chat-colors-v1";
 import { CHAT_HISTORY_CODECS } from "./chat-history-v1";
 import { CLAUDE_AI_TOOLS_CODECS } from "./claude-ai-tools-v1";
@@ -81,6 +82,7 @@ import { FOCUS_USE_CODECS } from "./focus-use-v1";
 import { GITHUB_SKILLS_CODECS } from "./github-skills-v1";
 import { HERMES_IMPORT_CODECS } from "./hermes-import-v1";
 import { HOME_AGENT_RULES_CODECS } from "./home-agent-rules-v1";
+import { HOME_AGENT_RULES_V2_CODECS } from "./home-agent-rules-v2";
 import { HOST_ADMIN_CODECS } from "./host-admin-v1";
 import { HOST_APPEARANCE_CODECS } from "./host-appearance-v1";
 import { HOST_KEY_ROTATION_CODECS } from "./host-key-rotation-v1";
@@ -271,7 +273,9 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CLAUDE_USER_SETUP_CODECS,
   ...BRAIN_CONTEXT_CODECS,
   ...ROOMS_LISTENING_CODECS,
+  ...CHANNEL_BRIDGE_CODECS,
   ...HOME_AGENT_RULES_CODECS,
+  ...HOME_AGENT_RULES_V2_CODECS,
   ...THREAD_AUTO_ARCHIVE_CODECS,
   ...CLAUDE_AI_TOOLS_CODECS,
   ...ARTIFACT_REQUEST_CODECS,

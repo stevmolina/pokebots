@@ -1,3 +1,4 @@
+import { type ChannelBridgeView, isChannelBridgeView, readableBridge } from "./channel-bridge";
 import { INPUT_LIMITS } from "./input-limits";
 import type { AvatarImageInput } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
@@ -141,6 +142,12 @@ export interface Channel extends ChannelDraft {
    * `openbot-remote-avatar://<server>/channel/` URL, and the web client to a data URL.
    */
   imageUrl?: string | null;
+  /**
+   * The link to a room on Rooms that shares the channel with other Pokebots servers. Only the bridge
+   * operations change it. A joined server sends it with `channel-bridge-v1`. The host's record has
+   * more fields (`ChannelBridge`); a client reads only these.
+   */
+  bridge?: ChannelBridgeView;
 }
 
 export interface SetChannelImageInput {
@@ -182,6 +189,8 @@ export interface ChannelMessage {
   taskId: string | null;
   superseded: boolean;
   message: ConversationMessage;
+  /** On a message that came through a linked room: its id in the room. The Team API drops it. */
+  roomMessageId?: number;
 }
 
 /** Deletes one message of a channel from its history and view. Agents can still remember it. */
@@ -315,7 +324,7 @@ export function normalizeChannelDraft(value: unknown): DynamicRecord | undefined
  * with such an icon is still refused.
  */
 function normalizeSavedChannel(value: unknown): DynamicRecord | undefined {
-  const channel = readableLead(readableBrowser(normalizeChannelDraft(value)));
+  const channel = readableBridge(readableLead(readableBrowser(normalizeChannelDraft(value))));
   if (!channel || channel.icon === undefined || channel.icon === null || isChannelIcon(channel.icon)) return channel;
   const { icon: _unreadable, ...rest } = channel;
   return rest;
@@ -436,7 +445,8 @@ export function isChannel(value: unknown): value is Channel {
     typeof value.archived === "boolean" &&
     sequence(value.revision) &&
     isBoundedString(value.createdAt, 80) &&
-    (value.imageUrl === undefined || value.imageUrl === null || isBoundedString(value.imageUrl, 2048))
+    (value.imageUrl === undefined || value.imageUrl === null || isBoundedString(value.imageUrl, 2048)) &&
+    (value.bridge === undefined || isChannelBridgeView(value.bridge))
   );
 }
 

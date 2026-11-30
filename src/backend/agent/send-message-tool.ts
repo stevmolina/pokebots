@@ -8,6 +8,7 @@ import type { MailboxStore } from "../mailbox-store";
 import { type DynamicToolCallParams, isRecord } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
+import { MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { MailboxSync } from "./mailbox-sync";
 import { type OpenBotToolResponse, openBotToolFailure } from "./routine-tools";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
@@ -66,6 +67,9 @@ function sentDelivery(
   return { ...delivery, ...target, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
 }
 
+const SAME_THREAD_ERROR =
+  'Cannot message the current thread. Pass newThread: true, another open taskId, or taskId: "main" from a side thread.';
+
 export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
   function* (
     host: SendMessageToolHost,
@@ -82,19 +86,11 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     if (recipientValues.length !== new Set(recipientValues).size) {
       throw new Error("Duplicate recipients are not allowed.");
     }
-    if (recipientValues.includes(senderAgentId)) throw new Error("An agent cannot message itself.");
     const agents = host.listAgents();
     const known = new Map(agents.map((agent) => [agent.id, agent]));
     for (const recipient of recipientValues) {
       const agent = known.get(recipient);
-      // Suggest only an agent that this tool takes: not the sender.
-      if (!agent)
-        throw new Error(
-          unknownAgentMessage(
-            recipient,
-            agents.filter((candidate) => candidate.id !== senderAgentId),
-          ),
-        );
+      if (!agent) throw new Error(unknownAgentMessage(recipient, agents));
     }
     const paths = params.arguments.paths ?? [];
     if (!Array.isArray(paths) || !paths.every((item) => isString(item))) {
@@ -113,6 +109,10 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     if (expectsReply !== undefined && typeof expectsReply !== "boolean") {
       throw new Error("expectsReply must be a boolean.");
     }
+    // A message to another session of the sender asks for no answer unless the call says otherwise.
+    // An answer that comes back on its own is how two sessions of one agent ping-pong.
+    const onlySelf = recipientValues.length > 0 && recipientValues.every((recipient) => recipient === senderAgentId);
+    const resolvedExpectsReply = expectsReply ?? (onlySelf ? false : undefined);
     const newThread = params.arguments.newThread;
     if (newThread !== undefined && typeof newThread !== "boolean") {
       throw new Error("newThread must be a boolean.");
@@ -160,6 +160,18 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     const senderTaskId = turnDeliveries
       .map(({ delivery }) => host.mailbox.taskIdForDelivery(delivery.id))
       .find((taskId) => taskId !== null);
+    // Another session of this agent is allowed. The session that is running this call is not:
+    // that delivery would answer itself.
+    if (recipientValues.includes(senderAgentId)) {
+      const sameThread = openNewThread
+        ? false
+        : requestedTaskId === MAIN_CHAT_TASK_ID
+          ? senderTaskId == null
+          : requestedTaskId != null
+            ? requestedTaskId === senderTaskId
+            : true;
+      if (sameThread) return openBotToolFailure(SAME_THREAD_ERROR);
+    }
     // An agent can send "" for no reply. Every reader rejects an empty id. A model can also copy the
     // quotes around the id in the delivery prompt; such an id refers to no message.
     const replyReference =
@@ -218,7 +230,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
               text,
               sourcePaths: paths,
               replyToMessageId: null,
-              ...(expectsReply === undefined ? {} : { expectsReply }),
+              ...(resolvedExpectsReply === undefined ? {} : { expectsReply: resolvedExpectsReply }),
               ...(messagingReturn ? { messagingReturn } : {}),
               ...(senderTaskId ? { senderTaskId } : {}),
               taskId,
@@ -265,7 +277,10 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
 
     let taskId: string | undefined;
     let messaging: ReturnType<MailboxStore["answerReturn"]>;
-    if (requestedTaskId) {
+    if (requestedTaskId === MAIN_CHAT_TASK_ID) {
+      // "main" is the recipient's own chat. It is not a side-thread id.
+      taskId = undefined;
+    } else if (requestedTaskId) {
       const [singleRecipient] = recipientValues;
       if (!singleRecipient) throw new Error(sourceText("error.backend.recipientRequired"));
       const target = host.tasks.validateMessageTarget(singleRecipient, requestedTaskId);
@@ -311,7 +326,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
         text,
         sourcePaths: paths,
         replyToMessageId: replyTo,
-        ...(expectsReply === undefined ? {} : { expectsReply }),
+        ...(resolvedExpectsReply === undefined ? {} : { expectsReply: resolvedExpectsReply }),
         ...(messaging ? { messaging } : {}),
         ...(messagingReturn ? { messagingReturn } : {}),
         ...(senderTaskId ? { senderTaskId } : {}),

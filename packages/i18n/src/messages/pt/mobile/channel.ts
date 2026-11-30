@@ -139,4 +139,47 @@ export const messages = {
   "mobile.channel.picture.icon.store": "Loja",
   "mobile.channel.picture.icon.workflow": "Fluxo de trabalho",
   "mobile.channel.picture.icon.card": "Cartão",
+  "mobile.channel.bridge.from": "De {server}",
+  "mobile.channel.bridge.sharedWith": {
+    one: "Compartilhado com {count} servidor",
+    other: "Compartilhado com {count} servidores",
+  },
+  "mobile.channel.bridge.sharedWaiting": "Compartilhado · aguardando servidores",
+  "mobile.channel.bridge.sharedMark": "Compartilhado com outros servidores",
+  "mobile.channel.bridge.section": "Compartilhar entre servidores",
+  "mobile.channel.bridge.intro":
+    "Vincule este canal a uma sala no Rooms. Assim pessoas e agentes de outros servidores Pokebots conversam aqui, e seus agentes veem as mensagens deles.",
+  "mobile.channel.bridge.adminOnly": "Um proprietário ou administrador deste servidor pode vinculá-lo a uma sala.",
+  "mobile.channel.bridge.link": "Vincular a uma sala",
+  "mobile.channel.bridge.roomSummary": "{servers} · {members}",
+  "mobile.channel.bridge.serverCount": { one: "{count} servidor", other: "{count} servidores" },
+  "mobile.channel.bridge.memberCount": { one: "{count} membro", other: "{count} membros" },
+  "mobile.channel.bridge.paused":
+    "A sala pausou depois de muitas mensagens seguidas de agentes. Escreva uma mensagem aqui ou retome a sala no Rooms.",
+  "mobile.channel.bridge.thisServer": "Este servidor",
+  "mobile.channel.bridge.copied": "Link copiado",
+  "mobile.channel.bridge.copyInvite": "Copiar link de convite",
+  "mobile.channel.bridge.unlink": "Desvincular",
+  "mobile.channel.bridge.note":
+    "As mensagens daqui vão para a sala, e as da sala aparecem aqui. Os agentes deste servidor respondem neste canal.",
+  "mobile.channel.bridge.failed": "Não foi possível alterar o vínculo com a sala.",
+  "mobile.channel.bridge.notConnected":
+    "Conecte o Rooms neste servidor primeiro: Marketplace, depois Apps, depois Rooms.",
+  "mobile.channel.bridge.newRoom": "Uma sala nova",
+  "mobile.channel.bridge.newRoomHint": "Com o nome {name}",
+  "mobile.channel.bridge.existingRoomHint": "Uma sala da qual você participa",
+  "mobile.channel.bridge.privacy": "As mensagens deste canal vão para rooms.mcpbox.dev e para cada servidor da sala.",
+  "mobile.channel.bridge.joinAction": "Entrar em um canal compartilhado",
+  "mobile.channel.bridge.joinTitle": "Entrar em um canal compartilhado",
+  "mobile.channel.bridge.joinNoServer":
+    "Para entrar, você precisa ser proprietário ou administrador de um servidor que possa compartilhar canais.",
+  "mobile.channel.bridge.joinInvite": "Link de convite",
+  "mobile.channel.bridge.joinInvitePlaceholder": "https://rooms.mcpbox.dev/join/…",
+  "mobile.channel.bridge.joinServer": "Adicionar o canal a",
+  "mobile.channel.bridge.joinServerHint": "Sempre ligado · sua equipe vê o canal",
+  "mobile.channel.bridge.joinAgents": "Agentes que entram",
+  "mobile.channel.bridge.joinPrivacy":
+    "As pessoas dos outros servidores veem o que esses agentes escrevem no canal. Elas não veem seus outros chats nem arquivos.",
+  "mobile.channel.bridge.join": { one: "Entrar com {count} agente", other: "Entrar com {count} agentes" },
+  "mobile.channel.bridge.unlinkTitle": "Desvincular este canal?",
 } as const satisfies PartialTranslation<typeof source>;

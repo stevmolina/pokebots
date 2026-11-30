@@ -53,6 +53,7 @@
 @import "@pokebots/ui/features/channels/channel-avatar.css";
 @import "./features/channels/channels.css";
 @import "@pokebots/ui/features/channels/channel-activity.css";
+@import "@pokebots/ui/features/channels/channel-bridge.css";
 @import "@pokebots/ui/features/channels/channel-context-actions.css";
 @import "@pokebots/ui/features/usage/agent-usage-report.css";
 @import "@pokebots/ui/features/usage/usage-machine-meter.css";
@@ -106,6 +107,7 @@
 @import "@pokebots/ui/features/updates/update-required.css";
 @import "@pokebots/ui/features/billing/billing.css";
 @import "@pokebots/ui/features/crm/crm.css";
+@import "@pokebots/ui/features/mobile-app/open-in-app-banner.css";
 @import "@pokebots/ui/styles/reference-chip.css";
 @import "@pokebots/ui/skill-preview.css";
 /* After the page styles: the transparent window replaces their backgrounds. */

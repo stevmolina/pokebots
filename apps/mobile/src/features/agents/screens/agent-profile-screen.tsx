@@ -1,10 +1,15 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
+import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
+import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import Check from "lucide-react-native/icons/check";
 import LibraryBig from "lucide-react-native/icons/library-big";
+import Link2 from "lucide-react-native/icons/link-2";
 import Monitor from "lucide-react-native/icons/monitor";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { AgentNotificationLevelRow } from "@/features/agents/components/agent-chat-settings";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
@@ -46,6 +51,7 @@ export function AgentProfileScreen() {
   const mainId = useMainSession(serverId, agentId) ?? MAIN_THREAD_ID;
   // The new design draws the profile of the design preview.
   const calm = useCalmLook();
+  const [copiedLink, setCopiedLink] = useState(false);
   if (!agent)
     return (
       <SettingsContent>
@@ -134,6 +140,19 @@ export function AgentProfileScreen() {
         )}
         <SettingsRow leading={<RowIcon icon={CalendarClock} />} onPress={() => push("/agent-info/[agentId]/routines")}>
           <Typography.Paragraph>{t("mobile.agent.info.routines.title")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow
+          leading={<RowIcon icon={copiedLink ? Check : Link2} />}
+          onPress={() => {
+            void haptics.notification("success");
+            void Clipboard.setStringAsync(createEntityShareUrl({ serverId: agent.serverId, agentId: agent.id }));
+            setCopiedLink(true);
+            setTimeout(() => setCopiedLink(false), 1800);
+          }}
+        >
+          <Typography.Paragraph>
+            {copiedLink ? t("common.copied") : t("mobile.server.members.copyLink")}
+          </Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
       {agent.notifications !== undefined && workspace.canSetAgentNotificationLevel(agent.serverId) ? (

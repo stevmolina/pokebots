@@ -89,6 +89,8 @@ export interface ThreadHeaderProps {
   onDelete?: ((id: string) => void) | undefined;
   /** Opens a side thread in the side panel. Missing when the chat has no side panel. */
   onMoveToSide?: ((id: string) => void) | undefined;
+  /** Copies a shareable deep link for a session (main chat or side thread). */
+  onCopyLink?: ((id: string) => void) | undefined;
   /** The header actions of the phone "More" menu, listed after the sessions. */
   phoneActions?: ThreadPhoneActions | undefined;
 }
