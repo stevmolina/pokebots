@@ -64,12 +64,12 @@ export const ChooseAccount: Story = {
 };
 
 export const Connected: Story = {
-  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with OpenBot"], loginCount: 3 }),
+  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with Pokebots"], loginCount: 3 }),
 };
 
 /** The login count has not arrived from 1Password. */
 export const ConnectedLoading: Story = {
-  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with OpenBot"], loginCount: null }),
+  args: args({ state: "connected", setup: READY, vaultNames: ["Shared with Pokebots"], loginCount: null }),
 };
 
 export const InstallFailed: Story = {
@@ -87,7 +87,7 @@ export const HostTokenRejected: Story = {
 
 export const HostConnected: Story = {
   args: {
-    ...args({ state: "connected", vaultNames: ["Shared with OpenBot"], loginCount: 3 }),
+    ...args({ state: "connected", vaultNames: ["Shared with Pokebots"], loginCount: 3 }),
     hostName: "Studio",
   },
 };

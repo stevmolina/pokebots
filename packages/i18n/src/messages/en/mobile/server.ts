@@ -938,10 +938,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.later": "Later",
   "mobile.server.connectors.bitwarden.title": "Bitwarden",
   // Bitwarden of a joined server that signs in with its own Bitwarden CLI. Keep "Shared with
-  // OpenBot" as the folder name that the user creates in Bitwarden.
+  // Pokebots" as the folder name that the user creates in Bitwarden.
   "mobile.server.connectors.bitwarden.description": "Fill browser logins on {host} from Bitwarden or Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Shared with OpenBot and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key.",
+    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Shared with Pokebots and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key.",
   "mobile.server.connectors.bitwarden.serverUrl": "Server address",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, or the address of your Vaultwarden server. {host} must reach it over HTTPS.",
@@ -955,7 +955,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} is signing in to Bitwarden. The first sign-in can take a few minutes.",
   "mobile.server.connectors.bitwarden.folderTitle": "Shared folder",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with OpenBot",
+  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Folder in Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Move a login into this folder in Bitwarden to let agents sign in with it. Remove it to stop.",

@@ -127,6 +127,14 @@ export const releasedSourceMessages = {
   "error.connector.agentComputerUnreachable": "OpenBot cannot reach Agent Computer. Check the network and try again.",
   "error.connector.bitwardenCliMissing":
     "OpenBot cannot find the Bitwarden CLI. Install bw, make sure that it works in a new terminal, then connect again.",
+  "error.connector.bitwardenFailed":
+    "Could not read Bitwarden. Install the bw CLI, sign in, unlock it, and create one folder named Shared with OpenBot. Connect with a new session key.",
+  "error.connector.bitwardenFolderMissing":
+    "Bitwarden must have exactly one folder named Shared with OpenBot. Create it or remove the extra one, then connect again.",
+  "error.connector.bitwardenHostFailed":
+    "Could not open Bitwarden on this server. Check the server address, the API key and the master password, and make sure that one folder is named Shared with OpenBot. Then connect again.",
+  "error.connector.protonPassSetupFailed":
+    "Could not make the vault Shared with OpenBot or its access key in Proton Pass. Connect again.",
   "error.connector.githubUnavailable": "This build of OpenBot has no GitHub App.",
   "error.connector.githubUnreachable": "OpenBot cannot reach GitHub: {detail}",
   "error.connector.keeperPersistentLogin":

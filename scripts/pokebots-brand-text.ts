@@ -4,7 +4,7 @@
 
 /**
  * Phrases that keep "OpenBot": names of things outside this app that the text points the reader to.
- * The code makes the vault and the folder "Shared with OpenBot", the GitHub App and the phone app keep
+ * Older vaults and folders named "Shared with OpenBot" still work, the GitHub App and the phone app keep
  * their names, "OpenBot Shared" is the `~/OpenBot/Shared` folder, and `@OpenBot` names the Slack and Discord bot users.
  */
 // The quoted name identifies the provider app in the Slack and Discord connection instructions.

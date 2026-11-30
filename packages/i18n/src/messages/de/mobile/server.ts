@@ -665,7 +665,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Browser-Anmeldungen auf {host} aus Bitwarden oder Vaultwarden ausfüllen.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} meldet sich mit seiner eigenen Bitwarden CLI an. Erstelle in deinem Tresor einen Ordner mit dem Namen Shared with OpenBot und lege nur die Anmeldungen hinein, die Agenten verwenden dürfen. Öffne im Web-Tresor Einstellungen › Sicherheit › Schlüssel und zeige deinen API-Schlüssel an.",
+    "{host} meldet sich mit seiner eigenen Bitwarden CLI an. Erstelle in deinem Tresor einen Ordner mit dem Namen Shared with Pokebots und lege nur die Anmeldungen hinein, die Agenten verwenden dürfen. Öffne im Web-Tresor Einstellungen › Sicherheit › Schlüssel und zeige deinen API-Schlüssel an.",
   "mobile.server.connectors.bitwarden.serverUrl": "Serveradresse",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden oder die Adresse deines Vaultwarden-Servers. {host} muss sie über HTTPS erreichen.",
@@ -679,7 +679,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} meldet sich bei Bitwarden an. Die erste Anmeldung kann einige Minuten dauern.",
   "mobile.server.connectors.bitwarden.folderTitle": "Geteilter Ordner",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with OpenBot",
+  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Ordner in Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Verschiebe Anmeldedaten in diesen Ordner in Bitwarden, damit Agenten sie verwenden können. Entferne sie, um die Nutzung zu beenden.",

@@ -7,7 +7,8 @@
 // on its persistent login for this device. The host then keeps only Commander's config (the device
 // key and the session's clone code), encrypted by the operating system. The master password is not
 // kept. Later calls sign in with that config alone. The browser reads only the logins in the folder
-// "Shared with OpenBot", which the connection makes when it is not there.
+// "Shared with Pokebots", which the connection makes when it is not there. A vault that has only the
+// older folder "Shared with OpenBot" keeps using that folder.
 
 import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
@@ -38,8 +39,10 @@ import type { KeeperCommander } from "./keeper-commander-installer";
 const logger = createOpenBotLogger("keeper");
 const { io } = causeHelpers(PasswordManagerError);
 
-/** The folder that the browser reads. The user moves the logins that OpenBot may use into it. */
-const KEEPER_SHARED_FOLDER = "Shared with OpenBot";
+/** The folder that the browser reads. The user moves the logins that Pokebots may use into it. */
+const KEEPER_SHARED_FOLDER = "Shared with Pokebots";
+/** The folder name before the rename. A vault that has only this folder keeps using it. */
+const LEGACY_KEEPER_SHARED_FOLDER = "Shared with OpenBot";
 const COMMAND_MS = 2 * 60_000;
 /** The user can take some time to find a code or to approve the device. */
 const SIGN_IN_MS = 15 * 60_000;
@@ -75,7 +78,14 @@ export type KeeperHelperRequest =
 /** One line that the bridge writes. Unknown fields are ignored. */
 export type KeeperHelperEvent =
   | { event: "step"; step: "two-factor" | "device-approval" | "setup"; error: "code" | "pending" | null }
-  | { event: "done"; config: KeeperConfig | null; logins?: unknown; value?: unknown; urls?: unknown }
+  | {
+      event: "done";
+      config: KeeperConfig | null;
+      logins?: unknown;
+      value?: unknown;
+      urls?: unknown;
+      folder?: unknown;
+    }
   | { event: "error"; code: string; config: KeeperConfig | null };
 
 /** The last line of a call. */
@@ -117,7 +127,7 @@ function parseEvent(value: unknown): KeeperHelperEvent | null {
     return { event: "step", step, error };
   }
   if (value.event === "done")
-    return { event: "done", config, logins: value.logins, value: value.value, urls: value.urls };
+    return { event: "done", config, logins: value.logins, value: value.value, urls: value.urls, folder: value.folder };
   if (value.event === "error" && typeof value.code === "string") return { event: "error", code: value.code, config };
   return null;
 }
@@ -296,7 +306,8 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
   /** Stops the calls of the stored connection. Replaced at each disconnect. */
   #connection = new AbortController();
   #commander: KeeperCommander | null = null;
-  #index: { readAt: number; logins: Map<string, IndexedLogin> } | null = null;
+  /** `folder` is the shared folder that the bridge found: the new name, or the older one. */
+  #index: { readAt: number; logins: Map<string, IndexedLogin>; folder: string | null } | null = null;
   #error: string | null = null;
   #errorCode: PasswordManagerErrorCode | null = null;
   /**
@@ -334,7 +345,7 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
       return {
         ...base,
         state: "connected",
-        vaultNames: [KEEPER_SHARED_FOLDER],
+        vaultNames: [this.#index?.folder ?? KEEPER_SHARED_FOLDER],
         loginCount: this.#index?.logins.size ?? null,
       };
     }
@@ -703,8 +714,11 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
           if (logins.size >= MAX_LOGINS) break;
           if (KEEPER_UID.test(login.uid)) logins.set(login.uid, login);
         }
-        const changed = current?.logins.size !== logins.size;
-        this.#index = { readAt: this.#now(), logins };
+        // The bridge names the folder it read; only the two known names are shown.
+        const folder =
+          output.folder === KEEPER_SHARED_FOLDER || output.folder === LEGACY_KEEPER_SHARED_FOLDER ? output.folder : null;
+        const changed = current?.logins.size !== logins.size || current?.folder !== folder;
+        this.#index = { readAt: this.#now(), logins, folder };
         if (this.#errorCode === null && this.#error) this.#error = null;
         if (changed) this.#emit();
         return logins;

@@ -2,7 +2,8 @@
 // as a separate program; it does not include its code.
 //
 // A `browser` connection signs the user in on this host with Proton's web sign-in, in a temporary
-// CLI session. With that session, the host finds or makes the vault "Shared with OpenBot", makes an
+// CLI session. With that session, the host finds the vault "Shared with Pokebots" (or the older
+// "Shared with OpenBot"), or makes "Shared with Pokebots", makes an
 // agent access key that reads only that vault, and signs the user out again. The host keeps only the
 // agent access key. A `key` connection takes an agent access key that the user made. The browser
 // reads the logins of the vault with the access key; the CLI tells Proton why it reads a login.
@@ -39,7 +40,10 @@ const logger = createOpenBotLogger("proton-pass");
 const { io } = causeHelpers(PasswordManagerError);
 
 /** The vault that a `browser` connection reads. The user moves the logins that OpenBot may use into it. */
-const PROTON_PASS_SHARED_VAULT = "Shared with OpenBot";
+const PROTON_PASS_SHARED_VAULT = "Shared with Pokebots";
+/** The vault name before the rename. An account that has only this vault keeps using it. */
+const LEGACY_PROTON_PASS_SHARED_VAULT = "Shared with OpenBot";
+const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, LEGACY_PROTON_PASS_SHARED_VAULT];
 const PROTON_PASS_SIGN_IN_HOSTS = ["account.proton.me"] as const;
 const TOKEN_VARIABLE = "PROTON_PASS_PERSONAL_ACCESS_TOKEN";
 /** The CLI tells Proton this reason for each login that it reads. */
@@ -181,7 +185,8 @@ function vaultNames(output: string): string[] {
 
 /** The OpenBot vault first, because a page names the first vault as the one that agents use. */
 function sharedVaultFirst(names: readonly string[]): string[] {
-  return [...names].sort((a, b) => Number(b === PROTON_PASS_SHARED_VAULT) - Number(a === PROTON_PASS_SHARED_VAULT));
+  const shared = (name: string) => Number(SHARED_VAULT_NAMES.includes(name));
+  return [...names].sort((a, b) => shared(b) - shared(a));
 }
 
 /** The share ids of `vault list --output json`. A vault without a valid id is skipped. */
@@ -631,12 +636,14 @@ export class ProtonPassDriver implements PasswordManagerDriver, PasswordVault {
           try: () => vaultNames(vaults.stdout),
           catch: () => fail(sourceText("error.connector.protonPassSetupFailed")),
         });
-        if (!names.includes(PROTON_PASS_SHARED_VAULT)) {
-          const created = yield* call(["vault", "create", "--name", PROTON_PASS_SHARED_VAULT]);
+        // The vault of the new name, else the older one; with neither, a new vault of the new name.
+        const sharedVault = SHARED_VAULT_NAMES.find((name) => names.includes(name)) ?? PROTON_PASS_SHARED_VAULT;
+        if (!names.includes(sharedVault)) {
+          const created = yield* call(["vault", "create", "--name", sharedVault]);
           if (created.code !== 0) return yield* fail(sourceText("error.connector.protonPassSetupFailed"));
         }
         // A new name each time: another computer with the same host name keeps its own agent.
-        const hostPart = `OpenBot ${this.#options.hostName}`.slice(0, 57);
+        const hostPart = `Pokebots ${this.#options.hostName}`.slice(0, 57);
         const agentName = `${hostPart} ${randomBytes(3).toString("hex")}`;
         const agent = yield* call([
           "agent",
@@ -645,7 +652,7 @@ export class ProtonPassDriver implements PasswordManagerDriver, PasswordVault {
           "--expiration",
           AGENT_EXPIRATION,
           "--vault",
-          PROTON_PASS_SHARED_VAULT,
+          sharedVault,
         ]);
         const token = agent.code === 0 ? createdAccessKey(agent.stdout) : null;
         if (!token) return yield* fail(sourceText("error.connector.protonPassSetupFailed"));

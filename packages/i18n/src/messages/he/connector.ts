@@ -516,12 +516,12 @@ export const messages = {
   "connector.whatsapp.requestDetail": "קוד {code} · {number}",
   "connector.whatsapp.approve": "אישור",
   "connector.whatsapp.deny": "דחייה",
-  // Marketplace > 1Password: a vault that the user shares with OpenBot through a service account.
+  // Marketplace > 1Password: a vault that the user shares with Pokebots through a service account.
   "connector.onePassword.title": "1Password",
   "connector.onePassword.description":
     "אפשר לשתף עם Pokebots כספת ייעודית של 1Password דרך חשבון שירות, כדי שסוכנים יוכלו להתחבר לאתרים בדפדפן של Pokebots.",
   "connector.onePassword.howItWorks":
-    "החיבור מגדיר כספת בשם ״Shared with OpenBot״ בחשבון 1Password שלך וחשבון שירות שיכול לקרוא רק את הכספת הזו. Pokebots ממלא פרטי כניסה שמורים בדפדפן שלו במחשב הזה, ולכן משותפים רק הפריטים שהעברת לכספת הזו. סוכנים אף פעם לא רואים סיסמה.",
+    "החיבור מגדיר כספת בשם ״Shared with Pokebots״ בחשבון 1Password שלך וחשבון שירות שיכול לקרוא רק את הכספת הזו. Pokebots ממלא פרטי כניסה שמורים בדפדפן שלו במחשב הזה, ולכן משותפים רק הפריטים שהעברת לכספת הזו. סוכנים אף פעם לא רואים סיסמה.",
   "connector.onePassword.connect": "חיבור 1Password",
   // The three setup steps before a connection, each with the one button it needs.
   "connector.onePassword.setupTitle": "הגדרה",
@@ -543,7 +543,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "בדיקה חוזרת",
   "connector.onePassword.stepVaultTitle": "יצירת הכספת המשותפת",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots יוצר את הכספת ״Shared with OpenBot״ וחשבון שירות שיכול רק לקרוא אותה. 1Password מבקש ממך לאשר.",
+    "Pokebots יוצר את הכספת ״Shared with Pokebots״ וחשבון שירות שיכול רק לקרוא אותה. 1Password מבקש ממך לאשר.",
   // The last row of the setup steps: the other way to connect, without the CLI.
   "connector.onePassword.useTokenDescription": "במקום השלבים האלה, אפשר להדביק אסימון של חשבון שירות מ-1Password.com.",
   "connector.onePassword.useTokenAction": "שימוש באסימון",
@@ -578,9 +578,9 @@ export const messages = {
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "מילוי פרטי כניסה בדפדפן מ-Bitwarden.",
   "connector.bitwarden.setup":
-    "יש להתקין את Bitwarden CLI ולהתחבר עם bw login. יש ליצור תיקייה בשם Shared with OpenBot ולהכניס אליה רק את פרטי הכניסה שסוכנים רשאים להשתמש בהם. יש להריץ bw unlock --raw ולהדביק למטה את מפתח הסשן. אין להדביק את הסיסמה הראשית.",
+    "יש להתקין את Bitwarden CLI ולהתחבר עם bw login. יש ליצור תיקייה בשם Shared with Pokebots ולהכניס אליה רק את פרטי הכניסה שסוכנים רשאים להשתמש בהם. יש להריץ bw unlock --raw ולהדביק למטה את מפתח הסשן. אין להדביק את הסיסמה הראשית.",
   "connector.bitwarden.scope":
-    "כל הסוכנים במחשב הזה יכולים להשתמש בפרטי כניסה תואמים בתיקייה Shared with OpenBot. Pokebots משתמש במקורות HTTPS מדויקים. הוא לא משתמש בפריטים שדורשים בקשת סיסמה ראשית או כלל התאמת URI מותאם אישית.",
+    "כל הסוכנים במחשב הזה יכולים להשתמש בפרטי כניסה תואמים בתיקייה Shared with Pokebots. Pokebots משתמש במקורות HTTPS מדויקים. הוא לא משתמש בפריטים שדורשים בקשת סיסמה ראשית או כלל התאמת URI מותאם אישית.",
   "connector.bitwarden.session":
     "מפתח הסשן נשאר בזיכרון. יש להתחבר שוב אחרי 8 שעות בלי שימוש בכספת או אחרי ש-Pokebots נסגר. הניתוק עוצר את הגישה של Pokebots; הוא לא נועל לקוחות Bitwarden אחרים.",
   "connector.bitwarden.sessionKey": "מפתח סשן של Bitwarden",
@@ -595,9 +595,9 @@ export const messages = {
   "connector.bitwarden.actionFailed": "Pokebots לא הצליח לשנות את החיבור ל-Bitwarden.",
   "connector.bitwarden.descriptionHost": "מילוי פרטי כניסה בדפדפן ב-{host} מ-Bitwarden או מ-Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} מתחבר עם Bitwarden CLI משלו. בכספת שלך יש ליצור תיקייה בשם Shared with OpenBot ולהכניס אליה רק את פרטי הכניסה שסוכנים רשאים להשתמש בהם. בכספת באינטרנט יש לפתוח הגדרות › אבטחה › מפתחות ולהציג את מפתח ה-API. יש להזין למטה את כתובת השרת, client_id, client_secret ואת הסיסמה הראשית.",
+    "{host} מתחבר עם Bitwarden CLI משלו. בכספת שלך יש ליצור תיקייה בשם Shared with Pokebots ולהכניס אליה רק את פרטי הכניסה שסוכנים רשאים להשתמש בהם. בכספת באינטרנט יש לפתוח הגדרות › אבטחה › מפתחות ולהציג את מפתח ה-API. יש להזין למטה את כתובת השרת, client_id, client_secret ואת הסיסמה הראשית.",
   "connector.bitwarden.scopeHost":
-    "כל הסוכנים ב-{host} יכולים להשתמש בפרטי כניסה תואמים בתיקייה Shared with OpenBot. Pokebots משתמש במקורות HTTPS מדויקים. הוא לא משתמש בפריטים שדורשים בקשת סיסמה ראשית או כלל התאמת URI מותאם אישית.",
+    "כל הסוכנים ב-{host} יכולים להשתמש בפרטי כניסה תואמים בתיקייה Shared with Pokebots. Pokebots משתמש במקורות HTTPS מדויקים. הוא לא משתמש בפריטים שדורשים בקשת סיסמה ראשית או כלל התאמת URI מותאם אישית.",
   "connector.bitwarden.sessionHost":
     "{host} שומר את מפתח ה-API ואת הסיסמה הראשית מוצפנים, כדי שיוכל לבטל את הנעילה שוב אחרי הפעלה מחדש. המחשב הזה לא שומר אותם. הניתוק מסיר אותם מ-{host}. {host} חייב להגיע לכתובת השרת דרך HTTPS.",
   "connector.bitwarden.serverUrl": "כתובת השרת",
@@ -605,7 +605,7 @@ export const messages = {
   "connector.bitwarden.folderDescription":
     "כדי לאפשר לסוכנים להתחבר עם פרטי כניסה, יש להעביר אותם לתיקייה הזו ב-Bitwarden. כדי להפסיק, יש להסיר אותם.",
   // The exact folder name that OpenBot looks for in the vault. Keep it in English.
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "תיקייה ב-Bitwarden",
   "connector.bitwarden.clientId": "client_id של מפתח ה-API",
   "connector.bitwarden.clientSecret": "client_secret של מפתח ה-API",
@@ -626,8 +626,8 @@ export const messages = {
     "החיבור פותח את ההתחברות של Proton בדפדפן. לאחר מכן Pokebots יוצר את הכספת המשותפת ושומר רק מפתח לקריאה בלבד עבורה.",
   "connector.protonPass.setupDescriptionHost":
     "החיבור פותח את ההתחברות של Proton בדפדפן. לאחר מכן {host} יוצר את הכספת המשותפת ושומר רק מפתח לקריאה בלבד עבורה.",
-  // The exact vault name that OpenBot makes in Proton Pass. Keep it in English.
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  // The exact vault name that Pokebots makes in Proton Pass. Keep it in English.
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup": "Pokebots יוצר את הכספת הזו בעת החיבור. כדי לשתף פרטי כניסה, יש להעביר אותם אליה.",
   "connector.protonPass.showSteps": "הצגת השלבים",
   "connector.protonPass.stepsLabel": "שלבי החיבור",
@@ -690,8 +690,8 @@ export const messages = {
     "יש להזין את האימייל והסיסמה הראשית של Keeper. {host} מוסר אותם ל-Keeper Commander פעם אחת ולא שומר אותם. Keeper Commander הוא כלי שורת הפקודה של Keeper.",
   "connector.keeper.emailLabel": "אימייל",
   "connector.keeper.passwordLabel": "סיסמה ראשית",
-  // The exact folder name that OpenBot makes in Keeper. Keep it in English.
-  "connector.keeper.folderName": "Shared with OpenBot",
+  // The exact folder name that Pokebots makes in Keeper. Keep it in English.
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots יוצר את התיקייה הזו בכספת בעת החיבור. כדי לשתף פרטי כניסה, יש להעביר אותם אליה.",
   "connector.keeper.showSteps": "הצגת השלבים",
