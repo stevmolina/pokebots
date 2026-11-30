@@ -7,6 +7,7 @@ import {
   type SpawnedMspConnection,
   spawnMspConnection,
 } from "@muse-code/sdk";
+import { agentProviderName } from "@pokebots/contracts/agent-providers";
 import { attachmentMimeTypeForName } from "@pokebots/contracts/attachment-files";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
@@ -20,16 +21,20 @@ import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
+  type AcpMcpServer,
   acpMcpServers,
   agentMcpServers,
   computerUseParam,
   type McpDropReporter,
   type McpEndpointSource,
+  type McpServerDrop,
   type McpServerSource,
+  type McpSignInOfferSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
   mcpAudience,
   mcpThreadParam,
+  type UsableMcpServer,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import { isInheritedProfileValue, mcpSecretValues, redactMcpValues } from "./mcp-redaction";
@@ -79,6 +84,8 @@ export interface MuseProviderOptions {
   reportMcpDrops?: McpDropReporter;
   mcpToolRuntimes?: McpToolRuntimeSource;
   mcpEndpoint?: McpEndpointSource;
+  /** Finds the given servers that ask for a sign-in, which Muse leaves out with no report. */
+  mcpSignInOffer?: McpSignInOfferSource;
   readAccount?: () => Effect.Effect<
     { authenticated: boolean; email?: string | null; planType?: string | null },
     ProviderClientOperationError
@@ -543,23 +550,16 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         }
       }
       this.#options.reportMcpDrops?.(this.provider, handoff.dropped);
-      const mcpServers = Object.fromEntries(
-        [...handoff.servers, ...bridge.servers].map((server) => [
-          server.name,
-          "url" in server
-            ? {
-                transport: "streamableHttp",
-                url: server.url,
-                headers: Object.fromEntries(server.headers.map((header) => [header.name, header.value])),
-              }
-            : {
-                transport: "stdio",
-                command: server.command,
-                args: server.args,
-                env: Object.fromEntries(server.env.map((entry) => [entry.name, entry.value])),
-              },
-        ]),
-      );
+      // Muse treats each session server as required, so one server that fails its start, such as one
+      // that asks for a sign-in, failed every turn of the chat. The user's servers go as optional:
+      // Muse leaves out one that fails and the chat runs. OpenBot's own bridge stays required.
+      const mcpServers = Object.fromEntries([
+        ...handoff.servers.map((server) => [server.name, museMcpServer(server, true)] as const),
+        ...bridge.servers.map((server) => [server.name, museMcpServer(server, false)] as const),
+      ]);
+      // Muse does not say which optional server it left out, so OpenBot reports the one that asks
+      // for a sign-in, as the other providers do. In the background: the chat does not wait for it.
+      yield* Effect.forkDetach(this.#reportSignInServers(resolved, handoff.dropped));
       if (Object.keys(mcpServers).length && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
         return yield* providerFailure(new Error(sourceText("error.provider.museMcpRequired")));
       const thread: MuseThread = {
@@ -600,6 +600,48 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         }),
       ),
     );
+  });
+
+  /**
+   * Reports each given http server that has no credential and asks for a sign-in. Muse starts it as
+   * optional and leaves it out, with no report to OpenBot, so the user would get no tools and no
+   * reason. A server that OpenBot signed in to goes through the OAuth proxy, and a server with the
+   * user's own header is theirs to manage, so neither is asked about.
+   */
+  readonly #reportSignInServers = Effect.fn("MuseAgentClient.reportSignInServers")(function* (
+    this: MuseAgentClient,
+    resolved: readonly UsableMcpServer[],
+    dropped: readonly McpServerDrop[],
+  ) {
+    const offer = this.#options.mcpSignInOffer;
+    const report = this.#options.reportMcpDrops;
+    if (!offer || !report) return;
+    const candidates = resolved.filter(
+      (server) =>
+        server.error === undefined &&
+        server.config.transport === "http" &&
+        !server.proxied &&
+        server.authorization === null &&
+        !dropped.some((drop) => drop.name === server.config.name),
+    );
+    const answers = yield* Effect.forEach(
+      candidates,
+      (server) => offer(server.config).pipe(Effect.map((answer) => ({ name: server.config.name, answer }))),
+      { concurrency: "unbounded" },
+    );
+    const drops = answers
+      .filter(({ answer }) => answer !== "none")
+      .map(
+        ({ name }): McpServerDrop => ({
+          name,
+          reason: "failed_in_provider",
+          detail: sourceText("error.backend.mcpServerSignInForProvider", {
+            provider: agentProviderName(this.provider),
+            name,
+          }),
+        }),
+      );
+    if (drops.length > 0) report(this.provider, drops);
   });
 
   /** MSP has no session-close command. A session owns its process so MCP refresh can stop it. */
@@ -1135,4 +1177,27 @@ function isNamespace(value: unknown): value is DynamicToolNamespace {
 }
 function isToolResult(value: unknown): value is DynamicToolResult {
   return isRecord(value) && typeof value.success === "boolean" && Array.isArray(value.contentItems);
+}
+
+/**
+ * One server in the shape of Muse's `SessionMcpServerConfig`. `optional` sends `mode: "optional"`:
+ * Muse then leaves out a server that fails its start, instead of failing each turn of the session.
+ * Each Muse version that OpenBot supports takes `mode` (`@muse-code/sdk` 1.3.0 and later declare it).
+ */
+function museMcpServer(server: AcpMcpServer, optional: boolean) {
+  const mode = optional ? { mode: "optional" as const } : {};
+  return "url" in server
+    ? {
+        transport: "streamableHttp" as const,
+        url: server.url,
+        headers: Object.fromEntries(server.headers.map((header) => [header.name, header.value])),
+        ...mode,
+      }
+    : {
+        transport: "stdio" as const,
+        command: server.command,
+        args: server.args,
+        env: Object.fromEntries(server.env.map((entry) => [entry.name, entry.value])),
+        ...mode,
+      };
 }
