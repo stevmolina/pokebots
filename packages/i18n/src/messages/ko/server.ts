@@ -667,10 +667,6 @@ export const messages = {
   "server.update.hostAction": "호스트 업데이트",
   // The update dialog: the download, the restart and the server back online.
   "server.update.dialog.offerTitle": "{name}을(를) Pokebots {version}(으)로 업데이트",
-  "server.update.dialog.offerDescription":
-    "{name}은(는) Pokebots {current}을(를) 사용 중이에요. 업데이트를 먼저 다운로드한 후 다시 시작해요.",
-  "server.update.dialog.offerReadyDescription":
-    "{name}은(는) Pokebots {current}을(를) 사용 중이에요. 업데이트를 다운로드했어요. 설치를 위해 {name}이(가) 다시 시작돼요.",
   "server.update.dialog.progressTitle": "{name} 업데이트 중",
   "server.update.dialog.progressDescription": "{time} · 이 창은 숨겨도 돼요.",
   "server.update.dialog.doneTitle": "{name}이(가) Pokebots {version}이에요",
@@ -681,19 +677,12 @@ export const messages = {
   "server.update.dialog.notInstalled":
     "{name}이(가) Pokebots {current}(으)로 다시 시작되었어요. 업데이트를 다시 시도해 주세요.",
   "server.update.dialog.steps": "업데이트 단계",
-  "server.update.dialog.downloadStep": "Pokebots {version} 다운로드",
-  "server.update.dialog.downloadPending": "다운로드하는 동안 에이전트는 계속 작업해요.",
   "server.update.dialog.downloadPreparing": "다운로드 준비 중…",
   "server.update.dialog.downloadRunning": "{progress} · 에이전트는 계속 작업해요.",
-  "server.update.dialog.downloadDone": "다운로드 완료.",
-  "server.update.dialog.restartStep": "{name} 다시 시작",
-  "server.update.dialog.restartPending": "멤버의 연결이 약 1분간 끊어져요.",
   "server.update.dialog.restartWaiting": "{reasons}이(가) 끝나기를 기다리는 중이에요.",
   "server.update.dialog.restartSoon": "곧 다시 시작돼요.",
   "server.update.dialog.restartRunning": "Pokebots {version} 시작하는 중…",
   "server.update.dialog.onlineStep": "다시 온라인",
-  "server.update.dialog.onlinePending": "멤버가 자동으로 다시 연결돼요.",
-  "server.update.dialog.onlineDone": "{time} 후 Pokebots {version}으로 실행 중이에요.",
   "server.update.dialog.waitIdle": "에이전트가 대기 상태가 될 때까지 기다리기",
   "server.update.dialog.waitIdleDescription": "에이전트 턴과 루틴 실행이 끝날 때까지 기다린 후 다시 시작해요.",
   "server.update.dialog.updateNow": "지금 업데이트",

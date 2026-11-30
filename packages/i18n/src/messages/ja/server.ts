@@ -595,10 +595,6 @@ export const messages = {
   "server.update.loadFailed": "{name} のアップデート状態を読み込めませんでした。",
   "server.update.hostAction": "ホストをアップデート",
   "server.update.dialog.offerTitle": "{name} を Pokebots {version} にアップデート",
-  "server.update.dialog.offerDescription":
-    "{name} は Pokebots {current} を使用しています。まずアップデートをダウンロードしてから再起動します。",
-  "server.update.dialog.offerReadyDescription":
-    "{name} は Pokebots {current} を使用しています。アップデートはダウンロード済みです。{name} はインストールのため再起動します。",
   "server.update.dialog.progressTitle": "{name} をアップデートしています",
   "server.update.dialog.progressDescription": "{time} · このウィンドウは非表示にできます。",
   "server.update.dialog.doneTitle": "{name} は Pokebots {version} になりました",
@@ -609,19 +605,12 @@ export const messages = {
   "server.update.dialog.notInstalled":
     "{name} は Pokebots {current} のまま再起動しました。もう一度アップデートをお試しください。",
   "server.update.dialog.steps": "アップデートの手順",
-  "server.update.dialog.downloadStep": "Pokebots {version} をダウンロード",
-  "server.update.dialog.downloadPending": "ダウンロード中もエージェントは作業を続けます。",
   "server.update.dialog.downloadPreparing": "ダウンロードを準備しています…",
   "server.update.dialog.downloadRunning": "{progress} · エージェントは作業を続けています。",
-  "server.update.dialog.downloadDone": "ダウンロードしました。",
-  "server.update.dialog.restartStep": "{name} を再起動",
-  "server.update.dialog.restartPending": "メンバーの接続が約 1 分間切れます。",
   "server.update.dialog.restartWaiting": "{reasons} の完了を待っています。",
   "server.update.dialog.restartSoon": "まもなく再起動が始まります。",
   "server.update.dialog.restartRunning": "Pokebots {version} を起動しています…",
   "server.update.dialog.onlineStep": "オンラインに復帰",
-  "server.update.dialog.onlinePending": "メンバーは自動的に再接続します。",
-  "server.update.dialog.onlineDone": "{time} 後に Pokebots {version} になりました。",
   "server.update.dialog.waitIdle": "エージェントがアイドル状態になるまで待つ",
   "server.update.dialog.waitIdleDescription":
     "再起動は、エージェントのターンとルーティンの実行が終わるまで待機します。",
