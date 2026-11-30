@@ -54,11 +54,11 @@ const KNOWN_PROFILE_MARKERS = new Set([
 ]);
 const IGNORED_ENTRIES = new Set([".DS_Store", "Thumbs.db", "SingletonLock", "SingletonCookie", "SingletonSocket"]);
 
-export type ProfileMigrationPhase = "staging" | "verifying" | "committing" | "completed";
+type ProfileMigrationPhase = "staging" | "verifying" | "committing" | "completed";
 
-export type ProfileMigrationFailureHook = "during-copy" | "after-staging" | "after-verify";
+type ProfileMigrationFailureHook = "during-copy" | "after-staging" | "after-verify";
 
-export interface ProfileMigrationMarker {
+interface ProfileMigrationMarker {
   readonly markerVersion: typeof PROFILE_MIGRATION_MARKER_VERSION;
   readonly sourcePath: string;
   readonly targetPath: string;
