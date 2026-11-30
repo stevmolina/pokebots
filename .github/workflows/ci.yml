@@ -1454,6 +1454,40 @@ jobs:
           path: .openbot-build/artifact-composer-e2e/
           if-no-files-found: ignore
 
+  # A pull request that fails `Check` or `Catalogs and ratchets` cannot merge, and the other jobs
+  # would run for minutes with nothing to decide. These jobs cancel the run so the author sees the
+  # failure in about half the time. They are separate jobs so the failed job keeps its `failure`
+  # result and `gh run view --log-failed` shows its log; a cancel from inside that job would mark it
+  # `cancelled`. `All required checks pass` still fails on a cancelled need. A push to main never
+  # cancels: `deploy-production` needs every job.
+  cancel-after-check-failure:
+    name: Cancel the run after Check fails
+    needs: check
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
+
+  cancel-after-catalogs-failure:
+    name: Cancel the run after Catalogs and ratchets fails
+    needs: catalogs
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
+
   all-checks-pass:
     # A summary of every job. Branch protection requires `Check`, not this job. A lane that
     # `detect` skipped counts as passed; a failed or cancelled job, including `detect` itself,
