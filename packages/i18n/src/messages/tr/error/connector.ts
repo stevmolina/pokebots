@@ -92,4 +92,16 @@ export const messages = {
     'Keeper yöneticiniz Pokebots\'un ihtiyaç duyduğu "Stay logged in" özelliğini kapattı. İzin vermesini isteyin, sonra yeniden bağlanın.',
   "error.connector.keeperSignInTimeout": "Keeper oturum açma işlemi çok uzun sürdü. Yeniden bağlanın.",
   "error.connector.keeperFileUnreadable": "Keeper bağlantı dosyası okunamıyor.",
+  "error.connector.keeperKsmToken":
+    "Bu bir Keeper Secrets Manager tek kullanımlık erişim belirteci değil. Bu makine için yeni bir belirteç oluşturup yapıştırın.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper tek kullanımlık erişim belirtecini kabul etmedi. Bir belirteç bir kez çalışır ve 60 dakika sonra sona erer. Bu makine için yeni bir belirteç oluşturun.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager bu makinenin erişimini kaldırdı. Keeper'ı kuran bilgisayarda bu makine için yeni bir belirteç oluşturun.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager yanıt vermedi. Daha sonra tekrar deneyin.",
+  "error.connector.keeperKsmOff":
+    "Bu hesapta Keeper Secrets Manager açık değil. Bir Keeper yöneticisi Admin Console'da Secrets Manager eklentisini açar. Sonra tekrar deneyin.",
+  "error.connector.keeperKsmPrivateFolder":
+    "Kasanızda “{folder}” adlı özel bir klasör var. Adını değiştirip tekrar deneyin: Pokebots bu adla paylaşılan bir klasör oluşturur.",
+  "error.connector.keeperAccountNeeded": "Önce bu bilgisayarda hesabınızla Keeper'a giriş yapın.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -92,4 +92,16 @@ export const messages = {
     "Администратор Keeper отключил «Stay logged in», которое нужно Pokebots. Попросите его разрешить эту функцию, затем подключитесь снова.",
   "error.connector.keeperSignInTimeout": "Вход в Keeper занял слишком много времени. Подключитесь снова.",
   "error.connector.keeperFileUnreadable": "Не удалось прочитать файл подключения Keeper.",
+  "error.connector.keeperKsmToken":
+    "Это не одноразовый токен доступа Keeper Secrets Manager. Создайте новый токен для этого устройства и вставьте его.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper не принял одноразовый токен доступа. Токен работает один раз и истекает через 60 минут. Создайте новый токен для этого устройства.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager удалил доступ этого устройства. Создайте для него новый токен на компьютере, который настроил Keeper.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager не отвечает. Повторите попытку позже.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager не включён для этой учётной записи. Администратор Keeper включает дополнение Secrets Manager в Admin Console. Затем повторите попытку.",
+  "error.connector.keeperKsmPrivateFolder":
+    "В вашем хранилище есть личная папка «{folder}». Переименуйте её и повторите попытку: Pokebots создаёт общую папку с этим именем.",
+  "error.connector.keeperAccountNeeded": "Сначала войдите в Keeper со своей учётной записью на этом компьютере.",
 } as const satisfies PartialTranslation<typeof source>;

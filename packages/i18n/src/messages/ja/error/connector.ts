@@ -93,4 +93,16 @@ export const messages = {
     "Keeper の管理者が Pokebots に必要な「Stay logged in」をオフにしています。許可を依頼してから、もう一度接続してください。",
   "error.connector.keeperSignInTimeout": "Keeper へのサインインに時間がかかりすぎました。もう一度接続してください。",
   "error.connector.keeperFileUnreadable": "Keeper の接続ファイルを読み取れません。",
+  "error.connector.keeperKsmToken":
+    "これは Keeper Secrets Manager のワンタイムアクセストークンではありません。このマシン用の新しいトークンを作成して貼り付けてください。",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper はワンタイムアクセストークンを受け付けませんでした。トークンは 1 回だけ使え、60 分で期限が切れます。このマシン用の新しいトークンを作成してください。",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager がこのマシンのアクセスを削除しました。Keeper を設定したコンピューターで新しいトークンを作成してください。",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager が応答しません。後でもう一度お試しください。",
+  "error.connector.keeperKsmOff":
+    "このアカウントでは Keeper Secrets Manager がオンになっていません。Keeper の管理者が Admin Console で Secrets Manager アドオンをオンにします。その後もう一度お試しください。",
+  "error.connector.keeperKsmPrivateFolder":
+    "保管庫に「{folder}」という名前のプライベートフォルダーがあります。名前を変更してからもう一度お試しください。Pokebots はこの名前の共有フォルダーを作成します。",
+  "error.connector.keeperAccountNeeded": "先にこのコンピューターで自分のアカウントで Keeper にサインインしてください。",
 } as const satisfies PartialTranslation<typeof source>;

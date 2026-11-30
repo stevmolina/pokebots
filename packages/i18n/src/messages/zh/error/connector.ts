@@ -80,4 +80,15 @@ export const messages = {
     "你的 Keeper 管理员关闭了 Pokebots 需要的“Stay logged in”。请让管理员允许，然后重新连接。",
   "error.connector.keeperSignInTimeout": "登录 Keeper 用时过长。请重新连接。",
   "error.connector.keeperFileUnreadable": "无法读取 Keeper 连接文件。",
+  "error.connector.keeperKsmToken": "这不是 Keeper Secrets Manager 一次性访问令牌。请为这台机器创建新令牌并粘贴。",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper 未接受该一次性访问令牌。令牌只能使用一次，60 分钟后过期。请为这台机器创建新令牌。",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager 已移除这台机器的访问权限。请在设置 Keeper 的电脑上为它创建新令牌。",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager 没有响应。请稍后重试。",
+  "error.connector.keeperKsmOff":
+    "此账户未开启 Keeper Secrets Manager。Keeper 管理员需在 Admin Console 中开启 Secrets Manager 附加组件，然后重试。",
+  "error.connector.keeperKsmPrivateFolder":
+    "你的保管库中有一个名为“{folder}”的私人文件夹。请重命名后重试：Pokebots 会创建同名的共享文件夹。",
+  "error.connector.keeperAccountNeeded": "请先在这台电脑上用你的账户登录 Keeper。",
 } as const satisfies PartialTranslation<typeof source>;
