@@ -1923,12 +1923,21 @@ if (!hasSingleInstanceLock) {
         // When each server last got the system notice. An agent that pauses between actions starts a
         // new session, which does not need a new notice within ten minutes.
         const noticeAt = new Map<string, number>();
+        // The start of the session that each server's last list showed.
+        const noticedStart = new Map<string, number>();
         remoteComputerClient.onSessionsChanged((sessions) => {
           for (const window of BrowserWindow.getAllWindows())
             sendToRenderer(window, IPC_ENDPOINTS.computerUse.remoteSessions, sessions);
           // A system notice when a server starts, so the user knows even with every window hidden.
+          // The list also changes when a session goes quiet or busy again; only a new session counts.
           const now = Date.now();
-          const started = sessions.filter((session) => now - (noticeAt.get(session.serverId) ?? 0) > 10 * 60_000);
+          const started = sessions.filter(
+            (session) =>
+              session.busy &&
+              noticedStart.get(session.serverId) !== session.startedAt &&
+              now - (noticeAt.get(session.serverId) ?? 0) > 10 * 60_000,
+          );
+          for (const session of sessions) noticedStart.set(session.serverId, session.startedAt);
           for (const session of started) noticeAt.set(session.serverId, now);
           if (!Notification.isSupported()) return;
           for (const session of started)

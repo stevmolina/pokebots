@@ -69,6 +69,11 @@ const DEFAULT_IMAGE_DIMENSION = 1568;
 const JPEG_QUALITIES = [80, 65, 50, 35] as const;
 /** A server stays in the sessions list this long after its last request. */
 const SESSION_IDLE_MS = 2 * 60_000;
+/**
+ * A session reads as busy while a call runs and this long after the last one, so the window's
+ * indicator does not blink off while the agent thinks between two steps.
+ */
+const SESSION_BUSY_MS = 10_000;
 const SESSION_CHECK_MS = 5_000;
 const CALL_TIMEOUT_MS = 2 * 60_000;
 /** The reply body's limit on an HTTPS host is 1 MiB; this leaves room for the rest of the body. */
@@ -107,6 +112,8 @@ interface Session {
   startedAt: number;
   lastCallAt: number;
   running: number;
+  /** Whether the last sessions list that the listeners got showed this session as busy. */
+  shownBusy: boolean;
   readonly calls: Set<AbortController>;
   /** The calls of the terminal tools, which also end when the terminal switch goes off. */
   readonly terminalCalls: Set<AbortController>;
@@ -202,7 +209,12 @@ export class RemoteComputerClient {
       serverId,
       serverName: session.serverName,
       startedAt: session.startedAt,
+      busy: this.#busy(session),
     }));
+  }
+
+  #busy(session: Session): boolean {
+    return session.running > 0 || this.#now() - session.lastCallAt < SESSION_BUSY_MS;
   }
 
   /** The user turned the switch of a stopped server on again: its calls are taken again. */
@@ -547,7 +559,15 @@ export class RemoteComputerClient {
     let session = this.#sessions.get(serverId);
     const started = !session;
     if (!session) {
-      session = { serverName, startedAt: now, lastCallAt: now, running: 0, calls: new Set(), terminalCalls: new Set() };
+      session = {
+        serverName,
+        startedAt: now,
+        lastCallAt: now,
+        running: 0,
+        shownBusy: true,
+        calls: new Set(),
+        terminalCalls: new Set(),
+      };
       this.#sessions.set(serverId, session);
     }
     session.serverName = serverName;
@@ -556,6 +576,9 @@ export class RemoteComputerClient {
     session.calls.add(controller);
     if (started) {
       this.#startSessionCheck();
+      this.#emitSessions();
+    } else if (!session.shownBusy) {
+      session.shownBusy = true;
       this.#emitSessions();
     }
     return session;
@@ -583,6 +606,15 @@ export class RemoteComputerClient {
       const cutoff = this.#now() - SESSION_IDLE_MS;
       for (const [serverId, session] of [...this.#sessions])
         if (session.running === 0 && session.lastCallAt < cutoff) this.#endSession(serverId);
+      // A session that went quiet tells the window once, so its indicator goes away.
+      let quieted = false;
+      for (const session of this.#sessions.values()) {
+        const busy = this.#busy(session);
+        if (busy === session.shownBusy) continue;
+        session.shownBusy = busy;
+        quieted = true;
+      }
+      if (quieted) this.#emitSessions();
       if (this.#sessions.size === 0 && this.#sessionCheck) {
         clearInterval(this.#sessionCheck);
         this.#sessionCheck = null;

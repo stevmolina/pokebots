@@ -66,8 +66,11 @@ const driver: McpServerConfig = {
   url: "",
   headers: [],
 };
+/** Moves the client's clock, so the busy flag can go quiet without a 10 s wait. */
+let clockOffset = 0;
 const client = new RemoteComputerClient({
   servers,
+  now: () => Date.now() + clockOffset,
   disable: () =>
     Effect.sync(() => {
       enabled = false;
@@ -182,6 +185,23 @@ try {
   assert.equal(huge.isError, true);
   assert.equal((await mcp.callTool({ name: "get_screen_size", arguments: {} })).isError, undefined);
   pass("a request larger than the event allows is refused on the host, and the computer keeps working");
+
+  // The window shows its indicator only while a server's agent acts: busy during and just after a
+  // call, quiet later while the session stays, busy again with the next call.
+  const lists: boolean[][] = [];
+  const stopWatching = client.onSessionsChanged((next) => lists.push(next.map((session) => session.busy)));
+  assert.deepEqual(
+    client.sessions().map((session) => session.busy),
+    [true],
+  );
+  clockOffset = 11_000;
+  await waitFor(() => lists.some((list) => list.length === 1 && list[0] === false));
+  assert.equal(client.sessions().length, 1);
+  const quietLists = lists.length;
+  await mcp.callTool({ name: "get_screen_size", arguments: {} });
+  assert.deepEqual(lists.slice(quietLists).at(-1), [true]);
+  stopWatching();
+  pass("a session reads busy during and just after a call, goes quiet after 10 s, and busy again on the next call");
 
   await runCauseEffect(host.setState("member-2", "session-2", { available: true, computerName: "Other" }));
   assert.equal(host.mcpServers().length, 1);
