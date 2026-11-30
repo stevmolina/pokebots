@@ -30,6 +30,7 @@ import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
+import { useAgentModelButton } from "@/features/chat/components/use-agent-model-button";
 import { useMarkThreadRead, useThreadOpeningUnread } from "@/features/chat/components/use-agent-thread-reads";
 import { useBranchThread } from "@/features/chat/components/use-branch-thread";
 import { useBusySend } from "@/features/chat/components/use-busy-send";
@@ -182,6 +183,8 @@ function AgentTaskChat({
   const { t, errorMessage } = useText();
   const leaveTask = useLeaveChat();
   const { serverId, id: agentId } = target;
+  // The model belongs to the agent, including a draft thread. A change applies to every chat of it.
+  const modelButton = useAgentModelButton({ id: agentId, serverId });
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const isDraft = taskId === DRAFT_THREAD_ID;
@@ -918,6 +921,7 @@ function AgentTaskChat({
               liquidGlassAvailable={liquidGlassAvailable}
               muted={muted}
               raised={raised}
+              modelButton={modelButton}
               onChangeDraft={setDraft}
               onSend={(text, busy) => void send(text, busy)}
               busySend={answersQuestion ? undefined : busySend.choice}
