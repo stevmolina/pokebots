@@ -2,7 +2,7 @@
 // for a sign-in: it answers 401 with an OAuth challenge, as Composio's server does when nobody signed
 // in. Muse treated each session server as required, so every turn of the chat failed with "Required
 // MCP server ... failed during startup: it requires an OAuth sign-in". Now the chat must answer, a new
-// session resumed in another process must answer too, and OpenBot must report the server once, by its
+// session resumed in another process must answer too, and Pokebots must report the server once, by its
 // saved name, with the sign-in sentence that the other providers show. Sends two short model turns.
 // `bun run test:muse-mcp-optional-sign-in [--muse=<path>]`.
 // Writes .openbot-build/muse-mcp-optional-sign-in-e2e/report.json.
@@ -41,7 +41,7 @@ interface Report {
   drops: McpServerDrop[];
   /** The requests that reached `/mcp`: Muse tried the server it was given. */
   mcpRequests: number;
-  /** The metadata reads: OpenBot asked whether the server offers a sign-in. */
+  /** The metadata reads: Pokebots asked whether the server offers a sign-in. */
   metadataRequests: number;
   error?: string;
 }
@@ -157,11 +157,11 @@ try {
   await Promise.race([
     firstDrop,
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("OpenBot did not report the server.")), DROP_TIMEOUT_MS),
+      setTimeout(() => reject(new Error("Pokebots did not report the server.")), DROP_TIMEOUT_MS),
     ),
   ]);
   assert.ok(report.mcpRequests > 0, "Muse was given the server and tried it.");
-  assert.ok(report.metadataRequests > 0, "OpenBot read the sign-in metadata.");
+  assert.ok(report.metadataRequests > 0, "Pokebots read the sign-in metadata.");
   const expected = sourceText("error.backend.mcpServerSignInForProvider", { provider: "Muse", name: NAME });
   assert.deepEqual(
     report.drops.map((drop) => [drop.name, drop.reason, drop.detail]),
