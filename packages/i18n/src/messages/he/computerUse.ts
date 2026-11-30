@@ -52,8 +52,8 @@ export const messages = {
   "computerUse.remote.offline": "לא מחובר",
   "computerUse.remote.unsupported": "השרת הזה צריך קודם עדכון",
   "computerUse.remote.error": "Pokebots לא הצליח לשנות את ההגדרה הזו.",
-  "computerUse.remote.inUse": "סוכן ב-{server} משתמש במחשב הזה",
-  "computerUse.remote.stop": "עצירה",
+  "computerUse.remote.indicatorLabel": "סוכנים מהשרתים שלך משתמשים במחשב הזה",
+  "computerUse.remote.stopServer": "עצירת {server}",
   "computerUse.remote.terminalLabel": "לאפשר להם גם להריץ פקודות ולהעתיק קבצים לכאן",
   "computerUse.remote.terminalSwitchLabel": "לאפשר לסוכנים ב-{server} להריץ פקודות ולהעתיק קבצים במחשב הזה",
   "computerUse.remote.terminalHint":
