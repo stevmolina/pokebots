@@ -1,6 +1,10 @@
 import { type AgentFolderList, type BrowserProfileSummary, nextBrowserProfileHue } from "@pokebots/contracts/ipc";
+import { Button, ChevronRight } from "@pokebots/ui";
+import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentFolderCalls } from "@pokebots/ui/features/conversation/AgentFolders";
 import AgentSettingsPanel from "@pokebots/ui/features/conversation/AgentSettingsPanel";
+import { AgentSessions } from "@pokebots/ui/features/conversation/threads/AgentSessions";
+import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { createStore } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -53,6 +57,128 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+const ACTIVITY_SESSIONS: ThreadItem[] = [
+  {
+    id: "s1",
+    kind: "side",
+    title: "Minimalist UI mockups",
+    updatedAt: "2026-11-30T14:54:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: MAIN_THREAD_ID,
+    kind: "main",
+    title: "Main chat",
+    updatedAt: "2026-11-30T14:30:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: "s3",
+    kind: "side",
+    title: "We don't see the models on side chats",
+    updatedAt: "2026-11-30T13:15:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: "s4",
+    kind: "side",
+    title: "Ready reply without tools",
+    updatedAt: "2026-11-30T11:20:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: "s5",
+    kind: "side",
+    title: "Apify chat status idle activity",
+    updatedAt: "2026-11-30T09:10:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: "s6",
+    kind: "side",
+    title: "Sidebar compact toggle",
+    updatedAt: "2026-11-29T18:00:00.000Z",
+    status: { kind: "idle" },
+  },
+];
+
+const ACTIVITY_ARCHIVED: ThreadItem[] = [
+  {
+    id: "a1",
+    kind: "side",
+    title: "Old onboarding copy",
+    updatedAt: "2026-11-20T10:00:00.000Z",
+    status: { kind: "idle" },
+  },
+  {
+    id: "a2",
+    kind: "side",
+    title: "Launch checklist",
+    updatedAt: "2026-11-18T10:00:00.000Z",
+    status: { kind: "idle" },
+  },
+];
+
+/** Minimalist Option C Activity layout: inline model + computer meta, borderless sessions, bottom routines row. */
+export const MinimalistActivity: Story = {
+  args: {
+    width: 340,
+    libraryOverview: <div style={{ padding: "8px 0", color: "var(--openbot-text-secondary)" }}>Library content</div>,
+    heroMeta: (
+      <>
+        <ProviderModelPicker
+          provider={storyRuntimeSettings(STORY_AGENT).provider}
+          value={STORY_AGENT.model}
+          reasoningEffort={STORY_AGENT.reasoningEffort}
+          modelOptions={STORY_MODELS}
+          agentStatus={STORY_AGENT_STATUS}
+          variant="pill"
+          onChange={fn()}
+        />
+        <span class="agent-settings-hero-meta-sep" aria-hidden="true">
+          ·
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          class="agent-settings-hero-computer"
+          aria-label="Computer: Asleep"
+          onClick={fn()}
+        >
+          <span class="agent-settings-computer-dot" aria-hidden="true" />
+          <span>Asleep</span>
+        </Button>
+      </>
+    ),
+    overview: (
+      <>
+        <AgentSessions
+          sessions={ACTIVITY_SESSIONS}
+          archived={ACTIVITY_ARCHIVED}
+          activeId="s1"
+          canStartNew
+          onOpen={fn()}
+          onNew={fn()}
+          onArchive={fn()}
+          onRestore={fn()}
+          onRename={fn()}
+          onDelete={fn()}
+        />
+        <div class="agent-settings-routines-footer">
+          <Button variant="ghost" type="button" class="agent-settings-routines-row" onClick={fn()}>
+            <span class="agent-settings-routines-label">Routines</span>
+            <span class="agent-settings-routines-meta">
+              <span class="agent-settings-routines-count">2</span>
+              <ChevronRight aria-hidden="true" />
+            </span>
+          </Button>
+        </div>
+      </>
+    ),
+  },
+};
 export const Working: Story = { args: { working: true } };
 /** A Codex model with a fast tier: the Model picker menu shows Effort and the Fast switch, as in the chat header. */
 export const FastMode: Story = {
