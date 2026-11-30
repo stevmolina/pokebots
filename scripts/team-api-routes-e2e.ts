@@ -495,7 +495,7 @@ import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/tea
 import { parseTwoStepKey, twoStepCode } from "@pokebots/contracts/two-step-code";
 import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Redacted, Result } from "effect";
@@ -2256,7 +2256,9 @@ const protonPassDriver: PasswordManagerDriver = {
 // the master password and the code reached it, never the values.
 const KEEPER_MASTER_PASSWORD = "e2e Keeper master password that no answer carries";
 const KEEPER_CODE = "246810";
-let keeperStatus = disconnectedPasswordManager("keeper", ["account"]);
+/** A Keeper Secrets Manager one-time access token, which a host takes as a `key`. */
+const KEEPER_KSM_TOKEN = `US:${"e2eKsmToken_".repeat(4).slice(0, 43)}`;
+let keeperStatus = disconnectedPasswordManager("keeper", ["account", "key"]);
 const keeperListeners = new Set<(status: PasswordManagerStatus) => void>();
 function setKeeper(change: Partial<PasswordManagerStatus>): PasswordManagerStatus {
   keeperStatus = { ...keeperStatus, ...change };
@@ -2280,6 +2282,10 @@ const keeperDriver: PasswordManagerDriver = {
         record("keeper.connect", "account", method.email, method.password === KEEPER_MASTER_PASSWORD);
         return setKeeper({ state: "signing-in", step: "two-factor" });
       }
+      if (method.kind === "key") {
+        record("keeper.connect", "key", method.key === KEEPER_KSM_TOKEN);
+        return setKeeper({ state: "connected", step: null, vaultNames: ["Shared with Pokebots"], loginCount: 1 });
+      }
       record("keeper.connect", method.kind, method.kind === "code" && method.code === KEEPER_CODE);
       return setKeeper({
         state: "connected",
@@ -2292,7 +2298,7 @@ const keeperDriver: PasswordManagerDriver = {
   disconnect: () =>
     Effect.sync(() => {
       record("keeper.disconnect");
-      return setKeeper(disconnectedPasswordManager("keeper", ["account"]));
+      return setKeeper(disconnectedPasswordManager("keeper", ["account", "key"]));
     }),
   onChanged: (listener) => {
     keeperListeners.add(listener);
@@ -11024,7 +11030,7 @@ async function runRouteChecks() {
         managers.map((status) => [status.manager, status.state, status.methods]),
         [
           ["protonpass", "disconnected", ["browser", "key"]],
-          ["keeper", "disconnected", ["account"]],
+          ["keeper", "disconnected", ["account", "key"]],
         ],
       ),
       summary(listed),
@@ -11156,6 +11162,38 @@ async function runRouteChecks() {
         callsOf("keeper.disconnect").length === 1 &&
         !keeperDriver.vault.connected(),
       [summary(keeperBrowser), summary(earlyCode), summary(keeperAccount), summary(keeperCode)],
+    );
+    // Keeper Secrets Manager: a machine connects with the one-time access token that the Mac made.
+    const memberKey = await call("POST", PASSWORD_MANAGERS_ROUTES.connect, {
+      token: bobToken,
+      json: { manager: "keeper", method: { kind: "key", key: KEEPER_KSM_TOKEN } },
+      ...v9,
+    });
+    const keeperKey = await call("POST", PASSWORD_MANAGERS_ROUTES.connect, {
+      token: adaToken,
+      json: { manager: "keeper", method: { kind: "key", key: KEEPER_KSM_TOKEN } },
+      ...v9,
+    });
+    const keeperKeyStatus = asClient(PASSWORD_MANAGERS_ROUTES.connect, keeperKey, decodeHostPasswordManagerStatus);
+    const keeperKeyList = await call("POST", PASSWORD_MANAGERS_ROUTES.list, { token: adaToken, json: {}, ...v9 });
+    const keeperKeyDisconnect = await call("POST", PASSWORD_MANAGERS_ROUTES.disconnect, {
+      token: adaToken,
+      json: { manager: "keeper" },
+      ...v9,
+    });
+    check(
+      "an admin connects Keeper with a Secrets Manager token as a key; a member is refused, and no answer carries the token",
+      errorIs(memberKey, 403, sourceText("error.team.adminRequired")) &&
+        keeperKeyStatus.state === "connected" &&
+        isDeepStrictEqual(keeperKeyStatus.vaultNames, ["Shared with Pokebots"]) &&
+        isDeepStrictEqual(callsOf("keeper.connect").slice(-1), [["key", true]]) &&
+        callsOf("keeper.connect").filter(([kind]) => kind === "key").length === 1 &&
+        ![memberKey, keeperKey, keeperKeyList, keeperKeyDisconnect].some((reply) =>
+          reply.text.includes(KEEPER_KSM_TOKEN),
+        ) &&
+        !redactSecrets(`token ${KEEPER_KSM_TOKEN}`).includes(KEEPER_KSM_TOKEN) &&
+        callsOf("keeper.disconnect").length === 2,
+      [summary(memberKey), summary(keeperKey), summary(keeperKeyList)],
     );
   }
 
