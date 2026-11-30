@@ -53,8 +53,8 @@ export const messages = defineMessages("computerUse", {
   "computerUse.remote.offline": "Not connected",
   "computerUse.remote.unsupported": "This server needs an update first",
   "computerUse.remote.error": "Pokebots could not change this setting.",
-  "computerUse.remote.inUse": "An agent on {server} is using this computer",
-  "computerUse.remote.stop": "Stop",
+  "computerUse.remote.indicatorLabel": "Agents on your servers are using this computer",
+  "computerUse.remote.stopServer": "Stop {server}",
   // Commands and file copies for those agents. A second switch, off until the user turns it on.
   "computerUse.remote.terminalLabel": "Also let them run commands and copy files here",
   "computerUse.remote.terminalSwitchLabel": "Let agents on {server} run commands and copy files on this computer",
