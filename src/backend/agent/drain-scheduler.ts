@@ -1142,7 +1142,7 @@ export class DrainScheduler {
         wantsBrainStartContext(snapshot.messages, new Set(batch.map((item) => item.delivery.id)));
       // Never fails and never waits longer than the source allows: a defect or a slow source starts the
       // turn without context.
-      const brainText = asksBrain
+      const brainContext = asksBrain
         ? yield* Effect.suspend(() =>
             brainStartContext({ agent, question: batch.map((item) => item.delivery.text).join("\n\n") }),
           ).pipe(
@@ -1158,9 +1158,15 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
-      const brainBlock = brainText ? brainStartContextBlock(brainText) : null;
+      // A brain that could not be read gives a short note instead, so the agent can read it itself.
+      const brainBlock = brainContext ? brainStartContextBlock(brainContext) : null;
       if (brainBlock)
-        logger.info("The turn starts with Second Brain context.", { agentId: agent.id, chars: brainBlock.length });
+        logger.info(
+          brainContext?.kind === "text"
+            ? "The turn starts with Second Brain context."
+            : "The turn starts with a note to read the Second Brain.",
+          { agentId: agent.id, chars: brainBlock.length },
+        );
 
       const agentNames = agentNamesById(this.#store.list());
       // `threadId` is the provider session; a tab owner is a public thread.

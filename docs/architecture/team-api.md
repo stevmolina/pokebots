@@ -555,7 +555,9 @@ The optional `brain-context-v1` capability (Pokebots) adds `POST /v1/admin/host/
 `POST /v1/admin/host/brain-context/update` (`enabled`). They are "Start chats with brain context" of
 the host in Server Settings > Agents. On, the host asks an agent's Second Brain connection about the
 first message of a new chat (and the first after 6 hours of quiet) and puts the answer in front of
-that turn's prompt, for every provider. Only owners and admins can use them (else 403). The routes
+that turn's prompt, for every provider. When the host cannot read the brain (timeout, no sign-in, network
+or HTTP error), the prompt gets a note that tells the agent to call the brain's `context` tool instead.
+Only owners and admins can use them (else 403). The routes
 carry only the switch, never brain content. `src/main/team-api/route-brain-context.ts` owns them.
 Without the capability a client hides the switch for that host.
 

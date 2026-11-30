@@ -4,6 +4,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, registerSecretValue } from "@pokebots/logging";
 import { Effect, Redacted, Schema } from "effect";
 import { z } from "zod";
+import type { BrainStartContext } from "./agent/brain-start-context";
 import type { IntegrationCredential } from "./integration-credential";
 import { readLimitedBody } from "./limited-body";
 import type { McpOAuth } from "./mcp-oauth-provider";
@@ -61,10 +62,15 @@ const startSearchReply = z.object({
 
 /** Why a new chat starts without brain context. Logged on its own, with no question and no text. */
 type SkipReason = "timeout" | "no-token" | "network" | "unreadable" | "empty" | `http-${number}`;
-function skipped(reason: SkipReason): null {
+/**
+ * An empty brain has nothing to add. Any other reason means the brain was not read, so the turn gets
+ * the `unavailable` note and the agent can read the brain itself.
+ */
+function skipped(reason: SkipReason): BrainStartContext | null {
   logger.info("A new chat starts without Second Brain context.", { reason });
-  return null;
+  return reason === "empty" ? null : { kind: "unavailable" };
 }
+const contextText = (text: string): BrainStartContext => ({ kind: "text", text });
 
 const isSuccess = (status: number) => status >= 200 && status < 300;
 
@@ -95,7 +101,8 @@ export class BrainService {
   ) {}
 
   /**
-   * What the brain knows about the first message of a chat, as text for the turn prompt, or null.
+   * What the brain knows about the first message of a chat, as text for the turn prompt; `unavailable`
+   * when the brain could not be read; or null when it is not a brain connection or has nothing.
    * Uses the `context` route, and the `search` route while a brain has no `context` route yet. Never
    * fails and never waits more than `BRAIN_START_CONTEXT_TIMEOUT_MS`: a chat starts without it then.
    */
@@ -156,7 +163,7 @@ export class BrainService {
         if (!isSuccess(context.status)) return skipped(`http-${context.status}`);
         const reply = startContextReply.safeParse(context.value);
         const text = reply.success ? (reply.data.text ?? reply.data.context ?? "") : "";
-        return text.trim() ? redactSecrets(text.trim()).slice(0, START_CONTEXT_LIMIT) : skipped("empty");
+        return text.trim() ? contextText(redactSecrets(text.trim()).slice(0, START_CONTEXT_LIMIT)) : skipped("empty");
       }
       // A brain without the `context` route yet: its best claims for the message.
       const search = yield* get("/search", { query: searchTerms(question), limit: "8" });
@@ -164,13 +171,15 @@ export class BrainService {
       const reply = startSearchReply.safeParse(search.value);
       const claims = reply.success ? (reply.data.claims ?? []) : [];
       if (claims.length === 0) return skipped("empty");
-      return redactSecrets(
-        claims
-          .map(
-            (claim) => `- ${claim.text} (${claim.page}${claim.verified_at ? `, verified ${claim.verified_at}` : ""})`,
-          )
-          .join("\n"),
-      ).slice(0, START_CONTEXT_LIMIT);
+      return contextText(
+        redactSecrets(
+          claims
+            .map(
+              (claim) => `- ${claim.text} (${claim.page}${claim.verified_at ? `, verified ${claim.verified_at}` : ""})`,
+            )
+            .join("\n"),
+        ).slice(0, START_CONTEXT_LIMIT),
+      );
     },
     (effect) => effect.pipe(Effect.catch((reason) => Effect.sync(() => skipped(reason)))),
     Effect.timeoutOrElse({
