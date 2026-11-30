@@ -28,6 +28,8 @@ export interface RemoteComputerSession {
   serverName: string;
   /** When the first request of this session came, in milliseconds since the epoch. */
   startedAt: number;
+  /** True while a request runs and for a few seconds after the last one. */
+  busy: boolean;
 }
 
 export interface SetRemoteComputerServerInput {
@@ -71,10 +73,16 @@ export function decodeRemoteComputerSessions(value: unknown): RemoteComputerSess
       !isString(session.serverId) ||
       !isString(session.serverName) ||
       typeof session.startedAt !== "number" ||
-      !Number.isFinite(session.startedAt)
+      !Number.isFinite(session.startedAt) ||
+      typeof session.busy !== "boolean"
     )
       throw new Error("Invalid remote computer session.");
-    return { serverId: session.serverId, serverName: session.serverName, startedAt: session.startedAt };
+    return {
+      serverId: session.serverId,
+      serverName: session.serverName,
+      startedAt: session.startedAt,
+      busy: session.busy,
+    };
   });
 }
 
