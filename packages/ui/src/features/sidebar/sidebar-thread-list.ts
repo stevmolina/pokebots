@@ -15,6 +15,9 @@ import type { ThreadItem } from "../conversation/threads/thread-types";
 /** The rows of each part of the list before the "Show N more" pill. */
 export const THREAD_LIST_LIMIT = 3;
 
+/** A pointer that stays this long on an agent row opens its thread preview card. */
+export const THREAD_CARD_OPEN_DELAY = 250;
+
 export type SidebarThreadListMode = "live" | "all" | "closed";
 
 /**
@@ -47,10 +50,12 @@ function userFirst(threads: readonly ThreadItem[]): ThreadItem[] {
   return [...waits, ...threads.filter((thread) => thread.status.kind !== "waiting")];
 }
 
-/** The mode of the list under an agent row: the chevron wins, then live threads open it by themselves. */
-export function sidebarThreadListMode(threads: readonly ThreadItem[], expanded: boolean): SidebarThreadListMode {
-  if (expanded) return "all";
-  return threads.some(threadIsLive) ? "live" : "closed";
+/**
+ * The mode of the list under an agent row. Sessions stay collapsed by default and only expand inline
+ * when the user clicks the bot or its session toggle.
+ */
+export function sidebarThreadListMode(_threads: readonly ThreadItem[], expanded: boolean): SidebarThreadListMode {
+  return expanded ? "all" : "closed";
 }
 
 export interface SidebarThreadList {

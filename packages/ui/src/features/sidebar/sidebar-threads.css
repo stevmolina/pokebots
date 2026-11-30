@@ -3,37 +3,49 @@
 /* The rows and the chevron are ghost buttons. A ghost hover rule has three classes of weight, so the
    hover rules here add `:not(:disabled)` and the button class to have more. */
 
-/* --- The chevron in the corner of the row --- */
+/* --- The session indicator pill in the corner of the row --- */
 
-/* The chevron takes the place of the time, on hover, on focus, and while the threads are open. */
+/* Always subtly visible when an agent has side threads so the user can tell sessions exist. */
 .sidebar-threads-toggle {
   position: absolute;
   top: 9px;
   inset-inline-end: 6px;
   display: inline-flex;
-  width: 22px;
+  min-width: 28px;
   height: 22px;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--openbot-radius-pill);
   background: transparent;
-  padding: 0;
+  padding: 0 5px;
   color: var(--openbot-text-muted);
-  opacity: 0;
+  font-size: var(--openbot-text-xs, 11px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--openbot-weight-medium);
+  line-height: 1;
+  opacity: 0.72;
   transition:
     opacity var(--openbot-duration-fast) var(--openbot-ease-out),
+    color var(--openbot-duration-hover) ease,
     background-color var(--openbot-duration-hover) ease;
 }
 
 .sidebar-threads-toggle-icon {
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.sidebar-threads-toggle-count {
+  line-height: 1;
 }
 
 .sidebar-threads-toggle.ui-button:hover:not(:disabled) {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
+  opacity: 1;
 }
 
 .sidebar-agent-item:hover > .sidebar-threads-toggle,
@@ -43,8 +55,13 @@
   opacity: 1;
 }
 
+.sidebar-threads-toggle[data-open] {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
 .sidebar-threads-toggle[data-open] .sidebar-threads-toggle-icon {
-  transform: rotate(180deg);
+  transform: rotate(90deg);
 }
 
 .sidebar-agent-item:has(> .sidebar-threads-toggle):is(
@@ -56,31 +73,24 @@
   visibility: hidden;
 }
 
-/* In the open chat list (Active), the row is taller and ends with the time, the unread dot and the
-   server mark. The chevron takes their place on hover and while every thread shows. */
+/* In the open chat list (Active/Folders), reserve space at the trailing edge of rows that have
+   sessions so the indicator pill never collides with the unread dot, spinner, or server mark. */
 .sidebar-chat-item {
   position: relative;
 }
 
 .sidebar-chat-item > .sidebar-threads-toggle {
-  top: 50%;
+  top: 16px;
   inset-inline-end: 8px;
-  translate: 0 -50%;
 }
 
-.sidebar-chat-item:has(> .sidebar-threads) > .sidebar-threads-toggle {
-  top: 12px;
-  translate: none;
+.sidebar-chat-item:has(> .sidebar-chat-card) > .sidebar-threads-toggle {
+  top: 19px;
 }
 
-.sidebar-chat-item:has(> .sidebar-threads-toggle):is(
-    :hover,
-    :has(> .sidebar-threads-toggle:focus-visible),
-    :has(> .sidebar-threads-toggle[data-open])
-  )
-  > .sidebar-chat-row
-  :is(.sidebar-chat-time, .sidebar-chat-unread, .sidebar-chat-server, .sidebar-chat-spinner) {
-  visibility: hidden;
+.sidebar-chat .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row.ui-button,
+.sidebar-chat .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row.sidebar-chat-card.ui-button {
+  padding-inline-end: 46px;
 }
 
 /* The threads sit under the name, past the face. */
