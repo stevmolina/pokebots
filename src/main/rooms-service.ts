@@ -73,6 +73,12 @@ export class RoomsService {
     private readonly fetcher: (input: string, init: RequestInit) => Promise<Response> = fetch,
   ) {}
 
+  /** True when this host already has a Rooms MCP sign-in. Never starts a new one. */
+  readonly hasStoredSignIn = Effect.fn("RoomsService.hasStoredSignIn")(function* (this: RoomsService) {
+    const token = yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    return typeof token === "string" && token.length > 0;
+  });
+
   readonly execute = Effect.fn("RoomsService.execute")(function* (
     this: RoomsService,
     input: RoomsRequest,
@@ -224,6 +230,28 @@ export class RoomsService {
       try: () => Schema.decodeUnknownSync(reply)(JSON.parse(redactSecrets(bytes.toString("utf8")))),
       catch: failed,
     });
+  });
+}
+
+type BridgeCredential = IntegrationCredential<"rooms"> & {
+  invalidate?: (token: string) => void;
+};
+
+/**
+ * Bridged channels keep an existing Rooms sign-in. The integration token is used only when this
+ * host has never signed in to Rooms. A null factory (the dev fixture) skips the sign-in check.
+ */
+export function callBridgedRooms(
+  rooms: RoomsService,
+  credentialFactory: (() => BridgeCredential | undefined) | null,
+  input: RoomsCallInput,
+) {
+  return Effect.gen(function* () {
+    if (credentialFactory && !(yield* rooms.hasStoredSignIn())) {
+      const current = credentialFactory();
+      if (current) return yield* rooms.call(input, current);
+    }
+    return yield* rooms.call(input);
   });
 }
 
