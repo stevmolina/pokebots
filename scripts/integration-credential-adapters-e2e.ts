@@ -10,7 +10,7 @@ import { BrainService } from "../src/backend/brain-service";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { joinedIntegrationCredential, localIntegrationCredential } from "../src/main/integration-credentials";
 import { createCachedIntegrationCredential } from "../src/main/local-integration-credential";
-import { RoomsService } from "../src/main/rooms-service";
+import { callBridgedRooms, RoomsService } from "../src/main/rooms-service";
 
 const bearer = "fixture-adapter-bearer";
 const localSession = "fixture-local-session";
@@ -23,6 +23,8 @@ const localUser = {
 const checks: string[] = [];
 let mintCount = 0;
 let activeRoomsBearer = "fixture-rooms-bearer-1";
+let lastRoomsAuthorization: string | null = null;
+const legacyRoomsBearer = "legacy-rooms-signin";
 let expireRoomsBearerOnce = false;
 let browserModeHits = 0;
 let nativeProfileHits = 0;
@@ -99,10 +101,12 @@ const server = Bun.serve({
       });
     }
     const authHeader = request.headers.get("Authorization");
+    if (pathname.startsWith("/rooms")) lastRoomsAuthorization = authHeader;
     const validRoomsAuth =
       authHeader === `Bearer ${bearer}` ||
       authHeader === `Bearer ${activeRoomsBearer}` ||
-      authHeader === `Bearer ${activeRoomsBearer}-native`;
+      authHeader === `Bearer ${activeRoomsBearer}-native` ||
+      authHeader === `Bearer ${legacyRoomsBearer}`;
     if (pathname.startsWith("/rooms") && expireRoomsBearerOnce && authHeader === `Bearer ${activeRoomsBearer}`) {
       expireRoomsBearerOnce = false;
       return new Response(null, { status: 401 });
@@ -326,6 +330,62 @@ try {
   const callAfter401 = await Effect.runPromise(rooms.call({ path: "/rooms" }, cachedRooms.current()));
   assert.deepEqual(callAfter401, { status: 200, json: { rooms: [] } });
   assert.equal(mintCount, mintBeforeCached + 2, "RoomsService.call must invalidate and retry once on 401");
+
+  let legacyRoomsToken: string | null = legacyRoomsBearer;
+  let storedReads = 0;
+  const legacyRooms = new RoomsService(
+    {
+      accessToken: () => {
+        storedReads += 1;
+        return Effect.succeed(legacyRoomsToken);
+      },
+      refreshAccessToken: () => Effect.succeed(legacyRoomsToken),
+    },
+    server.url.href.replace(/\/$/u, ""),
+  );
+  const mintAtLegacy = mintCount;
+  let factoryCalls = 0;
+  const kept = await Effect.runPromise(
+    callBridgedRooms(
+      legacyRooms,
+      () => {
+        factoryCalls += 1;
+        return cachedRooms.current();
+      },
+      { path: "/rooms" },
+    ),
+  );
+  assert.equal(kept?.status, 200);
+  assert.equal(lastRoomsAuthorization, `Bearer ${legacyRoomsBearer}`);
+  assert.equal(mintCount, mintAtLegacy, "A stored Rooms sign-in must not mint an integration token");
+  assert.equal(factoryCalls, 0, "A stored Rooms sign-in must not read the integration credential");
+  assert.equal(storedReads, 2);
+
+  storedReads = 0;
+  const devStyle = await Effect.runPromise(callBridgedRooms(legacyRooms, null, { path: "/rooms" }));
+  assert.equal(devStyle?.status, 200);
+  assert.equal(lastRoomsAuthorization, `Bearer ${legacyRoomsBearer}`);
+  assert.equal(storedReads, 1, "A null credential factory skips the extra sign-in probe");
+
+  legacyRoomsToken = null;
+  cachedRooms.clear();
+  factoryCalls = 0;
+  const mintAtFallback = mintCount;
+  const fellBack = await Effect.runPromise(
+    callBridgedRooms(
+      legacyRooms,
+      () => {
+        factoryCalls += 1;
+        return cachedRooms.current();
+      },
+      { path: "/rooms" },
+    ),
+  );
+  assert.equal(fellBack?.status, 200);
+  assert.equal(factoryCalls, 1);
+  assert.equal(mintCount, mintAtFallback + 1, "Without a stored Rooms sign-in the bridge mints an integration token");
+  assert.equal(lastRoomsAuthorization, `Bearer ${activeRoomsBearer}`);
+  checks.push("Bridged Rooms calls keep a stored sign-in and use the integration token only when it is absent");
 
   await Effect.runPromise(auth.logout());
   assert.equal(cachedRooms.current(), undefined);

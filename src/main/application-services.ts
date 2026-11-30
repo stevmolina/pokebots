@@ -82,7 +82,7 @@ import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
-import { RoomsService } from "./rooms-service";
+import { callBridgedRooms, RoomsService } from "./rooms-service";
 import { initialPreferredProvider, needsServerDefaultCliDownload } from "./server-default-provider-clis";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 /**
@@ -2795,10 +2795,9 @@ export async function createApplicationServices({
   if (bridgeCredential) centralAuth.on("changed", () => bridgeCredential.clear());
   const channelBridge = new ChannelBridgeService({
     rooms: {
-      call: (input) => {
-        const credential = bridgeCredential?.current();
-        return credential ? bridgeRooms.call(input, credential) : bridgeRooms.call(input);
-      },
+      // An existing Rooms sign-in stays the bridge identity. The integration
+      // token is only for a host that has never signed in to Rooms.
+      call: (input) => callBridgedRooms(bridgeRooms, bridgeCredential ? () => bridgeCredential.current() : null, input),
     },
     channels: service.channels,
     serverName: () => devServerName ?? host.getStatus().serverName ?? hostname(),

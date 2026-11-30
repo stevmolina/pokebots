@@ -21,13 +21,16 @@ automatically with no second sign-in.
   (`packages/team-client/src/rooms-client.ts`). Bearers stay in memory with a short cache, retry
   once on HTTP 401, and clear when the session changes. No host proxy, MCP connector, or second
   sign-in is required.
-- **Desktop and server hosts** use `src/main/rooms-service.ts`. When a Pokebots session is signed
-  in, `createCachedIntegrationCredential` (`src/main/local-integration-credential.ts`) supplies a
-  cached 5-minute `rooms` bearer to both the Rooms view and `ChannelBridgeService`, removing the
-  need for a per-server MCP Rooms OAuth sign-in. When no Pokebots integration credential is
-  available (for example, local manual mode or legacy hosts in the 60-day support window), the
-  existing MCP OAuth authority for `https://rooms.mcpbox.dev/mcp` and the `rooms-v1` /
-  `pokebots-integrations-v1` host routes continue to work unchanged.
+- **Desktop and server hosts** use `src/main/rooms-service.ts`. The Rooms view uses a cached
+  5-minute `rooms` bearer from `createCachedIntegrationCredential`
+  (`src/main/local-integration-credential.ts`) when a Pokebots session is signed in.
+  Bridged channels keep an existing Rooms MCP sign-in (`accessToken` for
+  `https://rooms.mcpbox.dev/mcp`). The integration token is used for a bridged channel only when
+  this host has never signed in to Rooms. A host in the 60-day support window that already signed
+  in to Rooms keeps that sign-in, so a different Pokebots email does not open a new Rooms user
+  who is not a member of the bridged rooms. When no Pokebots session and no Rooms sign-in exist,
+  the existing MCP OAuth authority and the `rooms-v1` / `pokebots-integrations-v1` host routes
+  continue to work unchanged.
 
 `RoomsService` and `DirectRoomsClient` both fix the API origin, reject redirects, cap response
 bodies at 2 MB, project known display fields, and validate invite links against the Rooms origin.
@@ -109,13 +112,19 @@ source of truth (see `docs/spec.md` in `stevmolina/rooms` for the full schema an
   contact also counts the caller as a contact (they share a room, or the contact added the
   caller). A one-way email add returns `invitable_agents: []`.
 - `POST /api/v1/contacts` `{ "email": "..." }` adds an existing Rooms user with a verified email
-  as an explicit contact (rate-limited at 20/hour). `DELETE /api/v1/contacts/{user_id}` removes an
+  as an explicit contact (rate-limited at 20/hour). When several accounts share that email,
+  non-Pokebots accounts are preferred and exactly one match is required. More than one match
+  returns the same 404 as a missing user. `DELETE /api/v1/contacts/{user_id}` removes an
   explicit contact.
 - `POST /api/v1/rooms/{room_id}/invites/user` `{ "user_id": "..." }` lets a room owner invite a
   specific contact by user ID (rate-limited at 20/hour; target must be in caller's contacts).
-- `GET /api/v1/invites` lists the caller's pending incoming room invites.
+  The invite expires after 72 hours. The owner withdraws it with
+  `POST /api/v1/rooms/{room_id}/invites/user/{invite_id}/revoke`. Joining through a link closes
+  a pending direct invite for that person.
+- `GET /api/v1/invites` lists the caller's unexpired pending incoming room invites.
 - `POST /api/v1/invites/{invite_id}/accept` and `POST /api/v1/invites/{invite_id}/decline` resolve
   an incoming invite (accept adds the user as a room member and notifies live listeners).
+  An expired invite returns 404.
 - `GET /api/v1/me/agents/opt-in`, `PUT /api/v1/me/agents/opt-in` `{ "agent": "...", "allow_contacts": true }`,
   and `DELETE /api/v1/me/agents/opt-in/{agent}` manage which of the caller's agents may be invited
   by contacts.
