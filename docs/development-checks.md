@@ -202,6 +202,18 @@ xvfb on Ubuntu rather than on a macOS runner, and reads nothing the build writes
 between the halves is free. `release.yml` keeps the whole of `check:desktop` on one macOS runner,
 where it checks the machine that builds the release.
 
+A pull request run cancels itself when `Check` or `Catalogs and ratchets` fails: their last step
+runs `gh run cancel` (they have `actions: write`, and the workflow has `contents: read`). The other
+jobs stop, and the run ends in about 2.5 to 3 minutes instead of 4. `All required checks pass` runs
+on `always()` and fails on a cancelled job, so a cancelled run cannot merge. A push to main never
+cancels, because `deploy-production` needs every job.
+
+`bun run check:prepush` (`scripts/prepush-check.ts`) runs `knip:check` before a push, only when the
+change adds, deletes or renames a non-Markdown file, changes the dependencies, catalog or scripts of
+a package.json, or adds or removes an `export` line. It compares the working tree with the merge base
+of `origin/main`. Otherwise it prints that it skipped knip and exits 0. It never runs `types:ratchet`,
+which starts the type checker about 10 times.
+
 `bun run knip:check` fails on unused files, unused exports and exported types, unused or unlisted
 dependencies, unresolved imports and unlisted binaries in every workspace. It takes about 6 seconds. `knip.config.ts` names the entry
 points that knip cannot find by itself: the Metro shims and stylesheet, and every command in

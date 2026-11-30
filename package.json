@@ -212,6 +212,7 @@
     "types:ratchet": "bun scripts/type-ratchet.ts",
     "format": "biome check --write --max-diagnostics=none .",
     "knip:check": "knip",
+    "check:prepush": "bun scripts/prepush-check.ts",
     "check:paths": "biome check --config-path=biome.agent.json --write --max-diagnostics=none --files-ignore-unknown=true --no-errors-on-unmatched",
     "test": "bun run test:desktop && bun run test:api",
     "test:desktop": "vitest run",
