@@ -202,9 +202,11 @@ xvfb on Ubuntu rather than on a macOS runner, and reads nothing the build writes
 between the halves is free. `release.yml` keeps the whole of `check:desktop` on one macOS runner,
 where it checks the machine that builds the release.
 
-A pull request run cancels itself when `Check` or `Catalogs and ratchets` fails: their last step
-runs `gh run cancel` (they have `actions: write`, and the workflow has `contents: read`). The other
-jobs stop, and the run ends in about 2.5 to 3 minutes instead of 4. `All required checks pass` runs
+A pull request run cancels itself when `Check` or `Catalogs and ratchets` fails: a small job that
+needs the failed job runs `gh run cancel` (only that job has `actions: write`; the workflow has
+`contents: read`). The cancel is a separate job so the failed job keeps its `failure` result and
+`gh run view --log-failed` shows its log. The other jobs stop, and the run ends in about 2 to 3
+minutes instead of 4. `All required checks pass` runs
 on `always()` and fails on a cancelled job, so a cancelled run cannot merge. A push to main never
 cancels, because `deploy-production` needs every job.
 

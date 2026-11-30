@@ -119,10 +119,6 @@ jobs:
     if: ${{ !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.code == 'true' || needs.detect.outputs.docs == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      contents: read
-      # `gh run cancel` in the last step.
-      actions: write
     env:
       CODE: ${{ needs.detect.result != 'success' || needs.detect.outputs.code == 'true' }}
     steps:
@@ -176,16 +172,6 @@ jobs:
             if: needs.detect.result != 'success' || needs.detect.outputs.schema == 'true'
             run: bun scripts/released-schema-fixtures.ts --check
 
-      # A pull request that fails here cannot merge, and the other jobs would run for minutes with
-      # nothing to decide. Cancel the run so the author sees the failure in about half the time.
-      # `All required checks pass` still fails: it runs on `always()` and fails on a cancelled need.
-      # A push to main never cancels: `deploy-production` needs every job.
-      - name: Cancel the run after a failure
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
-
   catalogs:
     # Split from `Check` for time: these checks read only the working tree, not the git history.
     name: Catalogs and ratchets
@@ -193,10 +179,6 @@ jobs:
     if: ${{ !cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.code == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      # `gh run cancel` in the last step.
-      actions: write
     # The steps read `CODE`, as in `Check`. Without it each step skipped, and the job passed with no check.
     env:
       CODE: ${{ needs.detect.result != 'success' || needs.detect.outputs.code == 'true' }}
@@ -231,16 +213,6 @@ jobs:
           - name: Check minimum app versions
             if: env.CODE == 'true'
             run: bun run check:app-minimum-version
-
-      # A pull request that fails here cannot merge, and the other jobs would run for minutes with
-      # nothing to decide. Cancel the run so the author sees the failure in about half the time.
-      # `All required checks pass` still fails: it runs on `always()` and fails on a cancelled need.
-      # A push to main never cancels: `deploy-production` needs every job.
-      - name: Cancel the run after a failure
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
 
   browser:
     # The smoke test starts the real Electron binary and opens windows, so it
@@ -1477,6 +1449,40 @@ jobs:
           name: artifact-composer-e2e
           path: .openbot-build/artifact-composer-e2e/
           if-no-files-found: ignore
+
+  # A pull request that fails `Check` or `Catalogs and ratchets` cannot merge, and the other jobs
+  # would run for minutes with nothing to decide. These jobs cancel the run so the author sees the
+  # failure in about half the time. They are separate jobs so the failed job keeps its `failure`
+  # result and `gh run view --log-failed` shows its log; a cancel from inside that job would mark it
+  # `cancelled`. `All required checks pass` still fails on a cancelled need. A push to main never
+  # cancels: `deploy-production` needs every job.
+  cancel-after-check-failure:
+    name: Cancel the run after Check fails
+    needs: check
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
+
+  cancel-after-catalogs-failure:
+    name: Cancel the run after Catalogs and ratchets fails
+    needs: catalogs
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
 
   all-checks-pass:
     # A summary of every job. Branch protection requires `Check`, not this job. A lane that
