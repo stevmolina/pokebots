@@ -4617,7 +4617,7 @@ export async function createApplicationServices({
     const stopStateListener = cuaDriver.onStateChanged(remoteComputerClient.reconcile);
     // The rim and the cursor wake up for the first request, as they do for a new local turn.
     remoteComputerClient.onSessionsChanged((sessions) => {
-      if (sessions.length > 0) startComputerUseHighlight();
+      if (sessions.some((session) => session.busy)) startComputerUseHighlight();
     });
     remoteComputerClient.start();
     teardown.push(TEARDOWN_ORDER.remoteComputerClient, "Computer Use for joined servers", () => {

@@ -441,41 +441,40 @@
 }
 
 /* An agent on a joined server uses this computer now. It floats over every page until it stops. */
-.remote-computer-banner-stack {
+/* A small pulsing dot to the left of the header's buttons while an agent on a server acts here. */
+.remote-computer-indicator {
   position: fixed;
-  top: calc(var(--openbot-space-8) + var(--openbot-space-4));
-  left: 50%;
+  top: var(--openbot-space-2);
+  right: calc(var(--openbot-space-8) + var(--openbot-space-6));
   z-index: var(--openbot-layer-toast);
-  display: grid;
-  gap: var(--openbot-space-2);
-  transform: translateX(-50%);
-  max-width: calc(100vw - var(--openbot-space-8));
 }
 
-.remote-computer-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-4);
-  border: 1px solid var(--openbot-warning);
+.remote-computer-indicator-dot {
+  width: var(--openbot-space-2);
+  height: var(--openbot-space-2);
   border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
-  color: var(--openbot-text-primary);
+  background: var(--openbot-warning);
+  animation: remote-computer-indicator-pulse 1.6s var(--openbot-ease-out) infinite;
+}
+
+.remote-computer-indicator-heading {
+  margin: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-1);
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
 }
 
-.remote-computer-banner-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
-  color: var(--openbot-warning);
+@keyframes remote-computer-indicator-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--openbot-warning) 55%, var(--openbot-transparent));
+  }
+  100% {
+    box-shadow: 0 0 0 6px var(--openbot-transparent);
+  }
 }
 
-.remote-computer-banner-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (prefers-reduced-motion: reduce) {
+  .remote-computer-indicator-dot {
+    animation: none;
+  }
 }
