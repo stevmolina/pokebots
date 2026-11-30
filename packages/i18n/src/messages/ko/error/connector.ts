@@ -85,4 +85,16 @@ export const messages = {
     'Keeper 관리자가 Pokebots에 필요한 "Stay logged in"을 껐습니다. 허용을 요청한 뒤 다시 연결하세요.',
   "error.connector.keeperSignInTimeout": "Keeper 로그인이 너무 오래 걸렸습니다. 다시 연결하세요.",
   "error.connector.keeperFileUnreadable": "Keeper 연결 파일을 읽을 수 없습니다.",
+  "error.connector.keeperKsmToken":
+    "Keeper Secrets Manager 일회용 액세스 토큰이 아닙니다. 이 기기용 새 토큰을 만들어 붙여 넣으세요.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper가 일회용 액세스 토큰을 받아들이지 않았습니다. 토큰은 한 번만 쓸 수 있고 60분 후에 만료됩니다. 이 기기용 새 토큰을 만드세요.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager가 이 기기의 액세스를 제거했습니다. Keeper를 설정한 컴퓨터에서 이 기기용 새 토큰을 만드세요.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager가 응답하지 않습니다. 나중에 다시 시도하세요.",
+  "error.connector.keeperKsmOff":
+    "이 계정에서 Keeper Secrets Manager가 켜져 있지 않습니다. Keeper 관리자가 Admin Console에서 Secrets Manager 애드온을 켜야 합니다. 그런 다음 다시 시도하세요.",
+  "error.connector.keeperKsmPrivateFolder":
+    "보관함에 “{folder}”라는 개인 폴더가 있습니다. 이름을 바꾼 뒤 다시 시도하세요. Pokebots는 이 이름의 공유 폴더를 만듭니다.",
+  "error.connector.keeperAccountNeeded": "먼저 이 컴퓨터에서 내 계정으로 Keeper에 로그인하세요.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -90,4 +90,16 @@ export const messages = {
     'מנהל Keeper כיבה את "Stay logged in", ש-Pokebots צריך. בקש ממנו לאפשר זאת ואז התחבר שוב.',
   "error.connector.keeperSignInTimeout": "ההתחברות ל-Keeper נמשכה זמן רב מדי. יש להתחבר שוב.",
   "error.connector.keeperFileUnreadable": "קובץ החיבור ל-Keeper אינו קריא.",
+  "error.connector.keeperKsmToken":
+    "זה אינו אסימון גישה חד־פעמי של Keeper Secrets Manager. צרו אסימון חדש למכונה הזו והדביקו אותו.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper לא קיבל את אסימון הגישה החד־פעמי. אסימון עובד פעם אחת ופג אחרי 60 דקות. צרו אסימון חדש למכונה הזו.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager הסיר את הגישה של המכונה הזו. צרו לה אסימון חדש במחשב שהגדיר את Keeper.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager לא ענה. נסו שוב מאוחר יותר.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager אינו פעיל בחשבון הזה. מנהל Keeper מפעיל את התוסף Secrets Manager ב־Admin Console. אחר כך נסו שוב.",
+  "error.connector.keeperKsmPrivateFolder":
+    "בכספת שלכם יש תיקייה פרטית בשם “{folder}”. שנו את שמה ונסו שוב: Pokebots יוצר תיקייה משותפת בשם הזה.",
+  "error.connector.keeperAccountNeeded": "התחברו קודם ל־Keeper עם החשבון שלכם במחשב הזה.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -414,7 +414,7 @@ import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
 import { EncryptedRecordStore } from "./password-managers/encrypted-record-store";
 import { managedKeeperCommander } from "./password-managers/keeper-commander-installer";
-import { KeeperDriver, keeperRecordSchema } from "./password-managers/keeper-driver";
+import { KeeperDriver, keeperKsmRecordSchema, keeperRecordSchema } from "./password-managers/keeper-driver";
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
@@ -620,6 +620,8 @@ const AGENT_COMPUTER_FILE = "openbot-agent-computer-v1.json";
 const PROTONPASS_CONNECTOR_FILE = "openbot-protonpass-connector-v1.json";
 /** The Keeper Commander config (device key and clone code) of this computer or host, with the same cipher. */
 const KEEPER_CONNECTOR_FILE = "openbot-keeper-connector-v1.json";
+/** The Keeper Secrets Manager device of this computer or host. A file of its own, so older versions read the first file as before. */
+const KEEPER_KSM_FILE = "pokebots-keeper-ksm-v1.json";
 /** The logins, payment cards and contact info of the Vault in Server settings, with the same cipher. */
 const VAULT_FILE = "openbot-vault-v1.json";
 /** Which agent each imported Hermes profile made, so a second import updates that agent. */
@@ -2185,6 +2187,12 @@ export async function createApplicationServices({
         path: join(app.getPath("userData"), KEEPER_CONNECTOR_FILE),
         cipher: secretCipher,
         decode: Schema.decodeUnknownSync(keeperRecordSchema),
+        unreadable: sourceText("error.connector.keeperFileUnreadable"),
+      }),
+      ksmStore: new EncryptedRecordStore({
+        path: join(app.getPath("userData"), KEEPER_KSM_FILE),
+        cipher: secretCipher,
+        decode: Schema.decodeUnknownSync(keeperKsmRecordSchema),
         unreadable: sourceText("error.connector.keeperFileUnreadable"),
       }),
       dataDirectory: join(app.getPath("userData"), "provider-state", "keeper-host"),

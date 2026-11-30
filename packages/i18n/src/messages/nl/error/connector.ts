@@ -86,4 +86,16 @@ export const messages = {
     'Je Keeper-beheerder heeft "Stay logged in" uitgezet, wat Pokebots nodig heeft. Vraag om het toe te staan en maak dan opnieuw verbinding.',
   "error.connector.keeperSignInTimeout": "Het aanmelden bij Keeper duurde te lang. Verbind opnieuw.",
   "error.connector.keeperFileUnreadable": "Het Keeper-verbindingsbestand is onleesbaar.",
+  "error.connector.keeperKsmToken":
+    "Dit is geen eenmalig toegangstoken van Keeper Secrets Manager. Maak een nieuw token voor dit apparaat en plak het.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper heeft het eenmalige toegangstoken niet geaccepteerd. Een token werkt één keer en verloopt na 60 minuten. Maak een nieuw token voor dit apparaat.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager heeft de toegang van dit apparaat verwijderd. Maak er een nieuw token voor op de computer die Keeper heeft ingesteld.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager antwoordt niet. Probeer het later opnieuw.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager staat niet aan voor dit account. Een Keeper-beheerder zet de Secrets Manager-add-on aan in de Admin Console. Probeer het daarna opnieuw.",
+  "error.connector.keeperKsmPrivateFolder":
+    "Je kluis heeft een privémap met de naam ‘{folder}’. Geef die een andere naam en probeer het opnieuw: Pokebots maakt een gedeelde map met deze naam.",
+  "error.connector.keeperAccountNeeded": "Meld je eerst op deze computer aan bij Keeper met je account.",
 } as const satisfies PartialTranslation<typeof source>;

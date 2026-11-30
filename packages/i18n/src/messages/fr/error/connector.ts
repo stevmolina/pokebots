@@ -86,4 +86,16 @@ export const messages = {
     "Votre administrateur Keeper a désactivé « Stay logged in », dont Pokebots a besoin. Demandez-lui de l’autoriser, puis reconnectez-vous.",
   "error.connector.keeperSignInTimeout": "La connexion à Keeper a pris trop de temps. Connectez-vous à nouveau.",
   "error.connector.keeperFileUnreadable": "Le fichier de connexion Keeper est illisible.",
+  "error.connector.keeperKsmToken":
+    "Ce n’est pas un jeton d’accès à usage unique de Keeper Secrets Manager. Créez un nouveau jeton pour cette machine et collez-le.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper n’a pas accepté le jeton d’accès à usage unique. Un jeton sert une fois et expire après 60 minutes. Créez un nouveau jeton pour cette machine.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager a retiré l’accès de cette machine. Créez-lui un nouveau jeton sur l’ordinateur qui a configuré Keeper.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager n’a pas répondu. Réessayez plus tard.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager n’est pas activé pour ce compte. Un administrateur Keeper active le module Secrets Manager dans l’Admin Console. Réessayez ensuite.",
+  "error.connector.keeperKsmPrivateFolder":
+    "Votre coffre a un dossier privé nommé « {folder} ». Renommez-le, puis réessayez : Pokebots crée un dossier partagé portant ce nom.",
+  "error.connector.keeperAccountNeeded": "Connectez-vous d’abord à Keeper avec votre compte sur cet ordinateur.",
 } as const satisfies PartialTranslation<typeof source>;

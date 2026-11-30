@@ -88,4 +88,16 @@ export const messages = {
     'أوقف مسؤول Keeper خيار "Stay logged in" الذي يحتاجه Pokebots. اطلب منه السماح به، ثم اتصل مرة أخرى.',
   "error.connector.keeperSignInTimeout": "استغرق تسجيل الدخول إلى Keeper وقتًا طويلاً. اتصل مرة أخرى.",
   "error.connector.keeperFileUnreadable": "ملف اتصال Keeper غير قابل للقراءة.",
+  "error.connector.keeperKsmToken":
+    "هذا ليس رمز وصول لمرة واحدة من Keeper Secrets Manager. أنشئ رمزًا جديدًا لهذا الجهاز والصقه.",
+  "error.connector.keeperKsmTokenRejected":
+    "لم يقبل Keeper رمز الوصول لمرة واحدة. يعمل الرمز مرة واحدة وينتهي بعد 60 دقيقة. أنشئ رمزًا جديدًا لهذا الجهاز.",
+  "error.connector.keeperKsmRevoked":
+    "أزال Keeper Secrets Manager وصول هذا الجهاز. أنشئ رمزًا جديدًا له على الكمبيوتر الذي أعدّ Keeper.",
+  "error.connector.keeperKsmFailed": "لم يستجب Keeper Secrets Manager. حاول مرة أخرى لاحقًا.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager غير مفعّل لهذا الحساب. يفعّل مسؤول Keeper إضافة Secrets Manager في Admin Console. ثم حاول مرة أخرى.",
+  "error.connector.keeperKsmPrivateFolder":
+    "يحتوي مخزنك على مجلد خاص باسم “{folder}”. أعد تسميته، ثم حاول مرة أخرى: ينشئ Pokebots مجلدًا مشتركًا بهذا الاسم.",
+  "error.connector.keeperAccountNeeded": "سجّل الدخول إلى Keeper بحسابك على هذا الكمبيوتر أولًا.",
 } as const satisfies PartialTranslation<typeof source>;

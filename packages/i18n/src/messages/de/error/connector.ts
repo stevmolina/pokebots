@@ -86,4 +86,16 @@ export const messages = {
     "Dein Keeper-Administrator hat „Stay logged in“ deaktiviert, das Pokebots braucht. Bitte ihn, es zu erlauben, und verbinde dich dann erneut.",
   "error.connector.keeperSignInTimeout": "Die Keeper-Anmeldung hat zu lange gedauert. Verbinde erneut.",
   "error.connector.keeperFileUnreadable": "Die Keeper-Verbindungsdatei ist nicht lesbar.",
+  "error.connector.keeperKsmToken":
+    "Das ist kein Einmal-Zugriffstoken von Keeper Secrets Manager. Erstellen Sie ein neues Token für dieses Gerät und fügen Sie es ein.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper hat das Einmal-Zugriffstoken nicht angenommen. Ein Token gilt einmal und läuft nach 60 Minuten ab. Erstellen Sie ein neues Token für dieses Gerät.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager hat den Zugriff dieses Geräts entfernt. Erstellen Sie auf dem Computer, der Keeper eingerichtet hat, ein neues Token dafür.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager antwortet nicht. Versuchen Sie es später erneut.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager ist für dieses Konto nicht aktiv. Ein Keeper-Admin aktiviert das Secrets-Manager-Add-on in der Admin Console. Versuchen Sie es danach erneut.",
+  "error.connector.keeperKsmPrivateFolder":
+    "Ihr Tresor hat einen privaten Ordner namens „{folder}“. Benennen Sie ihn um und versuchen Sie es erneut: Pokebots erstellt einen geteilten Ordner mit diesem Namen.",
+  "error.connector.keeperAccountNeeded": "Melden Sie sich zuerst auf diesem Computer mit Ihrem Konto bei Keeper an.",
 } as const satisfies PartialTranslation<typeof source>;

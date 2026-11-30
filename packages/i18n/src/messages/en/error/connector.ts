@@ -103,4 +103,16 @@ export const messages = defineMessages("error.connector", {
     'Your Keeper administrator turned off "Stay logged in", which Pokebots needs. Ask them to allow it, then connect again.',
   "error.connector.keeperSignInTimeout": "The Keeper sign-in took too long. Connect again.",
   "error.connector.keeperFileUnreadable": "The Keeper connection file is unreadable.",
+  "error.connector.keeperKsmToken":
+    "This is not a Keeper Secrets Manager one-time access token. Make a new token for this machine and paste it.",
+  "error.connector.keeperKsmTokenRejected":
+    "Keeper did not accept the one-time access token. A token works once and ends after 60 minutes. Make a new token for this machine.",
+  "error.connector.keeperKsmRevoked":
+    "Keeper Secrets Manager removed the access of this machine. Make a new token for it on the computer that set up Keeper.",
+  "error.connector.keeperKsmFailed": "Keeper Secrets Manager did not answer. Try again later.",
+  "error.connector.keeperKsmOff":
+    "Keeper Secrets Manager is not on for this account. A Keeper admin turns on the Secrets Manager add-on in the Admin Console. Then try again.",
+  "error.connector.keeperKsmPrivateFolder":
+    "Your vault has a private folder named “{folder}”. Rename it, then try again: Pokebots makes a shared folder with this name.",
+  "error.connector.keeperAccountNeeded": "Sign in to Keeper with your account on this computer first.",
 });
