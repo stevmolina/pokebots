@@ -2465,4 +2465,6 @@ connection, the computer that runs the agent sends the first message of each new
 chat that was quiet for 6 hours, with the agent's workspace folder path, to Agent Brain at
 `brain.mcpbox.dev`. The answer goes into that turn's prompt to the agent's provider, with secrets
 taken out, and is not saved by Pokebots apart from the chat history that the provider keeps. A brain
-that does not answer in 3 seconds is skipped.
+that does not answer in 4.5 seconds is skipped. When Pokebots cannot read the brain (no answer in
+time, no sign-in, a network or HTTP error), the prompt gets a short note instead, which tells the
+agent to call the Second Brain `context` tool itself. The note has no brain content.

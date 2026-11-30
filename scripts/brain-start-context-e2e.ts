@@ -3,7 +3,9 @@
 // Checks that the first message of a new chat gets brain context for both provider families, that
 // later messages do not, that a brain that answers in 4 s still gives its context, that one that never
 // answers does not hold the turn past the 5 s cap and is logged with its reason, that each skip (timeout,
-// HTTP status, empty answer, no token) logs one line with the reason only, and the `brain-context-v1` routes.
+// HTTP status, empty answer, no token) logs one line with the reason only, that a brain that could not be
+// read (timeout, HTTP error, no token) gives the turn a note to call the brain's `context` tool while an
+// empty brain adds nothing, and the `brain-context-v1` routes.
 // Run: bun scripts/brain-start-context-e2e.ts. Writes .openbot-build/brain-start-context-e2e/report.json.
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
@@ -92,7 +94,9 @@ const { createBrainContextControl } = await import("../src/main/brain-context-pr
 const { BRAIN_START_CONTEXT_TIMEOUT_MS, BrainService, isBrainConnection } = await import(
   "../src/backend/brain-service"
 );
-const { BRAIN_START_CONTEXT_WAIT_MS } = await import("../src/backend/agent/brain-start-context");
+const { BRAIN_CONTEXT_UNAVAILABLE_NOTE, BRAIN_START_CONTEXT_WAIT_MS } = await import(
+  "../src/backend/agent/brain-start-context"
+);
 const { teeLogLines } = await import("@pokebots/logging");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -486,14 +490,16 @@ try {
   assert.equal(skipLines().length, 0, "A brain that answered logged a skip.");
   report.checks.fourSecondBrainGivesContext = true;
 
-  // A brain that never answers does not hold the turn past the scheduler cap, the turn has no block,
-  // and the service logs the reason.
+  // A brain that never answers does not hold the turn past the scheduler cap, the turn gets the note to
+  // read the brain itself instead of brain text, and the service logs the reason.
   const slow = await create("Slow Bot", "codex");
   connected.add(slow.id);
   const sentAt = Date.now();
   await send(slow.id, "SLOW SLOW-FIRST hi");
   const slowFirst = await promptFor("SLOW-FIRST");
-  assert.ok(!slowFirst.text.includes(START));
+  assert.ok(slowFirst.text.includes(`${START}\n${BRAIN_CONTEXT_UNAVAILABLE_NOTE}\n`), slowFirst.text);
+  assert.ok(slowFirst.text.indexOf(START) < slowFirst.text.indexOf("--- current message ---"));
+  assert.doesNotMatch(slowFirst.text, /the Mac update job was off/);
   report.checks.slowBrainWaitMs = slowFirst.at - sentAt;
   assert.ok(
     slowFirst.at - sentAt < BRAIN_START_CONTEXT_WAIT_MS,
@@ -502,17 +508,21 @@ try {
   assert.equal(skipLines().length, 1, brainLog.join("\n"));
   assert.match(skipLines()[0] ?? "", /reason.{0,5}timeout/);
   report.checks.slowBrainSkipped = true;
+  report.checks.timeoutGivesReadNote = true;
   report.checks.timeoutLogged = true;
 
-  // An HTTP error and an empty answer each log their reason.
+  // An HTTP error and an empty answer each log their reason. The HTTP error gives the note; an empty
+  // brain had nothing, so its turn has no block.
   const failing = await create("Failing Bot", "codex");
   connected.add(failing.id);
   await send(failing.id, "FAIL FAIL-FIRST hi");
-  assert.ok(!(await promptFor("FAIL-FIRST")).text.includes(START));
+  assert.ok((await promptFor("FAIL-FIRST")).text.includes(`${START}\n${BRAIN_CONTEXT_UNAVAILABLE_NOTE}\n`));
+  report.checks.httpErrorGivesReadNote = true;
   const empty = await create("Empty Bot", "codex");
   connected.add(empty.id);
   await send(empty.id, "EMPTY EMPTY-FIRST hi");
   assert.ok(!(await promptFor("EMPTY-FIRST")).text.includes(START));
+  report.checks.emptyBrainNoBlock = true;
   assert.equal(skipLines().length, 3, brainLog.join("\n"));
   assert.match(skipLines()[1] ?? "", /reason.{0,5}http-500/);
   assert.match(skipLines()[2] ?? "", /reason.{0,5}empty/);
@@ -525,10 +535,13 @@ try {
     connections: () => [],
     fetch: () => Promise.reject(new Error("must not be called without a token")),
   });
-  assert.equal(await runCauseEffect(noToken.startContext(brainConnection, { question: "NOTOKEN-FIRST hi" })), null);
+  assert.deepEqual(await runCauseEffect(noToken.startContext(brainConnection, { question: "NOTOKEN-FIRST hi" })), {
+    kind: "unavailable",
+  });
   assert.equal(skipLines().length, 4, brainLog.join("\n"));
   assert.match(skipLines()[3] ?? "", /reason.{0,5}no-token/);
   report.checks.noTokenLogged = true;
+  report.checks.noTokenUnavailable = true;
 
   // The log has the reason and nothing the person wrote or the brain answered.
   const logged = brainLog.join("\n");
