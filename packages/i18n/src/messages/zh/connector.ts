@@ -533,6 +533,32 @@ export const messages = {
     "{host} 使用服务账号令牌连接。请在 1Password.com 上创建一个只能读取你共享给 Pokebots 的保险库的服务账号，然后把它的令牌粘贴到这里。{host} 会校验并保存该令牌，这台电脑不保存。助手永远看不到密码。",
   "connector.onePassword.disconnectSummaryHost":
     "{host} 会忘记该令牌。保险库和服务账号仍保留在 1Password 中，如不再需要请在那里删除。",
+  "connector.onePassword.machinesTitle": "你的设备",
+  "connector.onePassword.machinesDescription":
+    "Pokebots 为你拥有或管理的每台服务器单独创建一个只读服务账户。每台服务器用自己的令牌读取共享保险库，所以你可以单独切断一台服务器。",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots 不决定还有谁可以读取该保险库。要让队友访问，在 1Password 中共享该保险库。",
+  "connector.onePassword.connectAllMachines": "连接我的所有设备",
+  "connector.onePassword.machinesAutomatic": "自动设置新设备",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots 会为你拥有或管理的每台新服务器设置一次。你移除服务器后，它不会再次设置。",
+  "connector.onePassword.machinesEmpty": "你还没有加入任何服务器。",
+  "connector.onePassword.machineConnected": {
+    one: "已连接 · {count} 条登录信息",
+    other: "已连接 · {count} 条登录信息",
+  },
+  "connector.onePassword.machineConnectedNoCount": "已连接",
+  "connector.onePassword.machineNotSetUp": "未设置",
+  "connector.onePassword.machineSettingUp": "正在设置",
+  "connector.onePassword.machineFailed": "失败：{reason}",
+  "connector.onePassword.machineRemoved":
+    "已移除。该服务器已忘记它的令牌。要同时停用“{name}”，在 1Password.com 的 Developer > Service accounts 中将其撤销。",
+  "connector.onePassword.machineMember": "只有所有者或管理员可以设置该服务器",
+  "connector.onePassword.machineOffline": "离线",
+  "connector.onePassword.machineNeedsUpdate": "更新该服务器以使用 1Password",
+  "connector.onePassword.machineChecking": "正在检查",
+  "connector.onePassword.machineConnect": "连接",
+  "connector.onePassword.machineRemove": "移除",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "用 Bitwarden 填充浏览器登录信息。",
   "connector.bitwarden.setup":

@@ -500,6 +500,7 @@ import type {
   OnePasswordConnectInput,
   OnePasswordConnectorStatus,
   OnePasswordHostConnectInput,
+  OnePasswordMachines,
 } from "./ipc-onepassword-connector";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
@@ -1739,6 +1740,14 @@ export const IPC_ENDPOINTS = {
       "onepassword-connector:host-connect-with-token",
     ),
     hostDisconnect: scopedQuery<OnePasswordConnectorStatus, "required">()("onepassword-connector:host-disconnect"),
+    // The joined servers that this computer sets up, each with its own read-only service account. This
+    // computer's 1Password app and CLI make each token, so a joined server or the web client has none.
+    machines: request<undefined, OnePasswordMachines>()("onepassword-connector:machines"),
+    connectMachine: request<string, OnePasswordMachines>()("onepassword-connector:connect-machine"),
+    connectAllMachines: request<undefined, OnePasswordMachines>()("onepassword-connector:connect-all-machines"),
+    removeMachine: request<string, OnePasswordMachines>()("onepassword-connector:remove-machine"),
+    setAutomaticMachines: request<boolean, OnePasswordMachines>()("onepassword-connector:set-automatic-machines"),
+    machinesChanged: event<OnePasswordMachines>()("onepassword-connector:machines-changed"),
   },
   hostedSites: {
     // The sites of one server. A joined server answers through `hosted-sites-v1`.

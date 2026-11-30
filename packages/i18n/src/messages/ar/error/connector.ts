@@ -40,6 +40,12 @@ export const messages = {
   "error.connector.onePasswordNoVault": "لا يمكن لحساب الخدمة قراءة أي خزنة. امنحه الوصول إلى خزنة، ثم حاول مرة أخرى.",
   "error.connector.onePasswordFileUnreadable": "ملف اتصال 1Password غير قابل للقراءة.",
   "error.connector.onePasswordFileTooLarge": "ملف اتصال 1Password كبير جدًا.",
+  "error.connector.onePasswordMachineNeedsConnection": "اربط 1Password على هذا الحاسوب أولًا.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "سجّلت 1Password CLI الدخول إلى أكثر من حساب. افصل 1Password على هذا الحاسوب، واربطه مرة أخرى عبر CLI، واختر حسابًا.",
+  "error.connector.onePasswordMachineUnreachable":
+    "لا يستطيع Pokebots الوصول إلى الخادم. تأكد من أنه متصل، ثم حاول مرة أخرى.",
+  "error.connector.onePasswordMachineNotConnected": "لم يتصل الخادم بـ 1Password.",
   "error.connector.bitwardenFailed":
     "تعذّرت قراءة Bitwarden. ثبّت bw CLI، وسجّل الدخول، وافتح قفله، وأنشئ مجلدًا واحدًا باسم Shared with Pokebots. اتصل بمفتاح جلسة جديد.",
   "error.connector.bitwardenCliMissing":

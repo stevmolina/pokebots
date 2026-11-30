@@ -40,6 +40,11 @@ export const messages = {
   "error.connector.onePasswordNoVault": "חשבון השירות לא יכול לקרוא אף כספת. יש לתת לו גישה לכספת ולנסות שוב.",
   "error.connector.onePasswordFileUnreadable": "קובץ החיבור ל-1Password אינו קריא.",
   "error.connector.onePasswordFileTooLarge": "קובץ החיבור ל-1Password גדול מדי.",
+  "error.connector.onePasswordMachineNeedsConnection": "יש לחבר קודם את 1Password במחשב הזה.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "ה־1Password CLI מחובר ליותר מחשבון אחד. יש לנתק את 1Password במחשב הזה, לחבר אותו שוב עם ה־CLI ולבחור חשבון.",
+  "error.connector.onePasswordMachineUnreachable": "Pokebots לא מצליח להגיע לשרת. יש לוודא שהוא מקוון ולנסות שוב.",
+  "error.connector.onePasswordMachineNotConnected": "השרת לא התחבר ל־1Password.",
   "error.connector.bitwardenFailed":
     "לא ניתן לקרוא את Bitwarden. יש להתקין את ה-CLI bw, להתחבר, לבטל את הנעילה וליצור תיקייה אחת בשם Shared with Pokebots. יש להתחבר עם מפתח סשן חדש.",
   "error.connector.bitwardenCliMissing":

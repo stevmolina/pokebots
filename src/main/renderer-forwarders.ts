@@ -706,6 +706,11 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.onePasswordConnector.changed, status);
   }
 
+  function forwardOnePasswordMachines(machines: import("@pokebots/contracts/ipc").OnePasswordMachines): void {
+    for (const window of appWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.onePasswordConnector.machinesChanged, machines);
+  }
+
   function forwardBitwardenConnectorStatus(status: import("@pokebots/contracts/ipc").BitwardenConnectorStatus): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.bitwardenConnector.changed, status);
   }
@@ -800,6 +805,7 @@ export function createRendererForwarders({
     forwardGitHubConnectorStatus,
     forwardLinkAccountStatus,
     forwardOnePasswordConnectorStatus,
+    forwardOnePasswordMachines,
     forwardBitwardenConnectorStatus,
     forwardPasswordManagerStatus,
     forwardVaultState,

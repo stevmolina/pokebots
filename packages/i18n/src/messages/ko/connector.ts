@@ -484,6 +484,29 @@ export const messages = {
     "{host}은(는) 서비스 계정 토큰으로 연결해요. 1Password.com에서 Pokebots과 공유할 보관함만 읽을 수 있는 서비스 계정을 만들고, 그 토큰을 여기에 붙여넣으세요. {host}이(가) 토큰을 확인하고 보관하며, 이 컴퓨터에는 보관되지 않아요. 에이전트는 비밀번호를 볼 수 없어요.",
   "connector.onePassword.disconnectSummaryHost":
     "{host}이(가) 토큰을 삭제해요. 보관함과 서비스 계정은 1Password에 남으므로, 필요 없다면 그곳에서 삭제하세요.",
+  "connector.onePassword.machinesTitle": "내 기기",
+  "connector.onePassword.machinesDescription":
+    "Pokebots는 소유하거나 관리하는 서버마다 별도의 읽기 전용 서비스 계정을 만들어요. 각 서버는 자기 토큰으로 공유 보관함을 읽으므로 서버 하나만 따로 끊을 수 있어요.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots는 보관함을 읽을 수 있는 다른 사람을 정하지 않아요. 팀원에게 접근 권한을 주려면 1Password에서 보관함을 공유하세요.",
+  "connector.onePassword.connectAllMachines": "모든 기기 연결",
+  "connector.onePassword.machinesAutomatic": "새 기기 자동 설정",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots는 소유하거나 관리하는 새 서버를 한 번 설정해요. 삭제한 서버는 다시 설정하지 않아요.",
+  "connector.onePassword.machinesEmpty": "아직 참여한 서버가 없어요.",
+  "connector.onePassword.machineConnected": { other: "연결됨 · 로그인 {count}개" },
+  "connector.onePassword.machineConnectedNoCount": "연결됨",
+  "connector.onePassword.machineNotSetUp": "설정 안 됨",
+  "connector.onePassword.machineSettingUp": "설정 중",
+  "connector.onePassword.machineFailed": "실패: {reason}",
+  "connector.onePassword.machineRemoved":
+    "삭제됨. 서버가 토큰을 잊었어요. “{name}”도 멈추려면 1Password.com의 Developer > Service accounts에서 취소하세요.",
+  "connector.onePassword.machineMember": "소유자나 관리자만 이 서버를 설정할 수 있어요",
+  "connector.onePassword.machineOffline": "오프라인",
+  "connector.onePassword.machineNeedsUpdate": "1Password를 쓰려면 서버를 업데이트하세요",
+  "connector.onePassword.machineChecking": "확인 중",
+  "connector.onePassword.machineConnect": "연결",
+  "connector.onePassword.machineRemove": "삭제",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Bitwarden에서 브라우저 로그인 정보를 입력해요.",
   "connector.bitwarden.setup":

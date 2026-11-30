@@ -138,7 +138,25 @@ function cliVersionSupported(output: string): boolean {
   return major > MIN_CLI_VERSION[0] || (major === MIN_CLI_VERSION[0] && minor >= MIN_CLI_VERSION[1]);
 }
 
-function accountLabel(account: z.infer<typeof accountListSchema>[number]): string {
+type CliAccount = z.infer<typeof accountListSchema>[number];
+
+/** The longest machine name in a service account name. A longer server name is cut. */
+const MACHINE_NAME_LIMIT = 64;
+
+/**
+ * The name of the service account of another machine, as the user finds it on 1Password.com. Control
+ * and format characters become spaces, and a long name is cut by characters, not code units.
+ */
+export function machineServiceAccountName(machineName: string): string {
+  const clean = machineName
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const cut = Array.from(clean).slice(0, MACHINE_NAME_LIMIT).join("").trim();
+  return `Pokebots on ${cut || "server"}`;
+}
+
+function accountLabel(account: CliAccount): string {
   if (account.email && account.url) return `${account.email} (${account.url})`;
   return account.email ?? account.url ?? account.account_uuid;
 }
@@ -251,10 +269,11 @@ async function createSdkClient(token: string, appVersion: string): Promise<OnePa
 }
 
 /**
- * The text for a token that did not connect. The SDK names most failures only in their message. A
- * failure that no pattern matches shows its detail, not a cause that can be wrong.
+ * The text for a failed 1Password step, such as a token that did not connect or a CLI run. The SDK
+ * names most failures only in their message. A failure that no pattern matches shows its detail, not a
+ * cause that can be wrong.
  */
-function tokenConnectErrorText(error: unknown): string {
+export function onePasswordErrorText(error: unknown): string {
   if (error instanceof OnePasswordConnectError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
   // The SDK is imported only when a client starts, so its error class is known here by name.
@@ -432,15 +451,20 @@ export class OnePasswordConnectorService implements PasswordVault {
   ): Effect.fn.Return<OnePasswordConnectorStatus> {
     const controller = this.#startConnecting();
     yield* Effect.gen({ self: this }, function* () {
-      const token = yield* this.#createServiceAccount(accountId, controller.signal);
-      if (token !== null) yield* this.#save({ token, accountId, connectedAt: this.#now() }, controller.signal);
+      const created = yield* this.#createServiceAccount(accountId, controller.signal);
+      // The account is kept, also when the CLI had only one, so a later machine setup uses the same one.
+      if (created !== null)
+        yield* this.#save(
+          { token: created.token, accountId: created.accountId, connectedAt: this.#now() },
+          controller.signal,
+        );
     }).pipe(
       Effect.catch(({ cause: error }) =>
         Effect.sync(() => {
           if (this.#connecting !== controller || controller.signal.aborted) return;
           logger.warn("Unable to connect 1Password", { cause: toLogValue(error) });
           // The new token is saved through the SDK, which can fail as a pasted token does.
-          this.#error = tokenConnectErrorText(error);
+          this.#error = onePasswordErrorText(error);
         }),
       ),
       Effect.ensuring(this.#finishConnecting(controller)),
@@ -462,7 +486,7 @@ export class OnePasswordConnectorService implements PasswordVault {
         Effect.sync(() => {
           if (this.#connecting !== controller || controller.signal.aborted) return;
           logger.warn("Unable to connect 1Password with a token", { cause: toLogValue(error) });
-          this.#error = tokenConnectErrorText(error);
+          this.#error = onePasswordErrorText(error);
         }),
       ),
       Effect.ensuring(this.#finishConnecting(controller)),
@@ -502,6 +526,41 @@ export class OnePasswordConnectorService implements PasswordVault {
   connected(): boolean {
     return this.#store.read() !== null;
   }
+
+  /** True when this computer connected through the CLI, which can make service accounts for other machines. */
+  connectedWithCli(): boolean {
+    return (this.#store.read()?.accountId ?? null) !== null;
+  }
+
+  /**
+   * Creates a service account for another machine, named "Pokebots on <machine>", that can only read
+   * the shared vault, and returns its token. It uses the account of this computer's connection, or the
+   * only account of the CLI. The token is registered for redaction before it is returned; this
+   * service does not keep it. Main-process only: the token never goes to the renderer.
+   */
+  readonly createMachineToken = Effect.fn("OnePasswordConnector.createMachineToken")(function* (
+    this: OnePasswordConnectorService,
+    machineName: string,
+    signal: AbortSignal,
+  ): Effect.fn.Return<string, OnePasswordOperationError> {
+    const record = this.#store.read();
+    if (!record) return yield* connectFailure(sourceText("error.connector.onePasswordMachineNeedsConnection"));
+    const accounts = yield* this.#cliAccounts(signal);
+    const account = record.accountId
+      ? accounts.find((candidate) => candidate.account_uuid === record.accountId)
+      : accounts.length === 1
+        ? accounts[0]
+        : undefined;
+    if (!account)
+      return yield* connectFailure(
+        sourceText(
+          record.accountId
+            ? "error.connector.onePasswordCliSignedOut"
+            : "error.connector.onePasswordMachineChooseAccount",
+        ),
+      );
+    return yield* this.#readOnlyServiceAccount(account.account_uuid, machineServiceAccountName(machineName), signal);
+  }).bind(this);
 
   readonly loginsFor = Effect.fn("OnePasswordConnector.loginsFor")(
     function* (
@@ -689,16 +748,13 @@ export class OnePasswordConnectorService implements PasswordVault {
     return yield* this.#run(this.#cliPath, args, { signal });
   });
 
-  /** The new token, or null when the user must first choose an account. */
+  /** The new token and its account, or null when the user must first choose an account. */
   readonly #createServiceAccount = Effect.fn("OnePasswordConnector.createServiceAccount")(function* (
     this: OnePasswordConnectorService,
     accountId: string | null,
     signal: AbortSignal,
-  ): Effect.fn.Return<string | null, OnePasswordOperationError> {
-    const accounts = yield* this.#cli(["account", "list", "--format", "json"], signal).pipe(
-      Effect.flatMap(cliJson(accountListSchema)),
-    );
-    if (accounts.length === 0) return yield* connectFailure(sourceText("error.connector.onePasswordCliSignedOut"));
+  ): Effect.fn.Return<{ token: string; accountId: string } | null, OnePasswordOperationError> {
+    const accounts = yield* this.#cliAccounts(signal);
     const account = accountId
       ? accounts.find((candidate) => candidate.account_uuid === accountId)
       : accounts.length === 1
@@ -709,7 +765,34 @@ export class OnePasswordConnectorService implements PasswordVault {
       this.#accounts = accounts.map((candidate) => ({ id: candidate.account_uuid, label: accountLabel(candidate) }));
       return null;
     }
-    const scope = ["--account", account.account_uuid];
+    const token = yield* this.#readOnlyServiceAccount(account.account_uuid, `Pokebots on ${this.#hostName}`, signal);
+    return { token, accountId: account.account_uuid };
+  });
+
+  /** The accounts that the CLI can use. None means that the 1Password app does not let it in. */
+  readonly #cliAccounts = Effect.fn("OnePasswordConnector.cliAccounts")(function* (
+    this: OnePasswordConnectorService,
+    signal: AbortSignal,
+  ): Effect.fn.Return<CliAccount[], OnePasswordOperationError> {
+    const accounts = yield* this.#cli(["account", "list", "--format", "json"], signal).pipe(
+      Effect.flatMap(cliJson(accountListSchema)),
+    );
+    if (accounts.length === 0) return yield* connectFailure(sourceText("error.connector.onePasswordCliSignedOut"));
+    return accounts;
+  });
+
+  /**
+   * Finds the shared vault in the account (`ONEPASSWORD_SHARED_VAULT`, else the legacy name), or
+   * creates it. Then creates a service account named `name` that can only read it, and returns its
+   * token. The token is registered for redaction before it is returned.
+   */
+  readonly #readOnlyServiceAccount = Effect.fn("OnePasswordConnector.readOnlyServiceAccount")(function* (
+    this: OnePasswordConnectorService,
+    accountUuid: string,
+    name: string,
+    signal: AbortSignal,
+  ): Effect.fn.Return<string, OnePasswordOperationError> {
+    const scope = ["--account", accountUuid];
     const vaults = yield* this.#cli(["vault", "list", ...scope, "--format", "json"], signal).pipe(
       Effect.flatMap(cliJson(vaultListSchema)),
     );
@@ -730,15 +813,7 @@ export class OnePasswordConnectorService implements PasswordVault {
         signal,
       ).pipe(Effect.catch(explainRefusedCreate), Effect.flatMap(cliJson(vaultSchema)))).id;
     const token = (yield* this.#cli(
-      [
-        "service-account",
-        "create",
-        `Pokebots on ${this.#hostName}`,
-        "--vault",
-        `${vaultId}:read_items`,
-        ...scope,
-        "--raw",
-      ],
+      ["service-account", "create", name, "--vault", `${vaultId}:read_items`, ...scope, "--raw"],
       signal,
     ).pipe(Effect.catch(explainRefusedCreate))).trim();
     if (!token) return yield* connectFailure(sourceText("error.connector.onePasswordTokenRejected"));

@@ -13,6 +13,8 @@ passes. Automated reviews are background feedback.
 2. Fetch `origin/main` and inspect `git diff origin/main...HEAD`. Commit only the intended
    changes. Fix known defects before pushing. For a UI change, attach before and after
    screenshots. Reuse the smoke evidence when available.
+   Run `bun run check:prepush` before the push: it runs knip only when the change can fail it,
+   and it skips knip otherwise. Fix what it reports.
 3. Push the branch with `git push -u origin HEAD`. Use the existing PR or open one against
    `main`. Use `.github/PULL_REQUEST_TEMPLATE.md`. Name the affected areas, verification,
    model and harness. Link the PR in T3 when the tool is available.

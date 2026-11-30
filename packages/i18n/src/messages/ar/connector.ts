@@ -589,6 +589,36 @@ export const messages = {
     "يتصل {host} برمز حساب خدمة. في 1Password.com، أنشئ حساب خدمة لا يستطيع قراءة سوى الخزنة التي تشاركها مع Pokebots، ثم الصق رمزه هنا. يتحقق {host} من الرمز ويحتفظ به؛ لا يحتفظ به هذا الحاسوب. لا يرى الوكلاء أي كلمة مرور.",
   "connector.onePassword.disconnectSummaryHost":
     "ينسى {host} الرمز. تبقى الخزنة وحساب الخدمة في 1Password؛ أزِلهما هناك إذا لم تعد تحتاج إليهما.",
+  "connector.onePassword.machinesTitle": "أجهزتك",
+  "connector.onePassword.machinesDescription":
+    "ينشئ Pokebots حساب خدمة منفصلًا للقراءة فقط لكل خادم تملكه أو تديره. يقرأ كل خادم الخزنة المشتركة برمزه الخاص، فيمكنك قطع خادم واحد وحده.",
+  "connector.onePassword.machinesShareNote":
+    "لا يختار Pokebots من يمكنه قراءة الخزنة أيضًا. لمنح زملائك الوصول، شارك الخزنة في 1Password.",
+  "connector.onePassword.connectAllMachines": "ربط كل أجهزتي",
+  "connector.onePassword.machinesAutomatic": "إعداد الأجهزة الجديدة تلقائيًا",
+  "connector.onePassword.machinesAutomaticDescription":
+    "يُعدّ Pokebots كل خادم جديد تملكه أو تديره مرة واحدة. ولا يُعدّ الخادم مرة أخرى بعد أن تزيله.",
+  "connector.onePassword.machinesEmpty": "لم تنضم إلى أي خادم بعد.",
+  "connector.onePassword.machineConnected": {
+    zero: "متصل · لا بيانات دخول",
+    one: "متصل · بيانات دخول واحدة",
+    two: "متصل · بيانات دخول اثنتان",
+    few: "متصل · {count} بيانات دخول",
+    many: "متصل · {count} بيانات دخول",
+    other: "متصل · {count} بيانات دخول",
+  },
+  "connector.onePassword.machineConnectedNoCount": "متصل",
+  "connector.onePassword.machineNotSetUp": "غير مُعدّ",
+  "connector.onePassword.machineSettingUp": "جارٍ الإعداد",
+  "connector.onePassword.machineFailed": "فشل: {reason}",
+  "connector.onePassword.machineRemoved":
+    "أُزيل. نسي الخادم رمزه. لإيقاف «{name}» أيضًا، ألغِه في 1Password.com من Developer > Service accounts.",
+  "connector.onePassword.machineMember": "لا يمكن إعداد هذا الخادم إلا لمالك أو مسؤول",
+  "connector.onePassword.machineOffline": "غير متصل",
+  "connector.onePassword.machineNeedsUpdate": "حدّث الخادم لاستخدام 1Password",
+  "connector.onePassword.machineChecking": "جارٍ التحقق",
+  "connector.onePassword.machineConnect": "ربط",
+  "connector.onePassword.machineRemove": "إزالة",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "ملء بيانات الدخول في المتصفح من Bitwarden.",
   "connector.bitwarden.setup":

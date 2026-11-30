@@ -412,6 +412,8 @@ import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { NotificationPreferenceStore } from "./notification-preference-store";
 import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
+import { OnePasswordMachinesService } from "./onepassword-machines-service";
+import { OnePasswordMachinesStore } from "./onepassword-machines-store";
 import { EncryptedRecordStore } from "./password-managers/encrypted-record-store";
 import { managedKeeperCommander } from "./password-managers/keeper-commander-installer";
 import { KeeperDriver, keeperKsmRecordSchema, keeperRecordSchema } from "./password-managers/keeper-driver";
@@ -612,6 +614,8 @@ const GITHUB_CONNECTOR_FILE = "openbot-github-connector-v1.json";
 const LINK_ACCOUNT_FILE = "openbot-link-account-v1.json";
 /** The 1Password service account token of this computer, with the same cipher. */
 const ONEPASSWORD_CONNECTOR_FILE = "openbot-onepassword-connector-v1.json";
+/** The joined servers that this computer set up with 1Password. No secret: the tokens are not kept. */
+const ONEPASSWORD_MACHINES_FILE = "openbot-onepassword-machines-v1.json";
 /** The Bitwarden API key and master password of a host connection (`bitwarden-connector-v1`), with the same cipher. */
 const BITWARDEN_CONNECTOR_FILE = "openbot-bitwarden-connector-v1.json";
 /** The Agent Computer API key of this server (`agent-computer-v1`), with the same cipher. */
@@ -681,6 +685,8 @@ const TEARDOWN_ORDER = {
   remoteComputers: 95,
   /** Before the remote servers: each child detaches from its entry when it stops. */
   localServers: 57,
+  // Before the remote servers and the 1Password connection: a machine setup sends a token through both.
+  onePasswordMachines: 58,
   remoteServers: 60,
   voice: 70,
   speech: 71,
@@ -813,6 +819,8 @@ export interface ApplicationServices {
   /** The Link account (link.com) that agents ask for one-time cards. */
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
+  /** The joined servers that this computer sets up with 1Password. */
+  onePasswordMachines: OnePasswordMachinesService;
   bitwardenConnector: BitwardenConnectorService;
   rooms: RoomsService;
   channelBridge: ChannelBridgeService;
@@ -4570,6 +4578,24 @@ export async function createApplicationServices({
     browserEgressWanted: (serverId) => remoteServers.browserEgressWanted(serverId),
   });
   remoteServers.on("changed", browserEgressClient.reconcile);
+  /*
+   * 1Password on the user's joined servers. This computer's 1Password CLI makes one read-only service
+   * account for each server, and the token goes to that server only. It is local only: a server has no
+   * 1Password app or CLI to make tokens with.
+   */
+  const onePasswordMachines = new OnePasswordMachinesService({
+    connector: onePasswordConnector,
+    servers: remoteServers,
+    store: new OnePasswordMachinesStore(join(app.getPath("userData"), ONEPASSWORD_MACHINES_FILE)),
+  });
+  await runCauseEffect(onePasswordMachines.load());
+  remoteServers.on("changed", onePasswordMachines.reconcile);
+  const stopMachinesOnConnector = onePasswordConnector.onChanged(onePasswordMachines.reconcile);
+  teardown.push(TEARDOWN_ORDER.onePasswordMachines, "1Password on the joined servers", () => {
+    remoteServers.off("changed", onePasswordMachines.reconcile);
+    stopMachinesOnConnector();
+    return runCauseEffect(onePasswordMachines.dispose());
+  });
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxy of this computer", () => {
     remoteServers.off("changed", browserEgressClient.reconcile);
     browserEgressClient.dispose();
@@ -5247,6 +5273,7 @@ export async function createApplicationServices({
     githubConnector,
     linkAccount,
     onePasswordConnector,
+    onePasswordMachines,
     bitwardenConnector,
     rooms,
     channelBridge,

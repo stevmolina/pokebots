@@ -11,12 +11,12 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nightly-labs/openbot.git"
+    "url": "git+https://github.com/stevmolina/pokebots.git"
   },
   "bugs": {
-    "url": "https://github.com/nightly-labs/openbot/issues"
+    "url": "https://github.com/stevmolina/pokebots/issues"
   },
-  "homepage": "https://github.com/nightly-labs/openbot#readme",
+  "homepage": "https://github.com/stevmolina/pokebots#readme",
   "keywords": [
     "ai-agents",
     "bun",
@@ -213,6 +213,7 @@
     "types:ratchet": "bun scripts/type-ratchet.ts",
     "format": "biome check --write --max-diagnostics=none .",
     "knip:check": "knip",
+    "check:prepush": "bun scripts/prepush-check.ts",
     "check:paths": "biome check --config-path=biome.agent.json --write --max-diagnostics=none --files-ignore-unknown=true --no-errors-on-unmatched",
     "test": "bun run test:desktop && bun run test:api",
     "test:desktop": "vitest run",
@@ -229,6 +230,7 @@
     "test:update-host-takeover": "bun scripts/update-host-takeover-e2e.ts",
     "test:browser-steps": "bun scripts/browser-steps-e2e.ts",
     "test:keeper-driver": "bun scripts/keeper-driver-e2e.ts",
+    "test:onepassword-machines": "bun scripts/onepassword-machines-e2e.ts",
     "test:browser-dialogs": "bun scripts/browser-dialogs-e2e.ts",
     "test:browser-fingerprint": "bun scripts/browser-fingerprint-e2e.ts",
     "test:browser-ambiguous-targets": "bun scripts/browser-ambiguous-targets-e2e.ts",

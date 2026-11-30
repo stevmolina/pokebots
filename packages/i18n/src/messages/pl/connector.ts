@@ -576,6 +576,34 @@ export const messages = {
     "{host} łączy się tokenem konta usługi. Na 1Password.com utwórz konto usługi, które może odczytywać tylko sejf udostępniany Pokebots, a potem wklej tutaj jego token. {host} sprawdza token i go przechowuje; ten komputer go nie przechowuje. Agenci nigdy nie widzą hasła.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} zapomina token. Sejf i konto usługi zostają w 1Password; usuń je tam, jeśli już ich nie potrzebujesz.",
+  "connector.onePassword.machinesTitle": "Twoje urządzenia",
+  "connector.onePassword.machinesDescription":
+    "Pokebots tworzy osobne konto usługi tylko do odczytu dla każdego serwera, którego jesteś właścicielem lub administratorem. Każdy serwer czyta udostępniony sejf własnym tokenem, więc możesz odciąć jeden serwer.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots nie decyduje, kto jeszcze może czytać sejf. Aby dać dostęp współpracownikom, udostępnij sejf w 1Password.",
+  "connector.onePassword.connectAllMachines": "Połącz wszystkie urządzenia",
+  "connector.onePassword.machinesAutomatic": "Konfiguruj nowe urządzenia automatycznie",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots konfiguruje raz każdy nowy serwer, którego jesteś właścicielem lub administratorem. Nie konfiguruje ponownie serwera, który usuniesz.",
+  "connector.onePassword.machinesEmpty": "Nie dołączyłeś jeszcze do żadnego serwera.",
+  "connector.onePassword.machineConnected": {
+    one: "Połączono · {count} login",
+    few: "Połączono · {count} loginy",
+    many: "Połączono · {count} loginów",
+    other: "Połączono · {count} loginu",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Połączono",
+  "connector.onePassword.machineNotSetUp": "Nieskonfigurowany",
+  "connector.onePassword.machineSettingUp": "Konfigurowanie",
+  "connector.onePassword.machineFailed": "Błąd: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Usunięto. Serwer zapomniał swój token. Aby zatrzymać też „{name}”, unieważnij je na 1Password.com w Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Tylko właściciel lub administrator może skonfigurować ten serwer",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Zaktualizuj serwer, aby używać 1Password",
+  "connector.onePassword.machineChecking": "Sprawdzanie",
+  "connector.onePassword.machineConnect": "Połącz",
+  "connector.onePassword.machineRemove": "Usuń",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Wypełniaj loginy w przeglądarce z Bitwarden.",
   "connector.bitwarden.setup":

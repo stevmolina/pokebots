@@ -557,6 +557,32 @@ export const messages = {
     "{host} verbindet sich mit einem Dienstkonto-Token. Erstelle auf 1Password.com ein Dienstkonto, das nur den Tresor lesen kann, den du mit Pokebots teilst, und füge sein Token hier ein. {host} prüft das Token und speichert es; dieser Computer speichert es nicht. Agenten sehen nie ein Passwort.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} vergisst das Token. Der Tresor und das Dienstkonto bleiben in 1Password; entferne sie dort, wenn du sie nicht mehr brauchst.",
+  "connector.onePassword.machinesTitle": "Deine Geräte",
+  "connector.onePassword.machinesDescription":
+    "Pokebots erstellt für jeden Server, den du besitzt oder verwaltest, ein eigenes Dienstkonto mit Lesezugriff. Jeder Server liest den geteilten Tresor mit seinem eigenen Token, damit du einen Server allein trennen kannst.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots legt nicht fest, wer den Tresor sonst noch lesen darf. Teile den Tresor in 1Password, um Teammitgliedern Zugriff zu geben.",
+  "connector.onePassword.connectAllMachines": "Alle Geräte verbinden",
+  "connector.onePassword.machinesAutomatic": "Neue Geräte automatisch einrichten",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots richtet jeden neuen Server, den du besitzt oder verwaltest, einmal ein. Nachdem du einen Server entfernt hast, richtet Pokebots ihn nicht erneut ein.",
+  "connector.onePassword.machinesEmpty": "Du hast noch keine beigetretenen Server.",
+  "connector.onePassword.machineConnected": {
+    one: "Verbunden · {count} Anmeldung",
+    other: "Verbunden · {count} Anmeldungen",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Verbunden",
+  "connector.onePassword.machineNotSetUp": "Nicht eingerichtet",
+  "connector.onePassword.machineSettingUp": "Wird eingerichtet",
+  "connector.onePassword.machineFailed": "Fehlgeschlagen: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Entfernt. Der Server hat sein Token vergessen. Um auch „{name}“ zu stoppen, widerrufe es auf 1Password.com unter Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Nur ein Eigentümer oder Admin kann diesen Server einrichten",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Aktualisiere den Server, um 1Password zu nutzen",
+  "connector.onePassword.machineChecking": "Wird geprüft",
+  "connector.onePassword.machineConnect": "Verbinden",
+  "connector.onePassword.machineRemove": "Entfernen",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Anmeldedaten aus Bitwarden im Browser ausfüllen.",
   "connector.bitwarden.setup":

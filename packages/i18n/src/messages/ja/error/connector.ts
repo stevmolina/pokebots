@@ -33,6 +33,12 @@ export const messages = {
     "サービスアカウントは保管庫を読み取れません。保管庫へのアクセス権を付与してから、もう一度お試しください。",
   "error.connector.onePasswordFileUnreadable": "1Password の接続ファイルを読み取れません。",
   "error.connector.onePasswordFileTooLarge": "1Password の接続ファイルが大きすぎます。",
+  "error.connector.onePasswordMachineNeedsConnection": "先にこのコンピューターで 1Password を接続してください。",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI は複数のアカウントにサインインしています。このコンピューターで 1Password の接続を解除し、CLI で再接続してアカウントを選んでください。",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots はサーバーに接続できません。サーバーがオンラインであることを確認してから、もう一度お試しください。",
+  "error.connector.onePasswordMachineNotConnected": "サーバーは 1Password に接続しませんでした。",
   "error.connector.bitwardenFailed":
     "Bitwarden を読み取れませんでした。bw CLI をインストールし、サインインしてロックを解除し、Shared with Pokebots という名前のフォルダーを 1 つ作成してください。新しいセッションキーで接続してください。",
   "error.connector.bitwardenCliMissing":

@@ -18,8 +18,10 @@ import {
   CheckCheck,
   ChevronDown,
   CircleFadingArrowUp,
+  Clock3,
   ContextMenu,
   DropdownMenu,
+  Folder,
   FolderPlus,
   Globe2,
   Hash,
@@ -251,6 +253,9 @@ function SidebarChatTopbar(topProps: {
           </span>
         )}
       </Show>
+      <Show when={!props.compact}>
+        <SidebarListViewSwitch />
+      </Show>
       <UpdateButton />
       {/* The open row has the window buttons at its start, so the toggle joins Search and New at the end. */}
       <Show when={!props.compact && props.onCollapse && !topProps.title}>{toggleButton()}</Show>
@@ -410,24 +415,36 @@ function SidebarSearchField(fieldProps: { onOpen: () => void }) {
 }
 
 /**
- * "Active" | "Folders" over the chat list. "Active" shows the chats by what they do: Working, Done,
- * Snoozed, then the rest. "Folders" shows every chat in its folder, also the ones that work.
+ * Compact segmented icon toggle in the sidebar top toolbar: Clock for "Active" (grouped by state:
+ * Working, Done, Snoozed, Settled) and Folder for "Folders" (grouped by folder).
  */
 function SidebarListViewSwitch() {
   const { chatListView, setChatListView } = useSidebarScope();
   const { t } = useText();
   return (
-    <div class="sidebar-list-view-switch">
+    <div class="sidebar-list-view-switch no-drag">
       <SlidingTabs.Root
         value={chatListView()}
         onChange={(value: string) => setChatListView(value === "folders" ? "folders" : "active")}
       >
         <SlidingTabs.List class="sidebar-list-view-tabs" aria-label={t("sidebar.listView.label")}>
-          <SlidingTabs.Trigger value="active" class="sidebar-list-view-tab">
-            {t("sidebar.listView.active")}
+          <SlidingTabs.Trigger
+            value="active"
+            class="sidebar-list-view-tab"
+            data-sidebar-list-view="active"
+            aria-label={t("sidebar.listView.active")}
+            title={t("sidebar.listView.active")}
+          >
+            <Clock3 aria-hidden="true" />
           </SlidingTabs.Trigger>
-          <SlidingTabs.Trigger value="folders" class="sidebar-list-view-tab">
-            {t("sidebar.listView.folders")}
+          <SlidingTabs.Trigger
+            value="folders"
+            class="sidebar-list-view-tab"
+            data-sidebar-list-view="folders"
+            aria-label={t("sidebar.listView.folders")}
+            title={t("sidebar.listView.folders")}
+          >
+            <Folder aria-hidden="true" />
           </SlidingTabs.Trigger>
         </SlidingTabs.List>
       </SlidingTabs.Root>
@@ -470,8 +487,6 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
     >
       {/* The chips stay over the list while it scrolls. */}
       <Show when={props.machineChips}>{(chips) => <SidebarMachineChips chips={chips()} />}</Show>
-      {/* The switch stays over the list too: "Active" groups the chats by state, "Folders" by folder. */}
-      <SidebarListViewSwitch />
       <div
         ref={(element) => scrollFades.bind(element)}
         class={["sidebar-chat-scroll", scrollFades.classes()]}

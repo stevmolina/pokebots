@@ -1339,6 +1339,13 @@ Network traffic can also occur when:
   reads that vault from 1Password's servers with the token: the vault names, the login titles and
   web addresses, and, when an agent signs in to a site, that login's username and password or code.
   Nothing about the user's agents, conversations or files is sent to 1Password;
+- the user sets up 1Password on their joined servers (1Password > Your machines, also automatic for
+  each new server that the user owns or manages). The same `op` CLI makes one more service account
+  for each server, named "Pokebots on <server>", that can read only the shared vault. This computer
+  sends that token once to that server, through the connection to the server, and does not keep it.
+  Each server then reads the vault itself, as above. This computer keeps the server IDs, the service
+  account names and when they were made, with no token. Remove tells the server to forget its token;
+  the service account stays in 1Password until the user revokes it there;
 - the user connects GitHub in Server settings. OpenBot asks `github.com` for a sign-in code and a
   token, renews the token, and reads the account name and the repositories of the OpenBot GitHub App
   from `api.github.com`. The GitHub page in Server settings loads the account picture from the

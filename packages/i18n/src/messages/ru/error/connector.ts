@@ -33,6 +33,12 @@ export const messages = {
     "Сервисный аккаунт не может читать ни одно хранилище. Дайте ему доступ к хранилищу и повторите попытку.",
   "error.connector.onePasswordFileUnreadable": "Файл подключения 1Password не читается.",
   "error.connector.onePasswordFileTooLarge": "Файл подключения 1Password слишком большой.",
+  "error.connector.onePasswordMachineNeedsConnection": "Сначала подключите 1Password на этом компьютере.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI вошёл в несколько аккаунтов. Отключите 1Password на этом компьютере, подключите его снова через CLI и выберите аккаунт.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots не может связаться с сервером. Убедитесь, что он в сети, и повторите попытку.",
+  "error.connector.onePasswordMachineNotConnected": "Сервер не подключился к 1Password.",
   "error.connector.bitwardenFailed":
     "Не удалось прочитать Bitwarden. Установите CLI bw, войдите, разблокируйте его и создайте одну папку с именем Shared with Pokebots. Подключитесь с новым ключом сессии.",
   "error.connector.bitwardenCliMissing":
