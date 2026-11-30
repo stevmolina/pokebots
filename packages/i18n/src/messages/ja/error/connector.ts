@@ -33,16 +33,22 @@ export const messages = {
     "サービスアカウントは保管庫を読み取れません。保管庫へのアクセス権を付与してから、もう一度お試しください。",
   "error.connector.onePasswordFileUnreadable": "1Password の接続ファイルを読み取れません。",
   "error.connector.onePasswordFileTooLarge": "1Password の接続ファイルが大きすぎます。",
+  "error.connector.onePasswordMachineNeedsConnection": "先にこのコンピューターで 1Password を接続してください。",
+  "error.connector.onePasswordMachineChooseAccount":
+    "1Password CLI は複数のアカウントにサインインしています。このコンピューターで 1Password の接続を解除し、CLI で再接続してアカウントを選んでください。",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots はサーバーに接続できません。サーバーがオンラインであることを確認してから、もう一度お試しください。",
+  "error.connector.onePasswordMachineNotConnected": "サーバーは 1Password に接続しませんでした。",
   "error.connector.bitwardenFailed":
-    "Bitwarden を読み取れませんでした。bw CLI をインストールし、サインインしてロックを解除し、Shared with OpenBot という名前のフォルダーを 1 つ作成してください。新しいセッションキーで接続してください。",
+    "Bitwarden を読み取れませんでした。bw CLI をインストールし、サインインしてロックを解除し、Shared with Pokebots という名前のフォルダーを 1 つ作成してください。新しいセッションキーで接続してください。",
   "error.connector.bitwardenCliMissing":
     "Pokebots が Bitwarden CLI を見つけられません。bw をインストールし、新しいターミナルで動くことを確認してから、もう一度接続してください。",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden には Shared with OpenBot という名前のフォルダーがちょうど 1 つ必要です。作成するか余分なフォルダーを削除してから、もう一度接続してください。",
+    "Bitwarden には Shared with Pokebots という名前のフォルダーがちょうど 1 つ必要です。作成するか余分なフォルダーを削除してから、もう一度接続してください。",
   "error.connector.bitwardenHostInput":
     "HTTPS のサーバーのアドレス、API キーの client_id と client_secret、マスターパスワードを入力してください。",
   "error.connector.bitwardenHostFailed":
-    "このサーバーで Bitwarden を開けませんでした。サーバーのアドレス、API キー、マスターパスワードを確認し、Shared with OpenBot という名前のフォルダーが 1 つあることを確認してから、もう一度接続してください。",
+    "このサーバーで Bitwarden を開けませんでした。サーバーのアドレス、API キー、マスターパスワードを確認し、Shared with Pokebots という名前のフォルダーが 1 つあることを確認してから、もう一度接続してください。",
   "error.connector.bitwardenCliInstallFailed":
     "このサーバーに Bitwarden CLI をインストールできませんでした。ネットワーク接続を確認してから、もう一度接続してください。",
   "error.connector.bitwardenFileUnreadable": "Bitwarden の接続ファイルを読み取れません。",
@@ -64,7 +70,7 @@ export const messages = {
   "error.connector.protonPassSignInTimeout":
     "Proton へのサインインに時間がかかりすぎました。もう一度接続してください。",
   "error.connector.protonPassSetupFailed":
-    "Proton Pass で保管庫 Shared with OpenBot またはそのアクセスキーを作成できませんでした。もう一度接続してください。",
+    "Proton Pass で保管庫 Shared with Pokebots またはそのアクセスキーを作成できませんでした。もう一度接続してください。",
   "error.connector.keeperFailed": "Keeper に接続できませんでした。もう一度接続してください。",
   "error.connector.keeperCliInstallFailed":
     "Keeper Commander をインストールできませんでした。ネットワーク接続を確認してから、もう一度接続してください。",

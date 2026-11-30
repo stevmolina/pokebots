@@ -86,7 +86,7 @@ async function loginSteps(request: DynamicRecord): Promise<void> {
     error = answer.code === "" ? "pending" : "code";
   }
   send({ event: "step", step: "setup", error: null });
-  send({ event: "done", config: config(nextClone()), folder: "Shared with OpenBot", loginCount: 1 });
+  send({ event: "done", config: config(nextClone()), folder: "Shared with Pokebots", loginCount: 1 });
 }
 
 /** A stored session works only with the clone code of the last sign-in, as at Keeper. */
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     send({
       event: "done",
       config: next,
-      folder: "Shared with OpenBot",
+      folder: "Shared with Pokebots",
       logins: [
         {
           uid: FAKE_KEEPER_UID,

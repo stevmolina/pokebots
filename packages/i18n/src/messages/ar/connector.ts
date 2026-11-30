@@ -532,7 +532,7 @@ export const messages = {
   "connector.onePassword.description":
     "شارك خزنة 1Password مخصّصة مع Pokebots عبر حساب خدمة، ليتمكن الوكلاء من تسجيل الدخول إلى المواقع في متصفح Pokebots.",
   "connector.onePassword.howItWorks":
-    "ينشئ الربط خزنة «Shared with OpenBot» في حساب 1Password لديك وحساب خدمة لا يستطيع قراءة سوى تلك الخزنة. يملأ Pokebots بيانات الدخول المحفوظة في متصفحه على هذا الحاسوب، لذلك لا يُشارَك إلا العناصر التي تنقلها إلى تلك الخزنة. لا يرى الوكلاء أي كلمة مرور.",
+    "ينشئ الربط خزنة «Shared with Pokebots» في حساب 1Password لديك وحساب خدمة لا يستطيع قراءة سوى تلك الخزنة. يملأ Pokebots بيانات الدخول المحفوظة في متصفحه على هذا الحاسوب، لذلك لا يُشارَك إلا العناصر التي تنقلها إلى تلك الخزنة. لا يرى الوكلاء أي كلمة مرور.",
   "connector.onePassword.connect": "ربط 1Password",
   "connector.onePassword.setupTitle": "الإعداد",
   "connector.onePassword.stepCliTitle": "تثبيت 1Password CLI",
@@ -553,7 +553,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "التحقق مرة أخرى",
   "connector.onePassword.stepVaultTitle": "إنشاء الخزنة المشتركة",
   "connector.onePassword.stepVaultDescription":
-    "ينشئ Pokebots الخزنة «Shared with OpenBot» وحساب خدمة لا يستطيع سوى قراءتها. يطلب منك 1Password الموافقة.",
+    "ينشئ Pokebots الخزنة «Shared with Pokebots» وحساب خدمة لا يستطيع سوى قراءتها. يطلب منك 1Password الموافقة.",
   "connector.onePassword.useTokenDescription": "بدلًا من هذه الخطوات، الصق رمز حساب خدمة من 1Password.com.",
   "connector.onePassword.useTokenAction": "استخدام رمز",
   "connector.onePassword.tokenLabel": "رمز حساب الخدمة",
@@ -589,12 +589,42 @@ export const messages = {
     "يتصل {host} برمز حساب خدمة. في 1Password.com، أنشئ حساب خدمة لا يستطيع قراءة سوى الخزنة التي تشاركها مع Pokebots، ثم الصق رمزه هنا. يتحقق {host} من الرمز ويحتفظ به؛ لا يحتفظ به هذا الحاسوب. لا يرى الوكلاء أي كلمة مرور.",
   "connector.onePassword.disconnectSummaryHost":
     "ينسى {host} الرمز. تبقى الخزنة وحساب الخدمة في 1Password؛ أزِلهما هناك إذا لم تعد تحتاج إليهما.",
+  "connector.onePassword.machinesTitle": "أجهزتك",
+  "connector.onePassword.machinesDescription":
+    "ينشئ Pokebots حساب خدمة منفصلًا للقراءة فقط لكل خادم تملكه أو تديره. يقرأ كل خادم الخزنة المشتركة برمزه الخاص، فيمكنك قطع خادم واحد وحده.",
+  "connector.onePassword.machinesShareNote":
+    "لا يختار Pokebots من يمكنه قراءة الخزنة أيضًا. لمنح زملائك الوصول، شارك الخزنة في 1Password.",
+  "connector.onePassword.connectAllMachines": "ربط كل أجهزتي",
+  "connector.onePassword.machinesAutomatic": "إعداد الأجهزة الجديدة تلقائيًا",
+  "connector.onePassword.machinesAutomaticDescription":
+    "يُعدّ Pokebots كل خادم جديد تملكه أو تديره مرة واحدة. ولا يُعدّ الخادم مرة أخرى بعد أن تزيله.",
+  "connector.onePassword.machinesEmpty": "لم تنضم إلى أي خادم بعد.",
+  "connector.onePassword.machineConnected": {
+    zero: "متصل · لا بيانات دخول",
+    one: "متصل · بيانات دخول واحدة",
+    two: "متصل · بيانات دخول اثنتان",
+    few: "متصل · {count} بيانات دخول",
+    many: "متصل · {count} بيانات دخول",
+    other: "متصل · {count} بيانات دخول",
+  },
+  "connector.onePassword.machineConnectedNoCount": "متصل",
+  "connector.onePassword.machineNotSetUp": "غير مُعدّ",
+  "connector.onePassword.machineSettingUp": "جارٍ الإعداد",
+  "connector.onePassword.machineFailed": "فشل: {reason}",
+  "connector.onePassword.machineRemoved":
+    "أُزيل. نسي الخادم رمزه. لإيقاف «{name}» أيضًا، ألغِه في 1Password.com من Developer > Service accounts.",
+  "connector.onePassword.machineMember": "لا يمكن إعداد هذا الخادم إلا لمالك أو مسؤول",
+  "connector.onePassword.machineOffline": "غير متصل",
+  "connector.onePassword.machineNeedsUpdate": "حدّث الخادم لاستخدام 1Password",
+  "connector.onePassword.machineChecking": "جارٍ التحقق",
+  "connector.onePassword.machineConnect": "ربط",
+  "connector.onePassword.machineRemove": "إزالة",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "ملء بيانات الدخول في المتصفح من Bitwarden.",
   "connector.bitwarden.setup":
-    "ثبّت Bitwarden CLI وسجّل الدخول باستخدام bw login. أنشئ مجلدًا باسم Shared with OpenBot وضع فيه فقط بيانات الدخول التي يجوز للوكلاء استخدامها. شغّل bw unlock --raw والصق مفتاح الجلسة أدناه. لا تلصق كلمة المرور الرئيسية.",
+    "ثبّت Bitwarden CLI وسجّل الدخول باستخدام bw login. أنشئ مجلدًا باسم Shared with Pokebots وضع فيه فقط بيانات الدخول التي يجوز للوكلاء استخدامها. شغّل bw unlock --raw والصق مفتاح الجلسة أدناه. لا تلصق كلمة المرور الرئيسية.",
   "connector.bitwarden.scope":
-    "يمكن لكل الوكلاء على هذا الحاسوب استخدام بيانات الدخول المطابقة في Shared with OpenBot. يستخدم Pokebots أصول HTTPS المطابقة تمامًا. لا يستخدم العناصر التي تتطلب إدخال كلمة المرور الرئيسية أو قاعدة مطابقة URI مخصّصة.",
+    "يمكن لكل الوكلاء على هذا الحاسوب استخدام بيانات الدخول المطابقة في Shared with Pokebots. يستخدم Pokebots أصول HTTPS المطابقة تمامًا. لا يستخدم العناصر التي تتطلب إدخال كلمة المرور الرئيسية أو قاعدة مطابقة URI مخصّصة.",
   "connector.bitwarden.session":
     "يبقى مفتاح الجلسة في الذاكرة. اربط مرة أخرى بعد 8 ساعات دون استخدام الخزنة أو بعد إغلاق Pokebots. يوقف قطع الاتصال وصول Pokebots؛ ولا يقفل عملاء Bitwarden الآخرين.",
   "connector.bitwarden.sessionKey": "مفتاح جلسة Bitwarden",
@@ -609,16 +639,16 @@ export const messages = {
   "connector.bitwarden.actionFailed": "تعذّر على Pokebots تغيير اتصال Bitwarden.",
   "connector.bitwarden.descriptionHost": "ملء بيانات الدخول في المتصفح على {host} من Bitwarden أو Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "يسجّل {host} الدخول باستخدام Bitwarden CLI الخاص به. في خزنتك، أنشئ مجلدًا باسم Shared with OpenBot وضع فيه فقط بيانات الدخول التي يجوز للوكلاء استخدامها. في خزنة الويب، افتح Settings › Security › Keys واعرض مفتاح API. أدخل عنوان الخادم وclient_id وclient_secret وكلمة المرور الرئيسية أدناه.",
+    "يسجّل {host} الدخول باستخدام Bitwarden CLI الخاص به. في خزنتك، أنشئ مجلدًا باسم Shared with Pokebots وضع فيه فقط بيانات الدخول التي يجوز للوكلاء استخدامها. في خزنة الويب، افتح Settings › Security › Keys واعرض مفتاح API. أدخل عنوان الخادم وclient_id وclient_secret وكلمة المرور الرئيسية أدناه.",
   "connector.bitwarden.scopeHost":
-    "يمكن لكل الوكلاء على {host} استخدام بيانات الدخول المطابقة في Shared with OpenBot. يستخدم Pokebots أصول HTTPS المطابقة تمامًا. لا يستخدم العناصر التي تتطلب إدخال كلمة المرور الرئيسية أو قاعدة مطابقة URI مخصّصة.",
+    "يمكن لكل الوكلاء على {host} استخدام بيانات الدخول المطابقة في Shared with Pokebots. يستخدم Pokebots أصول HTTPS المطابقة تمامًا. لا يستخدم العناصر التي تتطلب إدخال كلمة المرور الرئيسية أو قاعدة مطابقة URI مخصّصة.",
   "connector.bitwarden.sessionHost":
     "يحتفظ {host} بمفتاح API وكلمة المرور الرئيسية مشفّرين، ليتمكن من فك القفل مرة أخرى بعد إعادة التشغيل. لا يحتفظ بهما هذا الحاسوب. يزيلهما قطع الاتصال من {host}. يجب أن يصل {host} إلى عنوان الخادم عبر HTTPS.",
   "connector.bitwarden.serverUrl": "عنوان الخادم",
   "connector.bitwarden.folderTitle": "المجلد المشترك",
   "connector.bitwarden.folderDescription":
     "انقل بيانات دخول إلى هذا المجلد في Bitwarden ليتمكن الوكلاء من تسجيل الدخول بها. أزِلها لإيقاف ذلك.",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "مجلد في Bitwarden",
   "connector.bitwarden.clientId": "client_id لمفتاح API",
   "connector.bitwarden.clientSecret": "client_secret لمفتاح API",
@@ -638,7 +668,7 @@ export const messages = {
     "يفتح «اتصال» تسجيل الدخول إلى Proton في متصفحك. ثم ينشئ Pokebots الخزنة المشتركة ويحتفظ بمفتاح للقراءة فقط.",
   "connector.protonPass.setupDescriptionHost":
     "يفتح «اتصال» تسجيل الدخول إلى Proton في متصفحك. ثم ينشئ {host} الخزنة المشتركة ويحتفظ بمفتاح للقراءة فقط.",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup": "ينشئ Pokebots هذه الخزنة عند الاتصال. انقل بيانات الدخول إليها لمشاركتها.",
   "connector.protonPass.showSteps": "عرض الخطوات",
   "connector.protonPass.stepsLabel": "خطوات الاتصال",
@@ -709,8 +739,8 @@ export const messages = {
     "أدخل بريدك الإلكتروني وكلمة المرور الرئيسية في Keeper. يسلّمهما {host} إلى Keeper Commander مرة واحدة ولا يحتفظ بهما. Keeper Commander هو أداة سطر الأوامر من Keeper.",
   "connector.keeper.emailLabel": "البريد الإلكتروني",
   "connector.keeper.passwordLabel": "كلمة المرور الرئيسية",
-  // The exact folder name that OpenBot makes in Keeper. Keep it in English.
-  "connector.keeper.folderName": "Shared with OpenBot",
+  // The exact folder name that Pokebots makes in Keeper. Keep it in English.
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup": "ينشئ Pokebots هذا المجلد في خزنتك عند الاتصال. انقل بيانات الدخول إليه لمشاركتها.",
   "connector.keeper.showSteps": "عرض الخطوات",
   "connector.keeper.stepsLabel": "خطوات الاتصال",

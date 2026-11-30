@@ -435,7 +435,7 @@ export const messages = {
   "connector.onePassword.description":
     "서비스 계정을 통해 전용 1Password 보관함을 Pokebots과 공유하면, 에이전트가 Pokebots 브라우저에서 사이트에 로그인할 수 있어요.",
   "connector.onePassword.howItWorks":
-    "연결하면 1Password 계정에 “Shared with OpenBot” 보관함과 그 보관함만 읽을 수 있는 서비스 계정이 만들어져요. Pokebots은 이 컴퓨터의 브라우저에서 저장된 로그인 정보를 입력하므로, 그 보관함으로 옮긴 항목만 공유돼요. 에이전트는 비밀번호를 볼 수 없어요.",
+    "연결하면 1Password 계정에 “Shared with Pokebots” 보관함과 그 보관함만 읽을 수 있는 서비스 계정이 만들어져요. Pokebots은 이 컴퓨터의 브라우저에서 저장된 로그인 정보를 입력하므로, 그 보관함으로 옮긴 항목만 공유돼요. 에이전트는 비밀번호를 볼 수 없어요.",
   "connector.onePassword.connect": "1Password 연결",
   "connector.onePassword.setupTitle": "설정",
   "connector.onePassword.stepCliTitle": "1Password CLI 설치",
@@ -455,7 +455,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "다시 확인",
   "connector.onePassword.stepVaultTitle": "공유 보관함 만들기",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots이 “Shared with OpenBot” 보관함과 그 보관함만 읽을 수 있는 서비스 계정을 만들어요. 1Password에서 승인을 요청해요.",
+    "Pokebots이 “Shared with Pokebots” 보관함과 그 보관함만 읽을 수 있는 서비스 계정을 만들어요. 1Password에서 승인을 요청해요.",
   "connector.onePassword.useTokenDescription": "이 단계 대신 1Password.com의 서비스 계정 토큰을 붙여넣으세요.",
   "connector.onePassword.useTokenAction": "토큰 사용",
   "connector.onePassword.tokenLabel": "서비스 계정 토큰",
@@ -484,12 +484,35 @@ export const messages = {
     "{host}은(는) 서비스 계정 토큰으로 연결해요. 1Password.com에서 Pokebots과 공유할 보관함만 읽을 수 있는 서비스 계정을 만들고, 그 토큰을 여기에 붙여넣으세요. {host}이(가) 토큰을 확인하고 보관하며, 이 컴퓨터에는 보관되지 않아요. 에이전트는 비밀번호를 볼 수 없어요.",
   "connector.onePassword.disconnectSummaryHost":
     "{host}이(가) 토큰을 삭제해요. 보관함과 서비스 계정은 1Password에 남으므로, 필요 없다면 그곳에서 삭제하세요.",
+  "connector.onePassword.machinesTitle": "내 기기",
+  "connector.onePassword.machinesDescription":
+    "Pokebots는 소유하거나 관리하는 서버마다 별도의 읽기 전용 서비스 계정을 만들어요. 각 서버는 자기 토큰으로 공유 보관함을 읽으므로 서버 하나만 따로 끊을 수 있어요.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots는 보관함을 읽을 수 있는 다른 사람을 정하지 않아요. 팀원에게 접근 권한을 주려면 1Password에서 보관함을 공유하세요.",
+  "connector.onePassword.connectAllMachines": "모든 기기 연결",
+  "connector.onePassword.machinesAutomatic": "새 기기 자동 설정",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots는 소유하거나 관리하는 새 서버를 한 번 설정해요. 삭제한 서버는 다시 설정하지 않아요.",
+  "connector.onePassword.machinesEmpty": "아직 참여한 서버가 없어요.",
+  "connector.onePassword.machineConnected": { other: "연결됨 · 로그인 {count}개" },
+  "connector.onePassword.machineConnectedNoCount": "연결됨",
+  "connector.onePassword.machineNotSetUp": "설정 안 됨",
+  "connector.onePassword.machineSettingUp": "설정 중",
+  "connector.onePassword.machineFailed": "실패: {reason}",
+  "connector.onePassword.machineRemoved":
+    "삭제됨. 서버가 토큰을 잊었어요. “{name}”도 멈추려면 1Password.com의 Developer > Service accounts에서 취소하세요.",
+  "connector.onePassword.machineMember": "소유자나 관리자만 이 서버를 설정할 수 있어요",
+  "connector.onePassword.machineOffline": "오프라인",
+  "connector.onePassword.machineNeedsUpdate": "1Password를 쓰려면 서버를 업데이트하세요",
+  "connector.onePassword.machineChecking": "확인 중",
+  "connector.onePassword.machineConnect": "연결",
+  "connector.onePassword.machineRemove": "삭제",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Bitwarden에서 브라우저 로그인 정보를 입력해요.",
   "connector.bitwarden.setup":
-    "Bitwarden CLI를 설치하고 bw login으로 로그인하세요. Shared with OpenBot이라는 폴더를 만들고 에이전트가 사용해도 되는 로그인 정보만 넣으세요. bw unlock --raw를 실행하고 세션 키를 아래에 붙여넣으세요. 마스터 비밀번호는 붙여넣지 마세요.",
+    "Bitwarden CLI를 설치하고 bw login으로 로그인하세요. Shared with Pokebots이라는 폴더를 만들고 에이전트가 사용해도 되는 로그인 정보만 넣으세요. bw unlock --raw를 실행하고 세션 키를 아래에 붙여넣으세요. 마스터 비밀번호는 붙여넣지 마세요.",
   "connector.bitwarden.scope":
-    "이 컴퓨터의 모든 에이전트가 Shared with OpenBot의 일치하는 로그인 정보를 사용할 수 있어요. Pokebots은 정확히 일치하는 HTTPS 출처만 사용해요. 마스터 비밀번호 확인이 필요한 항목이나 사용자 지정 URI 일치 규칙이 있는 항목은 사용하지 않아요.",
+    "이 컴퓨터의 모든 에이전트가 Shared with Pokebots의 일치하는 로그인 정보를 사용할 수 있어요. Pokebots은 정확히 일치하는 HTTPS 출처만 사용해요. 마스터 비밀번호 확인이 필요한 항목이나 사용자 지정 URI 일치 규칙이 있는 항목은 사용하지 않아요.",
   "connector.bitwarden.session":
     "세션 키는 메모리에만 보관돼요. 보관함을 8시간 동안 쓰지 않거나 Pokebots이 종료되면 다시 연결하세요. 연결을 해제하면 Pokebots의 접근이 중지되지만, 다른 Bitwarden 클라이언트는 잠기지 않아요.",
   "connector.bitwarden.sessionKey": "Bitwarden 세션 키",
@@ -504,16 +527,16 @@ export const messages = {
   "connector.bitwarden.actionFailed": "Pokebots이 Bitwarden 연결을 변경하지 못했어요.",
   "connector.bitwarden.descriptionHost": "Bitwarden 또는 Vaultwarden에서 {host}의 브라우저 로그인 정보를 입력해요.",
   "connector.bitwarden.setupHost":
-    "{host}은(는) 자체 Bitwarden CLI로 로그인해요. 보관함에 Shared with OpenBot이라는 폴더를 만들고 에이전트가 사용해도 되는 로그인 정보만 넣으세요. 웹 보관함에서 설정 › 보안 › 키를 열어 API 키를 확인하세요. 아래에 서버 주소, client_id, client_secret, 마스터 비밀번호를 입력하세요.",
+    "{host}은(는) 자체 Bitwarden CLI로 로그인해요. 보관함에 Shared with Pokebots이라는 폴더를 만들고 에이전트가 사용해도 되는 로그인 정보만 넣으세요. 웹 보관함에서 설정 › 보안 › 키를 열어 API 키를 확인하세요. 아래에 서버 주소, client_id, client_secret, 마스터 비밀번호를 입력하세요.",
   "connector.bitwarden.scopeHost":
-    "{host}의 모든 에이전트가 Shared with OpenBot의 일치하는 로그인 정보를 사용할 수 있어요. Pokebots은 정확히 일치하는 HTTPS 출처만 사용해요. 마스터 비밀번호 확인이 필요한 항목이나 사용자 지정 URI 일치 규칙이 있는 항목은 사용하지 않아요.",
+    "{host}의 모든 에이전트가 Shared with Pokebots의 일치하는 로그인 정보를 사용할 수 있어요. Pokebots은 정확히 일치하는 HTTPS 출처만 사용해요. 마스터 비밀번호 확인이 필요한 항목이나 사용자 지정 URI 일치 규칙이 있는 항목은 사용하지 않아요.",
   "connector.bitwarden.sessionHost":
     "{host}은(는) 재시작 후에도 다시 잠금 해제할 수 있도록 API 키와 마스터 비밀번호를 암호화해 보관해요. 이 컴퓨터에는 보관되지 않아요. 연결을 해제하면 {host}에서 삭제돼요. {host}이(가) 서버 주소에 HTTPS로 접근할 수 있어야 해요.",
   "connector.bitwarden.serverUrl": "서버 주소",
   "connector.bitwarden.folderTitle": "공유 폴더",
   "connector.bitwarden.folderDescription":
     "에이전트가 로그인 정보를 사용하게 하려면 Bitwarden에서 이 폴더로 옮기세요. 사용을 멈추려면 폴더에서 제거하세요.",
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Bitwarden 폴더",
   "connector.bitwarden.clientId": "API 키 client_id",
   "connector.bitwarden.clientSecret": "API 키 client_secret",
@@ -533,7 +556,7 @@ export const messages = {
     "연결을 누르면 브라우저에서 Proton 로그인이 열립니다. 그다음 Pokebots이 공유 보관함을 만들고 읽기 전용 키만 보관합니다.",
   "connector.protonPass.setupDescriptionHost":
     "연결을 누르면 브라우저에서 Proton 로그인이 열립니다. 그다음 {host}이(가) 공유 보관함을 만들고 읽기 전용 키만 보관합니다.",
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup": "연결하면 Pokebots이 이 보관함을 만듭니다. 공유할 로그인 정보를 여기로 옮기세요.",
   "connector.protonPass.showSteps": "단계 보기",
   "connector.protonPass.stepsLabel": "연결 단계",
@@ -597,7 +620,7 @@ export const messages = {
     "Keeper 이메일과 마스터 비밀번호를 입력하세요. {host}이(가) 이를 Keeper Commander에 한 번만 전달하고 보관하지 않습니다. Keeper Commander는 Keeper의 명령줄 도구입니다.",
   "connector.keeper.emailLabel": "이메일",
   "connector.keeper.passwordLabel": "마스터 비밀번호",
-  "connector.keeper.folderName": "Shared with OpenBot",
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "연결하면 Pokebots이 보관함에 이 폴더를 만듭니다. 공유할 로그인 정보를 여기로 옮기세요.",
   "connector.keeper.showSteps": "단계 보기",
