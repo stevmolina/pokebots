@@ -583,15 +583,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} belirteci unutur. Kasa ve hizmet hesabı 1Password'de kalır; artık gerekmiyorsa onları orada kaldırın.",
   "connector.onePassword.machinesTitle": "Makineleriniz",
-  "connector.onePassword.machinesDescription":
-    "Pokebots, sahibi olduğunuz veya yönettiğiniz her sunucu için ayrı, salt okunur bir hizmet hesabı oluşturur. Her sunucu paylaşılan kasayı kendi belirteciyle okur; böylece tek bir sunucunun erişimini kesebilirsiniz.",
   "connector.onePassword.machinesShareNote":
     "Pokebots kasayı başka kimin okuyabileceğini seçmez. Ekip arkadaşlarınıza erişim vermek için kasayı 1Password'de paylaşın.",
-  "connector.onePassword.connectAllMachines": "Tüm makinelerimi bağla",
   "connector.onePassword.machinesAutomatic": "Yeni makineleri otomatik kur",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots, sahibi olduğunuz veya yönettiğiniz her yeni sunucuyu bir kez kurar. Kaldırdığınız bir sunucuyu yeniden kurmaz.",
   "connector.onePassword.machinesEmpty": "Henüz katıldığınız bir sunucu yok.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} diğer sunucu kurulamıyor",
+    other: "{count} diğer sunucu kurulamıyor",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{count} makinenin {done} tanesi kuruldu",
+    other: "{count} makinenin {done} tanesi kuruldu",
+  },
+  "connector.onePassword.machinesSetUpAll": "Tümünü kur",
+  "connector.onePassword.machinesShow": "Makineleri göster",
+  "connector.onePassword.machinesHide": "Makineleri gizle",
   "connector.onePassword.machineConnected": { one: "Bağlı · {count} giriş", other: "Bağlı · {count} giriş" },
   "connector.onePassword.machineConnectedNoCount": "Bağlı",
   "connector.onePassword.machineNotSetUp": "Kurulmadı",

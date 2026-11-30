@@ -14,10 +14,12 @@ import {
   SwitchField,
   Text,
 } from "@pokebots/ui";
-import { For, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 
 export interface OnePasswordMachinesSectionProps {
+  /** Shows the list when the section first appears. The user can fold it. */
+  initiallyOpen?: boolean | undefined;
   machines: OnePasswordMachines;
   /** True while a machine action runs. Every button waits for it. */
   busy: boolean;
@@ -44,62 +46,96 @@ function connectable(machine: OnePasswordMachine): boolean {
   return machine.state === "not-set-up" || machine.state === "failed" || machine.state === "removed";
 }
 
+/** A server that this computer cannot set up now, whatever the reason. */
+function unavailable(machine: OnePasswordMachine): boolean {
+  return machine.state === "member" || machine.state === "offline" || machine.state === "needs-update";
+}
+
 /**
- * "Your machines" on this computer's 1Password page: each joined server that the user owns or
- * manages, with its own read-only service account. The component gets the list only; no token comes
- * to the page. A server that this computer cannot set up shows why.
+ * "Your machines" on this computer's 1Password page: one summary line and one button for the joined
+ * servers that the user owns or manages. The list, with a read-only service account for each server,
+ * is behind "Show machines". The component gets the list only; no token comes to the page. A server
+ * that this computer cannot set up shows why.
  */
 export function OnePasswordMachinesSection(props: OnePasswordMachinesSectionProps) {
   const { t } = useText();
   onSettled(() => props.onWatch());
-  const canConnectAll = () =>
+  const [open, setOpen] = createSignal(props.initiallyOpen === true);
+  const settable = () => props.machines.machines.filter((machine) => !unavailable(machine));
+  const done = () => settable().filter((machine) => machine.state === "connected").length;
+  const others = () => props.machines.machines.length - settable().length;
+  const canConnectAny = () =>
     props.machines.machines.some((machine) => machine.state === "not-set-up" || machine.state === "failed");
+  const settingUp = () => props.machines.machines.some((machine) => machine.state === "setting-up");
   return (
-    <SettingsSection
-      class="onepassword-machines"
-      title={t("connector.onePassword.machinesTitle")}
-      description={t("connector.onePassword.machinesDescription")}
-      actions={
-        <Button
-          type="button"
-          size="sm"
-          loading={props.busy}
-          disabled={!canConnectAll()}
-          onClick={() => props.onConnectAll()}
-        >
-          {t("connector.onePassword.connectAllMachines")}
-        </Button>
-      }
-    >
+    <SettingsSection class="onepassword-machines" title={t("connector.onePassword.machinesTitle")}>
       <ItemGroup class="settings-modal-card">
-        <SwitchField
-          checked={props.machines.automatic}
-          disabled={props.busy}
-          onChange={(checked) => props.onSetAutomatic(checked)}
-          label={t("connector.onePassword.machinesAutomatic")}
-          description={t("connector.onePassword.machinesAutomaticDescription")}
-        />
-        <For each={props.machines.machines} keyed={(machine) => machine.serverId}>
-          {(machine) => (
-            <MachineRow
-              machine={machine()}
-              busy={props.busy}
-              onConnect={() => props.onConnect(machine().serverId)}
-              onRemove={() => props.onRemove(machine().serverId)}
-            />
-          )}
-        </For>
-        <Show when={props.machines.machines.length === 0}>
-          <Item class="settings-modal-row">
-            <ItemContent>
-              <ItemDescription>{t("connector.onePassword.machinesEmpty")}</ItemDescription>
-            </ItemContent>
-          </Item>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle aria-live="polite">
+              <Show when={props.machines.machines.length > 0} fallback={t("connector.onePassword.machinesEmpty")}>
+                <Show
+                  when={settable().length > 0}
+                  fallback={t("connector.onePassword.machinesOthers", { count: others() })}
+                >
+                  {t("connector.onePassword.machinesSummary", { done: done(), count: settable().length })}
+                </Show>
+              </Show>
+            </ItemTitle>
+            <Show when={settable().length > 0 && others() > 0}>
+              <ItemDescription>{t("connector.onePassword.machinesOthers", { count: others() })}</ItemDescription>
+            </Show>
+          </ItemContent>
+          <Show when={props.machines.machines.length > 0}>
+            <ItemActions>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-expanded={open() ? "true" : "false"}
+                onClick={() => setOpen(!open())}
+              >
+                {open() ? t("connector.onePassword.machinesHide") : t("connector.onePassword.machinesShow")}
+              </Button>
+              <Show when={canConnectAny() || settingUp()}>
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={settingUp()}
+                  disabled={props.busy || settingUp()}
+                  onClick={() => props.onConnectAll()}
+                >
+                  {t("connector.onePassword.machinesSetUpAll")}
+                </Button>
+              </Show>
+            </ItemActions>
+          </Show>
+        </Item>
+        <Show when={open()}>
+          <SwitchField
+            checked={props.machines.automatic}
+            disabled={props.busy}
+            onChange={(checked) => props.onSetAutomatic(checked)}
+            label={t("connector.onePassword.machinesAutomatic")}
+            description={t("connector.onePassword.machinesAutomaticDescription")}
+          />
+          <For each={props.machines.machines} keyed={(machine) => machine.serverId}>
+            {(machine) => (
+              <MachineRow
+                machine={machine()}
+                busy={props.busy}
+                onConnect={() => props.onConnect(machine().serverId)}
+                onRemove={() => props.onRemove(machine().serverId)}
+              />
+            )}
+          </For>
         </Show>
       </ItemGroup>
-      <Text class="integration-card-note" variant="caption" tone="muted">
-        {t("connector.onePassword.machinesShareNote")}
-      </Text>
+      <Show when={open()}>
+        <Text class="integration-card-note" variant="caption" tone="muted">
+          {t("connector.onePassword.machinesShareNote")}
+        </Text>
+      </Show>
     </SettingsSection>
   );
 }

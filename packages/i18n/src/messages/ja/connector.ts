@@ -541,15 +541,17 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} はトークンを削除します。保管庫とサービスアカウントは 1Password に残ります。不要になった場合は 1Password で削除してください。",
   "connector.onePassword.machinesTitle": "あなたのマシン",
-  "connector.onePassword.machinesDescription":
-    "Pokebots は、あなたが所有または管理する各サーバーに専用の読み取り専用サービスアカウントを作成します。各サーバーは自分のトークンで共有保管庫を読むため、1 台のサーバーだけを切り離せます。",
   "connector.onePassword.machinesShareNote":
     "Pokebots は、ほかに誰が保管庫を読めるかを決めません。チームメンバーにアクセスを与えるには、1Password で保管庫を共有してください。",
-  "connector.onePassword.connectAllMachines": "すべてのマシンを接続",
   "connector.onePassword.machinesAutomatic": "新しいマシンを自動で設定",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots は、あなたが所有または管理する新しいサーバーを 1 回だけ設定します。削除したサーバーを再び設定することはありません。",
   "connector.onePassword.machinesEmpty": "参加しているサーバーはまだありません。",
+  "connector.onePassword.machinesOthers": { other: "設定できないサーバーがほかに {count} 台あります" },
+  "connector.onePassword.machinesSummary": { other: "{count} 台中 {done} 台のマシンを設定済み" },
+  "connector.onePassword.machinesSetUpAll": "すべて設定",
+  "connector.onePassword.machinesShow": "マシンを表示",
+  "connector.onePassword.machinesHide": "マシンを隠す",
   "connector.onePassword.machineConnected": { other: "接続済み · ログイン情報 {count} 件" },
   "connector.onePassword.machineConnectedNoCount": "接続済み",
   "connector.onePassword.machineNotSetUp": "未設定",
