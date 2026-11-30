@@ -24,8 +24,8 @@
   box-sizing: content-box;
   flex: none;
   align-items: center;
-  gap: 10px;
-  padding: 0 20px 0 var(--openbot-space-4);
+  gap: 8px;
+  padding: 0 var(--openbot-space-3) 0 var(--openbot-space-4);
 }
 
 .sidebar-chat-spacer {
@@ -1515,39 +1515,59 @@
   }
 }
 
-/* "Active" | "Folders" over the chat list: a rounded track with a raised light thumb (mockup B3). */
+/* Compact "Active" | "Folders" segmented icon toggle in the sidebar top toolbar (Option B). */
 .sidebar-list-view-switch {
+  display: inline-flex;
   flex: none;
-  padding: 4px 12px 10px;
+  align-items: center;
+  padding: 0;
 }
 
 .sidebar-list-view-tabs.ui-sliding-tabs {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: inline-grid;
+  width: auto;
+  height: var(--sidebar-chat-control);
+  box-sizing: border-box;
+  grid-template-columns: repeat(2, 30px);
+  align-items: center;
   gap: 0;
   border-radius: var(--openbot-radius-pill);
-  padding: 4px;
+  padding: 3px;
   background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
   box-shadow: none;
 }
 
 .sidebar-list-view-tab.ui-sliding-tabs-trigger {
+  display: grid;
+  width: 30px;
   min-width: 0;
-  height: 36px;
-  justify-content: center;
+  height: 28px;
+  place-items: center;
   overflow: hidden;
   border-radius: var(--openbot-radius-pill);
-  font-size: var(--openbot-text-md);
+  padding: 0;
+  color: var(--openbot-text-secondary);
   white-space: nowrap;
 }
 
+.sidebar-list-view-tab.ui-sliding-tabs-trigger[data-selected],
+.sidebar-list-view-tab.ui-sliding-tabs-trigger[aria-selected="true"] {
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
+  width: 15px;
+  height: 15px;
+}
+
 .sidebar-list-view-tabs .ui-sliding-tabs-pill {
-  top: 4px;
-  height: 36px;
+  top: 3px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
+  box-shadow: var(--openbot-shadow-card);
 }
 
 /* "Working" of the "Active" view: each bot is a rounded card with a spinner and the time it has run. */
