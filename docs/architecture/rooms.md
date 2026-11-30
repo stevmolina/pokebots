@@ -105,7 +105,9 @@ source of truth (see `docs/spec.md` in `stevmolina/rooms` for the full schema an
 
 - `GET /api/v1/contacts?q=` lists the caller's contacts (union of co-members from shared rooms and
   people added explicitly by verified email), optionally filtered by substring match on name or
-  email strictly within the caller's contacts, including each contact's `invitable_agents`.
+  email strictly within the caller's contacts. `invitable_agents` is filled only when that
+  contact also counts the caller as a contact (they share a room, or the contact added the
+  caller). A one-way email add returns `invitable_agents: []`.
 - `POST /api/v1/contacts` `{ "email": "..." }` adds an existing Rooms user with a verified email
   as an explicit contact (rate-limited at 20/hour). `DELETE /api/v1/contacts/{user_id}` removes an
   explicit contact.
