@@ -540,6 +540,29 @@ export const messages = {
     "{host} はサービスアカウントのトークンで接続します。1Password.com で、Pokebots と共有する保管庫だけを読み取れるサービスアカウントを作成し、そのトークンをここに貼り付けてください。{host} がトークンを確認して保存します。このコンピューターには保存されません。エージェントがパスワードを見ることはありません。",
   "connector.onePassword.disconnectSummaryHost":
     "{host} はトークンを削除します。保管庫とサービスアカウントは 1Password に残ります。不要になった場合は 1Password で削除してください。",
+  "connector.onePassword.machinesTitle": "あなたのマシン",
+  "connector.onePassword.machinesDescription":
+    "Pokebots は、あなたが所有または管理する各サーバーに専用の読み取り専用サービスアカウントを作成します。各サーバーは自分のトークンで共有保管庫を読むため、1 台のサーバーだけを切り離せます。",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots は、ほかに誰が保管庫を読めるかを決めません。チームメンバーにアクセスを与えるには、1Password で保管庫を共有してください。",
+  "connector.onePassword.connectAllMachines": "すべてのマシンを接続",
+  "connector.onePassword.machinesAutomatic": "新しいマシンを自動で設定",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots は、あなたが所有または管理する新しいサーバーを 1 回だけ設定します。削除したサーバーを再び設定することはありません。",
+  "connector.onePassword.machinesEmpty": "参加しているサーバーはまだありません。",
+  "connector.onePassword.machineConnected": { other: "接続済み · ログイン情報 {count} 件" },
+  "connector.onePassword.machineConnectedNoCount": "接続済み",
+  "connector.onePassword.machineNotSetUp": "未設定",
+  "connector.onePassword.machineSettingUp": "設定中",
+  "connector.onePassword.machineFailed": "失敗: {reason}",
+  "connector.onePassword.machineRemoved":
+    "削除しました。サーバーはトークンを破棄しました。「{name}」も止めるには、1Password.com の Developer > Service accounts で取り消してください。",
+  "connector.onePassword.machineMember": "このサーバーを設定できるのはオーナーまたは管理者だけです",
+  "connector.onePassword.machineOffline": "オフライン",
+  "connector.onePassword.machineNeedsUpdate": "1Password を使うにはサーバーを更新してください",
+  "connector.onePassword.machineChecking": "確認中",
+  "connector.onePassword.machineConnect": "接続",
+  "connector.onePassword.machineRemove": "削除",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Bitwarden のログイン情報をブラウザーに入力します。",
   "connector.bitwarden.setup":

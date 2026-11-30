@@ -32,6 +32,12 @@ export const messages = {
     "Il service account non può leggere nessun vault. Dagli accesso a un vault e riprova.",
   "error.connector.onePasswordFileUnreadable": "Il file di connessione a 1Password non è leggibile.",
   "error.connector.onePasswordFileTooLarge": "Il file di connessione a 1Password è troppo grande.",
+  "error.connector.onePasswordMachineNeedsConnection": "Prima collega 1Password su questo computer.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "La CLI di 1Password ha effettuato l’accesso a più di un account. Scollega 1Password su questo computer, ricollegalo con la CLI e scegli un account.",
+  "error.connector.onePasswordMachineUnreachable":
+    "Pokebots non riesce a raggiungere il server. Verifica che sia online, poi riprova.",
+  "error.connector.onePasswordMachineNotConnected": "Il server non si è collegato a 1Password.",
   "error.connector.bitwardenFailed":
     "Impossibile leggere Bitwarden. Installa la CLI bw, accedi, sbloccala e crea una cartella chiamata Shared with Pokebots. Connetti con una nuova chiave di sessione.",
   "error.connector.bitwardenCliMissing":

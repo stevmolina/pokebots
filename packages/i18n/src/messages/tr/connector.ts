@@ -582,6 +582,29 @@ export const messages = {
     "{host} bir hizmet hesabı belirteciyle bağlanır. 1Password.com'da yalnızca Pokebots ile paylaştığınız kasayı okuyabilen bir hizmet hesabı oluşturun ve belirtecini buraya yapıştırın. {host} belirteci denetler ve saklar; bu bilgisayar saklamaz. Ajanlar hiçbir zaman parola görmez.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} belirteci unutur. Kasa ve hizmet hesabı 1Password'de kalır; artık gerekmiyorsa onları orada kaldırın.",
+  "connector.onePassword.machinesTitle": "Makineleriniz",
+  "connector.onePassword.machinesDescription":
+    "Pokebots, sahibi olduğunuz veya yönettiğiniz her sunucu için ayrı, salt okunur bir hizmet hesabı oluşturur. Her sunucu paylaşılan kasayı kendi belirteciyle okur; böylece tek bir sunucunun erişimini kesebilirsiniz.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots kasayı başka kimin okuyabileceğini seçmez. Ekip arkadaşlarınıza erişim vermek için kasayı 1Password'de paylaşın.",
+  "connector.onePassword.connectAllMachines": "Tüm makinelerimi bağla",
+  "connector.onePassword.machinesAutomatic": "Yeni makineleri otomatik kur",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots, sahibi olduğunuz veya yönettiğiniz her yeni sunucuyu bir kez kurar. Kaldırdığınız bir sunucuyu yeniden kurmaz.",
+  "connector.onePassword.machinesEmpty": "Henüz katıldığınız bir sunucu yok.",
+  "connector.onePassword.machineConnected": { one: "Bağlı · {count} giriş", other: "Bağlı · {count} giriş" },
+  "connector.onePassword.machineConnectedNoCount": "Bağlı",
+  "connector.onePassword.machineNotSetUp": "Kurulmadı",
+  "connector.onePassword.machineSettingUp": "Kuruluyor",
+  "connector.onePassword.machineFailed": "Başarısız: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Kaldırıldı. Sunucu belirtecini unuttu. “{name}” hesabını da durdurmak için 1Password.com'da Developer > Service accounts bölümünden iptal edin.",
+  "connector.onePassword.machineMember": "Bu sunucuyu yalnızca bir sahip veya yönetici kurabilir",
+  "connector.onePassword.machineOffline": "Çevrimdışı",
+  "connector.onePassword.machineNeedsUpdate": "1Password'ü kullanmak için sunucuyu güncelleyin",
+  "connector.onePassword.machineChecking": "Denetleniyor",
+  "connector.onePassword.machineConnect": "Bağla",
+  "connector.onePassword.machineRemove": "Kaldır",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Tarayıcı girişlerini Bitwarden'dan doldurun.",
   "connector.bitwarden.setup":

@@ -535,6 +535,29 @@ export const messages = {
     "{host} verbindt met een serviceaccounttoken. Maak op 1Password.com een serviceaccount dat alleen de kluis kan lezen die je met Pokebots deelt, en plak het token ervan hier. {host} controleert het token en bewaart het; deze computer niet. Agents zien nooit een wachtwoord.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} vergeet het token. De kluis en het serviceaccount blijven in 1Password; verwijder ze daar als je ze niet meer nodig hebt.",
+  "connector.onePassword.machinesTitle": "Je apparaten",
+  "connector.onePassword.machinesDescription":
+    "Pokebots maakt een apart serviceaccount met alleen leesrechten voor elke server die je bezit of beheert. Elke server leest de gedeelde kluis met een eigen token, zodat je één server los kunt afsluiten.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots kiest niet wie de kluis nog meer kan lezen. Deel de kluis in 1Password om teamleden toegang te geven.",
+  "connector.onePassword.connectAllMachines": "Al mijn apparaten verbinden",
+  "connector.onePassword.machinesAutomatic": "Nieuwe apparaten automatisch instellen",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots stelt elke nieuwe server die je bezit of beheert één keer in. Een server die je hebt verwijderd, stelt het niet opnieuw in.",
+  "connector.onePassword.machinesEmpty": "Je bent nog geen servers toegetreden.",
+  "connector.onePassword.machineConnected": { one: "Verbonden · {count} login", other: "Verbonden · {count} logins" },
+  "connector.onePassword.machineConnectedNoCount": "Verbonden",
+  "connector.onePassword.machineNotSetUp": "Niet ingesteld",
+  "connector.onePassword.machineSettingUp": "Instellen",
+  "connector.onePassword.machineFailed": "Mislukt: {reason}",
+  "connector.onePassword.machineRemoved":
+    "Verwijderd. De server is zijn token vergeten. Trek ook „{name}” in op 1Password.com via Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Alleen een eigenaar of beheerder kan deze server instellen",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Werk de server bij om 1Password te gebruiken",
+  "connector.onePassword.machineChecking": "Controleren",
+  "connector.onePassword.machineConnect": "Verbinden",
+  "connector.onePassword.machineRemove": "Verwijderen",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Vul browserlogins in vanuit Bitwarden.",
   "connector.bitwarden.setup":

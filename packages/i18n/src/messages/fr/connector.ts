@@ -543,6 +543,32 @@ export const messages = {
     "{host} se connecte avec un jeton de compte de service. Sur 1Password.com, créez un compte de service qui ne peut lire que le coffre que vous partagez avec Pokebots, puis collez son jeton ici. {host} vérifie le jeton et le conserve ; cet ordinateur ne le conserve pas. Les agents ne voient jamais de mot de passe.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} oublie le jeton. Le coffre et le compte de service restent dans 1Password ; supprimez-les là-bas si vous n’en avez plus besoin.",
+  "connector.onePassword.machinesTitle": "Vos machines",
+  "connector.onePassword.machinesDescription":
+    "Pokebots crée un compte de service en lecture seule distinct pour chaque serveur que vous possédez ou gérez. Chaque serveur lit le coffre partagé avec son propre jeton : vous pouvez couper un seul serveur.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots ne choisit pas qui d’autre peut lire le coffre. Pour donner l’accès à vos coéquipiers, partagez le coffre dans 1Password.",
+  "connector.onePassword.connectAllMachines": "Connecter toutes mes machines",
+  "connector.onePassword.machinesAutomatic": "Configurer automatiquement les nouvelles machines",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots configure une fois chaque nouveau serveur que vous possédez ou gérez. Il ne configure pas de nouveau un serveur que vous avez retiré.",
+  "connector.onePassword.machinesEmpty": "Vous n’avez encore rejoint aucun serveur.",
+  "connector.onePassword.machineConnected": {
+    one: "Connecté · {count} identifiant",
+    other: "Connecté · {count} identifiants",
+  },
+  "connector.onePassword.machineConnectedNoCount": "Connecté",
+  "connector.onePassword.machineNotSetUp": "Non configuré",
+  "connector.onePassword.machineSettingUp": "Configuration",
+  "connector.onePassword.machineFailed": "Échec : {reason}",
+  "connector.onePassword.machineRemoved":
+    "Retiré. Le serveur a oublié son jeton. Pour arrêter aussi « {name} », révoquez-le sur 1Password.com dans Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Seul un propriétaire ou un administrateur peut configurer ce serveur",
+  "connector.onePassword.machineOffline": "Hors ligne",
+  "connector.onePassword.machineNeedsUpdate": "Mettez à jour le serveur pour utiliser 1Password",
+  "connector.onePassword.machineChecking": "Vérification",
+  "connector.onePassword.machineConnect": "Connecter",
+  "connector.onePassword.machineRemove": "Retirer",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Remplir les identifiants du navigateur depuis Bitwarden.",
   "connector.bitwarden.setup":
