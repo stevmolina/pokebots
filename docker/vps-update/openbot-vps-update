@@ -75,6 +75,13 @@ MIRROR_JOB=$UPDATE_DIR/mirror.job
 MIRROR_REFRESH_SECONDS=${MIRROR_REFRESH_SECONDS:-600}
 # The disk must keep this much free space after a copy to the mirror.
 MIRROR_MIN_FREE_BYTES=${MIRROR_MIN_FREE_BYTES:-1073741824}
+# A pull needs this much free space in PULL_SPACE_DIR, where Docker and containerd keep images. One
+# OpenBot image takes about 2 GB, and the download needs room for its layers too. Below it, `stage`
+# downloads nothing, so a full disk never stops the other services of the host.
+PULL_MIN_FREE_BYTES=${PULL_MIN_FREE_BYTES:-6442450944}
+PULL_SPACE_DIR=${PULL_SPACE_DIR:-/var/lib}
+# The label that each OpenBot image has. prune_images deletes only images with it.
+IMAGE_LABEL=${IMAGE_LABEL:-org.opencontainers.image.title=OpenBot}
 # A stopped copy runs one rsync for each folder in SPLIT_ROOT/<agent>/ and for each other folder at
 # the root of the volume, SYNC_JOBS at once (copy_tree).
 SPLIT_ROOT=OpenBot/Agents
@@ -243,8 +250,14 @@ volume_dir() {
 # build is staged, it starts the pre-copy job, which keeps the mirror less than
 # MIRROR_REFRESH_SECONDS old. With $1 = 0 it does not: an install follows at once.
 stage() {
-  local precopy=${1:-1} pulled_id running_id status server
+  local precopy=${1:-1} pulled_id running_id status server available
+  prune_images
+  available=$(free_bytes "$PULL_SPACE_DIR" 2>/dev/null || true)
+  if [[ $available =~ ^[0-9]+$ ]] && [ "$available" -lt "$PULL_MIN_FREE_BYTES" ]; then
+    fail "Not downloading $IMAGE_REF: $PULL_SPACE_DIR has $((available / 1048576)) MiB free, a pull needs $((PULL_MIN_FREE_BYTES / 1048576)) MiB."
+  fi
   "$DOCKER" pull --quiet "$IMAGE_REF" >/dev/null || fail "The image $IMAGE_REF did not download."
+  prune_images
   pulled_id=$(image_id "$IMAGE_REF")
   running_id=$(container_image)
   [ -n "$pulled_id" ] || fail "The image $IMAGE_REF cannot be read."
@@ -281,6 +294,15 @@ stage() {
     rm -f "$STATUS/staged.ready"
     log "Not staged: $IMAGE_REF is $BUILD_VERSION ${BUILD_REVISION:-?} (${BUILD_CREATED:-no time}), not newer than $running_version ${running_revision:-?} (${running_created:-no time})."
   fi
+}
+
+# Deletes the OpenBot images without a tag. Each pull of a new build of IMAGE_REF takes the tag from
+# the image before it, and each install moves PREVIOUS_TAG, so the older image loses its name. Each
+# one is about 2 GB and nothing deleted them: on 2026-11-30 eleven of them, from three days of
+# builds, filled the 72 GB disk of the Resorsi VPS. Docker keeps an image that has a tag or that a
+# container uses, so the running, previous and staged images stay.
+prune_images() {
+  "$DOCKER" image prune --force --filter "label=$IMAGE_LABEL" >/dev/null || log "Could not delete the old OpenBot images."
 }
 
 # The complete backups of this stack, newest first.

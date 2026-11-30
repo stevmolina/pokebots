@@ -430,7 +430,7 @@ it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes th
 
 | Part | What it does |
 | --- | --- |
-| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. |
+| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
 | `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
 | `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. |
 | `status/enabled` | OpenBot offers updates from the app only when this file is there. |

@@ -327,6 +327,8 @@ async function main(): Promise<void> {
       "LOCK_FILE=/work/lock",
       "HEALTH_TIMEOUT_SECONDS=4",
       "POLL_SECONDS=0.2",
+      "PULL_SPACE_DIR=/work",
+      "PULL_MIN_FREE_BYTES=1",
       "",
     ].join("\n"),
   );
@@ -360,13 +362,31 @@ async function main(): Promise<void> {
     shell(`touch -d @1764000000.100000000 /work/data/${DATABASE}`);
     await ruleParity();
 
-    // `stage` with a newer build of the same version.
+    // `stage` downloads nothing when the disk is nearly full.
     await setRegistry(NEW);
+    const pullsBefore = (await fakeLog()).filter((line) => line.startsWith("pull")).length;
+    const full = shell(
+      "PULL_MIN_FREE_BYTES=999999999999999 OPENBOT_VPS_UPDATE_CONFIG=/dev/null DOCKER=/work/fake/docker STACK_DIR=/work/stack UPDATE_DIR=/work/update LOCK_FILE=/work/lock PULL_SPACE_DIR=/work /opt/vps-update/openbot-vps-update stage",
+    );
+    check(
+      "stage skips the download on a nearly full disk",
+      full.status !== 0 &&
+        full.stderr.includes("Not downloading") &&
+        (await fakeLog()).filter((line) => line.startsWith("pull")).length === pullsBefore,
+      `exit ${full.status}: ${full.stderr.trim().split("\n").at(-1)}`,
+    );
+
+    // `stage` with a newer build of the same version.
     let result = script("stage");
     check(
       "stage writes a newer build",
       (await read(join(work, "update/status/staged.ready"))) === "0.73.0 9c41d2e07 2026-11-26T19:04:00Z",
       `exit ${result.status}: ${await read(join(work, "update/status/staged.ready"))}`,
+    );
+    check(
+      "stage deletes the untagged OpenBot images",
+      (await fakeLog()).includes("image prune --force --filter label=org.opencontainers.image.title=OpenBot"),
+      "no image prune in the docker log",
     );
     check(
       "stage never replaces the container",
