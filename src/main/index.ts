@@ -656,6 +656,7 @@ const {
   forwardGitHubConnectorStatus,
   forwardLinkAccountStatus,
   forwardOnePasswordConnectorStatus,
+  forwardOnePasswordMachines,
   forwardBitwardenConnectorStatus,
   forwardPasswordManagerStatus,
   forwardVaultState,
@@ -958,6 +959,7 @@ function registerIpcHandlers({
   githubConnector,
   linkAccount,
   onePasswordConnector,
+  onePasswordMachines,
   bitwardenConnector,
   rooms,
   channelBridge,
@@ -1104,7 +1106,7 @@ function registerIpcHandlers({
     }),
     ...githubConnectorIpcHandlers({ githubConnector, remoteServers, openExternal: openLink }),
     ...linkAccountIpcHandlers({ linkAccount }),
-    ...onePasswordConnectorIpcHandlers({ onePasswordConnector, remoteServers }),
+    ...onePasswordConnectorIpcHandlers({ onePasswordConnector, onePasswordMachines, remoteServers }),
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector, remoteServers }),
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
@@ -1900,6 +1902,7 @@ if (!hasSingleInstanceLock) {
       built.githubConnector.onChanged(forwardGitHubConnectorStatus);
       built.linkAccount.onChanged(forwardLinkAccountStatus);
       built.onePasswordConnector.onChanged(forwardOnePasswordConnectorStatus);
+      built.onePasswordMachines.onChanged(forwardOnePasswordMachines);
       built.bitwardenConnector.onChanged(forwardBitwardenConnectorStatus);
       built.passwordManagers.onChanged(forwardPasswordManagerStatus);
       built.vault.onChanged(forwardVaultState);

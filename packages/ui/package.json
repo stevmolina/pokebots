@@ -272,6 +272,7 @@
     "./features/settings/BitwardenConnectorPanel": "./src/features/settings/BitwardenConnectorPanel.tsx",
     "./features/settings/AgentComputerPanel": "./src/features/settings/AgentComputerPanel.tsx",
     "./features/settings/OnePasswordConnectorPanel": "./src/features/settings/OnePasswordConnectorPanel.tsx",
+    "./features/settings/OnePasswordMachinesSection": "./src/features/settings/OnePasswordMachinesSection.tsx",
     "./features/settings/ProtonPassConnectorPanel": "./src/features/settings/ProtonPassConnectorPanel.tsx",
     "./features/settings/KeeperConnectorPanel": "./src/features/settings/KeeperConnectorPanel.tsx",
     "./features/settings/SlackIntegrationPanel": "./src/features/settings/SlackIntegrationPanel.tsx",

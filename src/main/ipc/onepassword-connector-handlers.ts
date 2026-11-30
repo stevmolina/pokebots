@@ -1,6 +1,7 @@
 // The one 1Password connection of this computer: connect through the 1Password CLI or with a pasted
 // service account token, cancel, and disconnect. The `host*` endpoints read, connect with a token,
-// and disconnect a joined server's connection (`onepassword-connector-v1`).
+// and disconnect a joined server's connection (`onepassword-connector-v1`). The `*Machines` endpoints
+// set up the joined servers of the user from this computer, each with its own service account.
 
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
@@ -18,6 +19,7 @@ import { registerSecretValue } from "@pokebots/logging";
 import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { OnePasswordConnectorService } from "../onepassword-connector-service";
+import type { OnePasswordMachinesService } from "../onepassword-machines-service";
 import type { ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteWorkflowError } from "../remote-service-effects";
@@ -33,6 +35,10 @@ export interface OnePasswordConnectorIpcDependencies {
   onePasswordConnector: Pick<
     OnePasswordConnectorService,
     "status" | "checkSetup" | "installCli" | "openApp" | "connect" | "connectWithToken" | "cancel" | "disconnect"
+  >;
+  onePasswordMachines: Pick<
+    OnePasswordMachinesService,
+    "machines" | "connectMachine" | "connectAllMachines" | "removeMachine" | "setAutomatic"
   >;
   remoteServers: {
     supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
@@ -52,6 +58,11 @@ function decodeConnectInput(value: unknown): OnePasswordConnectInput {
   };
 }
 
+function decodeAutomatic(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid 1Password automatic setup setting.");
+  return value;
+}
+
 function decodeHostConnectInput(value: unknown): OnePasswordHostConnectInput {
   if (!isObject(value)) throw new Error("Invalid 1Password connect input.");
   const token = requireString(value.token, "token", MAX_TOKEN_LENGTH);
@@ -66,6 +77,7 @@ function decodeHostConnectInput(value: unknown): OnePasswordHostConnectInput {
  */
 export function onePasswordConnectorIpcHandlers({
   onePasswordConnector,
+  onePasswordMachines,
   remoteServers,
 }: OnePasswordConnectorIpcDependencies): Pick<IpcGroupHandlers, "onePasswordConnector"> {
   function post(serverId: string, path: string, body: OnePasswordHostConnectInput | Record<string, never> = {}) {
@@ -100,6 +112,20 @@ export function onePasswordConnectorIpcHandlers({
         local: () => runCauseEffect(onePasswordConnector.disconnect()),
         remote: (serverId) => post(serverId, ONEPASSWORD_CONNECTOR_ROUTES.disconnect),
       }),
+      // Local only, on purpose: this computer's 1Password app and CLI make each machine's token, and a
+      // joined server or the web client has neither. The renderer names a server only; main checks
+      // that it is a joined server that the user administers before anything is made for it.
+      machines: handler(() => runCauseEffect(onePasswordMachines.machines())),
+      connectMachine: payloadHandler(stringPayload("serverId"), (serverId) =>
+        runCauseEffect(onePasswordMachines.connectMachine(serverId)),
+      ),
+      connectAllMachines: handler(() => runCauseEffect(onePasswordMachines.connectAllMachines())),
+      removeMachine: payloadHandler(stringPayload("serverId"), (serverId) =>
+        runCauseEffect(onePasswordMachines.removeMachine(serverId)),
+      ),
+      setAutomaticMachines: payloadHandler(decodeAutomatic, (automatic) =>
+        runCauseEffect(onePasswordMachines.setAutomatic(automatic)),
+      ),
     },
   };
 }

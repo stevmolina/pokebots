@@ -514,12 +514,12 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.requestDetail": "Code {code} · {number}",
   "connector.whatsapp.approve": "Approve",
   "connector.whatsapp.deny": "Deny",
-  // Marketplace > 1Password: a vault that the user shares with OpenBot through a service account.
+  // Marketplace > 1Password: a vault that the user shares with Pokebots through a service account.
   "connector.onePassword.title": "1Password",
   "connector.onePassword.description":
     "Share a dedicated 1Password vault with Pokebots through a service account, so agents can sign in to sites in the Pokebots browser.",
   "connector.onePassword.howItWorks":
-    "Connecting sets up a “Shared with OpenBot” vault in your 1Password account and a service account that can read only that vault. Pokebots fills saved logins in its browser on this computer, so only the items you move into that vault are ever shared. Agents never see a password.",
+    "Connecting sets up a “Shared with Pokebots” vault in your 1Password account and a service account that can read only that vault. Pokebots fills saved logins in its browser on this computer, so only the items you move into that vault are ever shared. Agents never see a password.",
   "connector.onePassword.connect": "Connect 1Password",
   // The three setup steps before a connection, each with the one button it needs.
   "connector.onePassword.setupTitle": "Set up",
@@ -542,7 +542,7 @@ export const messages = defineMessages("connector", {
   "connector.onePassword.checkAgain": "Check again",
   "connector.onePassword.stepVaultTitle": "Create the shared vault",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots creates the vault “Shared with OpenBot” and a service account that can only read it. 1Password asks you to approve.",
+    "Pokebots creates the vault “Shared with Pokebots” and a service account that can only read it. 1Password asks you to approve.",
   // The last row of the setup steps: the other way to connect, without the CLI.
   "connector.onePassword.useTokenDescription":
     "Instead of these steps, paste a service account token from 1Password.com.",
@@ -575,12 +575,39 @@ export const messages = defineMessages("connector", {
     "{host} connects with a service account token. On 1Password.com, create a service account that can read only the vault you share with Pokebots, then paste its token here. {host} checks the token and keeps it; this computer does not. Agents never see a password.",
   "connector.onePassword.disconnectSummaryHost":
     "{host} forgets the token. The vault and the service account stay in 1Password; remove them there if you no longer need them.",
+  // The joined servers that this computer sets up, each with its own read-only service account.
+  "connector.onePassword.machinesTitle": "Your machines",
+  "connector.onePassword.machinesDescription":
+    "Pokebots makes a separate read-only service account for each server that you own or manage. Each server reads the shared vault with its own token, so you can cut off one server alone.",
+  "connector.onePassword.machinesShareNote":
+    "Pokebots does not choose who else can read the vault. To give teammates access, share the vault in 1Password.",
+  "connector.onePassword.connectAllMachines": "Connect all my machines",
+  "connector.onePassword.machinesAutomatic": "Set up new machines automatically",
+  "connector.onePassword.machinesAutomaticDescription":
+    "Pokebots sets up each new server that you own or manage once. It does not set up a server again after you remove it.",
+  "connector.onePassword.machinesEmpty": "You have no joined servers yet.",
+  // {count} is a number, such as 3.
+  "connector.onePassword.machineConnected": { one: "Connected · {count} login", other: "Connected · {count} logins" },
+  "connector.onePassword.machineConnectedNoCount": "Connected",
+  "connector.onePassword.machineNotSetUp": "Not set up",
+  "connector.onePassword.machineSettingUp": "Setting up",
+  // {reason} is a sentence that tells why, such as "Pokebots cannot reach the server."
+  "connector.onePassword.machineFailed": "Failed: {reason}",
+  // {name} is the service account name, such as “Pokebots on Studio”.
+  "connector.onePassword.machineRemoved":
+    "Removed. The server forgot its token. To stop “{name}” too, revoke it on 1Password.com in Developer > Service accounts.",
+  "connector.onePassword.machineMember": "Only an owner or admin can set up this server",
+  "connector.onePassword.machineOffline": "Offline",
+  "connector.onePassword.machineNeedsUpdate": "Update the server to use 1Password",
+  "connector.onePassword.machineChecking": "Checking",
+  "connector.onePassword.machineConnect": "Connect",
+  "connector.onePassword.machineRemove": "Remove",
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Fill browser logins from Bitwarden.",
   "connector.bitwarden.setup":
-    "Install the Bitwarden CLI and sign in with bw login. Create a folder named Shared with OpenBot and put only the logins that agents may use in it. Run bw unlock --raw and paste the session key below. Do not paste your master password.",
+    "Install the Bitwarden CLI and sign in with bw login. Create a folder named Shared with Pokebots and put only the logins that agents may use in it. Run bw unlock --raw and paste the session key below. Do not paste your master password.",
   "connector.bitwarden.scope":
-    "All agents on this computer can use matching logins in Shared with OpenBot. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
+    "All agents on this computer can use matching logins in Shared with Pokebots. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
   "connector.bitwarden.session":
     "The session key stays in memory. Connect again after 8 hours without vault use or after Pokebots exits. Disconnect stops Pokebots access; it does not lock other Bitwarden clients.",
   "connector.bitwarden.sessionKey": "Bitwarden session key",
@@ -595,9 +622,9 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.actionFailed": "Pokebots could not change the Bitwarden connection.",
   "connector.bitwarden.descriptionHost": "Fill browser logins on {host} from Bitwarden or Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Shared with OpenBot and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key. Enter the server address, client_id, client_secret and your master password below.",
+    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Shared with Pokebots and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key. Enter the server address, client_id, client_secret and your master password below.",
   "connector.bitwarden.scopeHost":
-    "All agents on {host} can use matching logins in Shared with OpenBot. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
+    "All agents on {host} can use matching logins in Shared with Pokebots. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
   "connector.bitwarden.sessionHost":
     "{host} keeps the API key and the master password encrypted, so it can unlock again after a restart. This computer does not keep them. Disconnect removes them from {host}. {host} must reach the server address over HTTPS.",
   "connector.bitwarden.serverUrl": "Server address",
@@ -605,7 +632,7 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.folderDescription":
     "Move a login into this folder in Bitwarden to let agents sign in with it. Remove it to stop.",
   // The exact folder name that OpenBot looks for in the vault. Keep it in English.
-  "connector.bitwarden.folderName": "Shared with OpenBot",
+  "connector.bitwarden.folderName": "Shared with Pokebots",
   "connector.bitwarden.folderKind": "Folder in Bitwarden",
   "connector.bitwarden.clientId": "API key client_id",
   "connector.bitwarden.clientSecret": "API key client_secret",
@@ -626,8 +653,8 @@ export const messages = defineMessages("connector", {
     "Connect opens the Proton sign-in in your browser. Then Pokebots makes the shared vault and keeps only a read-only key for it.",
   "connector.protonPass.setupDescriptionHost":
     "Connect opens the Proton sign-in in your browser. Then {host} makes the shared vault and keeps only a read-only key for it.",
-  // The exact vault name that OpenBot makes in Proton Pass. Keep it in English.
-  "connector.protonPass.vaultName": "Shared with OpenBot",
+  // The exact vault name that Pokebots makes in Proton Pass. Keep it in English.
+  "connector.protonPass.vaultName": "Shared with Pokebots",
   "connector.protonPass.vaultSetup": "Pokebots makes this vault when you connect. Move logins into it to share them.",
   "connector.protonPass.showSteps": "Show steps",
   "connector.protonPass.stepsLabel": "Connect steps",
@@ -691,8 +718,8 @@ export const messages = defineMessages("connector", {
     "Enter your Keeper email and master password. {host} gives them to Keeper Commander once and does not keep them. Keeper Commander is Keeper's command-line tool.",
   "connector.keeper.emailLabel": "Email",
   "connector.keeper.passwordLabel": "Master password",
-  // The exact folder name that OpenBot makes in Keeper. Keep it in English.
-  "connector.keeper.folderName": "Shared with OpenBot",
+  // The exact folder name that Pokebots makes in Keeper. Keep it in English.
+  "connector.keeper.folderName": "Shared with Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots makes this folder in your vault when you connect. Move logins into it to share them.",
   "connector.keeper.showSteps": "Show steps",

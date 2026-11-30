@@ -40,16 +40,21 @@ export const messages = {
   "error.connector.onePasswordNoVault": "חשבון השירות לא יכול לקרוא אף כספת. יש לתת לו גישה לכספת ולנסות שוב.",
   "error.connector.onePasswordFileUnreadable": "קובץ החיבור ל-1Password אינו קריא.",
   "error.connector.onePasswordFileTooLarge": "קובץ החיבור ל-1Password גדול מדי.",
+  "error.connector.onePasswordMachineNeedsConnection": "יש לחבר קודם את 1Password במחשב הזה.",
+  "error.connector.onePasswordMachineChooseAccount":
+    "ה־1Password CLI מחובר ליותר מחשבון אחד. יש לנתק את 1Password במחשב הזה, לחבר אותו שוב עם ה־CLI ולבחור חשבון.",
+  "error.connector.onePasswordMachineUnreachable": "Pokebots לא מצליח להגיע לשרת. יש לוודא שהוא מקוון ולנסות שוב.",
+  "error.connector.onePasswordMachineNotConnected": "השרת לא התחבר ל־1Password.",
   "error.connector.bitwardenFailed":
-    "לא ניתן לקרוא את Bitwarden. יש להתקין את ה-CLI bw, להתחבר, לבטל את הנעילה וליצור תיקייה אחת בשם Shared with OpenBot. יש להתחבר עם מפתח סשן חדש.",
+    "לא ניתן לקרוא את Bitwarden. יש להתקין את ה-CLI bw, להתחבר, לבטל את הנעילה וליצור תיקייה אחת בשם Shared with Pokebots. יש להתחבר עם מפתח סשן חדש.",
   "error.connector.bitwardenCliMissing":
     "Pokebots לא מוצא את ה-CLI של Bitwarden. התקינו את bw, ודאו שהוא פועל בטרמינל חדש ואז התחברו שוב.",
   "error.connector.bitwardenFolderMissing":
-    "ב-Bitwarden צריכה להיות בדיוק תיקייה אחת בשם Shared with OpenBot. צרו אותה או מחקו את התיקייה העודפת, ואז התחברו שוב.",
+    "ב-Bitwarden צריכה להיות בדיוק תיקייה אחת בשם Shared with Pokebots. צרו אותה או מחקו את התיקייה העודפת, ואז התחברו שוב.",
   "error.connector.bitwardenHostInput":
     "יש להזין כתובת שרת HTTPS, את client_id ו-client_secret של מפתח ה-API ואת הסיסמה הראשית.",
   "error.connector.bitwardenHostFailed":
-    "לא ניתן לפתוח את Bitwarden בשרת הזה. יש לבדוק את כתובת השרת, את מפתח ה-API ואת הסיסמה הראשית, ולוודא שתיקייה אחת נקראת Shared with OpenBot. לאחר מכן יש להתחבר שוב.",
+    "לא ניתן לפתוח את Bitwarden בשרת הזה. יש לבדוק את כתובת השרת, את מפתח ה-API ואת הסיסמה הראשית, ולוודא שתיקייה אחת נקראת Shared with Pokebots. לאחר מכן יש להתחבר שוב.",
   "error.connector.bitwardenCliInstallFailed":
     "לא ניתן להתקין את ה-CLI של Bitwarden בשרת הזה. יש לבדוק את חיבור הרשת שלו ולהתחבר שוב.",
   "error.connector.bitwardenFileUnreadable": "קובץ החיבור ל-Bitwarden אינו קריא.",
@@ -70,7 +75,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "קובץ החיבור ל-Proton Pass אינו קריא.",
   "error.connector.protonPassSignInTimeout": "ההתחברות ל-Proton נמשכה זמן רב מדי. יש להתחבר שוב.",
   "error.connector.protonPassSetupFailed":
-    "לא ניתן ליצור ב-Proton Pass את הכספת Shared with OpenBot או את מפתח הגישה שלה. יש להתחבר שוב.",
+    "לא ניתן ליצור ב-Proton Pass את הכספת Shared with Pokebots או את מפתח הגישה שלה. יש להתחבר שוב.",
   "error.connector.keeperFailed": "לא ניתן לחבר את Keeper. יש להתחבר שוב.",
   "error.connector.keeperCliInstallFailed": "לא ניתן להתקין את Keeper Commander. יש לבדוק את חיבור הרשת ולהתחבר שוב.",
   "error.connector.keeperPassword": "האימייל או הסיסמה הראשית שגויים.",

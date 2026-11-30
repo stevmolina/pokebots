@@ -2128,6 +2128,8 @@ function saveBitwardenCliState(change: Partial<BitwardenCliState>): void {
   mkdirSync(bitwardenData, { recursive: true });
   writeFileSync(join(bitwardenData, "data.json"), JSON.stringify({ ...bitwardenCliState(), ...change }));
 }
+/** The Bitwarden folder name before the rename. */
+const LEGACY_BW_FOLDER = "Shared with OpenBot";
 const fakeBitwardenCli: BitwardenCliRunner = async (_executable, args, env) => {
   bitwardenCalls.push({ args, env: { ...env } });
   if (env.BITWARDENCLI_APPDATA_DIR !== bitwardenData) throw new Error("bw ran outside the host data folder.");
@@ -2171,8 +2173,12 @@ const fakeBitwardenCli: BitwardenCliRunner = async (_executable, args, env) => {
     login: { username: "ada", password: BW_LOGIN_PASSWORD, uris: [{ uri: "https://example.com/login", match: null }] },
   };
   if (command === "sync") return "Syncing complete.";
+  // The older folder comes first: the folder of the new name wins over it.
   if (command === "list" && target === "folders")
-    return JSON.stringify([{ id: "shared", name: "Shared with OpenBot" }]);
+    return JSON.stringify([
+      { id: "older", name: LEGACY_BW_FOLDER },
+      { id: "shared", name: "Shared with Pokebots" },
+    ]);
   if (command === "list" && target === "items") return JSON.stringify([item]);
   if (command === "get" && target === "item") return JSON.stringify(item);
   throw new Error(`Unexpected bw call: ${command}`);
