@@ -44,10 +44,10 @@ import { PrototypeApp } from "./prototype-support";
 import "../src/features/web-client/web-client.css";
 import "./PeopleInvitesPrototype.css";
 
-export type PrototypeDirection = "friends-sidebar" | "one-new-sheet" | "people-tab-inbox" | "temporary-people";
+type PrototypeDirection = "friends-sidebar" | "one-new-sheet" | "people-tab-inbox" | "temporary-people";
 export type PeoplePresence = "open" | "hidden";
 export type PrototypeScreen = "people" | "profile" | "invite" | "conversation" | "setting";
-export type PrototypeSurface = "web" | "desktop";
+type PrototypeSurface = "web" | "desktop";
 
 interface PrototypeServer {
   key: string;
@@ -851,7 +851,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
                 <SwitchField
                   label="Let people invite Research"
                   description="Shows Research on your profile with an Invite button."
-                  checked={agentSharing.research}
+                  checked={agentSharing.research === true}
                   onChange={(checked) =>
                     setAgentSharing((draft) => {
                       draft.research = checked;
@@ -1495,7 +1495,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
               <SwitchField
                 label="Let people invite Research"
                 description="Friends can invite Research from your profile."
-                checked={agentSharing.research}
+                checked={agentSharing.research === true}
                 onChange={(checked) =>
                   setAgentSharing((draft) => {
                     draft.research = checked;
