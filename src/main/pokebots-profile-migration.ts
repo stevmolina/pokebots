@@ -35,6 +35,7 @@ import {
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Option, Schema } from "effect";
 import { withTransaction } from "../backend/database/sqlite-transaction";
 
 export const PROFILE_MIGRATION_MARKER_FILE = "pokebots-migration-complete.json";
@@ -182,13 +183,18 @@ function lockPathFor(profilePath: string): string {
   return `${profilePath}.pokebots-migration.lock`;
 }
 
+function errorCodeOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
 function defaultIsProcessAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return errorCodeOf(error) === "EPERM";
   }
 }
 
@@ -223,42 +229,43 @@ async function atomicWriteJson(filePath: string, payload: unknown): Promise<void
   await rename(tempPath, filePath);
 }
 
-function asObject(value: unknown): object | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
-}
+const MigrationPhaseSchema = Schema.Literals(["staging", "verifying", "committing", "completed"]);
+
+const ProfileMigrationMarkerSchema = Schema.Struct({
+  markerVersion: Schema.Literal(PROFILE_MIGRATION_MARKER_VERSION),
+  sourcePath: Schema.String,
+  targetPath: Schema.String,
+  completedAt: Schema.String,
+  sourcePreserved: Schema.Literal(true),
+  schemaVersion: Schema.NullOr(Schema.Int),
+  fileCount: Schema.Number,
+  symlinkCount: Schema.Number,
+  databaseSha256: Schema.NullOr(Schema.String),
+});
+
+const MigrationStateFileSchema = Schema.Struct({
+  phase: MigrationPhaseSchema,
+  sourcePath: Schema.String,
+  targetPath: Schema.String,
+  stagingPath: Schema.String,
+  updatedAt: Schema.String,
+});
+
+const LockFileRecordSchema = Schema.Struct({
+  pid: Schema.Number,
+  createdAt: Schema.String,
+  sourcePath: Schema.String,
+  targetPath: Schema.String,
+});
+
+const decodeCompletionMarker = Schema.decodeUnknownOption(Schema.fromJsonString(ProfileMigrationMarkerSchema));
+const decodeStateFile = Schema.decodeUnknownOption(Schema.fromJsonString(MigrationStateFileSchema));
+const decodeLockFileRecord = Schema.decodeUnknownOption(Schema.fromJsonString(LockFileRecordSchema));
 
 async function readCompletionMarker(profilePath: string): Promise<ProfileMigrationMarker | null> {
   const markerPath = join(profilePath, PROFILE_MIGRATION_MARKER_FILE);
   try {
-    const candidate = asObject(
-      JSON.parse(await readFile(markerPath, "utf8")),
-    ) as Partial<ProfileMigrationMarker> | null;
-    if (
-      candidate &&
-      candidate.markerVersion === PROFILE_MIGRATION_MARKER_VERSION &&
-      typeof candidate.sourcePath === "string" &&
-      typeof candidate.targetPath === "string" &&
-      typeof candidate.completedAt === "string" &&
-      candidate.sourcePreserved === true &&
-      (candidate.schemaVersion === null ||
-        (typeof candidate.schemaVersion === "number" && Number.isInteger(candidate.schemaVersion))) &&
-      typeof candidate.fileCount === "number" &&
-      typeof candidate.symlinkCount === "number" &&
-      (candidate.databaseSha256 === null || typeof candidate.databaseSha256 === "string")
-    ) {
-      return {
-        markerVersion: PROFILE_MIGRATION_MARKER_VERSION,
-        sourcePath: candidate.sourcePath,
-        targetPath: candidate.targetPath,
-        completedAt: candidate.completedAt,
-        sourcePreserved: true,
-        schemaVersion: candidate.schemaVersion,
-        fileCount: candidate.fileCount,
-        symlinkCount: candidate.symlinkCount,
-        databaseSha256: candidate.databaseSha256,
-      };
-    }
-    return null;
+    return Option.getOrNull(decodeCompletionMarker(await readFile(markerPath, "utf8")));
   } catch {
     return null;
   }
@@ -266,27 +273,7 @@ async function readCompletionMarker(profilePath: string): Promise<ProfileMigrati
 
 async function readStateFile(statePath: string): Promise<MigrationStateFile | null> {
   try {
-    const candidate = asObject(JSON.parse(await readFile(statePath, "utf8"))) as Partial<MigrationStateFile> | null;
-    if (
-      candidate &&
-      (candidate.phase === "staging" ||
-        candidate.phase === "verifying" ||
-        candidate.phase === "committing" ||
-        candidate.phase === "completed") &&
-      typeof candidate.sourcePath === "string" &&
-      typeof candidate.targetPath === "string" &&
-      typeof candidate.stagingPath === "string" &&
-      typeof candidate.updatedAt === "string"
-    ) {
-      return {
-        phase: candidate.phase,
-        sourcePath: candidate.sourcePath,
-        targetPath: candidate.targetPath,
-        stagingPath: candidate.stagingPath,
-        updatedAt: candidate.updatedAt,
-      };
-    }
-    return null;
+    return Option.getOrNull(decodeStateFile(await readFile(statePath, "utf8")));
   } catch {
     return null;
   }
@@ -323,10 +310,9 @@ function readDatabaseSchemaVersionSync(dbPath: string): number | null {
     return withReadOnlyDatabase(dbPath, (db) => {
       const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get();
       if (!table) return null;
-      const row = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as
-        | { version?: unknown }
-        | undefined;
-      return typeof row?.version === "number" && Number.isInteger(row.version) ? row.version : null;
+      const row = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get();
+      const version = row?.version;
+      return typeof version === "number" && Number.isInteger(version) ? version : null;
     });
   } catch {
     return null;
@@ -388,13 +374,13 @@ async function acquireLockFile(
       }
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if (errorCodeOf(error) !== "EEXIST") {
         throw error;
       }
       const existing = await readFile(lockPath, "utf8")
-        .then((text) => JSON.parse(text) as Partial<LockFileRecord>)
+        .then((text) => Option.getOrNull(decodeLockFileRecord(text)))
         .catch(() => null);
-      if (existing && typeof existing.pid === "number" && isProcessAlive(existing.pid)) {
+      if (existing && isProcessAlive(existing.pid)) {
         return false;
       }
       // Stale lock from a dead process: remove and retry once.
@@ -419,25 +405,26 @@ function snapshotDatabaseSafely(sourceDbPath: string, stagedDbPath: string): Dat
     // Probe for active writers without mutating data.
     withTransaction(db, () => {});
 
-    const schemaRow = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as
-      | { version?: unknown }
-      | undefined;
-    if (typeof schemaRow?.version !== "number" || !Number.isInteger(schemaRow.version)) {
+    const schemaRow = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get();
+    const schemaVersion = schemaRow?.version;
+    if (typeof schemaVersion !== "number" || !Number.isInteger(schemaVersion)) {
       throw new Error("Source database is missing a valid schema_migrations version.");
     }
 
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-      .all() as { name: string }[];
+      .all();
     const tableRowCounts = new Map<string, number>();
     for (const table of tables) {
-      const quoted = `"${table.name.replaceAll('"', '""')}"`;
-      const row = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get() as { count: number };
-      tableRowCounts.set(table.name, Number(row.count));
+      const name = typeof table.name === "string" ? table.name : null;
+      if (!name) continue;
+      const quoted = `"${name.replaceAll('"', '""')}"`;
+      const row = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get();
+      tableRowCounts.set(name, Number(row?.count ?? 0));
     }
 
     db.exec(`VACUUM INTO ${escapeSqliteString(stagedDbPath)};`);
-    return { schemaVersion: schemaRow.version, tableRowCounts };
+    return { schemaVersion, tableRowCounts };
   } finally {
     db.close();
   }
@@ -445,7 +432,7 @@ function snapshotDatabaseSafely(sourceDbPath: string, stagedDbPath: string): Dat
 
 function verifyStagedDatabase(stagedDbPath: string, expected: DatabaseSnapshotExpectation): void {
   withReadOnlyDatabase(stagedDbPath, (db) => {
-    const quickCheck = db.prepare("PRAGMA quick_check(20)").all() as { quick_check?: string }[];
+    const quickCheck = db.prepare("PRAGMA quick_check(20)").all();
     if (quickCheck.length !== 1 || quickCheck[0]?.quick_check !== "ok") {
       throw new Error(`Staged database failed quick_check: ${JSON.stringify(quickCheck)}`);
     }
@@ -455,9 +442,7 @@ function verifyStagedDatabase(stagedDbPath: string, expected: DatabaseSnapshotEx
       throw new Error(`Staged database failed foreign_key_check with ${foreignKeys.length} violation(s).`);
     }
 
-    const schemaRow = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as
-      | { version?: unknown }
-      | undefined;
+    const schemaRow = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get();
     if (schemaRow?.version !== expected.schemaVersion) {
       throw new Error(
         `Staged database schema mismatch: expected ${expected.schemaVersion}, found ${String(schemaRow?.version)}.`,
@@ -466,10 +451,11 @@ function verifyStagedDatabase(stagedDbPath: string, expected: DatabaseSnapshotEx
 
     for (const [tableName, expectedCount] of expected.tableRowCounts) {
       const quoted = `"${tableName.replaceAll('"', '""')}"`;
-      const row = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get() as { count: number };
-      if (Number(row.count) !== expectedCount) {
+      const row = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get();
+      const actualCount = Number(row?.count ?? -1);
+      if (actualCount !== expectedCount) {
         throw new Error(
-          `Staged database table ${tableName} row count mismatch: expected ${expectedCount}, found ${row.count}.`,
+          `Staged database table ${tableName} row count mismatch: expected ${expectedCount}, found ${actualCount}.`,
         );
       }
     }
@@ -511,9 +497,7 @@ async function copyProfileTreeToStaging(
       await copyProfileTreeToStaging(sourceRoot, stagingRoot, manifest, relPath, injectFailureAt);
     } else if (info.isFile()) {
       if (injectFailureAt === "during-copy") {
-        const error = new Error("Simulated write failure during profile copy.") as NodeJS.ErrnoException;
-        error.code = "ENOSPC";
-        throw error;
+        throw Object.assign(new Error("Simulated write failure during profile copy."), { code: "ENOSPC" });
       }
       await copyFile(srcEntry, dstEntry);
       manifest.regularFiles.set(relPath, await sha256File(srcEntry));
@@ -778,7 +762,6 @@ export async function migrateLocalProfile(options: MigrateLocalProfileOptions): 
       ...(recoveredFromPhase ? { recoveredFromPhase } : {}),
     };
   } catch (error) {
-    const err = error as NodeJS.ErrnoException;
     const stagingPath = stagingPathFor(targetPath);
     const statePath = statePathFor(targetPath);
     // Clean up partial staging on non-crash failures so source stays the clean active path.
@@ -789,8 +772,8 @@ export async function migrateLocalProfile(options: MigrateLocalProfileOptions): 
       activeProfilePath: sourcePath,
       sourcePath,
       targetPath,
-      errorCode: err.code ?? "MIGRATION_FAILED",
-      reason: err.message || String(error),
+      errorCode: errorCodeOf(error) ?? "MIGRATION_FAILED",
+      reason: error instanceof Error ? error.message : String(error),
     };
   } finally {
     for (const lockPath of acquiredLocks.reverse()) {

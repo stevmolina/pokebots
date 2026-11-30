@@ -65,8 +65,8 @@ async function createReleasedFixtureProfile(
 function readMessageBodies(profileDir: string): string[] {
   const db = new DatabaseSync(join(profileDir, "openbot.db"), { readOnly: true });
   try {
-    const rows = db.prepare("SELECT body FROM messages ORDER BY id").all() as { body: string }[];
-    return rows.map((row) => row.body);
+    const rows = db.prepare("SELECT body FROM messages ORDER BY id").all();
+    return rows.map((row) => String(row.body ?? ""));
   } finally {
     db.close();
   }

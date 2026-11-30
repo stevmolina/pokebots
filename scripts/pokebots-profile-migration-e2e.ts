@@ -80,8 +80,8 @@ function countMessages(dir: string): number {
   const db = new DatabaseSync(join(dir, "openbot.db"));
   try {
     db.exec("PRAGMA query_only = ON;");
-    const row = db.prepare("SELECT COUNT(*) AS count FROM messages").get() as { count: number };
-    return Number(row.count);
+    const row = db.prepare("SELECT COUNT(*) AS count FROM messages").get();
+    return Number(row?.count ?? 0);
   } finally {
     db.close();
   }
