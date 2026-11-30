@@ -66,9 +66,30 @@
   transform: scale(0.94);
 }
 
-.sidebar-chat :is(.sidebar-chat-round, .sidebar-chat-toggle, .sidebar-pill-button) svg {
+.sidebar-chat :is(.sidebar-chat-round, .sidebar-chat-toggle, .sidebar-pill-button, .sidebar-chat-reconnect) svg {
   width: 18px;
   height: 18px;
+}
+
+/* Servers reconnecting on their own: a cloud and a count, instead of a banner in the list. */
+.sidebar-chat .sidebar-chat-reconnect.ui-button {
+  display: inline-flex;
+  height: var(--sidebar-chat-control);
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface);
+  box-shadow: var(--openbot-shadow-card);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat-reconnect-count {
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 /* The list: one zone that scrolls and is only as tall as its rows, and the free area under it. The

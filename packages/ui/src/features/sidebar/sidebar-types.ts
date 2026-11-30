@@ -250,6 +250,11 @@ export interface SidebarProps {
   chatHistory?: SidebarChatHistory | undefined;
   /** A new OpenBot version of the server. The header shows a button that opens its update. */
   serverUpdate?: { version: string; running: boolean; onOpen: () => void } | undefined;
+  /**
+   * Servers reconnecting on their own. The top bar shows a cloud and the count, and a click retries
+   * them. The chat pane shows no banner for these.
+   */
+  reconnect?: { count: number; name: string; onRetry: () => void } | undefined;
   /** Content at the end of the top bar, after its buttons. The desktop dev build puts the worktree branch here. */
   topbarDetail?: JSX.Element | undefined;
   agents: AgentProfile[];

@@ -234,6 +234,13 @@ type Story = StoryObj<typeof meta>;
 /** "Needs you" on top; "Working", the folders and "Settled" in the dock, with "Working" open. */
 export const Open: Story = {};
 
+/** Servers reconnecting on their own: a cloud and a count in the top bar. The list has no banner. */
+export const ReconnectCount: Story = {
+  args: {
+    reconnect: { count: 2, name: "Personal VPS", onRetry: fn() },
+  },
+};
+
 /**
  * "Working" with the agent that works, then "Done" with the agents that finished and have a reply that
  * the user did not read. Opening one of them reads the reply and moves it back to "Settled".

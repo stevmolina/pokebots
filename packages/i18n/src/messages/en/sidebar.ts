@@ -43,6 +43,10 @@ export const messages = defineMessages("sidebar", {
   "sidebar.topbar.forward": "Forward",
   "sidebar.topbar.forwardTo": "Forward to {name}",
   "sidebar.chat.search": "Search",
+  "sidebar.reconnect.label": {
+    one: "Reconnecting to {name}. Retry",
+    other: "{count} servers reconnecting. Retry",
+  },
   "sidebar.chat.newMenu": "New agent or channel",
   "sidebar.chat.unread": "Unread",
   "sidebar.chat.server": "On {name}",

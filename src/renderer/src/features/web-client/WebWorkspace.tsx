@@ -363,6 +363,7 @@ import {
   serverUpdateBadge,
   showServerUpdate,
 } from "../servers/server-update-flow";
+import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
 import type { HostClaudeAiToolsCalls } from "../settings/provider-claude-ai-tools";
 import type { HostClaudeCompactWindowCalls } from "../settings/provider-claude-compact-window";
@@ -3665,7 +3666,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     <WebPhoneBack onBack={phoneBack} onEdgePointerDown={startPhoneSwipe} />
                   </Show>
                   {/* While the chat loader covers the first load, the notice shows a banner when the server fails or waits long. */}
-                  <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+                  <Show
+                    when={
+                      connectionShown() &&
+                      !fullWindowLoading() &&
+                      !(
+                        isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue) &&
+                        workspace.state.workspaceLoaded
+                      )
+                    }
+                  >
+                    {connectionNotice()}
+                  </Show>
                   <Show when={workspace.state.status === "online" && workspace.state.panelsFailed}>
                     <ServerPanelLoadNotice
                       busy={workspace.state.panelsLoading}
@@ -3995,6 +4007,29 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       const id = server()?.id;
                       const badge = id ? serverUpdateBadge(id) : null;
                       return id && badge ? { ...badge, onOpen: () => void showServerUpdate(id) } : undefined;
+                    })()}
+                    reconnect={(() => {
+                      const quiet =
+                        isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue) &&
+                        workspace.state.workspaceLoaded;
+                      const list = toolbarReconnectServers(servers(), workspace.state.host?.hostId, quiet);
+                      const first = list[0];
+                      if (!first) return undefined;
+                      return {
+                        count: list.length,
+                        name: first.name,
+                        onRetry: () => {
+                          const activeId = workspace.state.host?.hostId;
+                          for (const item of list) {
+                            if (item.id === activeId) {
+                              void workspace.run(workspace.reconnect);
+                              continue;
+                            }
+                            const host = workspace.state.hosts.find((candidate) => candidate.hostId === item.id);
+                            if (host) void workspace.run(() => workspace.connect(host));
+                          }
+                        },
+                      };
                     })()}
                     serverMenu={{
                       servers: servers(),

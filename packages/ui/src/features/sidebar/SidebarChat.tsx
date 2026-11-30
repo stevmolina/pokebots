@@ -19,6 +19,7 @@ import {
   ChevronDown,
   CircleFadingArrowUp,
   Clock3,
+  Cloud,
   ContextMenu,
   DropdownMenu,
   Folder,
@@ -267,6 +268,25 @@ function SidebarChatTopbar(topProps: {
       >
         <Search aria-hidden="true" />
       </RoundButton>
+      <Show when={props.reconnect}>
+        {(reconnect) => {
+          const label = () => t("sidebar.reconnect.label", { count: reconnect().count, name: reconnect().name });
+          return (
+            <MotionTooltip content={label()}>
+              <Button
+                type="button"
+                variant="ghost"
+                class="sidebar-chat-reconnect no-drag"
+                aria-label={label()}
+                onClick={() => reconnect().onRetry()}
+              >
+                <Cloud aria-hidden="true" />
+                <span class="sidebar-chat-reconnect-count">{reconnect().count}</span>
+              </Button>
+            </MotionTooltip>
+          );
+        }}
+      </Show>
       <NewButton platform={platform()} />
     </div>
   );
