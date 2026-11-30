@@ -6,6 +6,7 @@ import {
   type OnePasswordSetup,
 } from "@pokebots/contracts/ipc";
 import { OnePasswordConnectorPanel } from "@pokebots/ui/features/settings/OnePasswordConnectorPanel";
+import { OnePasswordMachinesSection } from "@pokebots/ui/features/settings/OnePasswordMachinesSection";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { SettledArgs } from "./settled-args";
@@ -152,3 +153,58 @@ export const MachinesThree: Story = {
 
 /** No joined server yet, with the automatic setup off. */
 export const MachinesNone: Story = { args: machinesArgs({ automatic: false, machines: [] }) };
+
+const RESORSI = machine("resorsi", "Resorsi VPS", {
+  state: "connected",
+  loginCount: 12,
+  serviceAccountName: "Pokebots on Resorsi VPS",
+});
+const SETTABLE: OnePasswordMachine[] = [RESORSI, machine("personal", "Personal VPS", {})];
+
+const CANNOT: OnePasswordMachine[] = [
+  machine("friends", "Friends server", { state: "member" }),
+  machine("old-box", "Old box", { state: "needs-update" }),
+];
+
+/** The list is folded: one summary line, "Show machines", and "Set up all". */
+const MIXED = machinesArgs({ automatic: true, machines: [...SETTABLE, ...CANNOT] });
+
+export const MachinesSummaryCollapsed: Story = { args: MIXED };
+
+/** "Show machines" opens the list, the automatic switch and the note about teammates. */
+export const MachinesSummaryExpanded: Story = {
+  args: MIXED,
+  render: () => <SettledArgs>{() => <OnePasswordMachinesSection {...MIXED.machines} initiallyOpen />}</SettledArgs>,
+};
+
+/** Every server that can be set up is set up, so "Set up all" is gone. */
+export const MachinesSummaryAllSetUp: Story = {
+  args: machinesArgs({
+    automatic: true,
+    machines: [
+      RESORSI,
+      machine("personal", "Personal VPS", {
+        state: "connected",
+        loginCount: 4,
+        serviceAccountName: "Pokebots on Personal VPS",
+      }),
+      ...CANNOT,
+    ],
+  }),
+};
+
+/** Every server is one that this computer cannot set up, so there is no "Set up all". */
+export const MachinesSummaryNoneCanBeSetUp: Story = {
+  args: machinesArgs({ automatic: true, machines: CANNOT }),
+};
+
+/** "Set up all" shows progress while a server is being set up. */
+export const MachinesSummarySettingUp: Story = {
+  args: machinesArgs(
+    {
+      automatic: true,
+      machines: [RESORSI, machine("personal", "Personal VPS", { state: "setting-up" }), ...CANNOT],
+    },
+    true,
+  ),
+};

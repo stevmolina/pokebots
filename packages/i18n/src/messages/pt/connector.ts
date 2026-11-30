@@ -542,15 +542,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} esquece o token. O cofre e a conta de serviço continuam no 1Password; remova-os lá se não precisar mais deles.",
   "connector.onePassword.machinesTitle": "Suas máquinas",
-  "connector.onePassword.machinesDescription":
-    "O Pokebots cria uma conta de serviço somente leitura separada para cada servidor que você tem ou administra. Cada servidor lê o cofre compartilhado com o próprio token, então você pode cortar um servidor sozinho.",
   "connector.onePassword.machinesShareNote":
     "O Pokebots não escolhe quem mais pode ler o cofre. Para dar acesso a colegas, compartilhe o cofre no 1Password.",
-  "connector.onePassword.connectAllMachines": "Conectar todas as máquinas",
   "connector.onePassword.machinesAutomatic": "Configurar novas máquinas automaticamente",
   "connector.onePassword.machinesAutomaticDescription":
     "O Pokebots configura uma vez cada novo servidor que você tem ou administra. Ele não configura de novo um servidor que você removeu.",
   "connector.onePassword.machinesEmpty": "Você ainda não entrou em nenhum servidor.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} outro servidor não pode ser configurado",
+    other: "{count} outros servidores não podem ser configurados",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} de {count} máquina configurada",
+    other: "{done} de {count} máquinas configuradas",
+  },
+  "connector.onePassword.machinesSetUpAll": "Configurar todas",
+  "connector.onePassword.machinesShow": "Mostrar máquinas",
+  "connector.onePassword.machinesHide": "Ocultar máquinas",
   "connector.onePassword.machineConnected": { one: "Conectado · {count} login", other: "Conectado · {count} logins" },
   "connector.onePassword.machineConnectedNoCount": "Conectado",
   "connector.onePassword.machineNotSetUp": "Não configurado",

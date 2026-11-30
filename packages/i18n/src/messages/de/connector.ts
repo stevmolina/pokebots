@@ -558,15 +558,23 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} vergisst das Token. Der Tresor und das Dienstkonto bleiben in 1Password; entferne sie dort, wenn du sie nicht mehr brauchst.",
   "connector.onePassword.machinesTitle": "Deine Geräte",
-  "connector.onePassword.machinesDescription":
-    "Pokebots erstellt für jeden Server, den du besitzt oder verwaltest, ein eigenes Dienstkonto mit Lesezugriff. Jeder Server liest den geteilten Tresor mit seinem eigenen Token, damit du einen Server allein trennen kannst.",
   "connector.onePassword.machinesShareNote":
     "Pokebots legt nicht fest, wer den Tresor sonst noch lesen darf. Teile den Tresor in 1Password, um Teammitgliedern Zugriff zu geben.",
-  "connector.onePassword.connectAllMachines": "Alle Geräte verbinden",
   "connector.onePassword.machinesAutomatic": "Neue Geräte automatisch einrichten",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots richtet jeden neuen Server, den du besitzt oder verwaltest, einmal ein. Nachdem du einen Server entfernt hast, richtet Pokebots ihn nicht erneut ein.",
   "connector.onePassword.machinesEmpty": "Du hast noch keine beigetretenen Server.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} anderer Server kann nicht eingerichtet werden",
+    other: "{count} andere Server können nicht eingerichtet werden",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "{done} von {count} Gerät eingerichtet",
+    other: "{done} von {count} Geräten eingerichtet",
+  },
+  "connector.onePassword.machinesSetUpAll": "Alle einrichten",
+  "connector.onePassword.machinesShow": "Geräte anzeigen",
+  "connector.onePassword.machinesHide": "Geräte ausblenden",
   "connector.onePassword.machineConnected": {
     one: "Verbunden · {count} Anmeldung",
     other: "Verbunden · {count} Anmeldungen",

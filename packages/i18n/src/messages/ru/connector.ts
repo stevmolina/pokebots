@@ -571,15 +571,27 @@ export const messages = {
   "connector.onePassword.disconnectSummaryHost":
     "{host} забудет токен. Хранилище и сервисный аккаунт останутся в 1Password; если они больше не нужны, удалите их там.",
   "connector.onePassword.machinesTitle": "Ваши устройства",
-  "connector.onePassword.machinesDescription":
-    "Pokebots создаёт отдельный сервисный аккаунт только для чтения для каждого сервера, которым вы владеете или управляете. Каждый сервер читает общее хранилище своим токеном, поэтому можно отключить один сервер.",
   "connector.onePassword.machinesShareNote":
     "Pokebots не решает, кто ещё может читать хранилище. Чтобы дать доступ коллегам, откройте общий доступ к хранилищу в 1Password.",
-  "connector.onePassword.connectAllMachines": "Подключить все устройства",
   "connector.onePassword.machinesAutomatic": "Настраивать новые устройства автоматически",
   "connector.onePassword.machinesAutomaticDescription":
     "Pokebots один раз настраивает каждый новый сервер, которым вы владеете или управляете. Удалённый вами сервер он не настраивает снова.",
   "connector.onePassword.machinesEmpty": "Вы ещё не присоединились ни к одному серверу.",
+  "connector.onePassword.machinesOthers": {
+    one: "{count} другой сервер нельзя настроить",
+    few: "{count} других сервера нельзя настроить",
+    many: "{count} других серверов нельзя настроить",
+    other: "{count} других серверов нельзя настроить",
+  },
+  "connector.onePassword.machinesSummary": {
+    one: "Настроено {done} из {count} устройства",
+    few: "Настроено {done} из {count} устройств",
+    many: "Настроено {done} из {count} устройств",
+    other: "Настроено {done} из {count} устройств",
+  },
+  "connector.onePassword.machinesSetUpAll": "Настроить все",
+  "connector.onePassword.machinesShow": "Показать устройства",
+  "connector.onePassword.machinesHide": "Скрыть устройства",
   "connector.onePassword.machineConnected": {
     one: "Подключено · {count} логин",
     few: "Подключено · {count} логина",
