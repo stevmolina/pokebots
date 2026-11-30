@@ -101,12 +101,22 @@
   color: var(--openbot-text-muted);
 }
 
-/* The Sessions card at the top of the agent panel. */
+/* Borderless Sessions list on the Activity tab. */
+.agent-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1-5);
+}
+
+.agent-sessions > .settings-link-section-header {
+  padding-inline: var(--openbot-space-1);
+}
+
 .agent-sessions-list {
-  max-height: 360px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--openbot-space-0-5);
-  padding: var(--openbot-space-1);
+  padding: 0;
 }
 
 .agent-sessions-row {
@@ -135,11 +145,6 @@
   cursor: pointer;
   font-size: var(--openbot-text-md);
   text-align: start;
-}
-
-/* Reserve the menu width for dated rows that have no menu. */
-.agent-sessions-row:is([data-kind="main"], [data-archived]) .agent-sessions-open.ui-button {
-  padding-inline-end: calc(var(--openbot-space-3) + var(--openbot-control-md) + var(--session-menu-margin));
 }
 
 .agent-sessions-title {
@@ -177,7 +182,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The row menu shows on hover and focus, so the card stays quiet. Touch keeps it in view. */
+/* The row menu shows on hover and focus, so the list stays quiet. Touch keeps it in view. */
 .agent-sessions-row-menu.ui-button {
   flex: none;
   margin-inline-end: var(--session-menu-margin);
@@ -190,7 +195,7 @@
   }
 
   .agent-sessions-open.ui-button:hover,
-  .agent-sessions-action.ui-button:hover:not(:disabled) {
+  .agent-sessions-footer-link.ui-button:hover:not(:disabled) {
     background: var(--openbot-hover);
   }
 }
@@ -199,57 +204,45 @@
   margin-inline: var(--openbot-space-2);
 }
 
-/* "New session" and "All sessions": quiet rows at the end of the card. */
-.agent-sessions-action.ui-button {
+/* "All N sessions" and "Archived >" quiet footer links under the list. */
+.agent-sessions-footer {
   display: flex;
-  height: auto;
-  justify-content: flex-start;
-  border-radius: var(--openbot-radius-md);
-  font-weight: var(--openbot-weight-regular);
-  min-height: 40px;
   align-items: center;
+  justify-content: space-between;
   gap: var(--openbot-space-2);
-  border: 0;
-  background: transparent;
-  padding-inline: var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
-  cursor: pointer;
-  font-size: var(--openbot-text-md);
-  text-align: start;
+  margin-top: var(--openbot-space-0-5);
+  padding-inline: var(--openbot-space-1);
 }
 
-.agent-sessions-action.ui-button:disabled {
-  cursor: default;
-  opacity: 0.5;
+.agent-sessions-footer-link.ui-button {
+  height: auto;
+  min-height: 30px;
+  gap: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
 }
 
-.agent-sessions-action > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  flex: none;
-}
-
-.agent-sessions-action > span:first-of-type {
-  flex: 1 1 auto;
-}
-
-.agent-sessions-all.ui-button {
-  border-radius: 0;
-  border-top: 0.5px solid var(--openbot-border);
-  background: color-mix(in srgb, var(--openbot-bg-control) 45%, transparent);
+.agent-sessions-footer-link.ui-button:hover:not(:disabled) {
   color: var(--openbot-text-secondary);
 }
 
 .agent-sessions-chevron {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
   transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-.agent-sessions-all[aria-expanded="true"] .agent-sessions-chevron {
+.agent-sessions-archived-toggle[aria-expanded="true"] .agent-sessions-chevron {
   transform: rotate(90deg);
 }
 
-.agent-sessions-archived-title {
-  margin-top: var(--openbot-space-2);
+.agent-sessions-archived-list {
+  margin-top: var(--openbot-space-1);
+  padding-top: var(--openbot-space-1-5);
+  border-top: 0.5px solid var(--openbot-border);
 }
 
 /* A cut title that ends in a number, as " #2" of a branch, loses its middle, not the number. */

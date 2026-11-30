@@ -100,7 +100,7 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
 
 /** One open session. A click opens it and makes it the main session. */
 function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
-  const { t, format } = useText();
+  const { t } = useText();
   const [renaming, setRenaming] = createSignal(false);
   const current = () => (props.session.id === props.activeId ? "true" : undefined);
   /** Side threads have full actions; the agent's own chat gets the menu when Copy link is available. */
@@ -127,9 +127,6 @@ function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
             </Show>
             <ThreadTitle class="agent-sessions-title" title={props.session.title} />
             <ThreadStatusMark status={props.session.status} unread={props.session.unread} />
-            <Show when={props.session.kind !== "draft"}>
-              <span class="agent-sessions-time">{sidebarMessageTime(props.session.updatedAt, format)}</span>
-            </Show>
           </Button>
         }
       >
@@ -166,20 +163,23 @@ function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
   );
 }
 
-/** The sessions that the card shows before "All sessions". */
-const SESSIONS_SHOWN = 3;
+/** The sessions shown before "All N sessions". */
+const SESSIONS_SHOWN = 5;
 
 /**
  * The sessions of an agent, working first and then newest first. A click on a row opens that session.
- * "+ New" starts one. "All N sessions" shows the rest and the archived sessions.
+ * "+ New" starts one. "All N sessions" shows the rest; "Archived" expands archived sessions.
  */
 export function AgentSessions(props: AgentSessionsProps) {
   const { t, format } = useText();
   const titleId = createUniqueId();
   const [all, setAll] = createSignal(false);
+  const [archivedOpen, setArchivedOpen] = createSignal(false);
   const ordered = () => props.sessions.toSorted(compareThreadItems);
   const shown = () => (all() ? ordered() : ordered().slice(0, SESSIONS_SHOWN));
-  const more = () => props.sessions.length > SESSIONS_SHOWN || props.archived.length > 0;
+  const hasMoreActive = () => props.sessions.length > SESSIONS_SHOWN;
+  const hasArchived = () => props.archived.length > 0;
+  const showFooter = () => hasMoreActive() || hasArchived();
   return (
     <section class="settings-link-section agent-sessions" aria-labelledby={titleId}>
       <div class="settings-link-section-header">
@@ -199,26 +199,44 @@ export function AgentSessions(props: AgentSessionsProps) {
           <span>{t("conversation.sessions.newShort")}</span>
         </Button>
       </div>
-      <div class="settings-link-group settings-link-group-inset agent-sessions-list">
+      <div class="agent-sessions-list">
         <For each={shown()} keyed={(session) => session.id}>
           {(session) => <SessionRow {...props} session={session()} />}
         </For>
-        <Show when={more()}>
-          <Button
-            variant="ghost"
-            type="button"
-            class="agent-sessions-action agent-sessions-all"
-            aria-expanded={all() ? "true" : "false"}
-            onClick={() => setAll((open) => !open)}
-          >
-            <span>{t("conversation.sessions.allCount", { count: props.sessions.length + props.archived.length })}</span>
-            <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
-          </Button>
-        </Show>
       </div>
-      <Show when={all() && props.archived.length > 0}>
-        <h4 class="settings-link-section-title agent-sessions-archived-title">{t("conversation.threads.archived")}</h4>
-        <div class="settings-link-group settings-link-group-inset agent-sessions-list">
+      <Show when={showFooter()}>
+        <div class="agent-sessions-footer">
+          <Show when={hasMoreActive()} fallback={<span />}>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              class="agent-sessions-footer-link agent-sessions-all"
+              aria-expanded={all() ? "true" : "false"}
+              onClick={() => setAll((open) => !open)}
+            >
+              <span>
+                {t("conversation.sessions.allCount", { count: props.sessions.length + props.archived.length })}
+              </span>
+            </Button>
+          </Show>
+          <Show when={hasArchived()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              class="agent-sessions-footer-link agent-sessions-archived-toggle"
+              aria-expanded={archivedOpen() ? "true" : "false"}
+              onClick={() => setArchivedOpen((open) => !open)}
+            >
+              <span>{t("conversation.threads.archived")}</span>
+              <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
+            </Button>
+          </Show>
+        </div>
+      </Show>
+      <Show when={archivedOpen() && hasArchived()}>
+        <div class="agent-sessions-list agent-sessions-archived-list">
           <For each={props.archived} keyed={(session) => session.id}>
             {(session) => (
               <div class="agent-sessions-row" data-archived="">
