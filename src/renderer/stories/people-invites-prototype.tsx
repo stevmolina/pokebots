@@ -13,6 +13,7 @@ import {
   Button,
   Check,
   ChevronRight,
+  Clock3,
   Input,
   MessageCircle,
   Plus,
@@ -43,7 +44,8 @@ import { PrototypeApp } from "./prototype-support";
 import "../src/features/web-client/web-client.css";
 import "./PeopleInvitesPrototype.css";
 
-export type PrototypeDirection = "friends-sidebar" | "one-new-sheet" | "people-tab-inbox";
+export type PrototypeDirection = "friends-sidebar" | "one-new-sheet" | "people-tab-inbox" | "temporary-people";
+export type PeoplePresence = "open" | "hidden";
 export type PrototypeScreen = "people" | "profile" | "invite" | "conversation" | "setting";
 export type PrototypeSurface = "web" | "desktop";
 
@@ -277,6 +279,7 @@ interface ShellDom {
   sidebar: HTMLElement | null;
   sidebarTop: HTMLElement | null;
   sidebarList: HTMLElement | null;
+  sidebarFooter: HTMLElement | null;
   conversationPanel: HTMLElement | null;
   conversationHeader: HTMLElement | null;
   headingGroup: HTMLElement | null;
@@ -289,6 +292,7 @@ function createShellDom() {
     sidebar: null,
     sidebarTop: null,
     sidebarList: null,
+    sidebarFooter: null,
     conversationPanel: null,
     conversationHeader: null,
     headingGroup: null,
@@ -299,6 +303,7 @@ function createShellDom() {
       draft.sidebar = root.querySelector<HTMLElement>("aside.sidebar");
       draft.sidebarTop = root.querySelector<HTMLElement>(".sidebar-chat-top, .sidebar-topbar");
       draft.sidebarList = root.querySelector<HTMLElement>("nav.sidebar-chat-list, nav.agent-list");
+      draft.sidebarFooter = root.querySelector<HTMLElement>(".sidebar-chat-footer");
       draft.conversationPanel = root.querySelector<HTMLElement>(".conversation-panel");
       draft.conversationHeader = root.querySelector<HTMLElement>("header.conversation-header");
       draft.headingGroup = root.querySelector<HTMLElement>("header.conversation-header .conversation-heading-group");
@@ -445,6 +450,10 @@ export interface PeopleInvitesPrototypeProps {
   initialScreen: PrototypeScreen;
   surface?: PrototypeSurface;
   initialPersonId?: string;
+  /** Direction D only. "open" shows the people list. "hidden" leaves a quiet row. */
+  peoplePresence?: PeoplePresence;
+  /** Direction D only. The invite card has already closed, and the quiet row still holds it. */
+  heldInvite?: boolean;
 }
 
 export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
@@ -468,6 +477,12 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
     props.direction === "people-tab-inbox" && (props.initialScreen === "people" || props.initialScreen === "profile")
       ? "people"
       : "chats",
+  );
+  const [peoplePresence, setPeoplePresence] = createSignal<PeoplePresence>(
+    props.peoplePresence ??
+      (props.direction === "temporary-people" && (props.initialScreen === "people" || props.initialScreen === "profile")
+        ? "open"
+        : "hidden"),
   );
   const [initialTargetOpened, setInitialTargetOpened] = createSignal(false);
 
@@ -526,6 +541,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
     setScreen("conversation");
     setSidebarTab("chats");
     setRosterOpen(false);
+    if (props.direction === "temporary-people") setPeoplePresence("hidden");
     clickSidebarChat(shell.dom.root, `channel:${SHARED_CHANNEL_ID}`);
   };
 
@@ -563,7 +579,20 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
 
   const customHeaderActive = () => screen() === "conversation";
   const paneProfileActive = () => props.direction === "people-tab-inbox" && screen() === "profile";
-  const sidebarMode = () => (props.direction === "people-tab-inbox" && sidebarTab() === "people" ? "people" : "chats");
+  const temporaryListOpen = () =>
+    props.direction === "temporary-people" &&
+    peoplePresence() === "open" &&
+    (screen() === "people" || screen() === "profile");
+  const sidebarMode = () =>
+    (props.direction === "people-tab-inbox" && sidebarTab() === "people") || temporaryListOpen() ? "people" : "chats";
+  const showTemporaryList = () => {
+    setPeoplePresence("open");
+    setScreen("people");
+  };
+  const hideTemporaryList = () => {
+    setPeoplePresence("hidden");
+    if (screen() === "profile") setScreen("people");
+  };
 
   const researchAgent = agentById("research");
 
@@ -1502,6 +1531,222 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
               </div>
             </div>
           )}
+        </Show>
+      </Show>
+
+      {/* ================================================================
+          DIRECTION D: B's sheet, with C's list only while you need it
+         ================================================================ */}
+      <Show when={props.direction === "temporary-people"}>
+        <Show when={temporaryListOpen()}>
+          <SlotPortal target={shell.dom.sidebarList} class="pi-slot-people-tab" position="prepend">
+            <div class="pi-hide-bar">
+              <div class="pi-hide-bar-copy">
+                <span class="pi-hide-title">
+                  <UsersRound size={14} aria-hidden="true" />
+                  <span>People</span>
+                </span>
+                <span class="pi-hide-note">Hides in 4 min</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                type="button"
+                aria-label="Close people list"
+                onClick={hideTemporaryList}
+              >
+                <X size={16} aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div class="pi-add-email-row">
+              <Input
+                size="sm"
+                type="email"
+                value={emailDraft()}
+                onValueChange={setEmailDraft}
+                placeholder="Add person by email..."
+                aria-label="Add person by email"
+              />
+              <Button variant="secondary" size="sm" type="button" onClick={handleAddPerson}>
+                Add
+              </Button>
+            </div>
+
+            <div class="pi-person-list">
+              <For each={people()}>
+                {(person) => (
+                  <button
+                    type="button"
+                    class="pi-person-row"
+                    data-active={screen() === "profile" && selectedPersonId() === person.id ? "true" : "false"}
+                    onClick={() => {
+                      setSelectedPersonId(person.id);
+                      setScreen("profile");
+                    }}
+                  >
+                    <PersonAvatarBadge member={person.member} size="md" surface="sidebar" />
+                    <span class="pi-person-copy">
+                      <span class="pi-person-name">{person.member.name}</span>
+                      <span class="pi-person-meta">
+                        <BridgedServerMark server={person.server} size="sm" />
+                        <span>
+                          {person.server.name} · {person.statusLabel}
+                        </span>
+                      </span>
+                    </span>
+                    <Show when={person.invitableAgentName}>
+                      {(agentName) => (
+                        <Badge variant="secondary" class="pi-person-tag">
+                          {agentName()}
+                        </Badge>
+                      )}
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </div>
+          </SlotPortal>
+        </Show>
+
+        <Show when={peoplePresence() === "hidden"}>
+          <SlotPortal target={shell.dom.sidebarFooter} class="pi-slot-quiet-people" position="append">
+            <button type="button" class="pi-quiet-people" onClick={showTemporaryList}>
+              <span class="pi-quiet-faces" aria-hidden="true">
+                <For each={onlinePeople().slice(0, 3)}>
+                  {(person) => <PersonAvatarBadge member={person.member} size="sm" surface="sidebar" />}
+                </For>
+              </span>
+              <span class="pi-person-copy">
+                <span class="pi-person-name">People</span>
+                <span class="pi-person-meta">
+                  <Show when={props.heldInvite} fallback={`Hidden · ${onlinePeople().length} online`}>
+                    <span>1 invite · hidden here</span>
+                  </Show>
+                </span>
+              </span>
+              <Show when={props.heldInvite}>
+                <span class="pi-live-dot" aria-hidden="true" />
+              </Show>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </SlotPortal>
+        </Show>
+
+        <Show when={screen() === "profile" && selectedPerson()}>
+          {(person) => (
+            <div class="pi-scrim">
+              <div class="pi-b-sheet" role="dialog" aria-label={`${person().member.name}`}>
+                <div class="pi-sheet-header">
+                  <Button variant="ghost" size="sm" type="button" onClick={() => setScreen("people")}>
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    People
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    aria-label="Close sheet"
+                    onClick={() => setScreen("people")}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                </div>
+
+                <div class="pi-b-profile-center">
+                  <PersonAvatarBadge member={person().member} size="xl" />
+                  <h2 class="pi-sheet-title">{person().member.name}</h2>
+                  <div class="pi-popover-sub">
+                    {person().statusLabel} · {person().member.email}
+                  </div>
+                  <ServerLabel server={person().server} />
+                </div>
+
+                <div class="pi-divider" />
+
+                <div>
+                  <div class="pi-popover-sub">Include in conversation</div>
+                  <div class="pi-chip-row">
+                    <button
+                      type="button"
+                      class="pi-toggle-chip"
+                      data-selected={bringChief() ? "true" : "false"}
+                      onClick={() => setBringChief((value) => !value)}
+                    >
+                      <Show when={bringChief()}>
+                        <Check size={14} aria-hidden="true" />
+                      </Show>
+                      <span>My Chief</span>
+                    </button>
+                    <Show when={person().invitableAgentName}>
+                      {(agentName) => (
+                        <button
+                          type="button"
+                          class="pi-toggle-chip"
+                          data-selected={bringTheirAgent() ? "true" : "false"}
+                          onClick={() => setBringTheirAgent((value) => !value)}
+                        >
+                          <Show when={bringTheirAgent()}>
+                            <Check size={14} aria-hidden="true" />
+                          </Show>
+                          <span>
+                            {person().member.name}&apos;s {agentName()}
+                          </span>
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+
+                <Button variant="default" size="lg" fullWidth type="button" onClick={openSharedConversation}>
+                  Join my conversation
+                </Button>
+                <div class="pi-subtle-note">
+                  <Clock3 aria-hidden="true" />
+                  <span>The people list hides after you join. Open it again from the bottom of Chats.</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </Show>
+
+        <Show when={screen() === "invite" && !props.heldInvite}>
+          <SlotPortal
+            target={shell.dom.sidebarList}
+            class="pi-slot-c-inbox-card"
+            position="prepend"
+            beforeSelector=".sidebar-list-view-switch, .sidebar-dock-group"
+          >
+            <section class="pi-c-invite-card" aria-label="Conversation invite">
+              <div class="pi-c-invite-kicker">
+                <Clock3 size={14} aria-hidden="true" />
+                <span>Hides in 4 min · Just now</span>
+              </div>
+              <div class="pi-c-invite-head">
+                <PersonAvatarBadge member={CURRENT_USER} size="md" />
+                <div>
+                  <div class="pi-agent-invite-title">Steven invites you to a conversation</div>
+                  <div class="pi-agent-invite-desc">Personal VPS · with Chief</div>
+                </div>
+              </div>
+              <div class="pi-c-invite-actions">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    setPeoplePresence("hidden");
+                    setScreen("people");
+                  }}
+                >
+                  Close
+                </Button>
+                <Button variant="default" size="sm" type="button" onClick={openSharedConversation}>
+                  Join
+                </Button>
+              </div>
+            </section>
+          </SlotPortal>
         </Show>
       </Show>
     </div>

@@ -105,3 +105,34 @@ export const CDesktopPeopleTab: Story = {
   name: "C · Desktop app · People tab & inbox cards",
   args: { direction: "people-tab-inbox", initialScreen: "invite", surface: "desktop" },
 };
+
+// Direction D: B's sheet, and C's list only for a few minutes
+export const D1TemporaryListOpen: Story = {
+  name: "D1 · People that step aside · List is open",
+  args: { direction: "temporary-people", initialScreen: "people", peoplePresence: "open" },
+};
+
+export const D2TemporaryListHidden: Story = {
+  name: "D2 · People that step aside · List has hidden",
+  args: { direction: "temporary-people", initialScreen: "people", peoplePresence: "hidden" },
+};
+
+export const D3TemporaryInvite: Story = {
+  name: "D3 · People that step aside · Invite hides soon",
+  args: { direction: "temporary-people", initialScreen: "invite", peoplePresence: "hidden" },
+};
+
+export const D4TemporaryInviteKept: Story = {
+  name: "D4 · People that step aside · Invite kept in People",
+  args: { direction: "temporary-people", initialScreen: "people", peoplePresence: "hidden", heldInvite: true },
+};
+
+export const D5TemporaryPersonSheet: Story = {
+  name: "D5 · People that step aside · Join from the list",
+  args: { direction: "temporary-people", initialScreen: "profile", peoplePresence: "open" },
+};
+
+export const DDesktopTemporaryPeople: Story = {
+  name: "D · Desktop app · People that step aside",
+  args: { direction: "temporary-people", initialScreen: "people", peoplePresence: "open", surface: "desktop" },
+};
