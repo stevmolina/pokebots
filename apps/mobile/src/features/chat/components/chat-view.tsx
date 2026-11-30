@@ -1,5 +1,4 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
-import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
@@ -52,7 +51,6 @@ import {
 } from "@/features/chat/model/turn-thinking";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { CalmBubbleContext, useCalmLook } from "@/features/design-preview/model/calm-look";
-import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
@@ -107,6 +105,7 @@ import { ChatQueueButton } from "./chat-queue-button";
 import { ChatSelectionBar } from "./chat-selection-bar";
 import { addPastedFiles, ChatDropTarget } from "./composer-paste-target";
 import { type ComposerVoice, liveVoice } from "./composer-voice";
+import { useAgentModelButton } from "./use-agent-model-button";
 import { useBusySend } from "./use-busy-send";
 import type { ChatQueueController } from "./use-chat-queue";
 import { useComposerDictation, useComposerDictationWithSettings } from "./use-composer-dictation";
@@ -383,32 +382,8 @@ export function ChatView({
   // The calm look puts the agent's provider logo in the composer: it opens the agent's model sheet.
   const calm = useCalmLook();
   const calmColors = usePreviewColors();
-  const calmAgent = useMobileWorkspaceSelector((current) =>
-    calm && target.kind === "agent"
-      ? current.agents.find((agent) => agent.id === target.id && agent.serverId === target.serverId)
-      : undefined,
-  );
-  const calmProvider = calmAgent?.provider;
-  const modelButton = useMemo(
-    () =>
-      // An agent of a provider that the server names itself keeps its model on the Runtime page.
-      calmProvider && calmAgent && !calmAgent.foreignProvider
-        ? {
-            label: t("mobile.workspace.preview.modelButton", {
-              name: calmAgent.model ?? providerDisplayName(calmProvider),
-            }),
-            logo: <ProviderMark provider={calmProvider} size={22} />,
-            onPress: () => {
-              void haptics.selection();
-              // The agent's model sheet: every model of the server by provider; a tap saves it.
-              router.push({
-                pathname: "/agent-info/[agentId]/models",
-                params: { agentId: calmAgent.id, serverId: calmAgent.serverId },
-              });
-            },
-          }
-        : undefined,
-    [calmProvider, calmAgent, t],
+  const modelButton = useAgentModelButton(
+    target.kind === "agent" ? { id: target.id, serverId: target.serverId } : null,
   );
   const insets = useSafeAreaInsets();
   const keyboardOffset = Math.max(insets.bottom, 10) - 10;
