@@ -2,6 +2,7 @@ import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversatio
 import {
   sidebarThreadList,
   sidebarThreadListMode,
+  THREAD_CARD_OPEN_DELAY,
   threadIsLive,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
 import { describe, expect, it } from "vitest";
@@ -29,14 +30,22 @@ describe("threadIsLive", () => {
 });
 
 describe("sidebarThreadListMode", () => {
-  it("opens by itself only while a thread is live", () => {
+  it("stays closed by default even when live threads exist", () => {
     expect(sidebarThreadListMode([thread("a", "idle"), thread("b", "failed")], false)).toBe("closed");
-    expect(sidebarThreadListMode([thread("a", "idle"), thread("b", "working")], false)).toBe("live");
+    expect(sidebarThreadListMode([thread("a", "idle"), thread("b", "working")], false)).toBe("closed");
+    expect(sidebarThreadListMode([thread("a", "waiting"), thread("b", "idle", 2)], false)).toBe("closed");
   });
 
-  it("follows the chevron first", () => {
+  it("opens all threads only when explicitly expanded", () => {
     expect(sidebarThreadListMode([thread("a", "idle")], true)).toBe("all");
+    expect(sidebarThreadListMode([thread("a", "working")], true)).toBe("all");
     expect(sidebarThreadListMode([], true)).toBe("all");
+  });
+});
+
+describe("THREAD_CARD_OPEN_DELAY", () => {
+  it("opens the hover preview card quickly", () => {
+    expect(THREAD_CARD_OPEN_DELAY).toBe(250);
   });
 });
 

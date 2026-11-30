@@ -335,9 +335,8 @@ const liveAgentThreads: SidebarAgentThreads = {
 };
 
 /**
- * Live threads under their agents: the threads that work, wait or have unread replies show by
- * themselves, three at a time with a "Show N more" pill. An agent with only idle threads shows none
- * until its chevron or a hover opens them.
+ * Bots with side threads: sessions stay collapsed by default behind a subtle `› N` indicator pill.
+ * Hovering a bot previews its sessions quickly; clicking the bot or its indicator toggles them inline.
  */
 export const LiveThreads: Story = {
   args: {
