@@ -39,10 +39,11 @@ import { allowedSignInPage } from "./password-managers-service";
 const logger = createOpenBotLogger("proton-pass");
 const { io } = causeHelpers(PasswordManagerError);
 
-/** The vault that a `browser` connection reads. The user moves the logins that OpenBot may use into it. */
+/** The vault that a `browser` connection reads. The user moves the logins that Pokebots may use into it. */
 const PROTON_PASS_SHARED_VAULT = "Shared with Pokebots";
 /** The vault name before the rename. An account that has only this vault keeps using it. */
 const LEGACY_PROTON_PASS_SHARED_VAULT = "Shared with OpenBot";
+/** The shared vault names, the new name first. */
 const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, LEGACY_PROTON_PASS_SHARED_VAULT];
 const PROTON_PASS_SIGN_IN_HOSTS = ["account.proton.me"] as const;
 const TOKEN_VARIABLE = "PROTON_PASS_PERSONAL_ACCESS_TOKEN";
@@ -185,8 +186,12 @@ function vaultNames(output: string): string[] {
 
 /** The OpenBot vault first, because a page names the first vault as the one that agents use. */
 function sharedVaultFirst(names: readonly string[]): string[] {
-  const shared = (name: string) => Number(SHARED_VAULT_NAMES.includes(name));
-  return [...names].sort((a, b) => shared(b) - shared(a));
+  // The new name first, then the older one, then the other vaults in the order of the CLI.
+  const rank = (name: string) => {
+    const index = SHARED_VAULT_NAMES.indexOf(name);
+    return index === -1 ? SHARED_VAULT_NAMES.length : index;
+  };
+  return [...names].sort((a, b) => rank(a) - rank(b));
 }
 
 /** The share ids of `vault list --output json`. A vault without a valid id is skipped. */

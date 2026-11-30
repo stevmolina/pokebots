@@ -117,6 +117,11 @@ function parseLine(line: string): KeeperHelperEvent | null {
   }
 }
 
+/** The shared folder that the bridge named, when it is one of the two known names; else null. */
+function knownFolder(value: unknown): string | null {
+  return value === KEEPER_SHARED_FOLDER || value === LEGACY_KEEPER_SHARED_FOLDER ? value : null;
+}
+
 function parseEvent(value: unknown): KeeperHelperEvent | null {
   if (!isDynamicRecord(value) || typeof value.event !== "string") return null;
   const config = isDynamicRecord(value.config) ? value.config : null;
@@ -306,8 +311,9 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
   /** Stops the calls of the stored connection. Replaced at each disconnect. */
   #connection = new AbortController();
   #commander: KeeperCommander | null = null;
-  /** `folder` is the shared folder that the bridge found: the new name, or the older one. */
-  #index: { readAt: number; logins: Map<string, IndexedLogin>; folder: string | null } | null = null;
+  #index: { readAt: number; logins: Map<string, IndexedLogin> } | null = null;
+  /** The shared folder that the bridge last named: the new name or the older one. Null before it names one. */
+  #folder: string | null = null;
   #error: string | null = null;
   #errorCode: PasswordManagerErrorCode | null = null;
   /**
@@ -345,7 +351,7 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
       return {
         ...base,
         state: "connected",
-        vaultNames: [this.#index?.folder ?? KEEPER_SHARED_FOLDER],
+        vaultNames: [this.#folder ?? KEEPER_SHARED_FOLDER],
         loginCount: this.#index?.logins.size ?? null,
       };
     }
@@ -577,6 +583,7 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
           const kept = yield* this.#options.store.write(record, () => this.#attempt === attempt && !signal.aborted);
           if (!kept) return yield* fail(sourceText("error.connector.keeperFailed"));
           this.#index = null;
+          this.#folder = knownFolder(result.folder);
           this.#ended = null;
           this.#attempt = null;
           this.#error = null;
@@ -596,6 +603,7 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
       this.#connection.abort();
       this.#connection = new AbortController();
       this.#index = null;
+      this.#folder = null;
       this.#stopKeepAlive();
     });
   }
@@ -714,11 +722,10 @@ export class KeeperDriver implements PasswordManagerDriver, PasswordVault {
           if (logins.size >= MAX_LOGINS) break;
           if (KEEPER_UID.test(login.uid)) logins.set(login.uid, login);
         }
-        // The bridge names the folder it read; only the two known names are shown.
-        const folder =
-          output.folder === KEEPER_SHARED_FOLDER || output.folder === LEGACY_KEEPER_SHARED_FOLDER ? output.folder : null;
-        const changed = current?.logins.size !== logins.size || current?.folder !== folder;
-        this.#index = { readAt: this.#now(), logins, folder };
+        const folder = knownFolder(output.folder) ?? this.#folder;
+        const changed = current?.logins.size !== logins.size || this.#folder !== folder;
+        this.#index = { readAt: this.#now(), logins };
+        this.#folder = folder;
         if (this.#errorCode === null && this.#error) this.#error = null;
         if (changed) this.#emit();
         return logins;
