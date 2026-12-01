@@ -90,6 +90,11 @@ export const UnreadThreads: Story = {
   render: () => <AgentThreadsApp open={[]} active={null} options={UNREAD_OPTIONS} panel />,
 };
 
+/** A side thread with an unread answer: the unread line before it, as in the agent's own chat. */
+export const UnreadSideThread: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={UNREAD_OPTIONS} />,
+};
+
 /** A side thread as the main session, with its title in the pill and its context meter. */
 export const SideThread: Story = {
   render: () => <AgentThreadsApp open={["pricing", "competitors"]} active="pricing" />,
