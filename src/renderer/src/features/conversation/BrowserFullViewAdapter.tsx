@@ -58,6 +58,7 @@ export default function BrowserFullViewAdapter() {
     stopBrowserTeach,
     sendCardFile,
     addPageText,
+    threadComposer,
   } = useConversationViewScope();
   const { t } = useText();
   const serverId = () => props.server?.id ?? "";
@@ -136,9 +137,19 @@ export default function BrowserFullViewAdapter() {
    * When the chat cannot send now, the steps go to the end of the draft as text.
    */
   async function saveTeach() {
+    // A teach that started in a side thread gives its steps to that thread, as the chat's own does.
+    const taskId = browserTeach()?.taskId;
     const steps = await stopBrowserTeach(true);
     if (!steps) return;
     const message = t("browser.teach.message");
+    if (taskId) {
+      const thread = props.threads?.side.thread(taskId);
+      if (thread && (await threadComposer.sendFile(thread, message, browserTeachFile(t, steps)))) return;
+      const key = threadComposer.sideDraftKey(taskId);
+      const draft = key ? threadComposer.draft(key).text : "";
+      threadComposer.setText(key, `${draft ? `${draft}\n\n` : ""}${message}\n\n${browserTeachSteps(t, steps)}`);
+      return;
+    }
     if (await sendCardFile(message, browserTeachFile(t, steps))) return;
     addPageText(`${message}\n\n${browserTeachSteps(t, steps)}`);
   }

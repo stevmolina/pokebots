@@ -1,4 +1,10 @@
-import type { AgentEvent, AgentTask, AgentTasksSnapshot, ConversationSnapshot } from "@pokebots/contracts/ipc";
+import {
+  type AgentEvent,
+  type AgentTask,
+  type AgentTasksSnapshot,
+  type ConversationSnapshot,
+  isQueuedMessageReceipt,
+} from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
@@ -775,6 +781,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     replyToMessageId: string | null = null,
     createArtifact?: boolean,
     queueOnly?: boolean,
+    steer?: boolean,
   ): Promise<boolean> {
     // The sent message and the answer come after the part around an old message, so the thread shows
     // its latest messages again.
@@ -803,6 +810,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
       "conversation.threads.error.send",
     );
     if (receipt === null) message.failed();
+    // Tab in the thread's message box: the message that waits goes into the running turn, as Steer on its
+    // queue row does. A host that steered it already answers a delivery that does not wait.
+    const delivery = steer && isQueuedMessageReceipt(receipt) ? receipt.deliveries[0] : undefined;
+    const activeTurnId = state.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId)?.activeTurnId;
+    if (delivery?.status === "queued" && activeTurnId) steerQueuedMessage(agentId, taskId, delivery.id, activeTurnId);
     return receipt !== null;
   }
 

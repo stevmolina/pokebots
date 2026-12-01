@@ -485,6 +485,7 @@ export function createConversationViewScope(props: ConversationProps) {
   /** The X of an upload chip. A file that still uploads lands nowhere: its draft attachment is discarded. */
   const removeUpload = (requestId: string) => {
     attachmentUploads.remove(requestId);
+    threadComposer.releaseImport(requestId);
     resources.importTargetAgents.delete(requestId);
     syncAttachmentImports();
     conversationRuntime(props).agent.discardAttachmentImport?.(requestId);
@@ -1154,6 +1155,11 @@ export function createConversationViewScope(props: ConversationProps) {
     flush();
     requestThreadFocus();
   };
+  /** The upload chips of the open side thread. */
+  const threadUploads = createMemo(() => {
+    const key = threadComposer.openDraftKey();
+    return key ? attachmentUploads.list(key) : [];
+  });
   /** Dictates into the open side thread's draft. */
   const startThreadVoiceRecording = () => {
     const key = threadComposer.openDraftKey();
@@ -1665,7 +1671,14 @@ export function createConversationViewScope(props: ConversationProps) {
       if (event.type === "started") {
         // A side thread covers the agent's own chat, so a file dropped or picked there goes to the thread.
         if (!retried && threadComposer.openDraftKey() !== undefined) {
-          if (threadComposer.claimImport(event.requestId, event.serverId)) importSounds.started(event.requestId);
+          const threadKey = threadComposer.openDraftKey();
+          const target = currentTarget();
+          if (threadComposer.claimImport(event.requestId, event.serverId)) {
+            importSounds.started(event.requestId);
+            // The chip of each file shows its progress, as in the agent's own chat.
+            if (threadKey && target && event.files.length > 0)
+              attachmentUploads.start(event.requestId, target, event.files, threadKey);
+          }
           return;
         }
         const target = retried?.target ?? currentTarget();
@@ -1679,9 +1692,10 @@ export function createConversationViewScope(props: ConversationProps) {
         syncAttachmentImports();
         setScopedComposerError(null);
       } else if (threadKey !== undefined) {
+        attachmentUploads.remove(event.requestId);
         if (event.type === "error") {
           importSounds.cancel(event.requestId);
-          // A side thread has no upload chip, so no Retry: the files are not kept for one.
+          // A side thread's chip has no Retry, so the files are not kept for one.
           conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
           const { t, errorMessage } = currentText();
           actionToast.error(errorMessage(event.message, t("composer.upload.failed")));
@@ -2938,6 +2952,7 @@ export function createConversationViewScope(props: ConversationProps) {
     attachmentBusy,
     uploadFailed,
     currentUploads,
+    threadUploads,
     removeUpload,
     retryUpload,
     browserAddress,

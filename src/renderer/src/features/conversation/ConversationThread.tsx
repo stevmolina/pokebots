@@ -1,3 +1,4 @@
+import { agentSteersTurns } from "@pokebots/contracts/agent-providers";
 import { canPreviewAttachment } from "@pokebots/contracts/ipc";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import type { AppTextKey } from "@pokebots/i18n";
@@ -7,6 +8,11 @@ import type { AgentMessage } from "@pokebots/ui/data";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
 import type { ComposerSendVoice } from "@pokebots/ui/features/conversation/ComposerSendControl";
 import { contextUsageView } from "@pokebots/ui/features/conversation/ContextUsage";
+import type {
+  ComposerEditorAdapter,
+  ComposerMenuAdapter,
+  ComposerUploadsAdapter,
+} from "@pokebots/ui/features/conversation/composer-adapter";
 import { AgentThreadView, type AgentThreadVoice } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@pokebots/ui/features/conversation/threads/BranchDivider";
 import { useText } from "@pokebots/ui/text";
@@ -24,6 +30,7 @@ import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { chatSearchOpensMessage } from "./chat-search";
+import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -71,6 +78,11 @@ export function ConversationThread() {
     voiceConversationAvailable,
     voiceConversationOpen,
     toggleVoiceConversation,
+    threadUploads,
+    removeUpload,
+    startNewThread,
+    canTeachBrowserTask,
+    openBrowserTeach,
     sideQuestionAvailable,
     openSideQuestion,
     threadSearch,
@@ -211,6 +223,57 @@ export function ConversationThread() {
   /** The "+" menu starts the voice conversation with this thread. While one runs, the pill and Send end it. */
   const openVoiceConversation = () =>
     voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
+  /**
+   * Tab sends the draft into the thread's running turn, as in the agent's own chat: a host that steers
+   * each message does it itself, and else the message is steered from the queue. An agent whose provider
+   * cannot steer, a queued edit, an empty draft or a voice recording keep Tab as it is.
+   */
+  const steerOnTab = (threads: ConversationThreads) => {
+    const task = threads.open;
+    const agent = props.agent;
+    if (!task?.activeTurnId || !agent || !agentSteersTurns(agent, props.modelOptions)) return undefined;
+    if (threadQueue.editOf(task.id) || !draft()?.text.trim() || voicePhase() !== "idle") return undefined;
+    const hostSteers = (agent.busyMessageMode ?? props.defaultBusyMessageMode) === "steer";
+    if (!hostSteers && !threads.queueActions) return undefined;
+    return () => void threadComposer.send(threads, draft()?.text ?? "", undefined, false, !hostSteers);
+  };
+  /** The same editor behaviors as the agent's own chat. */
+  const clipboard = composerClipboardAdapter({
+    get preview() {
+      return props.runtime?.previewAttachment;
+    },
+    releaseCut: (attachments, remaining, copied) =>
+      threadComposer.releaseCut(threadComposer.openDraftKey(), attachments, remaining, copied),
+    paste: (copy, selection) => threadComposer.pasteCopy(copy, selection),
+  });
+  const editorAdapter = (threads: ConversationThreads): ComposerEditorAdapter => ({
+    onSteer: steerOnTab(threads),
+    onSearchThreads: props.onSearchThreads,
+    ...(threads.acceptsFiles ? clipboard : {}),
+  });
+  /** The same "+" menu as the agent's own chat. A new thread has no thread to teach yet. */
+  const menuAdapter = (threads: ConversationThreads): ComposerMenuAdapter => ({
+    // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
+    onChoosePhotos:
+      threads.acceptsFiles && props.photoPicker && !props.runtime
+        ? () => void threadComposer.choosePhotos()
+        : undefined,
+    onTeach: threads.open && canTeachBrowserTask() ? () => void openBrowserTeach() : undefined,
+    onVoice: openVoiceConversation(),
+    onNewThread: threads.open ? startNewThread : undefined,
+  });
+  /** The chips of the files that still upload, with Cancel where the runtime can stop an import. */
+  const uploads = (): ComposerUploadsAdapter | undefined => {
+    const files = composerUploadFiles(threadUploads());
+    const cancel = props.runtime?.cancelImportFiles;
+    const importing = threadComposer.importing(threadComposer.openDraftKey());
+    if (files.length === 0 && !importing) return undefined;
+    return {
+      files,
+      onRemove: removeUpload,
+      ...(cancel && importing ? { onCancel: () => void cancel() } : {}),
+    };
+  };
   /** Branches the open thread through an answer. A new thread has no answer to branch from. */
   const branch = (threads: ConversationThreads) => {
     const taskId = threads.open?.id;
@@ -366,7 +429,9 @@ export function ConversationThread() {
             voice={voice()}
             sendVoice={sendVoice()}
             onToggleVoiceConversation={toggleVoiceConversation}
-            onVoiceConversation={openVoiceConversation()}
+            editorAdapter={editorAdapter(current().threads)}
+            menuAdapter={menuAdapter(current().threads)}
+            uploads={uploads()}
             focusRequest={focusRequest()}
             onSend={(text) => {
               // While a queued message is in the message box, Send saves it in its place.

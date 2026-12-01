@@ -336,9 +336,10 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     replyToMessageId: string | null = null,
     createArtifact?: boolean,
     queueOnly?: boolean,
+    steer?: boolean,
   ): Promise<boolean> {
     if (task(agentId, id)?.state === "closed" && !(await tasks.reopenTask(agentId, id))) return false;
-    return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly);
+    return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer);
   }
 
   /** The first message of a new session starts the thread, which takes its place as the main session. */

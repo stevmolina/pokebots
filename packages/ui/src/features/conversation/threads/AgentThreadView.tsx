@@ -57,6 +57,11 @@ import { ContextUsageMeter, type ContextUsageView } from "@pokebots/ui/features/
 import { ApprovalCard } from "@pokebots/ui/features/conversation/ConversationPrompts";
 import { dayMarkerLabel } from "@pokebots/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@pokebots/ui/features/conversation/chat-grouping";
+import type {
+  ComposerEditorAdapter,
+  ComposerMenuAdapter,
+  ComposerUploadsAdapter,
+} from "@pokebots/ui/features/conversation/composer-adapter";
 import {
   preferredMessageScrollBehavior,
   ScrollToLatestButton,
@@ -249,8 +254,12 @@ export interface AgentThreadViewProps {
   sendVoice?: ComposerSendVoice | undefined;
   /** Starts or ends the voice conversation with this thread, from Send. */
   onToggleVoiceConversation?: (() => void) | undefined;
-  /** The "+" menu item that starts the voice conversation with this thread. Without it, the menu has none. */
-  onVoiceConversation?: (() => void) | undefined;
+  /** The editor behaviors of the agent's own chat: Tab to steer, thread search, copy and paste of files. */
+  editorAdapter?: ComposerEditorAdapter | undefined;
+  /** The "+" menu items of the agent's own chat: Photos, Teach, Voice and a new thread. */
+  menuAdapter?: ComposerMenuAdapter | undefined;
+  /** The files that still upload to this thread, with their chips and Cancel. */
+  uploads?: ComposerUploadsAdapter | undefined;
   /** Each increase moves the caret to the end of the text, as after a dictation. */
   focusRequest?: number | undefined;
   /** Sends a message. The host clears the text when the message went; when it did not, the text stays. */
@@ -952,7 +961,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const draftRows = createComposerRowsResize(() => props.task?.id ?? "");
   const hasRow = () =>
     Boolean(props.onRemoveAttachment) &&
-    ((props.rowAttachments?.length ?? 0) > 0 || (props.pendingImages?.length ?? 0) > 0);
+    ((props.rowAttachments?.length ?? 0) > 0 ||
+      (props.pendingImages?.length ?? 0) > 0 ||
+      (props.uploads?.files.length ?? 0) > 0);
   const draftEmpty = () => props.draft.trim().length === 0 && (props.rowAttachments?.length ?? 0) === 0;
   /** As in the agent's own chat: Send, Send what was said while a recording runs, or Stop while the thread works. */
   const sendButton = () => (
@@ -1433,6 +1444,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <ComposerAttachmentRow
                 attachments={props.rowAttachments ?? []}
                 pending={props.pendingImages}
+                uploads={props.uploads?.files}
+                onRemoveUpload={props.uploads?.onRemove}
+                onRetryUpload={props.uploads?.onRetry}
                 removeDisabled={sending() || voicePhase() === "transcribing"}
                 onRemove={(attachment) => remove()(attachment)}
                 macWindowControls={props.macWindowControls}
@@ -1465,6 +1479,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onValueChange={props.onDraftChange}
               onPasteFiles={props.onPasteFiles}
               onOpenAttachment={props.onOpenDraftAttachment}
+              onSteer={props.editorAdapter?.onSteer}
+              onSearchThreads={props.editorAdapter?.onSearchThreads}
+              onCopyAttachments={props.editorAdapter?.onCopyAttachments}
+              onPasteAttachments={props.editorAdapter?.onPasteAttachments}
             />
           </div>
           <div class="composer-toolbar">
@@ -1476,7 +1494,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onAttach={props.onAttachFiles}
               onPickSkill={() => setSkillPickerRequest((current) => current + 1)}
               onSideQuestion={props.onSideQuestion}
-              onVoice={props.onVoiceConversation}
+              onChoosePhotos={props.menuAdapter?.onChoosePhotos}
+              onTeach={props.menuAdapter?.onTeach}
+              onVoice={props.menuAdapter?.onVoice}
+              onNewThread={props.menuAdapter?.onNewThread}
             />
             <div class="composer-primary-actions">
               {/* One meter for each thread: a pending Compact or an open popover stays with its thread. */}
@@ -1485,6 +1506,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   <Show when={props.context}>
                     {(usage) => <ContextUsageMeter usage={usage()} compact={props.onCompactContext} />}
                   </Show>
+                )}
+              </Show>
+              <Show when={props.uploads?.onCancel}>
+                {(cancel) => (
+                  <Button variant="ghost" type="button" onClick={() => cancel()()}>
+                    {t("composer.upload.cancel")}
+                  </Button>
                 )}
               </Show>
               <Show when={props.voice} fallback={sendButton()}>
