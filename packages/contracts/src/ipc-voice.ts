@@ -624,6 +624,11 @@ export type CodexLiveVoice = (typeof CODEX_LIVE_VOICES)[number];
 export interface VoiceLiveStart {
   agentId: string;
   sdp: string;
+  /**
+   * The open side thread of the agent that takes the spoken requests. Without it, the agent's own chat
+   * takes them. A joined server takes it only when its host serves `live-voice-thread-v1`.
+   */
+  taskId?: string;
 }
 
 /** A live voice session that runs. `sdp` is the answer to the offer of `VoiceLiveStart`. */

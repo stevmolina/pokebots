@@ -131,6 +131,7 @@ import { INSTANCE_TRANSFER_CAPABILITY } from "./instance-transfer-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "./library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "./library-folders-v1";
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "./live-activity-push-v1";
+import { LIVE_VOICE_THREAD_CAPABILITY } from "./live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "./live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "./local-servers-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "./mac-apps-limit-v1";
@@ -873,6 +874,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROOMS_LISTENING_CAPABILITY, POKEBOTS],
   [HOME_AGENT_RULES_V2_CAPABILITY, POKEBOTS],
   [CHANNEL_BRIDGE_CAPABILITY, POKEBOTS],
+  [LIVE_VOICE_THREAD_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
