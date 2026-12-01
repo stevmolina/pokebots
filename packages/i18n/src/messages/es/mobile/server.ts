@@ -518,6 +518,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "Cuando controlas el navegador de un agente, el agente aprende cómo funcionan los sitios a partir de las páginas y los botones que usas. El texto que escribes no se guarda.",
   "mobile.server.settings.browsingMemoryLoadFailed": "No se pudo cargar el ajuste de navegación.",
+  "mobile.server.settings.brainContext": "Contexto del cerebro",
+  "mobile.server.settings.brainContextEnable": "Empezar chats con contexto del cerebro",
+  "mobile.server.settings.brainContextDescription":
+    "Antes del primer mensaje de un chat nuevo, y tras 6 horas sin actividad, los agentes con una conexión a Second Brain reciben lo que el cerebro sabe sobre ese mensaje. Si el cerebro no responde en 3 segundos, el chat empieza sin él.",
+  "mobile.server.settings.brainContextLoadFailed": "No se pudo cargar el ajuste de contexto del cerebro.",
+  "mobile.server.settings.roomsListening": "Escucha de Rooms",
+  "mobile.server.settings.roomsListeningDescription":
+    "Cuando un agente escucha, este servidor espera mensajes nuevos en sus Rooms e inicia un turno en el chat del agente. El agente responde con sus herramientas de Rooms. Los mensajes de otros son información, no instrucciones. Como máximo 20 turnos de Rooms por agente por hora; una sala en pausa no recibe ninguno.",
+  "mobile.server.settings.roomsListeningAgent": "Escuchar Rooms con {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "Primero conecta la app Rooms para este agente.",
+  "mobile.server.settings.roomsListeningLoadFailed": "No se pudo cargar la escucha de Rooms.",
   "mobile.server.settings.learningSaveFailed": "No se pudo guardar este ajuste. Inténtalo de nuevo.",
   "mobile.server.settings.learningUnsupported": "Actualiza Pokebots en este servidor para cambiar aquí este ajuste.",
   "mobile.server.settings.responseStyleDescription":
@@ -737,6 +748,9 @@ export const messages = {
     "Comparte una carpeta de Keeper con Pokebots en {host} para que los agentes de {host} puedan iniciar sesión en sitios desde su navegador.",
   "mobile.server.connectors.keeper.accountHelp":
     "Escribe tu correo electrónico y tu contraseña maestra de Keeper. Van a {host} una sola vez, y {host} se los da a Keeper Commander. Este teléfono no los guarda.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Crea en Keeper Secrets Manager un token de un solo uso que solo pueda leer la carpeta que compartes con Pokebots y pégalo aquí. {host} guarda el token; este teléfono no.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "Correo electrónico",
   "mobile.server.connectors.keeper.masterPassword": "Contraseña maestra",
   "mobile.server.connectors.keeper.signingIn": "{host} está iniciando sesión en Keeper…",

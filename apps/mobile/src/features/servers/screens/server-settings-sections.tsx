@@ -28,11 +28,13 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { CopyLinkRow } from "@/features/links/components/copy-link-row";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import {
+  ServerBrainContextRow,
   ServerBrowsingMemoryRow,
   ServerHomeAgentRulesRows,
   ServerMemoryLimitRow,
   ServerMemoryReviewRow,
   ServerPersonalityRow,
+  ServerRoomsListeningRows,
   ServerSkillLearningRow,
   ServerThreadAutoArchiveRows,
 } from "@/features/servers/components/server-learning-rows";
@@ -325,7 +327,9 @@ function permitsAgentSettings(checks: ServerChecks, serverId: string): boolean {
     checks.canManageSkillLearning(serverId) ||
     checks.canManageBrowsingMemory(serverId) ||
     checks.canManageHomeAgentRules(serverId) ||
-    checks.canManageThreadAutoArchive(serverId)
+    checks.canManageThreadAutoArchive(serverId) ||
+    checks.canManageBrainContext(serverId) ||
+    checks.canManageRoomsListening(serverId)
   );
 }
 
@@ -406,6 +410,8 @@ export function ServerAgentsSection({ serverId }: { serverId: string }) {
     canManageBrowsingMemory,
     canManageHomeAgentRules,
     canManageThreadAutoArchive,
+    canManageBrainContext,
+    canManageRoomsListening,
   } = useMobileWorkspace();
   return (
     <>
@@ -416,6 +422,8 @@ export function ServerAgentsSection({ serverId }: { serverId: string }) {
       {canManageBrowsingMemory(serverId) ? <ServerBrowsingMemoryRow serverId={serverId} /> : null}
       {canManageHomeAgentRules(serverId) ? <ServerHomeAgentRulesRows key={serverId} serverId={serverId} /> : null}
       {canManageThreadAutoArchive(serverId) ? <ServerThreadAutoArchiveRows key={serverId} serverId={serverId} /> : null}
+      {canManageBrainContext(serverId) ? <ServerBrainContextRow key={serverId} serverId={serverId} /> : null}
+      {canManageRoomsListening(serverId) ? <ServerRoomsListeningRows key={serverId} serverId={serverId} /> : null}
     </>
   );
 }

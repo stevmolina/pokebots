@@ -48,6 +48,7 @@ import type {
   BackgroundProcess,
   BitwardenConnectorStatus,
   BitwardenHostConnectInput,
+  BrainContextSetting,
   BranchAgentTaskInput,
   BrowserProfileList,
   BrowserProfileSummary,
@@ -118,6 +119,8 @@ import type {
   RespondToApprovalInput,
   RespondToBrowserSecretInput,
   RespondToPromptInput,
+  RoomsListeningChange,
+  RoomsListeningSetting,
   Routine,
   RoutineCalendar,
   RoutineCalendarInput,
@@ -606,6 +609,16 @@ export interface MobileWorkspaceContextValue {
   /** "Learn from my browsing". Off deletes what the host recorded. */
   loadBrowsingMemory: (serverId: string) => Promise<HostBrowsingMemory>;
   setBrowsingMemory: (enabled: boolean, serverId: string) => Promise<HostBrowsingMemory>;
+  /** An owner or admin of an online host that serves `brain-context-v1`. The host checks the role again. */
+  canManageBrainContext: (serverId: string) => boolean;
+  /** "Start chats with brain context". On, the host asks the Second Brain connection of an agent. */
+  loadBrainContext: (serverId: string) => Promise<BrainContextSetting>;
+  setBrainContext: (enabled: boolean, serverId: string) => Promise<BrainContextSetting>;
+  /** An owner or admin of an online host that serves `rooms-listening-v1`. The host checks the role again. */
+  canManageRoomsListening: (serverId: string) => boolean;
+  /** Whether the host listens to the Rooms of each agent. One agent changes at a time. */
+  loadRoomsListening: (serverId: string) => Promise<RoomsListeningSetting>;
+  setRoomsListening: (change: RoomsListeningChange, serverId: string) => Promise<RoomsListeningSetting>;
   /** An owner or admin of an online host that serves `host-personality-v1`. The host checks the role again. */
   canManageServerPersonality: (serverId: string) => boolean;
   /** An online host that serves `host-personality-v1`. Any member reads its personality. */
@@ -1437,6 +1450,8 @@ type ServerCheckKey =
   | "canManageHomeAgentRules"
   | "canManageThreadAutoArchive"
   | "canManageBrowsingMemory"
+  | "canManageBrainContext"
+  | "canManageRoomsListening"
   | "canManageServerPersonality"
   | "servesServerPersonality"
   | "canManageServerRoles"

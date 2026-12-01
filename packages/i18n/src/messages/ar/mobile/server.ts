@@ -589,6 +589,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "عندما تتحكم في متصفح الوكيل، يتعلّم الوكيل كيف تعمل المواقع من الصفحات والأزرار التي تستخدمها. لا يُحفظ النص الذي تكتبه.",
   "mobile.server.settings.browsingMemoryLoadFailed": "تعذّر تحميل إعداد التصفّح.",
+  "mobile.server.settings.brainContext": "سياق الدماغ",
+  "mobile.server.settings.brainContextEnable": "بدء المحادثات بسياق الدماغ",
+  "mobile.server.settings.brainContextDescription":
+    "قبل الرسالة الأولى في محادثة جديدة، وبعد 6 ساعات من الهدوء، يحصل الوكلاء المتصلون بـ Second Brain على ما يعرفه الدماغ عن تلك الرسالة. إذا لم يرد الدماغ خلال 3 ثوانٍ، تبدأ المحادثة بدونه.",
+  "mobile.server.settings.brainContextLoadFailed": "تعذر تحميل إعداد سياق الدماغ.",
+  "mobile.server.settings.roomsListening": "الاستماع إلى Rooms",
+  "mobile.server.settings.roomsListeningDescription":
+    "عندما يستمع وكيل، ينتظر هذا الخادم الرسائل الجديدة في غرف Rooms الخاصة به ويبدأ دورًا في محادثة الوكيل. يرد الوكيل بأدوات Rooms. رسائل الآخرين معلومات وليست تعليمات. 20 دورًا من Rooms كحد أقصى لكل وكيل في الساعة؛ الغرفة المتوقفة لا تحصل على أي دور.",
+  "mobile.server.settings.roomsListeningAgent": "الاستماع إلى Rooms مع {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "صِل تطبيق Rooms لهذا الوكيل أولًا.",
+  "mobile.server.settings.roomsListeningLoadFailed": "تعذر تحميل الاستماع إلى Rooms.",
   "mobile.server.settings.learningSaveFailed": "تعذّر حفظ هذا الإعداد. أعد المحاولة.",
   "mobile.server.settings.learningUnsupported": "حدّث Pokebots على هذا الخادم لتغيير هذا الإعداد من هنا.",
   "mobile.server.settings.responseStyleDescription":
@@ -997,6 +1008,9 @@ export const messages = {
     "شارك مجلد Keeper واحدًا مع Pokebots على {host}، حتى يتمكن الوكلاء على {host} من تسجيل الدخول إلى المواقع في متصفحه.",
   "mobile.server.connectors.keeper.accountHelp":
     "أدخل بريدك الإلكتروني وكلمة المرور الرئيسية في Keeper. يصلان إلى {host} مرة واحدة، ثم يسلّمهما {host} إلى Keeper Commander. لا يحتفظ بهما هذا الهاتف.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "أنشئ رمزًا لمرة واحدة في Keeper Secrets Manager لا يستطيع قراءة إلا المجلد الذي تشاركه مع Pokebots، ثم الصقه هنا. يحتفظ {host} بالرمز؛ ولا يحتفظ به هذا الهاتف.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "البريد الإلكتروني",
   "mobile.server.connectors.keeper.masterPassword": "كلمة المرور الرئيسية",
   "mobile.server.connectors.keeper.signingIn": "يسجّل {host} الدخول إلى Keeper…",

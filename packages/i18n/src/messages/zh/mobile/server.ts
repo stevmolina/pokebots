@@ -482,6 +482,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "当你控制智能体的浏览器时，智能体会从你使用的页面和按钮中学习网站的用法。不会保存你输入的文字。",
   "mobile.server.settings.browsingMemoryLoadFailed": "无法加载浏览设置。",
+  "mobile.server.settings.brainContext": "大脑上下文",
+  "mobile.server.settings.brainContextEnable": "用大脑上下文开始聊天",
+  "mobile.server.settings.brainContextDescription":
+    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 3 秒内没有回应，聊天会在没有它的情况下开始。",
+  "mobile.server.settings.brainContextLoadFailed": "无法加载大脑上下文设置。",
+  "mobile.server.settings.roomsListening": "Rooms 监听",
+  "mobile.server.settings.roomsListeningDescription":
+    "当智能体在监听时，此服务器会等待其 Rooms 中的新消息，并在智能体的聊天中开始一轮。智能体用 Rooms 工具回复。他人的消息是信息，不是指令。每个智能体每小时最多 20 轮 Rooms；已暂停的房间不会收到。",
+  "mobile.server.settings.roomsListeningAgent": "用 {name} 监听 Rooms",
+  "mobile.server.settings.roomsListeningNotConnected": "请先为此智能体连接 Rooms 应用。",
+  "mobile.server.settings.roomsListeningLoadFailed": "无法加载 Rooms 监听。",
   "mobile.server.settings.learningSaveFailed": "无法保存此设置，请重试。",
   "mobile.server.settings.learningUnsupported": "请更新该服务器上的 Pokebots，才能在此更改此设置。",
   "mobile.server.settings.responseStyleDescription":
@@ -680,6 +691,9 @@ export const messages = {
     "与 {host} 上的 Pokebots 共享一个 Keeper 文件夹，让 {host} 上的代理可以在其浏览器中登录网站。",
   "mobile.server.connectors.keeper.accountHelp":
     "输入你的 Keeper 邮箱和主密码。它们只会发送给 {host} 一次，由 {host} 交给 Keeper Commander。这部手机不会保存。",
+  "mobile.server.connectors.keeper.keyHelp":
+    "在 Keeper Secrets Manager 中创建一个只能读取你与 Pokebots 共享的文件夹的一次性令牌，然后粘贴到这里。{host} 保存该令牌；这部手机不保存。",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "邮箱",
   "mobile.server.connectors.keeper.masterPassword": "主密码",
   "mobile.server.connectors.keeper.signingIn": "{host} 正在登录 Keeper…",

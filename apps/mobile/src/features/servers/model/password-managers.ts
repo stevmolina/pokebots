@@ -14,9 +14,11 @@ export function isMobilePasswordManagerId(value: string): value is MobilePasswor
 }
 
 /**
- * The text that is different for each manager. The shared page writes the rest with `{name}`. Proton
- * Pass connects with an access key, so it has the `key` texts. Keeper connects with the account's
- * email and master password, and the page names its texts (`mobile.server.connectors.keeper.*`).
+ * The text that is different for each manager. The shared page writes the rest with `{name}`. Each
+ * manager can connect with a read-only access key (`key`): Proton Pass with one made in Proton Pass,
+ * Keeper with a Keeper Secrets Manager one-time token made by a computer that is signed in to
+ * Keeper. The page names each manager's texts (`mobile.server.connectors.protonPass.*`,
+ * `mobile.server.connectors.keeper.*`).
  */
 export const PASSWORD_MANAGER_TEXT = {
   protonpass: {
@@ -27,10 +29,13 @@ export const PASSWORD_MANAGER_TEXT = {
   },
   keeper: {
     description: "mobile.server.connectors.keeper.description",
+    keyHelp: "mobile.server.connectors.keeper.keyHelp",
+    keyPlaceholder: "mobile.server.connectors.keeper.keyPlaceholder",
+    plan: "mobile.server.connectors.keeper.plan",
   },
 } as const satisfies Record<
   MobilePasswordManagerId,
-  { description: string; keyHelp?: string; keyPlaceholder?: string; plan?: string }
+  { description: string; keyHelp: string; keyPlaceholder: string; plan: string }
 >;
 
 /**

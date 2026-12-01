@@ -564,6 +564,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "Gdy sterujesz przeglądarką agenta, agent uczy się działania stron z używanych przez Ciebie stron i przycisków. Wpisany tekst nie jest zapisywany.",
   "mobile.server.settings.browsingMemoryLoadFailed": "Nie udało się wczytać ustawienia przeglądania.",
+  "mobile.server.settings.brainContext": "Kontekst mózgu",
+  "mobile.server.settings.brainContextEnable": "Zaczynaj czaty z kontekstem mózgu",
+  "mobile.server.settings.brainContextDescription":
+    "Przed pierwszą wiadomością nowego czatu i po 6 godzinach ciszy agenci z połączeniem Second Brain dostają to, co mózg wie o tej wiadomości. Jeśli mózg nie odpowie w 3 sekundy, czat zaczyna się bez niego.",
+  "mobile.server.settings.brainContextLoadFailed": "Nie udało się wczytać ustawienia kontekstu mózgu.",
+  "mobile.server.settings.roomsListening": "Słuchanie Rooms",
+  "mobile.server.settings.roomsListeningDescription":
+    "Gdy agent słucha, ten serwer czeka na nowe wiadomości w jego Rooms i zaczyna turę w czacie agenta. Agent odpowiada narzędziami Rooms. Wiadomości od innych to informacje, nie polecenia. Najwyżej 20 tur Rooms na agenta na godzinę; wstrzymany pokój nie dostaje żadnej.",
+  "mobile.server.settings.roomsListeningAgent": "Słuchaj Rooms z {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "Najpierw połącz aplikację Rooms dla tego agenta.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Nie udało się wczytać słuchania Rooms.",
   "mobile.server.settings.learningSaveFailed": "Nie udało się zapisać tego ustawienia. Spróbuj ponownie.",
   "mobile.server.settings.learningUnsupported": "Zaktualizuj Pokebots na tym serwerze, aby zmienić tu to ustawienie.",
   "mobile.server.settings.responseStyleDescription":
@@ -808,6 +819,9 @@ export const messages = {
     "Udostępnij jeden folder Keeper Pokebotsowi na {host}, aby agenci na {host} mogli logować się do stron w jego przeglądarce.",
   "mobile.server.connectors.keeper.accountHelp":
     "Wpisz e-mail i hasło główne do Keeper. Trafiają one do {host} jeden raz, a {host} przekazuje je Keeper Commander. Ten telefon ich nie przechowuje.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Utwórz w Keeper Secrets Manager jednorazowy token, który może czytać tylko folder udostępniony Pokebotsowi, i wklej go tutaj. {host} przechowuje token; ten telefon nie.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "E-mail",
   "mobile.server.connectors.keeper.masterPassword": "Hasło główne",
   "mobile.server.connectors.keeper.signingIn": "{host} loguje się do Keeper…",

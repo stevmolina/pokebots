@@ -45,9 +45,10 @@ async function openSignIn(manager: MobilePasswordManagerId, address: string | nu
  * Server settings › Connectors › a password manager of a joined server, such as Proton Pass or Keeper
  * (`password-managers-v1`). The host runs the sign-in of the manager's CLI. For Proton Pass, the phone
  * opens the sign-in page, and sends the extra password when the manager asks for one. Then the host
- * makes its own read-only access key and keeps only that key. An access key that the user made is the
- * other way in. For Keeper, the phone takes the account's email and master password, and the code that
- * Keeper asks for. A key, a password or a code goes to the host once; this phone keeps no copy.
+ * makes its own read-only access key and keeps only that key. The other way in is an access key that
+ * the user made: a Keeper Secrets Manager one-time token for Keeper. Keeper also connects with the
+ * account's email and master password, and the code that Keeper asks for. A key, a password or a code
+ * goes to the host once; this phone keeps no copy.
  */
 export function PasswordManagerConnectorPage({
   server,
@@ -85,8 +86,8 @@ export function PasswordManagerConnectorPage({
   }, [signInUrl, manager, action.perform]);
   const host = server.name;
   const name = t(CONNECTOR_TITLE_KEYS[manager]);
-  /** The texts of the access key. Only Proton Pass has them. */
-  const keyText = manager === "protonpass" ? PASSWORD_MANAGER_TEXT[manager] : null;
+  /** The texts of the access key. Each manager that takes a key has them. */
+  const keyText = PASSWORD_MANAGER_TEXT[manager];
   if (!status)
     return (
       <SettingsContent>
@@ -104,7 +105,7 @@ export function PasswordManagerConnectorPage({
   const state = passwordManagerConnectorStatus(status, now);
   const trimmedKey = key.trim();
   const canSignIn = status.methods.includes("browser");
-  const canUseKey = keyText !== null && status.methods.includes("key");
+  const canUseKey = status.methods.includes("key");
   const canUseAccount = status.methods.includes("account");
 
   const signIn = () =>
@@ -224,7 +225,7 @@ export function PasswordManagerConnectorPage({
   );
   /** The known failures have their own text. Another failure shows the host's sentence. */
   const statusFailure = (): string | null => {
-    if (status.errorCode === "plan") return keyText ? t(keyText.plan) : t("mobile.server.connectors.keeper.plan");
+    if (status.errorCode === "plan") return t(keyText.plan);
     if (status.errorCode === "extra-password") return t("mobile.server.connectors.passwordManager.extraPasswordWrong");
     // A wrong code shows under its field.
     if (status.errorCode === "code") return null;
@@ -442,7 +443,7 @@ export function PasswordManagerConnectorPage({
               ? t("mobile.server.connectors.keeper.accountHelp", { host })
               : canSignIn
                 ? t("mobile.server.connectors.passwordManager.howItWorks", { host, name })
-                : keyText !== null && canUseKey
+                : canUseKey
                   ? t(keyText.keyHelp, { host })
                   : t("mobile.server.connectors.passwordManager.unavailable", { name })}
           </SettingsNote>
@@ -458,7 +459,7 @@ export function PasswordManagerConnectorPage({
               </SettingsRow>
             </SettingsSection>
           ) : null}
-          {keyText !== null && canUseKey && (keyOpen || !canSignIn) ? (
+          {canUseKey && (keyOpen || !canSignIn) ? (
             <>
               <SheetFormField
                 label={t("mobile.server.connectors.passwordManager.key")}
@@ -469,7 +470,7 @@ export function PasswordManagerConnectorPage({
                 maxLength={PASSWORD_MANAGERS_KEY_LIMIT}
                 value={key}
                 editable={!action.busy}
-                hint={canSignIn ? t(keyText.keyHelp, { host }) : undefined}
+                hint={canUseAccount || canSignIn ? t(keyText.keyHelp, { host }) : undefined}
                 onChangeText={(value) => {
                   setKey(value);
                   action.reset();

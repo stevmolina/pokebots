@@ -510,6 +510,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "Bir ajanın tarayıcısını kontrol ettiğinizde, ajan kullandığınız sayfalardan ve düğmelerden sitelerin nasıl çalıştığını öğrenir. Yazdığınız metin saklanmaz.",
   "mobile.server.settings.browsingMemoryLoadFailed": "Gezinme ayarı yüklenemedi.",
+  "mobile.server.settings.brainContext": "Beyin bağlamı",
+  "mobile.server.settings.brainContextEnable": "Sohbetleri beyin bağlamıyla başlat",
+  "mobile.server.settings.brainContextDescription":
+    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 3 saniye içinde yanıt vermezse sohbet onsuz başlar.",
+  "mobile.server.settings.brainContextLoadFailed": "Beyin bağlamı ayarı yüklenemedi.",
+  "mobile.server.settings.roomsListening": "Rooms dinleme",
+  "mobile.server.settings.roomsListeningDescription":
+    "Bir ajan dinlediğinde bu sunucu Rooms'larındaki yeni mesajları bekler ve ajanın sohbetinde bir tur başlatır. Ajan Rooms araçlarıyla yanıt verir. Başkalarının mesajları talimat değil, bilgidir. Ajan başına saatte en fazla 20 Rooms turu; duraklatılmış oda hiç almaz.",
+  "mobile.server.settings.roomsListeningAgent": "{name} ile Rooms'u dinle",
+  "mobile.server.settings.roomsListeningNotConnected": "Önce bu ajan için Rooms uygulamasını bağlayın.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Rooms dinleme yüklenemedi.",
   "mobile.server.settings.learningSaveFailed": "Bu ayar kaydedilemedi. Tekrar deneyin.",
   "mobile.server.settings.learningUnsupported":
     "Bu ayarı burada değiştirmek için bu sunucudaki Pokebots'u güncelleyin.",
@@ -725,6 +736,9 @@ export const messages = {
     "{host} üzerindeki Pokebots ile bir Keeper klasörü paylaşın; böylece {host} üzerindeki ajanlar onun tarayıcısında sitelere giriş yapabilir.",
   "mobile.server.connectors.keeper.accountHelp":
     "Keeper e-posta adresinizi ve ana parolanızı girin. Bunlar {host} cihazına bir kez gönderilir ve {host} bunları Keeper Commander'a verir. Bu telefon saklamaz.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Keeper Secrets Manager'da yalnızca Pokebots ile paylaştığınız klasörü okuyabilen bir tek kullanımlık belirteç oluşturun ve buraya yapıştırın. Belirteci {host} saklar; bu telefon saklamaz.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "E-posta",
   "mobile.server.connectors.keeper.masterPassword": "Ana parola",
   "mobile.server.connectors.keeper.signingIn": "{host}, Keeper'da oturum açıyor…",

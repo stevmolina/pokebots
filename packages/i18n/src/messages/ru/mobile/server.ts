@@ -564,6 +564,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "Когда вы управляете браузером агента, агент узнаёт, как работают сайты, по страницам и кнопкам, которые вы используете. Введённый текст не сохраняется.",
   "mobile.server.settings.browsingMemoryLoadFailed": "Не удалось загрузить настройку браузинга.",
+  "mobile.server.settings.brainContext": "Контекст мозга",
+  "mobile.server.settings.brainContextEnable": "Начинать чаты с контекстом мозга",
+  "mobile.server.settings.brainContextDescription":
+    "Перед первым сообщением нового чата и после 6 часов тишины агенты с подключением Second Brain получают то, что мозг знает об этом сообщении. Если мозг не ответит за 3 секунды, чат начнётся без него.",
+  "mobile.server.settings.brainContextLoadFailed": "Не удалось загрузить настройку контекста мозга.",
+  "mobile.server.settings.roomsListening": "Прослушивание Rooms",
+  "mobile.server.settings.roomsListeningDescription":
+    "Когда агент слушает, этот сервер ждёт новые сообщения в его Rooms и начинает ход в чате агента. Агент отвечает инструментами Rooms. Сообщения других — это информация, а не указания. Не больше 20 ходов Rooms на агента в час; комната на паузе не получает ни одного.",
+  "mobile.server.settings.roomsListeningAgent": "Слушать Rooms с {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "Сначала подключите приложение Rooms для этого агента.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Не удалось загрузить прослушивание Rooms.",
   "mobile.server.settings.learningSaveFailed": "Не удалось сохранить этот параметр. Повторите попытку.",
   "mobile.server.settings.learningUnsupported":
     "Обновите Pokebots на этом сервере, чтобы изменить здесь этот параметр.",
@@ -808,6 +819,9 @@ export const messages = {
     "Откройте Pokebots на {host} доступ к одной папке Keeper, чтобы агенты на {host} могли входить на сайты в его браузере.",
   "mobile.server.connectors.keeper.accountHelp":
     "Введите адрес электронной почты Keeper и мастер-пароль. Они один раз передаются на {host}, а {host} передаёт их Keeper Commander. Этот телефон их не хранит.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Создайте в Keeper Secrets Manager одноразовый токен, который может читать только папку, открытую для Pokebots, и вставьте его сюда. {host} хранит токен; этот телефон — нет.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "Электронная почта",
   "mobile.server.connectors.keeper.masterPassword": "Мастер-пароль",
   "mobile.server.connectors.keeper.signingIn": "{host} входит в Keeper…",
