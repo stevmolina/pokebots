@@ -1448,3 +1448,22 @@ like a plugin link, the link itself installs nothing. The page's fallback line a
 page links `/app` with the four invitation fields, and a plugin page links `/app?plugin=<slug>`. The
 browser client removes these fields after it reads them and opens the join dialog or the marketplace
 listing. It never joins or installs without a press.
+
+## Side thread message box
+
+An open side thread shows `AgentThreadView` (`packages/ui`) over the agent's own chat. Its message box
+must do what the chat's box does, so the two read their parts from one place:
+
+- `src/renderer/src/features/conversation/conversation-surface.tsx` (`useConversationSurface`) gives the
+  parts that every chat has: editor behaviors (thread search, copy and paste of files), the "+" menu
+  items (Photos, Teach, Voice, New session), upload chips with Cancel, voice on Send, and the notices
+  above the box (read-aloud bar, open waits, provider wait, image notice). `ConversationComposer` asks
+  for the `"chat"` version and `ConversationThread` for the `"thread"` version.
+- `AgentThreadView` takes these parts as one `surface` prop (`ComposerSurface` in
+  `packages/ui/src/features/conversation/composer-adapter.ts`), so a new part needs no new prop.
+- `conversation-surface-target.ts` names the chat that a view shows: an agent's own chat, a side
+  thread (`taskId`), or a channel. Voice sessions are keyed by agent and thread from it.
+
+Add a new composer feature to the surface hook, not to one of the two components. A part that only one
+chat has stays in its component: New chat and the queue panel are the chat's; branch and pins are the
+thread's.

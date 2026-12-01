@@ -35,6 +35,7 @@ import {
   type AgentTask,
   type AgentTasksSnapshot,
   type AgentTemplatePublication,
+  type AgentWait,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -307,6 +308,11 @@ export interface MockOpenBotOptions
   pinnedMessages?: Record<string, (string | { messageId: string; pinnedBy: MessagePinner })[]>;
   /** The agent messages of each task that the user has not read, keyed by task id. A task without one is read. */
   taskUnread?: Record<string, number>;
+  /**
+   * The open waits of each agent, keyed by agent id. A wait shows in the chat, and in the side thread
+   * whose message is its request.
+   */
+  waits?: Record<string, AgentWait[]>;
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   tables?: SharedTable[];
@@ -3443,7 +3449,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         }),
         omitted: [],
       }),
-      listWaits: async (agentId) => ({ agentId, waits: [] }),
+      listWaits: async (agentId) => ({ agentId, waits: structuredClone(options.waits?.[agentId] ?? []) }),
       cancelWait: async () => undefined,
       listTasks: async (agentId) => taskList(agentId),
       // As the host: the read has the newest 100 messages, and the page route the ones before.

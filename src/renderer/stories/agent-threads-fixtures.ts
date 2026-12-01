@@ -395,3 +395,23 @@ export const SUBAGENT_THREAD_OPTIONS = fixButtonsOptions(true);
 
 /** The same thread from a server without agent-task-subagents-v1: no subagent list arrives. */
 export const SUBAGENT_THREAD_FALLBACK_OPTIONS = fixButtonsOptions(false);
+
+/** A thread whose request waits for an event outside the turn: the wait shows above its message box. */
+export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
+  ...THREAD_OPTIONS,
+  waits: {
+    [AGENT_ID]: [
+      {
+        id: "wait-pricing",
+        agentId: AGENT_ID,
+        note: "Waiting for the design review of the pricing page on Friday.",
+        requestMessageId: "pricing-1",
+        requestText: "Write two headline options for the pricing page. Keep them under eight words.",
+        routineId: null,
+        createdAt: "2026-08-19T10:00:00.000Z",
+        wokenAt: null,
+        wakeDeliveryId: null,
+      },
+    ],
+  },
+};
