@@ -14,6 +14,7 @@ import { encodePcm16, recordingToSamples, recordingToWav } from "../../../voice-
 import { holdSpeech, releaseSpeech, SPEECH_LEVEL_COUNT, speechReading } from "../../speech/speech-playback";
 import { speechPort } from "../../speech/speech-port";
 import {
+  type DictatedThread,
   dropDictatedReply,
   forgetDictatedMessage,
   noteDictatedMessage,
@@ -103,6 +104,11 @@ export interface VoiceConversationDeps {
   serverOnline: () => boolean;
   /** Whether a step of a reply is a progress update, which the conversation reads aloud before the answer. */
   progressUpdate: (message: ConversationMessage) => boolean;
+  /**
+   * The side thread that takes the turns, and whose answers are read aloud. Without it, the agent's own
+   * chat takes them. `submit` then sends to that thread.
+   */
+  thread?: DictatedThread | undefined;
 }
 
 /** One recording of a turn, and the live preview that reads it. */
@@ -713,7 +719,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
         discardRecording(recordingId);
         return;
       }
-      noteDictatedMessage(target, text, { always: true, progressUpdate: deps.progressUpdate });
+      noteDictatedMessage(target, text, { always: true, progressUpdate: deps.progressUpdate, thread: deps.thread });
       delivered = await deps.submit({ ...EMPTY_DRAFT, text }, target, EMPTY_DRAFT, {
         recordingDraftId: recordingId,
         onFailed: notSent,
@@ -744,7 +750,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
    * the Team API sends text only.
    */
   async function keepRecording(recording: Blob): Promise<string | undefined> {
-    if (deps.serverId !== LOCAL_SERVER_ID || !recording.type.startsWith("audio/webm")) return undefined;
+    // A side thread message carries no recording yet.
+    if (deps.thread || deps.serverId !== LOCAL_SERVER_ID || !recording.type.startsWith("audio/webm")) return undefined;
     if (recording.size > VOICE_AUDIO_LIMITS.maximumRecordingBytes) return undefined;
     try {
       return (await speechPort().voice.keepRecording({ audio: new Uint8Array(await recording.arrayBuffer()) })).id;

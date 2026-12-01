@@ -51,7 +51,7 @@ import {
 } from "@pokebots/ui/features/conversation/ComposerEditor";
 import { ComposerNotice } from "@pokebots/ui/features/conversation/ComposerNotice";
 import { ComposerReplyPreview } from "@pokebots/ui/features/conversation/ComposerReplyPreview";
-import { ComposerSendControl } from "@pokebots/ui/features/conversation/ComposerSendControl";
+import { ComposerSendControl, type ComposerSendVoice } from "@pokebots/ui/features/conversation/ComposerSendControl";
 import { ComposerStackCard } from "@pokebots/ui/features/conversation/ComposerStackCard";
 import { ContextUsageMeter, type ContextUsageView } from "@pokebots/ui/features/conversation/ContextUsage";
 import { ApprovalCard } from "@pokebots/ui/features/conversation/ConversationPrompts";
@@ -242,6 +242,15 @@ export interface AgentThreadViewProps {
   onSideQuestion?: (() => void) | undefined;
   /** Without it, the message box has no microphone. */
   voice?: AgentThreadVoice | undefined;
+  /**
+   * What Send does while the message box has nothing to send, as in the agent's own chat: start or end
+   * the voice conversation with this thread. Without it, Send stays.
+   */
+  sendVoice?: ComposerSendVoice | undefined;
+  /** Starts or ends the voice conversation with this thread, from Send. */
+  onToggleVoiceConversation?: (() => void) | undefined;
+  /** The "+" menu item that starts the voice conversation with this thread. Without it, the menu has none. */
+  onVoiceConversation?: (() => void) | undefined;
   /** Each increase moves the caret to the end of the text, as after a dictation. */
   focusRequest?: number | undefined;
   /** Sends a message. The host clears the text when the message went; when it did not, the text stays. */
@@ -950,6 +959,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     <ComposerSendControl
       stop={active() && draftEmpty() && !recording()}
       onStop={() => props.onStop()}
+      voice={draftEmpty() && !recording() && !sending() ? props.sendVoice : undefined}
+      onVoice={props.onToggleVoiceConversation}
       label={sendLabel()}
       disabled={sending() || voiceBusy() || (!recording() && draftEmpty())}
       busy={sending()}
@@ -1465,6 +1476,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onAttach={props.onAttachFiles}
               onPickSkill={() => setSkillPickerRequest((current) => current + 1)}
               onSideQuestion={props.onSideQuestion}
+              onVoice={props.onVoiceConversation}
             />
             <div class="composer-primary-actions">
               {/* One meter for each thread: a pending Compact or an open popover stays with its thread. */}

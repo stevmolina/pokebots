@@ -224,6 +224,7 @@ import {
 import { teamHttpCodec } from "@pokebots/contracts/team-protocol/http-codecs";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/library-folders-v1";
+import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac-apps-limit-v1";
 import {
@@ -2942,7 +2943,8 @@ export class TeamApiServer {
         if (capability === BRAIN_CAPABILITY) return this.#options.brain !== undefined;
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
-        if (capability === LIVE_VOICE_CAPABILITY) return this.#options.liveVoice !== undefined;
+        if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)
+          return this.#options.liveVoice !== undefined;
         // Each account signs in with the browser, so it needs the sign-in routes too.
         if (capability === MCP_ACCOUNTS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpSignIns !== undefined;

@@ -24,7 +24,10 @@ export const LIVE_VOICE_THREAD_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
   [
     LIVE_VOICE_THREAD_ROUTES.start,
     adminRoute(
-      fields({ agentId: identifier, taskId: identifier, sdp: string(SDP_LIMIT) }, { voice: oneOf(...LIVE_VOICE_NAMES) }),
+      fields(
+        { agentId: identifier, taskId: identifier, sdp: string(SDP_LIMIT) },
+        { voice: oneOf(...LIVE_VOICE_NAMES) },
+      ),
       fields({ sessionId: identifier, sdp: string(SDP_LIMIT) }),
     ),
   ],

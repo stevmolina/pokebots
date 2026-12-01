@@ -1,5 +1,10 @@
 import { isCodexLiveVoice, type VoiceLiveEvent, type VoiceLiveSession } from "@pokebots/contracts/ipc";
 import {
+  decodeLiveVoiceThreadStartRequest,
+  LIVE_VOICE_THREAD_CAPABILITY,
+  LIVE_VOICE_THREAD_ROUTES,
+} from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
+import {
   decodeLiveVoiceStartRequest,
   decodeLiveVoiceStopRequest,
   LIVE_VOICE_CAPABILITY,
@@ -90,17 +95,26 @@ export interface LiveVoiceRouteOptions {
  * Codex live voice for a member, with the Codex sign-in of this host. The member must be able to chat
  * with the agent, as each spoken request goes to the agent as the member's message. The agent id is in
  * the body, so the router's check of the path does not see it, and this module refuses an agent hidden
- * from the caller. Frozen by `live-voice-v1`.
+ * from the caller. Frozen by `live-voice-v1`. The thread start of `live-voice-thread-v1` also names a
+ * side thread of the agent, which takes the spoken requests; the stop and the events stay those of v1.
  */
 export async function routeLiveVoice(
   context: TeamApiRequestContext,
   options: LiveVoiceRouteOptions,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json, member, sessionId } = context;
-  if (method !== "POST" || (url.pathname !== LIVE_VOICE_ROUTES.start && url.pathname !== LIVE_VOICE_ROUTES.stop))
+  const threadStart = url.pathname === LIVE_VOICE_THREAD_ROUTES.start;
+  if (
+    method !== "POST" ||
+    (url.pathname !== LIVE_VOICE_ROUTES.start && url.pathname !== LIVE_VOICE_ROUTES.stop && !threadStart)
+  )
     return "unmatched";
   const liveVoice = options.liveVoice;
-  if (!liveVoice || !capabilities.has(LIVE_VOICE_CAPABILITY))
+  if (
+    !liveVoice ||
+    !capabilities.has(LIVE_VOICE_CAPABILITY) ||
+    (threadStart && !capabilities.has(LIVE_VOICE_THREAD_CAPABILITY))
+  )
     throw new HttpError(400, sourceText("error.team.liveVoiceUnsupported"));
   // `readJson` has already run the body through the live voice wire codec.
   const body = await readJson(request);
@@ -115,9 +129,9 @@ export async function routeLiveVoice(
     await runCauseEffect(liveVoice.stopLiveVoice(voiceSessionId, member.id));
     return json(200, {});
   }
-  let input: ReturnType<typeof decodeLiveVoiceStartRequest>;
+  let input: ReturnType<typeof decodeLiveVoiceStartRequest> & { taskId?: string };
   try {
-    input = decodeLiveVoiceStartRequest(body);
+    input = threadStart ? decodeLiveVoiceThreadStartRequest(body) : decodeLiveVoiceStartRequest(body);
   } catch {
     throw new HttpError(400, sourceText("error.team.requestFailed"));
   }
@@ -134,12 +148,15 @@ export async function routeLiveVoice(
   try {
     session = await runCauseEffect(
       liveVoice.startLiveVoice(
-        { agentId: input.agentId, sdp: input.sdp },
+        { agentId: input.agentId, sdp: input.sdp, ...(input.taskId === undefined ? {} : { taskId: input.taskId }) },
         isCodexLiveVoice(input.voice) ? input.voice : null,
         { memberId: member.id, sender: memberSender(member) },
       ),
     );
   } catch (error) {
+    // A thread that is not a thread of the agent is missing, as a missing agent is.
+    if (error instanceof Error && error.message === sourceText("error.backend.threadNotFound"))
+      throw new HttpError(404, error.message);
     // A missing Codex sign-in, a timeout or a refused call is a sentence for the member, not a host fault.
     if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
     throw error;

@@ -90,6 +90,7 @@ import { createSkillsStore } from "./stores/skills-store";
 import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
+import type { VoiceTarget } from "./stores/voice-session-store";
 import { createVoiceStore } from "./stores/voice-store";
 
 /** A keyboard or wheel scroll moves the chat within a few frames of its input. */
@@ -2784,40 +2785,79 @@ export function createConversationViewScope(props: ConversationProps) {
     attachmentPicker = element;
   };
   /**
+   * The chat that the voice conversation talks to: the open side thread, or the agent's own chat. A new
+   * thread has no thread yet before its first send, so it has no voice conversation.
+   */
+  const voiceTarget = (): VoiceTarget | undefined => {
+    const agentId = props.agent?.id;
+    if (!agentId) return undefined;
+    if (!sideThreadOpen()) return { agentId };
+    const taskId = props.threads?.open?.id;
+    return taskId ? { agentId, taskId } : undefined;
+  };
+  /**
    * A transcribed voice conversation hears and speaks on this computer with its speech models, so a
    * browser cannot run it, and dictation stays on this computer for the same reason. Codex live voice
    * runs in the Codex of the host and sends the audio from this page to OpenAI, so a browser has it
-   * when the host serves it, the user turned it on, and the host's Codex has a ChatGPT sign-in.
+   * when the host serves it, the user turned it on, and the host's Codex has a ChatGPT sign-in. In a side
+   * thread the browser also needs `live-voice-thread-v1`: an older host would send the speech to the
+   * agent's own chat.
    */
-  const voiceConversationAvailable = () =>
-    !channel &&
-    (!props.runtime ||
-      (props.runtime.liveVoice !== undefined && codexLiveAccess(props.agentStatus.providers) !== "signIn"));
-  /** True while the voice conversation with this chat's agent is on. Its pill shows at the top of the chat. */
-  const voiceConversationOpen = () => Boolean(props.agent && controller.voiceSessions.active(props.agent.id));
-  /** Starts the voice conversation with this chat's agent, or ends it. Another one ends first. */
+  const voiceConversationAvailable = () => {
+    const target = voiceTarget();
+    return (
+      !channel &&
+      target !== undefined &&
+      (!props.runtime ||
+        (props.runtime.liveVoice !== undefined &&
+          (!target.taskId || props.runtime.liveVoiceThreads === true) &&
+          codexLiveAccess(props.agentStatus.providers) !== "signIn"))
+    );
+  };
+  /** True while the voice conversation with this chat or side thread is on. Its pill shows at the top. */
+  const voiceConversationOpen = () => {
+    const target = voiceTarget();
+    return Boolean(target && controller.voiceSessions.active(target));
+  };
+  /** Starts the voice conversation with this chat or side thread, or ends it. Another one ends first. */
   function toggleVoiceConversation() {
-    const agentId = props.agent?.id;
-    if (!agentId) return;
-    if (controller.voiceSessions.active(agentId)) controller.voiceSessions.stop(agentId);
-    else if (voiceConversationAvailable()) controller.voiceSessions.start(agentId);
+    const target = voiceTarget();
+    if (!target) return;
+    if (controller.voiceSessions.active(target)) controller.voiceSessions.stop(target);
+    else if (voiceConversationAvailable()) controller.voiceSessions.start(target);
   }
   function endVoiceConversation() {
-    if (props.agent) controller.voiceSessions.stop(props.agent.id);
+    const target = voiceTarget();
+    if (target) controller.voiceSessions.stop(target);
   }
   // A transcribed conversation sends its turns through this view, so it ends with the view.
   onCleanup(() => controller.voiceSessions.end("transcribed"));
-  /** Starts a voice conversation with an agent. It ends with the owner that calls this. */
-  const startVoiceConversation = (agentId: string) =>
-    createVoiceConversation({
-      agentId,
+  /**
+   * Sends one spoken turn to a side thread of the agent. The thread list is of the agent that this view
+   * shows, so a turn for a thread of another agent is not sent.
+   */
+  const sendToThread = (target: VoiceTarget & { taskId: string }, text: string): Promise<boolean> => {
+    if (props.agent?.id !== target.agentId) return Promise.resolve(false);
+    const thread = props.threads?.side.thread(target.taskId);
+    return thread ? thread.onSend(text, []) : Promise.resolve(false);
+  };
+  /** Starts a voice conversation with an agent's chat or side thread. It ends with the owner that calls this. */
+  const startVoiceConversation = (target: VoiceTarget) => {
+    const taskId = target.taskId;
+    const thread = taskId ? untrack(() => props.threads?.side.thread(taskId)?.task) : undefined;
+    return createVoiceConversation({
+      agentId: target.agentId,
       serverId: props.server?.id ?? "local",
       voice: conversationRuntime(props).voice,
-      submit: (draft, target, submittedSnapshot, voice) =>
-        actions.submitMessage(draft, target, submittedSnapshot, voice),
+      submit: (draft, conversationTarget, submittedSnapshot, voice) =>
+        taskId
+          ? sendToThread({ agentId: target.agentId, taskId }, draft.text)
+          : actions.submitMessage(draft, conversationTarget, submittedSnapshot, voice),
+      ...(thread ? { thread: { taskId: thread.id, threadId: thread.threadId } } : {}),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
       progressUpdate: (message) => isNarrationItemId(message.id, props.agent?.provider),
     });
+  };
 
   const singleSettingsPane = createMemo(
     () =>
@@ -2849,6 +2889,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadVoiceOwned,
     replyJump,
     messagePins,
+    voiceTarget,
     voiceConversationAvailable,
     voiceConversationOpen,
     toggleVoiceConversation,
