@@ -1,17 +1,20 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
+import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { canAdministerServer, providerDisplayName } from "@pokebots/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import { useThemeColor } from "heroui-native/hooks";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import EllipsisVertical from "lucide-react-native/icons/ellipsis-vertical";
 import LibraryBig from "lucide-react-native/icons/library-big";
-import Monitor from "lucide-react-native/icons/monitor";
 import Pencil from "lucide-react-native/icons/pencil";
 import Puzzle from "lucide-react-native/icons/puzzle";
-import { useState } from "react";
-import { View } from "react-native";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import { useCSSVariable, useUniwind } from "uniwind";
 import { AgentNotificationLevelRow } from "@/features/agents/components/agent-chat-settings";
 import { useAgentDelete } from "@/features/agents/components/agent-delete-section";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
@@ -32,9 +35,11 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { serverRowState } from "@/features/workspace/model/server-row-state";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
+import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 
 type ProfilePage =
   | "/agent-info/[agentId]/edit"
@@ -46,18 +51,19 @@ type ProfilePage =
 /** The route names in the app stack: `app/(app)/task/[taskId].tsx` and `app/(app)/server-tasks.tsx`. */
 const TASK_ROUTE = "task/[taskId]";
 const TASKS_ROUTE = "server-tasks";
-/** The sessions that the profile shows before "All sessions", as the profile of today's look. */
-const SESSIONS_SHOWN = 3;
+/** The sessions that the profile shows before "All N sessions", as the desktop panel does. */
+const SESSIONS_SHOWN = 5;
 
 /** The three tabs of the profile, as the desktop details pane. */
 type ProfileTab = "activity" | "library" | "settings";
 
 /**
- * The agent's profile in the new design: the face and the name, then three tabs, as the desktop
- * details pane. Activity has Model and Computer, the newest sessions (a tap opens one and makes it the
- * main session) and the routines. Library has the files and the skills. Settings has the profile edit
- * and the notifications. More in the bar copies the agent's ID and, for an owner or admin, deletes the
- * agent.
+ * The agent's profile in the new design: the face, the name, and one quiet line with the model and
+ * the computer, then three tabs, as the desktop details pane after its minimalist change. Activity
+ * has the newest sessions (a tap opens one and makes it the main session) and the routines in a
+ * quiet footer row. Library has the files and the skills. Settings has the profile edit and the
+ * notifications. More in the bar copies the agent's link and ID and, for an owner or admin, deletes
+ * the agent.
  */
 export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   const { t, format } = useText();
@@ -124,24 +130,87 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     if (id !== DRAFT_THREAD_ID) setMainSession(serverId, agent.id, id);
     sheetStack?.dispatch(StackActions.replace(TASK_ROUTE, { serverId, agentId: agent.id, taskId: id }));
   };
+  // The model of the quiet meta line under the name, as the Model row showed it.
+  const modelMeta =
+    agent.provider && !agent.foreignProvider ? (modelName ?? agent.model ?? providerDisplayName(agent.provider)) : null;
+  /** Copies the agent's shareable link, as the old profile row and the sessions sheet do. */
+  const copyLink = () => {
+    void haptics.notification("success");
+    void Clipboard.setStringAsync(createEntityShareUrl({ serverId, agentId: agent.id }));
+  };
+  const copyId = () => {
+    void Clipboard.setStringAsync(agent.id).then(() => void haptics.notification());
+  };
+  // The bar menu of the profile. iOS shows the native toolbar menu; Android's header has one right
+  // slot, so the same actions open from an ellipsis button there, as the settings profile does.
+  const { theme } = useUniwind();
+  const foreground = String(useThemeColor("foreground"));
+  const menuCallbacks = useRef({ copyLink, copyId, ask });
+  useLayoutEffect(() => {
+    menuCallbacks.current = { copyLink, copyId, ask };
+  });
+  const moreLabel = t("mobile.chat.header.more");
+  const copyLinkLabel = t("mobile.server.members.copyLink");
+  const copyIdLabel = t("mobile.agent.menu.copyId");
+  const deleteLabel = t("common.delete");
+  const androidOptions = useMemo(() => {
+    const actions: MenuAction[] = [
+      { id: "copy-link", title: copyLinkLabel, image: "link" },
+      { id: "copy-id", title: copyIdLabel, image: "doc.on.doc" },
+    ];
+    if (canDelete) {
+      actions.push({
+        id: "delete",
+        title: deleteLabel,
+        image: "trash",
+        attributes: { destructive: true, disabled: deleting || !available },
+      });
+    }
+    return {
+      headerRight: () => (
+        <MenuView
+          colorScheme={theme === "dark" ? "dark" : "light"}
+          actions={actions}
+          onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === "copy-link") menuCallbacks.current.copyLink();
+            if (nativeEvent.event === "copy-id") menuCallbacks.current.copyId();
+            if (nativeEvent.event === "delete") menuCallbacks.current.ask();
+          }}
+        >
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={moreLabel}
+            className="size-12 items-center justify-center rounded-full"
+          >
+            <EllipsisVertical color={foreground} size={22} strokeWidth={2} />
+          </View>
+        </MenuView>
+      ),
+    };
+  }, [available, canDelete, copyIdLabel, copyLinkLabel, deleteLabel, deleting, foreground, moreLabel, theme]);
+  // The dot of the computer in the meta line: green while the host serves the control.
+  const [success, groupedSecondary] = useCSSVariable(["--openbot-success", "--openbot-text-grouped-secondary"]);
   return (
     <SettingsContent>
       {isIOS ? (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={t("mobile.chat.header.more")}>
-            <Stack.Toolbar.MenuAction
-              icon="doc.on.doc"
-              onPress={() => void Clipboard.setStringAsync(agent.id).then(() => void haptics.notification())}
-            >
-              {t("mobile.agent.menu.copyId")}
+          <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={moreLabel}>
+            <Stack.Toolbar.MenuAction icon="link" onPress={copyLink}>
+              {copyLinkLabel}
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction icon="doc.on.doc" onPress={copyId}>
+              {copyIdLabel}
             </Stack.Toolbar.MenuAction>
             {canDelete ? (
               <Stack.Toolbar.MenuAction icon="trash" destructive disabled={deleting || !available} onPress={ask}>
-                {t("common.delete")}
+                {deleteLabel}
               </Stack.Toolbar.MenuAction>
             ) : null}
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
+      ) : isAndroid ? (
+        <Stack.Screen options={androidOptions} />
       ) : null}
       <View className="items-center gap-2">
         <BloubAvatarPreview
@@ -155,6 +224,59 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         <Typography.Heading type="h3" align="center" numberOfLines={1}>
           {agent.name}
         </Typography.Heading>
+        {modelMeta || computer !== "hidden" ? (
+          <View className="flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-2">
+            {modelMeta && agent.provider ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.agent.list.withState", {
+                  label: t("mobile.agent.runtime.model"),
+                  state: modelMeta,
+                })}
+                onPress={() => push("/agent-info/[agentId]/models")}
+                style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
+              >
+                <View className="flex-row items-center gap-1.5">
+                  <ProviderMark provider={agent.provider} size={14} />
+                  <Typography.Paragraph type="body-sm" className="text-grouped-secondary" numberOfLines={1}>
+                    {modelMeta}
+                  </Typography.Paragraph>
+                </View>
+              </Pressable>
+            ) : null}
+            {modelMeta && computer !== "hidden" ? (
+              <Typography.Paragraph type="body-sm" className="text-grouped-secondary">
+                ·
+              </Typography.Paragraph>
+            ) : null}
+            {computer === "hidden" ? null : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.agent.profile.computer")}
+                accessibilityState={{ disabled: computer === "disabled" }}
+                disabled={computer === "disabled"}
+                onPress={() => {
+                  void haptics.impact("soft");
+                  router.push({ pathname: "/remote-desktop/[serverId]", params: { serverId } });
+                }}
+                style={({ pressed }) => ({ opacity: pressed ? 0.55 : computer === "disabled" ? 0.6 : 1 })}
+              >
+                <View className="flex-row items-center gap-1.5">
+                  <View
+                    className="size-[7px] rounded-full"
+                    style={{
+                      backgroundColor: computer === "enabled" ? String(success) : String(groupedSecondary),
+                      opacity: computer === "enabled" ? 1 : 0.55,
+                    }}
+                  />
+                  <Typography.Paragraph type="body-sm" className="text-grouped-secondary">
+                    {t("mobile.agent.profile.computer")}
+                  </Typography.Paragraph>
+                </View>
+              </Pressable>
+            )}
+          </View>
+        ) : null}
       </View>
       <UsageSegments
         options={[
@@ -166,31 +288,6 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         accessibilityLabel={t("mobile.agent.profile.tab.label")}
         onChange={setTab}
       />
-      {tab === "activity" ? (
-        <SettingsSection>
-          {agent.provider && !agent.foreignProvider ? (
-            <SettingsRow
-              leading={<ProviderMark provider={agent.provider} size={22} />}
-              value={modelName ?? agent.model ?? providerDisplayName(agent.provider)}
-              onPress={() => push("/agent-info/[agentId]/models")}
-            >
-              <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
-            </SettingsRow>
-          ) : null}
-          {computer === "hidden" ? null : (
-            <SettingsRow
-              leading={<RowIcon icon={Monitor} />}
-              disabled={computer === "disabled"}
-              onPress={() => {
-                void haptics.impact("soft");
-                router.push({ pathname: "/remote-desktop/[serverId]", params: { serverId } });
-              }}
-            >
-              <Typography.Paragraph>{t("mobile.agent.profile.computer")}</Typography.Paragraph>
-            </SettingsRow>
-          )}
-        </SettingsSection>
-      ) : null}
       {tab === "activity" && tasksSupported ? (
         <AgentSessionsSection
           serverId={serverId}
@@ -208,19 +305,27 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         />
       ) : null}
       {tab === "activity" ? (
-        <SettingsSection>
-          <SettingsRow
-            leading={<RowIcon icon={CalendarClock} />}
-            value={
-              activeRoutines === undefined
-                ? undefined
-                : t("mobile.workspace.preview.routinesActive", { count: activeRoutines })
-            }
+        // The quiet routines footer: one hairline, then the row with its active count.
+        <View>
+          <View className="h-px bg-grouped-border" />
+          <Pressable
+            accessibilityRole="button"
             onPress={() => push("/agent-info/[agentId]/routines")}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
-            <Typography.Paragraph>{t("mobile.agent.info.routines.title")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
+            <View className="min-h-12 flex-row items-center gap-2 px-4 py-2">
+              <Typography.Paragraph className="min-w-0 flex-1">
+                {t("mobile.agent.info.routines.title")}
+              </Typography.Paragraph>
+              {activeRoutines === undefined ? null : (
+                <Typography.Paragraph type="body-sm" className="text-grouped-secondary">
+                  {t("mobile.workspace.preview.routinesActive", { count: activeRoutines })}
+                </Typography.Paragraph>
+              )}
+              <ChevronRight color={String(groupedSecondary)} size={16} strokeWidth={1.8} style={MIRROR_IN_RTL} />
+            </View>
+          </Pressable>
+        </View>
       ) : null}
       {tab === "library" ? (
         <SettingsSection>

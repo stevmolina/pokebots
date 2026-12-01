@@ -636,7 +636,7 @@ export const messages = {
     one: "{count} session active. Afficher ou masquer",
     other: "{count} sessions actives. Afficher ou masquer",
   },
-  "mobile.chat.sessions.all": "Toutes les sessions",
+  "mobile.chat.sessions.allCount": { one: "Toutes ({count} session)", other: "Toutes les {count} sessions" },
   "mobile.chat.threads.branchedFrom": "Dérivé de {title}",
   "mobile.chat.threads.branchedFromDeleted": "Dérivé d’un fil supprimé",
   "mobile.chat.threads.new": "Nouveau fil",

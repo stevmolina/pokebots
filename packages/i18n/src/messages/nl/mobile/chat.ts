@@ -596,7 +596,7 @@ export const messages = {
     one: "{count} actieve sessie. Tonen of verbergen",
     other: "{count} actieve sessies. Tonen of verbergen",
   },
-  "mobile.chat.sessions.all": "Alle sessies",
+  "mobile.chat.sessions.allCount": { one: "Alle {count} sessie", other: "Alle {count} sessies" },
   "mobile.chat.threads.branchedFrom": "Afgetakt van {title}",
   "mobile.chat.threads.branchedFromDeleted": "Afgetakt van een verwijderde thread",
   "mobile.chat.threads.new": "Nieuwe thread",

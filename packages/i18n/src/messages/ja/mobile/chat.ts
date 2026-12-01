@@ -614,7 +614,7 @@ export const messages = {
   "mobile.chat.sessionsTray.label": {
     other: "アクティブなセッション {count} 件。表示または非表示",
   },
-  "mobile.chat.sessions.all": "すべてのセッション",
+  "mobile.chat.sessions.allCount": { other: "すべての{count}件のセッション" },
   "mobile.chat.threads.branchedFrom": "{title} から分岐",
   "mobile.chat.threads.branchedFromDeleted": "削除されたスレッドから分岐",
   "mobile.chat.threads.new": "新しいスレッド",

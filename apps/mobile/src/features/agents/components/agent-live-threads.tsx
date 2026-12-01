@@ -8,6 +8,7 @@ import Clock from "lucide-react-native/icons/clock";
 import Hourglass from "lucide-react-native/icons/hourglass";
 import { memo, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
+import Animated, { Easing, ReduceMotion, withTiming } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 import { AGENT_WAIT_ACTION, AGENT_WAIT_STATE, WAIT_ICON } from "@/features/agents/components/agent-wait-badge";
 import {
@@ -43,10 +44,45 @@ const STATE_TEXT = {
 } as const satisfies Record<Exclude<LiveThreadState["kind"], "waiting">, MobileTextKey>;
 
 /**
- * The live side threads of one agent under its row in the home list, as the desktop Active list shows
- * them: threads that wait for the user, work, wait for a turn or for other agents, or have unread
- * replies. Three show, the ones that wait for the user first, then a "Show N more" pill. A tap opens
- * the thread. Nothing shows while the agent has no live thread.
+ * The expand and the collapse of the session list, as the activity rows animate: the fade carries
+ * the state change, so it survives reduced motion; the small rise is decoration and stops with the
+ * system setting.
+ */
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const THREADS_FADE_IN = { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
+const THREADS_MOVE_IN = { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+const THREADS_FADE_OUT = { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
+const THREADS_MOVE_OUT = { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
+
+function threadsEntering() {
+  "worklet";
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: 4 }] },
+    animations: {
+      opacity: withTiming(1, THREADS_FADE_IN),
+      transform: [{ translateY: withTiming(0, THREADS_MOVE_IN) }],
+    },
+  };
+}
+
+function threadsExiting() {
+  "worklet";
+  return {
+    initialValues: { opacity: 1, transform: [{ translateY: 0 }] },
+    animations: {
+      opacity: withTiming(0, THREADS_FADE_OUT),
+      transform: [{ translateY: withTiming(-4, THREADS_MOVE_OUT) }],
+    },
+  };
+}
+
+/**
+ * The live side threads of one agent under its row in the home list, as the desktop chat list shows
+ * them after its sessions-collapse change: collapsed behind a compact count pill until the reader
+ * taps it, then threads that wait for the user, work, wait for a turn or for other agents, or have
+ * unread replies. Three show, the ones that wait for the user first, then a "Show N more" pill. A
+ * tap opens a thread. Nothing shows while the agent has no live thread. The pill's color says what
+ * the sessions do: a wait for the user, then work, else a quiet gray.
  *
  * The phone loads an agent's thread list only when a sign says that a thread is live: a wait on a
  * thread, an unread thread, or a running thread that the task events already put in the cache.
@@ -64,7 +100,7 @@ export const AgentLiveThreads = memo(function AgentLiveThreads({
   /** The row's own background, so the threads read as part of the row. */
   background: string;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const colors = usePreviewColors();
   const [warning] = useCSSVariable(["--openbot-warning"]);
   const queryScope = useQueryScope();
@@ -109,93 +145,151 @@ export const AgentLiveThreads = memo(function AgentLiveThreads({
     });
   }, [tasksEnabled, tasks, waits, reads]);
   const [showAll, setShowAll] = useState(false);
+  // Live sessions stay collapsed until the reader opens them, as the desktop list does.
+  const [expanded, setExpanded] = useState(false);
   const list = liveThreadList(live, showAll);
   if (live.length === 0) return null;
+
+  // The pill leads with what the sessions do: a wait for the user, then work, else a quiet gray.
+  const waiting = live.some((thread) => thread.state.kind === "waiting");
+  const working = live.some((thread) => thread.state.kind === "working");
+  const accent = waiting ? String(warning) : working ? colors.accent : colors.preview;
 
   const stateText = (state: LiveThreadState) =>
     state.kind === "waiting" ? t(AGENT_WAIT_STATE[state.reason]) : t(STATE_TEXT[state.kind]);
 
+  const threadsLabel = t("mobile.agent.list.threads.label", { name: agent.name });
+
   return (
     <View
-      accessibilityRole="list"
-      accessibilityLabel={t("mobile.agent.list.threads.label", { name: agent.name })}
-      style={{ paddingLeft: indent, paddingRight: trailingInset, paddingBottom: 6, backgroundColor: background }}
+      style={{
+        paddingLeft: indent,
+        paddingRight: trailingInset,
+        paddingTop: 4,
+        paddingBottom: 6,
+        backgroundColor: background,
+      }}
     >
-      {list.shown.map(({ task, state }) => {
-        const title = task.title.trim() || t("mobile.agent.list.threads.untitled");
-        return (
-          <Pressable
-            key={task.id}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.agent.list.withState", {
-              label: t("mobile.agent.list.threads.open", { title }),
-              state: stateText(state),
-            })}
-            hitSlop={{ top: 2, bottom: 2 }}
-            onPress={() => {
-              void haptics.selection();
-              router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: task.id } });
-            }}
-            style={({ pressed }) => ({
-              minHeight: 34,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              opacity: pressed ? 0.55 : 1,
-            })}
-          >
-            <View style={{ width: 16, alignItems: "center" }}>
-              <LiveThreadIcon state={state} accent={colors.accent} warning={String(warning)} muted={colors.preview} />
-            </View>
-            <Typography
-              numberOfLines={1}
-              style={[previewType.rowTime, { flex: 1, fontSize: 15, color: colors.title }, lineDirectionStyle(title)]}
-            >
-              {title}
-            </Typography>
-            <Typography
-              numberOfLines={1}
-              style={[
-                previewType.rowTime,
-                { color: state.kind === "waiting" ? String(warning) : colors.preview, fontWeight: "500" },
-              ]}
-            >
-              {state.kind === "waiting" ? t(AGENT_WAIT_ACTION[state.reason]) : t(STATE_TEXT[state.kind])}
-            </Typography>
-          </Pressable>
-        );
-      })}
-      {list.expandable ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showAll }}
-          hitSlop={{ top: 2, bottom: 2 }}
-          onPress={() => {
-            void haptics.selection();
-            setShowAll((current) => !current);
-          }}
-          style={({ pressed }) => ({
-            minHeight: 30,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            opacity: pressed ? 0.55 : 1,
-          })}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={threadsLabel}
+        accessibilityState={{ expanded }}
+        hitSlop={{ top: 2, bottom: 2 }}
+        onPress={() => {
+          void haptics.selection();
+          setExpanded((current) => !current);
+        }}
+        className="flex-row items-center gap-1.5 self-start rounded-full bg-control"
+        style={({ pressed }) => ({ minHeight: 26, paddingHorizontal: 10, opacity: pressed ? 0.6 : expanded ? 1 : 0.9 })}
+      >
+        <ChevronDown
+          color={accent}
+          size={13}
+          strokeWidth={2.2}
+          style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}
+        />
+        <Typography
+          style={[
+            previewType.rowTime,
+            { color: accent, fontWeight: "600", fontSize: 12, fontVariant: ["tabular-nums"] },
+          ]}
         >
-          <View style={{ width: 16, alignItems: "center" }}>
-            <ChevronDown
-              color={colors.preview}
-              size={14}
-              strokeWidth={2.2}
-              style={{ transform: [{ rotate: showAll ? "180deg" : "0deg" }] }}
-            />
-          </View>
-          <Typography style={[previewType.rowTime, { color: colors.preview }]}>
-            {showAll
-              ? t("mobile.agent.list.threads.less")
-              : t("mobile.agent.list.threads.more", { count: list.hidden })}
-          </Typography>
-        </Pressable>
+          {format.number(live.length)}
+        </Typography>
+      </Pressable>
+      {expanded ? (
+        <Animated.View
+          entering={threadsEntering}
+          exiting={threadsExiting}
+          accessibilityRole="list"
+          accessibilityLabel={threadsLabel}
+        >
+          {list.shown.map(({ task, state }) => {
+            const title = task.title.trim() || t("mobile.agent.list.threads.untitled");
+            return (
+              <Pressable
+                key={task.id}
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.agent.list.withState", {
+                  label: t("mobile.agent.list.threads.open", { title }),
+                  state: stateText(state),
+                })}
+                hitSlop={{ top: 2, bottom: 2 }}
+                onPress={() => {
+                  void haptics.selection();
+                  router.push({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: task.id } });
+                }}
+                style={({ pressed }) => ({
+                  minHeight: 34,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  opacity: pressed ? 0.55 : 1,
+                })}
+              >
+                <View style={{ width: 16, alignItems: "center" }}>
+                  <LiveThreadIcon
+                    state={state}
+                    accent={colors.accent}
+                    warning={String(warning)}
+                    muted={colors.preview}
+                  />
+                </View>
+                <Typography
+                  numberOfLines={1}
+                  style={[
+                    previewType.rowTime,
+                    { flex: 1, fontSize: 15, color: colors.title },
+                    lineDirectionStyle(title),
+                  ]}
+                >
+                  {title}
+                </Typography>
+                <Typography
+                  numberOfLines={1}
+                  style={[
+                    previewType.rowTime,
+                    { color: state.kind === "waiting" ? String(warning) : colors.preview, fontWeight: "500" },
+                  ]}
+                >
+                  {state.kind === "waiting" ? t(AGENT_WAIT_ACTION[state.reason]) : t(STATE_TEXT[state.kind])}
+                </Typography>
+              </Pressable>
+            );
+          })}
+          {list.expandable ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showAll }}
+              hitSlop={{ top: 2, bottom: 2 }}
+              onPress={() => {
+                void haptics.selection();
+                setShowAll((current) => !current);
+              }}
+              style={({ pressed }) => ({
+                minHeight: 30,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                opacity: pressed ? 0.55 : 1,
+              })}
+            >
+              <View style={{ width: 16, alignItems: "center" }}>
+                <ChevronDown
+                  color={colors.preview}
+                  size={14}
+                  strokeWidth={2.2}
+                  style={{ transform: [{ rotate: showAll ? "180deg" : "0deg" }] }}
+                />
+              </View>
+              <Typography style={[previewType.rowTime, { color: colors.preview }]}>
+                {showAll
+                  ? t("mobile.agent.list.threads.less")
+                  : t("mobile.agent.list.threads.more", { count: list.hidden })}
+              </Typography>
+            </Pressable>
+          ) : null}
+        </Animated.View>
       ) : null}
     </View>
   );

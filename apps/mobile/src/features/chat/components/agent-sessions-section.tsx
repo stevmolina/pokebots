@@ -28,7 +28,6 @@ import { pickThreadTopicIcon, type ThreadTopicIconKind } from "@/features/chat/m
 import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
-import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { useText } from "@/shared/lib/text";
 
 /** The icon of each topic of an idle side thread, as the desktop thread tabs draw it. */
@@ -65,9 +64,10 @@ interface SessionRow {
 
 /**
  * The sessions of an agent, as the desktop Sessions card lists them: the main session first, then the
- * agent's own chat and the side threads that changed last. A dot in the agent's color marks unread
- * agent messages. "New session" starts one; "All sessions" opens the list with the archived ones.
- * `limit` cuts the list, as the agent's profile does; the sheet shows every open session.
+ * agent's own chat and the side threads that changed last, each with its state and no time, as the
+ * desktop panel draws them. A dot in the agent's color marks unread agent messages. "New session"
+ * starts one; "All N sessions" opens the list with the archived ones. `limit` cuts the list, as the
+ * agent's profile does; the sheet shows every open session.
  */
 export function AgentSessionsSection({
   serverId,
@@ -92,7 +92,7 @@ export function AgentSessionsSection({
   onNew: () => void;
   onAll: () => void;
 }) {
-  const { t, format } = useText();
+  const { t } = useText();
   const tasks = useOpenAgentTasks(serverId, agentId);
   const reads = useAgentThreadReads(serverId, agentId);
   const rows: SessionRow[] = [
@@ -125,9 +125,7 @@ export function AgentSessionsSection({
                 <RowIcon icon={row.task ? sessionIcon(row.task) : MessageCircle} />
               )
             }
-            supportingText={
-              row.task ? `${agentTaskStatus(row.task, t)} · ${formatUpdatedAt(row.task.updatedAt, format)}` : undefined
-            }
+            supportingText={row.task ? agentTaskStatus(row.task, t) : undefined}
             checked={row.id === activeId}
             onPress={() => onOpen(row.id)}
           >
@@ -140,12 +138,8 @@ export function AgentSessionsSection({
       <SettingsRow leading={<RowIcon icon={Plus} tone="accent" />} disclosure={false} onPress={onNew}>
         <Typography.Paragraph className="text-accent-text">{t("mobile.chat.sessions.new")}</Typography.Paragraph>
       </SettingsRow>
-      <SettingsRow
-        leading={<RowIcon icon={List} />}
-        value={limit !== undefined && ordered.length > limit ? format.number(ordered.length) : undefined}
-        onPress={onAll}
-      >
-        <Typography.Paragraph>{t("mobile.chat.sessions.all")}</Typography.Paragraph>
+      <SettingsRow leading={<RowIcon icon={List} />} onPress={onAll}>
+        <Typography.Paragraph>{t("mobile.chat.sessions.allCount", { count: ordered.length })}</Typography.Paragraph>
       </SettingsRow>
     </SettingsSection>
   );

@@ -627,7 +627,7 @@ export const messages = {
     two: "שני סשנים פעילים. הצגה או הסתרה",
     other: "{count} סשנים פעילים. הצגה או הסתרה",
   },
-  "mobile.chat.sessions.all": "כל הסשנים",
+  "mobile.chat.sessions.allCount": { one: "כל הסשן ({count})", other: "כל {count} הסשנים" },
   "mobile.chat.threads.branchedFrom": "הסתעף מ-{title}",
   "mobile.chat.threads.branchedFromDeleted": "הסתעף משרשור שנמחק",
   "mobile.chat.threads.new": "שרשור חדש",
