@@ -65,7 +65,7 @@ import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { backgroundWorkerItems } from "./background-worker-items";
-import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
+import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
@@ -217,19 +217,15 @@ export function ConversationComposer() {
           props.server.compatibility?.capabilities.includes(CLAUDE_ARTIFACT_REQUEST_CAPABILITY),
       ));
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
-  // One chip for each file of each import. Only a single-file import knows the bytes of its file.
-  const uploadFiles = createMemo(() =>
-    currentUploads().flatMap((upload) =>
-      upload.files.map((file, index) => ({
-        key: `${upload.requestId}:${index}`,
-        uploadId: upload.requestId,
-        name: file.name,
-        size: file.size,
-        sent: upload.files.length === 1 ? upload.sent : null,
-        error: upload.error,
-      })),
-    ),
-  );
+  const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
+  /** Copy, cut and paste of files, the same in each side thread. */
+  const clipboard = composerClipboardAdapter({
+    get preview() {
+      return props.runtime?.previewAttachment;
+    },
+    releaseCut: releaseCutAttachments,
+    paste: (copy, selection) => pasteFiles(copy.files, selection, copy),
+  });
   const composerAttachmentRow = () =>
     rowDraftAttachments().length > 0 || currentPastePreviews().length > 0 || uploadFiles().length > 0;
   const composerResize = createComposerResize({
@@ -983,14 +979,8 @@ export function ConversationComposer() {
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
-              onCopyAttachments={(clipboard, text, attachments, remaining) => {
-                const copied = copyComposerSelection(clipboard, text, attachments, props.runtime?.previewAttachment);
-                if (remaining !== undefined) releaseCutAttachments(attachments, remaining, copied);
-              }}
-              onPasteAttachments={(clipboard, selection) => {
-                const copy = readComposerCopy(clipboard);
-                return copy ? pasteFiles(copy.files, selection, copy) : undefined;
-              }}
+              onCopyAttachments={clipboard.onCopyAttachments}
+              onPasteAttachments={clipboard.onPasteAttachments}
               onOpenAttachment={(attachment) =>
                 canPreviewAttachment(attachment)
                   ? void previewAttachment(attachment)

@@ -583,6 +583,8 @@ export interface ConversationThreads {
     replyToMessageId?: string | null,
     createArtifact?: boolean,
     queueOnly?: boolean,
+    /** Tab: the message goes into the running turn, as Steer on its queue row does. */
+    steer?: boolean,
   ) => Promise<boolean>;
   onStop: () => void;
   /** Stops any side thread of the agent by its task id. Missing where the host cannot stop a thread. */
@@ -691,6 +693,8 @@ export interface SideThread {
     replyToMessageId?: string | null,
     createArtifact?: boolean,
     queueOnly?: boolean,
+    /** Tab: the message goes into the running turn, as Steer on its queue row does. */
+    steer?: boolean,
   ) => Promise<boolean>;
   onStop: () => void;
   onRead: (messageId: string) => void;
