@@ -16,8 +16,6 @@ import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapte
 import { useConversationViewScope } from "./conversation-scope";
 import { createProviderWait } from "./stores/provider-wait";
 
-export type { ConversationSurfaceTarget } from "./conversation-surface-target";
-
 /**
  * The parts of a message box that every chat has: the agent's own chat and each of its side threads.
  * `ConversationComposer` and `ConversationThread` both read them here, so a feature added once reaches
@@ -222,5 +220,3 @@ export function useConversationSurface(place: "chat" | "thread") {
     imageInputCard,
   };
 }
-
-export type ConversationSurface = ReturnType<typeof useConversationSurface>;
