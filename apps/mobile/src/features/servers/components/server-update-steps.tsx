@@ -135,7 +135,7 @@ export function ServerUpdateSteps({
 }
 
 /** The color of a step label: a step that waits is muted, a failed one says why in danger. */
-function stateClassName(state: UpdateStepState): string | undefined {
+function stateClassName(state: UpdateStepState) {
   if (state === "pending") return "text-text-secondary";
   if (state === "failed") return "text-danger-text";
   return undefined;
