@@ -1,14 +1,18 @@
 /*
- * The OpenCode Go key dialog. It opens on top of the settings modal, so its layer is one above
- * the shared dialog layer rather than the same one -- both portals are children of `body`, and
- * relying on insertion order alone would break the first time a caller mounts it from elsewhere.
+ * The OpenCode Go key dialog. It opens from a provider row inside Settings.
+ *
+ * The settings card is a sibling of its own overlay and paints at dialog + 2
+ * (`settings-page.css`). This dialog's content lives inside its overlay, so the overlay's
+ * layer is the whole dialog. Dialog + 1 sits under that card: Add key opens the dialog and
+ * nothing shows. Dialog + 3 is the first free step above the card. Both portals are children
+ * of `body`, so insertion order cannot be the rule.
  *
  * Minimal on purpose: left-aligned title with one dynamic description line instead of stacked
  * notice cards, matching the small confirm dialogs.
  */
 
 .opencode-key-backdrop {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--openbot-layer-dialog) + 3);
 }
 
 .opencode-key-dialog {
