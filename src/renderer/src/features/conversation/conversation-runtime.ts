@@ -90,6 +90,11 @@ export interface ConversationRuntime {
    * user did not turn live voice on in this browser.
    */
   liveVoice?: CodexLivePort | undefined;
+  /**
+   * The connected host takes live voice for a side thread (`live-voice-thread-v1`). Without it, a side
+   * thread has no live voice: an older host would send the speech to the agent's own chat.
+   */
+  liveVoiceThreads?: boolean | undefined;
   /** The marketplace skills catalog that gives the agent's skills their descriptions and icons. */
   skillCatalog?: SkillCatalogCalls | undefined;
   /** Remove on a feedback thank-you card. Absent, the host does not serve `feedback-withdraw-v1`. */

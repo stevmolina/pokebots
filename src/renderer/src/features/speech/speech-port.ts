@@ -18,7 +18,7 @@ export interface SpeechPort {
     | "getServer"
     | "onServerSettings"
   >;
-  agent: Pick<OpenBotDesktopApi["agent"], "readConversationPage" | "discardDraftAttachment">;
+  agent: Pick<OpenBotDesktopApi["agent"], "readConversationPage" | "readTask" | "discardDraftAttachment">;
 }
 
 /** Read on each call: tests and stories replace `window.openbot` per case. */

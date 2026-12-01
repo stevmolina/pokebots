@@ -2041,9 +2041,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
         return agent;
       },
+      thread: (agentId, taskId) => {
+        this.#tasks.require(agentId, taskId);
+        if (this.#tasks.isRoutineThread(taskId)) throw new Error(sourceText("error.backend.threadNotFound"));
+      },
       relay: (agent) => this.#liveVoiceRelay(agent),
-      send: (agentId, text, sender) =>
-        this.sendMessage({ agentId, text }, sender).pipe(
+      send: (agentId, taskId, text, sender) =>
+        this.sendMessage({ agentId, text, ...(taskId === null ? {} : { taskId }) }, sender).pipe(
           Effect.flatMap((receipt) => {
             const deliveryId = receipt.deliveries[0]?.id;
             return deliveryId
@@ -2052,10 +2056,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         ),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
-      // The rule of the drain for the agent's own chat: a task or a channel turn runs beside it.
-      busy: (agentId) => this.#drain.ownChatHold(agentId) !== null,
-      answer: (agentId, threadId, turnId) =>
-        this.#store.get(agentId)?.threadId === threadId ? this.#turnAnswer(agentId, turnId) : null,
+      // The rule of the drain for the agent's own chat: a task or a channel turn runs beside it. A side
+      // thread has its own hold.
+      busy: (agentId, taskId) =>
+        (taskId === null ? this.#drain.ownChatHold(agentId) : this.#drain.taskHold(agentId, taskId)) !== null,
+      answer: (agentId, taskId, threadId, turnId) =>
+        (taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId)) === threadId
+          ? this.#turnAnswer(agentId, turnId)
+          : null,
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
       emit: (event, memberId) => this.emit("liveVoice", event, memberId),
       redact: (text) => this.#mcp.redact(text),

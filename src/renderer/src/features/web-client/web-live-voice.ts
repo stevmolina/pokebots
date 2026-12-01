@@ -1,6 +1,11 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 import { runTeamEffect } from "@pokebots/team-client";
-import { startLiveVoice, stopLiveVoice, type TeamApiRequest } from "@pokebots/team-client/team-api-requests";
+import {
+  startLiveVoice,
+  startLiveVoiceThread,
+  stopLiveVoice,
+  type TeamApiRequest,
+} from "@pokebots/team-client/team-api-requests";
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
@@ -57,7 +62,8 @@ export function setWebLiveVoice(enabled: boolean): void {
 }
 
 /**
- * Codex live voice with `live-voice-v1` of the connected host. The host's Codex answers the WebRTC
+ * Codex live voice with `live-voice-v1` of the connected host, and for a side thread with
+ * `live-voice-thread-v1`. The host's Codex answers the WebRTC
  * offer of this page, so the audio goes from this browser to OpenAI and does not pass the host. The
  * transcript and the end come as `live-voice` events of this member's event connection.
  */
@@ -66,11 +72,13 @@ export function webLiveVoicePort(
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
 ): CodexLivePort {
   return {
+    // A side thread start goes only to a host with `live-voice-thread-v1`; the chat hides it otherwise.
     startLive: (input) =>
       runTeamEffect(
-        startLiveVoice(request(), { agentId: input.agentId, sdp: input.sdp }).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
+        (input.taskId
+          ? startLiveVoiceThread(request(), { agentId: input.agentId, taskId: input.taskId, sdp: input.sdp })
+          : startLiveVoice(request(), { agentId: input.agentId, sdp: input.sdp })
+        ).pipe(Effect.mapError((error) => error.cause)),
       ),
     stopLive: (input) =>
       runTeamEffect(stopLiveVoice(request(), input.sessionId).pipe(Effect.mapError((error) => error.cause))),

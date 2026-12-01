@@ -49,7 +49,13 @@ function loudness(analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>): n
  * call with that server's Codex sign-in and runs the agent's turns in its chat. It has the same shape as the conversation
  * that transcribes on this computer, so the same pane shows it. It ends with its owner.
  */
-export function createCodexLiveConversation(deps: { agentId: string; serverId: string; port?: CodexLivePort }) {
+export function createCodexLiveConversation(deps: {
+  agentId: string;
+  serverId: string;
+  /** The side thread that takes the spoken requests. Without it, the agent's own chat takes them. */
+  taskId?: string | undefined;
+  port?: CodexLivePort;
+}) {
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
@@ -214,9 +220,14 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
       if (!offer.sdp) throw new Error(currentText().t("conversation.voice.error"));
       starting = true;
       endedEarly.clear();
-      const session = await port.startLive({ agentId: deps.agentId, sdp: offer.sdp }, deps.serverId).finally(() => {
-        starting = false;
-      });
+      const session = await port
+        .startLive(
+          { agentId: deps.agentId, sdp: offer.sdp, ...(deps.taskId ? { taskId: deps.taskId } : {}) },
+          deps.serverId,
+        )
+        .finally(() => {
+          starting = false;
+        });
       if (disposed) {
         void port.stopLive({ sessionId: session.sessionId }).catch(() => undefined);
         return;

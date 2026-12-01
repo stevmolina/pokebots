@@ -345,6 +345,10 @@ import {
   LIBRARY_FOLDERS_ROUTES,
 } from "@pokebots/contracts/team-protocol/library-folders-v1";
 import {
+  LIVE_VOICE_THREAD_CAPABILITY,
+  LIVE_VOICE_THREAD_ROUTES,
+} from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
+import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_ROUTES,
   type LiveVoiceEvent,
@@ -2487,6 +2491,13 @@ let liveVoiceStopped: (() => void) | null = null;
 const liveVoice: TeamApiLiveVoice = {
   startLiveVoice: (input, voice, owner) => {
     record("startLiveVoice", input, voice, owner?.memberId ?? null, owner?.sender?.id ?? null);
+    if (input.taskId === "task-gone")
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "startLiveVoice",
+          cause: new Error(sourceText("error.backend.threadNotFound")),
+        }),
+      );
     if (input.sdp === "offer-without-sign-in")
       return Effect.fail(
         new AgentLifecycleFailed({
@@ -13283,6 +13294,119 @@ async function runRouteChecks() {
         stoppedOnClose &&
         isDeepStrictEqual(callsOf("stopLiveVoice").at(-1), ["voice-3", bobId]),
       [summary(second), callsOf("stopLiveVoice")],
+    );
+
+    // ---- Codex live voice for one side thread (live-voice-thread-v1) ----
+    const threadCompatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
+      protocol: TEAM_PROTOCOL_V10,
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+    });
+    check(
+      "the host advertises live-voice-thread-v1 to a protocol 10 peer",
+      decodeTeamProtocolSupportExpanded(threadCompatibility.body).capabilities.includes(LIVE_VOICE_THREAD_CAPABILITY),
+      summary(threadCompatibility),
+    );
+    const threadUse = {
+      protocol: TEAM_PROTOCOL_V9,
+      capabilities: [LIVE_VOICE_CAPABILITY, LIVE_VOICE_THREAD_CAPABILITY],
+    };
+    const threadStart = { agentId: "agent-ada", taskId: "task-ada-1", sdp: "offer-thread", voice: "maple" };
+    const startsBefore = starts();
+    const threadV1Only = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...v9,
+      json: threadStart,
+    });
+    const threadNoTask = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...threadUse,
+      json: { agentId: "agent-ada", sdp: "offer-thread" },
+    });
+    const threadHidden = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      capabilities: threadUse.capabilities,
+      protocol: 6,
+      json: { ...threadStart, agentId: "agent-pi" },
+    });
+    accessLevels = { revision: 16, everyone: { "agent-ada": "view" }, roles: [] };
+    const threadViewer = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...threadUse,
+      json: threadStart,
+    });
+    accessLevels = { revision: 17, everyone: {}, roles: [] };
+    const threadNoEvents = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...threadUse,
+      json: threadStart,
+    });
+    check(
+      "a thread start without live-voice-thread-v1, without a thread, for a hidden agent, by a viewer, or with no event connection starts no voice",
+      errorIs(threadV1Only, 400, sourceText("error.team.liveVoiceUnsupported")) &&
+        threadNoTask.status === 400 &&
+        errorIs(threadHidden, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(threadViewer, 403, sourceText("error.team.agentViewOnly")) &&
+        errorIs(threadNoEvents, 409, sourceText("error.voice.live.disconnected")) &&
+        starts() === startsBefore,
+      [
+        summary(threadV1Only),
+        summary(threadNoTask),
+        summary(threadHidden),
+        summary(threadViewer),
+        summary(threadNoEvents),
+      ],
+    );
+    const threadSocket = await openVoiceSocket(bobToken);
+    const threadStarted = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...threadUse,
+      json: threadStart,
+    });
+    const threadGone = await call("POST", LIVE_VOICE_THREAD_ROUTES.start, {
+      token: bobToken,
+      ...threadUse,
+      json: { ...threadStart, taskId: "task-gone", sdp: "offer-gone" },
+    });
+    check(
+      "a member who can chat starts live voice for a side thread: the host passes the thread, and a thread that is not of the agent is 404",
+      threadSocket.ready &&
+        threadStarted.status === 200 &&
+        isDeepStrictEqual(threadStarted.body, { sessionId: "voice-4", sdp: "answer to offer-thread" }) &&
+        isDeepStrictEqual(callsOf("startLiveVoice").at(-2), [
+          { agentId: "agent-ada", sdp: "offer-thread", taskId: "task-ada-1" },
+          "maple",
+          bobId,
+          bobId,
+        ]) &&
+        errorIs(threadGone, 404, sourceText("error.backend.threadNotFound")),
+      [summary(threadStarted), summary(threadGone), callsOf("startLiveVoice").slice(-2)],
+    );
+    // The thread voice uses the events and the stop of live-voice-v1.
+    for (const listener of liveVoiceListeners)
+      listener({ type: "transcript", sessionId: "voice-4", role: "user", text: "In the thread", final: true }, bobId);
+    const threadHeard = await threadSocket.until(() => threadSocket.events.length > 0);
+    const threadStopped = await call("POST", LIVE_VOICE_ROUTES.stop, {
+      token: bobToken,
+      ...v9,
+      json: { sessionId: "voice-4" },
+    });
+    threadSocket.socket.close();
+    check(
+      "a thread voice sends its transcript as a live-voice event and stops with the live-voice-v1 stop",
+      threadHeard &&
+        isDeepStrictEqual(threadSocket.events, [
+          {
+            type: "live-voice",
+            kind: "transcript",
+            sessionId: "voice-4",
+            role: "user",
+            text: "In the thread",
+            final: true,
+          },
+        ]) &&
+        threadStopped.status === 200 &&
+        isDeepStrictEqual(callsOf("stopLiveVoice").at(-1), ["voice-4", bobId]),
+      [threadSocket.events, summary(threadStopped), callsOf("stopLiveVoice").at(-1)],
     );
   }
 

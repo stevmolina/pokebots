@@ -54,6 +54,14 @@ interface DictatedMessage {
   always: boolean;
   /** Whether a step of the reply is a progress update: text that the agent writes to the user while it works. */
   progressUpdate: ((message: ConversationMessage) => boolean) | undefined;
+  /** The side thread that takes the message. Without it, the agent's own chat takes it. */
+  thread: DictatedThread | undefined;
+}
+
+/** A side thread of the agent: its task, and the provider thread whose turns it runs. */
+export interface DictatedThread {
+  taskId: string;
+  threadId: string;
 }
 
 /** What started a reading: a voice conversation, its progress updates, a dictated message, or the Read aloud control. */
@@ -141,7 +149,11 @@ function isSpoken(agent: SpeechAgent): boolean {
 export function noteDictatedMessage(
   agent: SpeechAgent,
   transcript: string,
-  options?: { always: boolean; progressUpdate?: (message: ConversationMessage) => boolean },
+  options?: {
+    always: boolean;
+    progressUpdate?: (message: ConversationMessage) => boolean;
+    thread?: DictatedThread | undefined;
+  },
 ): void {
   const key = agentKey(agent);
   dictated.set(key, {
@@ -154,6 +166,7 @@ export function noteDictatedMessage(
     continuedTurnId: undefined,
     always: options?.always ?? false,
     progressUpdate: options?.progressUpdate,
+    thread: options?.thread,
   });
   void warmSpeech(options?.always ?? false);
 }
@@ -252,6 +265,12 @@ export function readDictatedReplies(event: AgentEvent, serverId: string): void {
     readProgressUpdates(event.snapshot.messages, { serverId, agentId: event.snapshot.agentId });
     return;
   }
+  // A side thread sends its own messages. The turn of the dictation picks its updates, so the messages
+  // of another thread are never read.
+  if (event.type === "agent-task-conversation") {
+    readProgressUpdates(event.snapshot.messages, { serverId, agentId: event.snapshot.agentId });
+    return;
+  }
   // A remote server sends the newest page of the chat in place of the whole chat.
   if (event.type === "conversation-page") {
     readProgressUpdates(event.page.messages, { serverId, agentId: event.page.agentId });
@@ -279,7 +298,7 @@ export function readDictatedReplies(event: AgentEvent, serverId: string): void {
     if (event.origin === "routine" || event.origin === "agent") return;
     if (isSpoken(agent)) stopSpokenReply();
     const message = dictated.get(key);
-    if (!message || message.turnId) return;
+    if (!message || message.turnId || !inDictatedThread(message, event.threadId)) return;
     if (Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) {
       dictated.delete(key);
       replyEnded(agent);
@@ -287,7 +306,7 @@ export function readDictatedReplies(event: AgentEvent, serverId: string): void {
     return;
   }
   const message = dictated.get(key);
-  if (!message || message.turnId !== event.turnId) return;
+  if (!message || message.turnId !== event.turnId || !inDictatedThread(message, event.threadId)) return;
   if (event.status === "completed" && event.continues) {
     // The request continues in a new turn; its answer is the one to read.
     message.continuedTurnId = event.turnId;
@@ -299,6 +318,11 @@ export function readDictatedReplies(event: AgentEvent, serverId: string): void {
   if (event.status === "completed" && !event.quiet) void readReply(agent, event.turnId, message);
   // The progress updates of the turn play to their end before the pane listens again.
   else void afterReadings(async () => {}).finally(replyEndedUnlessDropped(agent));
+}
+
+/** A message for a side thread takes only the turns of that thread. */
+function inDictatedThread(message: DictatedMessage, threadId: string): boolean {
+  return !message.thread || message.thread.threadId === threadId;
 }
 
 function readProgressUpdates(messages: readonly ConversationMessage[], agent: SpeechAgent): void {
@@ -336,11 +360,14 @@ async function readReply(agent: SpeechAgent, turnId: string, message: DictatedMe
   loading.add(own);
   try {
     if (!message.always && !(await port.voice.getSpeechSettings()).readReplies) return;
-    // The server that sent the turn, also when the user selected another one since.
-    const page = await port.agent.readConversationPage(
-      { agentId: agent.agentId, anchor: { type: "latest" }, limit: ANSWER_LOOKUP_LIMIT },
-      agent.serverId,
-    );
+    // The server that sent the turn, also when the user selected another one since. A side thread
+    // reads its own messages.
+    const page = message.thread
+      ? await port.agent.readTask({ agentId: agent.agentId, taskId: message.thread.taskId }, agent.serverId)
+      : await port.agent.readConversationPage(
+          { agentId: agent.agentId, anchor: { type: "latest" }, limit: ANSWER_LOOKUP_LIMIT },
+          agent.serverId,
+        );
     if (!loading.has(own)) return;
     loading.delete(own);
     const answer = latestTurnAnswer(page.messages, turnId);

@@ -126,6 +126,10 @@ import {
   INSTANCE_TRANSFER_ROUTES,
 } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import {
+  LIVE_VOICE_THREAD_ROUTES,
+  type LiveVoiceThreadStartRequest,
+} from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
+import {
   decodeLiveVoiceSessionResponse,
   LIVE_VOICE_ROUTES,
   type LiveVoiceSessionResponse,
@@ -267,6 +271,19 @@ export const startLiveVoice = Effect.fn("TeamClient.startLiveVoice")(function* (
   input: LiveVoiceStartRequest,
 ): Effect.fn.Return<LiveVoiceSessionResponse, TeamRequestError> {
   return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.start, decodeLiveVoiceSessionResponse, { ...input }));
+});
+
+/**
+ * Starts GPT live voice for one side thread of an agent: each spoken request goes to that thread. Send it
+ * only to a host that serves `live-voice-thread-v1`. Stop it with `stopLiveVoice`.
+ */
+export const startLiveVoiceThread = Effect.fn("TeamClient.startLiveVoiceThread")(function* (
+  request: TeamApiRequest,
+  input: LiveVoiceThreadStartRequest,
+): Effect.fn.Return<LiveVoiceSessionResponse, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", LIVE_VOICE_THREAD_ROUTES.start, decodeLiveVoiceSessionResponse, { ...input }),
+  );
 });
 
 /** Ends a GPT live voice session. The host then sends its `live-voice` end event. */

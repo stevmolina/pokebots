@@ -5,8 +5,19 @@ import type { createVoiceConversation } from "./voice-conversation-store";
 export type VoiceConversationKind = "transcribed" | "codex-live";
 type VoiceConversation = ReturnType<typeof createCodexLiveConversation> | ReturnType<typeof createVoiceConversation>;
 
-interface VoiceSession {
+/** The chat that a voice conversation talks to: the agent's own chat, or one side thread of the agent. */
+export interface VoiceTarget {
   readonly agentId: string;
+  readonly taskId?: string | undefined;
+}
+
+/** One key for each chat: the agent's own chat and each of its side threads have their own conversation. */
+export function voiceTargetKey(target: VoiceTarget): string {
+  return target.taskId ? `${target.agentId}\n${target.taskId}` : target.agentId;
+}
+
+interface VoiceSession {
+  readonly key: string;
   readonly kind: VoiceConversationKind;
   readonly conversation: VoiceConversation;
   readonly dispose: () => void;
@@ -14,14 +25,14 @@ interface VoiceSession {
 
 /**
  * The voice conversation of this server. It starts from the message box and stops with End: the pill
- * at the top of the agent's chat shows it, and another chat or another page keeps it.
+ * at the top of the chat or side thread shows it, and another chat or another page keeps it.
  * One runs at a time, because it holds the microphone.
  */
 export function createVoiceSessions() {
   const owner = getOwner();
   let session: VoiceSession | undefined;
-  /** The agent whose voice conversation is on, also before the conversation starts. */
-  const [activeAgentId, setActiveAgentId] = createSignal<string | null>(null);
+  /** The chat whose voice conversation is on, also before the conversation starts. */
+  const [activeKey, setActiveKey] = createSignal<string | null>(null);
 
   function end(ended: VoiceSession | undefined = session): void {
     if (!ended || ended !== session) return;
@@ -30,36 +41,39 @@ export function createVoiceSessions() {
   }
 
   return {
-    /** True while the voice conversation with this agent is on. */
-    active(agentId: string): boolean {
-      return activeAgentId() === agentId;
+    /** True while the voice conversation with this chat is on. */
+    active(target: VoiceTarget): boolean {
+      return activeKey() === voiceTargetKey(target);
     },
-    /** Turns on the voice conversation with this agent. Another one ends first. */
-    start(agentId: string): void {
-      if (activeAgentId() === agentId) return;
-      if (session?.agentId !== agentId) end();
-      setActiveAgentId(agentId);
+    /** Turns on the voice conversation with this chat. Another one ends first. */
+    start(target: VoiceTarget): void {
+      const key = voiceTargetKey(target);
+      if (activeKey() === key) return;
+      if (session?.key !== key) end();
+      setActiveKey(key);
     },
-    /** Ends the voice conversation with this agent. */
-    stop(agentId: string): void {
-      if (activeAgentId() !== agentId) return;
-      setActiveAgentId(null);
-      if (session?.agentId === agentId) end();
+    /** Ends the voice conversation with this chat. */
+    stop(target: VoiceTarget): void {
+      const key = voiceTargetKey(target);
+      if (activeKey() !== key) return;
+      setActiveKey(null);
+      if (session?.key === key) end();
     },
-    /** The kind of the conversation that runs with this agent, or null. */
-    running(agentId: string): VoiceConversationKind | null {
-      return session?.agentId === agentId ? session.kind : null;
+    /** The kind of the conversation that runs with this chat, or null. */
+    running(target: VoiceTarget): VoiceConversationKind | null {
+      return session?.key === voiceTargetKey(target) ? session.kind : null;
     },
-    /** The conversation with this agent. Another one ends first. */
-    open(agentId: string, kind: VoiceConversationKind, create: () => VoiceConversation): VoiceConversation {
-      if (session?.agentId === agentId && session.kind === kind) return session.conversation;
+    /** The conversation with this chat. Another one ends first. */
+    open(target: VoiceTarget, kind: VoiceConversationKind, create: () => VoiceConversation): VoiceConversation {
+      const key = voiceTargetKey(target);
+      if (session?.key === key && session.kind === kind) return session.conversation;
       end();
       const next = runWithOwner(owner, () =>
         createRoot((dispose): VoiceSession => {
-          const opened: VoiceSession = { agentId, kind, conversation: create(), dispose };
+          const opened: VoiceSession = { key, kind, conversation: create(), dispose };
           // A conversation that is turned off, also one that opened after End, must not keep the microphone.
           createEffect(
-            () => activeAgentId() === agentId,
+            () => activeKey() === key,
             (on) => {
               if (!on) queueMicrotask(() => end(opened));
             },
