@@ -1,8 +1,7 @@
 /*
- * The code sign-in dialog. It opens from the provider rows, which appear inside the settings modal
- * as well as on their own, so it sits one layer above the shared dialog layer for the same reason
- * `opencode-key-dialog.css` does: both portals are children of `body`, and insertion order alone
- * would decide it wrongly the first time a caller mounts it from elsewhere.
+ * The code sign-in dialog. It opens from the provider rows inside Settings, so it uses the
+ * same layer as the OpenCode key dialog: the settings card paints at dialog + 2, and a dialog
+ * nested in its overlay at dialog + 1 is hidden behind that card.
  *
  * The code itself is the largest thing on screen. It is about to be typed on another device from
  * this screen alone, so it is set in the mono face at display size with the characters spaced
@@ -10,7 +9,7 @@
  */
 
 .provider-code-login-backdrop {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--openbot-layer-dialog) + 3);
 }
 
 .provider-code-login-dialog {
