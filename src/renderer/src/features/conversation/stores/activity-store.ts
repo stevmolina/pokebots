@@ -17,11 +17,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { agentConversationKey } from "../conversation-keys";
 import type { ConversationProps } from "../conversation-types";
-
-/** A turn with nothing from its provider for this long shows that it waits, not that it works. */
-const PROVIDER_SILENT_AFTER_MS = 60_000;
-/** With no network, a turn with nothing from its provider for this long shows that it cannot get a reply. */
-const OFFLINE_SILENT_AFTER_MS = 5_000;
+import { createProviderWait } from "./provider-wait";
 
 export interface RenderedAgentActivity {
   activityId: string;
@@ -306,46 +302,19 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     }
     return parts.join("\u0000");
   };
-  const [lastTurnUpdateAt, setLastTurnUpdateAt] = createSignal(Date.now());
-  createEffect(turnUpdate, () => {
-    setLastTurnUpdateAt(Date.now());
-  });
-  const [clock, setClock] = createSignal(Date.now());
-  createEffect(waitsForProvider, (waiting) => {
-    if (!waiting) return;
-    // A wait for the user's answer is not silence, so the count starts again after it.
-    setLastTurnUpdateAt(Date.now());
-    setClock(Date.now());
-    const timer = window.setInterval(() => setClock(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
-  });
-  const [online, setOnline] = createSignal(navigator.onLine);
-  const updateOnline = () => setOnline(navigator.onLine);
-  window.addEventListener("online", updateOnline);
-  window.addEventListener("offline", updateOnline);
   /**
    * Whole minutes with nothing from the provider, from the first minute; else null. A tool step that
    * still runs, such as a long scan, is work: the activity line keeps its label and its time.
    */
-  const providerSilentMinutes = createMemo(() => {
-    if (!waitsForProvider() || deps.props.activityRunning) return null;
-    const minutes = Math.floor((clock() - lastTurnUpdateAt()) / PROVIDER_SILENT_AFTER_MS);
-    return minutes >= 1 ? minutes : null;
+  const { silentMinutes: providerSilentMinutes, offline: providerOffline } = createProviderWait({
+    waiting: waitsForProvider,
+    update: turnUpdate,
+    running: () => deps.props.activityRunning,
   });
-  /**
-   * `navigator.onLine` is false only when the computer has no network at all, so an offline reading
-   * with a few seconds of silence shows at once. A local model can still reply with no network, and
-   * its updates keep the notice away. A network with no internet still reads online, and shows as silence.
-   */
-  const providerOffline = createMemo(
-    () => waitsForProvider() && !online() && clock() - lastTurnUpdateAt() >= OFFLINE_SILENT_AFTER_MS,
-  );
   onCleanup(() => {
     clearAgentActivityShowTimer();
     clearAgentActivityExitDelayTimer();
     clearAgentActivityExitTimer();
-    window.removeEventListener("online", updateOnline);
-    window.removeEventListener("offline", updateOnline);
   });
 
   return {

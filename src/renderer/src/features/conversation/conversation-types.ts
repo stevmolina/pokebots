@@ -419,6 +419,8 @@ export interface ConversationProps {
    * level, and where the user may not change the agent's Permissions.
    */
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
+  /** "Always allow" on the approval card of the open side thread, with the same rules as the agent's chat. */
+  onAlwaysAllowThreadApproval?: (() => Promise<boolean>) | undefined;
   /**
    * Whether this agent acts without asking at Full access. Unknown while a remote host has not
    * answered. Together with the agent's access it gives the Permissions level.
@@ -591,6 +593,8 @@ export interface ConversationThreads {
   onStopTask?: ((taskId: string) => void) | undefined;
   /** The person sees the open side thread through this message. */
   onRead: (messageId: string) => void;
+  /** The messages of a side thread that this person has not read. Absent where the host does not count them. */
+  unreadCount?: ((taskId: string) => number) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;
   /** The context of the open side thread, when its provider reported it. */
   contextState: AgentContextState | undefined;

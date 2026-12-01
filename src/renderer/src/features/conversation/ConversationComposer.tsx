@@ -2,16 +2,8 @@ import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@p
 import { supportedAttachmentExtensions } from "@pokebots/contracts/attachment-files";
 import {
   type AccountUsageLimit,
-  type AgentWait,
-  CUSTOM_PROVIDER_DEFAULT_INPUTS,
-  CUSTOM_PROVIDER_INPUT_KINDS,
-  type CustomProviderModel,
-  type CustomProviderSummary,
   canPreviewAttachment,
-  composedCustomModelId,
-  customProviderOfModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  type QueueSnapshot,
   routineRunsTurn,
 } from "@pokebots/contracts/ipc";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
@@ -47,8 +39,6 @@ import {
   ContextUsageMeter,
   contextUsageView,
 } from "@pokebots/ui/features/conversation/ContextUsage";
-import { type OpenWaitItem, OpenWaits } from "@pokebots/ui/features/conversation/OpenWaits";
-import { SpeakingBar } from "@pokebots/ui/features/conversation/SpeakingBar";
 import { ComposerVoiceControls } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, onSettled, Show } from "solid-js";
@@ -60,11 +50,15 @@ import {
   sendShortcutHintKey,
 } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
-import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
-import { speechReading } from "../speech/speech-playback";
-import { stopSpokenReply } from "../speech/speech-replies";
 import { backgroundWorkerItems } from "./background-worker-items";
+import {
+  ConversationSpeakingBar,
+  ImageInputCard,
+  OpenWaitsCard,
+  openWaitItems,
+  ProviderWaitCard,
+} from "./ConversationComposerStack";
 import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
@@ -166,7 +160,7 @@ export function ConversationComposer() {
     canTeachBrowserTask,
     openBrowserTeach,
   } = useConversationViewScope();
-  const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
+  const { t, sourceText: localizeSourceText } = useText();
   const messageLabel = () =>
     channel
       ? t("channel.composer.placeholder", { name: channel.name() })
@@ -259,22 +253,11 @@ export function ConversationComposer() {
     );
   const awaitingVisible = () => awaitingCardItems().length > 0;
   const waitItems = createMemo(() => openWaitItems(props.waits ?? [], props.queue));
-  const waitsVisible = () => waitItems().length > 0 && Boolean(props.onCancelWait);
   // A slot that closes keeps the last rows in place, so the whole panel goes down behind the input in
   // one move, the way it came up. In a slot that stays open, a row that goes leaves on its own.
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
   // A channel has many speakers, so it has no voice input.
   const voiceAvailable = () => !channel && !props.runtime;
-  /** The reply of this agent that is read aloud. The voice pill shows its own. */
-  const speaking = () => {
-    const reading = speechReading();
-    return reading &&
-      reading.agentId === props.agent?.id &&
-      reading.serverId === (props.server?.id ?? "local") &&
-      !voiceConversationOpen()
-      ? reading
-      : null;
-  };
   const context = () =>
     props.contextState?.agentId === props.agent?.id && props.contextState?.threadId === props.agent?.threadId
       ? props.contextState
@@ -407,59 +390,6 @@ export function ConversationComposer() {
    * same chat state as Tab, and an agent that can steer; otherwise it sends like Enter.
    */
   const submitOnModEnter = () => (steers() && steerOnTab() ? submitOpposite : undefined);
-  /**
-   * The agent's Pi custom model while it takes text only and the draft has an image. Pi sends a note
-   * in place of each image, so the model does not see it, and nothing else tells the user (#9850).
-   */
-  const textOnlyCustomModel = createMemo(() => {
-    const agent = props.agent;
-    if (channel || agent?.provider !== "pi" || !props.onUpdateCustomProvider) return undefined;
-    if (!currentDraft().attachments.some((attachment) => attachment.kind === "image")) return undefined;
-    const endpoint = customProviderOfModel(agent.model, props.customProviders ?? []);
-    if (endpoint?.harness !== "pi") return undefined;
-    const model = endpoint.models.find((item) => composedCustomModelId(endpoint.id, item.id) === agent.model);
-    if (!model || (model.inputs ?? CUSTOM_PROVIDER_DEFAULT_INPUTS.pi).includes("image")) return undefined;
-    return { endpoint, model };
-  });
-  const [allowingImages, setAllowingImages] = createSignal(false);
-  /** Selects Images for the model, as its Accepts menu in Edit endpoints does. The user clears it there. */
-  const allowImages = async (endpoint: CustomProviderSummary, model: CustomProviderModel) => {
-    const update = props.onUpdateCustomProvider;
-    if (!update || allowingImages()) return;
-    setAllowingImages(true);
-    try {
-      // With no key and no headers, the update keeps the saved ones.
-      const restart = await update({
-        id: endpoint.id,
-        name: endpoint.name,
-        baseUrl: endpoint.baseUrl,
-        models: endpoint.models.map((item) =>
-          item.id === model.id
-            ? {
-                ...item,
-                inputs: CUSTOM_PROVIDER_INPUT_KINDS.filter((kind) => kind === "image" || item.inputs?.includes(kind)),
-              }
-            : item,
-        ),
-      });
-      toast.success(customProviderRestartMessage("Saved", restart, t));
-    } catch (error) {
-      toast.error(errorMessage(error, t("customProvider.saveFailed")));
-    } finally {
-      setAllowingImages(false);
-    }
-  };
-  /** Why the running turn has no reply: the computer is offline, or the provider sends nothing. */
-  const providerWaitNotice = createMemo(() => {
-    const provider = agentProviderName();
-    if (!provider) return null;
-    if (providerOffline())
-      return { title: t("composer.providerWait.offlineTitle"), body: t("composer.providerWait.offline", { provider }) };
-    const minutes = providerSilentMinutes();
-    if (minutes === null) return null;
-    const duration = format.number(minutes, { style: "unit", unit: "minute", unitDisplay: "long" });
-    return { title: undefined, body: t("composer.providerWait.silent", { provider, duration }) };
-  });
   /** A file the model cannot read is fixed by a send without it or a model change, not by waiting, so it is not shown as a failure. */
   const unreadableContent = () =>
     props.agent?.provider === "opencode" &&
@@ -646,16 +576,11 @@ export function ConversationComposer() {
     return (
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
         {channel ? <channel.AboveComposer /> : null}
-        <Show when={speaking() && props.agent}>
-          {(agent) => (
-            <SpeakingBar
-              agent={agent()}
-              caption={speaking()?.part ?? ""}
-              levels={speaking()?.levels ?? []}
-              onStop={stopSpokenReply}
-            />
-          )}
-        </Show>
+        <ConversationSpeakingBar
+          agent={props.agent}
+          serverId={props.server?.id ?? "local"}
+          hidden={voiceConversationOpen()}
+        />
         <BackgroundWorkers items={backgroundWorkers()} />
         {/* One card for everything above the input: see composer-stack.css. */}
         <div class="composer-stack">
@@ -675,22 +600,18 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
-          <ComposerStackCard when={waitsVisible() && props.onCancelWait && waitItems()}>
-            {(items) => (
-              <OpenWaits
-                items={items()}
-                onCancel={(waitId) => props.onCancelWait?.(waitId)}
-                onShowRequest={
-                  props.onOpenSearchMessage
-                    ? (waitId) => {
-                        const wait = props.waits?.find((entry) => entry.id === waitId);
-                        if (wait) void props.onOpenSearchMessage?.(wait.requestMessageId);
-                      }
-                    : undefined
-                }
-              />
-            )}
-          </ComposerStackCard>
+          <OpenWaitsCard
+            items={waitItems()}
+            onCancel={props.onCancelWait}
+            onShowRequest={
+              props.onOpenSearchMessage
+                ? (waitId) => {
+                    const wait = props.waits?.find((entry) => entry.id === waitId);
+                    if (wait) void props.onOpenSearchMessage?.(wait.requestMessageId);
+                  }
+                : undefined
+            }
+          />
           <div
             class="agent-queue-slot"
             data-open={queueOpen() ? "true" : "false"}
@@ -728,29 +649,19 @@ export function ConversationComposer() {
               </Show>
             </div>
           </div>
-          <ComposerStackCard when={providerWaitNotice()}>
-            {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
-          </ComposerStackCard>
-          <ComposerStackCard when={textOnlyCustomModel()}>
-            {(shown) => (
-              <ComposerNotice
-                body={t("composer.imageInput.body", { model: shown().model.name })}
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    loading={allowingImages()}
-                    loadingLabel={t("composer.imageInput.pending")}
-                    aria-label={t("composer.imageInput.label", { model: shown().model.name })}
-                    onClick={() => void allowImages(shown().endpoint, shown().model)}
-                  >
-                    {t("composer.imageInput.action")}
-                  </Button>
-                }
-              />
-            )}
-          </ComposerStackCard>
+          <ProviderWaitCard
+            provider={agentProviderName()}
+            silentMinutes={providerSilentMinutes()}
+            offline={providerOffline()}
+          />
+          <Show when={!channel}>
+            <ImageInputCard
+              agent={props.agent}
+              attachments={currentDraft().attachments}
+              customProviders={props.customProviders}
+              onUpdateCustomProvider={props.onUpdateCustomProvider}
+            />
+          </Show>
           <ComposerStackCard when={editingDeliveryId()}>
             {() => (
               <ComposerNotice
@@ -1056,27 +967,6 @@ export function ConversationComposer() {
       </div>
     );
   }
-}
-
-/**
- * A wait is resuming while the run that woke it waits in the queue or runs. A woken wait whose run
- * ended is open only because the agent did not close it.
- */
-function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undefined): OpenWaitItem[] {
-  const pending = new Set(
-    queue?.deliveries
-      .filter(
-        (delivery) => delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running",
-      )
-      .map((delivery) => delivery.id),
-  );
-  return waits.map((wait) => ({
-    id: wait.id,
-    note: wait.note,
-    request: wait.requestText,
-    openedAt: wait.createdAt,
-    state: wait.wakeDeliveryId && pending.has(wait.wakeDeliveryId) ? "resuming" : wait.wokenAt ? "woken" : "waiting",
-  }));
 }
 
 const QueuePanel = lazy(() =>

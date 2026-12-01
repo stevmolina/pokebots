@@ -85,6 +85,12 @@ import { type TextValue, useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { createComposerRowsResize } from "../createComposerRowsResize";
+import {
+  scrollToUnreadBoundary,
+  UnreadMessagesBanner,
+  UnreadMessagesDivider,
+  unreadMessagesDividerIsVisible,
+} from "../UnreadMessages";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
 import { MAIN_THREAD_ID } from "./thread-types";
 
@@ -260,6 +266,18 @@ export interface AgentThreadViewProps {
   menuAdapter?: ComposerMenuAdapter | undefined;
   /** The files that still upload to this thread, with their chips and Cancel. */
   uploads?: ComposerUploadsAdapter | undefined;
+  /**
+   * The notices of the agent's own chat inside the card above the message box: open waits, the provider
+   * wait and the image notice of a text-only model. Each one is a `ComposerStackCard`.
+   */
+  stackNotices?: JSX.Element;
+  /**
+   * The messages that were unread when the thread opened: a line before the first of them, and a bar
+   * that jumps to it while the line is out of view.
+   */
+  unread?: { fromMessageId: string; count: number; onMarkRead: () => void } | undefined;
+  /** "Always allow" on the approval card: it answers the card and gives the agent Full access. */
+  onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
   /** Each increase moves the caret to the end of the text, as after a dictation. */
   focusRequest?: number | undefined;
   /** Sends a message. The host clears the text when the message went; when it did not, the text stays. */
@@ -451,6 +469,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   /* A thread does not tag itself. */
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
+  /** The unread line, and whether it is in view: the jump bar shows only while it is not. */
+  const [unreadDivider, setUnreadDivider] = createSignal<HTMLDivElement>();
+  const [unreadDividerSeen, setUnreadDividerSeen] = createSignal(false);
+  const measureUnreadDivider = () => {
+    const divider = unreadDivider();
+    setUnreadDividerSeen(Boolean(scroller && divider && unreadMessagesDividerIsVisible(scroller, divider)));
+  };
+  createEffect(unreadDivider, () => {
+    requestAnimationFrame(measureUnreadDivider);
+  });
   let atEnd = true;
   /**
    * The place of the reader when they asked for older messages: the first message then, and where its
@@ -988,6 +1016,18 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     !queued();
   return (
     <>
+      <Show when={props.unread && !unreadDividerSeen() ? props.unread : undefined}>
+        {(unread) => (
+          <UnreadMessagesBanner
+            count={unread().count}
+            onJumpToUnread={() => {
+              const divider = unreadDivider();
+              if (scroller && divider) scrollToUnreadBoundary(scroller, divider);
+            }}
+            onMarkRead={() => unread().onMarkRead()}
+          />
+        )}
+      </Show>
       <Show when={props.task}>
         <div class="agent-thread-title">
           <MessageSquareText aria-hidden="true" />
@@ -1018,7 +1058,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         class={["conversation-scroll agent-thread-scroll", fades.classes()]}
         data-selection-scope=""
         aria-label={t("conversation.threads.view.label", { title: title() })}
-        onScroll={fades.measure}
+        onScroll={() => {
+          fades.measure();
+          measureUnreadDivider();
+        }}
       >
         <Show when={empty()}>
           <div class="agent-thread-empty">
@@ -1146,6 +1189,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   class="virtual-chat-row"
                   data-grouped={!card() && continuesRunIds().has(message().id) ? "sender" : undefined}
                 >
+                  <Show when={message().id === props.unread?.fromMessageId}>
+                    <UnreadMessagesDivider elementRef={setUnreadDivider} />
+                  </Show>
                   <Show when={timeMarkers().get(message().id)}>
                     {(label) => (
                       <div class="time-marker">
@@ -1272,6 +1318,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   agentName={props.agent.name}
                   onApprove={() => props.onRespondApproval("accept")}
                   onReject={() => props.onRespondApproval("decline")}
+                  onAlwaysAllow={props.onAlwaysAllowApproval}
                 />
               </div>
             )}
@@ -1325,6 +1372,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               </section>
             )}
           </Show>
+          {props.stackNotices}
           <ComposerStackCard when={failed()}>
             {(task) => {
               const shown = () => failure(task().error);
