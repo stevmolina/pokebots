@@ -52,18 +52,11 @@ import {
 import { readableAgentError } from "../agents/agent-error-text";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { backgroundWorkerItems } from "./background-worker-items";
-import {
-  ConversationSpeakingBar,
-  ImageInputCard,
-  OpenWaitsCard,
-  openWaitItems,
-  ProviderWaitCard,
-} from "./ConversationComposerStack";
-import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { useConversationSurface } from "./conversation-surface";
 import { currentConversationTarget } from "./stores/composer-store";
 
 // Module scope: the composer remounts on navigation, and a dismissed notice must stay dismissed.
@@ -79,9 +72,6 @@ export function ConversationComposer() {
     attachmentAction,
     attachmentBusy,
     uploadFailed,
-    currentUploads,
-    removeUpload,
-    retryUpload,
     awaitingReplies,
     toggleSubagentPanel,
     dismissAwaitingReplies,
@@ -104,7 +94,6 @@ export function ConversationComposer() {
     editingDeliveryId,
     editingPendingSave,
     openAttachmentPicker,
-    choosePhotos,
     pasteFiles,
     presentedQueueDeliveries,
     previewAttachment,
@@ -118,7 +107,6 @@ export function ConversationComposer() {
     queuePanelVisible,
     queueOpen,
     renderedQueueDeliveries,
-    releaseCutAttachments,
     removeAttachment,
     reorderPresentedQueue,
     replyTarget,
@@ -153,12 +141,7 @@ export function ConversationComposer() {
     toggleVoiceConversation,
     sendStarting,
     channel,
-    providerSilentMinutes,
-    providerOffline,
-    agentProviderName,
     sideThreadOpen,
-    canTeachBrowserTask,
-    openBrowserTeach,
   } = useConversationViewScope();
   const { t, sourceText: localizeSourceText } = useText();
   const messageLabel = () =>
@@ -170,8 +153,6 @@ export function ConversationComposer() {
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   /** A skill belongs to one agent, and a channel message goes to the agents it routes to. */
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
-  /** As for a skill: the task is for one agent. Hidden while the host cannot record the steps. */
-  const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
   /**
    * The draft goes to the side question, so that the chat gets nothing of it. A draft with attachments
    * stays: the side question cannot send files.
@@ -185,9 +166,6 @@ export function ConversationComposer() {
       openSideQuestion(text);
     };
   };
-  /** The + menu starts a voice conversation. While one runs, the pill and Send end it. */
-  const openVoiceConversation = () =>
-    voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
   /**
    * With nothing to send, Send starts a voice conversation, as on mobile. While the conversation runs,
    * the same button ends it. When Send cannot send to the agent, Send stays and is disabled.
@@ -211,15 +189,9 @@ export function ConversationComposer() {
           props.server.compatibility?.capabilities.includes(CLAUDE_ARTIFACT_REQUEST_CAPABILITY),
       ));
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
-  const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
-  /** Copy, cut and paste of files, the same in each side thread. */
-  const clipboard = composerClipboardAdapter({
-    get preview() {
-      return props.runtime?.previewAttachment;
-    },
-    releaseCut: releaseCutAttachments,
-    paste: (copy, selection) => pasteFiles(copy.files, selection, copy),
-  });
+  /** The composer parts that every chat has: the side threads get the same ones. */
+  const surface = useConversationSurface("chat");
+  const uploadFiles = () => surface.uploads()?.files ?? [];
   const composerAttachmentRow = () =>
     rowDraftAttachments().length > 0 || currentPastePreviews().length > 0 || uploadFiles().length > 0;
   const composerResize = createComposerResize({
@@ -252,7 +224,6 @@ export function ConversationComposer() {
       (item) => !((item.state === "working" || item.state === "asked") && !item.wait && item.agent),
     );
   const awaitingVisible = () => awaitingCardItems().length > 0;
-  const waitItems = createMemo(() => openWaitItems(props.waits ?? [], props.queue));
   // A slot that closes keeps the last rows in place, so the whole panel goes down behind the input in
   // one move, the way it came up. In a slot that stays open, a row that goes leaves on its own.
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
@@ -371,6 +342,8 @@ export function ConversationComposer() {
     !submitting()
       ? steerComposer
       : undefined;
+  /** The editor behaviors of every chat, with this chat's Tab to steer. */
+  const editorSurface = () => surface.editor(steerOnTab());
   /**
    * ⌘⇧Enter steers the first queued message, as Steer on its row does. With none, or while Steer on the
    * row would be refused, the key does nothing, and the editor gets no line break from it.
@@ -576,11 +549,7 @@ export function ConversationComposer() {
     return (
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
         {channel ? <channel.AboveComposer /> : null}
-        <ConversationSpeakingBar
-          agent={props.agent}
-          serverId={props.server?.id ?? "local"}
-          hidden={voiceConversationOpen()}
-        />
+        {surface.speakingBar()}
         <BackgroundWorkers items={backgroundWorkers()} />
         {/* One card for everything above the input: see composer-stack.css. */}
         <div class="composer-stack">
@@ -600,18 +569,7 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
-          <OpenWaitsCard
-            items={waitItems()}
-            onCancel={props.onCancelWait}
-            onShowRequest={
-              props.onOpenSearchMessage
-                ? (waitId) => {
-                    const wait = props.waits?.find((entry) => entry.id === waitId);
-                    if (wait) void props.onOpenSearchMessage?.(wait.requestMessageId);
-                  }
-                : undefined
-            }
-          />
+          {surface.waitsCard()}
           <div
             class="agent-queue-slot"
             data-open={queueOpen() ? "true" : "false"}
@@ -649,19 +607,8 @@ export function ConversationComposer() {
               </Show>
             </div>
           </div>
-          <ProviderWaitCard
-            provider={agentProviderName()}
-            silentMinutes={providerSilentMinutes()}
-            offline={providerOffline()}
-          />
-          <Show when={!channel}>
-            <ImageInputCard
-              agent={props.agent}
-              attachments={currentDraft().attachments}
-              customProviders={props.customProviders}
-              onUpdateCustomProvider={props.onUpdateCustomProvider}
-            />
-          </Show>
+          {surface.providerWaitCard()}
+          {surface.imageInputCard()}
           <ComposerStackCard when={editingDeliveryId()}>
             {() => (
               <ComposerNotice
@@ -830,9 +777,9 @@ export function ConversationComposer() {
           <ComposerAttachmentRow
             attachments={rowDraftAttachments()}
             pending={currentPastePreviews()}
-            uploads={uploadFiles()}
-            onRemoveUpload={removeUpload}
-            onRetryUpload={retryUpload}
+            uploads={surface.uploads()?.files}
+            onRemoveUpload={surface.uploads()?.onRemove}
+            onRetryUpload={surface.uploads()?.onRetry}
             removeDisabled={voicePhase() === "transcribing" || savePending()}
             onRemove={(attachment) => removeAttachment(attachment.id)}
             macWindowControls={props.platform === "darwin"}
@@ -878,20 +825,20 @@ export function ConversationComposer() {
               onOpenQuote={openQuote}
               browserTabs={taggableBrowserTabs()}
               threads={taggableThreads()}
-              onSearchThreads={props.onSearchThreads}
+              onSearchThreads={editorSurface().onSearchThreads}
               onOpenTag={openTaggedReference}
               onValueChange={(text) => {
                 updateCurrentDraft({ text });
                 updateTeamTyping(text);
               }}
               onSubmit={submitComposer}
-              onSteer={steerOnTab()}
+              onSteer={editorSurface().onSteer}
               onSubmitAlternate={submitOnModEnter()}
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
-              onCopyAttachments={clipboard.onCopyAttachments}
-              onPasteAttachments={clipboard.onPasteAttachments}
+              onCopyAttachments={editorSurface().onCopyAttachments}
+              onPasteAttachments={editorSurface().onPasteAttachments}
               onOpenAttachment={(attachment) =>
                 canPreviewAttachment(attachment)
                   ? void previewAttachment(attachment)
@@ -927,11 +874,11 @@ export function ConversationComposer() {
               }
               onAttach={openAttachmentPicker}
               // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
-              onChoosePhotos={props.photoPicker && !props.runtime ? () => void choosePhotos() : undefined}
+              onChoosePhotos={surface.menu().onChoosePhotos}
               onPickSkill={pickSkill()}
-              onTeach={teachTask()}
+              onTeach={surface.menu().onTeach}
               onSideQuestion={askSideQuestion()}
-              onVoice={openVoiceConversation()}
+              onVoice={surface.menu().onVoice}
               newChat={newChatMenuItem()}
             />
             <div class="composer-primary-actions">
@@ -940,9 +887,9 @@ export function ConversationComposer() {
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
                 )}
               </Show>
-              <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
+              <Show when={surface.uploads()?.onCancel} keyed>
                 {(cancelImportFiles) => (
-                  <Button variant="ghost" type="button" onClick={() => void cancelImportFiles()}>
+                  <Button variant="ghost" type="button" onClick={() => cancelImportFiles()}>
                     {t("composer.upload.cancel")}
                   </Button>
                 )}

@@ -7,13 +7,8 @@ import { Input } from "@pokebots/ui";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { UsageLimitAskCard } from "@pokebots/ui/features/conversation/BackupModels";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
-import type { ComposerSendVoice } from "@pokebots/ui/features/conversation/ComposerSendControl";
 import { contextUsageView } from "@pokebots/ui/features/conversation/ContextUsage";
-import type {
-  ComposerEditorAdapter,
-  ComposerMenuAdapter,
-  ComposerUploadsAdapter,
-} from "@pokebots/ui/features/conversation/composer-adapter";
+import type { ComposerSurface } from "@pokebots/ui/features/conversation/composer-adapter";
 import { AgentThreadView, type AgentThreadVoice } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@pokebots/ui/features/conversation/threads/BranchDivider";
 import { useText } from "@pokebots/ui/text";
@@ -29,26 +24,18 @@ import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-pre
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
-import {
-  ConversationSpeakingBar,
-  ImageInputCard,
-  OpenWaitsCard,
-  openWaitItems,
-  ProviderWaitCard,
-} from "./ConversationComposerStack";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { chatSearchOpensMessage } from "./chat-search";
-import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
+import { useConversationSurface } from "./conversation-surface";
 import type { ConversationThreads } from "./conversation-types";
 import { useCustomThreadExtras } from "./custom-thread-extras";
 import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatCard";
 import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
-import { createProviderWait } from "./stores/provider-wait";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
@@ -84,14 +71,6 @@ export function ConversationThread() {
     voiceLevels,
     voiceElapsedSeconds,
     voiceModelProgress,
-    voiceConversationAvailable,
-    voiceConversationOpen,
-    toggleVoiceConversation,
-    threadUploads,
-    removeUpload,
-    startNewThread,
-    canTeachBrowserTask,
-    openBrowserTeach,
     sideQuestionAvailable,
     openSideQuestion,
     threadSearch,
@@ -106,7 +85,6 @@ export function ConversationThread() {
     openQuote,
     branchThread,
     changeMarkerActions,
-    agentProviderName,
   } = useConversationViewScope();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
@@ -224,17 +202,8 @@ export function ConversationThread() {
       onSend: stopVoiceRecordingAndSend,
     };
   };
-  /**
-   * As in the agent's own chat: with nothing to send, Send starts the voice conversation with this thread,
-   * and ends it while it runs. A new thread has no thread to talk to before its first send.
-   */
-  const sendVoice = (): ComposerSendVoice | undefined => {
-    if (!voiceConversationAvailable() || voicePhase() !== "idle") return undefined;
-    return voiceConversationOpen() ? "end" : "start";
-  };
-  /** The "+" menu starts the voice conversation with this thread. While one runs, the pill and Send end it. */
-  const openVoiceConversation = () =>
-    voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
+  /** The composer parts that every chat has, for this thread. */
+  const surface = useConversationSurface("thread");
   /**
    * Tab sends the draft into the thread's running turn, as in the agent's own chat: a host that steers
    * each message does it itself, and else the message is steered from the queue. An agent whose provider
@@ -249,64 +218,24 @@ export function ConversationThread() {
     if (!hostSteers && !threads.queueActions) return undefined;
     return () => void threadComposer.send(threads, draft()?.text ?? "", undefined, false, !hostSteers);
   };
-  /** The same editor behaviors as the agent's own chat. */
-  const clipboard = composerClipboardAdapter({
-    get preview() {
-      return props.runtime?.previewAttachment;
-    },
-    releaseCut: (attachments, remaining, copied) =>
-      threadComposer.releaseCut(threadComposer.openDraftKey(), attachments, remaining, copied),
-    paste: (copy, selection) => threadComposer.pasteCopy(copy, selection),
-  });
-  const editorAdapter = (threads: ConversationThreads): ComposerEditorAdapter => ({
-    onSteer: steerOnTab(threads),
-    onSearchThreads: props.onSearchThreads,
-    ...(threads.acceptsFiles ? clipboard : {}),
-  });
-  /** The same "+" menu as the agent's own chat. A new thread has no thread to teach yet. */
-  const menuAdapter = (threads: ConversationThreads): ComposerMenuAdapter => ({
-    // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
-    onChoosePhotos:
-      threads.acceptsFiles && props.photoPicker && !props.runtime
-        ? () => void threadComposer.choosePhotos()
-        : undefined,
-    onTeach: threads.open && canTeachBrowserTask() ? () => void openBrowserTeach() : undefined,
-    onVoice: openVoiceConversation(),
-    onNewThread: threads.open ? startNewThread : undefined,
-  });
-  /** The chips of the files that still upload, with Cancel where the runtime can stop an import. */
-  const uploads = (): ComposerUploadsAdapter | undefined => {
-    const files = composerUploadFiles(threadUploads());
-    const cancel = props.runtime?.cancelImportFiles;
-    const importing = threadComposer.importing(threadComposer.openDraftKey());
-    if (files.length === 0 && !importing) return undefined;
-    return {
-      files,
-      onRemove: removeUpload,
-      ...(cancel && importing ? { onCancel: () => void cancel() } : {}),
-    };
-  };
-  /** The open waits that serve a request of this thread. The agent's own chat lists all of them. */
-  const threadWaits = createMemo(() => {
-    const ids = new Set(messages.map((message) => message.id));
-    return openWaitItems(
-      (props.waits ?? []).filter((wait) => ids.has(wait.requestMessageId)),
-      props.queue,
-    );
-  });
-  /** As in the agent's own chat: the notice when the thread's running turn hears nothing from its provider. */
-  const providerWait = createProviderWait({
-    waiting: () =>
-      Boolean(props.agent && props.threads?.open?.activeTurnId) &&
-      !props.threads?.approval &&
-      !props.prompt &&
-      !props.browserTakeover,
-    update: () => {
-      const turnId = props.threads?.open?.activeTurnId;
-      if (!turnId) return null;
-      const last = messages.at(-1);
-      return [turnId, props.threads?.open?.progress, last?.id, last?.body.length, last?.items?.length].join("\u0000");
-    },
+  const composerSurface = (threads: ConversationThreads): ComposerSurface => ({
+    editor: surface.editor(steerOnTab(threads)),
+    menu: surface.menu(),
+    uploads: surface.uploads(),
+    voice: { send: surface.sendVoice(false), onToggle: surface.onToggleVoice },
+    above: (
+      <>
+        {surface.speakingBar()}
+        {extras.aboveComposer()}
+      </>
+    ),
+    notices: (
+      <>
+        {surface.waitsCard()}
+        {surface.providerWaitCard()}
+        {surface.imageInputCard()}
+      </>
+    ),
   });
   /**
    * The messages that were unread when this thread opened. The line and the jump bar stay while the
@@ -340,34 +269,6 @@ export function ConversationThread() {
       },
     };
   };
-  /** The cards of the agent's own chat that also belong in a thread, in the card above its message box. */
-  const stackNotices = () => (
-    <>
-      <OpenWaitsCard
-        items={threadWaits()}
-        onCancel={props.onCancelWait}
-        onShowRequest={
-          props.onOpenSearchMessage
-            ? (waitId) => {
-                const wait = props.waits?.find((entry) => entry.id === waitId);
-                if (wait) void props.onOpenSearchMessage?.(wait.requestMessageId);
-              }
-            : undefined
-        }
-      />
-      <ProviderWaitCard
-        provider={agentProviderName()}
-        silentMinutes={providerWait.silentMinutes()}
-        offline={providerWait.offline()}
-      />
-      <ImageInputCard
-        agent={props.agent}
-        attachments={draft()?.attachments ?? []}
-        customProviders={props.customProviders}
-        onUpdateCustomProvider={props.onUpdateCustomProvider}
-      />
-    </>
-  );
   /** Branches the open thread through an answer. A new thread has no answer to branch from. */
   const branch = (threads: ConversationThreads) => {
     const taskId = threads.open?.id;
@@ -534,11 +435,7 @@ export function ConversationThread() {
             onAttachFiles={current().threads.acceptsFiles ? openPicker : undefined}
             onSideQuestion={askSideQuestion()}
             voice={voice()}
-            sendVoice={sendVoice()}
-            onToggleVoiceConversation={toggleVoiceConversation}
-            editorAdapter={editorAdapter(current().threads)}
-            menuAdapter={menuAdapter(current().threads)}
-            uploads={uploads()}
+            surface={composerSurface(current().threads)}
             focusRequest={focusRequest()}
             onSend={(text) => {
               // While a queued message is in the message box, Send saves it in its place.
@@ -582,17 +479,6 @@ export function ConversationThread() {
               settingLinkCard(message) ??
               liveViewCard(message)
             }
-            aboveComposer={
-              <>
-                <ConversationSpeakingBar
-                  agent={props.agent}
-                  serverId={props.server?.id ?? "local"}
-                  hidden={voiceConversationOpen()}
-                />
-                {extras.aboveComposer()}
-              </>
-            }
-            stackNotices={stackNotices()}
             unread={unread()}
             onAlwaysAllowApproval={props.onAlwaysAllowThreadApproval}
             belowTitle={extras.belowTitle()}

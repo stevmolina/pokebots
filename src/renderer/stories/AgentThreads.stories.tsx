@@ -10,6 +10,7 @@ import {
   TABS_KEY,
   THREAD_OPTIONS,
   THREAD_QUEUE_OPTIONS,
+  THREAD_WAIT_OPTIONS,
   UNREAD_OPTIONS,
 } from "./agent-threads-fixtures";
 import { createAppDom, openChat, PrototypeApp } from "./prototype-support";
@@ -63,7 +64,17 @@ function AgentThreadsApp(props: {
 
 const meta = {
   title: "Conversation/Agent threads",
-  parameters: { layout: "fullscreen", a11y: { test: "error" } },
+  parameters: {
+    layout: "fullscreen",
+    a11y: { test: "error" },
+    // The narrowest main window, and the narrowest separate chat window (`src/main/main-window.ts`).
+    viewport: {
+      options: {
+        threadWindow: { name: "Main window — 960 × 720", styles: { width: "960px", height: "720px" } },
+        threadChatWindow: { name: "Chat window — 390 × 720", styles: { width: "390px", height: "720px" } },
+      },
+    },
+  },
 } satisfies Meta;
 
 export default meta;
@@ -88,6 +99,21 @@ export const SessionsPanel: Story = {
  */
 export const UnreadThreads: Story = {
   render: () => <AgentThreadsApp open={[]} active={null} options={UNREAD_OPTIONS} panel />,
+};
+
+/**
+ * A side thread has the message box of the agent's own chat: voice on Send, the "+" menu, and the
+ * notices above the box, here an open wait of the thread. The narrowest main window.
+ */
+export const ThreadSurfaceWindow: Story = {
+  globals: { viewport: { value: "threadWindow", isRotated: false } },
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={THREAD_WAIT_OPTIONS} />,
+};
+
+/** The same thread in the narrowest separate chat window. */
+export const ThreadSurfaceChatWindow: Story = {
+  globals: { viewport: { value: "threadChatWindow", isRotated: false } },
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={THREAD_WAIT_OPTIONS} />,
 };
 
 /** A side thread with an unread answer: the unread line before it, as in the agent's own chat. */
