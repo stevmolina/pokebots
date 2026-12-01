@@ -438,6 +438,11 @@ export const ScheduledRemoteUpdate: Story = {
   ),
 };
 
+/** Settings > Updates, with "Update providers automatically" off, as it starts. */
+export const Updates: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="updates" />,
+};
+
 export const StagedRollout: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="updates" stagedVersion="0.3.0" />,
 };

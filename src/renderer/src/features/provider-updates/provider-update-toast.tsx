@@ -414,7 +414,8 @@ export function showProviderAutoUpdatedToast(provider: AgentProviderId, title: s
   toast(title, {
     id: `provider-auto-updated-${provider}`,
     class: "provider-update-toast",
-    icon: providerIcon(provider),
+    // Built under the module's owner, as the caller can be an effect callback with no owner.
+    icon: runWithOwner(notificationsOwner, () => providerIcon(provider)),
     duration: TOAST_DURATION,
   });
 }
