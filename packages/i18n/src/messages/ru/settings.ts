@@ -592,6 +592,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "Устанавливать обновления автоматически",
   "settings.updates.autoInstall.description":
     "Pokebots перезапустится со скачанным обновлением, когда агенты простаивают. Участники ваших серверов ненадолго отключатся.",
+  "settings.updates.autoUpdateProviders.title": "Обновлять провайдеров автоматически",
+  "settings.updates.autoUpdateProviders.description":
+    "Когда готова новая версия CLI провайдера, загруженного Pokebots, Pokebots устанавливает её. Текущий чат сначала завершается. Ваши собственные CLI не меняются.",
   "settings.updates.idleRestart.title": "Перезапустить Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots перезапустится, когда ни один агент не работает. Новые запуски регулярных задач до этого ждут.",

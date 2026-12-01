@@ -405,3 +405,16 @@ export function dismissProviderUpdateToast(provider: AgentProviderId): void {
   closedOffers.delete(provider);
   hideProviderUpdateToast(provider);
 }
+
+/**
+ * A short notice that the host updated a provider CLI by itself. It has nothing to act on, so it is
+ * a plain toast with the default duration, apart from the notification of an update the user started.
+ */
+export function showProviderAutoUpdatedToast(provider: AgentProviderId, title: string): void {
+  toast(title, {
+    id: `provider-auto-updated-${provider}`,
+    class: "provider-update-toast",
+    icon: providerIcon(provider),
+    duration: TOAST_DURATION,
+  });
+}

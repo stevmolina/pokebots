@@ -25,6 +25,7 @@ import {
   hideProviderUpdateToast,
   providerUpdateOfferClosed,
   reportProviderUpdateToast,
+  showProviderAutoUpdatedToast,
   showProviderUpdateToast,
 } from "./provider-update-toast";
 
@@ -297,6 +298,22 @@ export function createProviderRuntimeStore(
       if (current.providers[provider].phase === "download-error") continue;
       showProviderUpdateToast(providerUpdate(provider, snapshot), () => retryDownload(provider));
       failed.add(provider);
+    }
+    // An update that the host made itself, with "Update providers automatically" on or after an app
+    // upgrade, ends in a short notice. An update the user started reports in its own notification.
+    for (const provider of MANAGED_RUNTIME_PROVIDERS) {
+      if (updating.has(provider) || !isLocalServer()) continue;
+      const previous = current.providers[provider];
+      const next = snapshot.providers[provider];
+      if (!downloadRuns(previous) || previous.version === null || next.phase !== "ready") continue;
+      if (next.version === null || next.version === previous.version) continue;
+      showProviderAutoUpdatedToast(
+        provider,
+        currentText().t("update.provider.autoUpdated", {
+          name: agentProviderName(provider),
+          version: next.version,
+        }),
+      );
     }
     // A first download that the host started itself: a saved key of a provider that runs on Pi, or
     // a custom endpoint. The user did not press Download, so the notification is the only sign.

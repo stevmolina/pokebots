@@ -577,6 +577,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "アップデートを自動的にインストールする",
   "settings.updates.autoInstall.description":
     "エージェントがアイドル状態のときに、Pokebots はダウンロード済みのアップデートで再起動します。サーバーのメンバーは短時間切断されます。",
+  "settings.updates.autoUpdateProviders.title": "プロバイダーを自動的に更新する",
+  "settings.updates.autoUpdateProviders.description":
+    "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",
   "settings.updates.idleRestart.title": "Pokebots を再起動",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots は、作業中のエージェントがいなくなったときに再起動します。新しいルーティンの実行はそれまで待機します。",

@@ -31,6 +31,7 @@ export const messages = {
   "update.provider.startFailed": "تعذّر بدء التحديث. حاول مرة أخرى.",
   "update.provider.showDetails": "عرض التفاصيل",
   "update.provider.hideDetails": "إخفاء التفاصيل",
+  "update.provider.autoUpdated": "تم تحديث {name} إلى {version}",
   "update.scheduled.title": "جدول {name} تحديثًا لـ Pokebots",
   "update.scheduled.automaticTitle": "يثبّت Pokebots تحديثًا",
   "update.scheduled.whenIdle": "يعيد Pokebots التشغيل عندما يكون الوكلاء في وضع الخمول.",

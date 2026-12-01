@@ -587,6 +587,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "Updates automatisch installieren",
   "settings.updates.autoInstall.description":
     "Pokebots startet mit einem heruntergeladenen Update neu, wenn die Agenten inaktiv sind. Die Verbindungen der Servermitglieder werden kurz getrennt.",
+  "settings.updates.autoUpdateProviders.title": "Anbieter automatisch aktualisieren",
+  "settings.updates.autoUpdateProviders.description":
+    "Wenn eine neue Version einer Anbieter-CLI, die Pokebots geladen hat, bereit ist, installiert Pokebots sie. Ein laufender Chat endet zuerst. Ihre eigenen CLIs bleiben unverändert.",
   "settings.updates.idleRestart.title": "Pokebots neu starten",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots startet neu, wenn kein Agent arbeitet. Neue Ausführungen von Routinen warten bis dahin.",

@@ -7,9 +7,14 @@ import { readPreferenceFile, writePreferenceFile } from "./preference-file";
 /** The file name under the user data folder. */
 export const UPDATE_PREFERENCE_FILE = "openbot-update-preference-v1.json";
 
-const DEFAULT_PREFERENCE: UpdatePreference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false };
+const DEFAULT_PREFERENCE: UpdatePreference = {
+  autoDownload: true,
+  allowRemoteUpdates: true,
+  autoInstall: false,
+  autoUpdateProviders: false,
+};
 
-// `allowRemoteUpdates` and `autoInstall` came later in the same version 1 file. A file without them
+// `allowRemoteUpdates`, `autoInstall` and `autoUpdateProviders` came later in the same version 1 file. A file without them
 // is one written before remote updates existed, and an older app that reads a newer file ignores them.
 export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: string) =>
   readPreferenceFile(path, (parsed): UpdatePreference => {
@@ -22,6 +27,9 @@ export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: str
         ? parsed.allowRemoteUpdates
         : DEFAULT_PREFERENCE.allowRemoteUpdates,
       autoInstall: isBoolean(parsed.autoInstall) ? parsed.autoInstall : DEFAULT_PREFERENCE.autoInstall,
+      autoUpdateProviders: isBoolean(parsed.autoUpdateProviders)
+        ? parsed.autoUpdateProviders
+        : DEFAULT_PREFERENCE.autoUpdateProviders,
     };
   }).pipe(
     Effect.catch((failure) => {

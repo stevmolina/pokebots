@@ -182,6 +182,12 @@ interface ProviderRuntimeManagerEvents {
 export interface ProviderRuntimeManagerOptions {
   /** An off provider must not run even for a managed runtime version check. */
   isProviderOn?: (provider: AgentProviderId) => boolean;
+  /**
+   * The "Update providers automatically" switch. While it is on, each check updates every provider
+   * CLI that OpenBot downloaded and that has a newer version, as the first check after an app upgrade
+   * does. Off by default.
+   */
+  autoUpdateProviders?: () => boolean;
   /** The installed runtimes, shared by every profile on this computer. See `providerRuntimeRoot`. */
   root: string;
   /**
@@ -240,6 +246,7 @@ export function providerRuntimeRoot(input: { appData: string; userDataOverride: 
 
 export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerEvents> {
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
+  readonly #autoUpdateProviders: () => boolean;
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -302,6 +309,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   constructor(options: ProviderRuntimeManagerOptions) {
     super();
     this.#isProviderOn = options.isProviderOn ?? (() => true);
+    this.#autoUpdateProviders = options.autoUpdateProviders ?? (() => false);
     this.#root = options.root;
     this.#downloads = options.downloadRoot ?? join(options.root, ".downloads");
     this.#updateRuntime = options.updateRuntime ?? ((_runtime, install) => install().pipe(Effect.asVoid));
@@ -376,8 +384,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         const offer =
           missingCopy || (installed !== null && installed !== undefined && olderVersion(installed, version));
         // After an app upgrade the first check updates an installed CLI itself, so it is not offered
-        // until that check has started its download.
-        const automatic = this.#updateInstalled && this.#updatesInstalled(provider, this.#target);
+        // until that check has started its download. The same is true for each check while the
+        // "Update providers automatically" switch is on.
+        const automatic =
+          (this.#updateInstalled || this.#autoUpdateProviders()) && this.#updatesInstalled(provider, this.#target);
         // A provider that is off offers no update, as the automatic update leaves it alone.
         providers[provider].availableVersion =
           offer && !configuredCliPath(provider) && !automatic && this.#isProviderOn(provider) ? version : null;
@@ -602,14 +612,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         { concurrency: "unbounded" },
       );
       if (Result.isSuccess(blocked)) this.#blocked = blocked.success;
-      if (this.#updateInstalled) {
+      if (this.#updateInstalled || this.#autoUpdateProviders()) {
         // Before offers show again, so the renderer sees these updates already downloading and
         // announces no offer for them. A download reports its own failure in its status.
-        yield* Effect.forEach(
-          this.#stopping ? [] : PROVIDERS.filter((provider) => this.#updatesInstalled(provider, target)),
-          (provider) => Effect.ignore(this.#startDownload(provider, target)),
-          { discard: true },
-        );
+        yield* this.#startAutomaticUpdates(target);
         this.#updateInstalled = false;
       }
       // A copy that failed its check at start is downloaded again, once, unless the provider runs
@@ -648,7 +654,33 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
 
   /**
-   * Whether the update check after an app upgrade updates this provider CLI: OpenBot installed it
+   * Starts the update of each provider CLI that `#updatesInstalled` accepts, with the download that
+   * the Update button starts. The swap to the new version waits for the provider's turns to end, in
+   * `updateRuntime`, so a running chat is not interrupted.
+   */
+  #startAutomaticUpdates(target: RuntimeTarget): Effect.Effect<void> {
+    return Effect.forEach(
+      this.#stopping ? [] : PROVIDERS.filter((provider) => this.#updatesInstalled(provider, target)),
+      (provider) => Effect.ignore(this.#startDownload(provider, target)),
+      { discard: true },
+    );
+  }
+
+  /**
+   * The "Update providers automatically" switch changed. When it is on, the updates that the last
+   * check found start now, not at the next check. The offers are sent again in both cases.
+   */
+  autoUpdateProvidersChanged(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const target = this.#target;
+      if (target && this.#autoUpdateProviders()) yield* this.#startAutomaticUpdates(target);
+      this.#revision += 1;
+      this.emit("status", this.getStatus());
+    });
+  }
+
+  /**
+   * Whether the update check after an app upgrade, or a check with automatic updates on, updates this provider CLI: OpenBot installed it
    * and a newer version exists. A CLI the user installed or pointed OpenBot at, and a provider that
    * is off, are left alone.
    */

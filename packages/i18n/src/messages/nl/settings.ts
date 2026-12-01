@@ -579,6 +579,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "Installeer updates automatisch",
   "settings.updates.autoInstall.description":
     "Pokebots start opnieuw met een gedownloade update wanneer de agents inactief zijn. Leden van je servers worden kort losgekoppeld.",
+  "settings.updates.autoUpdateProviders.title": "Providers automatisch bijwerken",
+  "settings.updates.autoUpdateProviders.description":
+    "Als een nieuwe versie van een provider-CLI die Pokebots heeft gedownload klaar is, installeert Pokebots die. Een lopende chat eindigt eerst. Je eigen CLI's blijven zoals ze zijn.",
   "settings.updates.idleRestart.title": "Pokebots opnieuw starten",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots start opnieuw wanneer geen agent werkt. Nieuwe routineruns wachten tot dan.",
