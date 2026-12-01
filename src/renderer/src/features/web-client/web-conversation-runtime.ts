@@ -18,6 +18,7 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
+import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-pause-reasons-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-v1";
@@ -436,6 +437,9 @@ export function createWebConversationRuntime(
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;
       return webLiveVoicePort(adminRequest, onHostEvent);
+    },
+    get liveVoiceThreads() {
+      return hasCapability?.(LIVE_VOICE_THREAD_CAPABILITY) === true;
     },
     get skillCatalog() {
       return skillCatalog?.();

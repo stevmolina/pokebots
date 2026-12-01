@@ -17,6 +17,10 @@ import type {
   VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
 import {
+  LIVE_VOICE_THREAD_CAPABILITY,
+  LIVE_VOICE_THREAD_ROUTES,
+} from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
+import {
   decodeLiveVoiceSessionResponse,
   isLiveVoiceName,
   LIVE_VOICE_CAPABILITY,
@@ -227,20 +231,32 @@ export function voiceIpcHandlers({
           const session = await routeToServer(serverId, {
             local: () => runCauseEffect(service.startLiveVoice(input, codexLiveVoice)),
             remote: async (target) => {
-              if (!remoteServers.supportsCapability(target, LIVE_VOICE_CAPABILITY))
+              // A thread voice needs `live-voice-thread-v1`: an older host would send the speech to the
+              // agent's own chat, so it gets no start.
+              const thread = input.taskId;
+              if (
+                !remoteServers.supportsCapability(target, LIVE_VOICE_CAPABILITY) ||
+                (thread !== undefined && !remoteServers.supportsCapability(target, LIVE_VOICE_THREAD_CAPABILITY))
+              )
                 throw new Error(sourceText("error.team.liveVoiceUnsupported"));
               const started = await runCauseEffect(
-                remoteServers.request(target, LIVE_VOICE_ROUTES.start, decodeLiveVoiceSessionResponse, {
-                  method: "POST",
-                  // The wire fields only, so that a new IPC field does not cross the frozen contract.
-                  body: {
-                    agentId: input.agentId,
-                    sdp: input.sdp,
-                    // A voice that this contract does not name would make the host refuse the start.
-                    ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
+                remoteServers.request(
+                  target,
+                  thread === undefined ? LIVE_VOICE_ROUTES.start : LIVE_VOICE_THREAD_ROUTES.start,
+                  decodeLiveVoiceSessionResponse,
+                  {
+                    method: "POST",
+                    // The wire fields only, so that a new IPC field does not cross the frozen contract.
+                    body: {
+                      agentId: input.agentId,
+                      ...(thread === undefined ? {} : { taskId: thread }),
+                      sdp: input.sdp,
+                      // A voice that this contract does not name would make the host refuse the start.
+                      ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
+                    },
+                    timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
                   },
-                  timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
-                }),
+                ),
               );
               remoteSessions.set(started.sessionId, target);
               return started;

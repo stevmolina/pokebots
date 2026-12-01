@@ -183,20 +183,29 @@ export interface LiveVoiceOwner {
 
 export interface LiveVoiceHooks {
   agent(agentId: string): AgentSummary;
+  /** Throws when `taskId` is not a side thread of the agent that takes messages. */
+  thread(agentId: string, taskId: string): void;
   /** A new Codex process that is not started yet. It runs no agent: it only connects the voice. */
   relay(agent: AgentSummary): Effect.Effect<LiveVoiceRelay, { readonly cause: unknown }>;
-  /** Sends a spoken request to the agent as the user's message, and gives its delivery id. */
+  /**
+   * Sends a spoken request to the agent as the user's message, and gives its delivery id. `taskId` is
+   * the side thread that takes it, or null for the agent's own chat.
+   */
   send(
     agentId: string,
+    taskId: string | null,
     text: string,
     sender: ConversationMessageSender | undefined,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   /** The reply to a delivery, or null while the agent still works on it. */
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
-  /** Whether the agent runs a turn now, so that a new message waits in the queue. */
-  busy(agentId: string): boolean;
-  /** The answer of a completed turn in the agent's own chat, or null for a turn of another thread or with no answer. */
-  answer(agentId: string, threadId: string, turnId: string): string | null;
+  /** Whether the chat or side thread runs a turn now, so that a new message waits in the queue. */
+  busy(agentId: string, taskId: string | null): boolean;
+  /**
+   * The answer of a completed turn in the agent's own chat, or in the side thread `taskId`. Null for a
+   * turn of another thread or with no answer.
+   */
+  answer(agentId: string, taskId: string | null, threadId: string, turnId: string): string | null;
   /** A short spoken summary of a long answer. */
   summarize(agentId: string, prompt: string): Effect.Effect<string, { readonly cause: unknown }>;
   /** `memberId` is null for a session of this computer. */
@@ -207,6 +216,8 @@ export interface LiveVoiceHooks {
 interface LiveSession {
   readonly id: string;
   readonly agentId: string;
+  /** The side thread that takes the spoken requests, or null for the agent's own chat. */
+  readonly taskId: string | null;
   readonly owner: LiveVoiceOwner | null;
   readonly client: AgentClient;
   readonly cwd: string;
@@ -249,6 +260,9 @@ interface PendingAsk {
  * silence. The voice also says each other answer of the agent in its chat while the session runs, such
  * as the answer to a typed message.
  *
+ * A session can also be for one side thread of the agent (`taskId`). Then each request goes to that
+ * thread, and the voice says the answers of that thread only.
+ *
  * One session runs at a time for each owner: the user of this computer, or one member of the server.
  */
 export class LiveVoice {
@@ -272,6 +286,8 @@ export class LiveVoice {
     owner: LiveVoiceOwner | null = null,
   ) {
     const agent = yield* liveStep(() => this.#hooks.agent(input.agentId));
+    const taskId = input.taskId ?? null;
+    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agent.id, taskId));
     // One line without quotes, so that the name cannot change the rule around it.
     const name = this.#hooks
       .redact(agent.name.replace(/["\s]+/g, " ").trim())
@@ -287,6 +303,7 @@ export class LiveVoice {
     const session: LiveSession = {
       id: randomUUID(),
       agentId: agent.id,
+      taskId,
       owner,
       client: relay.client,
       cwd,
@@ -412,7 +429,7 @@ export class LiveVoice {
     for (const session of this.#sessions.values()) {
       if (session.agentId !== event.agentId || !session.threadId) continue;
       if (session.answeredTurns.delete(event.turnId)) continue;
-      const answer = this.#hooks.answer(event.agentId, event.threadId, event.turnId);
+      const answer = this.#hooks.answer(event.agentId, session.taskId, event.threadId, event.turnId);
       if (answer) this.#say(session, this.#speech(session.agentId, answer));
     }
   }
@@ -477,9 +494,9 @@ export class LiveVoice {
       return;
     }
     // Read before the send: a message to an idle agent can wait in the queue for a moment too.
-    const waits = this.#hooks.busy(session.agentId);
+    const waits = this.#hooks.busy(session.agentId, session.taskId);
     Effect.runFork(
-      this.#hooks.send(session.agentId, text, session.owner?.sender).pipe(
+      this.#hooks.send(session.agentId, session.taskId, text, session.owner?.sender).pipe(
         Effect.match({
           onFailure: (failure) =>
             this.#respond(session, request.id, {

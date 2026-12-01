@@ -46,7 +46,7 @@ import { createPhoneWeb } from "./phone-web";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
-import type { VoiceConversationKind } from "./stores/voice-session-store";
+import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./stores/voice-session-store";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
@@ -83,18 +83,26 @@ import { conversationPort } from "./conversation-port";
  */
 function VoiceConversationPane(pill: VoicePillPresence) {
   const controller = useConversationController();
-  const { props } = useConversationViewScope();
-  const running = untrack(() => (props.agent ? controller.voiceSessions.running(props.agent.id) : null));
+  const { props, voiceTarget } = useConversationViewScope();
+  const target = untrack(voiceTarget);
+  if (!target) return null;
+  const running = untrack(() => controller.voiceSessions.running(target));
   const runtimeLive = untrack(() => props.runtime?.liveVoice);
   if (runtimeLive) {
     const liveKind: VoiceConversationKind = running ?? "codex-live";
-    return <VoiceConversation kind={liveKind} port={runtimeLive} open={pill.open} onClosed={pill.onClosed} />;
+    return (
+      <VoiceConversation target={target} kind={liveKind} port={runtimeLive} open={pill.open} onClosed={pill.onClosed} />
+    );
   }
   // Live voice runs in the Codex App Server of the agent's server. An older joined server cannot start
-  // it, so its agents transcribe. Without a ChatGPT sign-in of that server's Codex, the voice transcribes.
+  // it, so its agents transcribe. In a side thread the host also needs `live-voice-thread-v1`: an older
+  // host would send the speech to the agent's own chat, so the thread transcribes on this computer.
+  // Without a ChatGPT sign-in of that server's Codex, the voice transcribes.
   const codex = untrack(
     () =>
-      (props.server?.kind !== "remote" || serverSupportsCapability(props.server, "live-voice-v1")) &&
+      (props.server?.kind !== "remote" ||
+        (serverSupportsCapability(props.server, "live-voice-v1") &&
+          (!target.taskId || serverSupportsCapability(props.server, "live-voice-thread-v1")))) &&
       codexLiveAccess(props.agentStatus.providers) !== "signIn",
   );
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running ?? (codex ? null : "transcribed"));
@@ -107,7 +115,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
       );
   return (
     <Show when={kind()} keyed>
-      {(next) => <VoiceConversation kind={next} open={pill.open} onClosed={pill.onClosed} />}
+      {(next) => <VoiceConversation target={target} kind={next} open={pill.open} onClosed={pill.onClosed} />}
     </Show>
   );
 }
@@ -118,19 +126,25 @@ interface VoicePillPresence {
   onClosed: () => void;
 }
 
-function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversationKind; port?: CodexLivePort }) {
+function VoiceConversation(
+  paneProps: VoicePillPresence & { target: VoiceTarget; kind: VoiceConversationKind; port?: CodexLivePort },
+) {
   const controller = useConversationController();
   const { props, startVoiceConversation, endVoiceConversation } = useConversationViewScope();
-  const agentId = untrack(() => props.agent?.id);
-  if (!agentId) return null;
+  const target = untrack(() => paneProps.target);
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
   const port = untrack(() => paneProps.port);
   // The conversation outlives this pill: another chat keeps it, and End stops it.
-  const conversation = controller.voiceSessions.open(agentId, kind, () =>
+  const conversation = controller.voiceSessions.open(target, kind, () =>
     kind === "codex-live"
-      ? createCodexLiveConversation({ agentId, serverId, ...(port ? { port } : {}) })
-      : startVoiceConversation(agentId),
+      ? createCodexLiveConversation({
+          agentId: target.agentId,
+          serverId,
+          ...(target.taskId ? { taskId: target.taskId } : {}),
+          ...(port ? { port } : {}),
+        })
+      : startVoiceConversation(target),
   );
   // Codex live voice speaks at the speed of the realtime model, so it has no speed button.
   const transcribed = kind === "transcribed";
@@ -236,6 +250,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     installedSkillsLoadFailed,
     mcpServers,
     voiceConversationOpen,
+    voiceTarget,
     panelSubagentId,
     shownPanelThreadId,
     openPanelThread,
@@ -248,7 +263,11 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const { t, errorMessage } = useText();
   const agentModelPicker = useAgentModelPicker();
   const chatPins = useChatPinnedMessages();
-  const chatAgentKey = () => (props.agent ? `${props.server?.id ?? "local"}:${props.agent.id}` : null);
+  // Each side thread has its own pill, so a pill for another thread does not stay in view.
+  const chatAgentKey = () => {
+    const target = voiceTarget();
+    return target ? `${props.server?.id ?? "local"}:${voiceTargetKey(target)}` : null;
+  };
   // A channel cannot send the turns of a conversation. Elsewhere the pill stays while the conversation
   // is on, also when its access ends, so End stays in view.
   const voiceKey = () => (voiceConversationOpen() && !channel && chatAgentKey()) || null;

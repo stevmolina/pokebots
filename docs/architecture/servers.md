@@ -258,6 +258,16 @@ when the host advertises it, the user turned on GPT live voice in Settings → V
 has WebRTC (`react-native-webrtc`); otherwise the phone's own voice conversation runs. The phone sends
 a voice name only when it is one of the contract. The web client does not use it yet.
 
+`live-voice-thread-v1` (Pokebots, `team-protocol/live-voice-thread-v1.ts`) adds
+`POST /v1/live-voice/thread/start` with `{ agentId, taskId, sdp, voice? }`. It is the start of
+`live-voice-v1` for one side thread of the agent: each spoken request goes to that thread as the
+member's message, and the voice says the answers of that thread only. A thread that is not a thread of
+the agent answers 404. The stop, the limits and the `live-voice` event stay those of `live-voice-v1`.
+A client shows live voice in a side thread only when the host advertises this capability: an older host
+would send the speech to the agent's own chat. Then the desktop transcribes the thread's voice on this
+computer and sends each turn to the thread, and the web client hides voice in the thread. Mobile does
+not use it yet.
+
 ### Agent import from a joined server
 
 `agent-import-v1` lets any member, not only an owner or admin, import a Grok Bot export into the host.
@@ -982,6 +992,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-notification-levels-v1` | Read and set the member's own notification level of the server and of each agent | none: each member, own levels only |
 | `sidebar-pins-v1` | Read, replace and seed the member's own ordered list of pinned agents and channels | none: each member, own pins only |
 | `live-voice-v1` | Start and stop Codex live voice with an agent, with the host's Codex sign-in; the `live-voice` event goes to the member who started it. Protocol 9 only | none: each member who can chat with the agent |
+| `live-voice-thread-v1` | Pokebots: start Codex live voice for one side thread of an agent; stop and events of `live-voice-v1` | none: each member who can chat with the agent |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |

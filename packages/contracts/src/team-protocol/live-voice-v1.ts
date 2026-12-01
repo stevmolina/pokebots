@@ -32,7 +32,7 @@ export const LIVE_VOICE_TRANSCRIPT_LIMIT = 100_000;
 export const LIVE_VOICE_REASON_LIMIT = 4_000;
 
 /** The voices of this contract. A later Codex voice needs a second capability string. */
-const LIVE_VOICE_NAMES = [
+export const LIVE_VOICE_NAMES = [
   "juniper",
   "maple",
   "spruce",

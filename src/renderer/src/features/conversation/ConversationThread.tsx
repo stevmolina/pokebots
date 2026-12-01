@@ -5,6 +5,7 @@ import { classifyFailure } from "@pokebots/telemetry";
 import { Input } from "@pokebots/ui";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
+import type { ComposerSendVoice } from "@pokebots/ui/features/conversation/ComposerSendControl";
 import { contextUsageView } from "@pokebots/ui/features/conversation/ContextUsage";
 import { AgentThreadView, type AgentThreadVoice } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@pokebots/ui/features/conversation/threads/BranchDivider";
@@ -67,6 +68,9 @@ export function ConversationThread() {
     voiceLevels,
     voiceElapsedSeconds,
     voiceModelProgress,
+    voiceConversationAvailable,
+    voiceConversationOpen,
+    toggleVoiceConversation,
     sideQuestionAvailable,
     openSideQuestion,
     threadSearch,
@@ -196,6 +200,17 @@ export function ConversationThread() {
       onSend: stopVoiceRecordingAndSend,
     };
   };
+  /**
+   * As in the agent's own chat: with nothing to send, Send starts the voice conversation with this thread,
+   * and ends it while it runs. A new thread has no thread to talk to before its first send.
+   */
+  const sendVoice = (): ComposerSendVoice | undefined => {
+    if (!voiceConversationAvailable() || voicePhase() !== "idle") return undefined;
+    return voiceConversationOpen() ? "end" : "start";
+  };
+  /** The "+" menu starts the voice conversation with this thread. While one runs, the pill and Send end it. */
+  const openVoiceConversation = () =>
+    voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
   /** Branches the open thread through an answer. A new thread has no answer to branch from. */
   const branch = (threads: ConversationThreads) => {
     const taskId = threads.open?.id;
@@ -349,6 +364,9 @@ export function ConversationThread() {
             onAttachFiles={current().threads.acceptsFiles ? openPicker : undefined}
             onSideQuestion={askSideQuestion()}
             voice={voice()}
+            sendVoice={sendVoice()}
+            onToggleVoiceConversation={toggleVoiceConversation}
+            onVoiceConversation={openVoiceConversation()}
             focusRequest={focusRequest()}
             onSend={(text) => {
               // While a queued message is in the message box, Send saves it in its place.
