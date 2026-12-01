@@ -1896,6 +1896,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.unsupportedTitle": "{name} cannot update itself",
   "mobile.server.update.unsupportedDescription": "This Pokebots build has no updater. Install a new version on {name}.",
   "mobile.server.update.restarting": "Restarting…",
+  // The update row: Download, Restart, Back online, as the desktop update window shows them.
+  "mobile.server.update.step.download": "Download",
+  "mobile.server.update.step.downloaded": "Downloaded",
+  "mobile.server.update.step.restart": "Restart",
+  "mobile.server.update.step.online": "Back online",
   "mobile.server.update.loadFailed": "The update status of {name} did not load.",
   "mobile.server.update.dialog.offerTitle": "Update {name} to Pokebots {version}",
   "mobile.server.update.dialog.offerDescription":

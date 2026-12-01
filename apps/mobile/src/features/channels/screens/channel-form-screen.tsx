@@ -19,6 +19,7 @@ import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChannelBridgeSection } from "@/features/channels/components/channel-bridge-section";
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { useChannels } from "@/features/channels/components/use-channels";
+import { CopyLinkRow } from "@/features/links/components/copy-link-row";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -340,6 +341,12 @@ function ChannelForm({
           </SettingsRow>
         ) : null}
       </SettingsSection>
+      {!create ? (
+        // The shareable deep link of this channel, which also works for an archived channel.
+        <SettingsSection>
+          <CopyLinkRow target={{ serverId, channelId }} />
+        </SettingsSection>
+      ) : null}
       {!create && !channel?.archived ? (
         <SettingsSection>
           <SettingsRow

@@ -1398,6 +1398,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "Bu Pokebots derlemesinde güncelleyici yok. {name} üzerine yeni bir sürüm yükleyin.",
   "mobile.server.update.restarting": "Yeniden başlatılıyor…",
+  "mobile.server.update.step.download": "İndir",
+  "mobile.server.update.step.downloaded": "İndirildi",
+  "mobile.server.update.step.restart": "Yeniden başlat",
+  "mobile.server.update.step.online": "Yeniden çevrimiçi",
   "mobile.server.update.loadFailed": "{name} güncelleme durumu yüklenemedi.",
   "mobile.server.update.dialog.offerTitle": "{name} sunucusunu Pokebots {version} sürümüne güncelle",
   "mobile.server.update.dialog.offerDescription":

@@ -1377,6 +1377,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "Deze Pokebots-build heeft geen updater. Installeer een nieuwe versie op {name}.",
   "mobile.server.update.restarting": "Herstarten…",
+  "mobile.server.update.step.download": "Downloaden",
+  "mobile.server.update.step.downloaded": "Gedownload",
+  "mobile.server.update.step.restart": "Herstarten",
+  "mobile.server.update.step.online": "Weer online",
   "mobile.server.update.loadFailed": "De updatestatus van {name} is niet geladen.",
   "mobile.server.update.dialog.offerTitle": "{name} bijwerken naar Pokebots {version}",
   "mobile.server.update.dialog.offerDescription":

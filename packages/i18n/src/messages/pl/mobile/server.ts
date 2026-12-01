@@ -1528,6 +1528,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "Ta kompilacja Pokebots nie ma aktualizatora. Zainstaluj nową wersję na serwerze {name}.",
   "mobile.server.update.restarting": "Restartowanie…",
+  "mobile.server.update.step.download": "Pobieranie",
+  "mobile.server.update.step.downloaded": "Pobrano",
+  "mobile.server.update.step.restart": "Uruchom ponownie",
+  "mobile.server.update.step.online": "Ponownie online",
   "mobile.server.update.loadFailed": "Nie udało się wczytać stanu aktualizacji serwera {name}.",
   "mobile.server.update.dialog.offerTitle": "Zaktualizuj serwer {name} do Pokebots {version}",
   "mobile.server.update.dialog.offerDescription":

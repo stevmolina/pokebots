@@ -1377,6 +1377,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "この Pokebots ビルドにはアップデーターがありません。{name} に新しいバージョンをインストールしてください。",
   "mobile.server.update.restarting": "再起動中…",
+  "mobile.server.update.step.download": "ダウンロード",
+  "mobile.server.update.step.downloaded": "ダウンロード済み",
+  "mobile.server.update.step.restart": "再起動",
+  "mobile.server.update.step.online": "オンラインに復帰",
   "mobile.server.update.loadFailed": "{name} のアップデート状態を読み込めませんでした。",
   "mobile.server.update.dialog.offerTitle": "{name} を Pokebots {version} にアップデート",
   "mobile.server.update.dialog.offerDescription":

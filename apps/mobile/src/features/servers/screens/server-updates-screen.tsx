@@ -3,9 +3,15 @@ import { releaseBuild } from "@pokebots/contracts/release-version";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 import { useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
-import { useState } from "react";
-import { Alert } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import {
+  FINISHED_UPDATE_STEPS,
+  ServerUpdateSteps,
+  updateInstallRunning,
+  updateStepStates,
+} from "@/features/servers/components/server-update-steps";
 import {
   readOnlyRelease,
   type ServerUpdateSnapshot,
@@ -40,6 +46,9 @@ const RESTART_REASON_KEYS: Record<string, MobileTextKey> = {
   initialization: "mobile.server.update.reason.initialization",
 };
 
+/** How long the finished steps stay up after the host comes back, before the page settles. */
+const FINISH_HOLD_MS = 4000;
+
 const RELEASE_PATH_KEYS = {
   "host-manager": "mobile.server.update.path.hostManager",
   hosted: "mobile.server.update.path.hosted",
@@ -67,7 +76,45 @@ export function ServerUpdatesScreen() {
   const [busy, setBusy] = useState<"check" | "start" | "cancel" | "settings" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const name = servers.find((server) => server.id === serverId)?.name ?? "";
+  const online = servers.some((server) => server.id === serverId && server.state === "online");
   const snapshot = query.data;
+  // The steps of the update that runs now, and the finished row that stays a moment after it lands.
+  const [finished, setFinished] = useState(false);
+  const startVersion = useRef<string | null>(null);
+  const finishTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const current = snapshot?.status;
+    if (!current) return;
+    if (updateInstallRunning(current)) {
+      // The run remembers the version it started from, so its end can tell success from a cancel.
+      startVersion.current ??= current.currentVersion;
+      if (finishTimer.current !== null) {
+        clearTimeout(finishTimer.current);
+        finishTimer.current = null;
+        setFinished(false);
+      }
+      return;
+    }
+    const start = startVersion.current;
+    startVersion.current = null;
+    if (start === null || finishTimer.current !== null) return;
+    // The host answers again on a version that differs from the one the run started from: the
+    // update landed. A cancel or a failed install keeps the old version, so the steps just leave.
+    if (current.currentVersion !== start && current.errorCode === null) {
+      setFinished(true);
+      finishTimer.current = setTimeout(() => {
+        finishTimer.current = null;
+        setFinished(false);
+      }, FINISH_HOLD_MS);
+    }
+  }, [snapshot]);
+  // Leaving the page stops the timer of the finished row.
+  useEffect(
+    () => () => {
+      if (finishTimer.current !== null) clearTimeout(finishTimer.current);
+    },
+    [],
+  );
   // A host that restarts into the update goes offline. The page keeps its last status until it is back.
   if (!snapshot)
     return (
@@ -92,6 +139,7 @@ export function ServerUpdatesScreen() {
   const checkDisabled = !access || busy !== null || loadFailed || (release ? release.phase === "unavailable" : blocked);
   const checking = busy === "check" || status.phase === "checking" || release?.phase === "checking";
   const actionsShown = status.phase !== "installing" && !status.restart;
+  const run = updateInstallRunning(status);
 
   async function act(key: NonNullable<typeof busy>, call: () => Promise<Partial<ServerUpdateSnapshot>>) {
     if (busy) return;
@@ -160,6 +208,13 @@ export function ServerUpdatesScreen() {
           <SettingsRow supportingText={notice.description}>
             <Typography.Paragraph>{notice.title}</Typography.Paragraph>
           </SettingsRow>
+        </SettingsSection>
+      ) : null}
+      {run || finished ? (
+        <SettingsSection>
+          <View className="px-2 py-5">
+            <ServerUpdateSteps states={finished ? FINISHED_UPDATE_STEPS : updateStepStates(status, online)} />
+          </View>
         </SettingsSection>
       ) : null}
       <SettingsSection
