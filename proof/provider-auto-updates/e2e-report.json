@@ -1,0 +1,102 @@
+{
+  "passed": true,
+  "versionStore": {
+    "missing": null,
+    "saved": "9.9.9"
+  },
+  "upgrade": {
+    "phases": {
+      "opencode": [
+        "downloading",
+        "download-error"
+      ],
+      "claude": [
+        "not-downloaded"
+      ],
+      "grok": [
+        "not-downloaded"
+      ],
+      "codex": [
+        "not-downloaded"
+      ]
+    },
+    "offeredBeforeUpdate": false,
+    "systemOffer": "2.1.263"
+  },
+  "noUpgrade": {
+    "phases": {
+      "opencode": [
+        "not-downloaded"
+      ],
+      "claude": [
+        "not-downloaded"
+      ],
+      "grok": [
+        "not-downloaded"
+      ],
+      "codex": [
+        "not-downloaded"
+      ]
+    },
+    "offer": "2.2.5",
+    "offOffer": null,
+    "offerAfterOn": "1.0.22",
+    "offerAfterOff": null
+  },
+  "autoUpdatePreference": {
+    "missing": false,
+    "olderFile": false,
+    "saved": true
+  },
+  "autoUpdate": {
+    "offOffer": "2.2.5",
+    "offPhases": {
+      "opencode": [
+        "not-downloaded"
+      ],
+      "claude": [
+        "not-downloaded"
+      ],
+      "grok": [
+        "not-downloaded"
+      ],
+      "codex": [
+        "not-downloaded"
+      ]
+    },
+    "turnedOnPhases": {
+      "opencode": [
+        "downloading",
+        "download-error"
+      ],
+      "claude": [
+        "not-downloaded"
+      ],
+      "grok": [
+        "not-downloaded"
+      ],
+      "codex": [
+        "not-downloaded"
+      ]
+    },
+    "onFromStart": {
+      "offeredBeforeUpdate": false,
+      "duringCheckOffer": null,
+      "phases": {
+        "opencode": [
+          "downloading",
+          "download-error"
+        ],
+        "claude": [
+          "not-downloaded"
+        ],
+        "grok": [
+          "not-downloaded"
+        ],
+        "codex": [
+          "not-downloaded"
+        ]
+      }
+    }
+  }
+}
