@@ -5,11 +5,13 @@ import { Button, Checkbox, Heading, Text, Toaster, toast } from "@pokebots/ui";
 import type { ProviderPickerOption } from "@pokebots/ui/components/ProviderPicker";
 import { ProviderPicker } from "@pokebots/ui/components/ProviderPicker";
 import { type ProviderUpdate, providerUpdatesToAnnounce } from "@pokebots/ui/features/provider-updates/provider-update";
+import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, createUniqueId, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   dismissProviderUpdateToast,
   reportProviderUpdateToast,
+  showProviderAutoUpdatedToast,
   showProviderUpdateToast,
 } from "../src/features/provider-updates/provider-update-toast";
 
@@ -297,6 +299,30 @@ function ProviderUpdateFlow(props: {
   );
 }
 
+/** The notices that "Update providers automatically" shows when the host updated a CLI by itself. */
+function ProviderAutoUpdatedNotices() {
+  onSettled(() => {
+    // After the mount, outside the owned scope, as the runtime store raises it from an event.
+    const timer = setTimeout(() => {
+      const { t } = currentText();
+      showProviderAutoUpdatedToast(
+        "claude",
+        t("update.provider.autoUpdated", { name: NAMES.claude, version: "2.1.250" }),
+      );
+      showProviderAutoUpdatedToast(
+        "codex",
+        t("update.provider.autoUpdated", { name: NAMES.codex, version: "0.150.0" }),
+      );
+    });
+    return () => clearTimeout(timer);
+  });
+  return (
+    <main class="flex min-h-screen flex-col gap-4 p-6">
+      <Toaster />
+    </main>
+  );
+}
+
 const meta = {
   title: "Setup/ProviderUpdates",
   component: ProviderUpdateFlow,
@@ -358,4 +384,9 @@ export const LongFailureStacked: Story = {
 export const LongFailureNarrow: Story = {
   globals: { viewport: "toastNarrow" },
   render: () => <ProviderUpdateFlow controls companions failure={LONG_FAILURE} />,
+};
+
+/** "Update providers automatically" is on: Claude and ChatGPT updated by themselves. */
+export const AutoUpdated: Story = {
+  render: () => <ProviderAutoUpdatedNotices />,
 };

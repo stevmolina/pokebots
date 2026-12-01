@@ -33,6 +33,7 @@ export const messages = {
   "update.provider.startFailed": "La mise à jour n’a pas pu démarrer. Réessayez.",
   "update.provider.showDetails": "Afficher les détails",
   "update.provider.hideDetails": "Masquer les détails",
+  "update.provider.autoUpdated": "{name} mis à jour vers {version}",
   "update.scheduled.title": "{name} a planifié une mise à jour d’Pokebots",
   "update.scheduled.automaticTitle": "Pokebots installe une mise à jour",
   "update.scheduled.whenIdle": "Pokebots redémarre quand les agents sont inactifs.",

@@ -240,6 +240,14 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
             </ItemContent>
           </Item>
         </Show>
+        {/* The provider CLIs are this computer's downloads, also when a Host Manager installs the app. */}
+        <SwitchField
+          data-settings-row="settings.updates.autoUpdateProviders.title"
+          checked={props.value.autoUpdateProviders}
+          onChange={(checked) => props.onUpdateSetting("autoUpdateProviders", checked)}
+          label={t("settings.updates.autoUpdateProviders.title")}
+          description={t("settings.updates.autoUpdateProviders.description")}
+        />
       </ItemGroup>
     </SettingsSection>
   );

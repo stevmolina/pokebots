@@ -34,6 +34,7 @@ export const messages = {
   "update.provider.startFailed": "无法开始更新，请重试。",
   "update.provider.showDetails": "显示详情",
   "update.provider.hideDetails": "隐藏详情",
+  "update.provider.autoUpdated": "{name} 已更新到 {version}",
 
   // An update that an admin of this server asked for. {name} is the admin.
   "update.scheduled.title": "{name} 计划了一次 Pokebots 更新",

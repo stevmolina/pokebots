@@ -245,6 +245,7 @@ const Settings = createSimpleContext({
     let autoDownloadUpdatesChanged = false;
     let allowRemoteUpdatesChanged = false;
     let autoInstallUpdatesChanged = false;
+    let autoUpdateProvidersChanged = false;
     let notificationPreferenceChanged = false;
     let busyMessageModeChanged = false;
     let agentDefaultsChanged = false;
@@ -374,6 +375,14 @@ const Settings = createSimpleContext({
           "autoInstallUpdates",
           settingsPort().update.setPreference({ autoInstall: value.autoInstallUpdates }),
           (preference) => preference.autoInstall,
+        );
+      }
+      if (previous.autoUpdateProviders !== value.autoUpdateProviders) {
+        autoUpdateProvidersChanged = true;
+        persistField(
+          "autoUpdateProviders",
+          settingsPort().update.setPreference({ autoUpdateProviders: value.autoUpdateProviders }),
+          (preference) => preference.autoUpdateProviders,
         );
       }
       if (
@@ -690,6 +699,9 @@ const Settings = createSimpleContext({
                 ? current.allowRemoteUpdates
                 : preference.allowRemoteUpdates,
               autoInstallUpdates: autoInstallUpdatesChanged ? current.autoInstallUpdates : preference.autoInstall,
+              autoUpdateProviders: autoUpdateProvidersChanged
+                ? current.autoUpdateProviders
+                : preference.autoUpdateProviders,
             }));
           }),
         settingsPort()

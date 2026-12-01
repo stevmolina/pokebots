@@ -31,6 +31,7 @@ export const messages = {
   "update.provider.startFailed": "לא ניתן להתחיל את העדכון. אפשר לנסות שוב.",
   "update.provider.showDetails": "הצגת פרטים",
   "update.provider.hideDetails": "הסתרת פרטים",
+  "update.provider.autoUpdated": "{name} עודכן לגרסה {version}",
   "update.scheduled.title": "{name} תזמן עדכון של Pokebots",
   "update.scheduled.automaticTitle": "Pokebots מתקין עדכון",
   "update.scheduled.whenIdle": "Pokebots יופעל מחדש כשהסוכנים לא פעילים.",

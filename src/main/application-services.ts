@@ -1832,6 +1832,9 @@ export async function createApplicationServices({
   forgetSignedOutSessions(centralAuth.getState());
   centralAuth.on("changed", forgetSignedOutSessions);
   const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
+  // The "Update providers automatically" switch, which the provider update checks read. A save
+  // changes it, from this computer's Settings or from a joined server's admin.
+  let autoUpdateProviders = updatePreference.autoUpdateProviders;
   const approvalAutomationFile = join(app.getPath("userData"), APPROVAL_AUTOMATION_FILE);
   const approvalAutomation = new ApprovalAutomation({
     path: approvalAutomationFile,
@@ -1884,6 +1887,7 @@ export async function createApplicationServices({
   });
   const providerRuntimes = new ProviderRuntimeManager({
     isProviderOn: (provider) => !providerUse.off().includes(provider),
+    autoUpdateProviders: () => autoUpdateProviders,
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
     hermesInstaller,
@@ -5065,7 +5069,15 @@ export async function createApplicationServices({
     updater,
     describeReadiness: describeRestartReadiness,
     preference: updatePreference,
-    savePreference: (change) => writeUpdatePreference(updatePreferenceFile, change),
+    savePreference: (change) =>
+      writeUpdatePreference(updatePreferenceFile, change).pipe(
+        Effect.tap((saved) => {
+          if (saved.autoUpdateProviders === autoUpdateProviders) return Effect.void;
+          autoUpdateProviders = saved.autoUpdateProviders;
+          // Turned on, the updates that the last check found start now, not at the next check.
+          return providerRuntimes.autoUpdateProvidersChanged();
+        }),
+      ),
     log: (message) => logger.info(message),
     announce: (state, version) => host.announceRestart(state, version),
     // boat restores the disk of a woken server lazily, so its start no longer applies a release.
