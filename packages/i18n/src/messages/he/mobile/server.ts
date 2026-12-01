@@ -1880,6 +1880,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "לבנייה הזו של Pokebots אין מנגנון עדכון. יש להתקין גרסה חדשה ב-{name}.",
   "mobile.server.update.restarting": "מופעל מחדש…",
+  "mobile.server.update.step.download": "הורדה",
+  "mobile.server.update.step.downloaded": "הורד",
+  "mobile.server.update.step.restart": "הפעלה מחדש",
+  "mobile.server.update.step.online": "חיבור מחדש",
   "mobile.server.update.loadFailed": "סטטוס העדכון של {name} לא נטען.",
   "mobile.server.update.dialog.offerTitle": "עדכון {name} ל-Pokebots {version}",
   "mobile.server.update.dialog.offerDescription":

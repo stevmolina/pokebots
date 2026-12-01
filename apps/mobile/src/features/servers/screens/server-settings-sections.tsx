@@ -25,6 +25,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { confirmOwner } from "@/features/app-lock/model/app-lock";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { CopyLinkRow } from "@/features/links/components/copy-link-row";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
 import {
   ServerBrainContextRow,
@@ -338,9 +339,10 @@ export function useAgentSettingsAvailable(serverId: string): boolean {
 }
 
 /**
- * The OpenBot update of the host, the server timezone and the Agents page, for an owner or admin of a
- * host that serves them. While the server is offline, the rows that its last connection served stay
- * disabled. The host checks the role and the value again.
+ * The OpenBot update of the host, the server timezone, the Agents page and the shareable link of
+ * this server. Copy link works for every member and also while the host is offline, so the section
+ * never hides all its rows. The host serves the other rows to the role of this member and checks it
+ * again on each of them.
  */
 export function ServerGeneralSection({ serverId }: { serverId: string }) {
   const { t, errorMessage } = useText();
@@ -351,7 +353,6 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
   const timezoneRow = row((checks) => checks.canManageServerTimezone(serverId));
   const agentsRow = row((checks) => permitsAgentSettings(checks, serverId));
   const updateShown = Boolean(update.access || update.query.data) || updateRow === "disabled";
-  if (!updateShown && timezoneRow === "hidden" && agentsRow === "hidden") return null;
   const zone = timezone.query.data;
   return (
     <SettingsSection
@@ -390,6 +391,7 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
           <Typography.Paragraph>{t("mobile.server.route.agents")}</Typography.Paragraph>
         </SettingsRow>
       )}
+      <CopyLinkRow target={{ serverId }} />
     </SettingsSection>
   );
 }
