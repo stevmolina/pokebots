@@ -33,6 +33,7 @@ import {
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/bitwarden-connector-v1";
+import { BRAIN_CONTEXT_CAPABILITY } from "@pokebots/contracts/team-protocol/brain-context-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
@@ -80,6 +81,7 @@ import { PROVIDERS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/pr
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notifications-v1";
+import { ROOMS_LISTENING_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-listening-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
@@ -2770,6 +2772,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           servers.find((candidate) => candidate.id === serverId)?.role === "owner" &&
           administers(serverId, HOME_AGENT_RULES_CAPABILITY),
         canManageBrowsingMemory: (serverId) => administers(serverId, BROWSING_MEMORY_CAPABILITY),
+        canManageBrainContext: (serverId) => administers(serverId, BRAIN_CONTEXT_CAPABILITY),
+        canManageRoomsListening: (serverId) => administers(serverId, ROOMS_LISTENING_CAPABILITY),
         canManageThreadAutoArchive: (serverId) => administers(serverId, THREAD_AUTO_ARCHIVE_CAPABILITY),
         canManageServerPersonality: (serverId) => administers(serverId, HOST_PERSONALITY_CAPABILITY),
         servesServerPersonality: (serverId) => {
