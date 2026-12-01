@@ -626,7 +626,7 @@ export const messages = {
     one: "{count} etkin oturum. Göster veya gizle",
     other: "{count} etkin oturum. Göster veya gizle",
   },
-  "mobile.chat.sessions.all": "Tüm oturumlar",
+  "mobile.chat.sessions.allCount": { one: "Tüm {count} oturum", other: "Tüm {count} oturum" },
   "mobile.chat.threads.branchedFrom": "Dallandırıldığı yer: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Silinmiş bir mesaj dizisinden dallandırıldı",
   "mobile.chat.threads.new": "Yeni mesaj dizisi",

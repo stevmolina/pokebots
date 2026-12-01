@@ -631,7 +631,7 @@ export const messages = {
     one: "{count} sessão ativa. Mostrar ou ocultar",
     other: "{count} sessões ativas. Mostrar ou ocultar",
   },
-  "mobile.chat.sessions.all": "Todas as sessões",
+  "mobile.chat.sessions.allCount": { one: "Todas ({count} sessão)", other: "Todas as {count} sessões" },
   "mobile.chat.threads.branchedFrom": "Ramificado de {title}",
   "mobile.chat.threads.branchedFromDeleted": "Ramificado de um tópico excluído",
   "mobile.chat.threads.new": "Novo tópico",

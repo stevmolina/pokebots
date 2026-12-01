@@ -718,7 +718,12 @@ export const messages = {
     many: "{count} активных сеансов. Показать или скрыть",
     other: "{count} активного сеанса. Показать или скрыть",
   },
-  "mobile.chat.sessions.all": "Все сеансы",
+  "mobile.chat.sessions.allCount": {
+    one: "Все сеансы ({count})",
+    few: "Все сеансы ({count})",
+    many: "Все сеансы ({count})",
+    other: "Все сеансы ({count})",
+  },
   "mobile.chat.threads.branchedFrom": "Ответвление от: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Ответвление от удалённой ветки",
   "mobile.chat.threads.new": "Новая ветка",
