@@ -1360,6 +1360,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "이 Pokebots 빌드에는 업데이터가 없어요. {name}에 새 버전을 설치하세요.",
   "mobile.server.update.restarting": "다시 시작 중…",
+  "mobile.server.update.step.download": "다운로드",
+  "mobile.server.update.step.downloaded": "다운로드 완료",
+  "mobile.server.update.step.restart": "재시작",
+  "mobile.server.update.step.online": "다시 온라인",
   "mobile.server.update.loadFailed": "{name}의 업데이트 상태를 불러오지 못했어요.",
   "mobile.server.update.dialog.offerTitle": "{name}을(를) Pokebots {version}(으)로 업데이트",
   "mobile.server.update.dialog.offerDescription":

@@ -1903,6 +1903,10 @@ export const messages = {
   "mobile.server.update.unsupportedDescription":
     "لا يحتوي إصدار Pokebots هذا على أداة تحديث. ثبّت إصدارًا جديدًا على {name}.",
   "mobile.server.update.restarting": "جارٍ إعادة التشغيل…",
+  "mobile.server.update.step.download": "تنزيل",
+  "mobile.server.update.step.downloaded": "تم التنزيل",
+  "mobile.server.update.step.restart": "إعادة التشغيل",
+  "mobile.server.update.step.online": "عودة الاتصال",
   "mobile.server.update.loadFailed": "لم تُحمّل حالة التحديث لـ {name}.",
   "mobile.server.update.dialog.offerTitle": "تحديث {name} إلى Pokebots {version}",
   "mobile.server.update.dialog.offerDescription":
