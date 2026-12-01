@@ -725,7 +725,12 @@ export const messages = {
     many: "{count} aktywnych sesji. Pokaż lub ukryj",
     other: "{count} aktywnej sesji. Pokaż lub ukryj",
   },
-  "mobile.chat.sessions.all": "Wszystkie sesje",
+  "mobile.chat.sessions.allCount": {
+    one: "Wszystkie ({count} sesja)",
+    few: "Wszystkie {count} sesje",
+    many: "Wszystkie {count} sesji",
+    other: "Wszystkie {count} sesji",
+  },
   "mobile.chat.threads.branchedFrom": "Odgałęzienie z: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Odgałęzienie z usuniętego wątku",
   "mobile.chat.threads.new": "Nowy wątek",

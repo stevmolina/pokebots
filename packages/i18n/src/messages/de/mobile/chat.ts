@@ -640,7 +640,7 @@ export const messages = {
     one: "{count} aktive Sitzung. Zeigen oder ausblenden",
     other: "{count} aktive Sitzungen. Zeigen oder ausblenden",
   },
-  "mobile.chat.sessions.all": "Alle Sitzungen",
+  "mobile.chat.sessions.allCount": { one: "Alle {count} Sitzung", other: "Alle {count} Sitzungen" },
   "mobile.chat.threads.branchedFrom": "Abgezweigt von {title}",
   "mobile.chat.threads.branchedFromDeleted": "Abgezweigt von einem gelöschten Thread",
   "mobile.chat.threads.new": "Neuer Thread",

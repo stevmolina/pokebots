@@ -595,7 +595,7 @@ export const messages = {
   "mobile.chat.sessionsTray.label": {
     other: "{count} 个活跃会话。显示或隐藏",
   },
-  "mobile.chat.sessions.all": "所有会话",
+  "mobile.chat.sessions.allCount": { other: "全部 {count} 个会话" },
   "mobile.chat.threads.branchedFrom": "分支自 {title}",
   "mobile.chat.threads.branchedFromDeleted": "分支自已删除的话题",
   "mobile.chat.threads.new": "新话题",

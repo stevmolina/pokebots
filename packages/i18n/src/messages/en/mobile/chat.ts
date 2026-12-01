@@ -622,7 +622,7 @@ export const messages = defineMessages("mobile.chat", {
     one: "{count} active session. Show or hide",
     other: "{count} active sessions. Show or hide",
   },
-  "mobile.chat.sessions.all": "All sessions",
+  "mobile.chat.sessions.allCount": { one: "All {count} session", other: "All {count} sessions" },
   "mobile.chat.threads.branchedFrom": "Branched from {title}",
   "mobile.chat.threads.branchedFromDeleted": "Branched from a deleted thread",
   "mobile.chat.threads.new": "New thread",
