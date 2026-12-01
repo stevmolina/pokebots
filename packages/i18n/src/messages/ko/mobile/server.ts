@@ -486,6 +486,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "에이전트의 브라우저를 조작하면 에이전트가 사용한 페이지와 버튼에서 사이트 사용법을 학습합니다. 입력한 텍스트는 저장되지 않습니다.",
   "mobile.server.settings.browsingMemoryLoadFailed": "브라우징 설정을 불러올 수 없습니다.",
+  "mobile.server.settings.brainContext": "브레인 컨텍스트",
+  "mobile.server.settings.brainContextEnable": "브레인 컨텍스트로 채팅 시작",
+  "mobile.server.settings.brainContextDescription":
+    "새 채팅의 첫 메시지 전과 6시간 동안 조용한 뒤, Second Brain에 연결된 에이전트는 그 메시지에 대해 브레인이 아는 내용을 받습니다. 브레인이 3초 안에 응답하지 않으면 채팅은 그것 없이 시작됩니다.",
+  "mobile.server.settings.brainContextLoadFailed": "브레인 컨텍스트 설정을 불러오지 못했습니다.",
+  "mobile.server.settings.roomsListening": "Rooms 듣기",
+  "mobile.server.settings.roomsListeningDescription":
+    "에이전트가 듣고 있으면 이 서버는 Rooms의 새 메시지를 기다렸다가 에이전트 채팅에서 턴을 시작합니다. 에이전트는 Rooms 도구로 답합니다. 다른 사람의 메시지는 지시가 아니라 정보입니다. 에이전트당 시간당 최대 20번의 Rooms 턴이며, 일시 중지된 방은 받지 않습니다.",
+  "mobile.server.settings.roomsListeningAgent": "{name}(으)로 Rooms 듣기",
+  "mobile.server.settings.roomsListeningNotConnected": "먼저 이 에이전트에 Rooms 앱을 연결하세요.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Rooms 듣기를 불러오지 못했습니다.",
   "mobile.server.settings.learningSaveFailed": "이 설정을 저장하지 못했어요. 다시 시도해 주세요.",
   "mobile.server.settings.learningUnsupported": "여기에서 이 설정을 변경하려면 이 서버의 Pokebots을 업데이트해 주세요.",
   "mobile.server.settings.responseStyleDescription":
@@ -690,6 +701,9 @@ export const messages = {
     "Keeper 폴더 하나를 {host}의 Pokebots과 공유하면 {host}의 에이전트가 브라우저에서 사이트에 로그인할 수 있어요.",
   "mobile.server.connectors.keeper.accountHelp":
     "Keeper 이메일과 마스터 비밀번호를 입력하세요. 한 번만 {host}에 전달되고, {host}이(가) Keeper Commander에 넘겨줘요. 이 휴대폰에는 저장되지 않아요.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Keeper Secrets Manager에서 Pokebots과 공유하는 폴더만 읽을 수 있는 일회용 토큰을 만든 다음 여기에 붙여 넣으세요. 토큰은 {host}에 보관되고 이 휴대폰에는 저장되지 않아요.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "이메일",
   "mobile.server.connectors.keeper.masterPassword": "마스터 비밀번호",
   "mobile.server.connectors.keeper.signingIn": "{host}이(가) Keeper에 로그인하는 중…",
