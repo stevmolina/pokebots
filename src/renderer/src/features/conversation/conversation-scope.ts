@@ -482,11 +482,6 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = currentTarget();
     return target ? attachmentUploads.list(composerDraftKey(target)) : [];
   });
-  /** The upload chips of the open side thread. */
-  const threadUploads = createMemo(() => {
-    const key = threadComposer.openDraftKey();
-    return key ? attachmentUploads.list(key) : [];
-  });
   /** The X of an upload chip. A file that still uploads lands nowhere: its draft attachment is discarded. */
   const removeUpload = (requestId: string) => {
     attachmentUploads.remove(requestId);
@@ -1160,6 +1155,11 @@ export function createConversationViewScope(props: ConversationProps) {
     flush();
     requestThreadFocus();
   };
+  /** The upload chips of the open side thread. */
+  const threadUploads = createMemo(() => {
+    const key = threadComposer.openDraftKey();
+    return key ? attachmentUploads.list(key) : [];
+  });
   /** Dictates into the open side thread's draft. */
   const startThreadVoiceRecording = () => {
     const key = threadComposer.openDraftKey();
