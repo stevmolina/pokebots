@@ -35,7 +35,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { serverRowState } from "@/features/workspace/model/server-row-state";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { MenuView } from "@/shared/components/menu-view";
+import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -153,25 +153,24 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   const copyLinkLabel = t("mobile.server.members.copyLink");
   const copyIdLabel = t("mobile.agent.menu.copyId");
   const deleteLabel = t("common.delete");
-  const androidOptions = useMemo(
-    () => ({
+  const androidOptions = useMemo(() => {
+    const actions: MenuAction[] = [
+      { id: "copy-link", title: copyLinkLabel, image: "link" },
+      { id: "copy-id", title: copyIdLabel, image: "doc.on.doc" },
+    ];
+    if (canDelete) {
+      actions.push({
+        id: "delete",
+        title: deleteLabel,
+        image: "trash",
+        attributes: { destructive: true, disabled: deleting || !available },
+      });
+    }
+    return {
       headerRight: () => (
         <MenuView
           colorScheme={theme === "dark" ? "dark" : "light"}
-          actions={[
-            { id: "copy-link", title: copyLinkLabel, image: "link" },
-            { id: "copy-id", title: copyIdLabel, image: "doc.on.doc" },
-            ...(canDelete
-              ? [
-                  {
-                    id: "delete",
-                    title: deleteLabel,
-                    image: "trash",
-                    attributes: { destructive: true, disabled: deleting || !available },
-                  },
-                ]
-              : []),
-          ]}
+          actions={actions}
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === "copy-link") menuCallbacks.current.copyLink();
             if (nativeEvent.event === "copy-id") menuCallbacks.current.copyId();
@@ -188,9 +187,8 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
           </View>
         </MenuView>
       ),
-    }),
-    [available, canDelete, copyIdLabel, copyLinkLabel, deleteLabel, deleting, foreground, moreLabel, theme],
-  );
+    };
+  }, [available, canDelete, copyIdLabel, copyLinkLabel, deleteLabel, deleting, foreground, moreLabel, theme]);
   // The dot of the computer in the meta line: green while the host serves the control.
   const [success, groupedSecondary] = useCSSVariable(["--openbot-success", "--openbot-text-grouped-secondary"]);
   return (
