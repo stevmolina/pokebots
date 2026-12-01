@@ -1,6 +1,8 @@
 import {
   attachmentReferenceIds,
+  expandAttachmentReferences,
   removeAttachmentReferences,
+  rewriteAttachmentReferences,
   serializeAttachmentReference,
 } from "@pokebots/contracts/attachment-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -8,7 +10,9 @@ import type { DraftAttachment } from "@pokebots/contracts/ipc";
 import type { ComposerPasteResult, ComposerSelection } from "@pokebots/ui/features/conversation/ComposerEditor";
 import { DRAFT_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
+import { createSignal } from "solid-js";
 import { actionToast } from "../../../action-toast";
+import type { PastedComposerCopy } from "../composer-clipboard";
 import { EMPTY_DRAFT, insertAtSelection, insertPastedText } from "../composer-draft";
 import { threadDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
@@ -41,6 +45,8 @@ export interface ThreadComposerActionsDeps {
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   /** The thread draft that each import in progress goes to, by request id. A send waits for them. */
   const imports = new Map<string, { key: string; ended: Promise<void>; end: () => void }>();
+  /** Changes when an import starts or ends, so that a view that reads `importing` draws again. */
+  const [importsVersion, setImportsVersion] = createSignal(0);
 
   function trackImport(requestId: string, key: string): void {
     let end = () => {};
@@ -48,6 +54,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       end = resolve;
     });
     imports.set(requestId, { key, ended, end });
+    setImportsVersion((version) => version + 1);
   }
 
   /** Ends an import, and returns the key of its draft. */
@@ -55,7 +62,14 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const entry = imports.get(requestId);
     imports.delete(requestId);
     entry?.end();
+    if (entry) setImportsVersion((version) => version + 1);
     return entry?.key;
+  }
+
+  /** True while a file import to this draft runs, so that the message box can offer Cancel. */
+  function importing(key: string | undefined): boolean {
+    importsVersion();
+    return key !== undefined && [...imports.values()].some((entry) => entry.key === key);
   }
 
   /** Waits until each import to this draft ended, also an import that starts during the wait. */
@@ -283,6 +297,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     // The first message of a new thread starts the thread and opens it, so the key is read before the send.
     key = openDraftKey(),
     queueOnly?: boolean,
+    steer?: boolean,
   ): Promise<boolean> {
     // The files of the draft belong to the server on screen now; a switch during the import does not move them (#9123).
     const target = currentConversationTarget(deps.props);
@@ -305,6 +320,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       replyToMessageId,
       key ? draft(key).createArtifact : false,
       queueOnly,
+      steer,
     );
     if (!sent || !key) return sent;
     const known = new Set(attachments.map((attachment) => attachment.id));
@@ -325,8 +341,149 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     return sent;
   }
 
+  /**
+   * Pastes a copy from a message box, as in the agent's own chat: each file imports again into this
+   * draft and takes the place of its reference in the copied text. When no file comes, the text comes
+   * with the file names.
+   */
+  async function pasteCopy(
+    copy: Pick<PastedComposerCopy, "files" | "text" | "sourceIds">,
+    selection: ComposerSelection,
+    key = openDraftKey(),
+  ): Promise<ComposerPasteResult | undefined> {
+    const target = currentConversationTarget(deps.props);
+    if (!key || !target) return;
+    const before = draft(key).text;
+    const fallback = () =>
+      copy.text ? insertText(key, expandAttachmentReferences(copy.text), { before, selection }) : undefined;
+    if (!deps.props.threads?.acceptsFiles) return fallback();
+    const requestId = crypto.randomUUID();
+    trackImport(requestId, key);
+    try {
+      const imported = await importPastedFiles(
+        copy.files,
+        () => draft(key).attachments.length,
+        (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
+      );
+      const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
+      const accepted = imported.slice(0, available);
+      discard(imported.slice(available), target.serverId);
+      if (!accepted.length) return fallback();
+      const replacements = new Map(copy.sourceIds.map((id, index) => [id, accepted[index]]));
+      const text = rewriteAttachmentReferences(copy.text, (reference) => {
+        const attachment = replacements.get(reference.attachmentId);
+        return attachment ? { attachmentId: attachment.id, name: attachment.name } : null;
+      });
+      const result = insertAtSelection(draft(key).text, text, { before, selection });
+      if (result.value.length > INPUT_LIMITS.messageText) {
+        discard(accepted, target.serverId);
+        actionToast.error(t("error.agent.messageTooLong"));
+        return;
+      }
+      updateDraft(key, (current) => ({
+        ...current,
+        text: result.value,
+        attachments: [...current.attachments, ...accepted],
+      }));
+      return result;
+    } catch (error) {
+      actionToast.error(errorMessage(error, t("composer.error.keepAttachments")));
+      return fallback();
+    } finally {
+      releaseImport(requestId);
+    }
+  }
+
+  /**
+   * A cut moves its files with the text, as in the agent's own chat. The draft drops each file that
+   * `remaining` no longer names, and discards it after the copy read its bytes. A file that the copy
+   * could not read comes back.
+   */
+  function releaseCut(
+    key: string | undefined,
+    attachments: readonly DraftAttachment[],
+    remaining: string,
+    copied: Promise<ReadonlySet<string>>,
+  ): void {
+    const target = currentConversationTarget(deps.props);
+    if (!key || !target || deps.draftLocked?.(key)) return;
+    const referenced = attachmentReferenceIds(remaining);
+    const released = new Set(attachments.map((attachment) => attachment.id).filter((id) => !referenced.has(id)));
+    if (!released.size) return;
+    updateDraft(key, (current) => ({
+      ...current,
+      attachments: current.attachments.filter((attachment) => !released.has(attachment.id)),
+    }));
+    void copied.then((read) => {
+      const unread = attachments.filter((attachment) => released.has(attachment.id) && !read.has(attachment.id));
+      if (unread.length)
+        updateDraft(key, (current) => {
+          const present = new Set(current.attachments.map((attachment) => attachment.id));
+          return {
+            ...current,
+            attachments: [...current.attachments, ...unread.filter((attachment) => !present.has(attachment.id))],
+          };
+        });
+      for (const id of released)
+        if (read.has(id) && !deps.keepsAttachment?.(id))
+          void conversationRuntime(deps.props)
+            .agent.discardDraftAttachment(id, target.serverId)
+            .catch(() => {});
+    });
+  }
+
+  /**
+   * Opens the Photos grid of macOS for this draft, as in the agent's own chat. The chosen photos land in
+   * the draft like picked files, and a cancel changes nothing.
+   */
+  async function choosePhotos(key = openDraftKey()): Promise<void> {
+    const target = currentConversationTarget(deps.props);
+    const choose = conversationRuntime(deps.props).agent.chooseAttachments;
+    if (!key || !target || !choose) return;
+    const limit = INPUT_LIMITS.attachments - draft(key).attachments.length;
+    if (limit < 1) {
+      actionToast.error(t("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+      return;
+    }
+    const requestId = crypto.randomUUID();
+    trackImport(requestId, key);
+    try {
+      const attachments = await choose({ filter: "photos", limit }, target.serverId);
+      if (attachments.length) addFiles(key, target.serverId, attachments);
+    } catch (error) {
+      actionToast.error(errorMessage(error, t("error.attachment.photoPickerFailed")));
+    } finally {
+      releaseImport(requestId);
+    }
+  }
+
+  /**
+   * Sends one message with one file to a side thread, such as the steps of a browser task that the
+   * user showed. False when the file did not import or the thread did not take the message.
+   */
+  async function sendFile(thread: Pick<ConversationThreads, "onSend">, body: string, file: File): Promise<boolean> {
+    const target = currentConversationTarget(deps.props);
+    if (!target || !deps.props.threads?.acceptsFiles) return false;
+    const [attachment] = await importPastedFiles(
+      [file],
+      () => 0,
+      (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
+    ).catch(() => []);
+    if (!attachment) return false;
+    const sent = await thread.onSend(`${body} ${serializeAttachmentReference(attachment.name, attachment.id)}`, [
+      attachment.id,
+    ]);
+    if (!sent) discard([attachment], target.serverId);
+    return sent;
+  }
+
   return {
     openDraftKey,
+    importing,
+    pasteCopy,
+    releaseCut,
+    choosePhotos,
+    sendFile,
     sideDraftKey,
     draft,
     rowImages,

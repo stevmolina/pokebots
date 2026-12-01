@@ -7,6 +7,8 @@ import type { ConversationTarget } from "../conversation-types";
 export interface AttachmentUpload {
   requestId: string;
   target: ConversationTarget;
+  /** The draft that shows the chip: the chat of `target`, or one of its side threads. */
+  key: string;
   files: AttachmentImportFile[];
   /** The bytes the server confirmed. Null until the transport reports them; some never do. */
   sent: number | null;
@@ -23,19 +25,29 @@ export function createAttachmentUploadStore() {
   const find = (requestId: string) => state.uploads.find((upload) => upload.requestId === requestId);
 
   return {
-    list: (key: string) => state.uploads.filter((upload) => composerDraftKey(upload.target) === key),
+    list: (key: string) => state.uploads.filter((upload) => upload.key === key),
     get: find,
     /** A failed import blocks Send in its chat: the user meant to send the file. */
-    hasFailed: (key: string) =>
-      state.uploads.some((upload) => upload.error !== null && composerDraftKey(upload.target) === key),
-    /** Adds an import, or runs a failed one again under the same id. */
-    start(requestId: string, target: ConversationTarget, files: AttachmentImportFile[]) {
+    hasFailed: (key: string) => state.uploads.some((upload) => upload.error !== null && upload.key === key),
+    /**
+     * Adds an import, or runs a failed one again under the same id. `key` is the draft of a side thread;
+     * without it, the chip shows in the chat of `target`.
+     */
+    start(requestId: string, target: ConversationTarget, files: AttachmentImportFile[], key?: string) {
       setState((draft) => {
         const upload = draft.uploads.find((candidate) => candidate.requestId === requestId);
         if (upload) {
           upload.sent = null;
           upload.error = null;
-        } else draft.uploads.push({ requestId, target, files, sent: null, error: null });
+        } else
+          draft.uploads.push({
+            requestId,
+            target,
+            key: key ?? composerDraftKey(target),
+            files,
+            sent: null,
+            error: null,
+          });
       });
     },
     progress(requestId: string, sent: number) {

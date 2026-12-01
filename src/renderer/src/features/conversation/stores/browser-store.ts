@@ -779,10 +779,12 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
    * said that the user controls the tab. The host ends the recording when the control ends, so the teach
    * view ends after that. `agentId` is the agent that learns: the steps must not go to another chat.
    */
+  // `taskId` is the side thread that the teach started in. The steps go to that thread.
   type BrowserTeachState =
-    | { phase: "ready"; pending: boolean }
+    | { phase: "ready"; pending: boolean; taskId: string | undefined }
     | {
         phase: "recording";
+        taskId: string | undefined;
         tabId: string;
         agentId: string | undefined;
         startedAt: number;
@@ -825,8 +827,14 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const current = teach();
     if (!current) return null;
     return current.phase === "ready"
-      ? { phase: current.phase, pending: current.pending }
-      : { phase: current.phase, pending: current.pending, tabId: current.tabId, startedAt: current.startedAt };
+      ? { phase: current.phase, pending: current.pending, taskId: current.taskId }
+      : {
+          phase: current.phase,
+          pending: current.pending,
+          taskId: current.taskId,
+          tabId: current.tabId,
+          startedAt: current.startedAt,
+        };
   };
   /**
    * The user can show a task to this agent. The host must record the steps and give the tab to the user.
@@ -844,7 +852,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const tab = activeBrowserTab() ?? (await openBrowserAddress(BROWSER_NEW_TAB_URL, true));
     if (!tab || closingBrowserTabIds.has(tab.id)) return;
     deps.panels.setActiveRightPanel("browser-expanded");
-    setTeach({ phase: "ready", pending: false });
+    setTeach({ phase: "ready", pending: false, taskId: deps.props.threads?.open?.id });
   }
 
   /** Ends the teach view before a recording starts. */
@@ -859,12 +867,13 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     if (!tab || current?.phase !== "ready" || current.pending) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
-    setTeach({ phase: "ready", pending: true });
+    setTeach({ phase: "ready", pending: true, taskId: current.taskId });
     try {
       await conversationRuntime(deps.props).browser.startTeach(tab.id);
       takenBrowserTabIds.add(tab.id);
       setTeach({
         phase: "recording",
+        taskId: current.taskId,
         tabId: tab.id,
         agentId,
         startedAt: Date.now(),
@@ -872,7 +881,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
         pending: false,
       });
     } catch (error) {
-      setTeach({ phase: "ready", pending: false });
+      setTeach({ phase: "ready", pending: false, taskId: current.taskId });
       const text = currentText();
       deps.setComposerError(text.errorMessage(error, text.t("browser.error.teachStart")), target, error);
     }

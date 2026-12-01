@@ -94,7 +94,7 @@ import {
 } from "./mention-picker-motion";
 import { isAlternateSubmitKey, isSendShortcutKey, type SendShortcut } from "./send-shortcut";
 
-interface ComposerEditorProps {
+export interface ComposerEditorProps {
   agentId: string | undefined;
   agents: ComposerAgent[];
   skills?: ComposerSkill[] | undefined;

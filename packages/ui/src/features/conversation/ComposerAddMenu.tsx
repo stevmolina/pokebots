@@ -37,6 +37,8 @@ export interface ComposerAddMenuProps {
   onSideQuestion?: (() => void) | undefined;
   /** Without it, no voice conversation item. */
   onVoice?: (() => void) | undefined;
+  /** Opens a new side thread of the agent. Without it, no New session item. It asks nothing first. */
+  onNewThread?: (() => void) | undefined;
   /**
    * The New chat action, which asks first. Without it, no New chat item. The context ring has it too,
    * but the ring shows only after the provider reports usage, so this item keeps New chat in reach (#8725).
@@ -196,6 +198,17 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                   </DropdownMenu.SubContent>
                 </DropdownMenu.Portal>
               </DropdownMenu.Sub>
+            </Show>
+            <Show when={props.onNewThread}>
+              {(newThread) => (
+                <>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Item onSelectAfterClose={() => newThread()()}>
+                    <MessageCirclePlus aria-hidden="true" />
+                    <span>{t("conversation.sessions.new")}</span>
+                  </DropdownMenu.Item>
+                </>
+              )}
             </Show>
             <Show when={props.newChat}>
               {(newChat) => (
