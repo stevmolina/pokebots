@@ -49,6 +49,7 @@ import { useConversationController } from "./conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime } from "./conversation-runtime";
+import { conversationSurfaceTarget } from "./conversation-surface-target";
 import type {
   AgentSettingsRequest,
   ComposerDraft,
@@ -152,6 +153,8 @@ export function createConversationViewScope(props: ConversationProps) {
   const agentReady = () => props.agentStatus.phase === "ready";
   /** A side thread covers the agent's own chat, which stays mounted under it. */
   const sideThreadOpen = () => props.threads?.open !== undefined;
+  /** The one chat that this view shows: the channel, the open side thread, or the agent's own chat. */
+  const conversationTarget = () => conversationSurfaceTarget(props, channel?.id);
   const providerUpdateRequired = () =>
     props.agentStatus.providers?.find(
       (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
@@ -2803,11 +2806,9 @@ export function createConversationViewScope(props: ConversationProps) {
    * thread has no thread yet before its first send, so it has no voice conversation.
    */
   const voiceTarget = (): VoiceTarget | undefined => {
-    const agentId = props.agent?.id;
-    if (!agentId) return undefined;
-    if (!sideThreadOpen()) return { agentId };
-    const taskId = props.threads?.open?.id;
-    return taskId ? { agentId, taskId } : undefined;
+    const target = conversationTarget();
+    if (target?.kind !== "agent" || target.draft) return undefined;
+    return target.taskId ? { agentId: target.agentId, taskId: target.taskId } : { agentId: target.agentId };
   };
   /**
    * A transcribed voice conversation hears and speaks on this computer with its speech models, so a
@@ -2904,6 +2905,7 @@ export function createConversationViewScope(props: ConversationProps) {
     replyJump,
     messagePins,
     voiceTarget,
+    conversationTarget,
     voiceConversationAvailable,
     voiceConversationOpen,
     toggleVoiceConversation,
