@@ -360,10 +360,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   const activeAgentAutoApproves = () =>
     activeServer()?.kind === "local" ? agentAutoApproves(activeAgent()?.id ?? "") : remoteAgentAdmin.autoApproves();
 
-  /** "Always allow" moves an agent at Ask first to Full access. Other levels have nothing to move to. */
-  const alwaysAllowApproval = createMemo(() => {
+  /**
+   * "Always allow" moves an agent at Ask first to Full access. Other levels have nothing to move to. The
+   * approval card of the agent's own chat and the one of its open side thread use the same rule.
+   */
+  const alwaysAllowFor = (approval: { requestId: string | number } | undefined) => {
     const agent = conversationAgent();
-    const approval = activeApproval();
     const autoApprove = activeAgentAutoApproves();
     if (!agent || !approval || !permissionsEditable() || autoApprove === undefined) return undefined;
     const access = agent.access ?? DEFAULT_AGENT_ACCESS;
@@ -376,7 +378,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       await writeAgentPermissions(agentPermissionUpdate(agent.id, "full"));
       return true;
     };
-  });
+  };
+  const alwaysAllowApproval = createMemo(() => alwaysAllowFor(activeApproval()));
 
   /** Whether this window runs the sign-in of the agent's provider: on this computer, or on a server it administers. */
   const composerSignIn = () => {
@@ -500,6 +503,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       draftAgents: platform.chatWindow ? undefined : { agents: agentList(), open: openAgentThread },
     });
   });
+  const alwaysAllowThreadApproval = createMemo(() => alwaysAllowFor(threads()?.approval));
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
   /** The thread whose waits the conversation shows. A new thread draft has no turn, so it has none. */
@@ -759,6 +763,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         onPromptResolutionPresented={presentPromptResolution}
         onRespondToApproval={respondToApproval}
         onAlwaysAllowApproval={alwaysAllowApproval()}
+        onAlwaysAllowThreadApproval={alwaysAllowThreadApproval()}
         agentAutoApproves={activeAgentAutoApproves()}
         remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
         remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}

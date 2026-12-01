@@ -5,6 +5,7 @@ import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
 import { Input } from "@pokebots/ui";
 import type { AgentMessage } from "@pokebots/ui/data";
+import { UsageLimitAskCard } from "@pokebots/ui/features/conversation/BackupModels";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
 import type { ComposerSendVoice } from "@pokebots/ui/features/conversation/ComposerSendControl";
 import { contextUsageView } from "@pokebots/ui/features/conversation/ContextUsage";
@@ -28,6 +29,13 @@ import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-pre
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
+import {
+  ConversationSpeakingBar,
+  ImageInputCard,
+  OpenWaitsCard,
+  openWaitItems,
+  ProviderWaitCard,
+} from "./ConversationComposerStack";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { chatSearchOpensMessage } from "./chat-search";
 import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
@@ -40,6 +48,7 @@ import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatC
 import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { createProviderWait } from "./stores/provider-wait";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
@@ -97,6 +106,7 @@ export function ConversationThread() {
     openQuote,
     branchThread,
     changeMarkerActions,
+    agentProviderName,
   } = useConversationViewScope();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
@@ -114,7 +124,9 @@ export function ConversationThread() {
   /** The takeover card, or its result, shows when the conversation's takeover is of this thread. */
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;
   /** Rebuilt only when a card comes or goes, so a card keeps what the person entered. */
-  const hasAttention = createMemo(() => takeoverShown() || props.prompt !== undefined);
+  const hasAttention = createMemo(
+    () => takeoverShown() || props.prompt !== undefined || props.usageLimitAsk !== undefined,
+  );
   /** Reconciled by id, so a stream chunk redraws only the message that changed. */
   const messages = createProjection<AgentMessage[]>(
     () => {
@@ -274,6 +286,88 @@ export function ConversationThread() {
       ...(cancel && importing ? { onCancel: () => void cancel() } : {}),
     };
   };
+  /** The open waits that serve a request of this thread. The agent's own chat lists all of them. */
+  const threadWaits = createMemo(() => {
+    const ids = new Set(messages.map((message) => message.id));
+    return openWaitItems(
+      (props.waits ?? []).filter((wait) => ids.has(wait.requestMessageId)),
+      props.queue,
+    );
+  });
+  /** As in the agent's own chat: the notice when the thread's running turn hears nothing from its provider. */
+  const providerWait = createProviderWait({
+    waiting: () =>
+      Boolean(props.agent && props.threads?.open?.activeTurnId) &&
+      !props.threads?.approval &&
+      !props.prompt &&
+      !props.browserTakeover,
+    update: () => {
+      const turnId = props.threads?.open?.activeTurnId;
+      if (!turnId) return null;
+      const last = messages.at(-1);
+      return [turnId, props.threads?.open?.progress, last?.id, last?.body.length, last?.items?.length].join("\u0000");
+    },
+  });
+  /**
+   * The messages that were unread when this thread opened. The line and the jump bar stay while the
+   * thread is open, also after the thread is marked read, as in the agent's own chat.
+   */
+  const [unreadMark, setUnreadMark] = createSignal<{ taskId: string; fromMessageId: string | null; count: number }>();
+  createEffect(
+    () => ({ taskId: props.threads?.open?.id, loaded: messages.length > 0 }),
+    ({ taskId, loaded }) => {
+      if (!taskId) {
+        setUnreadMark(undefined);
+        return;
+      }
+      if (!loaded || untrack(unreadMark)?.taskId === taskId) return;
+      const count = untrack(() => props.threads?.unreadCount?.(taskId) ?? 0);
+      const agentRows = untrack(() => messages.filter((message) => message.author === "agent"));
+      const from = count > 0 ? agentRows[Math.max(0, agentRows.length - count)]?.id : undefined;
+      setUnreadMark({ taskId, fromMessageId: from ?? null, count });
+    },
+  );
+  const unread = () => {
+    const mark = unreadMark();
+    if (!mark?.fromMessageId || mark.taskId !== props.threads?.open?.id) return undefined;
+    return {
+      fromMessageId: mark.fromMessageId,
+      count: mark.count,
+      onMarkRead: () => {
+        const latest = latestVisibleAgentMessageId(messages);
+        if (latest) props.threads?.onRead(latest);
+        setUnreadMark({ ...mark, fromMessageId: null });
+      },
+    };
+  };
+  /** The cards of the agent's own chat that also belong in a thread, in the card above its message box. */
+  const stackNotices = () => (
+    <>
+      <OpenWaitsCard
+        items={threadWaits()}
+        onCancel={props.onCancelWait}
+        onShowRequest={
+          props.onOpenSearchMessage
+            ? (waitId) => {
+                const wait = props.waits?.find((entry) => entry.id === waitId);
+                if (wait) void props.onOpenSearchMessage?.(wait.requestMessageId);
+              }
+            : undefined
+        }
+      />
+      <ProviderWaitCard
+        provider={agentProviderName()}
+        silentMinutes={providerWait.silentMinutes()}
+        offline={providerWait.offline()}
+      />
+      <ImageInputCard
+        agent={props.agent}
+        attachments={draft()?.attachments ?? []}
+        customProviders={props.customProviders}
+        onUpdateCustomProvider={props.onUpdateCustomProvider}
+      />
+    </>
+  );
   /** Branches the open thread through an answer. A new thread has no answer to branch from. */
   const branch = (threads: ConversationThreads) => {
     const taskId = threads.open?.id;
@@ -346,6 +440,19 @@ export function ConversationThread() {
           }
         />
         <ConversationBrowserTakeover />
+        <Show when={props.usageLimitAsk}>
+          {(ask) => (
+            <UsageLimitAskCard
+              provider={ask().provider}
+              model={ask().model}
+              agentName={ask().agentName}
+              resetsAt={ask().resetsAt}
+              options={ask().options}
+              onSend={ask().onSend}
+              onWait={ask().onWait}
+            />
+          )}
+        </Show>
       </>
     );
   };
@@ -475,7 +582,19 @@ export function ConversationThread() {
               settingLinkCard(message) ??
               liveViewCard(message)
             }
-            aboveComposer={extras.aboveComposer()}
+            aboveComposer={
+              <>
+                <ConversationSpeakingBar
+                  agent={props.agent}
+                  serverId={props.server?.id ?? "local"}
+                  hidden={voiceConversationOpen()}
+                />
+                {extras.aboveComposer()}
+              </>
+            }
+            stackNotices={stackNotices()}
+            unread={unread()}
+            onAlwaysAllowApproval={props.onAlwaysAllowThreadApproval}
             belowTitle={extras.belowTitle()}
             olderMessages={current().threads.olderMessages}
             newerMessages={current().threads.newerMessages}

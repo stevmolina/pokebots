@@ -204,6 +204,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     onRead: (messageId) => {
       if (open) tasks.markTaskRead(agentId, open.id, messageId);
     },
+    unreadCount: (taskId) => {
+      const task = list.find((entry) => entry.id === taskId);
+      return task ? tasks.unreadCount(task) : 0;
+    },
     onRespondApproval: (decision, options) =>
       approval ? input.onRespondApproval(approval, decision, options) : Promise.resolve(false),
     get contextState() {
