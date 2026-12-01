@@ -31,6 +31,7 @@ export const messages = {
   "update.provider.startFailed": "업데이트를 시작하지 못했어요. 다시 시도해 주세요.",
   "update.provider.showDetails": "자세히 보기",
   "update.provider.hideDetails": "자세히 숨기기",
+  "update.provider.autoUpdated": "{name}을(를) {version}(으)로 업데이트함",
   "update.scheduled.title": "{name} 님이 Pokebots 업데이트를 예약했어요",
   "update.scheduled.automaticTitle": "Pokebots이 업데이트를 설치해요",
   "update.scheduled.whenIdle": "에이전트가 대기 상태가 되면 Pokebots이 다시 시작돼요.",

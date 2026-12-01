@@ -560,6 +560,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "התקנת עדכונים אוטומטית",
   "settings.updates.autoInstall.description":
     "Pokebots מופעל מחדש לתוך עדכון שהורד כשהסוכנים אינם פעילים. חברים בשרתים שלך מנותקים לזמן קצר.",
+  "settings.updates.autoUpdateProviders.title": "עדכון ספקים אוטומטי",
+  "settings.updates.autoUpdateProviders.description":
+    "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",
   "settings.updates.idleRestart.title": "הפעלה מחדש של Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "Pokebots מופעל מחדש כשאף סוכן אינו עובד. הרצות שגרה חדשות ממתינות עד אז.",

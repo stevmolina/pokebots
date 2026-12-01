@@ -268,7 +268,12 @@ try {
   // The required install waits for the agent turn, then installs once.
   const host = new FakeUpdater("0.0.1");
   let agentTurn = true;
-  const preference: UpdatePreference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false };
+  const preference: UpdatePreference = {
+    autoDownload: true,
+    allowRemoteUpdates: true,
+    autoInstall: false,
+    autoUpdateProviders: false,
+  };
   const requested = new RequestedUpdate({
     updater: host,
     describeReadiness: () => ({ safeToRestart: !agentTurn, reasons: agentTurn ? ["agent-turn"] : [] }),

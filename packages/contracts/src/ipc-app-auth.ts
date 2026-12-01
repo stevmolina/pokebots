@@ -133,6 +133,11 @@ export interface UpdatePreference {
   allowRemoteUpdates: boolean;
   /** Restart into a downloaded update when no work runs, without a request. */
   autoInstall: boolean;
+  /**
+   * Update each provider CLI that Pokebots downloaded, when the check finds a newer version, with the
+   * download that the Update button starts. A CLI the user installed and a provider that is off stay.
+   */
+  autoUpdateProviders: boolean;
 }
 
 /** The fields to change. An absent field keeps its stored value. */

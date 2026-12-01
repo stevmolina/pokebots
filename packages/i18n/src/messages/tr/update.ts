@@ -32,6 +32,7 @@ export const messages = {
   "update.provider.startFailed": "Güncelleme başlatılamadı. Tekrar deneyin.",
   "update.provider.showDetails": "Ayrıntıları göster",
   "update.provider.hideDetails": "Ayrıntıları gizle",
+  "update.provider.autoUpdated": "{name} {version} sürümüne güncellendi",
 
   "update.scheduled.title": "{name} bir Pokebots güncellemesi zamanladı",
   "update.scheduled.automaticTitle": "Pokebots bir güncelleme yüklüyor",

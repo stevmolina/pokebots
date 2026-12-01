@@ -588,6 +588,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "تثبيت التحديثات تلقائيًا",
   "settings.updates.autoInstall.description":
     "يعيد Pokebots التشغيل إلى تحديث منزَّل عندما يكون الوكلاء في وضع الخمول. يُقطع اتصال أعضاء خوادمك لوقت قصير.",
+  "settings.updates.autoUpdateProviders.title": "تحديث المزوّدين تلقائيًا",
+  "settings.updates.autoUpdateProviders.description":
+    "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
   "settings.updates.idleRestart.title": "إعادة تشغيل Pokebots",
   "settings.updates.idleRestart.relaunchDescription":
     "يعيد Pokebots التشغيل عندما لا يعمل أي وكيل. تنتظر تشغيلات المهام الدورية الجديدة حتى ذلك الحين.",

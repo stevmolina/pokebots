@@ -33,6 +33,7 @@ export const messages = defineMessages("update", {
   "update.provider.startFailed": "The update could not start. Try again.",
   "update.provider.showDetails": "Show details",
   "update.provider.hideDetails": "Hide details",
+  "update.provider.autoUpdated": "{name} updated to {version}",
 
   // An update that an admin of this server asked for. {name} is the admin.
   "update.scheduled.title": "{name} scheduled an Pokebots update",

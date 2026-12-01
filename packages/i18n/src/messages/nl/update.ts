@@ -31,6 +31,7 @@ export const messages = {
   "update.provider.startFailed": "De update kan niet starten. Probeer het opnieuw.",
   "update.provider.showDetails": "Details tonen",
   "update.provider.hideDetails": "Details verbergen",
+  "update.provider.autoUpdated": "{name} bijgewerkt naar {version}",
   "update.scheduled.title": "{name} heeft een Pokebots-update gepland",
   "update.scheduled.automaticTitle": "Pokebots installeert een update",
   "update.scheduled.whenIdle": "Pokebots herstart wanneer de agents niets doen.",

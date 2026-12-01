@@ -32,6 +32,7 @@ export const messages = {
   "update.provider.startFailed": "Не удалось начать обновление. Повторите попытку.",
   "update.provider.showDetails": "Показать подробности",
   "update.provider.hideDetails": "Скрыть подробности",
+  "update.provider.autoUpdated": "{name} обновлён до {version}",
 
   "update.scheduled.title": "{name} запланировал(а) обновление Pokebots",
   "update.scheduled.automaticTitle": "Pokebots устанавливает обновление",

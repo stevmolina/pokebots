@@ -76,6 +76,8 @@ export interface GeneralSettingsValue {
   allowRemoteUpdates: boolean;
   /** Restart into a downloaded update when no work runs. */
   autoInstallUpdates: boolean;
+  /** Update each provider CLI that Pokebots downloaded as soon as a newer version is found. */
+  autoUpdateProviders: boolean;
   productAnalytics: boolean;
 }
 
@@ -111,6 +113,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   autoDownloadUpdates: true,
   allowRemoteUpdates: true,
   autoInstallUpdates: false,
+  autoUpdateProviders: false,
   // Opt-in: main reads the saved choice, and an older install with no choice reads as on.
   productAnalytics: false,
 };

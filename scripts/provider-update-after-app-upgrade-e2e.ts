@@ -4,6 +4,10 @@
 // and an off provider alone, and that a start with no upgrade only offers the update. An off provider
 // gets no offer until it is turned on, and loses it when it is turned off again (#3319). Also checks
 // that the stored app version that decides "upgrade" is read back.
+// With the "Update providers automatically" switch on, each check updates the managed CLIs with no
+// offer, and turning the switch on starts the update at once. A CLI the user installed, a CLI that
+// `OPENBOT_<PROVIDER>_PATH` points at and an off provider stay untouched. The switch is off by default
+// in the update preference file and is read back after a save.
 // `bun scripts/provider-update-after-app-upgrade-e2e.ts`.
 // Writes .openbot-build/provider-update-after-app-upgrade-e2e/report.json.
 import assert from "node:assert/strict";
@@ -15,6 +19,7 @@ import type { ProviderRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { createProviderCliAppVersionStore } from "../src/main/provider-cli-app-version-store";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
+import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-update-after-app-upgrade-e2e");
 const WAIT_MS = 15_000;
@@ -25,6 +30,8 @@ const MANAGED: ManagedProviderId = "opencode";
 const SYSTEM: ManagedProviderId = "claude";
 /** Managed copy of a provider the user turned off. */
 const OFF: ManagedProviderId = "grok";
+/** Managed copy, but `OPENBOT_CODEX_PATH` points the agent at another CLI. */
+const CONFIGURED: ManagedProviderId = "codex";
 
 interface Report {
   passed: boolean;
@@ -41,12 +48,21 @@ interface Report {
     offerAfterOn: string | null;
     offerAfterOff: string | null;
   };
+  autoUpdatePreference?: { missing: boolean; olderFile: boolean; saved: boolean };
+  autoUpdate?: {
+    offOffer: string | null;
+    offPhases: Record<string, string[]>;
+    turnedOnPhases: Record<string, string[]>;
+    onFromStart: { offeredBeforeUpdate: boolean; duringCheckOffer: string | null; phases: Record<string, string[]> };
+  };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-update-after-app-upgrade-e2e-"));
 const report: Report = { passed: false };
 /** Whether the user turned `OFF` on, as the provider switch file says. */
 let offTurnedOn = false;
+/** The "Update providers automatically" switch, as the update preference file says. */
+let autoUpdateOn = false;
 
 /** The first status that `check` accepts, or a failure after `WAIT_MS`. */
 function nextStatus(
@@ -71,6 +87,7 @@ async function startManager(name: string, providers: ManagedProviderId[]) {
   const manager = new ProviderRuntimeManager({
     root: join(root, name),
     isProviderOn: (provider) => provider !== OFF || offTurnedOn,
+    autoUpdateProviders: () => autoUpdateOn,
     availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
     fetchImpl: async () => {
       throw new TypeError("fetch failed");
@@ -91,7 +108,7 @@ async function startManager(name: string, providers: ManagedProviderId[]) {
 
 function phases(snapshots: ProviderRuntimeSnapshot[]): Record<string, string[]> {
   const result: Record<string, string[]> = {};
-  for (const provider of [MANAGED, SYSTEM, OFF]) {
+  for (const provider of [MANAGED, SYSTEM, OFF, CONFIGURED]) {
     result[provider] = snapshots
       .map((snapshot) => snapshot.providers[provider].phase)
       .filter((phase, index, all) => phase !== all[index - 1]);
@@ -170,6 +187,97 @@ try {
   assert.equal(notUpgraded.offOffer, null, "an off provider is not offered an update");
   assert.notEqual(notUpgraded.offerAfterOn, null, "turning the provider on offers the update at once");
   assert.equal(notUpgraded.offerAfterOff, null, "turning it off again takes the offer back at once");
+
+  const preferencePath = join(root, "openbot-update-preference-v1.json");
+  const missingPreference = await runCauseEffect(readUpdatePreference(preferencePath));
+  // A file from a release before the switch existed.
+  await writeFile(
+    preferencePath,
+    JSON.stringify({ version: 1, autoDownload: true, allowRemoteUpdates: true, autoInstall: true }),
+  );
+  const olderPreference = await runCauseEffect(readUpdatePreference(preferencePath));
+  await runCauseEffect(writeUpdatePreference(preferencePath, { autoUpdateProviders: true }));
+  const savedPreference = await runCauseEffect(readUpdatePreference(preferencePath));
+  report.autoUpdatePreference = {
+    missing: missingPreference.autoUpdateProviders,
+    olderFile: olderPreference.autoUpdateProviders,
+    saved: savedPreference.autoUpdateProviders,
+  };
+  assert.equal(report.autoUpdatePreference.missing, false, "the switch is off by default");
+  assert.equal(report.autoUpdatePreference.olderFile, false, "an older preference file reads as off");
+  assert.equal(olderPreference.autoInstall, true, "the other switches of an older file are kept");
+  assert.equal(report.autoUpdatePreference.saved, true, "the switch is read back after a save");
+  assert.equal(savedPreference.autoInstall, true, "a save of the switch keeps the other switches");
+
+  process.env[`OPENBOT_${CONFIGURED.toUpperCase()}_PATH`] = join(root, "own-codex");
+  try {
+    // Off: the check only offers the update, as before.
+    autoUpdateOn = false;
+    const auto = await startManager("auto-update", [MANAGED, SYSTEM, OFF, CONFIGURED]);
+    managers.push(auto.manager);
+    auto.manager.setSystemVersion(SYSTEM, OLD_VERSION);
+    auto.snapshots.length = 0;
+    auto.manager.startUpdateChecks();
+    await runCauseEffect(auto.manager.checkForUpdates()).catch(() => undefined);
+    const offOffer = auto.manager.getStatus().providers[MANAGED].availableVersion ?? null;
+    const offPhases = phases(auto.snapshots);
+    assert.ok(!offPhases[MANAGED]?.includes("downloading"), "with the switch off nothing downloads");
+    assert.notEqual(offOffer, null, "with the switch off the update is offered");
+
+    // Turned on: the update that the last check found starts at once, with the Update button's download.
+    const turnedOnEnded = nextStatus(
+      auto.manager,
+      "the automatic update to end",
+      (snapshot) => snapshot.providers[MANAGED].phase === "download-error",
+    );
+    auto.snapshots.length = 0;
+    autoUpdateOn = true;
+    await runCauseEffect(auto.manager.autoUpdateProvidersChanged());
+    await turnedOnEnded;
+    const turnedOnPhases = phases(auto.snapshots);
+    assert.ok(turnedOnPhases[MANAGED]?.includes("downloading"), "turning the switch on starts the update");
+    for (const provider of [SYSTEM, OFF, CONFIGURED])
+      assert.ok(!turnedOnPhases[provider]?.includes("downloading"), `${provider} is left alone`);
+
+    // On from the start: each check updates with no offer shown first.
+    const onStart = await startManager("auto-update-on", [MANAGED, SYSTEM, OFF, CONFIGURED]);
+    managers.push(onStart.manager);
+    onStart.manager.setSystemVersion(SYSTEM, OLD_VERSION);
+    onStart.snapshots.length = 0;
+    const onStartEnded = nextStatus(
+      onStart.manager,
+      "the automatic update to end",
+      (snapshot) => snapshot.providers[MANAGED].phase === "download-error",
+    );
+    onStart.manager.startUpdateChecks();
+    const duringCheckOffer = onStart.manager.getStatus().providers[MANAGED].availableVersion ?? null;
+    await runCauseEffect(onStart.manager.checkForUpdates()).catch(() => undefined);
+    await onStartEnded;
+    const firstDownload = onStart.snapshots.findIndex(
+      (snapshot) => snapshot.providers[MANAGED].phase === "downloading",
+    );
+    const onFromStart = {
+      offeredBeforeUpdate: onStart.snapshots
+        .slice(0, firstDownload === -1 ? undefined : firstDownload)
+        .some((snapshot) => (snapshot.providers[MANAGED].availableVersion ?? null) !== null),
+      duringCheckOffer,
+      phases: phases(onStart.snapshots),
+    };
+    report.autoUpdate = { offOffer, offPhases, turnedOnPhases, onFromStart };
+    assert.notEqual(firstDownload, -1, "with the switch on the check starts the update");
+    assert.equal(duringCheckOffer, null, "with the switch on the CLI to update is not offered");
+    assert.equal(onFromStart.offeredBeforeUpdate, false, "no offer is shown before the automatic update");
+    for (const provider of [SYSTEM, OFF, CONFIGURED])
+      assert.ok(!onFromStart.phases[provider]?.includes("downloading"), `${provider} is left alone`);
+    assert.notEqual(
+      onStart.manager.getStatus().providers[SYSTEM].availableVersion ?? null,
+      null,
+      "a CLI the user installed keeps its offer",
+    );
+  } finally {
+    delete process.env[`OPENBOT_${CONFIGURED.toUpperCase()}_PATH`];
+    autoUpdateOn = false;
+  }
 
   report.passed = true;
 } finally {

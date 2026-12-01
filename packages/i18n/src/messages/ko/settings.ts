@@ -567,6 +567,9 @@ export const messages = {
   "settings.updates.autoInstall.title": "업데이트 자동 설치",
   "settings.updates.autoInstall.description":
     "에이전트가 유휴 상태일 때 Pokebots이 다운로드한 업데이트로 다시 시작해요. 서버 멤버의 연결이 잠시 끊겨요.",
+  "settings.updates.autoUpdateProviders.title": "공급자 자동 업데이트",
+  "settings.updates.autoUpdateProviders.description":
+    "Pokebots가 다운로드한 공급자 CLI의 새 버전이 준비되면 Pokebots가 설치합니다. 진행 중인 채팅이 먼저 끝납니다. 직접 설치한 CLI는 그대로 유지됩니다.",
   "settings.updates.idleRestart.title": "Pokebots 다시 시작",
   "settings.updates.idleRestart.relaunchDescription":
     "작업 중인 에이전트가 없을 때 Pokebots이 다시 시작돼요. 새 루틴 실행은 그때까지 기다려요.",
