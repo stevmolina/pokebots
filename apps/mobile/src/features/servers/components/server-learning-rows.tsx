@@ -10,6 +10,7 @@ import { Typography } from "heroui-native";
 import Archive from "lucide-react-native/icons/archive";
 import BookOpen from "lucide-react-native/icons/book-open";
 import Brain from "lucide-react-native/icons/brain";
+import BrainCircuit from "lucide-react-native/icons/brain-circuit";
 import BrainCog from "lucide-react-native/icons/brain-cog";
 import Smile from "lucide-react-native/icons/face-slightly-smiling";
 import GitPullRequest from "lucide-react-native/icons/git-pull-request";
@@ -404,6 +405,88 @@ export function ServerThreadAutoArchiveRows({ serverId }: { serverId: string }) 
           }}
         />
       </SettingsRow>
+    </SettingsSection>
+  );
+}
+
+/**
+ * "Start chats with brain context" (`brain-context-v1`): before the first message of a new chat, the
+ * host asks the Second Brain connection of an agent what it knows about that message and adds the
+ * answer to that turn. It does nothing while no Second Brain connection is on for the agent. An
+ * owner or admin changes it; the host checks the role again.
+ */
+export function ServerBrainContextRow({ serverId }: { serverId: string }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const { loadBrainContext, setBrainContext } = useMobileWorkspaceActions();
+  const setting = useHostSetting(
+    queryKeys.brainContext(useQueryScope(), serverId),
+    () => loadBrainContext(serverId),
+    t("mobile.server.settings.brainContextLoadFailed"),
+    t("mobile.server.settings.learningSaveFailed"),
+  );
+  const current = setting.value;
+  return (
+    <SettingsSection
+      title={t("mobile.server.settings.brainContext")}
+      footer={setting.error ?? t("mobile.server.settings.brainContextDescription")}
+    >
+      <SettingsRow leading={<RowIcon icon={BrainCircuit} />}>
+        <SettingsSwitch
+          value={current?.enabled ?? false}
+          disabled={!current || setting.saving}
+          label={t("mobile.server.settings.brainContextEnable")}
+          dark={theme === "dark"}
+          onValueChange={(enabled) => {
+            if (current && enabled !== current.enabled) setting.save(() => setBrainContext(enabled, serverId));
+          }}
+        />
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
+/**
+ * Rooms listening of each agent of the host (`rooms-listening-v1`): with it on, the host waits for
+ * new messages in the Rooms of the host's Rooms sign-in and starts a turn in that agent's chat. The
+ * switch of an agent without the Rooms app stays off until the host connects it. An owner or admin
+ * changes one agent at a time; the host checks the role again.
+ */
+export function ServerRoomsListeningRows({ serverId }: { serverId: string }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const { loadRoomsListening, setRoomsListening } = useMobileWorkspaceActions();
+  const setting = useHostSetting(
+    queryKeys.roomsListening(useQueryScope(), serverId),
+    () => loadRoomsListening(serverId),
+    t("mobile.server.settings.roomsListeningLoadFailed"),
+    t("mobile.server.settings.learningSaveFailed"),
+  );
+  const current = setting.value;
+  return (
+    <SettingsSection
+      title={t("mobile.server.settings.roomsListening")}
+      footer={setting.error ?? t("mobile.server.settings.roomsListeningDescription")}
+    >
+      {current
+        ? current.agents.map((agent) => (
+            <SettingsRow
+              key={agent.id}
+              description={agent.roomsConnected ? undefined : t("mobile.server.settings.roomsListeningNotConnected")}
+            >
+              <SettingsSwitch
+                value={agent.listening}
+                disabled={setting.saving || (!agent.roomsConnected && !agent.listening)}
+                label={t("mobile.server.settings.roomsListeningAgent", { name: agent.name })}
+                dark={theme === "dark"}
+                onValueChange={(listening) => {
+                  if (listening !== agent.listening)
+                    setting.save(() => setRoomsListening({ agentId: agent.id, listening }, serverId));
+                }}
+              />
+            </SettingsRow>
+          ))
+        : null}
     </SettingsSection>
   );
 }
