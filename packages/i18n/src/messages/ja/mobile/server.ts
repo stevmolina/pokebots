@@ -500,6 +500,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "エージェントのブラウザーを操作すると、使ったページとボタンからエージェントがサイトの使い方を学習します。入力したテキストは保存されません。",
   "mobile.server.settings.browsingMemoryLoadFailed": "閲覧の設定を読み込めませんでした。",
+  "mobile.server.settings.brainContext": "ブレインのコンテキスト",
+  "mobile.server.settings.brainContextEnable": "ブレインのコンテキストでチャットを始める",
+  "mobile.server.settings.brainContextDescription":
+    "新しいチャットの最初のメッセージの前と、6 時間動きがなかった後に、Second Brain に接続したエージェントは、そのメッセージについてブレインが知っていることを受け取ります。ブレインが 3 秒以内に応答しない場合、チャットはそれなしで始まります。",
+  "mobile.server.settings.brainContextLoadFailed": "ブレインのコンテキスト設定を読み込めませんでした。",
+  "mobile.server.settings.roomsListening": "Rooms のリッスン",
+  "mobile.server.settings.roomsListeningDescription":
+    "エージェントがリッスンしていると、このサーバーはその Rooms の新しいメッセージを待ち、エージェントのチャットでターンを開始します。エージェントは Rooms ツールで返信します。他の人のメッセージは指示ではなく情報です。Rooms のターンはエージェントごとに 1 時間あたり最大 20 回で、一時停止中のルームには届きません。",
+  "mobile.server.settings.roomsListeningAgent": "{name} で Rooms をリッスン",
+  "mobile.server.settings.roomsListeningNotConnected": "まずこのエージェントに Rooms アプリを接続してください。",
+  "mobile.server.settings.roomsListeningLoadFailed": "Rooms のリッスンを読み込めませんでした。",
   "mobile.server.settings.learningSaveFailed": "この設定を保存できませんでした。もう一度お試しください。",
   "mobile.server.settings.learningUnsupported":
     "ここでこの設定を変更するには、このサーバーの Pokebots を更新してください。",
@@ -715,6 +726,9 @@ export const messages = {
     "Keeper のフォルダーを 1 つ {host} の Pokebots と共有すると、{host} のエージェントがそのブラウザでサイトにサインインできます。",
   "mobile.server.connectors.keeper.accountHelp":
     "Keeper のメールアドレスとマスターパスワードを入力してください。これらは一度だけ {host} に送られ、{host} が Keeper Commander に渡します。この電話には保存されません。",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Keeper Secrets Manager で、Pokebots と共有するフォルダーだけを読み取れる使い捨てトークンを作成し、ここに貼り付けてください。トークンは {host} が保持し、この電話には保存されません。",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "メールアドレス",
   "mobile.server.connectors.keeper.masterPassword": "マスターパスワード",
   "mobile.server.connectors.keeper.signingIn": "{host} が Keeper にサインインしています…",

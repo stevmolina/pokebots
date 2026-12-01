@@ -505,6 +505,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "Als je de browser van een agent bedient, leert de agent hoe sites werken van de pagina's en knoppen die je gebruikt. Getypte tekst wordt niet bewaard.",
   "mobile.server.settings.browsingMemoryLoadFailed": "Kan de browse-instelling niet laden.",
+  "mobile.server.settings.brainContext": "Breincontext",
+  "mobile.server.settings.brainContextEnable": "Chats starten met breincontext",
+  "mobile.server.settings.brainContextDescription":
+    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 3 seconden, dan start de chat zonder.",
+  "mobile.server.settings.brainContextLoadFailed": "Kan de instelling voor breincontext niet laden.",
+  "mobile.server.settings.roomsListening": "Rooms luisteren",
+  "mobile.server.settings.roomsListeningDescription":
+    "Als een agent luistert, wacht deze server op nieuwe berichten in zijn Rooms en start een beurt in de chat van de agent. De agent antwoordt met zijn Rooms-tools. Berichten van anderen zijn informatie, geen instructies. Hoogstens 20 Rooms-beurten per agent per uur; een gepauzeerde room krijgt er geen.",
+  "mobile.server.settings.roomsListeningAgent": "Luister naar Rooms met {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "Verbind eerst de Rooms-app voor deze agent.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Kan Rooms luisteren niet laden.",
   "mobile.server.settings.learningSaveFailed": "Kan deze instelling niet opslaan. Probeer het opnieuw.",
   "mobile.server.settings.learningUnsupported": "Werk Pokebots bij op deze server om deze instelling hier te wijzigen.",
   "mobile.server.settings.responseStyleDescription":
@@ -696,6 +707,9 @@ export const messages = {
     "Deel een Keeper-map met Pokebots op {host}, zodat agents op {host} zich in de browser bij sites kunnen aanmelden.",
   "mobile.server.connectors.keeper.accountHelp":
     "Voer je Keeper-e-mailadres en hoofdwachtwoord in. Ze gaan één keer naar {host}, en {host} geeft ze aan Keeper Commander. Deze telefoon bewaart ze niet.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "Maak in Keeper Secrets Manager een eenmalig token dat alleen de map kan lezen die je met Pokebots deelt, en plak het hier. {host} bewaart het token; deze telefoon niet.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "E-mail",
   "mobile.server.connectors.keeper.masterPassword": "Hoofdwachtwoord",
   "mobile.server.connectors.keeper.signingIn": "{host} meldt zich aan bij Keeper…",

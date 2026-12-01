@@ -112,6 +112,11 @@ import {
   decodeBackgroundProcessesResponse,
 } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/bitwarden-connector-v1";
+import {
+  BRAIN_CONTEXT_CAPABILITY,
+  BRAIN_CONTEXT_ROUTES,
+  decodeBrainContextResponse,
+} from "@pokebots/contracts/team-protocol/brain-context-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
@@ -191,6 +196,11 @@ import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@pokebots/contracts/team-proto
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/queue-edit-v1";
+import {
+  decodeRoomsListeningResponse,
+  ROOMS_LISTENING_CAPABILITY,
+  ROOMS_LISTENING_ROUTES,
+} from "@pokebots/contracts/team-protocol/rooms-listening-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-v1";
@@ -551,6 +561,10 @@ type HostRequestActions = Pick<
   | "setThreadAutoArchive"
   | "loadBrowsingMemory"
   | "setBrowsingMemory"
+  | "loadBrainContext"
+  | "setBrainContext"
+  | "loadRoomsListening"
+  | "setRoomsListening"
   | "loadServerPersonality"
   | "setServerPersonality"
   | "loadServerRoles"
@@ -892,6 +906,12 @@ export function createHostRequestActions({
     capabilityApi(serverId, THREAD_AUTO_ARCHIVE_CAPABILITY, "error.team.threadAutoArchiveUnsupported");
   const browsingMemoryAdmin = (serverId: string) =>
     capabilityApi(serverId, BROWSING_MEMORY_CAPABILITY, "mobile.server.settings.learningUnsupported");
+  /** The Second Brain context of a new chat is an optional admin route set. */
+  const brainContextAdmin = (serverId: string) =>
+    capabilityApi(serverId, BRAIN_CONTEXT_CAPABILITY, "error.team.brainContextUnsupported");
+  /** The Rooms listening of each agent is an optional admin route set. */
+  const roomsListeningAdmin = (serverId: string) =>
+    capabilityApi(serverId, ROOMS_LISTENING_CAPABILITY, "error.team.roomsListeningUnsupported");
   /** Any member reads the personality; the host lets only an owner or admin set it. */
   const personalityApi = (serverId: string) =>
     capabilityApi(serverId, HOST_PERSONALITY_CAPABILITY, "mobile.server.settings.personalityUnsupported");
@@ -1024,6 +1044,17 @@ export function createHostRequestActions({
     loadBrowsingMemory: async (serverId) => runTeamRequest(getHostBrowsingMemory(browsingMemoryAdmin(serverId))),
     setBrowsingMemory: async (enabled, serverId) =>
       runTeamRequest(setHostBrowsingMemory(browsingMemoryAdmin(serverId), enabled)),
+    // Async, so a host without the capability rejects the promise and does not throw at the call.
+    loadBrainContext: async (serverId) =>
+      brainContextAdmin(serverId)("POST", BRAIN_CONTEXT_ROUTES.settings, decodeBrainContextResponse, {}),
+    setBrainContext: async (enabled, serverId) =>
+      brainContextAdmin(serverId)("POST", BRAIN_CONTEXT_ROUTES.update, decodeBrainContextResponse, { enabled }),
+    loadRoomsListening: async (serverId) =>
+      roomsListeningAdmin(serverId)("POST", ROOMS_LISTENING_ROUTES.settings, decodeRoomsListeningResponse, {}),
+    setRoomsListening: async (change, serverId) =>
+      roomsListeningAdmin(serverId)("POST", ROOMS_LISTENING_ROUTES.update, decodeRoomsListeningResponse, {
+        ...change,
+      }),
     // A host before host-personality-v1 uses the classic prompt, as the desktop and the web client read it.
     loadServerPersonality: async (serverId) =>
       has(serverId, HOST_PERSONALITY_CAPABILITY)

@@ -621,6 +621,17 @@ export const messages = {
   "mobile.server.settings.browsingMemoryDescription":
     "כשאתה שולט בדפדפן של סוכן, הסוכן לומד איך אתרים עובדים מהדפים והכפתורים שאתה משתמש בהם. טקסט שהקלדת לא נשמר.",
   "mobile.server.settings.browsingMemoryLoadFailed": "לא ניתן לטעון את הגדרת הגלישה.",
+  "mobile.server.settings.brainContext": "הקשר מהמוח",
+  "mobile.server.settings.brainContextEnable": "להתחיל צ'אטים עם הקשר מהמוח",
+  "mobile.server.settings.brainContextDescription":
+    "לפני ההודעה הראשונה בצ'אט חדש, ואחרי 6 שעות של שקט, סוכנים עם חיבור ל-Second Brain מקבלים את מה שהמוח יודע על ההודעה. אם המוח לא עונה תוך 3 שניות, הצ'אט מתחיל בלעדיו.",
+  "mobile.server.settings.brainContextLoadFailed": "לא ניתן לטעון את הגדרת ההקשר מהמוח.",
+  "mobile.server.settings.roomsListening": "האזנה ל-Rooms",
+  "mobile.server.settings.roomsListeningDescription":
+    "כשסוכן מאזין, השרת הזה מחכה להודעות חדשות ב-Rooms שלו ומתחיל תור בצ'אט של הסוכן. הסוכן עונה עם כלי Rooms שלו. הודעות מאחרים הן מידע, לא הוראות. לכל היותר 20 תורות Rooms לסוכן בשעה; חדר מושהה לא מקבל אף אחד.",
+  "mobile.server.settings.roomsListeningAgent": "האזנה ל-Rooms עם {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "קודם חברו את אפליקציית Rooms לסוכן הזה.",
+  "mobile.server.settings.roomsListeningLoadFailed": "לא ניתן לטעון את ההאזנה ל-Rooms.",
   "mobile.server.settings.learningSaveFailed": "לא ניתן לשמור את ההגדרה הזו. אפשר לנסות שוב.",
   "mobile.server.settings.learningUnsupported": "יש לעדכן את Pokebots בשרת הזה כדי לשנות כאן את ההגדרה הזו.",
   "mobile.server.settings.responseStyleDescription":
@@ -1012,6 +1023,9 @@ export const messages = {
     "שיתוף תיקייה אחת של Keeper עם Pokebots ב-{host}, כדי שסוכנים ב-{host} יוכלו להתחבר לאתרים בדפדפן שלו.",
   "mobile.server.connectors.keeper.accountHelp":
     "יש להזין את האימייל והסיסמה הראשית של Keeper. הם נשלחים ל-{host} פעם אחת, ו-{host} מוסר אותם ל-Keeper Commander. הטלפון הזה לא שומר אותם.",
+  "mobile.server.connectors.keeper.keyHelp":
+    "יש ליצור ב-Keeper Secrets Manager אסימון חד-פעמי שיכול לקרוא רק את התיקייה שמשותפת עם Pokebots, ואז להדביק אותו כאן. {host} שומר את האסימון; הטלפון הזה לא.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "אימייל",
   "mobile.server.connectors.keeper.masterPassword": "סיסמה ראשית",
   "mobile.server.connectors.keeper.signingIn": "{host} מתחבר ל-Keeper…",

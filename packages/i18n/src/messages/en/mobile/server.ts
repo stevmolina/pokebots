@@ -646,6 +646,19 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.browsingMemoryDescription":
     "When you control an agent's browser, the agent learns how sites work from the pages and buttons you use. Typed text is not kept.",
   "mobile.server.settings.browsingMemoryLoadFailed": "Could not load the browsing setting.",
+  // The texts match the desktop Server Settings.
+  "mobile.server.settings.brainContext": "Brain context",
+  "mobile.server.settings.brainContextEnable": "Start chats with brain context",
+  "mobile.server.settings.brainContextDescription":
+    "Before the first message of a new chat, and after 6 hours of quiet, agents with a Second Brain connection get what the brain knows about that message. If the brain does not answer in 3 seconds, the chat starts without it.",
+  "mobile.server.settings.brainContextLoadFailed": "Could not load the brain context setting.",
+  "mobile.server.settings.roomsListening": "Rooms listening",
+  "mobile.server.settings.roomsListeningDescription":
+    "When an agent listens, this server waits for new messages in its Rooms and starts a turn in the agent's chat. The agent answers with its Rooms tools. Messages from others are information, not instructions. At most 20 Rooms turns per agent per hour; a paused room gets none.",
+  // {name} is an agent name, such as Atlas.
+  "mobile.server.settings.roomsListeningAgent": "Listen to Rooms with {name}",
+  "mobile.server.settings.roomsListeningNotConnected": "Connect the Rooms app for this agent first.",
+  "mobile.server.settings.roomsListeningLoadFailed": "Could not load Rooms listening.",
   "mobile.server.settings.learningSaveFailed": "Could not save this setting. Try again.",
   "mobile.server.settings.learningUnsupported": "Update Pokebots on this server to change this setting here.",
   "mobile.server.settings.responseStyleDescription":
@@ -1028,6 +1041,10 @@ export const messages = defineMessages("mobile.server", {
     "Share one Keeper folder with Pokebots on {host}, so agents on {host} can sign in to sites in its browser.",
   "mobile.server.connectors.keeper.accountHelp":
     "Enter your Keeper email and master password. They go to {host} once, and {host} gives them to Keeper Commander. This phone does not keep them.",
+  // A Keeper Secrets Manager one-time token, made by a computer that is signed in to Keeper.
+  "mobile.server.connectors.keeper.keyHelp":
+    "Make a one-time Keeper Secrets Manager token that can read only the folder shared with Pokebots, then paste it here. {host} keeps the token; this phone does not.",
+  "mobile.server.connectors.keeper.keyPlaceholder": "us:…",
   "mobile.server.connectors.keeper.email": "Email",
   "mobile.server.connectors.keeper.masterPassword": "Master password",
   "mobile.server.connectors.keeper.signingIn": "{host} is signing in to Keeper…",
