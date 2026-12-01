@@ -155,21 +155,17 @@ export interface ComposerEditorProps {
         text?: string,
       ) => undefined | Promise<ComposerPasteResult | undefined>)
     | undefined;
-  onPasteAttachments?: (
-    clipboard: DataTransfer,
-    selection: ComposerSelection,
-  ) => Promise<ComposerPasteResult | undefined> | undefined;
+  onPasteAttachments?:
+    | ((clipboard: DataTransfer, selection: ComposerSelection) => Promise<ComposerPasteResult | undefined> | undefined)
+    | undefined;
   /**
    * Writes a copy or cut that includes attachments. Other selections use the native copy. After a cut
    * removed the selection, `remaining` is the value that stays, so the draft can let go of the files
    * that the cut moved.
    */
-  onCopyAttachments?: (
-    clipboard: DataTransfer,
-    text: string,
-    attachments: DraftAttachment[],
-    remaining: string | undefined,
-  ) => void;
+  onCopyAttachments?:
+    | ((clipboard: DataTransfer, text: string, attachments: DraftAttachment[], remaining: string | undefined) => void)
+    | undefined;
   /** Offers `@everyone` in the mention picker, which a channel reads as a message to each member. */
   everyoneMention?: boolean | undefined;
   /**
