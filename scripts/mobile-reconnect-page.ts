@@ -34,6 +34,7 @@ import {
 } from "@pokebots/team-client/remote-peer";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@pokebots/team-client/webrtc-framing";
 import { Effect } from "effect";
+import { KEPT_PATH_PROBE_MS } from "../apps/mobile/src/features/workspace/model/connection-waits";
 import {
   createPeerHintStore,
   decodePeerHints,
@@ -325,10 +326,26 @@ class HostConnection {
       if (list) this.capabilityLists.set(capabilitiesKey, list);
       else list = this.capabilityLists.get(capabilitiesKey) ?? [];
     }
-    const body =
-      method === "GET" && path === TEAM_API_ROUTES.compatibility
-        ? compatibilityBody((list ?? []).includes("capability-baseline-v1"))
-        : FIRST_READ_BODY;
+    let body: TeamProtocolV2Json = FIRST_READ_BODY;
+    if (method === "GET" && path === TEAM_API_ROUTES.compatibility)
+      body = compatibilityBody((list ?? []).includes("capability-baseline-v1"));
+    if (method === "GET" && path === TEAM_API_ROUTES.agent.conversationPage("synthetic-agent"))
+      body = {
+        botId: "synthetic-agent",
+        threadId: "test-thread",
+        activeTurnId: null,
+        revision: 1,
+        messages: [
+          { id: "history", text: "Synthetic history", author: "user", status: "completed", createdAt: "2026-01-01" },
+        ],
+        references: {},
+        pageInfo: { hasOlder: false, olderCursor: null },
+      };
+    if (method === "POST" && path === TEAM_API_ROUTES.agent.messages("synthetic-agent"))
+      body = {
+        messageId: "test-message",
+        deliveries: [{ id: "test-delivery", recipientBotId: "synthetic-agent", status: "queued", position: 1 }],
+      };
     this.send(
       label,
       encodeTeamProtocolV2Frame({
@@ -665,9 +682,83 @@ async function run(options: { scenario: Scenario; mode: Mode; rt: number }): Pro
   return result;
 }
 
+/** Uses the same real peer as the phone and makes the old host stop answering at reopen. */
+async function runForeground(scenario: "stale" | "healthy" | "network-moved", mode: Mode) {
+  Object.defineProperty(globalThis, "WebSocket", { value: FarWebSocket, configurable: true, writable: true });
+  globalThis.RTCPeerConnection = FarPeerConnection;
+  const [id] = await prepareHosts(1);
+  const host = id === undefined ? undefined : hosts.get(id);
+  if (!host) throw new Error("Missing test host.");
+  const page = openPage(host.hostId, "after");
+  page.peer.setActive(true);
+  await connectAndLoad(page);
+  const connect = () =>
+    page.peer
+      .execute({
+        id: commandId(),
+        type: "connect",
+        hostId: host.hostId,
+        hostPublicKey: host.identity.publicKeyPem,
+      })
+      .then((result) => checked(result, "connect"));
+  const request = (method: string, path: string, timeoutMs?: number) =>
+    page.peer.execute({
+      id: commandId(),
+      type: "request",
+      method,
+      path,
+      body:
+        method === "POST" ? { text: "Synthetic reconnect check", attachmentDraftIds: [], replyToMessageId: null } : {},
+      timeoutMs,
+    });
+  page.peer.setActive(false);
+  clockSkew += 25_000;
+  if (scenario === "stale") holdFramesOfOldPaths();
+  document.body.innerHTML = "<h1>Mobile transport test</h1><p>Synthetic host · real WebRTC</p><ol></ol>";
+  document.body.style.cssText = "font: 24px system-ui; margin: 48px; color: #172235; background: #edf3fa";
+  const addEvent = (label: string) => {
+    const row = document.createElement("li");
+    row.textContent = `${(at() / 1000).toFixed(2)} s · ${label}`;
+    document.querySelector("ol")?.append(row);
+  };
+  t0 = performance.now();
+  addEvent(`${mode === "before" ? "Before" : "After"} · reopen after 25 seconds · ${scenario} path`);
+  page.peer.setActive(true);
+  if (scenario === "network-moved") page.peer.networkMoved();
+  const connection = await connect();
+  const keptBeforeProbe = connection.kept === true;
+  const probe = await request(
+    "GET",
+    TEAM_API_ROUTES.compatibility,
+    keptBeforeProbe && mode === "after" ? KEPT_PATH_PROBE_MS : 15_000,
+  );
+  const firstProbeMs = at();
+  addEvent(probe.ok ? "Path answered" : "Stale path detected. Replacing connection.");
+  if (!probe.ok) {
+    await connect();
+    checked(await request("GET", TEAM_API_ROUTES.compatibility, 15_000), "replacement probe");
+    addEvent("Replacement path answered");
+  }
+  checked(await request("GET", TEAM_API_ROUTES.agents.all), "agent list");
+  const [firstReadMs, firstSendMs] = await Promise.all([
+    request("GET", TEAM_API_ROUTES.agent.conversationPage("synthetic-agent")).then((result) => {
+      checked(result, "history");
+      addEvent("Host returned chat history");
+      return at();
+    }),
+    request("POST", TEAM_API_ROUTES.agent.messages("synthetic-agent")).then((result) => {
+      checked(result, "send receipt");
+      addEvent("Host returned a send receipt");
+      return at();
+    }),
+  ]);
+  killPage(page);
+  return { scenario, mode, keptBeforeProbe, probeAnswered: probe.ok, firstProbeMs, firstReadMs, firstSendMs };
+}
+
 declare global {
   interface Window {
-    mobileReconnect?: { run: typeof run };
+    mobileReconnect?: { run: typeof run; runForeground: typeof runForeground };
   }
 }
-window.mobileReconnect = { run };
+window.mobileReconnect = { run, runForeground };

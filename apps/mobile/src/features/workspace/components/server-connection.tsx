@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { MobileConnectionAnalytics } from "@/features/analytics/connection";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { subscribeNetworkMoves } from "@/shared/lib/network-path";
@@ -105,6 +106,7 @@ export const ServerConnection = memo(function ServerConnection({
   const activeRef = useRef(active);
   activeRef.current = active;
   const generation = useRef(0);
+  const foregroundDeadline = useRef<number | null>(null);
   const [analytics] = useState(() => new MobileConnectionAnalytics(mobileAnalytics));
   const membershipRefreshPending = useRef(false);
   /** When this connection last became inactive, such as when the app went to the background. */
@@ -202,8 +204,22 @@ export const ServerConnection = memo(function ServerConnection({
         const initiatingContext = context;
         const started = Date.now();
         supportLog.add("info", "connection", `${hostId} attempt ${attempt} started${check ? ", check" : ""}`);
-        return load(hostId, publicKey, client, initiatingContext).then(
+        const loading = load(hostId, publicKey, client, initiatingContext);
+        const expiresAt = foregroundDeadline.current;
+        if (!check) foregroundDeadline.current = null;
+        const bounded =
+          expiresAt === null
+            ? loading
+            : finishForegroundAttempt(loading, expiresAt, initiatingContext.isCurrent, () => {
+                foregroundDeadline.current = null;
+                generation.current += 1;
+                // Cancel the bridge commands and close the old peer before retrying.
+                void client.disconnect().catch(() => undefined);
+              });
+        return bounded.then(
           () => {
+            if (initiatingContext.isCurrent() && foregroundDeadline.current === expiresAt)
+              foregroundDeadline.current = null;
             if (initiatingContext.isCurrent()) finish("succeeded", initiatingContext.stage);
             supportLog.add("info", "connection", `${hostId} attempt ${attempt} loaded (${Date.now() - started} ms)`);
           },
@@ -243,6 +259,8 @@ export const ServerConnection = memo(function ServerConnection({
         lastStatus.current = { status, failure };
         onStatus(hostId, status, failure, resuming.current);
       },
+      undefined,
+      true,
     );
     controller.current = recovery;
     register(hostId, { client, refresh: () => recovery.refresh(), quietStart });
@@ -268,6 +286,7 @@ export const ServerConnection = memo(function ServerConnection({
       resumeTimer.current = undefined;
       resuming.current = false;
     } else if (inactiveSince.current !== null) {
+      foregroundDeadline.current = Date.now() + FOREGROUND_ATTEMPT_MS;
       // Set before the controller starts the attempt, so its first status is already quiet.
       if (resumeOnReturn.current) {
         resumeOnReturn.current = false;

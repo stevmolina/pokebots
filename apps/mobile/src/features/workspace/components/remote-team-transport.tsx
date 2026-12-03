@@ -44,6 +44,7 @@ import type {
   RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
+import { KEPT_PATH_PROBE_MS } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache, PeerHints } from "@/features/workspace/model/peer-hints";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
@@ -197,7 +198,11 @@ export const RemoteTeamTransport = memo(
     const mailbox = mailboxRef.current;
     // The server of this transport, for support log lines. Requests do not name it.
     const hostIdRef = useRef<string | null>(null);
+    const keptPath = useRef(false);
     useEffect(() => () => mailbox.dispose(), [mailbox]);
+    useEffect(() => {
+      if (!props.active) mailbox.cancelReads();
+    }, [props.active, mailbox]);
     const backgroundReads = useRef<ReturnType<typeof createRequestLimiter> | null>(null);
     backgroundReads.current ??= createRequestLimiter(BACKGROUND_READS_IN_FLIGHT);
     const backgroundLane = backgroundReads.current;
@@ -233,6 +238,13 @@ export const RemoteTeamTransport = memo(
         onDownloadProgress?: (received: number, total: number) => void,
       ): Promise<RemoteTeamCommandResult> => {
         const id = Crypto.randomUUID();
+        const deadline = next.type === "request" ? remoteWorkspaceReadTimeout(next.method, next.path) : undefined;
+        const readTimeout =
+          next.type === "request"
+            ? keptPath.current && next.method === "GET" && next.path === TEAM_API_ROUTES.compatibility
+              ? KEPT_PATH_PROBE_MS
+              : deadline
+            : undefined;
         const command: RemoteTeamCommand =
           next.type === "connect"
             ? { id, type: "connect", hostId: next.hostId, hostPublicKey: next.hostPublicKey }
@@ -246,7 +258,8 @@ export const RemoteTeamTransport = memo(
                   upload: next.upload,
                   // As on desktop and web: a read that makes the server usable fails in seconds, so a
                   // dead path does not keep the connection attempt running for the 10 min request limit.
-                  timeoutMs: remoteWorkspaceReadTimeout(next.method, next.path),
+                  timeoutMs: readTimeout,
+                  hardTimeout: readTimeout !== undefined,
                   // The transfer file, and a large file that the user asked for, can be larger than an attachment.
                   ...(next.path === INSTANCE_TRANSFER_ROUTES.export
                     ? { largeDownload: { maxBytes: INSTANCE_TRANSFER_REMOTE_BYTES, mimeType: "application/zip" } }
@@ -257,11 +270,11 @@ export const RemoteTeamTransport = memo(
                 }
               : { id, type: "disconnect" };
         const fileRef = command.type === "request" ? command.upload?.file?.ref : undefined;
-        if (!onUploadProgress && !onDownloadProgress && !fileRef) return mailbox.send(command);
+        if (!onUploadProgress && !onDownloadProgress && !fileRef) return mailbox.send(command, deadline);
         if (onUploadProgress) uploadListeners.current.set(id, onUploadProgress);
         if (onDownloadProgress) downloadListeners.current.set(id, onDownloadProgress);
         if (fileRef) uploadFiles.current.set(fileRef, (uploadFiles.current.get(fileRef) ?? 0) + 1);
-        return mailbox.send(command).finally(() => {
+        return mailbox.send(command, deadline).finally(() => {
           uploadListeners.current.delete(id);
           downloadListeners.current.delete(id);
           if (!fileRef) return;
@@ -278,13 +291,15 @@ export const RemoteTeamTransport = memo(
       () => ({
         connect: async (hostId, hostPublicKey) => {
           hostIdRef.current = hostId;
+          keptPath.current = false;
           const result = await enqueue({ type: "connect", hostId, hostPublicKey });
           if (!result.ok)
             throw referencedError(
               result.error ?? currentText().t("mobile.workspace.error.connectFailed"),
               result.reference,
             );
-          return { kept: result.kept === true };
+          keptPath.current = result.kept === true;
+          return { kept: keptPath.current };
         },
         networkChanged: () => {
           // The handle has the method only after the page has registered it.
