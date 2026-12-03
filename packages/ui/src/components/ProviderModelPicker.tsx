@@ -419,7 +419,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
       return false;
     }
     const status = entryStatus(key);
-    return providerUsable(status, props.runtimeStatuses?.[status.id]);
+    const runtime = props.runtimeStatuses?.[status.id];
+    if (providerUsable(status, runtime)) return true;
+    // An installed provider whose sign-in ended stays listed, so its panel offers Connect. Hiding it
+    // made an expired Claude sign-in on a joined server look like a missing provider.
+    return (
+      key === railOf(key) &&
+      status.state === "sign-in-required" &&
+      (status.version !== null || runtime?.phase === "ready")
+    );
   };
   /** The entries listed when the picker opened. An open rail does not drop a tab under the pointer. */
   const [openedKeys, setOpenedKeys] = createSignal<readonly RailKey[]>([]);

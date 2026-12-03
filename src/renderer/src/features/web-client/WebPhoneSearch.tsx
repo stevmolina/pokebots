@@ -1,7 +1,6 @@
 import type { AppTextKey } from "@pokebots/i18n";
 import { Button, CalendarClock, File as FileIcon, Hash, Spinner } from "@pokebots/ui";
 import {
-  type AgentResult,
   type ChannelResult,
   createRemoteSearch,
   type FileResult,
@@ -10,6 +9,7 @@ import {
   type GlobalSearchResult,
   type GlobalSearchRoutine,
   indexed,
+  indexSearchAgents,
   type MessageHit,
   type MessageResult,
   matching,
@@ -111,7 +111,7 @@ export function WebPhoneSearch(props: WebPhoneSearchProps) {
     (file) => `${file.agentId}:${file.messageId}:${file.id}`,
   );
 
-  const agentItems = createMemo(() => indexed(props.agents.map((agent): AgentResult => ({ kind: "agent", agent }))));
+  const agentItems = createMemo(() => indexSearchAgents(props.agents));
   const channelItems = createMemo(() =>
     indexed((props.channels ?? []).map((channel): ChannelResult => ({ kind: "channel", channel }))),
   );
