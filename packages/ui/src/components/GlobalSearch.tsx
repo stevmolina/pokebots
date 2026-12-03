@@ -27,7 +27,6 @@ import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
 import {
   type ActionResult,
-  type AgentResult,
   type ChannelResult,
   createRemoteSearch,
   type FileResult,
@@ -37,6 +36,7 @@ import {
   type GlobalSearchResult,
   type GlobalSearchRoutine,
   indexed,
+  indexSearchAgents,
   type MessageHit,
   type MessageResult,
   matching,
@@ -384,7 +384,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   );
 
   // Search text memoized per list change; the filter runs on every input.
-  const agentItems = createMemo(() => indexed(props.agents.map((agent): AgentResult => ({ kind: "agent", agent }))));
+  const agentItems = createMemo(() => indexSearchAgents(props.agents));
   const channelItems = createMemo(() =>
     indexed((props.channels ?? []).map((channel): ChannelResult => ({ kind: "channel", channel }))),
   );

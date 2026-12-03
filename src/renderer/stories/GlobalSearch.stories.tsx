@@ -24,7 +24,7 @@ const agents: AgentProfile[] = [
   extraAgent(chief, "launch-planner", "Launch planner", 150),
   extraAgent(research, "product-research", "Product research", 100),
   extraAgent(chief, "design-critic", "Design critic", 215),
-  extraAgent(chief, "release-notes", "Release notes", 245),
+  { ...extraAgent(chief, "release-notes", "Release notes", 245), updatedAt: "2026-08-20T14:12:00.000Z" },
   extraAgent(research, "customer-signals", "Customer signals", 30),
 ];
 

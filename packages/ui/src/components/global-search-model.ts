@@ -152,6 +152,16 @@ export function indexed<T extends ResultData>(results: T[]): Array<T & Option> {
   }));
 }
 
+/** Index the most recently active chats first. Ties keep their sidebar order. */
+export function indexSearchAgents(agents: readonly AgentProfile[]): Array<AgentResult & Option> {
+  const byActivity = agents.map((agent) => ({
+    agent,
+    activity: Date.parse(agent.updatedAt ?? "") || 0,
+  }));
+  byActivity.sort((left, right) => right.activity - left.activity);
+  return indexed(byActivity.map(({ agent }): AgentResult => ({ kind: "agent", agent })));
+}
+
 export function matching<T extends GlobalSearchResult>(items: T[], query: string): T[] {
   return query ? items.filter((item) => item.text.includes(query)) : items;
 }
@@ -162,7 +172,7 @@ export function matchingAgents(items: Array<AgentResult & Option>, query: string
     item,
     rank: agentMentionRank(item.agent, query) ?? Number.MAX_VALUE,
   }));
-  // Array sort is stable, so agents of one rank keep the sidebar order.
+  // Array sort is stable, so agents of one rank keep their activity order.
   ranked.sort((left, right) => left.rank - right.rank);
   return ranked.map(({ item }) => item);
 }
