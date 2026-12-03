@@ -174,7 +174,7 @@ export function createRemoteCommandMailbox(deliver: (command: RemoteTeamCommand)
     {
       command: RemoteTeamCommand;
       resolve: (result: RemoteTeamCommandResult) => void;
-      timer?: ReturnType<typeof setTimeout>;
+      timer: ReturnType<typeof setTimeout> | undefined;
     }
   >();
   let target: { hostId: string; hostPublicKey: string } | null = null;

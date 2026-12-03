@@ -30,7 +30,8 @@ const recovery = createRemoteConnectionRecovery(
     );
   },
   (error) => {
-    assert.equal((error as Error).message, sourceText("error.remote.desktopDidNotConnect"));
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, sourceText("error.remote.desktopDidNotConnect"));
     timeoutMs = Math.round(performance.now() - started);
   },
   (status) => {
