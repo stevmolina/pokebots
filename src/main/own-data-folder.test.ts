@@ -49,3 +49,15 @@ describe("prepareOwnDataFolder", () => {
     expect(prepareOwnDataFolder(appData, "Pokebots").move).toBe("moved");
   });
 });
+
+describe("providerRuntimeRoot with an own data folder", () => {
+  it("keeps the downloaded tools inside the build's own folder", async () => {
+    const { providerRuntimeRoot } = await import("./provider-runtime-manager");
+    expect(providerRuntimeRoot({ appData: "/a", userDataOverride: "", ownDataFolderName: "Pokebots" })).toBe(
+      join("/a", "Pokebots", "provider-runtimes"),
+    );
+    expect(providerRuntimeRoot({ appData: "/a", userDataOverride: "" })).toBe(
+      join("/a", "OpenBot", "provider-runtimes"),
+    );
+  });
+});

@@ -415,6 +415,7 @@ import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
 import { OnePasswordMachinesService } from "./onepassword-machines-service";
 import { OnePasswordMachinesStore } from "./onepassword-machines-store";
+import { readOwnDataFolderName } from "./own-data-folder";
 import { EncryptedRecordStore } from "./password-managers/encrypted-record-store";
 import { managedKeeperCommander } from "./password-managers/keeper-commander-installer";
 import { KeeperDriver, keeperKsmRecordSchema, keeperRecordSchema } from "./password-managers/keeper-driver";
@@ -1888,6 +1889,7 @@ export async function createApplicationServices({
     providerRuntimeRoot({
       appData: app.getPath("appData"),
       userDataOverride: app.commandLine.getSwitchValue("user-data-dir"),
+      ownDataFolderName: app.isPackaged ? readOwnDataFolderName(app.getAppPath()) : null,
     });
   const providerDownloads = join(app.getPath("userData"), "provider-runtimes", ".downloads");
   const hermesInstaller = new HermesInstaller({
