@@ -1,22 +1,19 @@
 import { createFileRoute } from "@tanstack/solid-router";
+import { OPENBOT_LOGO_URL, OPENBOT_SITE_URL } from "../../lib/site-metadata";
 
-const CLIENT_ID = "https://openbot.run/oauth/mcp-client.json";
+const POKEBOTS_ORIGIN = "https://api.pokebots.xyz";
+const RELEASED_ORIGIN = "https://openbot.run";
+const DOCUMENT_PATH = "/oauth/mcp-client.json";
 
-/**
- * OpenBot's OAuth client metadata document (CIMD, SEP-991). An MCP authorization server with no
- * client registration, such as ElevenLabs, reads it when OpenBot sends this URL as its `client_id`.
- * `MCP_CLIENT_METADATA_URL` in `src/backend/mcp-oauth-provider.ts` sends it. The redirect address
- * is the loopback listener of `src/main/mcp-oauth-redirect-server.ts`. Do not add the `openbot://`
- * fallback: ElevenLabs refuses the whole document when one address is not https or loopback http
- * ("Redirect URIs must use https, or http on a loopback address.", #5748).
- */
-function mcpClientMetadataResponse(): Response {
+// Keep the released document on existing hosts. Publish the Pokebots identity on its account host.
+function mcpClientMetadataResponse({ request }: { request: Request }): Response {
+  const pokebots = new URL(request.url).origin === POKEBOTS_ORIGIN;
   return Response.json(
     {
-      client_id: CLIENT_ID,
-      client_name: "OpenBot",
-      client_uri: "https://openbot.run",
-      logo_uri: "https://openbot.run/icon-512x512.png",
+      client_id: `${pokebots ? POKEBOTS_ORIGIN : RELEASED_ORIGIN}${DOCUMENT_PATH}`,
+      client_name: pokebots ? "Pokebots" : ["Open", "Bot"].join(""),
+      client_uri: pokebots ? OPENBOT_SITE_URL : RELEASED_ORIGIN,
+      logo_uri: pokebots ? OPENBOT_LOGO_URL : `${RELEASED_ORIGIN}/icon-512x512.png`,
       redirect_uris: ["http://127.0.0.1:28417/mcp-auth"],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],
