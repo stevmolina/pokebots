@@ -38,6 +38,7 @@ import {
 import { Dynamic } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
+import { AllMachinesMark } from "../servers/MachineIcon";
 import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
 import { shortcutText } from "../shortcuts/shortcut-registry";
@@ -72,6 +73,7 @@ export function SidebarProfileMenu(props: {
   let trigger: HTMLElement | undefined;
   const servers = () => sidebar.serverMenu?.servers ?? [];
   const active = createMemo(() => servers().find((server) => server.active));
+  const allSelected = () => sidebar.serverMenu?.allMachines?.active === true || sidebar.machineChips?.chosen === null;
   const online = () => (active()?.state ?? "online") === "online";
   const account = () => props.pages.account;
   const name = () => account()?.name?.trim() || account()?.email || sidebar.serverName;
@@ -92,7 +94,16 @@ export function SidebarProfileMenu(props: {
           <Show
             when={account()}
             fallback={
-              <ServerMark server={active() ?? { id: sidebar.serverName, name: sidebar.serverName, logoUrl: null }} />
+              <Show
+                when={allSelected()}
+                fallback={
+                  <ServerMark
+                    server={active() ?? { id: sidebar.serverName, name: sidebar.serverName, logoUrl: null }}
+                  />
+                }
+              >
+                <AllMachinesMark />
+              </Show>
             }
           >
             {(user) => <UserAvatar user={user()} decorative />}
@@ -103,9 +114,7 @@ export function SidebarProfileMenu(props: {
           <span class="sidebar-footer-meta">
             <span class="sidebar-footer-name">{name()}</span>
             <span class="sidebar-footer-sub">
-              {sidebar.serverMenu?.allMachines?.active || (sidebar.machineChips && sidebar.machineChips.chosen === null)
-                ? t("server.allMachines.title")
-                : (active()?.name ?? sidebar.serverName)}
+              {allSelected() ? t("server.allMachines.title") : (active()?.name ?? sidebar.serverName)}
             </span>
           </span>
         </Show>
@@ -154,8 +163,6 @@ export function SidebarProfileMenu(props: {
                 <div class="sidebar-footer-machines-grid">
                   <Show when={menu().servers.length > 1 && (menu().allMachines || sidebar.machineChips)}>
                     {(() => {
-                      const allSelected = () =>
-                        menu().allMachines?.active === true || sidebar.machineChips?.chosen === null;
                       return (
                         <DropdownMenu.Item
                           class="sidebar-footer-machine-tile"
@@ -166,7 +173,7 @@ export function SidebarProfileMenu(props: {
                           }}
                         >
                           <span class="sidebar-footer-machine-icon" aria-hidden="true">
-                            <LayoutGrid class="size-3.5" />
+                            <AllMachinesMark />
                           </span>
                           <span class="sidebar-footer-menu-label">{t("files.type.all")}</span>
                           <Show when={allSelected()}>
@@ -178,8 +185,6 @@ export function SidebarProfileMenu(props: {
                   </Show>
                   <For each={menu().servers} keyed={(server) => server.id}>
                     {(server) => {
-                      const allSelected = () =>
-                        menu().allMachines?.active === true || sidebar.machineChips?.chosen === null;
                       const selected = () => !allSelected() && server().active;
                       const isOnline = () => server().state === "online";
                       return (
