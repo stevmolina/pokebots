@@ -12,8 +12,22 @@ The Cloudflare Worker build remains available for other deployments. No desktop 
 - Runtime: one replica, port 3000, 1 GiB memory, one CPU.
 - Mount: `/srv/pokebots-auth/data` to `/data`. Keep it on the same node.
 - Update and rollback: `stop-first`, one task at a time. Never use `start-first` with SQLite.
+- Deploy gate: the start checks that the ticket key signs a ticket that verifies against
+  `REMOTE_TICKET_PUBLIC_JWKS`. It exits 1 when it does not. `/health/ready` runs the same check, and
+  the image health check calls it. The Swarm update config is `FailureAction: rollback`, `Monitor: 120s`,
+  so a new task that exits or becomes unhealthy is replaced by the previous service spec (image and
+  environment). With `stop-first`, a refused deploy costs about 20 to 90 s of downtime, not an outage.
+- Optional keys (Slack route, Discord route, Telegram) never stop tickets. A wrong one turns off only
+  its feature and logs one error line. Add each route key's public JWK to `REMOTE_TICKET_PUBLIC_JWKS`.
 - Account service domains: `api.pokebots.xyz` and `app.pokebots.xyz`, HTTPS through Traefik.
 - A GitHub push webhook calls Dokploy directly. Only `main` and matching watch paths deploy.
+  The watch paths are the image's real build inputs (set 2026-12-03 through the API):
+  `apps/auth-api/**`, `apps/site-router/src/**`, `packages/{i18n,ui,contracts,team-client,brand,telemetry,user-errors,logging}/**`
+  (one entry each), `src/renderer/src/**`, `src/renderer/stories/**`, `scripts/web-stylesheet.ts`,
+  `scripts/tailwind-property-fallback.ts`, `resources/agent-import/**`, `CHANGELOG.md`,
+  `apps/mobile/CHANGELOG.md`, `docker/auth-api.Dockerfile*`, `patches/**`, `bun.lock`, `bunfig.toml`,
+  `package.json`, `tsconfig*.json`. When the build reads a new path, add it here and in Dokploy.
+  Do not use negated patterns.
   There is no GitHub Actions deployment job. Keep the webhook URL private.
 - Credentials belong to Doppler `pokebots/prd` and Dokploy runtime settings. They are not build args.
   Do not enable Dokploy's environment-file creation for this image.
@@ -53,6 +67,7 @@ Run one command at a time:
 
 ```sh
 bun scripts/auth-api-storage-e2e.ts
+SELF_HOSTED=1 bun run --cwd apps/auth-api build && bun scripts/auth-api-optional-keys-e2e.ts
 bun run --cwd apps/auth-api typecheck
 AUTH_API_SMOKE_ORIGIN=http://127.0.0.1:3000 bun scripts/auth-api-self-hosted-smoke.ts
 ```
