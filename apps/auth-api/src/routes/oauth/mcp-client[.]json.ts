@@ -11,7 +11,7 @@ function mcpClientMetadataResponse({ request }: { request: Request }): Response 
   return Response.json(
     {
       client_id: `${pokebots ? POKEBOTS_ORIGIN : RELEASED_ORIGIN}${DOCUMENT_PATH}`,
-      client_name: pokebots ? "Pokebots" : ["Open", "Bot"].join(""),
+      client_name: pokebots ? "Pokebots" : "OpenBot",
       client_uri: pokebots ? OPENBOT_SITE_URL : RELEASED_ORIGIN,
       logo_uri: pokebots ? OPENBOT_LOGO_URL : `${RELEASED_ORIGIN}/icon-512x512.png`,
       redirect_uris: ["http://127.0.0.1:28417/mcp-auth"],
