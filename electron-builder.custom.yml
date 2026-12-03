@@ -28,12 +28,16 @@
 # the app again did not help. `scripts/custom-build-install.sh` then signs the app again with a
 # local certificate, so the signer stays the same from build to build and a grant stays valid. Do not
 # change the app ID or the certificate name "OpenBot Custom Local Signing": the grants would go.
-# The data folder and the keychain item "OpenBot Safe Storage" do not change with `productName`:
-# Electron names the app from `productName` in `package.json`, which stays "OpenBot", and the app
-# sets its name to "OpenBot" again (`src/main/index.ts`).
+# The data folder is "Pokebots" (`extraMetadata` below); the first start moves the old "OpenBot" folder
+# over. The keychain item "OpenBot Safe Storage" does not change: Electron names the app from
+# `productName` in `package.json`, which stays "OpenBot", and the app sets its name to "OpenBot" again
+# (`src/main/index.ts`).
 # Keep the rest of this file in step with `electron-builder.yml`.
 appId: app.openbot.custom
 productName: Pokebots
+# Its own data folder, so Pokebots and the official OpenBot run side by side (src/main/own-data-folder.ts).
+extraMetadata:
+  openbotUserDataName: Pokebots
 copyright: Copyright © 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością
 asar: true
 artifactName: ${productName}-${version}-${arch}.${ext}
