@@ -2,6 +2,7 @@
 // uses it. The services of the app and the server safe mode (`server-safe-mode.ts`) make the account
 // manager in the same way, so both read the same session file and the same host credentials.
 import { join } from "node:path";
+import { selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
 import { sourceText } from "@pokebots/i18n/source";
 import { app, net } from "electron";
 import { CentralAuthManager, readCentralAuthApiUrl, readMobileConnectApiUrl } from "./central-auth-manager";
@@ -63,6 +64,12 @@ export function centralAuthApiUrl(): string {
     process.env.OPENBOT_AUTH_API_URL,
     app.isPackaged ? "https://api.openbot.run" : "http://127.0.0.1:3100",
   );
+}
+
+/** The account host that publishes the Pokebots client metadata document. */
+export function accountMcpClientMetadataUrl(): string | undefined {
+  const origin = selfHostedApiOrigin(process.env.OPENBOT_AUTH_API_URL);
+  return origin === "https://api.pokebots.xyz" ? `${origin}/oauth/mcp-client.json` : undefined;
 }
 
 /** The account manager of userData. The caller initializes and disposes it. */

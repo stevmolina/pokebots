@@ -67,9 +67,12 @@ import {
 import { withTimeout } from "./with-timeout";
 
 /**
- * OpenBot's OAuth client metadata document. `apps/auth-api` serves it, and its `redirect_uris`
- * must hold every address that `redirectUrl` can be for this document. The `localhost` form comes
- * only from an RFC 7591 registration, never from this document.
+ * The released client metadata document URL: the identity a build with no account service of its
+ * own sends, and the one the upstream account service serves at this path. A deployment with its
+ * own account service sends that service's address instead
+ * (`McpOAuthOptions.clientMetadataUrl`), and the service serves a document that names that
+ * address. A record saved with this URL stays a document client of this app whatever identity the
+ * current run sends.
  */
 const MCP_CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
 
@@ -244,6 +247,14 @@ export interface McpOAuthOptions {
    * loopback names.
    */
   deepLinkRedirectUrl?: () => string | undefined;
+  /**
+   * The client metadata document (CIMD, SEP-991) URL that names this app to an authorization
+   * server with no RFC 7591 registration: the account service of this deployment answers for it,
+   * and the document it serves at that address names the address itself. An https URL only: the
+   * SDK refuses any other as a `client_id`. Unset keeps the released identity, which the upstream
+   * account service serves, and records saved with that identity stay valid.
+   */
+  clientMetadataUrl?: string | undefined;
   /** How long a sign-in may stay open before the wait is abandoned. */
   signInTimeoutMs?: number;
   /** How long a token exchange may hold a thread start or a test before the stored token answers. */
@@ -1011,6 +1022,7 @@ export class McpOAuth implements McpOAuthAuthority {
       state,
       storage: guarded,
       redirectUrl: this.#options.redirectUrl,
+      clientMetadataUrl: this.#options.clientMetadataUrl,
       // A page that an opener shows is not in this computer's browser, which is what opens the deep link.
       // A relayed page opens on a computer that can name its own.
       deepLinkRedirectUrl: open ? () => openedDeepLinkRedirectUrl : this.#options.deepLinkRedirectUrl,
@@ -1031,6 +1043,11 @@ interface ClientProviderOptions {
   state: string | null;
   storage: McpOAuthStorage;
   redirectUrl: string;
+  /**
+   * The client metadata document URL of this run, or the released one when no account service of
+   * the deployment is configured. See `McpOAuthOptions.clientMetadataUrl`.
+   */
+  clientMetadataUrl?: string | undefined;
   /** The deep link to register after `localhost` got no grant back, or unset. See `McpOAuthOptions`. */
   deepLinkRedirectUrl?: (() => string | undefined) | undefined;
   openExternal: (url: string) => Promise<void>;
@@ -1075,14 +1092,18 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   /** Full discovery for this attempt, including custom protected-resource metadata. */
   #discoveryState: OAuthDiscoveryState | undefined;
   /**
-   * The client metadata document (CIMD, SEP-991) that names OpenBot. Set in `saveDiscoveryState`
-   * only for an authorization server with no RFC 7591 registration endpoint; ElevenLabs accepts only
-   * this. The SDK uses it only when the server sets `client_id_metadata_document_supported`. A server
-   * with a registration endpoint keeps the registration, so a sign-in that works now does not change
-   * to a different client. When that server refuses the registration, `watchRegistration` gives the
-   * SDK the document client instead.
+   * The client metadata document (CIMD, SEP-991) that names this app: the identity of this run,
+   * from the deployment's account service, or the released one when no service is configured. Set
+   * in `saveDiscoveryState` only for an authorization server with no RFC 7591 registration
+   * endpoint; ElevenLabs accepts only this. The SDK uses it only when the server sets
+   * `client_id_metadata_document_supported`. A server with a registration endpoint keeps the
+   * registration, so a sign-in that works now does not change to a different client. When that
+   * server refuses the registration, `watchRegistration` gives the SDK the document client
+   * instead.
    */
   clientMetadataUrl?: string;
+  /** The document URL of this run: the deployment's own, or the released one. */
+  readonly #documentUrl: string;
   /** Set when the SDK is told to register, and cleared when it saves what it registered. */
   #registrationPending = false;
   /** The status the authorization server answered the pending registration with. */
@@ -1092,6 +1113,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
+    this.#documentUrl = options.clientMetadataUrl ?? MCP_CLIENT_METADATA_URL;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
     // `127.0.0.1`, then `localhost`, then the deep link, and then `127.0.0.1` again. TradingView's
     // firewall blocks a sign-in page that names either loopback name, and lets the deep link through
@@ -1290,12 +1312,12 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     // A server with a registration endpoint gets the document only when it refuses the registration
     // (`watchRegistration`), so it decides again on each sign-in. Releases 0.71 to 0.73 saved the
     // document after YNAB's `invalid_redirect_uri`, and YNAB refuses it on its page (#12367).
-    if (client.client_id === MCP_CLIENT_METADATA_URL && discovery?.authorizationServerMetadata?.registration_endpoint)
+    if (this.#isDocumentClient(client.client_id) && discovery?.authorizationServerMetadata?.registration_endpoint)
       return this.#register();
     // The last browser trip on the address of this registration got no grant back: register the
     // next address (see the constructor). A client metadata document lists only one address.
     const retry = this.#retryRedirectUrl;
-    if (retry && client.client_id !== MCP_CLIENT_METADATA_URL && !registersAddress(client.redirect_uris, retry))
+    if (retry && !this.#isDocumentClient(client.client_id) && !registersAddress(client.redirect_uris, retry))
       return this.#register();
     // A registration made before its scope named `offline_access` refuses the request that adds it.
     // Only a scope from the resource's metadata is checked: with no scope to send, nothing is added.
@@ -1396,7 +1418,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       await response.body?.cancel();
       return Response.json(
         {
-          client_id: MCP_CLIENT_METADATA_URL,
+          client_id: this.#documentUrl,
           redirect_uris: [this.#options.redirectUrl],
           token_endpoint_auth_method: "none",
         },
@@ -1466,6 +1488,16 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return endpoint && URL.canParse(endpoint) ? new URL(endpoint).href : null;
   }
 
+  /**
+   * Whether `clientId` is one of this app's client metadata documents: the identity of this run,
+   * or the released one that an earlier version saved. A document client is not a registration:
+   * the server that offers registration decides again on each sign-in, and one that refuses the
+   * registration gets the document of the current identity.
+   */
+  #isDocumentClient(clientId: string | undefined): boolean {
+    return clientId === this.#documentUrl || clientId === MCP_CLIENT_METADATA_URL;
+  }
+
   /** No client, which makes the SDK register next. */
   #register(): undefined {
     this.#registrationPending = true;
@@ -1499,15 +1531,16 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         // refuses a client with no `redirect_uris`, so the address of this run is added, as a
         // registration has it. A later run on another port then uses the document again.
         // A client already on file is only bound to its issuer here, and keeps its method.
-        const client: OAuthClientInformationFull =
-          information.client_id === MCP_CLIENT_METADATA_URL
-            ? { ...information, redirect_uris: [this.#options.redirectUrl], token_endpoint_auth_method: "none" }
-            : information.client_id === stored?.client_id
-              ? information
-              : withIssuedSecretMethod(
-                  information,
-                  this.#discoveryState?.authorizationServerMetadata?.token_endpoint_auth_methods_supported,
-                );
+        // The released document URL counts too: a record an earlier version saved is a document
+        // client of this app the same way, whatever identity the current run sends.
+        const client: OAuthClientInformationFull = this.#isDocumentClient(information.client_id)
+          ? { ...information, redirect_uris: [this.#options.redirectUrl], token_endpoint_auth_method: "none" }
+          : information.client_id === stored?.client_id
+            ? information
+            : withIssuedSecretMethod(
+                information,
+                this.#discoveryState?.authorizationServerMetadata?.token_endpoint_auth_methods_supported,
+              );
         // The tokens on file belong to the client on file: the silent refresh and the revocation at
         // sign-out send them with it. A sign-in that registers again keeps its client here until its
         // grant is exchanged, so a cancel or a timeout keeps the stored sign-in usable (#6975).
@@ -1696,7 +1729,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         this.#activeIssuer = discovery.authorizationServerUrl;
         this.#discoveryState = discovery;
         const metadata = discovery.authorizationServerMetadata;
-        if (metadata && !metadata.registration_endpoint) this.clientMetadataUrl = MCP_CLIENT_METADATA_URL;
+        if (metadata && !metadata.registration_endpoint) this.clientMetadataUrl = this.#documentUrl;
         // A pre-1.31 record has no safe issuer when its discovery state is absent. Do not let a
         // malicious resource install its authorization server as the binding for that record.
         // When old discovery exists, keep it until the old credentials have been stamped.
