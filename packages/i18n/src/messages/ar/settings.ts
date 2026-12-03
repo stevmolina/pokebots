@@ -750,6 +750,9 @@ export const messages = {
   "settings.voice.speech.model.description": "يقرأ الردود بصوت عالٍ على هذا الحاسوب، في 31 لغة.",
   "settings.voice.speech.readReplies.title": "قراءة الردود بصوت عالٍ",
   "settings.voice.speech.readReplies.description": "عندما تُملي رسالة، يُقرأ الرد بصوت عالٍ. أَمْلِ مرة أخرى لإيقافه.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (تجريبي)",
+  "settings.voice.geminiLive.description":
+    "استخدم Gemini للمحادثات الصوتية إذا كان هذا الخادم يدعمه. تتلقى Google الصوت وردود الوكيل. تنتهي المكالمات بعد خمس دقائق.",
   "settings.voice.speech.codexLive.title": "صوت Codex المباشر",
   "settings.voice.speech.codexLive.description":
     "تستخدم المحادثات الصوتية مع أي وكيل الصوت المباشر من OpenAI بتسجيل دخولك إلى Codex. يُرسَل صوتك وطلباتك وردود الوكيل إلى OpenAI.",

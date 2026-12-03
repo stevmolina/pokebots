@@ -730,6 +730,9 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Leggi le risposte ad alta voce",
   "settings.voice.speech.readReplies.description":
     "Quando detti un messaggio, la risposta viene letta ad alta voce. Detta di nuovo per fermarla.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (sperimentale)",
+  "settings.voice.geminiLive.description":
+    "Usa Gemini per le conversazioni vocali se questo server lo supporta. Google riceve l’audio e le risposte dell’agente. Le chiamate terminano dopo cinque minuti.",
   "settings.voice.speech.codexLive.title": "Voce dal vivo di Codex",
   "settings.voice.speech.codexLive.description":
     "Le conversazioni vocali con qualsiasi agente usano la voce dal vivo di OpenAI con il tuo accesso a Codex. La tua voce, le tue richieste e le risposte dell'agente vanno a OpenAI.",

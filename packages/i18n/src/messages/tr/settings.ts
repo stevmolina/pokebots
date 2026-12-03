@@ -730,6 +730,9 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Yanıtları sesli oku",
   "settings.voice.speech.readReplies.description":
     "Bir mesajı dikte ettiğinizde yanıt sesli okunur. Durdurmak için yeniden dikte edin.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (deneysel)",
+  "settings.voice.geminiLive.description":
+    "Bu sunucu destekliyorsa sesli görüşmeler için Gemini kullanın. Google, ses verilerini ve ajanın yanıtlarını alır. Aramalar beş dakika sonra sona erer.",
   "settings.voice.speech.codexLive.title": "Codex canlı ses",
   "settings.voice.speech.codexLive.description":
     "Herhangi bir ajanla sesli konuşmalar, Codex oturumunla OpenAI canlı sesini kullanır. Sesin, isteklerin ve ajanın yanıtları OpenAI'ye gider.",
