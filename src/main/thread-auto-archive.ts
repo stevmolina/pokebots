@@ -24,6 +24,8 @@ const THREAD_AUTO_ARCHIVE_INTERVAL_MS = 5 * 60_000;
 /** The first sweep waits for the start of the agents. */
 const FIRST_SWEEP_DELAY_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
+// Give people time to continue a conversation that still links completed pull requests.
+const PULL_REQUEST_IDLE_MS = DAY_MS;
 /** The GitHub calls of one sweep, and those of them without a sign-in (GitHub permits 60 an hour without). */
 const SIGNED_IN_BUDGET = 30;
 const ANONYMOUS_BUDGET = 4;
@@ -254,6 +256,7 @@ export interface ThreadAutoArchiveSchedulerOptions {
   preference: () => ThreadAutoArchiveSetting;
   sweep: (policy: {
     idleBefore: string | null;
+    pullRequestIdleBefore: string;
     pullRequests: PullRequestStates | null;
   }) => Effect.Effect<{ idle: number; pullRequests: number }>;
   pullRequests: GitHubPullRequestStates;
@@ -308,6 +311,7 @@ export class ThreadAutoArchiveScheduler {
     this.#options.pullRequests.beginSweep();
     const result = yield* this.#options.sweep({
       idleBefore: idleMs === null ? null : new Date(now - idleMs).toISOString(),
+      pullRequestIdleBefore: new Date(now - PULL_REQUEST_IDLE_MS).toISOString(),
       pullRequests: setting.mergedPullRequests ? this.#options.pullRequests.state : null,
     });
     if (result.idle + result.pullRequests > 0) logger.info("Archived side threads by themselves.", result);

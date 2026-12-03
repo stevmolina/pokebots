@@ -121,7 +121,7 @@ async function waitForExits(): Promise<void> {
 
 async function run(
   args: string[],
-  options: { readyDelayMs?: number; prewarm?: boolean; dispose?: boolean },
+  options: { readyDelayMs?: number; startDeadlineMs?: number; prewarm?: boolean; dispose?: boolean },
 ): Promise<Case> {
   children.length = 0;
   let starts = 0;
@@ -132,7 +132,7 @@ async function run(
       return stdioHost(args, options.readyDelayMs);
     },
     statementDeadlineMs: STATEMENT_DEADLINE_MS,
-    hostStartDeadlineMs: START_DEADLINE_MS,
+    hostStartDeadlineMs: options.startDeadlineMs ?? START_DEADLINE_MS,
     onStatementSettled: (durationMs) => settledMs.push(durationMs),
   });
   if (options.prewarm) {
@@ -155,7 +155,11 @@ async function run(
 try {
   await mkdir(OUT, { recursive: true });
 
-  const slowStart = await run(["--disable-warning=ExperimentalWarning", HOST], { readyDelayMs: READY_DELAY_MS });
+  const slowStart = await run(["--disable-warning=ExperimentalWarning", HOST], {
+    readyDelayMs: READY_DELAY_MS,
+    // CI can take more than one second to start Node before the deliberate ready delay.
+    startDeadlineMs: 8_000,
+  });
   report.slowStart = slowStart;
   assert.equal(slowStart.failure, null, "the slow start ended the first statement");
   assert.equal(slowStart.starts, 1);

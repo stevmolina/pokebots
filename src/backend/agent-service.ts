@@ -7144,12 +7144,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Archives the idle side threads of every agent, as the person's Archive does (`thread-auto-archive-v1`).
    * A thread is idle when no turn runs, no message is queued, no teammate's answer is awaited, no
    * question waits for a person and no provider session runs background work. An idle thread is
-   * archived when its last activity is before `idleBefore`, or when every GitHub pull request that its
-   * messages link is merged or closed. Each agent gets one change event.
+   * archived when its last activity is before `idleBefore`, or when it passes the separate pull
+   * request inactivity cutoff and every linked GitHub pull request is merged or closed.
+   * Each agent gets one change event.
    */
   readonly autoArchiveThreads = Effect.fn("AgentService.autoArchiveThreads")(function* (
     this: AgentService,
-    policy: { idleBefore: string | null; pullRequests: PullRequestStates | null },
+    policy: {
+      idleBefore: string | null;
+      pullRequestIdleBefore: string;
+      pullRequests: PullRequestStates | null;
+    },
   ): Effect.fn.Return<{ idle: number; pullRequests: number }> {
     const result = { idle: 0, pullRequests: 0 };
     if (policy.idleBefore === null && policy.pullRequests === null) return result;
@@ -7159,7 +7164,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const task of this.#tasks.autoArchivable(agent.id)) {
         let reason: "idle" | "pullRequests" | null =
           policy.idleBefore !== null && task.updatedAt < policy.idleBefore ? "idle" : null;
-        if (!reason && policy.pullRequests) {
+        if (!reason && policy.pullRequests && task.updatedAt < policy.pullRequestIdleBefore) {
           const refs = this.#threadPullRequests(task);
           if (refs && refs.length > 0) {
             let done = true;
