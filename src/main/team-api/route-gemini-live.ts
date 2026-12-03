@@ -5,6 +5,7 @@ import {
   GEMINI_LIVE_LIMIT_MS,
   GEMINI_LIVE_ROUTES,
   GEMINI_LIVE_SETUP,
+  GEMINI_LIVE_TASK_SETUP,
   geminiLiveField,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { sourceText } from "@pokebots/i18n/source";
@@ -18,7 +19,7 @@ export function geminiLiveEnabled(): boolean {
   return process.env.POKEBOTS_GEMINI_LIVE === "1" && Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-async function mintGeminiLiveToken(key: string): Promise<string> {
+async function mintGeminiLiveToken(key: string, taskSetup: boolean): Promise<string> {
   const now = Date.now();
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
     method: "POST",
@@ -27,7 +28,7 @@ async function mintGeminiLiveToken(key: string): Promise<string> {
       uses: 1,
       expireTime: new Date(now + GEMINI_LIVE_LIMIT_MS).toISOString(),
       newSessionExpireTime: new Date(now + 60_000).toISOString(),
-      bidiGenerateContentSetup: GEMINI_LIVE_SETUP,
+      bidiGenerateContentSetup: taskSetup ? GEMINI_LIVE_TASK_SETUP : GEMINI_LIVE_SETUP,
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -62,12 +63,14 @@ export class GeminiLiveRoute {
     }
 
     if (path === GEMINI_LIVE_ROUTES.token) {
+      const body = await readJson(request);
+      const taskSetup = isDynamicRecord(body) && body.taskSetup === true;
       if (Date.now() < this.#nextTokenAt) throw new HttpError(429, sourceText("error.voice.live.disconnected"));
       this.#nextTokenAt = Date.now() + 5000;
       try {
-        const token = await mintGeminiLiveToken(key);
+        const token = await mintGeminiLiveToken(key, taskSetup);
         context.response.setHeader("Cache-Control", "no-store");
-        return json(200, { token });
+        return json(200, { token, ...(taskSetup ? { taskSetup } : {}) });
       } catch {
         throw new HttpError(409, sourceText("error.voice.live.disconnected"));
       }
