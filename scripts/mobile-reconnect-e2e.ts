@@ -19,7 +19,7 @@
 // fails or `after` is not faster where the hints apply.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { chromium } from "playwright-core";
@@ -145,6 +145,51 @@ async function main(): Promise<void> {
     // Real addresses in the candidates, so the host in the same page reaches the phone's connection.
     args: ["--disable-features=WebRtcHideLocalIpsWithMdns"],
   });
+  if (process.argv.includes("--foreground")) {
+    try {
+      const results = [];
+      for (const scenario of ["healthy", "stale", "network-moved"] as const) {
+        for (const mode of MODES) {
+          const record = scenario === "stale" && process.argv.includes("--record");
+          const context = await browser.newContext(
+            record ? { viewport: { width: 900, height: 500 }, recordVideo: { dir: OUT } } : {},
+          );
+          const page = await context.newPage();
+          await page.route(PAGE_URL, (route) =>
+            route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Foreground recovery</title>" }),
+          );
+          await page.goto(PAGE_URL);
+          await page.addScriptTag({ content: script });
+          const result = await page.evaluate(
+            ({ scenario, mode }) => {
+              if (!window.mobileReconnect) throw new Error("The page has no harness.");
+              return window.mobileReconnect.runForeground(scenario, mode);
+            },
+            { scenario, mode },
+          );
+          const video = page.video();
+          if (record) {
+            await page.screenshot({ path: resolve(OUT, `stale-${mode}.png`) });
+            // Hold the final measured events for the viewer.
+            await page.waitForTimeout(1_600);
+          }
+          await context.close();
+          if (video) renameSync(await video.path(), resolve(OUT, `stale-${mode}.webm`));
+          results.push(result);
+          logger.info(JSON.stringify(result));
+          assert.equal(result.keptBeforeProbe, scenario !== "network-moved");
+          assert.equal(result.probeAnswered, scenario !== "stale");
+        }
+      }
+      const before = results.find((result) => result.scenario === "stale" && result.mode === "before");
+      const after = results.find((result) => result.scenario === "stale" && result.mode === "after");
+      assert.ok(before && after && after.firstProbeMs < before.firstProbeMs);
+      writeFileSync(resolve(OUT, "foreground.json"), JSON.stringify(results, null, 2));
+      return;
+    } finally {
+      await browser.close();
+    }
+  }
   const results: RunResult[] = [];
   try {
     for (const scenario of SCENARIOS)
