@@ -6,8 +6,10 @@
 //    resume the same provider thread rather than start a new one, which would lose its own context.
 // 2. The same signal reaches the driver daemon while OpenBot quits. Its exit must not deactivate the
 //    stored sessions, which the next run resumes.
-// 3. Control: a daemon that dies while OpenBot keeps running still deactivates them, because the live
-//    sessions then hold a tool set that is not the one they would be given now.
+// 3. Control: a daemon that dies while OpenBot keeps running still refreshes them, because the live
+//    sessions then hold a tool set that is not the one they would be given now. An OpenCode session
+//    is deactivated. A Codex session is released and stays active: its next turn loads the same
+//    thread again with the current tools, or replaces it when the instructions changed.
 // 4. The runtime then starts that daemon again by itself and gives the agents the tools again (#12347):
 //    on a server, no panel can check the driver again.
 // `bun run test:provider-exit-session`. Writes .openbot-build/provider-exit-session-e2e/report.json.
@@ -348,14 +350,22 @@ try {
     sessionState: sessionState(agent.id, firstThread),
   };
 
-  // 4. Control: a daemon that dies while OpenBot runs still deactivates the session.
+  // 4. Control: a daemon that dies while OpenBot runs still refreshes the session.
   await runCauseEffect(whileRunning.runtime.warmUp());
+  const beforeKill = protocol().length;
   await killDaemon(whileRunning);
-  const deactivated = await waitFor("the session to be deactivated", () => {
-    const current = sessionState(agent.id, firstThread);
-    return current !== "active" && current;
-  });
-  report.driverExitWhileRunning = { announcements: whileRunning.announced.count, sessionState: deactivated };
+  const refreshed = await waitFor(
+    PROVIDER === "codex" ? "the session to be released" : "the session to be deactivated",
+    () => {
+      const current = sessionState(agent.id, firstThread);
+      if (PROVIDER !== "codex") return current !== "active" && current;
+      const released = protocol()
+        .slice(beforeKill)
+        .some((line) => line.method === "thread/unsubscribe" && line.threadId === firstThread);
+      return released && current;
+    },
+  );
+  report.driverExitWhileRunning = { announcements: whileRunning.announced.count, sessionState: refreshed };
 
   // 5. With no panel open, the runtime checks the driver again and gives the agents the tools again.
   await waitFor("the driver to be ready again", () => whileRunning.runtime.mcpServerForProviders());
