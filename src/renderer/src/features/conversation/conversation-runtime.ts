@@ -25,6 +25,8 @@ import type { EventRoutinesApi } from "./routine-webhooks-api";
 import type { AgentRoutinesApi, RoutineResultsCalls } from "./routines-port";
 import type { CodexLivePort } from "./stores/codex-live-conversation-store";
 
+import type { GeminiLivePort } from "./stores/gemini-live-conversation-store";
+
 export interface ConversationRuntime {
   agent: Pick<
     OpenBotDesktopApi["agent"],
@@ -90,6 +92,7 @@ export interface ConversationRuntime {
    * user did not turn live voice on in this browser.
    */
   liveVoice?: CodexLivePort | undefined;
+  geminiLive?: GeminiLivePort | undefined;
   /**
    * The connected host takes live voice for a side thread (`live-voice-thread-v1`). Without it, a side
    * thread has no live voice: an older host would send the speech to the agent's own chat.

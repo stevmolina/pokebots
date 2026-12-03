@@ -1,9 +1,13 @@
 import { createEffect, createRoot, createSignal, getOwner, runWithOwner } from "solid-js";
 import type { createCodexLiveConversation } from "./codex-live-conversation-store";
+import type { createGeminiLiveConversation } from "./gemini-live-conversation-store";
 import type { createVoiceConversation } from "./voice-conversation-store";
 
-export type VoiceConversationKind = "transcribed" | "codex-live";
-type VoiceConversation = ReturnType<typeof createCodexLiveConversation> | ReturnType<typeof createVoiceConversation>;
+export type VoiceConversationKind = "transcribed" | "codex-live" | "gemini-live";
+type VoiceConversation =
+  | ReturnType<typeof createCodexLiveConversation>
+  | ReturnType<typeof createGeminiLiveConversation>
+  | ReturnType<typeof createVoiceConversation>;
 
 /** The chat that a voice conversation talks to: the agent's own chat, or one side thread of the agent. */
 export interface VoiceTarget {

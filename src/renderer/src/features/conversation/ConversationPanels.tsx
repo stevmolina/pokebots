@@ -46,6 +46,7 @@ import { createPhoneWeb } from "./phone-web";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
+import { createGeminiLiveConversation, type GeminiLivePort } from "./stores/gemini-live-conversation-store";
 import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./stores/voice-session-store";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
 
@@ -88,8 +89,14 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   if (!target) return null;
   const running = untrack(() => controller.voiceSessions.running(target));
   const runtimeLive = untrack(() => props.runtime?.liveVoice);
+  const gemini = untrack(() => props.runtime?.geminiLive);
+  if (gemini && (running === null || running === "gemini-live")) {
+    return (
+      <VoiceConversation target={target} kind="gemini-live" gemini={gemini} open={pill.open} onClosed={pill.onClosed} />
+    );
+  }
   if (runtimeLive) {
-    const liveKind: VoiceConversationKind = running ?? "codex-live";
+    const liveKind = running === "transcribed" ? running : "codex-live";
     return (
       <VoiceConversation target={target} kind={liveKind} port={runtimeLive} open={pill.open} onClosed={pill.onClosed} />
     );
@@ -127,25 +134,31 @@ interface VoicePillPresence {
 }
 
 function VoiceConversation(
-  paneProps: VoicePillPresence & { target: VoiceTarget; kind: VoiceConversationKind; port?: CodexLivePort },
+  paneProps: VoicePillPresence & {
+    target: VoiceTarget;
+    kind: VoiceConversationKind;
+    port?: CodexLivePort;
+    gemini?: GeminiLivePort;
+  },
 ) {
   const controller = useConversationController();
   const { props, startVoiceConversation, endVoiceConversation } = useConversationViewScope();
   const target = untrack(() => paneProps.target);
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
   const kind = untrack(() => paneProps.kind);
-  const port = untrack(() => paneProps.port);
+  const { port, gemini } = untrack(() => ({ port: paneProps.port, gemini: paneProps.gemini }));
   // The conversation outlives this pill: another chat keeps it, and End stops it.
-  const conversation = controller.voiceSessions.open(target, kind, () =>
-    kind === "codex-live"
+  const conversation = controller.voiceSessions.open(target, kind, () => {
+    if (kind === "gemini-live" && gemini) return createGeminiLiveConversation(gemini, target);
+    return kind === "codex-live"
       ? createCodexLiveConversation({
           agentId: target.agentId,
           serverId,
           ...(target.taskId ? { taskId: target.taskId } : {}),
           ...(port ? { port } : {}),
         })
-      : startVoiceConversation(target),
-  );
+      : startVoiceConversation(target);
+  });
   // Codex live voice speaks at the speed of the realtime model, so it has no speed button.
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
