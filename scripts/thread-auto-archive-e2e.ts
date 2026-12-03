@@ -170,7 +170,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "account/rateLimits/read": return respond({ rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
     case "model/list": return respond({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
     case "plugin/list": return respond({ marketplaces: [] });
-    case "config/read": return respond({ config: { mcp_servers: {} }, layers: [] });
+    case "config/read": return respond({
+      config: { mcp_servers: {} },
+      layers: [{ name: { type: "user", file: join(process.env.CODEX_HOME, "config.toml") }, version: "fixture", config: {} }],
+    });
     case "hooks/list": return respond({ data: [] });
     case "config/batchWrite":
     case "thread/name/set":
@@ -403,6 +406,10 @@ try {
 
   // Pull request rule only: the thread whose one pull request is merged is archived.
   await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: true }));
+  clock = Date.now();
+  assert.deepEqual(await Effect.runPromise(scheduler.sweepNow()), { idle: 0, pullRequests: 0 });
+  assert.equal(await stateOf(agent.id, merged.id), "idle");
+  clock = Date.now() + DAY_MS + 60_000;
   const pullRequestSweep = await Effect.runPromise(scheduler.sweepNow());
   assert.deepEqual(pullRequestSweep, { idle: 0, pullRequests: 1 });
   assert.equal(await stateOf(agent.id, merged.id), "closed");
@@ -425,6 +432,19 @@ try {
     assert.equal(await stateOf(agent.id, taskId), "closed");
   assert.equal(await stateOf(agent.id, busy.id), "running");
   report.checks.idleArchives = { archived: 4, busyStaysOpen: true };
+
+  // Sending a new message restores the archived thread and starts its inactivity clock again.
+  await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: true }));
+  await call(AGENT_TASKS_ROUTES.send, 202, ownerToken, {
+    agentId: agent.id,
+    taskId: merged.id,
+    text: "RUN PR-FOLLOW-UP",
+  });
+  await settled(agent.id, [merged.id], "idle");
+  clock = Date.now() + 5 * 60_000;
+  assert.deepEqual(await Effect.runPromise(scheduler.sweepNow()), { idle: 0, pullRequests: 0 });
+  assert.equal(await stateOf(agent.id, merged.id), "idle");
+  await call(AGENT_TASKS_ROUTES.close, 200, ownerToken, { agentId: agent.id, taskId: merged.id });
 
   // Off: nothing more is archived.
   await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: false }));
