@@ -1,0 +1,5 @@
+{
+  "timeoutMs": 15015,
+  "networkRestoreMs": 1,
+  "attempts": 2
+}

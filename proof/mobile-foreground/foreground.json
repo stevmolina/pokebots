@@ -1,0 +1,56 @@
+[
+  {
+    "scenario": "healthy",
+    "mode": "before",
+    "keptBeforeProbe": true,
+    "probeAnswered": true,
+    "firstProbeMs": 301,
+    "firstReadMs": 877,
+    "firstSendMs": 878
+  },
+  {
+    "scenario": "healthy",
+    "mode": "after",
+    "keptBeforeProbe": true,
+    "probeAnswered": true,
+    "firstProbeMs": 306,
+    "firstReadMs": 864,
+    "firstSendMs": 866
+  },
+  {
+    "scenario": "stale",
+    "mode": "before",
+    "keptBeforeProbe": true,
+    "probeAnswered": false,
+    "firstProbeMs": 15166,
+    "firstReadMs": 18373,
+    "firstSendMs": 18374
+  },
+  {
+    "scenario": "stale",
+    "mode": "after",
+    "keptBeforeProbe": true,
+    "probeAnswered": false,
+    "firstProbeMs": 2531,
+    "firstReadMs": 5776,
+    "firstSendMs": 5777
+  },
+  {
+    "scenario": "network-moved",
+    "mode": "before",
+    "keptBeforeProbe": false,
+    "probeAnswered": true,
+    "firstProbeMs": 2604,
+    "firstReadMs": 3146,
+    "firstSendMs": 3153
+  },
+  {
+    "scenario": "network-moved",
+    "mode": "after",
+    "keptBeforeProbe": false,
+    "probeAnswered": true,
+    "firstProbeMs": 2661,
+    "firstReadMs": 3208,
+    "firstSendMs": 3209
+  }
+]
