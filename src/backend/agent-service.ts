@@ -6490,6 +6490,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
+  sendGeminiVoiceRequest(...input: Parameters<LiveVoice["sendGeminiRequest"]>) {
+    return this.#liveVoice.sendGeminiRequest(...input);
+  }
+
+  geminiVoiceReply(agentId: string, deliveryId: string): string | null {
+    return this.#liveVoice.geminiReply(agentId, deliveryId);
+  }
+
   /** `memberId` is the owner of the session, or null for this computer. */
   stopLiveVoice(sessionId: string, memberId: string | null = null): Effect.Effect<void> {
     return this.#liveVoice.stop(sessionId, memberId);

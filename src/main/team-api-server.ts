@@ -206,6 +206,7 @@ import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
+import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
@@ -419,6 +420,7 @@ import { routeEvents } from "./team-api/route-events";
 import { routeFeedbackWithdraw } from "./team-api/route-feedback-withdraw";
 import { routeFiles } from "./team-api/route-files";
 import { routeFocusUse } from "./team-api/route-focus-use";
+import { GeminiLiveRoute, geminiLiveEnabled } from "./team-api/route-gemini-live";
 import { routeGithubSkills } from "./team-api/route-github-skills";
 import { routeHermesImport } from "./team-api/route-hermes-import";
 import { routeHomeAgentRules } from "./team-api/route-home-agent-rules";
@@ -614,6 +616,7 @@ export class TeamApiServer {
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   /** The live voice sessions of members, so that each ends with the logical session that started it. */
+  readonly #geminiLive = new GeminiLiveRoute();
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
   #stopSidebarPinsListener: (() => void) | null = null;
@@ -1506,6 +1509,8 @@ export class TeamApiServer {
       if ((await routeSideQuestion(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeSkillSuggestionSave(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeFeedbackWithdraw(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await this.#geminiLive.handle(context, this.#options.liveVoice, this.#options.agents, hidden)) === "handled")
+        return;
       if (
         (await routeLiveVoice(context, {
           liveVoice: this.#options.liveVoice,
@@ -2943,6 +2948,8 @@ export class TeamApiServer {
         if (capability === BRAIN_CAPABILITY) return this.#options.brain !== undefined;
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
+        if (capability === GEMINI_LIVE_CAPABILITY)
+          return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();
         if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)
           return this.#options.liveVoice !== undefined;
         // Each account signs in with the browser, so it needs the sign-in routes too.

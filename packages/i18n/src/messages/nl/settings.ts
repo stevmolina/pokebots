@@ -723,6 +723,9 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lees antwoorden voor",
   "settings.voice.speech.readReplies.description":
     "Als je een bericht dicteert, wordt het antwoord voorgelezen. Dicteer opnieuw om het te stoppen.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (experimenteel)",
+  "settings.voice.geminiLive.description":
+    "Gebruik Gemini voor spraakgesprekken als deze server dat ondersteunt. Google ontvangt de audio en de antwoorden van de agent. Gesprekken eindigen na vijf minuten.",
   "settings.voice.speech.codexLive.title": "Codex live spraak",
   "settings.voice.speech.codexLive.description":
     "Spraakgesprekken met elke agent gebruiken live spraak van OpenAI met je Codex-aanmelding. Je stem, je verzoeken en de antwoorden van de agent gaan naar OpenAI.",

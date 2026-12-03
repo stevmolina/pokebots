@@ -274,6 +274,22 @@ export class LiveVoice {
   /** Counts the starts of each owner, so that a start that a newer one replaced does not keep its session. */
   readonly #starts = new Map<string | null, number>();
 
+  readonly sendGeminiRequest = Effect.fn("LiveVoice.sendGeminiRequest")(function* (
+    this: LiveVoice,
+    agentId: string,
+    taskId: string | null,
+    text: string,
+    sender: ConversationMessageSender | undefined,
+  ) {
+    if (taskId !== null) yield* liveStep(() => this.#hooks.thread(agentId, taskId));
+    return yield* this.#hooks.send(agentId, taskId, text, sender).pipe(toLiveVoiceFailed);
+  });
+
+  geminiReply(agentId: string, deliveryId: string): string | null {
+    const reply = this.#hooks.reply(agentId, deliveryId);
+    return reply ? this.#hooks.redact(reply.text).slice(0, 3000) : null;
+  }
+
   constructor(hooks: LiveVoiceHooks) {
     this.#hooks = hooks;
   }
