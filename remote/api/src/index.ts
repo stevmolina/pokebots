@@ -41,7 +41,10 @@ const RESUME_CHECK_CONCURRENCY = 64;
 const RESUME_CHECK_DEADLINE = "7 seconds";
 
 const ResumeValidation = Schema.Struct({ valid: Schema.Boolean });
-const SlackValidation = Schema.Struct({ teams: Schema.Array(Schema.String) });
+const SlackValidation = Schema.Struct({
+  teams: Schema.Array(Schema.String),
+  installations: Schema.optional(Schema.Array(Schema.String)),
+});
 const TelegramValidation = Schema.Struct({
   chats: Schema.Array(Schema.Struct({ id: Schema.String, botId: Schema.String, linkedAt: Schema.Int })),
 });
@@ -160,7 +163,12 @@ class ControlPlane extends Context.Service<
                 Effect.flatMap(Schema.decodeUnknownEffect(SlackValidation)),
                 Effect.mapError(() => new ControlPlaneError({ message: "The account service response is invalid." })),
               );
-              return [...result.teams];
+              if (result.installations) return [...result.installations];
+              // An earlier account service can link only one app per workspace.
+              const linked = new Set(result.teams);
+              return teams
+                .filter((team) => linked.has(team.id) && teams.filter((item) => item.id === team.id).length === 1)
+                .map((team) => `${team.appId}:${team.id}`);
             }),
           releaseResponse,
         ),

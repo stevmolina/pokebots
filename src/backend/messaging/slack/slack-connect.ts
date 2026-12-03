@@ -9,9 +9,13 @@ const PENDING_TTL_MS = 15 * 60_000;
 /** The account service half of the OpenBot Slack app: the Worker holds its client secret. */
 export interface SlackAppPort {
   /** The Slack install URL for one connect of this host, which seals the bot token to `hostPublicKey`. */
-  authorize(input: { hostNonce: string; hostPublicKey: string }): Effect.Effect<string, SlackConnectFailed>;
+  authorize(input: {
+    hostNonce: string;
+    hostPublicKey: string;
+    appId?: string;
+  }): Effect.Effect<string, SlackConnectFailed>;
   /** Unlinks a workspace from this host in the account service, so Signal stops routing it here. */
-  unlink(workspaceId: string): Effect.Effect<void, SlackConnectFailed>;
+  unlink(workspaceId: string, appId?: string): Effect.Effect<void, SlackConnectFailed>;
   openExternal(url: string): Promise<void>;
 }
 
@@ -29,12 +33,16 @@ export class SlackConnect {
   }
 
   /** Returns the install page and its nonce. With `opensPage` false the client of a joined server opens it. */
-  readonly start = Effect.fnUntraced(function* (this: SlackConnect, opensPage: boolean) {
+  readonly start = Effect.fnUntraced(function* (this: SlackConnect, opensPage: boolean, appId?: string) {
     this.#prune();
     const nonce = randomBytes(24).toString("base64url");
     const { privateKey, publicKey } = yield* connectIo(() => createSlackWorkspaceKeyPair());
     this.#pending.set(nonce, { privateKey, expiresAt: Date.now() + PENDING_TTL_MS });
-    const url = yield* this.#port.authorize({ hostNonce: nonce, hostPublicKey: publicKey });
+    const url = yield* this.#port.authorize({
+      hostNonce: nonce,
+      hostPublicKey: publicKey,
+      ...(appId ? { appId } : {}),
+    });
     if (opensPage) yield* connectIo(() => this.#port.openExternal(url));
     return { url, nonce };
   });
@@ -47,8 +55,8 @@ export class SlackConnect {
     return yield* connectIo(() => openSlackWorkspaceGrant(pending.privateKey, nonce, grant));
   });
 
-  readonly unlink = Effect.fnUntraced(function* (this: SlackConnect, workspaceId: string) {
-    yield* this.#port.unlink(workspaceId);
+  readonly unlink = Effect.fnUntraced(function* (this: SlackConnect, workspaceId: string, appId?: string) {
+    yield* this.#port.unlink(workspaceId, appId);
   });
 
   #prune(): void {

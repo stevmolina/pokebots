@@ -47,8 +47,16 @@ const StatePayload = Schema.Struct({
   k: Schema.String,
   e: Schema.Number,
   r: Schema.optional(Schema.String),
+  a: Schema.optional(Schema.String),
 });
 type StatePayload = typeof StatePayload.Type;
+const AdditionalApps = Schema.Record(
+  Schema.String,
+  Schema.Struct({ clientId: Schema.String, clientSecret: Schema.String, teamId: Schema.String }),
+);
+const decodeAdditionalApps = Schema.decodeUnknownOption(AdditionalApps);
+const ADDITIONAL_SCOPES = ["app_mentions:read", "chat:write"];
+
 const SlackGrant = Schema.Struct({
   token_type: Schema.Literal("bot"),
   access_token: Schema.String,
@@ -59,8 +67,8 @@ const SlackGrant = Schema.Struct({
 
 export class SlackAppService {
   readonly #database: D1Database;
-  readonly #clientId: string;
-  readonly #clientSecret: string;
+  readonly #defaultApp: { clientId: string; clientSecret: string } | null;
+  readonly #additionalApps: Map<string, (typeof AdditionalApps.Type)[string]>;
   readonly #stateSecret: string;
   readonly #fetch: Fetch;
   readonly #now: () => number;
@@ -70,7 +78,12 @@ export class SlackAppService {
   constructor(
     bindings: Pick<
       WorkerBindings,
-      "DB" | "SLACK_CLIENT_ID" | "SLACK_CLIENT_SECRET" | "SLACK_STATE_SECRET" | "SLACK_DEV_PUBLIC_ORIGIN"
+      | "DB"
+      | "SLACK_CLIENT_ID"
+      | "SLACK_CLIENT_SECRET"
+      | "SLACK_ADDITIONAL_APPS_SECRET"
+      | "SLACK_STATE_SECRET"
+      | "SLACK_DEV_PUBLIC_ORIGIN"
     >,
     // Sends the queued Signal events. The Worker passes its delivery; the cron sends them otherwise.
     options: { fetch?: Fetch; now?: () => number; flushAuthEvents?: () => Effect.Effect<void, RemoteFailure> } = {},
@@ -78,13 +91,32 @@ export class SlackAppService {
     const clientId = bindings.SLACK_CLIENT_ID?.trim();
     const clientSecret = bindings.SLACK_CLIENT_SECRET?.trim();
     const stateSecret = bindings.SLACK_STATE_SECRET?.trim();
-    if (!clientId || !clientSecret || !stateSecret || new TextEncoder().encode(stateSecret).byteLength < 32) {
+    if (!stateSecret || new TextEncoder().encode(stateSecret).byteLength < 32) {
       throw new SlackAppError(503, "slack_not_configured", "The OpenBot Slack app is not configured.");
     }
     this.#database = bindings.DB;
-    this.#clientId = clientId;
-    this.#clientSecret = clientSecret;
+    this.#defaultApp = clientId && clientSecret ? { clientId, clientSecret } : null;
     this.#stateSecret = stateSecret;
+    this.#additionalApps = new Map();
+    if (bindings.SLACK_ADDITIONAL_APPS_SECRET) {
+      // Bad additional configuration leaves the existing app available.
+      try {
+        const apps = decodeAdditionalApps(JSON.parse(bindings.SLACK_ADDITIONAL_APPS_SECRET));
+        if (apps._tag === "Some") {
+          for (const [appId, app] of Object.entries(apps.value))
+            if (
+              /^A[A-Z0-9]{1,31}$/u.test(appId) &&
+              /^T[A-Z0-9]{1,31}$/u.test(app.teamId) &&
+              app.clientId &&
+              app.clientId !== clientId &&
+              app.clientSecret
+            )
+              this.#additionalApps.set(appId, app);
+        }
+      } catch {
+        // Never log a configuration value that holds client secrets.
+      }
+    }
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.#now = options.now ?? Date.now;
     this.#developmentOrigin = bindings.SLACK_DEV_PUBLIC_ORIGIN?.trim() || null;
@@ -104,7 +136,14 @@ export class SlackAppService {
   readonly authorizeUrl = Effect.fn("SlackAppService.authorizeUrl")(function* (
     this: SlackAppService,
     user: AuthUser,
-    input: { hostId: string; hostNonce: string; hostPublicKey: string; redirectUri: string; returnUrl?: string },
+    input: {
+      hostId: string;
+      hostNonce: string;
+      hostPublicKey: string;
+      redirectUri: string;
+      returnUrl?: string;
+      appId?: string;
+    },
   ): Effect.fn.Return<string, SlackAppError | SlackOperationError> {
     if (!NONCE_PATTERN.test(input.hostNonce) || !isRawP256PublicKey(input.hostPublicKey)) {
       return yield* new SlackAppError(400, "invalid_slack_request", "The Slack sign-in request is invalid.");
@@ -125,7 +164,11 @@ export class SlackAppService {
     if (host?.owner_user_id !== user.id) {
       return yield* new SlackAppError(403, "forbidden", "Only the owner of this server can connect Slack.");
     }
+    const app = input.appId ? this.#additionalApps.get(input.appId) : undefined;
+    const credentials = input.appId ? app : this.#defaultApp;
+    if (!credentials) return yield* unavailableApp();
     const state = yield* this.#signState({
+      ...(input.appId ? { a: input.appId } : {}),
       u: user.id,
       h: input.hostId,
       n: input.hostNonce,
@@ -134,8 +177,9 @@ export class SlackAppService {
       ...(input.returnUrl ? { r: input.returnUrl } : {}),
     });
     const url = new URL("https://slack.com/oauth/v2/authorize");
-    url.searchParams.set("client_id", this.#clientId);
-    url.searchParams.set("scope", SLACK_BOT_SCOPES.join(","));
+    url.searchParams.set("client_id", credentials.clientId);
+    url.searchParams.set("scope", (app ? ADDITIONAL_SCOPES : SLACK_BOT_SCOPES).join(","));
+    if (app) url.searchParams.set("team", app.teamId);
     url.searchParams.set("redirect_uri", input.redirectUri);
     url.searchParams.set("state", state);
     return url.toString();
@@ -158,11 +202,15 @@ export class SlackAppService {
     },
   ): Effect.fn.Return<{ nonce: string; grant: string; returnUrl?: string }, SlackAppError | SlackOperationError> {
     const state = yield* this.#verifyState(input.state);
+    const app = state.a ? this.#additionalApps.get(state.a) : undefined;
+    const credentials = state.a ? app : this.#defaultApp;
+    if (!credentials) return yield* unavailableApp();
+    const { clientId, clientSecret } = credentials;
     const response = yield* slackCall(() =>
       this.#fetch("https://slack.com/api/oauth.v2.access", {
         method: "POST",
         headers: {
-          Authorization: `Basic ${btoa(`${this.#clientId}:${this.#clientSecret}`)}`,
+          Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: new URLSearchParams({ code: input.code, redirect_uri: input.redirectUri }),
@@ -185,30 +233,49 @@ export class SlackAppService {
       Effect.mapError(() => new SlackAppError(502, "slack_exchange_failed", "Slack did not accept the install.")),
     );
     const team = grant.team;
-    if (!SLACK_ID_PATTERN.test(team.id))
+    if (
+      !SLACK_ID_PATTERN.test(team.id) ||
+      !SLACK_ID_PATTERN.test(grant.app_id) ||
+      (app && (grant.app_id !== state.a || team.id !== app.teamId))
+    )
       return yield* new SlackAppError(502, "slack_exchange_failed", "Slack did not accept the install.");
     // One statement, so two connects at once cannot both win. Another account's row stays as it is.
     // When the link is made, Signal drops any older route of the workspace: a host that the workspace
     // moved away from cannot keep it with the ticket it holds.
     const now = this.#now();
+    const table = app ? "slack_additional_app_routes" : "slack_workspace_routes";
+    const otherTable = app ? "slack_workspace_routes" : "slack_additional_app_routes";
+    const conflict = app ? "team_id, app_id" : "team_id";
     const [linked] = yield* slackCall(() =>
       this.#database.batch([
         this.#database
           .prepare(
-            `INSERT INTO slack_workspace_routes (team_id, host_id, account_id, app_id, bot_user_id, connected_at)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(team_id) DO UPDATE SET host_id = excluded.host_id, app_id = excluded.app_id,
+            `INSERT INTO ${table} (team_id, host_id, account_id, app_id, bot_user_id, connected_at)
+           SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM remote_hosts WHERE host_id = ? AND owner_user_id = ?)
+             AND NOT EXISTS (SELECT 1 FROM ${otherTable} WHERE team_id = ? AND app_id = ?)
+           ON CONFLICT(${conflict}) DO UPDATE SET host_id = excluded.host_id, app_id = excluded.app_id,
              bot_user_id = excluded.bot_user_id, connected_at = excluded.connected_at
-           WHERE slack_workspace_routes.account_id = excluded.account_id`,
+           WHERE ${table}.account_id = excluded.account_id`,
           )
-          .bind(team.id, state.h, state.u, grant.app_id, grant.bot_user_id, now),
+          .bind(
+            team.id,
+            state.h,
+            state.u,
+            grant.app_id,
+            grant.bot_user_id,
+            now,
+            state.h,
+            state.u,
+            team.id,
+            grant.app_id,
+          ),
         authEventStatement(
           this.#database,
           { type: "slack-route-revoked", appId: grant.app_id, teamId: team.id, through: now - 1 },
           now,
           {
-            sql: "EXISTS (SELECT 1 FROM slack_workspace_routes WHERE team_id = ? AND account_id = ? AND connected_at = ?)",
-            binds: [team.id, state.u, now],
+            sql: `EXISTS (SELECT 1 FROM ${table} WHERE team_id = ? AND app_id = ? AND account_id = ? AND connected_at = ?)`,
+            binds: [team.id, grant.app_id, state.u, now],
           },
         ),
       ]),
@@ -233,6 +300,7 @@ export class SlackAppService {
           appId: grant.app_id,
           workspaceId: team.id,
           workspaceName: workspaceName ?? team.id,
+          ...(app ? { additionalApp: true } : {}),
         }),
       ),
     };
@@ -271,6 +339,10 @@ export class SlackAppService {
       return yield* invalidState();
     return decoded;
   });
+}
+
+function unavailableApp(): SlackAppError {
+  return new SlackAppError(503, "slack_not_configured", "This Slack app is not configured.");
 }
 
 function invalidState(): SlackAppError {

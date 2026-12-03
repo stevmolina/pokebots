@@ -72,12 +72,18 @@ const BUTTON_ACTIONS = {
 class SlackAdapter implements MessagingAdapter {
   readonly platform = "slack" as const;
   readonly #api: SlackWebApi;
+  readonly #installation: Record<string, string>;
   readonly #names = new Map<string, Deferred.Deferred<string>>();
   readonly #places = new Map<string, Deferred.Deferred<string>>();
   #botUserId = "";
 
-  constructor(botToken: string, options: MessagingDriverOptions & { origin?: string | undefined }) {
-    this.#api = new SlackWebApi({ token: botToken, origin: options.origin, rateLimited: options.rateLimited });
+  constructor(credentials: Record<string, string>, options: MessagingDriverOptions & { origin?: string | undefined }) {
+    this.#installation = credentials;
+    this.#api = new SlackWebApi({
+      token: credentials.botToken ?? "",
+      origin: options.origin,
+      rateLimited: options.rateLimited,
+    });
   }
 
   readonly identify = Effect.fnUntraced(function* (
@@ -89,15 +95,25 @@ class SlackAdapter implements MessagingAdapter {
     const botId = payload.bot_id;
     if (!isString(workspaceId) || !isString(botUserId) || !isString(botId))
       return yield* new MessagingAdapterError({ cause: new SlackApiError("auth.test", "not_a_bot_token") });
-    const bot = yield* this.#api.call("bots.info", { bot: botId });
-    const appId = isDynamicRecord(bot.bot) && isString(bot.bot.app_id) ? bot.bot.app_id : "";
+    const installationId = this.#installation.installationId;
+    let appId = this.#installation.appId ?? "";
+    if (installationId) {
+      // OAuth gave this app ID. auth.test confirms the token belongs to that installation.
+      if (installationId !== `${appId}:${workspaceId}` || botUserId !== this.#installation.botUserId)
+        return yield* new MessagingAdapterError({ cause: new SlackApiError("auth.test", "not_a_bot_token") });
+    } else {
+      const bot = yield* this.#api.call("bots.info", { bot: botId });
+      appId = isDynamicRecord(bot.bot) && isString(bot.bot.app_id) ? bot.bot.app_id : "";
+    }
     this.#botUserId = botUserId;
     return {
       workspaceId,
       workspaceName: isString(payload.team) ? payload.team : workspaceId,
       botUserId,
       appId,
-      missingScopes: SLACK_BOT_SCOPES.filter((scope) => !scopes.includes(scope)),
+      missingScopes: (installationId ? ["app_mentions:read", "chat:write"] : SLACK_BOT_SCOPES).filter(
+        (scope) => !scopes.includes(scope),
+      ),
     };
   });
 
@@ -551,11 +567,15 @@ export function slackDriver(options: SlackDriverOptions = {}): MessagingDriver {
     platform: "slack",
     requiredCredential: "botToken",
     createAdapter(credentials, driverOptions) {
-      return new SlackAdapter(credentials.botToken ?? "", { ...driverOptions, origin: options.origin });
+      return new SlackAdapter(credentials, { ...driverOptions, origin: options.origin });
     },
-    createTransport(_credentials, identity) {
+    createTransport(credentials, identity) {
       if (!options.ingress) throw new Error(sourceText("error.messaging.unsupported"));
-      return new SlackEventsTransport({ identity, ingress: options.ingress });
+      return new SlackEventsTransport({
+        identity,
+        ingress: options.ingress,
+        ...(credentials.installationId ? { installationId: credentials.installationId } : {}),
+      });
     },
   };
 }

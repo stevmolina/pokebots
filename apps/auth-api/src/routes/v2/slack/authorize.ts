@@ -20,12 +20,15 @@ export const Route = createFileRoute("/v2/slack/authorize")({
               return apiError(400, "invalid_slack_request", "The Slack sign-in request is invalid.");
             if (body.returnUrl !== undefined && !isString(body.returnUrl))
               return apiError(400, "invalid_slack_request", "The Slack sign-in request is invalid.");
+            if (body.appId !== undefined && (!isString(body.appId) || !/^A[A-Z0-9]{1,31}$/u.test(body.appId)))
+              return apiError(400, "invalid_slack_request", "The Slack sign-in request is invalid.");
             const slack = requestSlackApp();
             const authorizeUrl = yield* slack.authorizeUrl(user, {
               hostId: body.hostId,
               hostNonce: body.hostNonce,
               hostPublicKey: body.hostPublicKey,
               redirectUri: slack.redirectUri(request.url),
+              ...(body.appId ? { appId: body.appId } : {}),
               ...(body.returnUrl ? { returnUrl: body.returnUrl } : {}),
             });
             return json({ authorizeUrl });

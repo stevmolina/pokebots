@@ -1078,6 +1078,15 @@ async function createMessagingServices({
     ingress: signalIngress,
     whatsapp,
     sidebar: sidebarLayout,
+    ...(process.env.OPENBOT_SLACK_CONNECT_APP_ID
+      ? { slackConnectAppId: process.env.OPENBOT_SLACK_CONNECT_APP_ID }
+      : {}),
+    slackAppAgents: new Map(
+      (process.env.OPENBOT_SLACK_APP_AGENTS ?? "").split(",").flatMap((entry) => {
+        const [installation, agent] = entry.split("=").map((part) => part.trim());
+        return installation && agent && /^A[A-Z0-9]+:T[A-Z0-9]+$/u.test(installation) ? [[installation, agent]] : [];
+      }),
+    ),
     slackApp: {
       authorize: (input) =>
         Effect.suspend(() => {
@@ -1104,11 +1113,11 @@ async function createMessagingServices({
             )
             .pipe(toSlackConnectFailed);
         }),
-      unlink: (workspaceId) =>
+      unlink: (workspaceId, appId) =>
         Effect.suspend(() => {
           const hostId = readHostId();
           return hostId
-            ? centralAuth.unlinkSlackWorkspace(hostId, workspaceId).pipe(toSlackConnectFailed)
+            ? centralAuth.unlinkSlackWorkspace(hostId, workspaceId, appId).pipe(toSlackConnectFailed)
             : Effect.void;
         }),
       openExternal: openLink,

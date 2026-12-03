@@ -25,7 +25,7 @@ import {
   importIngressQueuePrivateKey,
   openQueuedDelivery,
 } from "@pokebots/contracts/signal-protocol/ingress-queue";
-import { SLACK_EVENTS_PATH } from "@pokebots/contracts/signal-protocol/slack-route";
+import { SLACK_EVENTS_PATH, SLACK_ROUTE_AUDIENCE } from "@pokebots/contracts/signal-protocol/slack-route";
 import { TELEGRAM_ROUTE_AUDIENCE, TELEGRAM_UPDATES_PATH } from "@pokebots/contracts/signal-protocol/telegram-route";
 import {
   REMOTE_TICKET_AUDIENCE,
@@ -57,6 +57,11 @@ const TELEGRAM_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const SLACK_APP_ID = "A0E2ETEST";
 const SLACK_SECRET = randomBytes(32).toString("hex");
+const SECOND_SLACK_APP = "A0OTHERAPP";
+const SECOND_SLACK_SECRET = randomBytes(32).toString("hex");
+const SLACK_TEST_TEAM = "T0E2ESLACK";
+const SLACK_FIRST_HOST = "slack-e2e-first";
+const SLACK_SECOND_HOST = "slack-e2e-second";
 const HOST_ID = "host-e2e";
 const ROUTED_CHAT = "-100";
 const SECOND_CHAT = "-300";
@@ -266,6 +271,14 @@ function startControlPlane(port: number): Promise<Server> {
       }
       return answer(200, { valid: payload.hostId !== INACTIVE_HOST_ID });
     }
+    if (path === "/v2/remote/slack-route/validate") {
+      const app = payload.hostId === SLACK_FIRST_HOST ? SLACK_APP_ID : SECOND_SLACK_APP;
+      // The first host's ticket includes two apps, but its additional app moved to another host.
+      return answer(200, {
+        teams: payload.hostId === SLACK_FIRST_HOST ? [] : [SLACK_TEST_TEAM],
+        installations: [`${app}:${SLACK_TEST_TEAM}`],
+      });
+    }
     if (path === "/v2/remote/telegram-route/validate") return answer(200, { chats: payload.chats });
     // Only the one link code of this run links a chat, to the host of the link check.
     if (path === "/v2/remote/telegram-route/link")
@@ -430,7 +443,7 @@ const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
     TURN_PORT: String(turnServer.address().port),
     REMOTE_METRICS_TOKEN: METRICS_TOKEN,
     SIGNAL_ID,
-    SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SECRET}`,
+    SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SECRET},${SECOND_SLACK_APP}:${SECOND_SLACK_SECRET}`,
     GITHUB_WEBHOOK_SECRET,
     TELEGRAM_BOT_TOKENS: BOT_TOKEN,
     TELEGRAM_WEBHOOK_SECRET,
@@ -1036,7 +1049,7 @@ try {
     expect(otherSecret.status === 401, `secret of no app: ${otherSecret.status}`);
     const event = JSON.stringify({
       type: "event_callback",
-      api_app_id: "A0OTHERAPP",
+      api_app_id: SECOND_SLACK_APP,
       team_id: "T0E2E",
       event: { type: "app_mention", channel_type: "channel" },
     });
@@ -1047,7 +1060,92 @@ try {
     const valid = await postSlack(challenge, okTime, slackSignature(challenge, okTime));
     const answer = await valid.text();
     expect(valid.status === 200 && answer === "e2e-challenge", `valid: ${valid.status} ${answer}`);
-    return "bad 401, stale 401, unknown secret 401, other app 401, valid challenge 200";
+    const second = await postSlack(challenge, okTime, slackSignature(challenge, okTime, SECOND_SLACK_SECRET));
+    expect(second.status === 200 && (await second.text()) === "e2e-challenge", `second challenge: ${second.status}`);
+    const signedEvent = await postSlack(event, time, slackSignature(event, time, SECOND_SLACK_SECRET));
+    expect(signedEvent.status === 503, `second app signature reached route lookup: ${signedEvent.status}`);
+    return "bad 401, stale 401, unknown secret 401, other app 401, both challenges 200, second app routing 503 without host";
+  });
+
+  await check("Two signed apps in one Slack workspace reach separate hosts and revoke independently", async () => {
+    const linkedAt = Date.now() - 10;
+    async function slackIngress(hostId: string, appIds: string[]) {
+      const peer = await connect(signalUrl);
+      peer.socket.send(
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "ingress",
+          token: await remoteTicket({ hostId, membershipId: `${hostId}:host` }),
+          slackRoute: await sign(
+            {
+              hid: hostId,
+              teams: appIds.map((appId) => ({ id: SLACK_TEST_TEAM, appId, linkedAt })),
+            },
+            SLACK_ROUTE_AUDIENCE,
+          ),
+        }),
+      );
+      await peer.next((frame) => frame.includes('"type":"ready"'), "Slack ingress ready");
+      peer.socket.addEventListener("message", (event) => {
+        const frame = JSON.parse(String(event.data));
+        if (frame.type === "slack-delivery")
+          peer.socket.send(
+            JSON.stringify({
+              type: "slack-delivery-result",
+              version: 1,
+              requestId: frame.requestId,
+              status: 200,
+              contentType: "text/plain",
+              body: hostId,
+            }),
+          );
+      });
+      return peer;
+    }
+    const first = await slackIngress(SLACK_FIRST_HOST, [SLACK_APP_ID, SECOND_SLACK_APP]);
+    const second = await slackIngress(SLACK_SECOND_HOST, [SECOND_SLACK_APP]);
+    const deliver = (appId: string, secret: string) => {
+      const body = JSON.stringify({
+        type: "event_callback",
+        api_app_id: appId,
+        team_id: SLACK_TEST_TEAM,
+        event: { type: "app_mention", channel_type: "channel" },
+      });
+      const time = nowSeconds();
+      return postSlack(body, time, slackSignature(body, time, secret));
+    };
+    try {
+      const firstReply = await deliver(SLACK_APP_ID, SLACK_SECRET);
+      const secondReply = await deliver(SECOND_SLACK_APP, SECOND_SLACK_SECRET);
+      expect(
+        firstReply.status === 200 && (await firstReply.text()) === SLACK_FIRST_HOST,
+        "First app reached the wrong host",
+      );
+      expect(
+        secondReply.status === 200 && (await secondReply.text()) === SLACK_SECOND_HOST,
+        "Second app reached the wrong host",
+      );
+      const revoked = JSON.stringify({
+        type: "slack-route-revoked",
+        appId: SECOND_SLACK_APP,
+        teamId: SLACK_TEST_TEAM,
+        through: linkedAt,
+      });
+      const time = nowSeconds();
+      expect(
+        (await postAuthEvent(revoked, time, hmac(AUTH_WEBHOOK_SECRET, `${time}.${revoked}`, "base64url"))).status ===
+          204,
+        "Signal did not accept the second app revocation",
+      );
+      expect((await deliver(SECOND_SLACK_APP, SECOND_SLACK_SECRET)).status === 503, "The revoked route still answered");
+      const remaining = await deliver(SLACK_APP_ID, SLACK_SECRET);
+      expect(remaining.status === 200 && (await remaining.text()) === SLACK_FIRST_HOST, "The first app lost its route");
+      return "both app signatures reach their own host; revocation removes only the named app";
+    } finally {
+      first.socket.close();
+      second.socket.close();
+    }
   });
 
   // Slack turns off events for the whole app when more than 95% of deliveries fail for 60 minutes.

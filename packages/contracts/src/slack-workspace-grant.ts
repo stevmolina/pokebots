@@ -21,6 +21,7 @@ export interface SlackWorkspaceGrant {
   appId: string;
   workspaceId: string;
   workspaceName: string;
+  additionalApp?: true;
 }
 
 export const createSlackWorkspaceKeyPair = createHostGrantKeyPair;
@@ -59,5 +60,6 @@ function decodeSlackWorkspaceGrant(grant: unknown): SlackWorkspaceGrant {
     appId: grant.appId,
     workspaceId: grant.workspaceId,
     workspaceName: grant.workspaceName,
+    ...(grant.additionalApp === true ? { additionalApp: true } : {}),
   };
 }

@@ -1377,7 +1377,9 @@ export class SignalService {
                 if (!tokens.validateSlackRoute)
                   return yield* new RemoteTokenError({ message: "Slack route validation required." });
                 const linked = new Set(yield* tokens.validateSlackRoute(claims.hostId, slackRoute.teams));
-                slackRoute = { teams: slackRoute.teams.filter((team) => linked.has(team.id)) };
+                slackRoute = {
+                  teams: slackRoute.teams.filter((team) => linked.has(slackRouteKey(team.appId, team.id))),
+                };
               }
             }
             if (message.discordRoute) {
