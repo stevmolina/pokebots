@@ -130,7 +130,9 @@ assert.equal(await Effect.runPromise(route(oldApp)), "legacy");
 assert.equal(await Effect.runPromise(route(newApp)), "additional");
 await assert.rejects(connect("additional", newApp, "wrong-app"), /Slack did not accept/);
 await assert.rejects(connect("additional", newApp, "wrong-team"), /Slack did not accept/);
-await assert.rejects(connect("other-host", newApp, "additional", { ...owner, id: "other" }), /Another OpenBot/);
+await assert.rejects(connect("other-host", newApp, "additional", { ...owner, id: "other" }), {
+  code: "slack_workspace_taken",
+});
 
 const legacy = await connect("legacy", undefined, "legacy");
 assert.equal(legacy.additionalApp, undefined);
