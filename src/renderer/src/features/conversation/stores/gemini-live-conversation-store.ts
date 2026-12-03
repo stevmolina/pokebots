@@ -3,6 +3,7 @@ import {
   GEMINI_LIVE_ASK_AGENT,
   GEMINI_LIVE_LIMIT_MS,
   GEMINI_LIVE_SETUP,
+  GEMINI_LIVE_TASK_SETUP,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoicePill";
 import { currentText } from "@pokebots/ui/text";
@@ -22,9 +23,10 @@ type GeminiLiveMessage =
     };
 
 export interface GeminiLivePort {
-  token(): Promise<string>;
+  token(): Promise<{ token: string; taskSetup?: boolean }>;
   ask(target: VoiceTarget, text: string): Promise<string>;
   reply(id: string): Promise<string | null>;
+  onReplyReady?(target: VoiceTarget, listener: () => void): () => void;
 }
 
 const SOCKET_URL =
@@ -35,7 +37,14 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
   const [error, setError] = createSignal<string | null>(null);
   const [levels, setLevels] = createSignal<number[]>(new Array(SPEECH_LEVEL_COUNT).fill(0));
   const sources = new Set<AudioBufferSourceNode>();
-  const pending = new Map<string, ReturnType<typeof setTimeout> | null>();
+  const seen = new Set<string>();
+  const staged = new Map<string, string>();
+  const pending = new Map<string, { timer?: ReturnType<typeof setTimeout>; check?: () => void }>();
+  const stopReplyEvents = port.onReplyReady?.(target, () => {
+    for (const request of pending.values()) request.check?.();
+  });
+  let spokeThisTurn = false;
+  let taskSetup = false;
   let socket: WebSocket | undefined;
   let microphone: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -65,8 +74,10 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     closed = true;
     clearTimeout(limit);
     clearTimeout(setupTimeout);
-    for (const timer of pending.values()) if (timer !== null) clearTimeout(timer);
+    stopReplyEvents?.();
+    for (const request of pending.values()) clearTimeout(request.timer);
     pending.clear();
+    staged.clear();
     interrupt();
     if (worklet) {
       worklet.port.onmessage = null;
@@ -106,36 +117,61 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     setPhase("speaking");
   }
 
-  function answer(id: string, response: AgentToolAnswer): void {
-    if (!pending.delete(id)) return;
-    send({
-      toolResponse: { functionResponses: [{ id, name: GEMINI_LIVE_ASK_AGENT, response, scheduling: "WHEN_IDLE" }] },
-    });
+  function answer(id: string, response: AgentToolAnswer, scheduling = "WHEN_IDLE"): void {
+    send({ toolResponse: { functionResponses: [{ id, name: GEMINI_LIVE_ASK_AGENT, response, scheduling }] } });
   }
 
   async function ask(id: string, text: string): Promise<void> {
-    if (pending.has(id) || closed) return;
-    pending.set(id, null);
+    const request: { timer?: ReturnType<typeof setTimeout>; check?: () => void } = {};
+    pending.set(id, request);
+    const finish = (response: AgentToolAnswer) => {
+      if (pending.delete(id)) answer(id, response);
+    };
     try {
       const delivery = await port.ask(target, text.slice(0, 2000));
-      const poll = async (): Promise<void> => {
+      let reading = false;
+      let changed = false;
+      const check = async (): Promise<void> => {
         if (!pending.has(id)) return;
+        if (reading) {
+          changed = true;
+          return;
+        }
+        clearTimeout(request.timer);
+        reading = true;
+        changed = false;
         try {
           const result = await port.reply(delivery);
-          if (result !== null) answer(id, { result });
-          else if (pending.has(id))
-            pending.set(
-              id,
-              setTimeout(() => void poll(), 1500),
-            );
+          if (result !== null) finish({ result });
         } catch {
-          answer(id, { error: "Could not read the agent's answer." });
+          finish({ error: "Could not read the agent's answer." });
+        } finally {
+          reading = false;
         }
+        if (!pending.has(id)) return;
+        // A completion can arrive while a read for the same delivery is in flight.
+        if (changed) void check();
+        else request.timer = setTimeout(() => void check(), stopReplyEvents ? 5000 : 1500);
       };
-      await poll();
+      request.check = () => void check();
+      await check();
     } catch {
-      answer(id, { error: "Could not send the request to the agent." });
+      finish({ error: "Could not send the request to the agent." });
     }
+  }
+
+  function finishTurn(): void {
+    let dispatched = false;
+    for (const [id, request] of staged) {
+      if (spokeThisTurn || dispatched || !request) {
+        answer(id, { error: "No agent task was started for this call." }, "SILENT");
+      } else {
+        dispatched = true;
+        void ask(id, request);
+      }
+    }
+    staged.clear();
+    spokeThisTurn = false;
   }
 
   function onMessage(payload: string): void {
@@ -154,8 +190,9 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     if (isDynamicRecord(cancellation) && Array.isArray(cancellation.ids)) {
       for (const id of cancellation.ids) {
         if (typeof id !== "string") continue;
-        const timer = pending.get(id);
-        if (timer != null) clearTimeout(timer);
+        seen.add(id);
+        staged.delete(id);
+        clearTimeout(pending.get(id)?.timer);
         pending.delete(id);
       }
     }
@@ -169,20 +206,33 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
           isDynamicRecord(call.args) &&
           typeof call.args.request === "string"
         ) {
-          void ask(call.id, call.args.request);
+          if (seen.has(call.id)) continue;
+          seen.add(call.id);
+          const request = call.args.request.trim();
+          if (taskSetup) staged.set(call.id, request);
+          else if (request) void ask(call.id, request);
         }
       }
     }
     const content = value.serverContent;
     if (!isDynamicRecord(content)) return;
-    if (content.interrupted) interrupt();
-    const turn = content.modelTurn;
-    if (!isDynamicRecord(turn) || !Array.isArray(turn.parts)) return;
-    for (const part of turn.parts) {
-      if (!isDynamicRecord(part) || !isDynamicRecord(part.inlineData)) continue;
-      const { mimeType, data } = part.inlineData;
-      if (typeof mimeType === "string" && mimeType.startsWith("audio/pcm") && typeof data === "string") play(data);
+    if (content.interrupted) {
+      interrupt();
+      staged.clear();
+      spokeThisTurn = false;
+      return;
     }
+    const turn = content.modelTurn;
+    if (isDynamicRecord(turn) && Array.isArray(turn.parts)) {
+      for (const part of turn.parts) {
+        if (!isDynamicRecord(part) || !isDynamicRecord(part.inlineData)) continue;
+        const { mimeType, data } = part.inlineData;
+        if (typeof mimeType !== "string" || !mimeType.startsWith("audio/pcm") || typeof data !== "string") continue;
+        spokeThisTurn = true;
+        play(data);
+      }
+    }
+    if (content.turnComplete) finishTurn();
   }
 
   async function start(): Promise<void> {
@@ -210,12 +260,13 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
           realtimeInput: { audio: { data: btoa(String.fromCharCode(...bytes)), mimeType: "audio/pcm;rate=16000" } },
         });
       };
-      const token = await port.token();
+      const auth = await port.token();
+      taskSetup = auth.taskSetup === true;
       if (closed) return;
-      socket = new WebSocket(`${SOCKET_URL}?access_token=${encodeURIComponent(token)}`);
+      socket = new WebSocket(`${SOCKET_URL}?access_token=${encodeURIComponent(auth.token)}`);
       socket.binaryType = "arraybuffer";
       setupTimeout = setTimeout(() => fail(), 10_000);
-      socket.onopen = () => send({ setup: GEMINI_LIVE_SETUP });
+      socket.onopen = () => send({ setup: taskSetup ? GEMINI_LIVE_TASK_SETUP : GEMINI_LIVE_SETUP });
       socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
         if (closed) return;
         try {
