@@ -7,6 +7,10 @@
 // refuses each registration, as Railway does (#7855), must get the document instead. A server that
 // refuses each redirect address with `invalid_redirect_uri`, as YNAB does (#8417), must not: YNAB
 // also refuses the document, on its sign-in page (#12367).
+// A deployment with its own account service (`clientMetadataUrl`) sends that service's document URL
+// as its identity. A record saved with the released identity keeps it, a server that offers
+// registration still decides itself, and one that refuses registration gets the document of the
+// deployment's identity, not the released one.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -21,6 +25,8 @@ import { testMcpServer } from "../src/backend/mcp-probe";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/mcp-sign-in-client-metadata-document-e2e");
 const CLIENT_METADATA_URL = "https://openbot.run/oauth/mcp-client.json";
+/** The document URL of a deployment with its own account service, as `clientMetadataUrl` names it. */
+const SELF_HOSTED_CLIENT_METADATA_URL = "https://account.example.test/oauth/mcp-client.json";
 const REDIRECT_URL = "http://127.0.0.1:28417/mcp-auth";
 /** The address when another program holds the preferred port. */
 const OTHER_REDIRECT_URL = "http://127.0.0.1:28418/mcp-auth";
@@ -212,7 +218,12 @@ function httpConfig(url: string): McpServerConfig {
  * The records go through JSON and `mcpOAuthRecordSchema` on each write, as the encrypted store does
  * when it loads them. A record that the schema refuses fails the case.
  */
-function oauthOn(records: Map<string, McpOAuthRecord>, server: FakeServer, redirectUrl = REDIRECT_URL): McpOAuth {
+function oauthOn(
+  records: Map<string, McpOAuthRecord>,
+  server: FakeServer,
+  redirectUrl = REDIRECT_URL,
+  clientMetadataUrl?: string,
+): McpOAuth {
   const oauth: McpOAuth = new McpOAuth({
     storage: {
       read: (resource) => records.get(resource) ?? null,
@@ -230,6 +241,7 @@ function oauthOn(records: Map<string, McpOAuthRecord>, server: FakeServer, redir
       setTimeout(() => oauth.receiveAuthorizationCode(state, "e2e-grant"), 50);
     },
     redirectUrl,
+    ...(clientMetadataUrl ? { clientMetadataUrl } : {}),
     signInTimeoutMs: 10_000,
   });
   return oauth;
@@ -253,6 +265,7 @@ async function runCase(
   refused: Refusal = false,
   document = true,
   storedDocument = false,
+  clientMetadataUrl?: string,
 ): Promise<Case> {
   const server = await fakeServer(registration, refused, document);
   const records = new Map<string, McpOAuthRecord>();
@@ -267,12 +280,12 @@ async function runCase(
       },
       discovery: { authorizationServerUrl: issuer },
     });
-  const oauth = oauthOn(records, server);
+  const oauth = oauthOn(records, server, REDIRECT_URL, clientMetadataUrl);
   let restarted: McpOAuth | null = null;
   try {
     const first = await probe(oauth, server.url);
     await runCauseEffect(oauth.close());
-    restarted = oauthOn(records, server);
+    restarted = oauthOn(records, server, REDIRECT_URL, clientMetadataUrl);
     const afterRestart = await probe(restarted, server.url);
     const client = records.get(server.url)?.client;
     return {
@@ -428,6 +441,155 @@ async function main(): Promise<void> {
     check(refused, refused.pageClientIds.length === 1, "a restart opened the sign-in page again");
     check(refused, refused.signedIn, "no token is stored after the sign-in");
     report.cases.push(refused);
+
+    // A deployment with its own account service sends that service's document URL as its identity.
+    const ownDocument = await runCase(
+      "self-hosted-client-metadata-document",
+      false,
+      false,
+      true,
+      false,
+      SELF_HOSTED_CLIENT_METADATA_URL,
+    );
+    check(
+      ownDocument,
+      ownDocument.attempts[0]?.error === null,
+      `the sign-in failed: ${ownDocument.attempts[0]?.error}`,
+    );
+    check(ownDocument, ownDocument.attempts[0]?.toolCount === 1, "the tools were not listed after the sign-in");
+    check(ownDocument, ownDocument.registrations === 0, `the sign-in registered ${ownDocument.registrations} times`);
+    check(
+      ownDocument,
+      ownDocument.pageClientIds.join() === SELF_HOSTED_CLIENT_METADATA_URL,
+      `the pages named ${ownDocument.pageClientIds.join()}`,
+    );
+    check(
+      ownDocument,
+      ownDocument.tokenClientIds.join() === SELF_HOSTED_CLIENT_METADATA_URL,
+      `the token requests named ${ownDocument.tokenClientIds.join()}`,
+    );
+    check(
+      ownDocument,
+      ownDocument.tokenRequestsWithSecret.join() === "false",
+      "a token request carried a client secret",
+    );
+    check(
+      ownDocument,
+      ownDocument.storedClient?.clientId === SELF_HOSTED_CLIENT_METADATA_URL &&
+        ownDocument.storedClient.redirectUris.join() === REDIRECT_URL,
+      `the stored client is ${JSON.stringify(ownDocument.storedClient)}`,
+    );
+    check(ownDocument, ownDocument.afterRestart?.error === null, `after a restart: ${ownDocument.afterRestart?.error}`);
+    check(ownDocument, ownDocument.pageClientIds.length === 1, "a restart opened the sign-in page again");
+    check(ownDocument, ownDocument.signedIn, "no token is stored after the sign-in");
+    report.cases.push(ownDocument);
+
+    // A record an earlier version saved with the released identity keeps that identity: the stored
+    // client is the client the credentials were issued to, and nothing registers another one.
+    const savedReleased = await runCase(
+      "self-hosted-saved-released-identity",
+      false,
+      false,
+      true,
+      true,
+      SELF_HOSTED_CLIENT_METADATA_URL,
+    );
+    check(
+      savedReleased,
+      savedReleased.attempts[0]?.error === null,
+      `the sign-in failed: ${savedReleased.attempts[0]?.error}`,
+    );
+    check(
+      savedReleased,
+      savedReleased.registrations === 0,
+      `the sign-in registered ${savedReleased.registrations} times`,
+    );
+    check(
+      savedReleased,
+      savedReleased.pageClientIds.join() === CLIENT_METADATA_URL,
+      `the pages named ${savedReleased.pageClientIds.join()}`,
+    );
+    check(
+      savedReleased,
+      savedReleased.tokenClientIds.join() === CLIENT_METADATA_URL,
+      `the token requests named ${savedReleased.tokenClientIds.join()}`,
+    );
+    check(
+      savedReleased,
+      savedReleased.storedClient?.clientId === CLIENT_METADATA_URL,
+      `the stored client is ${JSON.stringify(savedReleased.storedClient)}`,
+    );
+    check(
+      savedReleased,
+      savedReleased.afterRestart?.error === null,
+      `after a restart: ${savedReleased.afterRestart?.error}`,
+    );
+    check(savedReleased, savedReleased.signedIn, "no token is stored after the sign-in");
+    report.cases.push(savedReleased);
+
+    // A server that offers registration decides itself, whatever identity the deployment would send.
+    const ownRegistration = await runCase(
+      "self-hosted-registration-preferred",
+      true,
+      false,
+      true,
+      false,
+      SELF_HOSTED_CLIENT_METADATA_URL,
+    );
+    check(
+      ownRegistration,
+      ownRegistration.attempts[0]?.error === null,
+      `the sign-in failed: ${ownRegistration.attempts[0]?.error}`,
+    );
+    check(
+      ownRegistration,
+      ownRegistration.registrations === 1,
+      `the sign-in registered ${ownRegistration.registrations} times`,
+    );
+    check(
+      ownRegistration,
+      ownRegistration.pageClientIds.join() === REGISTERED_CLIENT,
+      `the pages named ${ownRegistration.pageClientIds.join()}`,
+    );
+    check(
+      ownRegistration,
+      ownRegistration.afterRestart?.error === null,
+      `after a restart: ${ownRegistration.afterRestart?.error}`,
+    );
+    check(ownRegistration, ownRegistration.signedIn, "no token is stored after the sign-in");
+    report.cases.push(ownRegistration);
+
+    // A registration the server refuses gets the document of the deployment's own identity.
+    const ownRefused = await runCase(
+      "self-hosted-registration-refused",
+      true,
+      "access",
+      true,
+      false,
+      SELF_HOSTED_CLIENT_METADATA_URL,
+    );
+    check(ownRefused, ownRefused.attempts[0]?.error === null, `the sign-in failed: ${ownRefused.attempts[0]?.error}`);
+    check(ownRefused, ownRefused.attempts[0]?.toolCount === 1, "the tools were not listed after the sign-in");
+    check(ownRefused, ownRefused.registrations === 2, `the sign-in registered ${ownRefused.registrations} times`);
+    check(
+      ownRefused,
+      ownRefused.pageClientIds.join() === SELF_HOSTED_CLIENT_METADATA_URL,
+      `the pages named ${ownRefused.pageClientIds.join()}`,
+    );
+    check(
+      ownRefused,
+      ownRefused.tokenClientIds.join() === SELF_HOSTED_CLIENT_METADATA_URL,
+      `the token requests named ${ownRefused.tokenClientIds.join()}`,
+    );
+    check(
+      ownRefused,
+      ownRefused.storedClient?.clientId === SELF_HOSTED_CLIENT_METADATA_URL &&
+        ownRefused.storedClient.redirectUris.join() === REDIRECT_URL,
+      `the stored client is ${JSON.stringify(ownRefused.storedClient)}`,
+    );
+    check(ownRefused, ownRefused.afterRestart?.error === null, `after a restart: ${ownRefused.afterRestart?.error}`);
+    check(ownRefused, ownRefused.signedIn, "no token is stored after the sign-in");
+    report.cases.push(ownRefused);
 
     // A server that refuses each registration and takes no document still says so in plain words.
     const noDocument = await runCase("registration-refused-no-document", true, "access", false);

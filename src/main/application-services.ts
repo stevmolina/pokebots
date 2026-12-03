@@ -196,6 +196,7 @@ import { TeamChatStore } from "../backend/team-chat-store";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
 import {
+  accountMcpClientMetadataUrl,
   accountServiceFetch,
   centralAuthApiUrl,
   createCentralAuthManager,
@@ -2076,6 +2077,9 @@ export async function createApplicationServices({
     openExternal: openLink,
     redirectUrl: mcpOAuthRedirect?.redirectUrl ?? MCP_OAUTH_REDIRECT_URL,
     deepLinkRedirectUrl: mcpOAuthDeepLink,
+    // The identity of this deployment's app: its own account service names it to an MCP
+    // authorization server that takes no registration. Unset keeps the released identity.
+    clientMetadataUrl: accountMcpClientMetadataUrl(),
     logger: createOpenBotLogger("mcp-oauth"),
   });
   const brain = new BrainService({ oauth: mcpOAuth, connections: () => service.listMcpServers() });
