@@ -20,7 +20,7 @@ import { SwapLabel } from "@pokebots/ui/components/SwapLabel";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { type ServerActionCallbacks, ServerActionItems } from "./ServerActionItems";
-import { AllMachinesMark } from "./ServerMascot";
+import { AllMachinesMark } from "./MachineIcon";
 import {
   addServerLabel,
   type HiddenLocalServer,

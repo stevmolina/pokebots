@@ -16,7 +16,7 @@ import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
-import { MachineIcon } from "./ServerMascot";
+import { MachineIcon } from "./MachineIcon";
 
 const SERVER_RAIL_TOOLTIP_OPEN_DELAY = 150;
 

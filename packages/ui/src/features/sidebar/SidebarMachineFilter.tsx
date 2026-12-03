@@ -17,7 +17,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { MACHINE_STATE_LABEL, type Machine } from "../servers/MachinesPage";
-import { AllMachinesMark } from "../servers/ServerMascot";
+import { AllMachinesMark } from "../servers/MachineIcon";
 import { ServerMark } from "../servers/ServerRail";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarAllMachines, SidebarMachineChipsProps } from "./sidebar-types";

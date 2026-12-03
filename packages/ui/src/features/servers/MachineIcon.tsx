@@ -1,5 +1,4 @@
-import { Cloud, Laptop, Server } from "@pokebots/ui";
-import allMachines from "./assets/machines/all-machines.webp";
+import { Cloud, Laptop, Layers, Server } from "@pokebots/ui";
 
 export function MachineIcon(props: { local: boolean; hosted?: boolean | undefined }) {
   return (
@@ -12,8 +11,8 @@ export function MachineIcon(props: { local: boolean; hosted?: boolean | undefine
 /** The mark of the "All machines" view. */
 export function AllMachinesMark() {
   return (
-    <span class="ui-server-mascot" aria-hidden="true">
-      <img class="ui-server-mascot-art" src={allMachines} alt="" draggable={false} />
+    <span class="server-rail-logo ui-machine-icon" aria-hidden="true">
+      <Layers />
     </span>
   );
 }
