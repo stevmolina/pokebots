@@ -432,6 +432,7 @@ const storyMachines: Machine[] = [
     id: "personal-vps",
     name: "Personal VPS",
     logoUrl: null,
+    hosted: true,
     state: "online",
     current: false,
     thisComputer: false,
@@ -460,7 +461,12 @@ const reconnectingMachine: Machine = {
 };
 
 /** The real sidebar in the "All machines" view, merged the way the app merges it. */
-function AllMachinesSidebar(props: { filter?: string | null; compact?: boolean; machines?: Machine[] }) {
+function AllMachinesSidebar(props: {
+  filter?: string | null;
+  compact?: boolean;
+  machines?: Machine[];
+  withThreads?: boolean;
+}) {
   const machines = () => props.machines ?? storyMachines;
   const [filter, setFilter] = createSignal<string | null>(props.filter ?? null);
   const merged = () =>
@@ -488,6 +494,7 @@ function AllMachinesSidebar(props: { filter?: string | null; compact?: boolean; 
       {...args}
       serverName="All machines"
       channels={[]}
+      agentThreads={props.withThreads ? liveAgentThreads : undefined}
       compact={props.compact ?? false}
       agents={merged().agents}
       agentStates={merged().agentStates}
@@ -519,6 +526,10 @@ function AllMachinesSidebar(props: { filter?: string | null; compact?: boolean; 
 /** Every machine: "Needs you" on top, then "Working", the folders of each machine and "Settled". */
 export const AllMachines: Story = {
   render: () => <SettledArgs>{() => <AllMachinesSidebar />}</SettledArgs>,
+};
+
+export const AllMachinesWithThreads: Story = {
+  render: () => <SettledArgs>{() => <AllMachinesSidebar withThreads />}</SettledArgs>,
 };
 
 /** One machine chosen: its chip shows its name, and the rows lose their machine mark. */

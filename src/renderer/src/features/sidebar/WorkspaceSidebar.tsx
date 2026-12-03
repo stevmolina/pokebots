@@ -403,6 +403,8 @@ export function WorkspaceSidebar(props: {
                 id: server.id,
                 name: server.name,
                 logoUrl: server.logoUrl,
+                ...(server.appearance !== undefined ? { appearance: server.appearance } : {}),
+                ...(server.hosted !== undefined ? { hosted: server.hosted } : {}),
                 kind: server.kind,
                 thisComputer: server.thisComputer === true,
               }

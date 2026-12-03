@@ -14,7 +14,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { FileSearch } from "../files/FileList";
 import { sidebarMessageTime } from "../sidebar/sidebar-filtering";
 import { type CloudComputer, CloudComputerList } from "./CloudComputerList";
-import { ServerMark } from "./ServerRail";
+import { ServerMark, type ServerMarkServer } from "./ServerRail";
 
 /** One agent of a machine, as the page shows it. */
 export interface MachineAgent
@@ -40,10 +40,8 @@ export type MachineAgents =
  */
 export type MachineState = ServerConnectionState | "sleeping" | "reconnecting";
 
-export interface Machine {
-  id: string;
+export interface Machine extends Pick<ServerMarkServer, "id" | "logoUrl" | "appearance" | "hosted"> {
   name: string;
-  logoUrl: string | null;
   state: MachineState;
   /** The server that the sidebar shows now. */
   current: boolean;
