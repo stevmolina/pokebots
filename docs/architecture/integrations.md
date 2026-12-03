@@ -418,14 +418,21 @@ A `link` server with neither fails: each user would have to register a sign-in a
 flow for it, or leave it out. The smoke reads metadata only. It never registers a client and never
 sends a credential.
 
-A server with no `registration_endpoint` that sets `client_id_metadata_document_supported` gets
-OpenBot's client metadata document (CIMD, SEP-991) as the `client_id`:
-`https://openbot.run/oauth/mcp-client.json`, which `apps/auth-api` serves
-([`mcp-client[.]json.ts`](../../apps/auth-api/src/routes/oauth/mcp-client%5B.%5Djson.ts)). Its
-`redirect_uris` holds only `http://127.0.0.1:28417/mcp-auth`: ElevenLabs refuses a document that
+A server with no `registration_endpoint` that sets `client_id_metadata_document_supported` gets the
+app's client metadata document (CIMD, SEP-991) URL as the `client_id`. A build with an account
+service of its own (`OPENBOT_AUTH_API_URL` over https, which the custom build sets) sends that
+service's own document, `<account service>/oauth/mcp-client.json`; a build with none keeps the
+released identity, `https://openbot.run/oauth/mcp-client.json`, which the upstream account service
+serves. `apps/auth-api` serves the document at the same path
+([`mcp-client[.]json.ts`](../../apps/auth-api/src/routes/oauth/mcp-client%5B.%5Djson.ts)), and the
+document's `client_id` is the address it was read from, so each deployment answers for its own
+identity and no two share one. Its `redirect_uris` holds only
+`http://127.0.0.1:28417/mcp-auth`: ElevenLabs refuses a document that
 also lists a custom scheme such as `openbot://mcp-auth` (#5748). A server that
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
-loopback address has another port, and a server that compares ports refuses it.
+loopback address has another port, and a server that compares ports refuses it. A record saved
+with the released identity keeps it: the stored client is the client the credentials were issued
+to, and a server that offers registration decides again on each sign-in.
 
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in

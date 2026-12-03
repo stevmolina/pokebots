@@ -2,6 +2,7 @@
 // uses it. The services of the app and the server safe mode (`server-safe-mode.ts`) make the account
 // manager in the same way, so both read the same session file and the same host credentials.
 import { join } from "node:path";
+import { selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
 import { sourceText } from "@pokebots/i18n/source";
 import { app, net } from "electron";
 import { CentralAuthManager, readCentralAuthApiUrl, readMobileConnectApiUrl } from "./central-auth-manager";
@@ -63,6 +64,20 @@ export function centralAuthApiUrl(): string {
     process.env.OPENBOT_AUTH_API_URL,
     app.isPackaged ? "https://api.openbot.run" : "http://127.0.0.1:3100",
   );
+}
+
+/**
+ * The client metadata document (CIMD, SEP-991) URL that names this app to an MCP authorization
+ * server with no client registration: the account service of this deployment, which serves a
+ * document that names its own address at that path. `undefined` keeps the released identity: the
+ * upstream account service, a local development service and a value that is no URL name no
+ * identity of their own, and a deployment that sets no service keeps the behaviour every installed
+ * build has. Only an https origin becomes an identity, because the MCP SDK refuses any other
+ * document URL as a `client_id`.
+ */
+export function accountMcpClientMetadataUrl(): string | undefined {
+  const origin = selfHostedApiOrigin(process.env.OPENBOT_AUTH_API_URL);
+  return origin ? `${origin}/oauth/mcp-client.json` : undefined;
 }
 
 /** The account manager of userData. The caller initializes and disposes it. */
