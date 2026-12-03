@@ -158,6 +158,7 @@ import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-windo
 import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
+import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
 import { pokebotsUpdateStatus, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { notifyRemoteControlStarted } from "./remote-control-question";
@@ -363,7 +364,15 @@ if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
-} else if (!app.isPackaged) {
+} else if (app.isPackaged) {
+  // The Pokebots build keeps its own data folder next to the official OpenBot app (own-data-folder.ts).
+  const ownDataFolderName = readOwnDataFolderName(app.getAppPath());
+  if (ownDataFolderName) {
+    const ownDataFolder = prepareOwnDataFolder(app.getPath("appData"), ownDataFolderName);
+    app.setPath("userData", ownDataFolder.path);
+    logger.info(`Data folder ${ownDataFolder.path} (${ownDataFolder.move}).`);
+  }
+} else {
   app.setPath(
     "userData",
     join(

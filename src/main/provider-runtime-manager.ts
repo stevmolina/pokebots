@@ -238,10 +238,15 @@ export interface ProviderRuntimeManagerOptions {
  * self-contained: automation and packaged smoke checks delete one directory to get a clean machine,
  * and two isolated runs must not reach into each other.
  */
-export function providerRuntimeRoot(input: { appData: string; userDataOverride: string }): string {
+export function providerRuntimeRoot(input: {
+  appData: string;
+  userDataOverride: string;
+  /** The Pokebots build's own data folder name (`own-data-folder.ts`), so it does not share the store with OpenBot. */
+  ownDataFolderName?: string | null;
+}): string {
   const override = input.userDataOverride.trim();
   if (override) return join(resolve(override), "provider-runtimes");
-  return join(input.appData, "OpenBot", "provider-runtimes");
+  return join(input.appData, input.ownDataFolderName ?? "OpenBot", "provider-runtimes");
 }
 
 export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerEvents> {
