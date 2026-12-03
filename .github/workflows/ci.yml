@@ -1434,6 +1434,20 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # After the preview upload, because this build replaces apps/auth-api/dist with the self-hosted one.
+      - name: Check optional signing keys and the start-up ticket check
+        run: |
+          SELF_HOSTED=1 bun run --cwd apps/auth-api build
+          bun scripts/auth-api-optional-keys-e2e.ts
+
+      - name: Upload the optional keys E2E report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: auth-api-optional-keys-e2e
+          path: .openbot-build/auth-api-optional-keys-e2e.json
+          if-no-files-found: ignore
+
   storybook:
     name: Storybook build
     needs: detect
