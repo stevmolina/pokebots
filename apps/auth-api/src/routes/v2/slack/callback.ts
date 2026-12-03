@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { Effect } from "effect";
-import { installReturnPage } from "../../../server/canonical-redirect";
 import { runApiResponse } from "../../../server/effect-runtime";
-import { requestSlackApp } from "../../../server/request-auth";
+import { requestSlackApp, slackInstallReturnPage } from "../../../server/request-auth";
 import { SlackAppError } from "../../../server/slack-app";
 
 // Slack returns here after the OpenBot app's install. The sealed grant goes to `/slack/connect` in
@@ -12,7 +11,7 @@ export const Route = createFileRoute("/v2/slack/callback")({
     handlers: {
       GET: ({ request }) => {
         const url = new URL(request.url);
-        const target = installReturnPage("/slack/connect", url);
+        const target = slackInstallReturnPage(url);
         return runApiResponse(
           Effect.gen(function* () {
             const code = url.searchParams.get("code");

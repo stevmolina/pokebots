@@ -57,6 +57,8 @@ const TELEGRAM_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const SLACK_APP_ID = "A0E2ETEST";
 const SLACK_SECRET = randomBytes(32).toString("hex");
+const SECOND_SLACK_APP = "A0OTHERAPP";
+const SECOND_SLACK_SECRET = randomBytes(32).toString("hex");
 const HOST_ID = "host-e2e";
 const ROUTED_CHAT = "-100";
 const SECOND_CHAT = "-300";
@@ -430,7 +432,7 @@ const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
     TURN_PORT: String(turnServer.address().port),
     REMOTE_METRICS_TOKEN: METRICS_TOKEN,
     SIGNAL_ID,
-    SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SECRET}`,
+    SLACK_SIGNING_SECRET: `${SLACK_APP_ID}:${SLACK_SECRET},${SECOND_SLACK_APP}:${SECOND_SLACK_SECRET}`,
     GITHUB_WEBHOOK_SECRET,
     TELEGRAM_BOT_TOKENS: BOT_TOKEN,
     TELEGRAM_WEBHOOK_SECRET,
@@ -1036,7 +1038,7 @@ try {
     expect(otherSecret.status === 401, `secret of no app: ${otherSecret.status}`);
     const event = JSON.stringify({
       type: "event_callback",
-      api_app_id: "A0OTHERAPP",
+      api_app_id: SECOND_SLACK_APP,
       team_id: "T0E2E",
       event: { type: "app_mention", channel_type: "channel" },
     });
@@ -1047,7 +1049,11 @@ try {
     const valid = await postSlack(challenge, okTime, slackSignature(challenge, okTime));
     const answer = await valid.text();
     expect(valid.status === 200 && answer === "e2e-challenge", `valid: ${valid.status} ${answer}`);
-    return "bad 401, stale 401, unknown secret 401, other app 401, valid challenge 200";
+    const second = await postSlack(challenge, okTime, slackSignature(challenge, okTime, SECOND_SLACK_SECRET));
+    expect(second.status === 200 && (await second.text()) === "e2e-challenge", `second challenge: ${second.status}`);
+    const signedEvent = await postSlack(event, time, slackSignature(event, time, SECOND_SLACK_SECRET));
+    expect(signedEvent.status === 503, `second app signature reached route lookup: ${signedEvent.status}`);
+    return "bad 401, stale 401, unknown secret 401, other app 401, both challenges 200, second app routing 503 without host";
   });
 
   // Slack turns off events for the whole app when more than 95% of deliveries fail for 60 minutes.

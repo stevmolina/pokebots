@@ -11,6 +11,7 @@ import { AgentTemplates } from "./agent-templates";
 import { type FcmRelaySender, sharedFcmSender } from "./android-notification-relay";
 import { AuthOperationError, AuthService, AuthServiceError } from "./auth-service";
 import { BillingError, type BillingService } from "./billing-service";
+import { installReturnPage } from "./canonical-redirect";
 import { CompanySignInError, CompanySignInService } from "./company-sign-in";
 import type { ContactMessageServices } from "./contact-message";
 import { D1AuthRepository } from "./d1-auth-repository";
@@ -605,6 +606,10 @@ export function remoteControlPlaneErrorResponse(error: unknown): Response {
 export function githubRouteErrorResponse(error: unknown): Response {
   if (error instanceof RemoteControlPlaneError) return remoteControlPlaneErrorResponse(error);
   return githubInstallationTokensErrorResponse(error);
+}
+
+export function slackInstallReturnPage(callbackUrl: URL): URL {
+  return installReturnPage("/slack/connect", callbackUrl, requireWorkerBindings(env).SLACK_RETURN_ORIGIN);
 }
 
 export function requestSlackApp(): SlackAppService {

@@ -44,7 +44,7 @@ export const Route = createFileRoute("/v2/remote/slack-route/validate")({
               return apiError(400, "invalid_slack_route", "The Slack route is invalid.");
             }
             if (!parsed.success) return apiError(400, "invalid_slack_route", "The Slack route is invalid.");
-            return json({ teams: yield* requestRemoteControlPlane().validateSlackRoute(parsed.data) });
+            return json(yield* requestRemoteControlPlane().validateSlackRoute(parsed.data));
           }),
           remoteControlPlaneErrorResponse,
         ),

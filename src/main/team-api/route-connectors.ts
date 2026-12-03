@@ -59,7 +59,10 @@ export async function routeConnectors(
     case CONNECTORS_ROUTES.messagingConnect: {
       const opened =
         platform === "slack"
-          ? messaging.connectSlackWorkspace(false)
+          ? messaging.connectSlackWorkspace(
+              false,
+              body.appId === undefined || body.appId === null ? body.appId : stringField(body, "appId", false, 32),
+            )
           : platform === "discord"
             ? messaging.connectDiscordGuild(false)
             : messaging.connectTelegramChat(body.place === "direct" ? "direct" : "group", false);

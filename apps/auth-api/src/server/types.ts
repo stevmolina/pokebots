@@ -95,6 +95,8 @@ export interface WorkerBindings {
   /** The OpenBot Slack app, which every workspace installs. */
   SLACK_CLIENT_ID?: string;
   SLACK_CLIENT_SECRET?: string;
+  SLACK_ADDITIONAL_APPS_SECRET?: string;
+  SLACK_RETURN_ORIGIN?: string;
   /** Signs the OAuth `state` of the Slack install. At least 32 bytes. */
   SLACK_STATE_SECRET?: string;
   /** Development only: the public HTTPS tunnel of a local API, which Slack can send the browser back to. */

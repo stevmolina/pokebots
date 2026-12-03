@@ -17,9 +17,18 @@ export const Route = createFileRoute("/v2/remote/hosts/$hostId/slack-disconnect"
         runApiResponse(
           Effect.gen(function* () {
             const body = yield* readJsonObject(request);
-            if (!isString(body.machineToken) || !isString(body.teamId))
+            if (
+              !isString(body.machineToken) ||
+              !isString(body.teamId) ||
+              (body.appId !== undefined && (!isString(body.appId) || !/^A[A-Z0-9]{1,31}$/u.test(body.appId)))
+            )
               return apiError(400, "invalid_remote_request", "The host credential is invalid.");
-            yield* requestRemoteControlPlane().disconnectSlackWorkspace(params.hostId, body.machineToken, body.teamId);
+            yield* requestRemoteControlPlane().disconnectSlackWorkspace(
+              params.hostId,
+              body.machineToken,
+              body.teamId,
+              body.appId,
+            );
             return new Response(null, { status: 204 });
           }),
           remoteControlPlaneErrorResponse,
