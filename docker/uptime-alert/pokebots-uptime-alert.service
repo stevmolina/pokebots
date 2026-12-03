@@ -1,0 +1,11 @@
+# Runs the Pokebots uptime checks once. pokebots-uptime-alert.timer starts it every minute.
+[Unit]
+Description=Pokebots uptime checks and Slack alerts
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pokebots-uptime-alert
+EnvironmentFile=-/etc/pokebots-uptime-alert/env
+TimeoutStartSec=30
+Nice=10

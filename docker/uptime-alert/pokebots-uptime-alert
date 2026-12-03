@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Checks the Pokebots account service and the joined servers once, and alerts Slack.
+
+Runs every minute from pokebots-uptime-alert.timer (see README.md). A check alerts after 2 failed
+runs in a row, once, and posts one message when it recovers. Python 3 standard library only.
+
+  pokebots-uptime-alert            Runs all checks, updates the state, posts to Slack.
+  pokebots-uptime-alert --dry-run  Runs all checks, prints what it would post, changes nothing.
+  pokebots-uptime-alert --test     Posts a labelled test alert and test recovery for a fake check.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+ACCOUNT_URL = os.environ.get("ACCOUNT_SERVICE_URL", "https://api.pokebots.xyz").rstrip("/")
+CHANNEL = os.environ.get("SLACK_CHANNEL", "C0C9S6R2NF7")
+TOKEN_FILE = os.environ.get("SLACK_TOKEN_FILE", "/etc/pokebots-uptime-alert/slack-token")
+STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/pokebots-uptime-alert")
+FAILS_BEFORE_ALERT = int(os.environ.get("FAILS_BEFORE_ALERT", "2"))
+STATUS_CMD = "curl -fsS --max-time 5 --unix-socket /run/openbot/control.sock http://localhost/v1/status"
+
+# Servers that run in a local Docker container (on Contabo) and servers that need ssh.
+LOCAL_SERVERS = {
+    "personal-vps": ("Personal VPS", os.environ.get("PERSONAL_CONTAINER", "openbot-openbot-1")),
+    "hit-workshop": ("Hit Workshop", os.environ.get("HIT_WORKSHOP_CONTAINER", "openbot-hit-workshop")),
+}
+SSH_SERVERS = {
+    "resorsi-vps": (
+        "Resorsi VPS",
+        os.environ.get("RESORSI_SSH_TARGET", "ubuntu@178.33.206.241"),
+        os.environ.get("RESORSI_SSH_KEY", "/etc/pokebots-uptime-alert/resorsi-key"),
+        os.environ.get("RESORSI_CONTAINER", "openbot-openbot-1"),
+    ),
+}
+SSH_KNOWN_HOSTS = os.environ.get("SSH_KNOWN_HOSTS", "/etc/pokebots-uptime-alert/known_hosts")
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def stamp(moment):
+    return moment.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def fetch_json(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "pokebots-uptime-alert"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+def reason(e):
+    """A short cause: the HTTP code or the network error, never a body."""
+    if isinstance(e, urllib.error.HTTPError):
+        return "HTTP %d" % e.code
+    if isinstance(e, urllib.error.URLError):
+        return "network error (%s)" % type(e.reason).__name__
+    return type(e).__name__
+
+
+def check_account():
+    """The sign-in path: /health/ready must be ready and the key set must hold keys."""
+    try:
+        ready = fetch_json(ACCOUNT_URL + "/health/ready")
+    except Exception as e:
+        return "/health/ready failed: " + reason(e)
+    if not (ready.get("status") == "ready" or ready.get("ready") is True):
+        return "/health/ready is not ready"
+    try:
+        keys = fetch_json(ACCOUNT_URL + "/.well-known/jwks.json").get("keys")
+    except Exception as e:
+        return "key set failed: " + reason(e)
+    if not isinstance(keys, list) or not keys:
+        return "key set has no keys"
+    key_id = ready.get("ticketKeyId")
+    if key_id and key_id not in [k.get("kid") for k in keys if isinstance(k, dict)]:
+        return "key set lacks the signing key " + str(key_id)
+    return None
+
+
+def parse_status(text):
+    values = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            values[k] = v
+    if not values.get("version"):
+        return "status does not answer"
+    if values.get("server") != "online":
+        return "server is %s" % (values.get("server") or "unknown")
+    return None
+
+
+def run_status(argv):
+    try:
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=12)
+    except subprocess.TimeoutExpired:
+        return "status read timed out"
+    except OSError as e:
+        return "status read failed: " + type(e).__name__
+    if out.returncode != 0:
+        return "status read failed (exit %d)" % out.returncode
+    return parse_status(out.stdout)
+
+
+def check_local(container):
+    return run_status(["docker", "exec", container] + STATUS_CMD.split())
+
+
+def check_ssh(target, key, container):
+    if not os.path.exists(key):
+        return "skipped"  # No key installed yet: not a failure.
+    argv = ["ssh", "-i", key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "IdentitiesOnly=yes",
+            "-o", "StrictHostKeyChecking=accept-new", "-o", "UserKnownHostsFile=" + SSH_KNOWN_HOSTS,
+            target, "docker exec %s %s" % (container, STATUS_CMD)]
+    return run_status(argv)
+
+
+def build_checks():
+    checks = {"account-service": ("Account service (api.pokebots.xyz)", check_account)}
+    for slug, (name, container) in LOCAL_SERVERS.items():
+        checks[slug] = (name, lambda c=container: check_local(c))
+    for slug, (name, target, key, container) in SSH_SERVERS.items():
+        checks[slug] = (name, lambda t=target, k=key, c=container: check_ssh(t, k, c))
+    return checks
+
+
+def load_state(slug):
+    try:
+        with open(os.path.join(STATE_DIR, slug + ".json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"fails": 0}
+
+
+def save_state(slug, state):
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    path = os.path.join(STATE_DIR, slug + ".json")
+    with open(path + ".new", "w") as f:
+        json.dump(state, f)
+    os.replace(path + ".new", path)
+
+
+def post(text, dry_run):
+    if dry_run:
+        print("WOULD POST to %s: %s" % (CHANNEL, text))
+        return True
+    try:
+        with open(TOKEN_FILE) as f:
+            token = f.read().strip()
+        body = json.dumps({"channel": CHANNEL, "text": text}).encode()
+        request = urllib.request.Request(
+            "https://slack.com/api/chat.postMessage", data=body,
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json; charset=utf-8"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            reply = json.load(response)
+    except Exception as e:
+        print("Slack post failed: " + type(e).__name__, file=sys.stderr)
+        return False
+    if not reply.get("ok"):
+        print("Slack post failed: " + str(reply.get("error")), file=sys.stderr)
+        return False
+    return True
+
+
+def alert_text(name, cause, since):
+    return ":rotating_light: *%s is down.* Cause: %s. First failed at %s." % (name, cause, stamp(since))
+
+
+def recovery_text(name, since, until):
+    minutes = max(1, round((until - since).total_seconds() / 60))
+    return ":white_check_mark: *%s is back.* It was down for about %d min (since %s)." % (name, minutes, stamp(since))
+
+
+def handle(slug, name, cause, dry_run):
+    """Updates the state of one check. Returns a short word for the journal line."""
+    if cause == "skipped":
+        return "skipped"
+    state = load_state(slug)
+    if cause:
+        if not state.get("fails"):
+            state["since"] = now().isoformat()
+        state["fails"] = state.get("fails", 0) + 1
+        state["cause"] = cause
+        since = datetime.fromisoformat(state["since"])
+        if state["fails"] >= FAILS_BEFORE_ALERT and not state.get("alerted"):
+            if post(alert_text(name, cause, since), dry_run):
+                state["alerted"] = True
+        if not dry_run:
+            save_state(slug, state)
+        return "FAIL(%s)" % cause
+    if state.get("alerted"):
+        since = datetime.fromisoformat(state["since"])
+        if not post(recovery_text(name, since, now()), dry_run):
+            return "ok(recovery not sent)"
+    if (state.get("fails") or state.get("alerted")) and not dry_run:
+        save_state(slug, {"fails": 0})
+    return "ok"
+
+
+def send_test(dry_run):
+    start = now()
+    ok = post(alert_text("TEST check (fake, ignore)", "this is a test alert", start), dry_run)
+    ok = post(recovery_text("TEST check (fake, ignore)", start, now()), dry_run) and ok
+    return 0 if ok else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--test", action="store_true")
+    args = parser.parse_args()
+    if args.test:
+        return send_test(args.dry_run)
+    checks = build_checks()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(checks)) as pool:
+        futures = {slug: pool.submit(fn) for slug, (_, fn) in checks.items()}
+        causes = {slug: f.result() for slug, f in futures.items()}
+    # A server is not online when the account service cannot sign it in; say so in its cause.
+    if causes.get("account-service") and causes["account-service"] != "skipped":
+        for slug, cause in causes.items():
+            if slug != "account-service" and cause and cause != "skipped":
+                causes[slug] = cause + " (the account service is down too, it is the likely cause)"
+    results = {slug: handle(slug, checks[slug][0], causes[slug], args.dry_run) for slug in checks}
+    print("uptime-alert: " + " ".join("%s=%s" % kv for kv in results.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
