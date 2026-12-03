@@ -436,7 +436,7 @@ export function createWebConversationRuntime(
     // Any member who can chat with the agent can talk to it, so the request is not limited to an admin.
     get geminiLive() {
       if (!adminRequest || hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true || !useWebGeminiLive()) return undefined;
-      return geminiLivePort(adminRequest);
+      return geminiLivePort(adminRequest, onHostEvent);
     },
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
