@@ -61,7 +61,7 @@ import {
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { sourceText } from "@pokebots/i18n/source-english";
 import { Context, Effect, Layer, Option, Result, Schema } from "effect";
-import { createLocalJWKSet, importJWK, type JSONWebKeySet, type JWK, type JWTPayload, jwtVerify, SignJWT } from "jose";
+import { createLocalJWKSet, importJWK, type JWK, type JWTPayload, jwtVerify, SignJWT } from "jose";
 import {
   getServerEntitlement,
   type OwnerLicense,
@@ -552,7 +552,9 @@ function safeConfigReason(error: unknown): string {
   return "the value is invalid.";
 }
 
-const optionalSigners = new Map<string, { config: TicketSignerConfig; signer: unknown }>();
+type OptionalSignerCache<Signer> = Map<string, { config: TicketSignerConfig; signer: Signer | null }>;
+const slackRouteSigners: OptionalSignerCache<RouteSigner> = new Map();
+const discordRouteSigners: OptionalSignerCache<DiscordRouteSigner> = new Map();
 
 /**
  * Builds a signer of an optional feature once for each key and keeps the result, a failure too. A wrong
@@ -560,14 +562,15 @@ const optionalSigners = new Map<string, { config: TicketSignerConfig; signer: un
  * one error line, not one for each request. The line names the feature and the key ID, never the key.
  */
 function optionalSigner<Signer>(
+  cache: OptionalSignerCache<Signer>,
   feature: string,
   config: TicketSignerConfig,
   build: (config: TicketSignerConfig) => Signer,
 ): Signer | null {
-  const cacheKey = `${feature}:${config.keyId}`;
-  const cached = optionalSigners.get(cacheKey);
+  const cacheKey = config.keyId;
+  const cached = cache.get(cacheKey);
   if (cached && cached.config.privateJwk === config.privateJwk && cached.config.publicJwks === config.publicJwks) {
-    return cached.signer as Signer | null;
+    return cached.signer;
   }
   let signer: Signer | null = null;
   try {
@@ -577,7 +580,7 @@ function optionalSigner<Signer>(
       `${feature} signing is disabled because its settings are wrong (key ID ${JSON.stringify(config.keyId)}): ${safeConfigReason(error)}`,
     );
   }
-  optionalSigners.set(cacheKey, { config, signer });
+  cache.set(cacheKey, { config, signer });
   return signer;
 }
 
@@ -589,10 +592,12 @@ function optionalSigner<Signer>(
 export const checkRemoteTicketSigning = Effect.fn("checkRemoteTicketSigning")(function* (
   bindings: Pick<WorkerBindings, "REMOTE_TICKET_PRIVATE_JWK" | "REMOTE_TICKET_PUBLIC_JWKS" | "REMOTE_TICKET_KEY_ID">,
 ) {
-  if (!bindings.REMOTE_TICKET_PRIVATE_JWK || !bindings.REMOTE_TICKET_PUBLIC_JWKS || !bindings.REMOTE_TICKET_KEY_ID) {
+  const privateJwk = bindings.REMOTE_TICKET_PRIVATE_JWK;
+  const publicJwksText = bindings.REMOTE_TICKET_PUBLIC_JWKS;
+  const keyId = bindings.REMOTE_TICKET_KEY_ID;
+  if (!privateJwk || !publicJwksText || !keyId) {
     return yield* new RemoteControlPlaneError(503, "remote_not_configured", "Remote ticket signing is not configured.");
   }
-  const keyId = bindings.REMOTE_TICKET_KEY_ID;
   const invalid = (error: unknown) =>
     error instanceof RemoteControlPlaneError
       ? error
@@ -600,8 +605,8 @@ export const checkRemoteTicketSigning = Effect.fn("checkRemoteTicketSigning")(fu
   const signer = yield* Effect.try({
     try: () =>
       sharedTicketSigner({
-        privateJwk: bindings.REMOTE_TICKET_PRIVATE_JWK as string,
-        publicJwks: bindings.REMOTE_TICKET_PUBLIC_JWKS as string,
+        privateJwk,
+        publicJwks: publicJwksText,
         keyId,
       }),
     catch: invalid,
@@ -634,7 +639,8 @@ export const checkRemoteTicketSigning = Effect.fn("checkRemoteTicketSigning")(fu
     );
   yield* Effect.tryPromise({
     try: () =>
-      jwtVerify(issued.ticket, createLocalJWKSet(publicJwks as unknown as JSONWebKeySet), {
+      // The raw setting, not the parsed copy: this is the same key set that Signal reads from the JWKS route.
+      jwtVerify(issued.ticket, createLocalJWKSet(JSON.parse(publicJwksText)), {
         audience: REMOTE_TICKET_AUDIENCE,
       }),
     catch: () =>
@@ -711,6 +717,7 @@ export class RemoteControlPlane {
     const routeSigner =
       bindings.SLACK_ROUTE_PRIVATE_JWK && bindings.SLACK_ROUTE_KEY_ID
         ? optionalSigner(
+            slackRouteSigners,
             "Slack route",
             {
               privateJwk: bindings.SLACK_ROUTE_PRIVATE_JWK,
@@ -723,6 +730,7 @@ export class RemoteControlPlane {
     const discordRouteSigner =
       bindings.DISCORD_ROUTE_PRIVATE_JWK && bindings.DISCORD_ROUTE_KEY_ID
         ? optionalSigner(
+            discordRouteSigners,
             "Discord route",
             {
               privateJwk: bindings.DISCORD_ROUTE_PRIVATE_JWK,

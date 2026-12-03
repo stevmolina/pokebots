@@ -45,6 +45,7 @@ async function freePort(): Promise<number> {
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(null) });
   const { port } = probe;
   await probe.stop(true);
+  if (port === undefined) throw new Error("No free port.");
   return port;
 }
 
