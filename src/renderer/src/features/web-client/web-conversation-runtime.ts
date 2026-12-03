@@ -18,6 +18,7 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
+import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-pause-reasons-v1";
@@ -69,7 +70,7 @@ import {
 import { createWebAttachmentMedia } from "./web-attachment-media";
 import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
 import { webBrowserProfileCalls } from "./web-browser-profiles";
-import { useWebLiveVoice, webLiveVoicePort } from "./web-live-voice";
+import { geminiLivePort, useWebGeminiLive, useWebLiveVoice, webLiveVoicePort } from "./web-live-voice";
 import { webMessageLinks } from "./web-message-link-relay";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
@@ -433,6 +434,10 @@ export function createWebConversationRuntime(
     },
     openUrl: openWebLink,
     // Any member who can chat with the agent can talk to it, so the request is not limited to an admin.
+    get geminiLive() {
+      if (!adminRequest || hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true || !useWebGeminiLive()) return undefined;
+      return geminiLivePort(adminRequest);
+    },
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;

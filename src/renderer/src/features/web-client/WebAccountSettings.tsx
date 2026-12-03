@@ -51,7 +51,7 @@ import { connectionLogText } from "./connection-log";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
 import { setWebChatBackground, useWebChatBackground } from "./web-chat-background";
-import { setWebLiveVoice, useWebLiveVoice } from "./web-live-voice";
+import { setWebGeminiLive, setWebLiveVoice, useWebGeminiLive, useWebLiveVoice } from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
 import type { WebPush } from "./web-push";
 
@@ -81,6 +81,7 @@ const TAB_ITEMS = {
 
 export interface WebAccountSettingsProps {
   open: boolean;
+  geminiLiveAvailable?: boolean;
   onOpenChange: (open: boolean) => void;
   /** Where the settings page shows, or nothing while the page is not on screen. */
   page: SettingsPagePlacement | undefined;
@@ -385,6 +386,14 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 label={t("settings.voice.speech.codexLive.title")}
                 description={t("settings.voice.speech.codexLive.serverDescription")}
               />
+              <Show when={props.geminiLiveAvailable}>
+                <SwitchField
+                  checked={useWebGeminiLive()}
+                  onChange={setWebGeminiLive}
+                  label={t("settings.voice.geminiLive.title")}
+                  description={t("settings.voice.geminiLive.description")}
+                />
+              </Show>
             </ItemGroup>
           </SettingsSection>
           <SettingsSection title={t("settings.analytics.title")}>

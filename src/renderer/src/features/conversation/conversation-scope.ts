@@ -2824,6 +2824,7 @@ export function createConversationViewScope(props: ConversationProps) {
       !channel &&
       target !== undefined &&
       (!props.runtime ||
+        props.runtime.geminiLive !== undefined ||
         (props.runtime.liveVoice !== undefined &&
           (!target.taskId || props.runtime.liveVoiceThreads === true) &&
           codexLiveAccess(props.agentStatus.providers) !== "signIn"))

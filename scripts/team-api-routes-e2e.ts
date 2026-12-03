@@ -308,6 +308,7 @@ import {
   FEEDBACK_WITHDRAW_CAPABILITY,
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
+import { GEMINI_LIVE_CAPABILITY, GEMINI_LIVE_ROUTES } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY, HERMES_IMPORT_ROUTES } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import {
@@ -2489,6 +2490,14 @@ let liveVoiceStarts = 0;
 /** Wakes the test that waits for the host to stop a voice by itself. */
 let liveVoiceStopped: (() => void) | null = null;
 const liveVoice: TeamApiLiveVoice = {
+  gemini: {
+    send: (agentId, taskId, text, sender) =>
+      Effect.sync(() => {
+        record("sendGeminiVoiceRequest", agentId, taskId, text, sender?.id);
+        return "gemini-delivery";
+      }),
+    reply: (_agentId, deliveryId) => (deliveryId === "gemini-delivery" ? "Agent result" : null),
+  },
   startLiveVoice: (input, voice, owner) => {
     record("startLiveVoice", input, voice, owner?.memberId ?? null, owner?.sender?.id ?? null);
     if (input.taskId === "task-gone")
@@ -13079,6 +13088,79 @@ async function runRouteChecks() {
       calls.slice(callsBefore).every((entry) => entry.method === "askSideQuestion"),
       calls.slice(callsBefore).map((entry) => entry.method),
     );
+  }
+
+  // Gemini Live uses the authenticated Team API for tokens and agent requests.
+  {
+    const geminiCompatibility = () =>
+      call("GET", TEAM_API_ROUTES.compatibility, {
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      });
+    const savedFlag = process.env.POKEBOTS_GEMINI_LIVE;
+    const savedKey = process.env.GEMINI_API_KEY;
+    const savedFetch = globalThis.fetch;
+    try {
+      process.env.POKEBOTS_GEMINI_LIVE = "0";
+      const disabled = await geminiCompatibility();
+      check(
+        "Gemini Live is only advertised by configured hosts",
+        !decodeTeamProtocolSupportExpanded(disabled.body).capabilities.includes(GEMINI_LIVE_CAPABILITY),
+      );
+      process.env.POKEBOTS_GEMINI_LIVE = "1";
+      process.env.GEMINI_API_KEY = "gemini-test-key";
+      globalThis.fetch = Object.assign(
+        async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          if (input === "https://generativelanguage.googleapis.com/v1beta/auth_tokens") {
+            check(
+              "Gemini credential stays in the server request",
+              new Headers(init?.headers).get("x-goog-api-key") === "gemini-test-key",
+            );
+            return Response.json({ name: "auth_tokens/e2e" });
+          }
+          return savedFetch(input, init);
+        },
+        { preconnect: savedFetch.preconnect },
+      );
+      const base = {
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
+      };
+      const tokenInput = { ...base, json: {} };
+      const refused = await call("POST", GEMINI_LIVE_ROUTES.token, { ...tokenInput, token: adaToken });
+      const minted = await call("POST", GEMINI_LIVE_ROUTES.token, { ...tokenInput, token: owner.sessionToken });
+      check(
+        "Gemini Live token route refuses admins and returns only a temporary token to the owner",
+        refused.status === 403 && minted.status === 200 && field(minted.body, "token") === "auth_tokens/e2e",
+        [summary(refused), summary(minted)],
+      );
+      const request = await call("POST", GEMINI_LIVE_ROUTES.ask, {
+        ...base,
+        token: owner.sessionToken,
+        json: { agentId: "agent-ada", taskId: "task-ada-1", text: "Check a sample task" },
+      });
+      const id = field(request.body, "id");
+      const reply = await call("POST", GEMINI_LIVE_ROUTES.reply, {
+        ...base,
+        token: owner.sessionToken,
+        json: { id: typeof id === "string" ? id : "" },
+      });
+      check(
+        "Gemini Live submits to the requested side thread and returns the result to the owning session",
+        request.status === 200 &&
+          field(reply.body, "answer") === "Agent result" &&
+          callsOf("sendGeminiVoiceRequest").some(
+            ([agent, task, text]) => agent === "agent-ada" && task === "task-ada-1" && text === "Check a sample task",
+          ),
+        [summary(request), summary(reply)],
+      );
+    } finally {
+      globalThis.fetch = savedFetch;
+      if (savedFlag === undefined) delete process.env.POKEBOTS_GEMINI_LIVE;
+      else process.env.POKEBOTS_GEMINI_LIVE = savedFlag;
+      if (savedKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = savedKey;
+    }
   }
 
   // ---- Codex live voice for a member (live-voice-v1) ----

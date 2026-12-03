@@ -4007,6 +4007,10 @@ export async function createApplicationServices({
     },
     // Present, so the host advertises `live-voice-v1`. A member's voice uses the Codex sign-in of this host.
     liveVoice: {
+      gemini: {
+        send: (...input) => service.sendGeminiVoiceRequest(...input),
+        reply: (agentId, deliveryId) => service.geminiVoiceReply(agentId, deliveryId),
+      },
       startLiveVoice: (input, voice, owner) => service.startLiveVoice(input, voice, owner),
       stopLiveVoice: (sessionId, memberId) => service.stopLiveVoice(sessionId, memberId),
       subscribe: (listener) => {

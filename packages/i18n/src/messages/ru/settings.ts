@@ -754,6 +754,9 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Читать ответы вслух",
   "settings.voice.speech.readReplies.description":
     "Когда вы диктуете сообщение, ответ читается вслух. Чтобы остановить его, начните диктовать снова.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (экспериментальная функция)",
+  "settings.voice.geminiLive.description":
+    "Используйте Gemini для голосовых разговоров, если этот сервер поддерживает такую возможность. Google получает аудио и ответы агента. Звонки завершаются через пять минут.",
   "settings.voice.speech.codexLive.title": "Живой голос Codex",
   "settings.voice.speech.codexLive.description":
     "Голосовые разговоры с любым агентом используют живой голос OpenAI с вашим входом в Codex. Ваш голос, ваши запросы и ответы агента передаются в OpenAI.",

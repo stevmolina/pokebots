@@ -709,6 +709,9 @@ export const messages = {
   "settings.voice.speech.model.description": "מקריא תשובות בקול במחשב הזה, ב-31 שפות.",
   "settings.voice.speech.readReplies.title": "הקראת תשובות בקול",
   "settings.voice.speech.readReplies.description": "כשמכתיבים הודעה, התשובה מוקראת בקול. הכתבה נוספת עוצרת אותה.",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (ניסיוני)",
+  "settings.voice.geminiLive.description":
+    "אפשר להשתמש ב-Gemini לשיחות קוליות אם השרת הזה תומך בכך. Google מקבלת את השמע ואת תשובות הסוכן. השיחות מסתיימות אחרי חמש דקות.",
   "settings.voice.speech.codexLive.title": "קול חי של Codex",
   "settings.voice.speech.codexLive.description":
     "שיחות קוליות עם כל סוכן משתמשות בקול החי של OpenAI עם ההתחברות שלך ל-Codex. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים ל-OpenAI.",

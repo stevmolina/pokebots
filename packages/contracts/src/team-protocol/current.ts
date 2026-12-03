@@ -109,6 +109,7 @@ import { DISCORD_ACCESS_CAPABILITY } from "./discord-access-v1";
 import { EVENTS_CAPABILITY } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "./feedback-withdraw-v1";
 import { FOCUS_USE_CAPABILITY } from "./focus-use-v1";
+import { GEMINI_LIVE_CAPABILITY } from "./gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "./github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "./hermes-import-v1";
 import { TEAM_HISTORY_EXTENT_CAPABILITY } from "./history-extent-v1";
@@ -875,6 +876,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOME_AGENT_RULES_V2_CAPABILITY, POKEBOTS],
   [CHANNEL_BRIDGE_CAPABILITY, POKEBOTS],
   [LIVE_VOICE_THREAD_CAPABILITY, POKEBOTS],
+  [GEMINI_LIVE_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -85,6 +85,7 @@ import {
 } from "@pokebots/contracts/team-protocol/current";
 import { DISCORD_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/discord-access-v1";
 import { EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/events-v1";
+import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
   decodeHomeAgentRulesResponse,
   HOME_AGENT_RULES_ROUTES,
@@ -1367,7 +1368,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => workspace.state.capabilities.includes(BROWSER_PROXIES_CAPABILITY),
     () => workspace.state.capabilities.includes(ROUTINE_RUN_PLACE_CAPABILITY),
     () => workspace.state.capabilities.includes(SKILL_LEARNING_CAPABILITY),
-    (capability) => workspace.state.capabilities.includes(capability),
+    (capability) =>
+      workspace.state.capabilities.includes(capability) &&
+      (capability !== GEMINI_LIVE_CAPABILITY || workspace.state.host?.role === "owner"),
     (capability) =>
       workspace.state.capabilities.includes(capability) && canAdministerServer(workspace.state.host?.role),
     // Declared below; the runtime reads it only when a pane opens.
@@ -4259,6 +4262,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <Show when={accountSettingsLoaded()}>
                     <Loading>
                       <WebAccountSettings
+                        geminiLiveAvailable={
+                          workspace.state.host?.role === "owner" &&
+                          workspace.state.capabilities.includes(GEMINI_LIVE_CAPABILITY)
+                        }
                         open={
                           accountSettingsOpen() && settingsPlacement("personal") !== undefined && screenStylesReady()
                         }

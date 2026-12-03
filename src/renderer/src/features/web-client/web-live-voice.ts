@@ -1,4 +1,6 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { GEMINI_LIVE_ROUTES, geminiLiveField } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { runTeamEffect } from "@pokebots/team-client";
 import {
   startLiveVoice,
@@ -9,6 +11,7 @@ import {
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
+import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
 
 const WEB_LIVE_VOICE_STORAGE_KEY = "openbot:web-live-voice";
 
@@ -91,5 +94,52 @@ export function webLiveVoicePort(
             : { type: "ended", sessionId: event.sessionId, error: event.error },
         );
       }),
+  };
+}
+
+const GEMINI_STORAGE_KEY = "pokebots:web-gemini-live";
+
+function readGeminiPreference(): boolean {
+  try {
+    return window.localStorage.getItem(GEMINI_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+const [geminiEnabled, setGeminiEnabled] = createSignal(readGeminiPreference());
+export const useWebGeminiLive = geminiEnabled;
+
+export function setWebGeminiLive(enabled: boolean): void {
+  setGeminiEnabled(enabled);
+  try {
+    window.localStorage.setItem(GEMINI_STORAGE_KEY, String(enabled));
+  } catch {
+    // When storage is blocked, the choice applies to this page.
+  }
+}
+
+export function geminiLivePort(request: () => TeamApiRequest): GeminiLivePort {
+  // Keep the request bound to the host on which the call started.
+  const call = request();
+  return {
+    token: () => call("POST", GEMINI_LIVE_ROUTES.token, (value) => geminiLiveField(value, "token"), {}),
+    ask: ({ agentId, taskId }, text) =>
+      call("POST", GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
+        agentId,
+        text,
+        ...(taskId ? { taskId } : {}),
+      }),
+    reply: (id) =>
+      call(
+        "POST",
+        GEMINI_LIVE_ROUTES.reply,
+        (value) => {
+          if (isDynamicRecord(value) && (value.answer === null || typeof value.answer === "string"))
+            return value.answer;
+          throw new Error("Invalid Gemini Live reply.");
+        },
+        { id },
+      ),
   };
 }
