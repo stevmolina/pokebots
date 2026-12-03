@@ -90,10 +90,10 @@
 
 /* Keep machine marks in one column, including on rows that have no session toggle. */
 .sidebar-chat
-  .sidebar-chat-row.ui-button:is(
-    .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row,
-    :has(> .sidebar-chat-server)
-  ) {
+.sidebar-chat-row.ui-button:is(
+  .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row,
+  :has(> .sidebar-chat-server)
+) {
   padding-inline-end: 46px;
 }
 
