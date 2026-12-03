@@ -1377,6 +1377,12 @@
   color: var(--text-muted);
 }
 
+.sidebar-footer-machine-icon > .ui-machine-icon {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
 .sidebar-footer-machine-tile[data-active] .sidebar-footer-machine-icon {
   color: var(--text-primary);
 }
