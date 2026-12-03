@@ -8,13 +8,13 @@
 // It writes .openbot-build/auth-api-optional-keys-e2e.json and exits non-zero on a failed check.
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { REMOTE_TICKET_AUDIENCE } from "@pokebots/contracts/signal-protocol/ticket";
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JSONWebKeySet, jwtVerify } from "jose";
-import { openSelfHostedD1 } from "../apps/auth-api/src/self-hosted/d1-sqlite";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const API = join(ROOT, "apps/auth-api");
@@ -49,29 +49,40 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/** A data directory with one host that has a machine token, so the real ticket route can sign for it. */
+/**
+ * A data directory with one host that has a machine token, so the real ticket route can sign for it. It
+ * applies the migrations and records them in `d1_migrations` as the service does, so the start skips them.
+ */
 async function seededDataDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "auth-optional-keys-e2e-"));
-  const { database, d1 } = openSelfHostedD1(join(dir, "pokebots.sqlite"), join(API, "migrations"));
+  const database = new DatabaseSync(join(dir, "pokebots.sqlite"));
   try {
+    database.exec(
+      "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+    );
+    const migrationsDir = join(API, "migrations");
+    for (const file of readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()) {
+      database.exec(readFileSync(join(migrationsDir, file), "utf8"));
+      database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(file);
+    }
     const tokenHash = createHash("sha256").update(MACHINE_TOKEN).digest("base64url");
-    await d1
+    database
       .prepare(
         "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:owner', 'owner@example.test', 1, 1)",
       )
       .run();
-    await d1
+    database
       .prepare(
         "INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, created_at, updated_at) VALUES (?, 'owner', 'Host', ?, 1, 1)",
       )
-      .bind(HOST_ID, tokenHash)
-      .run();
-    await d1
+      .run(HOST_ID, tokenHash);
+    database
       .prepare(
         "INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, 'owner', 'owner', 'active', 1, 1)",
       )
-      .bind(`${HOST_ID}:host`, HOST_ID)
-      .run();
+      .run(`${HOST_ID}:host`, HOST_ID);
   } finally {
     database.close();
   }
