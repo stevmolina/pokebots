@@ -486,6 +486,9 @@ function AllMachinesSidebar(props: {
     <ChatSidebar
       {...args}
       serverName="All machines"
+      serverMenu={
+        args.serverMenu && { ...args.serverMenu, allMachines: { active: true, onSelect: () => setFilter(null) } }
+      }
       channels={[]}
       agentThreads={props.withThreads ? liveAgentThreads : undefined}
       compact={props.compact ?? false}

@@ -15,8 +15,8 @@ import { createEffect, createSignal, createStore, For, onCleanup, Show } from "s
 import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
-import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
 import { MachineIcon } from "./MachineIcon";
+import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
 
 const SERVER_RAIL_TOOLTIP_OPEN_DELAY = 150;
 
