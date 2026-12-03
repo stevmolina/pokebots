@@ -34,6 +34,7 @@ import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerScope } from "./features/servers/server-scope";
 import { followsServerUpdate, ServerUpdateDialogHost } from "./features/servers/server-update-flow";
 import { useServers } from "./features/servers/servers-context";
+import { isToolbarReconnectPhase, toolbarReconnectServers } from "./features/servers/toolbar-reconnect";
 import { WorkspaceServerRail } from "./features/servers/WorkspaceServerRail";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
@@ -240,6 +241,15 @@ export function WorkspaceShell(props: {
   };
   const connectionShown = () =>
     (!serversLoaded() || !scope.connection.synced || (remote() && !scope.loaded())) && !blockedRemoteServer();
+  /**
+   * The open server failed and will try again, and the workspace was already on screen.
+   * The sidebar shows a count. The pane shows no banner. A first load still uses its screen.
+   */
+  const quietReconnect = () =>
+    scope.connection.synced && isToolbarReconnectPhase(connectionPhase(), activeServer()?.hostedIssue);
+  const reconnectingServers = createMemo(() =>
+    toolbarReconnectServers(servers(), activeServer()?.id, quietReconnect()),
+  );
   const connectionPhase = () =>
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
@@ -369,7 +379,7 @@ export function WorkspaceShell(props: {
           initialLoading={!serversLoaded() || !scope.connection.synced}
           connection={
             <>
-              <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+              <Show when={connectionShown() && !fullWindowLoading() && !quietReconnect()}>{connectionNotice()}</Show>
               <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
                 <ConversationLoadNotice
                   name={activeAgent()?.name ?? ""}
@@ -395,7 +405,17 @@ export function WorkspaceShell(props: {
           left={
             <Show when={!chatWindow}>
               <WorkspaceServerRail />
-              <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
+              <WorkspaceSidebar
+                peopleEnabled={activePeopleEnabled()}
+                reconnect={reconnectingServers()}
+                onRetryReconnect={() => {
+                  const activeId = activeServer()?.id;
+                  for (const server of reconnectingServers()) {
+                    if (server.id === activeId) retry();
+                    else void retryServerConnection(server.id);
+                  }
+                }}
+              />
             </Show>
           }
           page={<WindowPageView />}
