@@ -37,6 +37,15 @@
 #   openbot-vps-update precopy              Fills the mirror while the server runs (a background job).
 #   openbot-vps-update archive              Archives a stopped mirror (a background job).
 #   openbot-vps-update status               Shows the running and the staged build.
+#
+# The account service (https://api.pokebots.xyz) signs every app in to every server. When it is down,
+# a good new build answers its status but never reports server=online. wait_healthy then probes the
+# account service (/health/ready and /.well-known/jwks.json). While the probe fails, the wait is not
+# counted against the build: it may last ACCOUNT_OUTAGE_TIMEOUT_SECONDS before a rollback. When the
+# probe passes and the server is still not online after HEALTH_TIMEOUT_SECONDS, the rollback runs.
+# To simulate an outage without breaking production, run an install with
+# ACCOUNT_SERVICE_URL=http://127.0.0.1:9 (a dead address) in /etc/openbot-vps-update.env, and a short
+# ACCOUNT_OUTAGE_TIMEOUT_SECONDS=60. The log shows the "account service ... is down" line.
 set -euo pipefail
 umask 077
 
@@ -60,6 +69,11 @@ BACKUP_NAME=${BACKUP_NAME:-openbot}
 BACKUP_KEEP=${BACKUP_KEEP:-3}
 VOLUME_DIR=${VOLUME_DIR:-}
 HEALTH_TIMEOUT_SECONDS=${HEALTH_TIMEOUT_SECONDS:-300}
+# The account service that signs apps in to this server, and how long a wait for "online" may last
+# while that service is down (the new build is not at fault then).
+ACCOUNT_SERVICE_URL=${ACCOUNT_SERVICE_URL:-https://api.pokebots.xyz}
+ACCOUNT_OUTAGE_TIMEOUT_SECONDS=${ACCOUNT_OUTAGE_TIMEOUT_SECONDS:-1800}
+ACCOUNT_PROBE_SECONDS=${ACCOUNT_PROBE_SECONDS:-10}
 # Each poll of a starting container asks it for its status. A short poll sees it online sooner.
 POLL_SECONDS=${POLL_SECONDS:-0.25}
 LOCK_FILE=${LOCK_FILE:-/run/openbot-vps-update.lock}
@@ -600,15 +614,54 @@ precopy_job() {
   log "Pre-copy done in $(seconds $(($(now_ms) - started))) s."
 }
 
-# Waits until the container runs image $1 and answers its status, and is online when $2 is 1.
+# Succeeds when the account service is ready and publishes signing keys. On failure it sets
+# ACCOUNT_CAUSE to a short reason. A ticketKeyId in /health/ready is optional; when present, the
+# key set must contain that kid.
+ACCOUNT_CAUSE=""
+account_probe() {
+  local base=${ACCOUNT_SERVICE_URL%/} ready jwks key_id
+  ready=$(curl -fsS --max-time 5 "$base/health/ready" 2>/dev/null) || { ACCOUNT_CAUSE="/health/ready does not answer"; return 1; }
+  printf '%s' "$ready" | grep -Eq '"(status":"ready"|ready":true)' || { ACCOUNT_CAUSE="/health/ready is not ready"; return 1; }
+  jwks=$(curl -fsS --max-time 5 "$base/.well-known/jwks.json" 2>/dev/null) || { ACCOUNT_CAUSE="the key set does not answer"; return 1; }
+  printf '%s' "$jwks" | grep -q '"kty"' || { ACCOUNT_CAUSE="the key set has no keys"; return 1; }
+  key_id=$(printf '%s' "$ready" | sed -n 's/.*"ticketKeyId" *: *"\([^"]*\)".*/\1/p')
+  if [ -n "$key_id" ] && ! printf '%s' "$jwks" | grep -Fq "\"kid\":\"$key_id\""; then
+    ACCOUNT_CAUSE="the key set lacks the signing key $key_id"
+    return 1
+  fi
+  return 0
+}
+
+# Waits until the container runs image $1 and answers its status, and is online when $2 is 1. While
+# the container answers but is not online, and the account service is down, the wait is not the
+# build's fault: it lasts up to ACCOUNT_OUTAGE_TIMEOUT_SECONDS. After the service is back, the
+# container gets a new HEALTH_TIMEOUT_SECONDS.
 wait_healthy() {
   local image=$1 online=$2 deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS)) status
+  local outage=0 outage_start=0 probed=-1000
   while [ "$SECONDS" -lt "$deadline" ]; do
     if container_running && [ "$(container_image)" = "$image" ]; then
       status=$(read_status)
-      if [ -n "$(status_value "$status" version)" ] &&
-        { [ "$online" = 0 ] || [ "$(status_value "$status" server)" = online ]; }; then
-        return 0
+      if [ -n "$(status_value "$status" version)" ]; then
+        if [ "$online" = 0 ] || [ "$(status_value "$status" server)" = online ]; then
+          if [ "$outage" = 1 ]; then log "The account service is back after $((SECONDS - outage_start)) s."; fi
+          return 0
+        fi
+        if [ $((SECONDS - probed)) -ge "$ACCOUNT_PROBE_SECONDS" ]; then
+          probed=$SECONDS
+          if account_probe; then
+            if [ "$outage" = 1 ]; then
+              log "The account service is back after $((SECONDS - outage_start)) s. Waiting up to $HEALTH_TIMEOUT_SECONDS s for the server to be online."
+              outage=0
+              deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+            fi
+          elif [ "$outage" = 0 ]; then
+            outage=1
+            outage_start=$SECONDS
+            deadline=$((SECONDS + ACCOUNT_OUTAGE_TIMEOUT_SECONDS))
+            log "Server is not online because the account service at $ACCOUNT_SERVICE_URL is down ($ACCOUNT_CAUSE). Waiting up to $ACCOUNT_OUTAGE_TIMEOUT_SECONDS s before a rollback; the new version is not at fault."
+          fi
+        fi
       fi
     fi
     sleep "$POLL_SECONDS"
