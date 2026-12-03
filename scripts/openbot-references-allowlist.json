@@ -1,21 +1,69 @@
 {
   "paths": [
-    { "path": "CHANGELOG.md", "reason": "Release history names the product as it was called." },
-    { "path": "LICENSE", "reason": "Licence text names the upstream project." },
-    { "path": "NOTICE", "reason": "Notices name the upstream project." },
-    { "path": "changelog.d/", "reason": "Release notes describe upstream behaviour and the rename itself." },
-    { "path": "plans/", "reason": "Historical plans describe the code as it was written." },
-    { "path": "docs/", "reason": "Documentation describes upstream OpenBot, the fork and the released identities." },
-    { "path": "AGENTS.md", "reason": "Repository guidance explains the fork and its released identities." },
-    { "path": "README.md", "reason": "Prose about the fork and upstream." },
-    { "path": "src/backend/migrations/", "reason": "Released SQLite migrations are frozen." },
-    { "path": "vendor/", "reason": "Vendored third-party sources and patches." },
-    { "path": "scripts/openbot-references-allowlist.json", "reason": "This file." },
-    { "path": "scripts/check-openbot-references.ts", "reason": "The check names what it looks for." },
-    { "path": "scripts/pokebots-rename-packages.ts", "reason": "The rename script names the old scope." },
-    { "path": "scripts/pokebots-rename-catalogs.ts", "reason": "The rename script names the old product word." },
-    { "path": "scripts/pokebots-brand-text.ts", "reason": "The text rules name the old product word." },
-    { "path": "scripts/pokebots-brand-e2e.ts", "reason": "The e2e checks that the old word is gone and names it." },
+    {
+      "path": "CHANGELOG.md",
+      "reason": "Release history names the product as it was called."
+    },
+    {
+      "path": "LICENSE",
+      "reason": "Licence text names the upstream project."
+    },
+    {
+      "path": "NOTICE",
+      "reason": "Notices name the upstream project."
+    },
+    {
+      "path": "changelog.d/",
+      "reason": "Release notes describe upstream behaviour and the rename itself."
+    },
+    {
+      "path": "plans/",
+      "reason": "Historical plans describe the code as it was written."
+    },
+    {
+      "path": "docs/",
+      "reason": "Documentation describes upstream OpenBot, the fork and the released identities."
+    },
+    {
+      "path": "AGENTS.md",
+      "reason": "Repository guidance explains the fork and its released identities."
+    },
+    {
+      "path": "README.md",
+      "reason": "Prose about the fork and upstream."
+    },
+    {
+      "path": "src/backend/migrations/",
+      "reason": "Released SQLite migrations are frozen."
+    },
+    {
+      "path": "vendor/",
+      "reason": "Vendored third-party sources and patches."
+    },
+    {
+      "path": "scripts/openbot-references-allowlist.json",
+      "reason": "This file."
+    },
+    {
+      "path": "scripts/check-openbot-references.ts",
+      "reason": "The check names what it looks for."
+    },
+    {
+      "path": "scripts/pokebots-rename-packages.ts",
+      "reason": "The rename script names the old scope."
+    },
+    {
+      "path": "scripts/pokebots-rename-catalogs.ts",
+      "reason": "The rename script names the old product word."
+    },
+    {
+      "path": "scripts/pokebots-brand-text.ts",
+      "reason": "The text rules name the old product word."
+    },
+    {
+      "path": "scripts/pokebots-brand-e2e.ts",
+      "reason": "The e2e checks that the old word is gone and names it."
+    },
     {
       "path": "packages/i18n/src/source-wire-compat.ts",
       "reason": "Exact released English messages for supported clients and hosts."
@@ -24,8 +72,22 @@
       "path": "scripts/pokebots-wire-compat-e2e.ts",
       "reason": "Fixtures for the released English message bytes and localized output."
     },
-    { "path": "scripts/frozen-migrations.ts", "reason": "The frozen-migration import list allows `@openbot/logging`." },
-    { "path": "scripts/check-frozen-migrations.test.ts", "reason": "Fixtures for the frozen-migration import list." }
+    {
+      "path": "scripts/frozen-migrations.ts",
+      "reason": "The frozen-migration import list allows `@openbot/logging`."
+    },
+    {
+      "path": "scripts/check-frozen-migrations.test.ts",
+      "reason": "Fixtures for the frozen-migration import list."
+    },
+    {
+      "path": "src/main/own-data-folder.ts",
+      "reason": "Moves the released \"OpenBot\" data folder to the Pokebots build's own folder."
+    },
+    {
+      "path": "src/main/own-data-folder.test.ts",
+      "reason": "Moves the released \"OpenBot\" data folder to the Pokebots build's own folder."
+    }
   ],
   "lines": [
     {
@@ -52,7 +114,10 @@
       "pattern": "OpenBot Safe Storage|OpenBot Dev\\b",
       "reason": "The released keychain item and the dev profile name."
     },
-    { "pattern": "OpenBot Host Manager|OpenBot Docker", "reason": "Installed components keep their released names." },
+    {
+      "pattern": "OpenBot Host Manager|OpenBot Docker",
+      "reason": "Installed components keep their released names."
+    },
     {
       "pattern": "org\\.opencontainers\\.image\\.title=OpenBot",
       "reason": "Published server images keep the OCI title OpenBot. The VPS image prune matches that label."
@@ -61,10 +126,17 @@
       "pattern": "app\\.setName\\(\\\"OpenBot\\\"\\)",
       "reason": "The data folder and the keychain item come from the app name."
     },
-    { "pattern": "@openbot\\/logging", "reason": "Released migrations import this specifier." },
+    {
+      "pattern": "@openbot\\/logging",
+      "reason": "Released migrations import this specifier."
+    },
     {
       "pattern": "^\\s*(?:const )?LEGACY_[A-Z_]+ = \"Shared with OpenBot\";?$",
       "reason": "The vault and folder name before the rename. Existing setups keep using it."
+    },
+    {
+      "pattern": "return join\\(input\\.appData, input\\.ownDataFolderName \\?\\? \"OpenBot\", \"provider-runtimes\"\\);$",
+      "reason": "The released \"OpenBot\" data folder holds the stock build's provider tools."
     }
   ]
 }
