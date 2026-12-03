@@ -119,11 +119,36 @@ export function setWebGeminiLive(enabled: boolean): void {
   }
 }
 
-export function geminiLivePort(request: () => TeamApiRequest): GeminiLivePort {
+export function geminiLivePort(
+  request: () => TeamApiRequest,
+  onHostEvent?: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
+): GeminiLivePort {
   // Keep the request bound to the host on which the call started.
   const call = request();
   return {
-    token: () => call("POST", GEMINI_LIVE_ROUTES.token, (value) => geminiLiveField(value, "token"), {}),
+    token: () =>
+      call(
+        "POST",
+        GEMINI_LIVE_ROUTES.token,
+        (value) => ({
+          token: geminiLiveField(value, "token"),
+          taskSetup: isDynamicRecord(value) && value.taskSetup === true,
+        }),
+        { taskSetup: true },
+      ),
+    ...(onHostEvent
+      ? {
+          onReplyReady: ({ agentId, taskId }, listener) =>
+            onHostEvent((event) => {
+              if (
+                taskId
+                  ? event.type === "thread-turn-completed" && event.taskId === taskId && event.turn.agentId === agentId
+                  : event.type === "turn-completed" && event.agentId === agentId
+              )
+                listener();
+            }),
+        }
+      : {}),
     ask: ({ agentId, taskId }, text) =>
       call("POST", GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
         agentId,

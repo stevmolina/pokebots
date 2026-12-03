@@ -13116,6 +13116,8 @@ async function runRouteChecks() {
               "Gemini credential stays in the server request",
               new Headers(init?.headers).get("x-goog-api-key") === "gemini-test-key",
             );
+            const setup = field(JSON.parse(String(init?.body)), "bidiGenerateContentSetup");
+            check("Gemini token locks the requested setup", JSON.stringify(setup).includes("You are the sole speaker"));
             return Response.json({ name: "auth_tokens/e2e" });
           }
           return savedFetch(input, init);
@@ -13126,12 +13128,15 @@ async function runRouteChecks() {
         protocol: TEAM_PROTOCOL_V10,
         headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, TEAM_CURRENT_CAPABILITIES),
       };
-      const tokenInput = { ...base, json: {} };
+      const tokenInput = { ...base, json: { taskSetup: true } };
       const refused = await call("POST", GEMINI_LIVE_ROUTES.token, { ...tokenInput, token: adaToken });
       const minted = await call("POST", GEMINI_LIVE_ROUTES.token, { ...tokenInput, token: owner.sessionToken });
       check(
         "Gemini Live token route refuses admins and returns only a temporary token to the owner",
-        refused.status === 403 && minted.status === 200 && field(minted.body, "token") === "auth_tokens/e2e",
+        refused.status === 403 &&
+          minted.status === 200 &&
+          field(minted.body, "token") === "auth_tokens/e2e" &&
+          field(minted.body, "taskSetup") === true,
         [summary(refused), summary(minted)],
       );
       const request = await call("POST", GEMINI_LIVE_ROUTES.ask, {
