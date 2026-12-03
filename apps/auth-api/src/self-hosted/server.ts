@@ -2,6 +2,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger } from "@pokebots/logging";
+import { Effect, Result } from "effect";
+import { checkRemoteTicketSigning } from "../server/remote-control-plane";
 import type { WorkerBindings } from "../server/types";
 import { drainWaitUntil, setSelfHostedEnv, waitUntil } from "./cloudflare-workers";
 import { openSelfHostedD1 } from "./d1-sqlite";
@@ -203,6 +205,20 @@ async function main(): Promise<void> {
   const bindings = buildBindings(d1, avatars.bucket, skills.bucket, sites.bucket, appRedirectHost);
   setSelfHostedEnv(bindings);
 
+  // Prove the ticket key before taking traffic: a wrong key would fail every server's ticket. Without a
+  // private key at all (local development and tests) there is nothing to prove, so skip with a warning.
+  const ticketConfigured = Boolean(bindings.REMOTE_TICKET_PRIVATE_JWK?.trim());
+  if (ticketConfigured) {
+    const startup = await Effect.runPromise(Effect.result(checkRemoteTicketSigning(bindings)));
+    if (Result.isFailure(startup)) {
+      logger.error(`Startup self-check failed: ${startup.failure.message}`);
+      process.exit(1);
+    }
+    logger.info("Ticket signing self-check passed.", { keyId: startup.success });
+  } else {
+    logger.warn("REMOTE_TICKET_PRIVATE_JWK is not set, so the ticket signing self-check is skipped.");
+  }
+
   const workerModule: WorkerModule = await import(serverEntryPath);
   const worker = workerModule.default;
   if (typeof worker.fetch !== "function" || typeof worker.scheduled !== "function") {
@@ -217,9 +233,21 @@ async function main(): Promise<void> {
       if (new URL(rawRequest.url).pathname === "/health/ready") {
         try {
           d1Db.prepare("SELECT 1").get();
+          let ticketKeyId: string | null = null;
+          if (ticketConfigured) {
+            const ticketCheck = await Effect.runPromise(Effect.result(checkRemoteTicketSigning(bindings)));
+            if (Result.isFailure(ticketCheck)) {
+              return Response.json(
+                { ready: false, error: "ticket_signing_not_ready" },
+                { status: 503, headers: { "Cache-Control": "no-store" } },
+              );
+            }
+            ticketKeyId = ticketCheck.success;
+          }
           return Response.json(
             {
               ready: true,
+              ticketKeyId,
               revision: existsSync("/app/.source-commit")
                 ? readFileSync("/app/.source-commit", "utf8").trim()
                 : process.env.SOURCE_COMMIT || "development",
