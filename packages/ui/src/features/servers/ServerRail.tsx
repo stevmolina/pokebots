@@ -15,9 +15,8 @@ import { createEffect, createSignal, createStore, For, onCleanup, Show } from "s
 import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
-import pokebotsIcon from "./assets/pokebots-icon.png";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
-import { ServerMascot } from "./ServerMascot";
+import { MachineIcon } from "./ServerMascot";
 
 const SERVER_RAIL_TOOLTIP_OPEN_DELAY = 150;
 
@@ -618,14 +617,10 @@ function ServerRailButton(
   );
 }
 
-/** What a server mark needs: the logo, or else the id that picks its plush machine and its place. */
 export type ServerMarkServer = Pick<ServerSummary, "id" | "logoUrl"> &
-  Partial<Pick<ServerSummary, "name" | "kind" | "appearance">> & { thisComputer?: boolean | undefined };
+  Partial<Pick<ServerSummary, "name" | "kind" | "appearance" | "hosted">> & { thisComputer?: boolean | undefined };
 
-/**
- * The server logo, this computer's Pokebots plush, the plush look that an admin chose for the server,
- * or a plush machine.
- */
+/** A custom logo or appearance, with a machine-type icon as the default. */
 export function ServerMark(props: { server: ServerMarkServer }) {
   const [failed, setFailed] = createSignal(false);
   createEffect(
@@ -634,20 +629,20 @@ export function ServerMark(props: { server: ServerMarkServer }) {
       setFailed(false);
     },
   );
-  const thisComputer = () => props.server.kind === "local" || props.server.thisComputer === true;
   return (
     <Show
       when={!failed() ? props.server.logoUrl : null}
       fallback={
         <Show
-          when={thisComputer()}
+          when={props.server.appearance}
           fallback={
-            <Show when={props.server.appearance} fallback={<ServerMascot serverId={props.server.id} />}>
-              {(appearance) => <ServerPlushLogo seed={props.server.id} appearance={appearance()} />}
-            </Show>
+            <MachineIcon
+              local={props.server.kind === "local" || props.server.thisComputer === true}
+              hosted={props.server.hosted}
+            />
           }
         >
-          <img class="server-rail-logo" src={pokebotsIcon} alt="" draggable={false} />
+          {(appearance) => <ServerPlushLogo seed={props.server.id} appearance={appearance()} />}
         </Show>
       }
     >

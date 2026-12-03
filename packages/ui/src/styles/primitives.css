@@ -13,8 +13,20 @@
   user-select: none;
 }
 
-/* The mark of a server with no logo: a plush machine on the paper ink, which stays the same in both
-   themes. */
+.server-rail-logo.ui-machine-icon {
+  display: grid;
+  place-items: center;
+  background: var(--openbot-hover);
+  color: var(--openbot-text-secondary);
+  outline: none;
+}
+
+:where(.ui-machine-icon) > svg {
+  width: 72%;
+  height: 72%;
+}
+
+/* The illustration for the combined machine view. */
 .ui-server-mascot {
   background: var(--openbot-paper-text);
 }

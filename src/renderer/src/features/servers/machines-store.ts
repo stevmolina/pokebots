@@ -216,6 +216,8 @@ export function createMachinesStore(options: {
       id: server.id,
       name: server.name,
       logoUrl: server.logoUrl,
+      ...(server.appearance !== undefined ? { appearance: server.appearance } : {}),
+      ...(server.hosted !== undefined ? { hosted: server.hosted } : {}),
       state: machineState(server),
       current: server.active,
       thisComputer: server.kind === "local" || server.thisComputer === true,
