@@ -119,12 +119,27 @@ const CODEX_MCP_ADAPTER_VERSION = 10;
 const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, read: null };
 
 /**
- * Providers whose client starts its process again with the MCP servers and skills of that moment
- * when it resumes a session: `ClaudeAgentClient.#startThread` reads them at each start. A runtime
- * refresh keeps their sessions, with the provider history and its prompt cache. Decided by provider,
- * not by a running client: an idle client stops, and a session with no process resumes the same way.
+ * Providers that load a session again with the MCP servers and skills of that moment when it
+ * resumes. A runtime refresh keeps their sessions, with the provider history and its prompt cache.
+ * Decided by provider, not by a running client: an idle client stops, and a session with no process
+ * resumes the same way.
+ *
+ * Claude: `ClaudeAgentClient.#startThread` reads them at each start of its process. Codex: one app
+ * server holds every thread, and it ignores a new configuration when it resumes a thread that it
+ * still holds. A thread that it loads again from its rollout takes the MCP servers of the
+ * `thread/resume` request and keeps its history (Codex 0.172, checked on 2026-12-03). So the next
+ * turn of a refreshed Codex session archives and unarchives it first, which unloads it at once
+ * (`#reloadCodexSession`). Codex keeps the developer instructions of the first start, so a change to
+ * them still replaces the session: see `#codexReloadFingerprint`.
  */
-const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
+const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude", "codex"]);
+/**
+ * Of those, the providers whose reload waits for the background work of a finished turn. A Claude
+ * reload closes the process with its background subagents and commands (#8484). A Codex background
+ * terminal, such as a dev server, can run without end, and a refresh before this change did not wait
+ * for it either.
+ */
+const RELOAD_WAITS_FOR_BACKGROUND: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
 /** Per server key, the `tools` table Codex saved for it: each tool's approval. */
 type CodexToolApprovals = Array<[string, DynamicRecord]>;
@@ -295,6 +310,12 @@ export class ThreadLifecycle {
    * Codex keeps its developer instructions on resume, so its rule changes use the tool fingerprint.
    */
   readonly #givenTurnContext = new Map<string, string>();
+  /**
+   * The Codex sessions that a runtime refresh kept. The app server unloads a released thread only
+   * 60 s later, and a resume before that keeps its old configuration, so the next turn loads each
+   * of them again (`#reloadCodexSession`). Lost when OpenBot stops, with the app server that held them.
+   */
+  readonly #codexReloads = new Set<string>();
   /**
    * Routine digests and the cleanup after a turn change a handoff one at a time. A routine thread
    * runs beside the chat, so its digest can arrive while a chat turn starts with the handoff.
@@ -528,6 +549,7 @@ export class ThreadLifecycle {
     this.#pendingHandoffs.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
+    this.#codexReloads.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
   }
@@ -553,7 +575,13 @@ export class ThreadLifecycle {
       if (Result.isSuccess(handoff)) this.#pendingHandoffs.set(session.externalSessionId, handoff.success);
       else if (!missingSessionFile(handoff.failure.cause)) return yield* handoff.failure;
       // A tool/config change replaces only the provider session, never the public thread.
-      if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId, publicThreadId))) {
+      const tools = yield* this.#hasCurrentSessionTools(
+        currentAgent,
+        client,
+        session.externalSessionId,
+        publicThreadId,
+      );
+      if (tools.state === "replace") {
         const replacement = yield* this.startProviderThread(
           currentAgent,
           client,
@@ -569,11 +597,18 @@ export class ThreadLifecycle {
       }
       const homeRules = client.provider === "codex" ? "" : yield* this.#readHomeRules(currentAgent, client);
       const turnContext = yield* this.#turnContextKey(currentAgent, client, homeRules);
+      const reloads =
+        client.provider === "codex" && (tools.state === "reload" || this.#codexReloads.has(session.externalSessionId));
       if (
+        reloads ||
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
         this.#turnContextChanged(session.externalSessionId, turnContext)
       ) {
-        const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
+        const resumed = yield* Effect.result(
+          reloads
+            ? this.#reloadCodexSession(currentAgent, client, session.externalSessionId)
+            : this.resumeThread(currentAgent, client, session.externalSessionId),
+        );
         if (Result.isFailure(resumed)) {
           if (!isMissingProviderSessionError(resumed.failure.cause, client.provider)) return yield* resumed.failure;
           yield* threadStep(() => this.retireProviderSession(currentAgent, session.externalSessionId));
@@ -581,6 +616,7 @@ export class ThreadLifecycle {
           this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
           return replacement;
         }
+        if (tools.state === "reload") yield* tools.write;
       }
       this.#conversation.bindThread(session.externalSessionId, agent.id, publicThreadId);
       return session.externalSessionId;
@@ -902,6 +938,7 @@ export class ThreadLifecycle {
               homeRules,
             ),
             approvals,
+            this.#codexReloadFingerprint(agent, mcpServers, environment, instructionsFile, homeRules),
           );
         } else if (client.mcpToolsFixedAtStart?.(externalThreadId)) {
           yield* this.#writeToolManifest(externalThreadId, mcpSet, []);
@@ -1202,8 +1239,6 @@ export class ThreadLifecycle {
     homeRules: string,
     legacySection: SectionTeammates | null = null,
   ): string {
-    const folders = existingAgentFolders(agent);
-    const excluded = workspaceExcludedFolders(agent);
     const catalogCommands = configs.flatMap((config) => {
       const command = toolRuntimes.catalogCommand?.(config) ?? null;
       return command === null ? [] : [[config.name, command]];
@@ -1218,33 +1253,86 @@ export class ThreadLifecycle {
           approvals,
           [toolRuntimes.binDirectories, toolRuntimes.commandAliases],
           CODEX_MCP_ADAPTER_VERSION,
-          // Only a sandboxed agent, one with added folders, one that allows local scripts, or one that
-          // shows its plan adds a value: Codex keeps the developer instructions of a loaded session, and other sessions keep
-          // the fingerprint they had.
-          [
-            agent.name,
-            agent.title,
-            agent.description,
-            ...(workspaceAccessEnforced(agent) ? ["workspace"] : []),
-            // The folders that the instructions name: a drive that is ejected or connected changes them.
-            ...(folders.length ? [["folders", ...folders]] : []),
-            ...(excluded.length ? [["excluded", ...excluded]] : []),
-            ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
-            ...(agentQuickAcknowledgementEnabled(agent, this.#store.agentDefaults()) ? ["quick-acknowledgement"] : []),
-            // Only "off" adds a value: on is the default, so its sessions keep their fingerprint (#10033).
-            ...(this.#store.agentDefaults().commitCoAuthor ? [] : ["no-commit-co-author"]),
-          ],
+          this.#profileValues(agent),
           ...(Object.keys(environment).length > 0 ? [Object.entries(environment).sort()] : []),
           ...(legacySection ? [legacySection.members.map((member) => member.id).sort()] : []),
           ...(proxy ? [proxy] : []),
-          // A loaded session keeps the instruction file that it read or got at its start, so a change
-          // to the file adds a new value. Only another file name, or a file with text, adds a value.
-          ...(instructionsFile.fileName === "AGENTS.md" ? [] : [["instructions-file", instructionsFile.fileName]]),
-          ...(instructionsFile.found?.text ? [["instructions", instructionsFile.found.text]] : []),
-          ...(homeRules ? [["home-agent-rules", homeRules]] : []),
+          ...this.#instructionsValues(instructionsFile, homeRules),
           // A Marketplace app that starts on the managed Bun: a session from before that start has the
           // `npx` command, and Codex keeps it on resume. Only an agent with such an app adds a value.
           ...(catalogCommands.length > 0 ? [["catalog-commands", ...catalogCommands]] : []),
+        ]),
+      )
+      .digest("hex");
+  }
+
+  /**
+   * The profile values of `toolFingerprint`. Only a sandboxed agent, one with added folders, one that
+   * allows local scripts, or one that shows its plan adds a value: Codex keeps the developer
+   * instructions of a loaded session, and other sessions keep the fingerprint they had.
+   */
+  #profileValues(agent: AgentSummary): unknown[] {
+    const folders = existingAgentFolders(agent);
+    const excluded = workspaceExcludedFolders(agent);
+    return [
+      agent.name,
+      agent.title,
+      agent.description,
+      ...(workspaceAccessEnforced(agent) ? ["workspace"] : []),
+      // The folders that the instructions name: a drive that is ejected or connected changes them.
+      ...(folders.length ? [["folders", ...folders]] : []),
+      ...(excluded.length ? [["excluded", ...excluded]] : []),
+      ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
+      ...(agentQuickAcknowledgementEnabled(agent, this.#store.agentDefaults()) ? ["quick-acknowledgement"] : []),
+      // Only "off" adds a value: on is the default, so its sessions keep their fingerprint (#10033).
+      ...(this.#store.agentDefaults().commitCoAuthor ? [] : ["no-commit-co-author"]),
+    ];
+  }
+
+  /**
+   * A loaded session keeps the instruction file that it read or got at its start, so a change to the
+   * file adds a new value. Only another file name, or a file with text, adds a value.
+   */
+  #instructionsValues(instructionsFile: InstructionsFileInPrompt, homeRules: string): unknown[] {
+    return [
+      ...(instructionsFile.fileName === "AGENTS.md" ? [] : [["instructions-file", instructionsFile.fileName]]),
+      ...(instructionsFile.found?.text ? [["instructions", instructionsFile.found.text]] : []),
+      ...(homeRules ? [["home-agent-rules", homeRules]] : []),
+    ];
+  }
+
+  /**
+   * The part of `toolFingerprint` that a reload of the session cannot change. Codex takes the MCP
+   * servers, the approvals in its own file and the managed runtimes again when it loads a thread from
+   * its rollout, but it keeps the developer instructions and the dynamic tools of the first start. So
+   * a session whose stored value equals this one is reloaded on the same Codex thread, with its
+   * history, rather than replaced with a handoff (`#reloadCodexSession`).
+   *
+   * The instructions name some facts of the MCP set: whether Computer Use is ready (it is also the
+   * only server whose tools Codex keeps direct, and Codex 0.164 did not add that on resume), whether
+   * there is an HTTP server, and whether there is any MCP app. Those go in, so a change to them still
+   * replaces the session. The list of server names in the instructions does not: a new server is
+   * still found with tool_search.
+   */
+  #codexReloadFingerprint(
+    agent: AgentSummary,
+    configs: readonly McpServerConfig[],
+    environment: Readonly<Record<string, string>>,
+    instructionsFile: InstructionsFileInPrompt,
+    homeRules: string,
+  ): string {
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          "codex-reload-1",
+          visibleDynamicTools(agent.provider),
+          CODEX_MCP_ADAPTER_VERSION,
+          this.#profileValues(agent),
+          Object.entries(environment).sort(),
+          this.#instructionsValues(instructionsFile, homeRules),
+          configs.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
+          configs.some((config) => config.transport === "http"),
+          configs.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
         ]),
       )
       .digest("hex");
@@ -1261,16 +1349,21 @@ export class ThreadLifecycle {
   /**
    * The fingerprint, then the approvals it holds as JSON. A manifest from before has the fingerprint
    * only, and keeps the old rule: any change to the approvals replaces its session.
+   *
+   * A Codex manifest also has `#codexReloadFingerprint` after the fingerprint, on the same line. A
+   * manifest without it replaces its session at the next change of the MCP set, as before.
    */
   readonly #writeToolManifest = Effect.fn("ThreadLifecycle.writeToolManifest")(function* (
     this: ThreadLifecycle,
     sessionId: string,
     fingerprint: string,
     approvals: CodexToolApprovals,
+    reloadFingerprint?: string,
   ) {
+    const head = reloadFingerprint ? `${fingerprint} ${reloadFingerprint}` : fingerprint;
     yield* threadIo(() => mkdir(this.toolManifestDirectory(), { recursive: true, mode: 0o700 }));
     yield* threadIo(() =>
-      writeFile(this.toolManifestPath(sessionId), `${fingerprint}\n${JSON.stringify(approvals)}`, { mode: 0o600 }),
+      writeFile(this.toolManifestPath(sessionId), `${head}\n${JSON.stringify(approvals)}`, { mode: 0o600 }),
     );
   });
 
@@ -1403,17 +1496,19 @@ export class ThreadLifecycle {
     publicThreadId: string,
   ) {
     if (client.provider === "codex") return yield* this.hasCurrentToolsEffect(agent, client, sessionId, publicThreadId);
+    const current = { state: "current" } as const;
     if (!client.mcpToolsFixedAtStart?.(sessionId) || this.#conversation.loadedClientFor(sessionId) === client)
-      return true;
+      return current;
     const fingerprint = yield* threadStep(() =>
       this.#mcpSetFingerprint(this.#agentMcpServers(agent, publicThreadId), this.#toolRuntimes()),
     );
     const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
-    if (Result.isSuccess(stored)) return stored.success.split("\n", 1)[0] === fingerprint;
+    if (Result.isSuccess(stored))
+      return stored.success.split("\n", 1)[0] === fingerprint ? current : ({ state: "replace" } as const);
     if (!missingSessionFile(stored.failure.cause)) return yield* stored.failure;
     // A session from before this record keeps its provider history: it is compared from now on.
     yield* this.#writeToolManifest(sessionId, fingerprint, []);
-    return true;
+    return current;
   });
 
   /**
@@ -1435,6 +1530,11 @@ export class ThreadLifecycle {
       .digest("hex");
   }
 
+  /**
+   * What a stored Codex session needs before its next turn: `current` keeps it, `reload` loads the
+   * same Codex thread again with the current MCP set (`#reloadCodexSession`, then `write` records the
+   * new tools), and `replace` starts a new session with a handoff.
+   */
   private readonly hasCurrentToolsEffect = Effect.fn("ThreadLifecycle.hasCurrentTools")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
@@ -1442,9 +1542,11 @@ export class ThreadLifecycle {
     sessionId: string,
     publicThreadId: string,
   ) {
+    const replace = { state: "replace" } as const;
+    const current = { state: "current" } as const;
     const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
     if (Result.isFailure(stored)) {
-      if (missingSessionFile(stored.failure.cause)) return false;
+      if (missingSessionFile(stored.failure.cause)) return replace;
       return yield* stored.failure;
     }
     yield* checkAgentFolders(agent);
@@ -1458,7 +1560,9 @@ export class ThreadLifecycle {
     const instructionsFile = yield* this.#instructionsFile(agent, client);
     const homeRules = yield* this.#readHomeRules(agent, client);
     const newline = stored.success.indexOf("\n");
-    const storedFingerprint = newline < 0 ? stored.success : stored.success.slice(0, newline);
+    const [storedFingerprint, storedReload = null] = (
+      newline < 0 ? stored.success : stored.success.slice(0, newline)
+    ).split(" ", 2);
     // Also the form of a session from before the section-mates went with the turns, with their ids.
     // That session keeps the old list in its instructions, and its first turn sends the current one.
     const matches = (sessionApprovals: CodexToolApprovals, sections: readonly (SectionTeammates | null)[]) =>
@@ -1493,22 +1597,35 @@ export class ThreadLifecycle {
         homeRules,
       ),
     );
-    if (storedFingerprint === fingerprint) return true;
-    if (section && (yield* matches(approvals, [section]))) {
-      yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-      return true;
+    const reload = yield* threadStep(() =>
+      this.#codexReloadFingerprint(agent, configs, environment, instructionsFile, homeRules),
+    );
+    // A manifest from before the reload value gets it here: the session has the current tools, so
+    // its next change of the MCP set can reload it.
+    const write = this.#writeToolManifest(sessionId, fingerprint, approvals, reload);
+    if (storedFingerprint === fingerprint) {
+      if (storedReload !== reload) yield* write;
+      return current;
     }
-    if (newline < 0) return false;
+    if (section && (yield* matches(approvals, [section]))) {
+      yield* write;
+      return current;
+    }
+    if (newline < 0) return replace;
     // An approval given since the start is in the loaded session already: Codex saved it from that
     // session's answer. Only a revoked one needs a new session. The manifest takes the new approvals,
     // so that a later revoke of one of them is seen.
     const sessionApprovals = yield* threadStep(() =>
       decodeToolApprovals(JSON.parse(stored.success.slice(newline + 1))),
     ).pipe(Effect.orElseSucceed(() => null));
-    if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return false;
-    if (!(yield* matches(sessionApprovals, section ? [null, section] : [null]))) return false;
-    yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-    return true;
+    if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return replace;
+    if (yield* matches(sessionApprovals, section ? [null, section] : [null])) {
+      yield* write;
+      return current;
+    }
+    // Only the MCP set, the managed runtimes or the proxy changed: a reload gives them to the same thread.
+    if (storedReload === reload) return { state: "reload", write } as const;
+    return replace;
   });
 
   /**
@@ -1710,6 +1827,34 @@ export class ThreadLifecycle {
     };
   }).bind(this);
 
+  /**
+   * Loads a Codex session again from its rollout, so the app server gives it the current MCP set and
+   * skills and keeps its history. A resume of a thread that the app server still holds keeps the old
+   * configuration, and the app server unloads a released thread only 60 s later. An archive unloads
+   * it at once, and the unarchive puts the rollout back for the resume (Codex 0.172, 2026-12-03).
+   *
+   * The archive also ends the thread's background terminals, as the replacement before this did.
+   * A failed archive or unarchive is logged: the resume then reports a missing rollout, and
+   * `ensureThread` replaces the session.
+   */
+  readonly #reloadCodexSession = Effect.fn("ThreadLifecycle.reloadCodexSession")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    externalThreadId: string,
+  ) {
+    this.#conversation.unloadThread(externalThreadId);
+    yield* this.#archiveSession(client, externalThreadId);
+    yield* client
+      .request("thread/unarchive", { threadId: externalThreadId }, decodeRecordResponse)
+      .pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#hooks.logReleaseFailure(client.provider, failure.cause))),
+      );
+    yield* this.resumeThread(agent, client, externalThreadId);
+    this.#codexReloads.delete(externalThreadId);
+    logger.info("Reloaded a provider session.", { provider: client.provider });
+  });
+
   readonly resumeThread = Effect.fn("ThreadLifecycle.resumeThread")(function* (
     this: ThreadLifecycle,
     agent: AgentSummary,
@@ -1789,7 +1934,9 @@ export class ThreadLifecycle {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
-    if (!(yield* this.hasCurrentToolsEffect(agent, client, externalThreadId, publicThreadId))) return false;
+    // A session to reload keeps its thread, so a compaction of it still has use. Its next turn reloads it.
+    if ((yield* this.hasCurrentToolsEffect(agent, client, externalThreadId, publicThreadId)).state === "replace")
+      return false;
     const resumed = yield* Effect.result(
       Effect.acquireUseRelease(
         Effect.sync(() => this.holdRuntimeRefresh(agentId, this.#conversation.isSideThread(publicThreadId))),
@@ -1838,6 +1985,7 @@ export class ThreadLifecycle {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);
+    this.#codexReloads.delete(externalThreadId);
     this.#compaction.forgetThread(externalThreadId);
     this.#pendingHandoffs.delete(externalThreadId);
   }
@@ -1904,7 +2052,10 @@ export class ThreadLifecycle {
     // thread of its own, and its provider session holds the same stale runtime as the agent's.
     const threadIds = this.#store.database.activeProviderSessionThreads(agent.id);
     const reloadProvider = RUNTIME_RELOADED_ON_RESUME.has(agent.provider) ? agent.provider : null;
-    const waitsForBackground = reloadProvider !== null && !this.#mcpRuntimeRefreshes.has(agent.id);
+    const waitsForBackground =
+      reloadProvider !== null &&
+      RELOAD_WAITS_FOR_BACKGROUND.has(reloadProvider) &&
+      !this.#mcpRuntimeRefreshes.has(agent.id);
     for (const threadId of threadIds) {
       // A running turn owns its provider session, so the refresh waits for it. The mark stays, and
       // the next drain of this agent refreshes the thread that was busy this time. A reload closes
@@ -1928,7 +2079,7 @@ export class ThreadLifecycle {
    */
   mainRunsBackgroundWork(agent: AgentSummary): Effect.Effect<boolean> {
     if (agent.threadId === null) return Effect.succeed(false);
-    return this.#runsBackgroundWork(agent.threadId, RUNTIME_RELOADED_ON_RESUME);
+    return this.#runsBackgroundWork(agent.threadId, RELOAD_WAITS_FOR_BACKGROUND);
   }
 
   /** Whether a loaded provider session of this side thread runs background work, such as a background command. */
@@ -2019,6 +2170,7 @@ export class ThreadLifecycle {
       for (const session of sessions) {
         yield* this.#releaseProviderSession(session.externalSessionId, undefined, true);
         this.#conversation.unloadThread(session.externalSessionId);
+        if (reloadProvider === "codex") this.#codexReloads.add(session.externalSessionId);
       }
       return;
     }
@@ -2030,6 +2182,7 @@ export class ThreadLifecycle {
       yield* this.#releaseProviderSession(session.externalSessionId);
       this.#conversation.unbindThread(session.externalSessionId);
       this.#conversation.unloadThread(session.externalSessionId);
+      this.#codexReloads.delete(session.externalSessionId);
       this.#compaction.forgetThread(session.externalSessionId);
       this.#pendingHandoffs.delete(session.externalSessionId);
     }

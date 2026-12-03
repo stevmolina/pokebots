@@ -3,6 +3,10 @@
 // stand-in provider executables. Cases:
 // - claude-refresh-resumes: a runtime refresh (an MCP or skill change) closes the Claude process and
 //   the next turn resumes the same session, with no history handoff. Before, it started a new session.
+// - codex-mcp-change-reloads: an MCP server added between two messages, and then a skill change, keep
+//   the Codex session. Each next turn loads the same Codex thread again (archive, unarchive, resume)
+//   with the current MCP servers, and gets no history handoff. Before, each refresh started a new
+//   Codex session, and the agent got the chat as text only.
 // - codex-approval-grant-keeps-session: a tool approval granted in `~/.codex/config.toml` keeps the
 //   Codex session. A revoked approval still replaces it. Before, a grant also replaced it.
 // - antigravity-channel-delta: a channel member on Antigravity gets only the unread channel messages
@@ -158,7 +162,12 @@ process.stdout.on("error", (error) => {
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const answer = (message) => {
   const params = message.params || {};
-  log({ method: message.method, threadId: params.threadId ?? null });
+  log({
+    method: message.method,
+    threadId: params.threadId ?? null,
+    ...(params.config && params.config.mcp_servers ? { servers: Object.keys(params.config.mcp_servers).sort() } : {}),
+    ...(Array.isArray(params.input) ? { text: params.input.map((part) => part.text ?? "").join("") } : {}),
+  });
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
@@ -173,6 +182,7 @@ const answer = (message) => {
     case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/archive": return write({ id: message.id, result: {} });
+    case "thread/unarchive": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/turns/list":
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
@@ -343,6 +353,9 @@ interface CaseDetails {
   spawns?: { resume: string | null; sessionId: string }[];
   secondTurnHasHandoff?: boolean | null;
   serverKey?: string;
+  codexSessions?: string[];
+  codexRequests?: { method: string; threadId: string | null; servers?: string[] }[];
+  turnsHaveHandoff?: boolean[];
   threadStarts?: { afterTurn1: number; afterGrantTurn2: number; afterRevokeTurn3: number; afterPromptTurn4: number };
   prompts?: PromptReport[];
   firstPrompt?: PromptReport;
@@ -591,6 +604,8 @@ const runGroupCase = (
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+// The service starts Codex before a case writes its own table.
+await writeFile(codexConfig, "{}");
 await writeFile(mcpScript, "process.stdin.resume();\n");
 await mkdir(join(agyInstall, "1.5.4", "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
@@ -634,6 +649,81 @@ try {
     (_provider, cli) => new ClaudeStandIn(cli),
   );
 
+  await runCase("codex-mcp-change-reloads", "codex", async (profile, details) => {
+    const { agents, store, sqlite } = profile;
+    const stdioServer = (name: string): McpServerConfig => ({
+      // A new server has no id yet. The store gives it one.
+      id: "",
+      name,
+      transport: "stdio",
+      enabled: true,
+      command: process.execPath,
+      args: [mcpScript],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: "",
+      headers: [],
+    });
+    await runCauseEffect(agents.saveMcpServer({ config: stdioServer("first") }));
+    const agent = await createAgent(agents, "Codex reload", "codex");
+    const threadId = await waitFor(
+      "the agent's own thread",
+      () => store.list().find((a) => a.id === agent.id)?.threadId,
+    );
+    const firstSession = await waitFor("the first Codex session", () => sessionRows(sqlite, threadId)[0]?.session);
+    const requests = () =>
+      entries<{ method: string; threadId: string | null; servers?: string[]; text?: string }>(codexLog);
+    // An MCP change: saving a server refreshes the runtime of every agent.
+    const beforeMcp = requests().length;
+    await runCauseEffect(agents.saveMcpServer({ config: stdioServer("second") }));
+    await sendTurn(profile, agent.id, "turn-after-mcp-change");
+    // A skill change: the refresh of one agent, with the same MCP set.
+    const beforeSkill = requests().length;
+    await runCauseEffect(agents.refreshAgentRuntime(agent.id));
+    await sendTurn(profile, agent.id, "turn-after-skill-change");
+    const rows = sessionRows(sqlite, threadId);
+    const afterMcp = requests().slice(beforeMcp, beforeSkill);
+    const afterSkill = requests().slice(beforeSkill);
+    const order = (list: typeof afterMcp) =>
+      list
+        .filter((entry) => entry.threadId === firstSession || entry.method === "thread/start")
+        .map((entry) => entry.method)
+        .filter((method) =>
+          ["thread/start", "thread/archive", "thread/unarchive", "thread/resume", "turn/start"].includes(method),
+        );
+    const turns = requests().filter((entry) => entry.method === "turn/start");
+    details.sessionRows = rows;
+    details.codexSessions = [...new Set(turns.map((entry) => entry.threadId ?? ""))];
+    details.codexRequests = [...afterMcp, ...afterSkill]
+      .filter((entry) => entry.method.startsWith("thread/") || entry.method === "turn/start")
+      .map(({ method, threadId: id, servers }) => ({ method, threadId: id, ...(servers ? { servers } : {}) }));
+    details.turnsHaveHandoff = turns.map(
+      (entry) => (entry.text ?? "").includes(HANDOFF_START) || (entry.text ?? "").includes(CURRENT_MESSAGE_SEPARATOR),
+    );
+    assert.equal(rows.length, 1, "The thread keeps one provider session.");
+    assert.equal(rows[0]?.state, "active", "That session stays active.");
+    assert.equal(rows[0]?.session, firstSession, "The session is the one of the first turn.");
+    assert.equal(turns.length, 3, "Three messages make three turns.");
+    assert.deepEqual(details.codexSessions, [firstSession], "Every turn runs on the same Codex thread.");
+    assert.deepEqual(
+      order(afterMcp),
+      ["thread/archive", "thread/unarchive", "thread/resume", "turn/start"],
+      "After the MCP change, the turn loads the same thread again first, and starts no new thread.",
+    );
+    const resume = afterMcp.find((entry) => entry.method === "thread/resume" && entry.threadId === firstSession);
+    assert.ok(
+      resume?.servers?.some((name) => name.includes("second")),
+      "The resume gives Codex the new MCP server.",
+    );
+    assert.deepEqual(
+      order(afterSkill),
+      ["thread/archive", "thread/unarchive", "thread/resume", "turn/start"],
+      "After the skill change, the turn loads the same thread again first, and starts no new thread.",
+    );
+    assert.deepEqual(details.turnsHaveHandoff, [false, false, false], "No turn gets a history handoff.");
+  });
+
   await runCase("codex-approval-grant-keeps-session", "codex", async (profile, details) => {
     const { agents } = profile;
     const server: McpServerConfig = {
@@ -661,8 +751,11 @@ try {
       );
     writeConfig(null);
     await runCauseEffect(agents.saveMcpServer({ config: server }));
-    const starts = () =>
+    // The log has the sessions of the cases before this one too.
+    const allStarts = () =>
       entries<{ method: string }>(codexLog).filter((entry) => entry.method === "thread/start").length;
+    const earlierStarts = allStarts();
+    const starts = () => allStarts() - earlierStarts;
     await createAgent(agents, "Codex reuse", "codex");
     const agent = await waitFor("the Codex agent", () => profile.store.list().find((a) => a.provider === "codex"));
     const afterTurn1 = starts();
@@ -776,7 +869,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 5 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 6 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
