@@ -88,9 +88,22 @@
   top: 19px;
 }
 
-.sidebar-chat .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row.ui-button,
-.sidebar-chat .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row.sidebar-chat-card.ui-button {
+/* Keep machine marks in one column, including on rows that have no session toggle. */
+.sidebar-chat
+  .sidebar-chat-row.ui-button:is(
+    .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row,
+    :has(> .sidebar-chat-server)
+  ) {
   padding-inline-end: 46px;
+}
+
+.sidebar-chat
+  .sidebar-chat-row.sidebar-chat-card.ui-button:is(
+    .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row,
+    :has(> .sidebar-chat-server)
+  ) {
+  /* The working card border occupies one pixel of the trailing space. */
+  padding-inline-end: 45px;
 }
 
 /* The threads sit under the name, past the face. */
