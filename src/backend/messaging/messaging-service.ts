@@ -84,6 +84,7 @@ import {
   WhatsAppRefusedError,
 } from "./messaging-types";
 import { type SlackAppPort, SlackConnect, type SlackConnectFailed } from "./slack/slack-connect";
+import { slackDeliveryPayload } from "./slack/slack-events-transport";
 import { slackOrchestratorMemories, slackOrchestratorProfile } from "./slack/slack-orchestrator";
 import { slackPingedUsers } from "./slack/slack-render";
 import { SlackApiError, SlackWebApi } from "./slack/slack-web-api";
@@ -96,6 +97,14 @@ import { whatsAppOrchestratorMemories, whatsAppOrchestratorProfile } from "./wha
 import type { WhatsAppRuntime } from "./whatsapp/whatsapp-runtime";
 
 const logger = createOpenBotLogger("messaging");
+
+function isAdditionalSlack(record: MessagingConnectionRecord): boolean {
+  return record.platform === "slack" && /^A[A-Z0-9]+:T[A-Z0-9]+$/u.test(record.workspaceId);
+}
+
+function slackTeamId(record: MessagingConnectionRecord): string {
+  return isAdditionalSlack(record) ? record.workspaceId.slice(record.workspaceId.indexOf(":") + 1) : record.workspaceId;
+}
 
 /** The tokens of each connection, kept by the main process in encrypted storage, by connection id. */
 export interface MessagingCredentials {
@@ -143,6 +152,8 @@ export interface MessagingServiceOptions {
    */
   ingress?: MessagingIngress;
   slackApp?: SlackAppPort;
+  slackAppAgents?: ReadonlyMap<string, string>;
+  slackConnectAppId?: string;
   discordApp?: DiscordAppPort;
   /** Only tests change this. */
   slackOrigin?: string;
@@ -252,6 +263,8 @@ export class MessagingService {
   readonly #unsubscribe: Array<() => void> = [];
   readonly #ingress: MessagingIngress | null;
   readonly #connect: SlackConnect | null;
+  readonly #slackConnectAppId: string | undefined;
+  readonly #slackAppAgents: ReadonlyMap<string, string>;
   readonly #discordConnect: DiscordConnect | null;
   readonly #slackOrigin: string | undefined;
   readonly #telegramApp: TelegramAppPort | null;
@@ -272,6 +285,8 @@ export class MessagingService {
     this.#drivers = new Map(options.drivers.map((driver) => [driver.platform, driver]));
     this.#downloadsRoot = options.downloadsRoot;
     this.#ingress = options.ingress ?? null;
+    this.#slackConnectAppId = options.slackConnectAppId;
+    this.#slackAppAgents = options.slackAppAgents ?? new Map();
     this.#connect = options.ingress && options.slackApp ? new SlackConnect(options.slackApp) : null;
     this.#discordConnect = options.ingress && options.discordApp ? new DiscordConnect(options.discordApp) : null;
     this.#slackOrigin = options.slackOrigin;
@@ -621,7 +636,8 @@ export class MessagingService {
       return yield* this.connectDiscordGuild(opensPage);
     // Signal sends a workspace or chat that is linked to another host there: only a new link brings it here.
     if (this.#live.get(record.connectionId)?.state === "not_linked") {
-      if (platform === "slack") return yield* this.connectSlackWorkspace(opensPage);
+      if (platform === "slack")
+        return yield* this.connectSlackWorkspace(opensPage, isAdditionalSlack(record) ? record.appId : null);
       if (platform === "discord") return yield* this.connectDiscordGuild(opensPage);
       if (platform === "telegram")
         return yield* this.connectTelegramChat(workspaceId.startsWith("-") ? "group" : "direct", opensPage);
@@ -655,6 +671,12 @@ export class MessagingService {
     // The WhatsApp Orchestrator has its own profile; the code below makes a Slack or Discord one.
     if (platform === "whatsapp") return yield* this.#addSharedOrchestrator(platform, input);
     const record = yield* messagingStep(() => this.#requireConnection(platform, input.workspaceId));
+    if (isAdditionalSlack(record)) {
+      const agentId = this.#orchestrator(record);
+      if (!agentId)
+        return yield* new MessagingOperationFailed({ cause: new Error(sourceText("error.messaging.unsupported")) });
+      return { agentId, sectionId: null };
+    }
     // One orchestrator answers every workspace of the platform, as for Telegram.
     const current = this.#orchestrator(record) ?? this.#platformOrchestrator(platform);
     if (current) {
@@ -715,6 +737,7 @@ export class MessagingService {
     this: MessagingService,
     record: MessagingConnectionRecord,
   ) {
+    if (isAdditionalSlack(record)) return null;
     const agentId = this.#orchestrator(record);
     if (!agentId) return null;
     const shared = this.#threads.store
@@ -760,9 +783,19 @@ export class MessagingService {
   readonly connectSlackWorkspace = Effect.fn("MessagingService.connectSlackWorkspace")(function* (
     this: MessagingService,
     opensPage: boolean,
+    appId?: string | null,
   ): Effect.fn.Return<MessagingConnectPage, MessagingOperationFailed> {
+    const selected = appId === undefined ? this.#slackConnectAppId : (appId ?? undefined);
+    if (
+      selected &&
+      ![...this.#slackAppAgents].some(
+        ([key, agentId]) =>
+          key.startsWith(`${selected}:`) && this.#agents.listAgents().some((agent) => agent.id === agentId),
+      )
+    )
+      return yield* new MessagingOperationFailed({ cause: new Error(sourceText("error.messaging.unsupported")) });
     const connect = yield* messagingStep(() => this.#requireConnect());
-    return yield* connect.start(opensPage).pipe(toMessagingOperationFailed);
+    return yield* connect.start(opensPage, selected).pipe(toMessagingOperationFailed);
   }).bind(this);
 
   readonly completeSlackWorkspace = Effect.fn("MessagingService.completeSlackWorkspace")(function* (
@@ -773,13 +806,18 @@ export class MessagingService {
     const connect = yield* messagingStep(() => this.#requireConnect());
     const opened = yield* connect.complete(nonce, grant).pipe(toMessagingOperationFailed);
     if (!opened) return false;
-    const record = this.#threads.store.ensureConnection("slack", opened.workspaceId, opened.workspaceName);
+    const installationId = opened.additionalApp ? `${opened.appId}:${opened.workspaceId}` : opened.workspaceId;
+    const agentId = opened.additionalApp ? this.#slackAppAgents.get(installationId) : undefined;
+    if (opened.additionalApp && (!agentId || !this.#agents.listAgents().some((agent) => agent.id === agentId)))
+      return false;
+    const record = this.#threads.store.ensureConnection("slack", installationId, opened.workspaceName);
     yield* this.#stopConnection(record.connectionId);
     yield* this.#credentials.set(record.connectionId, {
       botToken: opened.botToken,
       botUserId: opened.botUserId,
       appId: opened.appId,
       workspaceId: opened.workspaceId,
+      ...(opened.additionalApp ? { installationId } : {}),
     });
     this.#threads.store.updateConnection(record.connectionId, {
       enabled: true,
@@ -788,7 +826,7 @@ export class MessagingService {
       appId: opened.appId,
       lastErrorCode: null,
       // A workspace connected later is answered by the Slack Orchestrator that exists.
-      orchestratorAgentId: this.#orchestrator(record) ?? this.#platformOrchestrator("slack"),
+      orchestratorAgentId: agentId ?? this.#orchestrator(record) ?? this.#platformOrchestrator("slack"),
     });
     // Signal learns the workspaces of this host when the socket connects. Before the start, so that
     // the open socket's older workspace list does not show the new workspace as not linked.
@@ -816,7 +854,7 @@ export class MessagingService {
     );
     if (this.#connect)
       yield* this.#connect
-        .unlink(workspaceId)
+        .unlink(slackTeamId(record), record.appId ?? undefined)
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
     this.#ingress?.reconnect();
     if (orphan) yield* this.#deleteOrchestrator(orphan);
@@ -955,7 +993,11 @@ export class MessagingService {
       );
       return { status: 200 };
     }
-    const record = this.#threads.store.connectionForWorkspace(delivery.platform, workspaceId);
+    const store = this.#threads.store;
+    const appId = delivery.platform === "slack" ? slackDeliveryPayload(delivery)?.api_app_id : undefined;
+    const installation = isString(appId) ? store.connectionForWorkspace("slack", `${appId}:${workspaceId}`) : null;
+    const record = installation ?? store.connectionForWorkspace(delivery.platform, workspaceId);
+    if (record && isString(appId) && record.appId && record.appId !== appId) return { status: 404 };
     if (!record) return { status: 404 };
     if (!record.enabled) return { status: 200 };
     const transport = yield* this.#transportFor(record, delivery.queued === true);
@@ -1245,7 +1287,12 @@ export class MessagingService {
   #platformOrchestrator(platform: MessagingPlatform): string | null {
     const agents = new Set(this.#agents.listAgents().map((agent) => agent.id));
     for (const record of this.#threads.store.connections())
-      if (record.platform === platform && record.orchestratorAgentId && agents.has(record.orchestratorAgentId))
+      if (
+        record.platform === platform &&
+        !isAdditionalSlack(record) &&
+        record.orchestratorAgentId &&
+        agents.has(record.orchestratorAgentId)
+      )
         return record.orchestratorAgentId;
     return null;
   }
@@ -1253,7 +1300,7 @@ export class MessagingService {
   /** Gives the orchestrator to each place of the platform that has none, and keeps the others' own. */
   #shareOrchestrator(platform: MessagingPlatform, agentId: string): void {
     for (const record of this.#threads.store.connections())
-      if (record.platform === platform && !this.#orchestrator(record))
+      if (record.platform === platform && !isAdditionalSlack(record) && !this.#orchestrator(record))
         this.#threads.store.updateConnection(record.connectionId, { orchestratorAgentId: agentId });
   }
 
@@ -1411,7 +1458,7 @@ export class MessagingService {
             ? this.#telegramApp?.unlink(live.record.workspaceId)
             : live.record.platform === "discord"
               ? this.#discordConnect?.unlink(live.record.workspaceId)
-              : this.#connect?.unlink(live.record.workspaceId);
+              : this.#connect?.unlink(slackTeamId(live.record), live.record.appId ?? undefined);
       if (unlink) yield* unlink.pipe(Effect.catch((error) => Effect.sync(() => this.#warn(error.cause))));
       // The summary then shows the stored state, which a reconnect of the socket cannot change.
       if (state === "removed" && this.#live.get(live.record.connectionId) === live)
@@ -1435,12 +1482,12 @@ export class MessagingService {
       platform: record.platform,
       enabled: record.enabled,
       state,
-      workspaceName: record.workspaceName,
+      workspaceName: isAdditionalSlack(record) ? `${record.workspaceName} (${record.appId})` : record.workspaceName,
       botUserId: record.botUserId,
       missingScopes: live?.identity?.missingScopes ?? [],
       retryAt: state === "rate_limited" ? (live?.retryAt ?? null) : null,
       credentials,
-      orchestratorAgentId: record.orchestratorAgentId,
+      orchestratorAgentId: isAdditionalSlack(record) ? this.#orchestrator(record) : record.orchestratorAgentId,
     };
   }
 
@@ -1456,6 +1503,10 @@ export class MessagingService {
     // files, before the mailbox holds its idempotency key. The mailbox key covers a restart.
     const store = this.#threads.store;
     const existing = store.linkByKey(live.record.connectionId, message.platformChannelId, message.threadKey);
+    if (isAdditionalSlack(live.record)) {
+      const agentId = this.#orchestrator(live.record);
+      if (!agentId || (existing && existing.agentId !== agentId)) return;
+    }
     // In a thread that an agent's post pinged people in, a reply without a mention counts only from a
     // pinged person: the first one starts the conversation. Other threads need a link, as before.
     // A first reply with a mention, which comes only as `app_mention`, also gets the post that pinged its author.
@@ -1573,7 +1624,13 @@ export class MessagingService {
     }
     // A new mention in a Slack channel goes to the workflows first, in the same way. A reply to a ping
     // has no mention, so it goes to the orchestrator.
-    if (live.record.platform === "slack" && !message.isDirect && !existing && !ping) {
+    if (
+      live.record.platform === "slack" &&
+      !isAdditionalSlack(live.record) &&
+      !message.isDirect &&
+      !existing &&
+      !ping
+    ) {
       const workflows = yield* this.#threads.slackWorkflowMention({
         connectionId: live.record.connectionId,
         workspaceName: live.record.workspaceName,
@@ -1727,7 +1784,9 @@ export class MessagingService {
   }
 
   #orchestrator(record: MessagingConnectionRecord): string | null {
-    const id = this.#threads.store.connection(record.connectionId)?.orchestratorAgentId ?? null;
+    const id = isAdditionalSlack(record)
+      ? this.#slackAppAgents.get(record.workspaceId)
+      : this.#threads.store.connection(record.connectionId)?.orchestratorAgentId;
     return id && this.#agents.listAgents().some((agent) => agent.id === id) ? id : null;
   }
 

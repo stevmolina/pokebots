@@ -93,7 +93,10 @@ export const CONNECTORS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Ma
   ],
   [
     CONNECTORS_ROUTES.messagingConnect,
-    adminRoute(fields({ platform, place: nullable(oneOf("group", "direct")) }), messagingPage),
+    adminRoute(
+      fields({ platform, place: nullable(oneOf("group", "direct")) }, { appId: nullable(identifier) }),
+      messagingPage,
+    ),
   ],
   [
     CONNECTORS_ROUTES.messagingComplete,

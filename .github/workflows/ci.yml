@@ -546,6 +546,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bun run test:messaging-slack-ping-reply
 
+      - name: Run the Slack app isolation E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bun scripts/messaging-slack-app-isolation-e2e.ts
+
       - name: Run the turn input E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bun run test:turn-input
@@ -911,6 +915,7 @@ jobs:
             .openbot-build/messaging-place-history-e2e/
             .openbot-build/messaging-telegram-mentions-e2e/
             .openbot-build/messaging-slack-ping-reply-e2e/
+            .openbot-build/messaging-slack-app-isolation-e2e/
             .openbot-build/turn-input-e2e/
             .openbot-build/zero-filled-settings-e2e/
             .openbot-build/provider-update-busy-e2e/
@@ -1402,6 +1407,16 @@ jobs:
 
       - name: Check API
         run: bun run check:api
+
+      - name: Check Slack app OAuth and route isolation
+        run: bun apps/auth-api/scripts/slack-app-routes-e2e.ts
+
+      - name: Upload the Slack route E2E report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: slack-app-routes-e2e
+          path: .openbot-build/slack-app-routes-e2e/
 
       - name: Check self-hosted account storage and restart
         run: |

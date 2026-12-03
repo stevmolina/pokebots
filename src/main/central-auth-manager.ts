@@ -138,7 +138,7 @@ function decodeLinkedRoute(
   field: "teams" | "chats",
 ): { ticket: string; ids: string[] | null } {
   const record = decodeRecord(value, label);
-  const ids = record[field];
+  const ids = field === "teams" ? (record.installations ?? record.teams) : record.chats;
   return { ticket: requiredString(record, "ticket"), ids: Array.isArray(ids) && ids.every(isString) ? ids : null };
 }
 
@@ -881,6 +881,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this: CentralAuthManager,
       hostId: string,
       teamId: string,
+      appId?: string,
     ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
       const machineToken = yield* this.#hostMachineToken(hostId);
       yield* this.#requestEffect(
@@ -888,7 +889,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ machineToken, teamId }),
+          body: JSON.stringify({ machineToken, teamId, appId }),
         },
         () => undefined,
       );

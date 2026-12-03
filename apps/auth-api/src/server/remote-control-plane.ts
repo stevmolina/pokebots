@@ -2232,6 +2232,7 @@ export class RemoteControlPlane {
                 dependencies.database.prepare("DELETE FROM remote_memberships WHERE host_id = ?").bind(hostId),
                 dependencies.database.prepare("DELETE FROM remote_invites WHERE host_id = ?").bind(hostId),
                 dependencies.database.prepare("DELETE FROM slack_workspace_routes WHERE host_id = ?").bind(hostId),
+                dependencies.database.prepare("DELETE FROM slack_additional_app_routes WHERE host_id = ?").bind(hostId),
                 dependencies.database.prepare("DELETE FROM discord_guild_routes WHERE host_id = ?").bind(hostId),
                 dependencies.database.prepare("DELETE FROM telegram_chat_routes WHERE host_id = ?").bind(hostId),
                 dependencies.database.prepare("DELETE FROM telegram_link_codes WHERE host_id = ?").bind(hostId),
@@ -2318,7 +2319,11 @@ export class RemoteControlPlane {
       this: RemoteControlPlane,
       hostId: string,
       machineToken: string,
-    ): Effect.fn.Return<{ ticket: string; teams: string[] }, RemoteFailure, RemoteDependencies> {
+    ): Effect.fn.Return<
+      { ticket: string; teams: string[]; installations: string[] },
+      RemoteFailure,
+      RemoteDependencies
+    > {
       const dependencies = yield* RemoteDependencies;
       const signer = dependencies.routeSigner;
       if (!signer) {
@@ -2328,10 +2333,10 @@ export class RemoteControlPlane {
       const rows = yield* remoteCall(() =>
         dependencies.database
           .prepare(
-            "SELECT team_id, app_id, connected_at FROM slack_workspace_routes WHERE host_id = ? ORDER BY connected_at DESC LIMIT ?",
+            "SELECT team_id, app_id, connected_at, additional FROM slack_installation_routes WHERE host_id = ? ORDER BY additional, connected_at DESC LIMIT ?",
           )
           .bind(hostId, SLACK_ROUTE_TEAMS_LIMIT)
-          .all<{ team_id: string; app_id: string; connected_at: number }>(),
+          .all<{ team_id: string; app_id: string; connected_at: number; additional: number }>(),
       );
       const teams = rows.results.map((row) => ({ id: row.team_id, appId: row.app_id, linkedAt: row.connected_at }));
       return {
@@ -2341,7 +2346,8 @@ export class RemoteControlPlane {
           ttlSeconds: SLACK_ROUTE_TTL_SECONDS,
           now: dependencies.now(),
         }),
-        teams: teams.map((team) => team.id),
+        teams: [...new Set(teams.map((team) => team.id))],
+        installations: rows.results.map((row) => (row.additional ? `${row.app_id}:${row.team_id}` : row.team_id)),
       };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
@@ -2353,22 +2359,23 @@ export class RemoteControlPlane {
     function* (
       this: RemoteControlPlane,
       input: { hostId: string; teams: SlackRouteTeam[] },
-    ): Effect.fn.Return<string[], RemoteFailure, RemoteDependencies> {
+    ): Effect.fn.Return<{ teams: string[]; installations: string[] }, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
-      if (input.teams.length === 0) return [];
+      if (input.teams.length === 0) return { teams: [], installations: [] };
       const rows = yield* remoteCall(() =>
         dependencies.database
-          .prepare("SELECT team_id, app_id, connected_at FROM slack_workspace_routes WHERE host_id = ?")
+          .prepare("SELECT team_id, app_id, connected_at FROM slack_installation_routes WHERE host_id = ?")
           .bind(input.hostId)
           .all<{ team_id: string; app_id: string; connected_at: number }>(),
       );
-      const linked = new Map(rows.results.map((row) => [row.team_id, row]));
-      return input.teams
-        .filter((team) => {
-          const row = linked.get(team.id);
-          return row?.app_id === team.appId && row.connected_at === team.linkedAt;
-        })
-        .map((team) => team.id);
+      const linked = new Map(rows.results.map((row) => [`${row.app_id}:${row.team_id}`, row.connected_at]));
+      const valid = input.teams.filter((team) => linked.get(`${team.appId}:${team.id}`) === team.linkedAt);
+      // Old Signal versions filter only by workspace. Return an ID only when every claim for it is valid.
+      const stale = new Set(input.teams.filter((team) => !valid.includes(team)).map((team) => team.id));
+      return {
+        teams: [...new Set(valid.filter((team) => !stale.has(team.id)).map((team) => team.id))],
+        installations: valid.map((team) => `${team.appId}:${team.id}`),
+      };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -2386,7 +2393,7 @@ export class RemoteControlPlane {
       const statement =
         route.platform === "slack"
           ? dependencies.database
-              .prepare("SELECT host_id FROM slack_workspace_routes WHERE team_id = ? AND app_id = ?")
+              .prepare("SELECT host_id FROM slack_installation_routes WHERE team_id = ? AND app_id = ?")
               .bind(route.teamId, route.appId)
           : route.platform === "discord"
             ? dependencies.database
@@ -2584,27 +2591,33 @@ export class RemoteControlPlane {
       hostId: string,
       machineToken: string,
       teamId: string,
+      appId?: string,
     ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       yield* this.authenticateHost(hostId, machineToken);
       const link = yield* remoteCall(() =>
         dependencies.database
-          .prepare("SELECT app_id FROM slack_workspace_routes WHERE team_id = ? AND host_id = ?")
-          .bind(teamId, hostId)
-          .first<{ app_id: string }>(),
+          .prepare(
+            appId
+              ? "SELECT app_id, additional FROM slack_installation_routes WHERE team_id = ? AND host_id = ? AND app_id = ?"
+              : "SELECT app_id, 0 AS additional FROM slack_workspace_routes WHERE team_id = ? AND host_id = ?",
+          )
+          .bind(teamId, hostId, ...(appId ? [appId] : []))
+          .first<{ app_id: string; additional: number }>(),
       );
       if (!link) return;
+      const table = link.additional ? "slack_additional_app_routes" : "slack_workspace_routes";
       const now = dependencies.now();
       // Signal drops the route now, so the host cannot keep the workspace with the ticket it holds.
       yield* remoteCall(() =>
         dependencies.database.batch([
           this.#authEventStatement({ type: "slack-route-revoked", appId: link.app_id, teamId, through: now }, now, {
-            sql: "EXISTS (SELECT 1 FROM slack_workspace_routes WHERE team_id = ? AND host_id = ?)",
-            binds: [teamId, hostId],
+            sql: `EXISTS (SELECT 1 FROM ${table} WHERE team_id = ? AND host_id = ? AND app_id = ?)`,
+            binds: [teamId, hostId, link.app_id],
           }),
           dependencies.database
-            .prepare("DELETE FROM slack_workspace_routes WHERE team_id = ? AND host_id = ?")
-            .bind(teamId, hostId),
+            .prepare(`DELETE FROM ${table} WHERE team_id = ? AND host_id = ? AND app_id = ?`)
+            .bind(teamId, hostId, link.app_id),
         ]),
       );
       yield* this.#flushAuthEvents();

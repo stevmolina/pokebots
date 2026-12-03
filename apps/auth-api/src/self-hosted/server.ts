@@ -74,13 +74,20 @@ const DEFAULT_RUNTIME_VARS: Readonly<Record<string, string>> = {
   APNS_TOPIC: "run.openbot.mobile",
 };
 
-function buildBindings(d1: D1Database, avatars: R2Bucket, skills: R2Bucket, sites: R2Bucket): WorkerBindings {
+function buildBindings(
+  d1: D1Database,
+  avatars: R2Bucket,
+  skills: R2Bucket,
+  sites: R2Bucket,
+  appHost: string,
+): WorkerBindings {
   const vars: Record<string, string | undefined> = { ...DEFAULT_RUNTIME_VARS };
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) vars[key] = value;
   }
   return {
     ...vars,
+    SLACK_RETURN_ORIGIN: vars.SLACK_RETURN_ORIGIN || `https://${appHost}`,
     DB: d1,
     AVATARS: avatars,
     SKILLS: skills,
@@ -193,7 +200,7 @@ async function main(): Promise<void> {
   const avatars = openSelfHostedR2(r2Dir, "avatars");
   const skills = openSelfHostedR2(r2Dir, "skills");
   const sites = openSelfHostedR2(r2Dir, "sites");
-  const bindings = buildBindings(d1, avatars.bucket, skills.bucket, sites.bucket);
+  const bindings = buildBindings(d1, avatars.bucket, skills.bucket, sites.bucket, appRedirectHost);
   setSelfHostedEnv(bindings);
 
   const workerModule: WorkerModule = await import(serverEntryPath);

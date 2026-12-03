@@ -38,8 +38,8 @@ export function permanentTrailingSlashRedirect(request: Request, response: Respo
  * page opens on `openbot.run`, where the browser client runs, so the client tab that started the
  * install can take its grant. Another origin, such as a development one, keeps its own.
  */
-export function installReturnPage(path: string, callbackUrl: URL): URL {
-  return new URL(path, callbackUrl.hostname === `api.${SITE_HOST}` ? SITE_ORIGIN : callbackUrl);
+export function installReturnPage(path: string, callbackUrl: URL, returnOrigin?: string): URL {
+  return new URL(path, returnOrigin ?? (callbackUrl.hostname === `api.${SITE_HOST}` ? SITE_ORIGIN : callbackUrl));
 }
 
 /**

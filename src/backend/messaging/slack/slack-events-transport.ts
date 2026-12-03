@@ -18,6 +18,7 @@ const OK: IngressAnswer = { status: 200 };
 export interface SlackEventsTransportOptions {
   identity: ConnectionIdentity;
   ingress: MessagingIngress;
+  installationId?: string;
 }
 
 /**
@@ -27,6 +28,7 @@ export interface SlackEventsTransportOptions {
  * starts after the answer, because Slack gives up after three seconds.
  */
 export class SlackEventsTransport implements MessagingTransport {
+  readonly #installationId: string;
   readonly #identity: ConnectionIdentity;
   readonly #ingress: MessagingIngress;
   readonly #seen = new Set<string>();
@@ -39,13 +41,14 @@ export class SlackEventsTransport implements MessagingTransport {
 
   constructor(options: SlackEventsTransportOptions) {
     this.#identity = options.identity;
+    this.#installationId = options.installationId ?? options.identity.workspaceId;
     this.#ingress = options.ingress;
   }
 
   start(sink: TransportSink): void {
     this.#sink = sink;
     this.#unsubscribeRoutes ??= this.#ingress.onLinkedRoutes("slack", (ids) => {
-      this.#linked = ids === null || ids.has(this.#identity.workspaceId);
+      this.#linked = ids === null || ids.has(this.#installationId);
       this.#report(this.#ingress.state());
     });
     this.#release ??= this.#ingress.acquire("slack");
@@ -74,17 +77,15 @@ export class SlackEventsTransport implements MessagingTransport {
       const sink = this.#sink;
       if (!sink) return { status: 503 };
       if (delivery.platform !== "slack") return { status: 400 };
-      const text = new TextDecoder().decode(delivery.body);
+      const payload = slackDeliveryPayload(delivery);
+      if (!payload) return { status: 400 };
       if (delivery.kind === "interactivity") {
-        const payload = parseRecord(new URLSearchParams(text).get("payload") ?? "");
-        if (!payload) return { status: 400 };
         if (payload.api_app_id !== undefined && payload.api_app_id !== this.#identity.appId) return { status: 404 };
         const action = slackInboundAction(payload, this.#identity.workspaceId);
         if (action) sink.action(action);
         return OK;
       }
-      const body = parseRecord(text);
-      if (!body) return { status: 400 };
+      const body = payload;
       if (body.type !== "event_callback") return OK;
       if (body.api_app_id !== this.#identity.appId) return { status: 404 };
       if (isString(body.event_id) && this.#remember(body.event_id)) return OK;
@@ -127,10 +128,13 @@ export class SlackEventsTransport implements MessagingTransport {
   }
 }
 
-/** A Slack payload is always a JSON object. Anything else is a request Slack did not send. */
-function parseRecord(text: string): DynamicRecord | null {
+/** Read the same payload for route selection and transport checks. */
+export function slackDeliveryPayload(delivery: { body: Uint8Array; kind: string }): DynamicRecord | null {
+  const text = new TextDecoder().decode(delivery.body);
   try {
-    const value = JSON.parse(text);
+    const value = JSON.parse(
+      delivery.kind === "interactivity" ? (new URLSearchParams(text).get("payload") ?? "") : text,
+    );
     return isDynamicRecord(value) ? value : null;
   } catch {
     return null;
