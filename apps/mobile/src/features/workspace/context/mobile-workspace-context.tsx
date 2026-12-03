@@ -114,7 +114,6 @@ import {
   createRemoteReadRefresh,
   createWorkspacePreferences,
   type RemoteConnectionFailure,
-  type RemoteConnectionStage,
   type RemoteRecoveryStatus,
   RemoteTeamDirectoryClient,
   type RemoteTeamHost,
@@ -354,33 +353,16 @@ const EMPTY_SERVER: MobileServer = {
   role: "member",
 };
 
-/**
- * The reads that make a server usable, chosen by its capabilities. Each connection reads the hidden
- * list and the colours again, because the events of an interrupted connection are lost. A failed
- * hidden or colour read keeps the last values and does not stop the connection.
- */
+/** Load the hidden list with the agents, so a hidden agent does not show for a moment. */
 function startWorkspaceReads(client: RemoteTeamTransportRef, capabilities: readonly string[]) {
-  // With `sidebar-folders-v1`, the layout has the parent of each folder; the phone shows its path.
-  const sections = capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY)
-    ? client.request("POST", SIDEBAR_FOLDERS_ROUTES.read, decodeSidebarLayout, {})
-    : capabilities.includes(SIDEBAR_LAYOUT_CAPABILITY)
-      ? client.request("GET", TEAM_API_ROUTES.sidebarLayout.state, decodeSidebarLayout)
-      : null;
   const agents = client.request("GET", TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
-  // The hidden list loads with the agents, so a hidden agent does not show for a moment.
   const hidden = readHostHiddenAgents(
     (method, path, decode, body) => client.request(method, path, decode, body),
     capabilities,
   ).catch(() => undefined);
-  // The colours load with the agents too, so an agent does not show its hue for a moment.
-  const colors = readHostAgentColors(
-    (method, path, decode, body) => client.request(method, path, decode, body),
-    capabilities,
-  ).catch(() => undefined);
-  // Reads that start before the compatibility check can lose their reader when the check fails.
-  sections?.catch(() => undefined);
+  // A read that starts before the compatibility check can lose its reader when the check fails.
   agents.catch(() => undefined);
-  return { sections, agents, hidden, colors };
+  return { agents, hidden };
 }
 
 function sameCapabilities(a: readonly string[], b: readonly string[]): boolean {
@@ -1383,9 +1365,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       conversationStore.markStale();
       // On a reconnect the capabilities of the last connection are known, and at a start those that
       // the phone kept, so the workspace reads go out with the compatibility read and do not wait one
-      // more round trip. Their results apply only after the check. The read state applies when it
-      // arrives: it does not depend on the protocol, and its refresh must start now to keep its order
-      // with the event reads.
+      // more round trip. Apply those results only after the check.
       const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
       const loadReads = () =>
         runTeamEffect(
@@ -1399,10 +1379,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             () => context.isCurrent() && !removedServers.current.has(serverId),
           ),
         );
-      const early = known
-        ? { capabilities: known, reads: startWorkspaceReads(client, known), conversationReads: loadReads() }
-        : null;
-      early?.conversationReads.catch(() => undefined);
+      const early = known ? { capabilities: known, reads: startWorkspaceReads(client, known) } : null;
       const { support: compatibility, negotiated } = await compatibilityRead;
       if (!context.isCurrent()) return;
       supportLog.add(
@@ -1461,51 +1438,48 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         early && sameCapabilities(early.capabilities, compatibility.capabilities)
           ? early.reads
           : startWorkspaceReads(client, compatibility.capabilities);
-      const conversationReads = early?.conversationReads ?? loadReads();
-      // The sections, the agents and the read state do not depend on each other, so they load together.
-      // The first read that fails names the stage.
-      let failed = false;
-      const step = <T,>(stage: RemoteConnectionStage, read: Promise<T>) =>
-        read.catch((error: unknown) => {
-          if (!failed) context.stage = stage;
-          failed = true;
-          throw error;
-        });
-      const sections = reads.sections
-        ? reads.sections.then(
-            (layout) => {
-              if (context.isCurrent()) applySidebarLayout(serverId, layout);
-            },
-            (error: unknown) => {
-              if (!context.isCurrent()) return;
-              const text = currentText();
-              const message = text.errorMessage(error, text.t("mobile.workspace.error.sectionsLoadFailed"));
-              setSidebarByServer((current) => ({
-                ...current,
-                [serverId]: {
-                  layout: current[serverId]?.layout ?? null,
-                  error: message,
-                },
-              }));
-            },
-          )
-        : setSidebarByServer((current) => ({ ...current, [serverId]: { layout: null, error: null } }));
-      const [summaries] = await Promise.all([
-        step(
-          "agents",
-          Promise.all([reads.agents, reads.hidden, reads.colors]).then(([summaries, hiddenAgents, colors]) => {
-            if (context.isCurrent()) {
-              if (hiddenAgents !== undefined) applyHostHidden(serverId, hiddenAgents);
-              if (colors !== undefined) applyHostColors(serverId, colors);
-              replaceServerAgents(serverId, summaries);
-            }
-            return summaries;
-          }),
-        ),
-        step("reads", conversationReads),
-        sections,
-      ]);
+      context.stage = "agents";
+      const [summaries, hiddenAgents] = await Promise.all([reads.agents, reads.hidden]);
       if (!context.isCurrent()) return;
+      if (hiddenAgents !== undefined) applyHostHidden(serverId, hiddenAgents);
+      replaceServerAgents(serverId, summaries);
+
+      // Optional workspace data updates independently of chat history and outgoing messages.
+      void loadReads().catch(() => undefined);
+      void readHostAgentColors(
+        (method, path, decode, body) => client.request(method, path, decode, body),
+        compatibility.capabilities,
+      )
+        .then((colors) => {
+          if (context.isCurrent() && colors !== undefined) {
+            applyHostColors(serverId, colors);
+            persistServer(serverId);
+          }
+        })
+        .catch(() => undefined);
+      const sections = compatibility.capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY)
+        ? client.request("POST", SIDEBAR_FOLDERS_ROUTES.read, decodeSidebarLayout, {})
+        : compatibility.capabilities.includes(SIDEBAR_LAYOUT_CAPABILITY)
+          ? client.request("GET", TEAM_API_ROUTES.sidebarLayout.state, decodeSidebarLayout)
+          : null;
+      if (sections) {
+        void sections.then(
+          (layout) => {
+            if (context.isCurrent()) applySidebarLayout(serverId, layout);
+          },
+          (error: unknown) => {
+            if (!context.isCurrent()) return;
+            const text = currentText();
+            const message = text.errorMessage(error, text.t("mobile.workspace.error.sectionsLoadFailed"));
+            setSidebarByServer((current) => ({
+              ...current,
+              [serverId]: { layout: current[serverId]?.layout ?? null, error: message },
+            }));
+          },
+        );
+      } else {
+        setSidebarByServer((current) => ({ ...current, [serverId]: { layout: null, error: null } }));
+      }
       // The server is usable now, so the reconnect status does not wait for the open chats.
       loadOpenChats(
         serverId,
@@ -1528,6 +1502,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState,
       syncSidebarPins,
       loadOpenChats,
+      persistServer,
     ],
   );
 

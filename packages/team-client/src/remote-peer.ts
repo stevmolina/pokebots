@@ -135,6 +135,7 @@ export type RemoteTeamCommand =
       body: TeamProtocolV2Json;
       upload?: RemoteFileUpload | undefined;
       timeoutMs?: number | undefined;
+      hardTimeout?: boolean | undefined;
       /** A larger cap for the one file that answers this request, such as a transfer file. */
       largeDownload?: RemoteLargeDownload | undefined;
       /** The size of the file that answers this request. The page then reports its download progress. */
@@ -168,16 +169,29 @@ export interface RemoteTeamCommandResult {
  * so the consumer sends it `outstanding()` once it is ready, and the page skips an ID that it has.
  */
 export function createRemoteCommandMailbox(deliver: (command: RemoteTeamCommand) => void) {
-  const pending = new Map<string, { command: RemoteTeamCommand; resolve: (result: RemoteTeamCommandResult) => void }>();
-  let target: { hostId: string; hostPublicKey: string } | null = null;
-  const cancel = () => {
-    for (const [commandId, entry] of pending) {
-      entry.resolve({ commandId, ok: false, error: sourceText("error.remote.serverConnectionReplaced") });
+  const pending = new Map<
+    string,
+    {
+      command: RemoteTeamCommand;
+      resolve: (result: RemoteTeamCommandResult) => void;
+      timer: ReturnType<typeof setTimeout> | undefined;
     }
-    pending.clear();
+  >();
+  let target: { hostId: string; hostPublicKey: string } | null = null;
+  const receive = (result: RemoteTeamCommandResult) => {
+    const entry = pending.get(result.commandId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pending.delete(result.commandId);
+    entry.resolve(result);
+  };
+  const cancel = () => {
+    for (const commandId of pending.keys()) {
+      receive({ commandId, ok: false, error: sourceText("error.remote.serverConnectionReplaced") });
+    }
   };
   return {
-    send(command: RemoteTeamCommand): Promise<RemoteTeamCommandResult> {
+    send(command: RemoteTeamCommand, timeoutMs?: number): Promise<RemoteTeamCommandResult> {
       if (command.type === "disconnect") {
         cancel();
         target = null;
@@ -188,15 +202,33 @@ export function createRemoteCommandMailbox(deliver: (command: RemoteTeamCommand)
         target = { hostId: command.hostId, hostPublicKey: command.hostPublicKey };
       }
       return new Promise((resolve) => {
-        pending.set(command.id, { command, resolve });
+        const timer =
+          timeoutMs === undefined
+            ? undefined
+            : setTimeout(
+                () =>
+                  receive({
+                    commandId: command.id,
+                    ok: false,
+                    error: sourceText("error.remote.desktopRequestTimeout"),
+                  }),
+                timeoutMs,
+              );
+        pending.set(command.id, { command, resolve, timer });
         deliver(command);
       });
     },
-    receive(result: RemoteTeamCommandResult) {
-      const entry = pending.get(result.commandId);
-      if (!entry) return;
-      pending.delete(result.commandId);
-      entry.resolve(result);
+    receive,
+    /** Resume can start immediately, even if the hidden page never answered before backgrounding. */
+    cancelReads() {
+      for (const [commandId, { command }] of pending) {
+        if (
+          command.type === "connect" ||
+          (command.type === "request" && (command.method === "GET" || command.method === "HEAD" || command.hardTimeout))
+        ) {
+          receive({ commandId, ok: false, error: sourceText("error.remote.appInBackground") });
+        }
+      }
     },
     /** The commands that have no result yet, in the order they were sent. */
     outstanding: (): RemoteTeamCommand[] => [...pending.values()].map((entry) => entry.command),
@@ -272,6 +304,7 @@ export function decodeRemoteTeamCommand(value: unknown): {
       body,
       ...(upload ? { upload } : {}),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
+      ...(value.hardTimeout === true ? { hardTimeout: true } : {}),
       ...(largeDownload ? { largeDownload } : {}),
       ...(downloadSize === undefined ? {} : { downloadSize }),
     },
@@ -1163,6 +1196,8 @@ export function createRemoteTeamPeer(
                   ).catch(() => undefined);
                 },
               },
+          undefined,
+          command.hardTimeout,
         );
         return { commandId: command.id, ok: true, status: response.status, body: response.body };
       }).pipe(Effect.result);
@@ -2149,6 +2184,7 @@ export function createRemoteTeamPeer(
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
     authorizationPeer?: PeerState,
+    hardTimeout = false,
   ): Effect.Effect<{ status: number; body: TeamProtocolV2Json }, RemotePeerError | FileTransferError> {
     return Effect.fn("RemotePeer.request")(function* () {
       const state = peer;
@@ -2323,14 +2359,16 @@ export function createRemoteTeamPeer(
                     checkPath,
                     Math.min(arm ? PATH_CHECK_INTERVAL_MS : unmeasuredProbeMs(!state.answeredRequest), timeoutMs),
                   )
-                : startRemoteRequestDeadline(
-                    timeoutMs,
-                    () => state.lastAnswerAt,
-                    expire,
-                    (timer) => {
-                      pending.timer = timer;
-                    },
-                  ),
+                : hardTimeout
+                  ? setTimeout(expire, timeoutMs)
+                  : startRemoteRequestDeadline(
+                      timeoutMs,
+                      () => state.lastAnswerAt,
+                      expire,
+                      (timer) => {
+                        pending.timer = timer;
+                      },
+                    ),
             };
             pendingRequests.set(requestId, pending);
             return pending;

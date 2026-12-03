@@ -1,5 +1,7 @@
 import type { ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_COLORS_ROUTES } from "@pokebots/contracts/team-protocol/agent-colors-v1";
+import { AGENT_HIDDEN_ROUTES } from "@pokebots/contracts/team-protocol/agent-hidden-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 import { errorReference } from "@pokebots/user-errors/reference";
@@ -194,6 +196,7 @@ export function createRemoteConnectionRecovery(
   onStatus: (status: RemoteRecoveryStatus) => void = () => {},
   /** The wait while the host starts, such as a hosted server after a wake. It replaces the backoff. */
   startingRetryDelay: () => number | null = () => null,
+  reportCheckAsConnecting = false,
 ) {
   let active = false;
   let disposed = false;
@@ -277,7 +280,8 @@ export function createRemoteConnectionRecovery(
     retryDelay = remoteRetryDelay(attempt);
     // A foreground read is not a lost connection. Keep the workspace usable
     // until the transport reports a failure or the read fails.
-    if (!online) onStatus({ phase: "connecting", attempt, remainingSeconds: Math.ceil(retryDelay / 1000) });
+    if (!online || (check && reportCheckAsConnecting))
+      onStatus({ phase: "connecting", attempt, remainingSeconds: Math.ceil(retryDelay / 1000) });
     yield* Effect.gen(function* () {
       const result = yield* recoveryCall(() => connect(check)).pipe(Effect.result);
       if (Result.isFailure(result)) {
@@ -501,8 +505,12 @@ export function startRemoteRequestDeadline(
 /** Bound the reads that make a workspace usable; file transfers and writes retain their own limits. */
 export function remoteWorkspaceReadTimeout(method: string, path: string): number | undefined {
   const route = path.split("?")[0];
-  // `sidebar-folders-v1` reads the layout with a POST.
-  if (method === "POST" && route === SIDEBAR_FOLDERS_ROUTES.read) return 15_000;
+  // These routes use POST to read data without changing it.
+  if (
+    method === "POST" &&
+    (route === SIDEBAR_FOLDERS_ROUTES.read || route === AGENT_HIDDEN_ROUTES.read || route === AGENT_COLORS_ROUTES.read)
+  )
+    return 15_000;
   if (method !== "GET") return undefined;
   return route === TEAM_API_ROUTES.compatibility ||
     route === TEAM_API_ROUTES.agents.all ||
