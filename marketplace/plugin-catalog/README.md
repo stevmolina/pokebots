@@ -294,9 +294,10 @@ Troubleshooting:
 
 The listing connects to ElevenLabs' hosted MCP server at `https://api.elevenlabs.io/v1/mcp`
 (<https://elevenlabs.io/docs/eleven-agents/operate/hosted-mcp>). ElevenLabs deprecated its local
-server. The authorization server has no client registration. It reads OpenBot's client metadata
-document, `https://openbot.run/oauth/mcp-client.json`, so the user signs in through the browser and
-types no key. Generated audio comes back as a short-lived download link.
+server. The authorization server has no client registration. It reads the app's client metadata
+document, which uses the Pokebots account host for Pokebots builds and the released
+`https://openbot.run/oauth/mcp-client.json` for other account hosts, so the user signs in through the
+browser and types no key. Generated audio comes back as a short-lived download link.
 
 The data residency servers (`api.eu.residency.elevenlabs.io`, `api.in.residency.elevenlabs.io`,
 `api.sg.residency.elevenlabs.io`) use separate accounts. The user adds `https://<host>/v1/mcp` in
