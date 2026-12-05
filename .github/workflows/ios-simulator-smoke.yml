@@ -44,6 +44,11 @@ jobs:
           mkdir -p .openbot-build/ios-smoke
           bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" open run.openbot.mobile --foreground |
             tee .openbot-build/ios-smoke/first-screen.txt
+          # Expo may hand a development URL to the bundled app during install.
+          if grep -Fq '"Link unavailable"' .openbot-build/ios-smoke/first-screen.txt; then
+            bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" press 'role=button label="Close"'
+          fi
+          bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" screenshot .openbot-build/ios-smoke/startup.png
           bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" wait text "Scan QR code" 20000
           bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" screenshot .openbot-build/ios-smoke/first-screen.png
 
