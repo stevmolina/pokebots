@@ -72,6 +72,8 @@ const ServerScope = createSimpleContext({
     const {
       pendingAgentSelection,
       setPendingAgentSelection,
+      pendingAgentDraft,
+      setPendingAgentDraft,
       pendingChannelSelection,
       setPendingChannelSelection,
       pendingThreadSelection,
@@ -516,6 +518,17 @@ const ServerScope = createSimpleContext({
         if (!agentId) return;
         setPendingAgentSelection(null);
         selectAgent(agentId);
+      },
+    );
+    // "Open a new session for this agent once you are on its server" - written before the switch by
+    // the new-session picker of a list that shows several servers. The session starts on the host
+    // that the switch lands in, so the draft never opens on the server the user left.
+    createEffect(
+      () => pendingAgentDraft(),
+      (agentId) => {
+        if (!agentId) return;
+        setPendingAgentDraft(null);
+        if (selectAgent(agentId)) agentThreads.startNew(agentId);
       },
     );
     createEffect(

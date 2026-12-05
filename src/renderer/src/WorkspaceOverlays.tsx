@@ -50,7 +50,11 @@ import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-conte
 import { desktopScheduleSource } from "./features/schedule/schedule-port";
 import { AddServerOverlay } from "./features/servers/AddServerOverlay";
 import { useAllMachines } from "./features/servers/all-machines-context";
-import { allMachinesSearchAgents, mergeAllMachinesSidebar } from "./features/servers/all-machines-sidebar";
+import {
+  allMachinesSearchAgents,
+  machineAgentTarget,
+  mergeAllMachinesSidebar,
+} from "./features/servers/all-machines-sidebar";
 import {
   createdRoutines,
   HostedServerUpsell,
@@ -1256,8 +1260,9 @@ function AppSettings(props: AccountProps) {
 }
 
 /**
- * Global Search merges every machine in "All machines" view, with the last known agents of a machine
- * that is offline or reconnects; the new instance picker stays on the active server.
+ * Global Search and the new instance picker merge every machine in "All machines" view, with the
+ * last known agents of a machine that is offline or reconnects. A pick on another server switches
+ * first and starts the draft there. An explicit single-machine scope keeps the picker on it.
  */
 function WorkspacePickers() {
   const { activeServerId } = useServers();
@@ -1317,6 +1322,23 @@ function WorkspacePickers() {
     selectAgent(id);
   }
 
+  const { setPendingAgentDraft } = useServerSwitch();
+
+  function openNewSession(rowId: string): void {
+    const target = machineAgentTarget({
+      merged: allMachinesSearch(),
+      rowId,
+      activeServerId: activeServerId(),
+    });
+    if (target.serverId === activeServerId()) {
+      if (selectAgent(target.agentId)) threads.startNew(target.agentId);
+      return;
+    }
+    void machineAgents.switchTo(target.serverId).then((switched) => {
+      if (switched) setPendingAgentDraft(target.agentId);
+    });
+  }
+
   return (
     <>
       <GlobalSearchOverlay
@@ -1336,11 +1358,9 @@ function WorkspacePickers() {
       />
       <NewInstancePickerOverlay
         open={instanceOpen()}
-        agents={activeMachineAgents()}
+        agents={searchAgents()}
         onOpenChange={setInstanceOpen}
-        onSelectAgent={(agentId) => {
-          if (selectAgent(agentId)) threads.startNew(agentId);
-        }}
+        onSelectAgent={openNewSession}
         onNewBot={() => {
           setInstanceOpen(false);
           runShortcutCommand("newChat");
