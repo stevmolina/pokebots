@@ -1,0 +1,47 @@
+name: iOS Simulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/ios-simulator-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+
+      - name: Build and install the iOS app
+        run: |
+          xcodebuild -version
+          simulator=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-")) |
+             .value[] | select(.name | startswith("iPhone"))] | first | .udid')
+          echo "IOS_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          bun run mobile:ios --device "$simulator" --configuration Release --no-bundler
+
+      - name: Capture the first screen
+        run: |
+          mkdir -p .openbot-build/ios-smoke
+          bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" open run.openbot.mobile --foreground |
+            tee .openbot-build/ios-smoke/first-screen.txt
+          bunx agent-device@0.21.46 --platform ios --udid "$IOS_SIMULATOR" screenshot .openbot-build/ios-smoke/first-screen.png
+
+      - name: Save simulator evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-simulator-smoke
+          path: .openbot-build/ios-smoke/
+          if-no-files-found: ignore
+          retention-days: 7
