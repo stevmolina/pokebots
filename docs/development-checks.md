@@ -210,6 +210,26 @@ minutes instead of 4. `All required checks pass` runs
 on `always()` and fails on a cancelled job, so a cancelled run cannot merge. A push to main never
 cancels, because `deploy-production` needs every job.
 
+### Flaky E2E tests
+
+The E2E lanes (Browser smoke, Service E2E, Signal E2E, Team API and reverse actions E2E, and
+Provider fakes E2E) run each test through `.github/scripts/ci-retry.sh`. A failure runs once
+more in the same job. The job summary then shows `RETRIED: <lane>`, so a flake stays visible
+and a test that needed the retry can be watched. A test that fails both runs still fails the
+job and blocks the pull request.
+
+Branch protection on `main` requires `All required checks pass` but does not require a pull
+request to be up to date with `main` (`strict` is off), so merges do not restart CI on every
+waiting pull request. Post-merge protection covers `main` instead: the
+[Revert a red main merge](../.github/workflows/main-red-revert.yml) workflow reruns the failed
+jobs of a red `main` run once, and if the run fails again it opens a `Revert: <title>` pull
+request with auto-merge (squash) and comments on the original pull request.
+
+A test that fails twice on `main` (both runs, after the retry and the rerun) is quarantined:
+skip it with a `TODO` that names the failure and link an issue for the fix, so it does not
+block other pull requests. Remove the skip in the pull request that fixes it. Do not
+quarantine a test from a pull request branch alone: the two failures must be on `main`.
+
 `bun run check:prepush` (`scripts/prepush-check.ts`) runs `knip:check` before a push, only when the
 change adds, deletes or renames a non-Markdown file, changes the dependencies, catalog or scripts of
 a package.json, or adds or removes an `export` line. It compares the working tree with the merge base

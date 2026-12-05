@@ -1,20 +1,21 @@
 name: Update auto-merge PRs
 
-# `main` requires a pull request to be up to date before it merges (strict required checks), so a
-# pull request always passes CI on the exact code that lands. This workflow keeps auto-merge pull
-# requests current: after every push to `main`, it merges `main` into each open pull request that
-# has auto-merge on and is behind, then starts CI on the new head. The next one merges, `main`
-# moves, and the rest update again. Agents only turn on auto-merge; nobody rebases by hand.
+# Manual only. This workflow used to run after every push to `main`: branch protection
+# required a pull request to be up to date before it merged (strict required checks), so
+# it merged `main` into each auto-merge pull request and restarted CI. That rule is off
+# (required_status_checks.strict=false): a pull request no longer needs to be up to date
+# to merge, and post-merge protection (main-red-revert.yml) reverts a merge that turns
+# `main` red. Agents rebase on `main` right before they push instead (AGENTS.md,
+# Landing a PR). Keep this workflow for a manual catch-up of a pull request that is
+# behind and wants a fresh CI run on the merged code.
 #
-# A push made with `GITHUB_TOKEN` does not start `pull_request` workflows, but `workflow_dispatch`
-# is the one event that it can start. So this workflow dispatches `ci.yml` on the updated branch;
-# the check runs attach to the new head commit, which is what the required check reads. The
-# dispatch runs every lane except `surfaces`, which only a `pull_request` run does.
-# A pull request with a merge conflict is left as it is: its author resolves it.
+# A push made with `GITHUB_TOKEN` does not start `pull_request` workflows, but
+# `workflow_dispatch` is the one event that it can start. So this workflow dispatches
+# `ci.yml` on the updated branch; the check runs attach to the new head commit, which
+# is what the required check reads. The dispatch runs every lane except `surfaces`,
+# which only a `pull_request` run does.
 # A pull request with a merge conflict is left as it is: its author resolves it.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +23,7 @@ permissions:
   contents: write
   pull-requests: write
 
-# A newer push replaces the run in progress: it lists the pull requests again anyway.
+# A newer manual run replaces the one in progress: it lists the pull requests again anyway.
 concurrency:
   group: update-auto-merge-prs
   cancel-in-progress: true
