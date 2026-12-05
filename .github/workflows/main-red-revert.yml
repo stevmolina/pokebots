@@ -1,0 +1,114 @@
+name: Revert a red main merge
+
+# Post-merge protection. Branch protection no longer requires a pull request to be up
+# to date with `main` (required_status_checks.strict=false), so merges land in minutes.
+# Safety moves to `main` itself: when CI fails on a push to `main`, this workflow reruns
+# the failed jobs once. A flake passes and nothing else happens. If the run fails again,
+# it opens a revert pull request for the commit that turned `main` red, turns on
+# auto-merge (squash) for it, and comments on the original pull request with the failing
+# run link. A commit that is already a revert is skipped, so a revert never reverts a
+# revert. See AGENTS.md (Landing a PR) and docs/development-checks.md (Flaky E2E tests).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: main-red-revert
+  cancel-in-progress: false
+
+jobs:
+  handle:
+    name: Rerun once, then revert a red merge
+    if: github.repository == 'stevmolina/pokebots' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Note a manual run
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "Manual run. Nothing to do without a failed CI run on main; start CI from its own workflow_dispatch instead."
+
+      - name: Rerun the failed jobs once
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt < 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "CI run $RUN_ID (attempt $RUN_ATTEMPT) failed on main. Rerunning its failed jobs once."
+          echo "Rerunning failed jobs of CI run $RUN_ID once." >> "$GITHUB_STEP_SUMMARY"
+          gh run rerun "$RUN_ID" --repo "$REPO" --failed
+
+      - name: Check out main
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt >= 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Open a revert pull request
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt >= 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          subject="$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq .commit.message | head -n 1)"
+          echo "Failed commit: $HEAD_SHA $subject"
+          case "$subject" in
+            Revert*|revert*)
+              echo "Commit is already a revert. Skipping."
+              echo "Skipped: $HEAD_SHA is already a revert ($subject)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+          esac
+          parents="$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq '.parents | length')"
+          short="$(printf '%s' "$HEAD_SHA" | cut -c1-8)"
+          branch="auto-revert-$short"
+          if gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number' | grep -q .; then
+            echo "A revert pull request for $branch is already open. Skipping."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          if [[ "$parents" -gt 1 ]]; then
+            git revert -m 1 --no-edit "$HEAD_SHA"
+          else
+            git revert --no-edit "$HEAD_SHA"
+          fi
+          git push origin "$branch"
+          pr_url="$(gh pr create --repo "$REPO" --title "Revert: $subject" --base main --head "$branch" --body "Main turned red after $HEAD_SHA landed.
+
+          Failed CI run: $RUN_URL
+
+          This pull request reverts that commit. It has auto-merge (squash) on, so it lands as soon as its checks pass. The original pull request gets a comment with this link.")"
+          echo "Revert pull request: $pr_url"
+          echo "Revert pull request for $HEAD_SHA: $pr_url" >> "$GITHUB_STEP_SUMMARY"
+          pr_number="$(gh pr view "$pr_url" --repo "$REPO" --json number --jq .number)"
+          gh pr merge "$pr_number" --repo "$REPO" --auto --squash
+          original="$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[0].number // empty')"
+          if [[ -n "$original" ]]; then
+            gh pr comment "$original" --repo "$REPO" --body "Main turned red after this pull request merged ($HEAD_SHA).
+
+          Failed CI run: $RUN_URL
+
+          The failed jobs ran once more and failed again, so a revert pull request is open: $pr_url (auto-merge squash is on). Land a fix as a new pull request instead of reopening this one."
+          else
+            echo "No original pull request found for $HEAD_SHA; no comment sent."
+          fi
+          # A push made with GITHUB_TOKEN does not start pull_request workflows. Dispatch
+          # CI on the revert branch so the required check attaches to its head commit.
+          gh workflow run ci.yml --repo "$REPO" --ref "$branch"

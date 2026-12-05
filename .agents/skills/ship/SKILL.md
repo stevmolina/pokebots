@@ -15,23 +15,27 @@ passes. Automated reviews are background feedback.
    screenshots. Reuse the smoke evidence when available.
    Run `bun run check:prepush` before the push: it runs knip only when the change can fail it,
    and it skips knip otherwise. Fix what it reports.
+   Right before the push, run `git fetch && git rebase origin/main` and fix conflicts there.
+   Keep the PR to one small change.
 3. Push the branch with `git push -u origin HEAD`. Use the existing PR or open one against
    `main`. Use `.github/PULL_REQUEST_TEMPLATE.md`. Name the affected areas, verification,
    model and harness. Link the PR in T3 when the tool is available.
+   Before you edit a shared file (CI, contracts, a shared service), claim the area in the
+   project room.
 4. Read the PR state, mergeability and head SHA with
    `gh pr view <pr> --json state,isDraft,mergeable,headRefOid`. If GitHub reports
-   `CONFLICTING`, merge `origin/main` into the branch, resolve the conflict and push.
+   `CONFLICTING`, rebase on `origin/main`, resolve the conflict and push.
    If GitHub reports `UNKNOWN`, query again when it has calculated the merge state.
-5. Turn on auto-merge: `gh pr merge <pr> --squash --auto`. Do not pass `--match-head-commit`:
-   the head moves when the update workflow merges `main` into the PR. `main` requires the
-   check `All required checks pass` and an up-to-date branch. The workflow
-   `update-auto-merge-prs.yml` merges `main` into every auto-merge PR that falls behind and
-   restarts CI, so do not rebase or update the branch by hand. GitHub merges when the check passes. Automated reviews do
-   not hold up the merge. Do not use `--admin`, force-push or change branch protection.
-6. Do not wait for CI in a foreground loop (`sleep`, `until`, repeated `gh pr checks`).
-   Start one background command, `gh pr checks <pr> --watch --fail-fast --interval 30`, or
-   `watch_pull_request` in T3. Then continue other work or end the turn. The end of the
-   watch wakes you.
+5. Turn on auto-merge: `gh pr merge <pr> --squash --auto`. `main` requires the check
+   `All required checks pass`; it does not require the branch to be up to date (`strict`
+   is off), so a merge does not restart CI on every waiting PR. GitHub merges when the
+   check passes. Automated reviews do not hold up the merge. Do not use `--admin`,
+   force-push or change branch protection.
+6. Stay with the PR until it merges. Do not wait for CI in a foreground loop (`sleep`,
+   `until`, repeated `gh pr checks`). Start one background command,
+   `gh pr checks <pr> --watch --fail-fast --interval 30`, or `watch_pull_request` in T3.
+   Then continue other work or end the turn. The end of the watch wakes you.
+   Give up after 30 minutes and say why (what failed, what you tried).
 7. When a required check fails, read `gh run view <run> --log-failed`, fix the cause and push.
    For a flaky job, use `gh run rerun <run> --failed` one time. When the failure is in files
    that the PR does not change, it comes from `main`: fix `main` in a separate PR. Do not

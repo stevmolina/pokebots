@@ -397,8 +397,10 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   merges when it passes. Do not poll CI in a foreground loop; use one background
   `gh pr checks <pr> --watch --fail-fast`. Follow [ship](.agents/skills/ship/SKILL.md).
   Ask for approval before merging a change that can lose user data, expose secrets, or be hard to reverse.
-- A PR must be up to date with `main` to merge. `update-auto-merge-prs.yml` merges `main` into each
-  auto-merge PR that falls behind and restarts CI, so use `--auto` and do not rebase by hand.
+- A PR does not need to be up to date with `main` to merge: branch protection requires
+  `All required checks pass` with `strict` off. Rebase on `main` right before you push (see
+  Landing a PR below). `update-auto-merge-prs.yml` runs only by hand, to catch up a PR that
+  wants a fresh run on the merged code.
 - Write the PR body from `.github/PULL_REQUEST_TEMPLATE.md`. Organization members and users with
   write access do not sign the Contributor License Agreement. An author who must sign sends a signed
   PDF by email. Never sign, fill in, or send the agreement for the author.
@@ -409,3 +411,18 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   or `@ts-ignore`; disables rules through `biome.json` overrides or removes a GritQL plugin; widens
   a boundary to `any` or `unknown`; or uses an assertion to bypass a checker. Fix the domain issue,
   or explain why the rule is wrong and let the developer decide.
+
+### Landing a PR
+
+- One small PR per change. Split a large change before you open it.
+- Right before you push, run `git fetch && git rebase origin/main`. Fix conflicts there, not
+  after CI starts.
+- Turn on auto-merge (`gh pr merge <pr> --squash --auto`) as soon as the PR opens.
+- Stay with the PR until it merges: watch its checks, fix a failure and push, rebase on a
+  conflict. Give up after 30 minutes and say why (what failed, what you tried).
+- Before you edit a shared file (CI, contracts, a shared service), claim the area in the
+  project room, so two agents do not edit it at once.
+- If `main` turns red after your merge, the Revert a red main merge workflow reruns the
+  failed jobs once and then opens a revert PR. Land your fix as a new PR. A test that fails
+  twice on `main` is quarantined: skip it with a TODO and a linked issue (see
+  [Flaky E2E tests](docs/development-checks.md#flaky-e2e-tests)).
