@@ -18,6 +18,8 @@ import { createSimpleContext } from "../../simple-context";
  *   by the very unmount it exists to cover.
  * - `pendingAgentSelection` carries "select this agent once you are on that
  *   server" across the remount, for an agent opened from the marketplace.
+ * - `pendingAgentDraft` carries "open a new session for this agent once you are on that server",
+ *   for a new session started from a list that shows several servers.
  * - `pendingChannelSelection` does the same for a channel opened from a notification.
  * - `pendingThreadSelection` does the same for the conversation thread of a notification, so that a
  *   side thread's notification opens that thread's tab.
@@ -43,6 +45,7 @@ const ServerSwitch = createSimpleContext({
   init: () => {
     const [browserVisibilitySuspended, setBrowserVisibilitySuspended] = createSignal(false);
     const [pendingAgentSelection, setPendingAgentSelection] = createSignal<string | null>(null);
+    const [pendingAgentDraft, setPendingAgentDraft] = createSignal<string | null>(null);
     const [pendingChannelSelection, setPendingChannelSelection] = createSignal<string | null>(null);
     const [pendingThreadSelection, setPendingThreadSelection] = createSignal<{
       agentId: string;
@@ -56,6 +59,8 @@ const ServerSwitch = createSimpleContext({
       setBrowserVisibilitySuspended,
       pendingAgentSelection,
       setPendingAgentSelection,
+      pendingAgentDraft,
+      setPendingAgentDraft,
       pendingChannelSelection,
       setPendingChannelSelection,
       pendingThreadSelection,

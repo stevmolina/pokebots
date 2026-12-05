@@ -1,9 +1,9 @@
+import { rankAgentSearch } from "@pokebots/contracts/agent-mention-rank";
 import { ArrowDown, ArrowUp, Button, Command, CornerDownLeft, Dialog, Input, Kbd, Search } from "@pokebots/ui";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import { normalizedSearchText } from "./global-search-text";
 
 const NEW_SESSION_SHORTCUT = "⌘⇧O";
 const NEW_AGENT_SHORTCUT = "⌥⌘N";
@@ -25,6 +25,7 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
   const [query, setQuery] = createSignal("");
   const [activeIndex, setActiveIndex] = createSignal(0);
   let input: HTMLInputElement | undefined;
+  let results: HTMLDivElement | undefined;
 
   const focused = document.activeElement;
   const opener = focused instanceof HTMLElement && focused !== document.body ? focused : undefined;
@@ -38,12 +39,10 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
   });
 
   const filteredAgents = createMemo(() => {
-    const q = normalizedSearchText(query());
-    if (!q) return props.agents;
-    return props.agents.filter((agent) => {
-      const haystack = normalizedSearchText(`${agent.name} ${agent.title ?? ""} ${agent.description ?? ""}`);
-      return haystack.includes(q);
-    });
+    // Without a query the list keeps the order it came in, so ⌘1-9 opens the agents the user put at
+    // the top. A query ranks a name hit before a title, description or last-message hit.
+    if (!query().trim()) return props.agents;
+    return rankAgentSearch(props.agents, query());
   });
 
   createEffect(
@@ -65,6 +64,14 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
     },
   );
 
+  /** The row the keyboard is on stays in view: Up from the first row wraps to the last one. */
+  function keepActiveRowVisible(): void {
+    // The row is marked after the state update, so the scroll waits for the end of it.
+    queueMicrotask(() => {
+      results?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
   function selectAgent(agentId: string) {
     picked = true;
     props.onOpenChange(false);
@@ -83,11 +90,13 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (list.length > 0) setActiveIndex((i) => (i + 1) % list.length);
+      keepActiveRowVisible();
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
       if (list.length > 0) setActiveIndex((i) => (i - 1 + list.length) % list.length);
+      keepActiveRowVisible();
       return;
     }
     if (event.key === "Enter") {
@@ -152,6 +161,9 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
 
           <div
             class="global-search-results"
+            ref={(element: HTMLDivElement) => {
+              results = element;
+            }}
             style={{ "max-height": "360px", "overflow-y": "auto", padding: "6px 8px 10px" }}
           >
             <div

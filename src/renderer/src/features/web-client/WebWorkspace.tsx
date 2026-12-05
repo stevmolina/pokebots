@@ -1118,6 +1118,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const [searchOpen, setSearchOpen] = createSignal(false);
   const [newInstanceOpen, setNewInstanceOpen] = createSignal(false);
+  /** A new session picked on another server: it starts only after that host connects and can hold it. */
+  const [pendingNewSession, setPendingNewSession] = createSignal<{ serverId: string; agentId: string } | null>(null);
   /**
    * The phone search: its field is the pill of the bottom bar and its results replace the chat list.
    * `routines` is set when the Routines filter is chosen, so the routines load only then.
@@ -3060,6 +3062,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onCleanup(root.dispose);
     return root.threads;
   });
+  createEffect(
+    () => ({ pending: pendingNewSession(), hostId: workspace.state.host?.hostId, threads: agentThreads() }),
+    ({ pending, threads }) => {
+      if (!pending || workspace.state.host?.hostId !== pending.serverId) return;
+      if (!threads?.tasks.available()) return;
+      setPendingNewSession(null);
+      setMobilePane("conversation");
+      void select(pending.agentId);
+      threads.tabs.startNew(pending.agentId);
+    },
+  );
   /** The usage limits of the connected host's agents. Each host has its own. */
   const hostUsageLimits = createMemo(() => {
     const hostId = workspace.state.host?.hostId;
@@ -4483,12 +4496,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   />
                   <NewInstancePickerOverlay
                     open={newInstanceOpen()}
-                    agents={activeMachineAgents()}
+                    agents={searchAgents()}
                     onOpenChange={setNewInstanceOpen}
-                    onSelectAgent={(agentId) => {
-                      setMobilePane("conversation");
-                      void select(agentId);
-                      agentThreads()?.tabs.startNew(agentId);
+                    onSelectAgent={(rowId) => {
+                      const ref = allMachinesSidebar()?.agentServers.get(rowId);
+                      if (!ref || ref.serverId === workspace.state.host?.hostId) {
+                        const agentId = ref?.agentId ?? rowId;
+                        setMobilePane("conversation");
+                        void select(agentId);
+                        agentThreads()?.tabs.startNew(agentId);
+                        return;
+                      }
+                      setPendingNewSession({ serverId: ref.serverId, agentId: ref.agentId });
+                      selectServer(ref.serverId, ref.agentId);
                     }}
                     onNewBot={() => {
                       setNewInstanceOpen(false);

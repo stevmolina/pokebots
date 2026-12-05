@@ -1,4 +1,4 @@
-import { agentMentionRank } from "@pokebots/contracts/agent-mention-rank";
+import { agentSearchRank } from "@pokebots/contracts/agent-mention-rank";
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { Settings } from "@pokebots/ui";
@@ -166,12 +166,16 @@ export function matching<T extends GlobalSearchResult>(items: T[], query: string
   return query ? items.filter((item) => item.text.includes(query)) : items;
 }
 
-/** A name match first, as in an `@` mention. A match only in the last message goes last. */
+/**
+ * A name match first, as in an `@` mention. A match only in the last message goes last. The shared
+ * ranker decides what matches, so an accent, a missing `&` or a different word order still finds the
+ * agent.
+ */
 export function matchingAgents(items: Array<AgentResult & Option>, query: string): Array<AgentResult & Option> {
-  const ranked = matching(items, query).map((item) => ({
-    item,
-    rank: agentMentionRank(item.agent, query) ?? Number.MAX_VALUE,
-  }));
+  const ranked = items.flatMap((item) => {
+    const rank = agentSearchRank(item.agent, query);
+    return rank === null ? [] : [{ item, rank }];
+  });
   // Array sort is stable, so agents of one rank keep their activity order.
   ranked.sort((left, right) => left.rank - right.rank);
   return ranked.map(({ item }) => item);
