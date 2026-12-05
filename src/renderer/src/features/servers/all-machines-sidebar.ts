@@ -159,3 +159,19 @@ export function allMachinesSearchAgents(merged: Pick<AllMachinesSidebar, "agents
     hiddenAgentIds: EMPTY_HIDDEN_AGENT_IDS,
   });
 }
+
+/**
+ * The agent and the server that a pick of a row of a list acts on. A row of a server that is not the
+ * open one carries its server in its id, and `agentServers` names the agent on that server, so an
+ * action that must run there gets both. Without a merged list the row is an agent of the open server.
+ */
+export function machineAgentTarget(input: {
+  merged: Pick<AllMachinesSidebar, "agentServers"> | undefined;
+  rowId: string;
+  activeServerId: string;
+}): SidebarMachineAgentRef {
+  const ref = input.merged?.agentServers.get(input.rowId);
+  return ref
+    ? { serverId: ref.serverId, agentId: ref.agentId }
+    : { serverId: input.activeServerId, agentId: input.rowId };
+}

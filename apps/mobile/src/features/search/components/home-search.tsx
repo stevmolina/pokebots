@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
+import { rankAgentMentions } from "@pokebots/contracts/agent-mention-rank";
 import { isAgentTaskOpen, taskNeedsYou } from "@pokebots/team-client/agent-tasks";
 import { type Href, router, useFocusEffect } from "expo-router";
 import { useNavigation } from "expo-router/react-navigation";
@@ -201,17 +202,15 @@ export interface HomeSearch {
   dismissResult: () => void;
 }
 
-/** The agents whose name or title starts with the text after `@`. */
+/**
+ * The agents that the text after `@` names, best first. The shared mention ranker is used, so a word
+ * in the middle of a name, a missing `&` or an accent still finds the agent. No text lists them all.
+ */
 function matchTargets(agents: readonly MobileAgent[], query: string): MobileAgent[] | null {
   const trimmed = query.trimStart();
   if (!trimmed.startsWith("@")) return null;
-  const needle = trimmed.slice(1).trim().toLocaleLowerCase();
-  return agents.filter(
-    (agent) =>
-      !needle ||
-      agent.name.toLocaleLowerCase().startsWith(needle) ||
-      agent.title.trim().toLocaleLowerCase().startsWith(needle),
-  );
+  const needle = trimmed.slice(1).trim();
+  return needle ? rankAgentMentions(agents, needle) : [...agents];
 }
 
 /** The state of the search field at the bottom of home and of the results it opens over the list. */
@@ -219,7 +218,8 @@ export function useHomeSearch(): HomeSearch {
   const { setOpeningBlocked } = useAppDrawer();
   const workspace = useMobileWorkspaceReader();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
-  const agents = useMobileWorkspaceSelector((current) => current.activeAgents);
+  const searchAgents = useMobileWorkspaceSelector((current) => current.searchAgents);
+  const canUseTasksFor = useMobileWorkspaceSelector((current) => current.canUseTasks);
   const canUseTasks = useMobileWorkspaceSelector((current) => current.canUseTasks(current.activeServer.id));
   const input = useRef<TextInputInstance>(null);
   const [query, setQuery] = useState("");
@@ -234,7 +234,14 @@ export function useHomeSearch(): HomeSearch {
   const draft = useRef("");
   const progress = useSharedValue(0);
   const closing = useSharedValue(0);
-  const targetMatches = canUseTasks && !target ? matchTargets(agents, query) : null;
+  // An `@` target can live on any joined server. Only a server that can start tasks is a target, and
+  // the task starts on that agent's own server (see `startTask`).
+  const targetMatches = !target
+    ? matchTargets(
+        searchAgents.filter((agent) => canUseTasksFor(agent.serverId)),
+        query,
+      )
+    : null;
 
   // `open` at once, for the end of a close animation that comes before the next render.
   const openNow = useRef(false);
@@ -535,7 +542,11 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
           <SearchCaption label={t("mobile.search.thread.giveTo")} />
           {targetMatches.length > 0 ? (
             targetMatches.map((agent) => (
-              <TaskTargetRow key={agent.id} agent={agent} onPress={() => search.chooseTarget(agent)} />
+              <TaskTargetRow
+                key={`${agent.serverId}:${agent.id}`}
+                agent={agent}
+                onPress={() => search.chooseTarget(agent)}
+              />
             ))
           ) : (
             <SearchHint text={t("mobile.search.thread.noAgent")} />
