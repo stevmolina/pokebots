@@ -42,12 +42,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # A React Native debug build compiles Skia and Reanimated with one compiler
+      # per core, and the runner stops the job when it runs out of memory. The
+      # swap file below is the same guard the release build uses.
       - name: Give Gradle more memory
         shell: bash
         run: |
           mkdir -p ~/.gradle
           echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
           echo 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
+          sudo fallocate -l 8G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
           free -h
 
       # A dev-loop build has no over-the-air signing key: the private key lives
