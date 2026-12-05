@@ -57,7 +57,12 @@ import { useSidebar } from "./sidebar-context";
  * decide which pane renders. Deriving it a second time here would let the two
  * answers disagree for a frame.
  */
-export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
+export function WorkspaceSidebar(props: {
+  peopleEnabled: boolean;
+  /** Servers reconnecting on their own. Empty hides the toolbar count. */
+  reconnect: readonly { id: string; name: string }[];
+  onRetryReconnect: () => void;
+}) {
   const { t } = useText();
   const layout = useLayout();
   const platform = usePlatform();
@@ -362,6 +367,11 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
           const badge = server ? serverUpdateBadge(server.id) : null;
           return server && badge ? { ...badge, onOpen: () => void showServerUpdate(server.id) } : undefined;
         })()}
+        reconnect={
+          props.reconnect.length > 0
+            ? { count: props.reconnect.length, name: props.reconnect[0]?.name ?? "", onRetry: props.onRetryReconnect }
+            : undefined
+        }
         topbarDetail={<DevWorktreeLabel />}
         serverMenu={
           platform.appInfo()
