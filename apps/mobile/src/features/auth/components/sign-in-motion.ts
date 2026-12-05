@@ -16,9 +16,10 @@ const EXIT_MS = 120;
 const RISE = 8;
 
 /**
- * The entrances and fades of the sign-in screen. Built-in animations apply their start values
- * before any delay, so a staggered element never shows for a frame before it animates. Reduced
- * motion keeps the fades and drops all movement.
+ * The entrances and fades of the sign-in screen. Every entrance starts
+ * visible: a slow phone can drop a delayed entrance, and starting at opacity 0
+ * would strand the content invisible. The rise still plays when the animation
+ * runs. Reduced motion keeps the fades and drops all movement.
  */
 export function signInMotion(reduced: boolean) {
   const fadeIn = (delay = 0) =>
@@ -33,7 +34,7 @@ export function signInMotion(reduced: boolean) {
         : FadeInUp.duration(ENTER_MS)
             .delay(delay)
             .easing(SIGN_IN_EASE_OUT)
-            .withInitialValues({ opacity: 0, transform: [{ translateY: RISE }] }),
+            .withInitialValues({ opacity: 1, transform: [{ translateY: RISE }] }),
     /** A cross-fade in place, for text that changes but keeps its position. */
     fadeIn,
     fadeOut: FadeOut.duration(EXIT_MS),
@@ -61,17 +62,20 @@ const PANE_SHIFT = 24;
  */
 export function paneEnter(index: number, from: PaneDirection, reduced: boolean, startMs: number) {
   const delay = startMs + index * PANE_STAGGER_MS;
-  if (reduced) return FadeIn.duration(ENTER_MS).delay(index * PANE_STAGGER_MS);
+  if (reduced)
+    return FadeIn.duration(ENTER_MS)
+      .delay(index * PANE_STAGGER_MS)
+      .withInitialValues({ opacity: 1 });
   if (from === "vertical")
     return FadeInUp.duration(PANE_ENTER_MS)
       .delay(delay)
       .easing(SIGN_IN_EASE_OUT)
-      .withInitialValues({ opacity: 0, transform: [{ translateY: PANE_RISE }] });
+      .withInitialValues({ opacity: 1, transform: [{ translateY: PANE_RISE }] });
   const Enter = from === "left" ? FadeInLeft : FadeInRight;
   return Enter.duration(PANE_ENTER_MS)
     .delay(delay)
     .easing(SIGN_IN_EASE_OUT)
-    .withInitialValues({ opacity: 0, transform: [{ translateX: from === "left" ? -PANE_SHIFT : PANE_SHIFT }] });
+    .withInitialValues({ opacity: 1, transform: [{ translateX: from === "left" ? -PANE_SHIFT : PANE_SHIFT }] });
 }
 
 /** The pane leaves as one piece, down a little or to the side, before the next one comes in. */
