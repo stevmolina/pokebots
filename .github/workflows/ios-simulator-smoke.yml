@@ -29,7 +29,15 @@ jobs:
             [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-")) |
              .value[] | select(.name | startswith("iPhone"))] | first | .udid')
           echo "IOS_SIMULATOR=$simulator" >> "$GITHUB_ENV"
-          bun run mobile:ios --device "$simulator" --configuration Release --no-bundler
+          # The smoke test needs the JS bundle but only runs on an arm64 simulator.
+          cat > "$RUNNER_TEMP/ios-smoke.xcconfig" <<'CONFIG'
+          ARCHS = arm64
+          ONLY_ACTIVE_ARCH = YES
+          GCC_OPTIMIZATION_LEVEL = 0
+          SWIFT_OPTIMIZATION_LEVEL = -Onone
+          CONFIG
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/ios-smoke.xcconfig" \
+            bun run mobile:ios --device "$simulator" --configuration Release --no-bundler
 
       - name: Capture the first screen
         run: |
