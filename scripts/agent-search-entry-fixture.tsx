@@ -20,13 +20,17 @@ function profile(id: string, name: string, title = "", description = ""): AgentP
     name,
     title,
     description,
+    notifications: true,
+    provider: "codex",
+    model: "gpt-5",
+    reasoningEffort: "medium",
+    threadId: null,
+    avatarSeed: id,
+    avatarHue: null,
+    avatarUrl: null,
+    time: "",
     preview: "",
-    updatedAt: "2026-12-05T00:00:00Z",
-    color: "#509980",
-    model: "",
-    avatar: "",
-    avatarUrl: "",
-  } as AgentProfile;
+  };
 }
 
 const target = profile("mapper", "Tools & Workflows Mapper", "AI tools and workflow mapping guide");
@@ -56,18 +60,13 @@ function Fixture() {
   return (
     <>
       <output id="picked">{picked()}</output>
-      <output id="global">
-        {JSON.stringify(
-          Object.fromEntries(
-            ["tool", "tools and workflows", "tools workflows", "overseas agent", "cafe"].map((query) => [
-              query,
-              matchingAgents(indexSearchAgents(merged.agents), normalizedSearchText(query)).map(
-                (item) => item.agent.name,
-              ),
-            ]),
-          ),
-        )}
-      </output>
+      {["tool", "tools and workflows", "tools workflows", "overseas agent", "cafe"].map((query) => (
+        <output id={`global-${query.replaceAll(" ", "-")}`}>
+          {matchingAgents(indexSearchAgents(merged.agents), normalizedSearchText(query))
+            .map((item) => item.agent.name)
+            .join("|")}
+        </output>
+      ))}
       <NewInstancePicker
         open={open()}
         agents={agents}

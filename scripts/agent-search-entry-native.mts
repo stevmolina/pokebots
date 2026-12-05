@@ -4,25 +4,34 @@
 import assert from "node:assert/strict";
 import { rankAgentMentions } from "@pokebots/contracts/agent-mention-rank";
 import { mobileSearchView } from "../apps/mobile/src/features/search/model/mobile-search";
+import type { MobileAgent } from "../apps/mobile/src/features/workspace/model/workspace-types";
 
-const local = { id: "notes", serverId: "local", name: "Notes", title: "Local tools", description: "", preview: "" };
-const remote = {
-  id: "mapper",
-  serverId: "remote",
-  name: "Tools & Workflows Mapper",
-  title: "AI tools and workflow mapping guide",
-  description: "",
-  preview: "",
-};
-const accent = { id: "planner", serverId: "local", name: "Café Planner", title: "", description: "", preview: "" };
-const known = [local, accent, remote];
+function agent(id: string, serverId: string, name: string, title = ""): MobileAgent {
+  return {
+    id,
+    serverId,
+    name,
+    title,
+    description: "",
+    preview: "",
+    updatedLabel: "",
+    updatedAt: null,
+    avatarSeed: id,
+    avatarHue: null,
+    avatarColor: null,
+  };
+}
+const local = agent("notes", "local", "Notes", "Local tools");
+const remote = agent("mapper", "remote", "Tools & Workflows Mapper", "AI tools and workflow mapping guide");
+const accent = agent("planner", "local", "Café Planner");
+const known: MobileAgent[] = [local, accent, remote];
 function nativeGlobal(query: string) {
   return mobileSearchView({
     query,
     filter: "agents",
     reader: { memberId: null, accountUserId: null },
-    agents: [local, accent] as never[],
-    searchAgents: known as never[],
+    agents: [local, accent],
+    searchAgents: known,
     channels: [],
     settings: [],
     messages: { status: "idle" },
@@ -38,11 +47,11 @@ assert.deepEqual(ids(nativeGlobal("tool")), ["mapper", "notes"]);
 assert.deepEqual(ids(nativeGlobal("tools workflows")), ["mapper"]);
 assert.deepEqual(ids(nativeGlobal("cafe")), ["planner"]);
 assert.deepEqual(
-  rankAgentMentions(known as never[], "workflows").map((agent) => agent.id),
+  rankAgentMentions(known, "workflows").map((entry) => entry.id),
   ["mapper"],
 );
 assert.deepEqual(
-  rankAgentMentions(known as never[], "tool").map((agent) => agent.id),
+  rankAgentMentions(known, "tool").map((entry) => entry.id),
   ["mapper", "notes"],
 );
 process.stdout.write("native ok\n");

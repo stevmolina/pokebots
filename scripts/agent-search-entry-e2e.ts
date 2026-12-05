@@ -70,7 +70,11 @@ try {
     return picker.locator("button.global-search-result").allTextContents();
   }
   const target = "Tools & Workflows Mapper";
-  const global = JSON.parse(await page.locator("#global").innerText()) as Record<string, string[]>;
+  async function globalNames(query: string): Promise<string[]> {
+    const text = await page.locator(`#global-${query.replaceAll(" ", "-")}`).innerText();
+    return text ? text.split("|") : [];
+  }
+  const global = { tool: await globalNames("tool"), cafe: await globalNames("cafe") };
 
   const emptyLabels = await labelsFor("");
   assert.ok(emptyLabels[0]?.includes("Resorsi Lab"), "empty query keeps the input order");
