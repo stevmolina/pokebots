@@ -50,6 +50,16 @@ jobs:
           echo 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
           free -h
 
+      # A dev-loop build has no over-the-air signing key: the private key lives
+      # only in the release secret and the developer backup, so a dev server
+      # cannot sign its manifest and the dev client refuses to load. Strip the
+      # certificate from this build only; release builds keep it.
+      - name: Drop OTA code signing for the dev loop
+        working-directory: apps/mobile
+        run: |
+          python3 -c "import json; p='app.json'; d=json.load(open(p)); u=d['expo'].get('updates', {}); u.pop('codeSigningCertificate', None); u.pop('codeSigningMetadata', None); json.dump(d, open(p, 'w'), indent=2)"
+          grep -c "codeSigning" app.json || true
+
       - name: Prebuild Android native project
         working-directory: apps/mobile
         run: bunx expo prebuild --platform android --no-install
@@ -119,6 +129,13 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      # Same dev-loop reason as on Android: no signing key on a dev server.
+      - name: Drop OTA code signing for the dev loop
+        working-directory: apps/mobile
+        run: |
+          python3 -c "import json; p='app.json'; d=json.load(open(p)); u=d['expo'].get('updates', {}); u.pop('codeSigningCertificate', None); u.pop('codeSigningMetadata', None); json.dump(d, open(p, 'w'), indent=2)"
+          grep -c "codeSigning" app.json || true
 
       - name: Prebuild iOS native project
         working-directory: apps/mobile
