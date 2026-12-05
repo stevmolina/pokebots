@@ -15,11 +15,49 @@ jobs:
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
+      # React Native reads USE_CCACHE during `pod install` and then points CC, CXX, LD and LDPLUSPLUS
+      # at its ccache wrappers. Without it the log says "Removing Ccache from ... build settings".
+      USE_CCACHE: "1"
+      # A fixed directory inside the workspace keeps the ccache keys equal from run to run.
+      CCACHE_DIR: ${{ github.workspace }}/.ci-cache/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_FILECLONE: "true"
+      CCACHE_DEPEND: "true"
+      CCACHE_SLOPPINESS: clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
+
+      - name: Install ccache
+        run: brew install ccache
+
+      # Each key is unique to its run, so every run saves, even when it fails or times out. The
+      # restore keys take the newest entry of an earlier run, which is what a warm run reads.
+      - name: Restore the JavaScript and pod caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/apps/mobile/.expo/metro-cache
+            ${{ github.workspace }}/apps/mobile/.expo/metro-file-map
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: ios-smoke-js-${{ github.run_id }}
+          restore-keys: |
+            ios-smoke-js-
+
+      - name: Restore the native build caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/.ci-cache/ccache
+            ${{ github.workspace }}/apps/mobile/ios/DerivedData
+          key: ios-smoke-native-${{ github.run_id }}
+          restore-keys: |
+            ios-smoke-native-
 
       - name: Build and install the iOS app
         run: |
@@ -38,6 +76,7 @@ jobs:
           CONFIG
           XCODE_XCCONFIG_FILE="$RUNNER_TEMP/ios-smoke.xcconfig" \
             bun run mobile:ios --device "$simulator" --configuration Release --no-bundler
+          ccache -s
 
       - name: Capture the first screen
         run: |
@@ -60,3 +99,34 @@ jobs:
           path: .openbot-build/ios-smoke/
           if-no-files-found: ignore
           retention-days: 7
+
+      # The sizes show whether a cache is worth keeping before the upload starts.
+      - name: Report the cache sizes
+        if: always()
+        run: |
+          du -sh "$CCACHE_DIR" \
+            "$GITHUB_WORKSPACE/apps/mobile/.expo/metro-cache" \
+            "$GITHUB_WORKSPACE/apps/mobile/.expo/metro-file-map" \
+            "$GITHUB_WORKSPACE/apps/mobile/ios/DerivedData" \
+            "$HOME/Library/Caches/CocoaPods" \
+            "$HOME/Library/Caches/ReactNative" 2>&1 || true
+
+      - name: Save the JavaScript and pod caches
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/apps/mobile/.expo/metro-cache
+            ${{ github.workspace }}/apps/mobile/.expo/metro-file-map
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: ios-smoke-js-${{ github.run_id }}
+
+      - name: Save the native build caches
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/.ci-cache/ccache
+            ${{ github.workspace }}/apps/mobile/ios/DerivedData
+          key: ios-smoke-native-${{ github.run_id }}
