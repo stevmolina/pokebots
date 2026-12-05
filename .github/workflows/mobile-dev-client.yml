@@ -1,0 +1,189 @@
+name: Mobile dev client for cloud phones
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/mobilebox-dev-client]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android dev client APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free runner disk
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: none
+
+      - name: Set up Java
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Give Gradle more memory
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.workers.max=2' >> ~/.gradle/gradle.properties
+          free -h
+
+      - name: Prebuild Android native project
+        working-directory: apps/mobile
+        run: bunx expo prebuild --platform android --no-install
+
+      - name: Build arm64 debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2
+
+      - name: Save debug APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-dev-client
+          path: apps/mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: iOS dev client app
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      USE_CCACHE: "1"
+      CCACHE_DIR: ${{ github.workspace }}/.ci-cache/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_FILECLONE: "true"
+      CCACHE_DEPEND: "true"
+      CCACHE_SLOPPINESS: clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: none
+
+      - name: Install ccache
+        run: brew install ccache
+
+      - name: Restore the JavaScript and pod caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/apps/mobile/.expo/metro-cache
+            ${{ github.workspace }}/apps/mobile/.expo/metro-file-map
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: mobile-dev-client-js-${{ github.run_id }}
+          restore-keys: |
+            mobile-dev-client-js-
+
+      - name: Restore the native build caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/.ci-cache/ccache
+            ${{ github.workspace }}/apps/mobile/ios/DerivedData
+          key: mobile-dev-client-native-${{ github.run_id }}
+          restore-keys: |
+            mobile-dev-client-native-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prebuild iOS native project
+        working-directory: apps/mobile
+        run: bunx expo prebuild --platform ios --no-install
+
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Build Debug simulator app
+        working-directory: apps/mobile
+        run: |
+          xcodebuild -version
+          workspace=$(ls -d ios/*.xcworkspace | head -1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          echo "Workspace: $workspace Scheme: $scheme"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" \
+            -configuration Debug -sdk iphonesimulator -arch arm64 \
+            -derivedDataPath ios/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+          ccache -s || true
+
+      - name: Zip the simulator app
+        shell: bash
+        run: |
+          app=$(ls -d apps/mobile/ios/DerivedData/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          echo "App: $app"
+          ditto -c -k --keepParent "$app" /tmp/mobile-dev-client-ios.zip
+          ls -lh /tmp/mobile-dev-client-ios.zip
+
+      - name: Save simulator app
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-dev-client
+          path: /tmp/mobile-dev-client-ios.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Report the cache sizes
+        if: always()
+        run: |
+          du -sh "$CCACHE_DIR" \
+            "$GITHUB_WORKSPACE/apps/mobile/.expo/metro-cache" \
+            "$GITHUB_WORKSPACE/apps/mobile/.expo/metro-file-map" \
+            "$GITHUB_WORKSPACE/apps/mobile/ios/DerivedData" \
+            "$HOME/Library/Caches/CocoaPods" \
+            "$HOME/Library/Caches/ReactNative" 2>&1 || true
+
+      - name: Save the JavaScript and pod caches
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/apps/mobile/.expo/metro-cache
+            ${{ github.workspace }}/apps/mobile/.expo/metro-file-map
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: mobile-dev-client-js-${{ github.run_id }}
+
+      - name: Save the native build caches
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ github.workspace }}/.ci-cache/ccache
+            ${{ github.workspace }}/apps/mobile/ios/DerivedData
+          key: mobile-dev-client-native-${{ github.run_id }}
