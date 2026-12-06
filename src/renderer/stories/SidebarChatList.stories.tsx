@@ -371,7 +371,7 @@ const threadShelves = {
   ...LiveThreads.args,
   activeThreads: {
     main: () => undefined,
-    preference: (_serverId, _agentId, threadId) => {
+    preference: (_serverId: string | undefined, _agentId: string, threadId: string) => {
       if (threadId === "b-mobile") return { pinned: true };
       if (threadId === "b-logs") return { snoozed: { at: Date.now(), until: Date.now() + 3_600_000 } };
       if (threadId === "r-tiers") return { settledAt: Date.now() };
@@ -382,7 +382,7 @@ const threadShelves = {
   },
   agentThreads: {
     ...liveAgentThreads,
-    activity: (agentId) =>
+    activity: (agentId: string) =>
       (liveThreads[agentId] ?? []).map((thread) => ({
         id: thread.id,
         title: thread.title,
