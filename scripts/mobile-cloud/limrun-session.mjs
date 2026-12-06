@@ -71,7 +71,7 @@ function repoSlug() {
 // Newest successful run of the dev-client workflow, any branch.
 function newestGoodRun() {
   const slug = repoSlug();
-  const out = execFileSync("gh", ["api", "-R", slug, `repos/${slug}/actions/runs?status=success&per_page=50`], {
+  const out = execFileSync("gh", ["api", `repos/${slug}/actions/runs?status=success&per_page=50`], {
     encoding: "utf8",
     timeout: 60_000,
   });
