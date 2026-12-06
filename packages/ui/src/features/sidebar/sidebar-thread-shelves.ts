@@ -15,6 +15,26 @@ export interface SidebarThreadActivity {
   reconnecting?: boolean | undefined;
 }
 
+export interface SidebarThreadDisplay {
+  activity: SidebarThreadActivity;
+  title: string;
+  reconnectAt: number | undefined;
+}
+
+/** Retains the displayed activity and stops the shelf clock while the server reconnects. */
+export function retainReconnectingThread(
+  next: SidebarThreadDisplay,
+  previous: SidebarThreadDisplay | undefined,
+  now: number,
+): SidebarThreadDisplay {
+  if (!next.activity.reconnecting) return next;
+  return {
+    activity: previous ? { ...previous.activity, reconnecting: true } : next.activity,
+    title: previous?.title ?? next.title,
+    reconnectAt: previous?.reconnectAt ?? now,
+  };
+}
+
 export interface SidebarThreadPreference {
   pinned?: boolean | undefined;
   settledAt?: number | undefined;

@@ -247,7 +247,7 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
-import { mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
+import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
 import { decodeRoomsResultFromHost } from "./web-rooms";
 // Copying a selection with a formula in it gives its LaTeX source, as on desktop.
@@ -397,7 +397,7 @@ import { WebServerOtherTab } from "./WebServerOtherTab";
 import { createWebAccountCalls } from "./web-account";
 import { createWebAccountUsage } from "./web-account-usage";
 import { createWebAgentImportCalls } from "./web-agent-import";
-import { createWebAgentThreads } from "./web-agent-threads";
+import { createWebAgentThreads, createWebBackgroundThreadLists } from "./web-agent-threads";
 import { createWebAttachmentMedia } from "./web-attachment-media";
 import { openWebLink } from "./web-attachments";
 import { createWebBillingCalls, createWebLicenseCalls, type WebAppStart } from "./web-billing";
@@ -3155,7 +3155,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     ({ tasks, ids }) => tasks?.loadTasksInBackground(ids, (id) => sidebarAgentStates()[id]?.kind === "working"),
   );
   /** The side threads under each agent row of the sidebar. */
-  const sidebarThreads = createMemo(() => {
+  const ownSidebarThreads = createMemo(() => {
     const current = agentThreads();
     if (!current) return undefined;
     const openChat = (agentId: string) => {
@@ -3328,6 +3328,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
   const [allMachinesActive, setAllMachinesActive] = createSignal(true);
   const allMachinesOn = () => allMachinesActive() && servers().length > 1;
+  const backgroundThreadLists = createWebBackgroundThreadLists(workspace.runtime.hosts, () =>
+    allMachinesOn()
+      ? servers()
+          .filter((srv) => srv.id !== workspace.state.host?.hostId)
+          .map((srv) => ({
+            id: srv.id,
+            agentIds: workspace.state.hostAgents[srv.id]?.map((agent) => agent.id) ?? [],
+            online:
+              hostMachineState(srv.id) === "online" &&
+              workspace.runtime.hosts?.capabilities(srv.id)?.includes("agent-tasks-v1") === true,
+          }))
+      : [],
+  );
   const allMachinesSidebar = createMemo(() => {
     if (!allMachinesOn()) return undefined;
     const activeHostId = workspace.state.host?.hostId ?? "";
@@ -3347,14 +3360,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const liveAgents = workspace.state.hostAgents[srv.id];
       const frame = liveAgents ? null : readRemoteWorkspaceFrame(props.accountId, srv.id);
       const rawAgents = liveAgents ?? frame?.agents ?? [];
+      const agents = rawAgents.map((agent) => {
+        const profile = toAgentProfile(agent);
+        return liveAgents ? profile : { ...profile, preview: "" };
+      });
+      const machineState = hostMachineState(srv.id);
       return {
         serverId: srv.id,
-        agents: rawAgents.map((agent) => {
-          const profile = toAgentProfile(agent);
-          return liveAgents ? profile : { ...profile, preview: "" };
+        agents,
+        ...machineAgentActivity({
+          agents,
+          activity: null,
+          unreadReplies: {},
+          lists: backgroundThreadLists[srv.id],
         }),
-        agentStates: {},
-        agentMoods: {},
+        reconnecting: machineState === "connecting" || machineState === "reconnecting",
         layout: frame?.sidebarLayout ?? null,
       };
     });
@@ -3363,6 +3383,34 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       activeServerId: activeHostId,
       filter: null,
     });
+  });
+  const sidebarThreads = createMemo(() => {
+    const own = ownSidebarThreads();
+    const merged = allMachinesSidebar();
+    if (!merged) return own;
+    return {
+      ...own,
+      threads: (id: string) => own?.threads(id) ?? [],
+      openId: (id: string) => own?.openId(id),
+      load: (id: string) => {
+        if (merged.agentServers.get(id)?.serverId === workspace.state.host?.hostId) own?.load(id);
+      },
+      activity: (id: string) => merged.sideThreads.get(id) ?? own?.activity?.(id) ?? [],
+      onOpen: (id: string, threadId: string) => {
+        const ref = merged.agentServers.get(id);
+        if (!ref || ref.serverId === workspace.state.host?.hostId) {
+          own?.onOpen(id, threadId);
+          return;
+        }
+        setMobilePane("conversation");
+        chatHistory.userOpensServer(ref.serverId);
+        void connectServer(ref.serverId, ref.agentId).then(() => {
+          if (workspace.state.host?.hostId === ref.serverId && workspace.state.selectedId === ref.agentId) {
+            ownSidebarThreads()?.onOpen(ref.agentId, threadId);
+          }
+        });
+      },
+    };
   });
   const searchAgents = () => allMachinesSidebar()?.agents ?? activeMachineAgents();
   function openSidebarAgent(id: string): void {
@@ -4141,7 +4189,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     agentThreads={sidebarThreads()}
                     activeThreads={{
                       ...shelfPreferences,
-                      main: (agentId) => mainThreadActivity().get(agentId),
+                      main: (id) => allMachinesSidebar()?.mainThreads.get(id) ?? mainThreadActivity().get(id),
                       reconnecting: (id) => {
                         const hostId = workspace.state.host?.hostId;
                         return (

@@ -1,4 +1,7 @@
+import type { AgentTask } from "@pokebots/contracts/ipc";
+import type { AgentProfile } from "@pokebots/ui/data";
 import {
+  retainReconnectingThread,
   type SidebarThreadActivity,
   type SidebarThreadPreference,
   sidebarShelfOrder,
@@ -7,6 +10,7 @@ import {
   threadSnoozeUntil,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { describe, expect, it } from "vitest";
+import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 
 const now = Date.parse("2026-12-06T03:00:00Z");
 const day = 24 * 60 * 60 * 1000;
@@ -70,4 +74,93 @@ describe("Active thread shelves", () => {
     expect(threadSnoozeUntil("tomorrow", monday)).toBe(new Date(2026, 11, 8, 9).getTime());
     expect(threadSnoozeUntil("monday", monday)).toBe(new Date(2026, 11, 14, 9).getTime());
   });
+});
+
+it("holds the displayed activity, unread mark and shelf clock until the server reconnects", () => {
+  const previous = { activity: activity("working", now, true), title: "Review checklist", reconnectAt: undefined };
+  const done = { activity: activity("done", now + 1), title: "Updated title", reconnectAt: undefined };
+  const reconnecting = { ...done, activity: { ...done.activity, reconnecting: true } };
+  const held = retainReconnectingThread(reconnecting, previous, now);
+  expect(held.activity).toEqual({ ...previous.activity, reconnecting: true });
+  expect(held.title).toBe(previous.title);
+  expect(sidebarThreadShelf(held.activity, {}, held.reconnectAt ?? now)).toBe("working");
+
+  const snoozed = { snoozed: { at: now, until: now + 10 } };
+  const later = retainReconnectingThread(reconnecting, held, now + day);
+  expect(sidebarThreadShelf(later.activity, snoozed, later.reconnectAt ?? now + day)).toBe("snoozed");
+
+  const restored = retainReconnectingThread(done, later, now + day);
+  expect(restored).toBe(done);
+  expect(sidebarThreadShelf(restored.activity, snoozed, now + day)).toBe("done");
+});
+
+it("merges side threads from each machine even when agent and thread IDs match", () => {
+  const agent = {
+    id: "builder",
+    name: "Builder",
+    updatedAt: new Date(now).toISOString(),
+    title: "",
+    description: "",
+    notifications: false,
+    provider: "codex",
+    model: "gpt-5.5",
+    reasoningEffort: "low",
+    threadId: null,
+    avatarSeed: "builder",
+    avatarHue: null,
+    avatarUrl: null,
+    time: "",
+    preview: "",
+  } satisfies AgentProfile;
+  const task = {
+    id: "thread",
+    agentId: agent.id,
+    threadId: "thread",
+    origin: "user",
+    title: "Review checklist",
+    state: "running",
+    outcome: null,
+    hold: null,
+    activeTurnId: "turn",
+    progress: null,
+    error: null,
+    queuedMessages: [],
+    createdAt: agent.updatedAt,
+    updatedAt: agent.updatedAt,
+    closedAt: null,
+  } satisfies AgentTask;
+  const machine = (serverId: string, tasks: AgentTask[], reconnecting = false) => ({
+    serverId,
+    agents: [agent],
+    layout: null,
+    reconnecting,
+    ...machineAgentActivity({
+      agents: [agent],
+      activity: null,
+      unreadReplies: {},
+      lists: { snapshots: { builder: { agentId: agent.id, limit: 3, tasks } }, unread: { builder: { thread: 1 } } },
+    }),
+  });
+  const sources = [
+    machine("local", []),
+    machine("personal", [task]),
+    machine(
+      "team",
+      [
+        { ...task, state: "idle", outcome: "completed" },
+        { ...task, id: "closed", state: "closed" },
+      ],
+      true,
+    ),
+  ];
+  const all = mergeAllMachinesSidebar({ sources, activeServerId: "local", filter: null });
+  expect(all.sideThreads.get("builder")).toEqual([]);
+  expect(all.sideThreads.get("machine:personal:builder")?.[0]?.activity.phase).toBe("working");
+  expect(all.mainThreads.get("machine:personal:builder")?.phase).toBe("idle");
+  expect(all.sideThreads.get("machine:team:builder")).toMatchObject([
+    { id: "thread", activity: { phase: "done", unread: true } },
+  ]);
+  expect(all.agentServers.get("machine:team:builder")).toMatchObject({ reconnecting: true });
+  const filtered = mergeAllMachinesSidebar({ sources, activeServerId: "local", filter: "team" });
+  expect([...filtered.sideThreads.keys()]).toEqual(["machine:team:builder"]);
 });

@@ -1,7 +1,7 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@pokebots/contracts/ipc";
 import { Button, DropdownMenu, Ellipsis } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
@@ -14,8 +14,10 @@ import { useSidebarScope } from "./sidebar-scope";
 import {
   activeThreadSettle,
   activeThreadSnooze,
+  retainReconnectingThread,
   type SidebarShelf,
   type SidebarThreadActivity,
+  type SidebarThreadDisplay,
   type SidebarThreadPreference,
   sidebarEventTime,
   sidebarShelfOrder,
@@ -27,13 +29,11 @@ import type { SidebarActiveThreads, SidebarChatItem } from "./sidebar-types";
 
 type AgentChat = Extract<SidebarChatItem, { kind: "agent" }>;
 
-interface ThreadRow {
+interface ThreadRow extends SidebarThreadDisplay {
   key: string;
   chat: AgentChat;
   id: string;
-  title: string;
   server?: string | undefined;
-  activity: SidebarThreadActivity;
   preference: SidebarThreadPreference;
   storedSnooze: SidebarThreadPreference["snoozed"];
   update: (patch: SidebarThreadPreference) => void;
@@ -65,12 +65,12 @@ function sidebarThreadShelfOpenId(shelf: SidebarShelf): string {
 }
 
 function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: SidebarActiveThreads }) {
-  const { props, resolvedPinnedItems, snoozedAgents, unsnoozeAgent } = useSidebarScope();
+  const { props, resolvedPinnedItems, snoozedAgents, unsnoozeAgent, snoozeClock } = useSidebarScope();
   const { t } = useText();
   // Hosts with no start or wait timestamp use the instant this client first saw the change.
-  let previous = new Map<string, SidebarThreadActivity>();
+  let previous = new Map<string, SidebarThreadDisplay>();
   return createMemo(() => {
-    const current = new Map<string, SidebarThreadActivity>();
+    const current = new Map<string, SidebarThreadDisplay>();
     const machines = props.serverMenu?.servers ?? [];
     const pinnedAgents = new Set(
       resolvedPinnedItems()
@@ -92,7 +92,7 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
       const own = !ref || ref.serverId === props.allMachines?.activeServerId;
       const state = props.agentStates[chat.id];
       const main: SidebarThreadActivity =
-        (own ? input.model.main(agentId) : undefined) ??
+        input.model.main(chat.id) ??
         ({
           phase:
             state?.kind === "waiting" || state?.kind === "working" || state?.kind === "limited"
@@ -107,7 +107,7 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
           eventAt: sidebarEventTime(chat.agent.updatedAt),
           unread: state?.kind === "unread" && state.count > 0,
         } satisfies SidebarThreadActivity);
-      const sides = own ? (props.agentThreads?.activity?.(agentId) ?? []) : [];
+      const sides = props.agentThreads?.activity?.(chat.id) ?? [];
       const activeSide = props.agentThreads?.openId(chat.id);
       for (const thread of [
         { id: MAIN_THREAD_ID, title: main.title || t("sidebar.lanes.mainChat"), activity: main },
@@ -127,9 +127,11 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
               ? { at: Math.max(thread.activity.eventAt, thread.activity.userAt ?? 0), until: legacySnooze }
               : undefined),
         };
-        const previousActivity = previous.get(key);
-        // TODO: Use the thread reconnect flag from the activity model when it is available.
-        const reconnecting = thread.activity.reconnecting ?? input.model.reconnecting(serverId);
+        const previousRow = previous.get(key);
+        const previousActivity = previousRow?.activity;
+        const reconnecting = Boolean(
+          thread.activity.reconnecting || ref?.reconnecting || input.model.reconnecting(serverId),
+        );
         const now = Date.now();
         const phaseChanged = previousActivity?.phase !== thread.activity.phase;
         const hasNewWork = previousActivity?.workId !== thread.activity.workId;
@@ -151,21 +153,19 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
                 : thread.activity.eventAt || now
               : undefined),
         };
-        if (reconnecting && previousActivity) {
-          activity.phase = previousActivity.phase;
-          activity.eventAt = previousActivity.eventAt;
-          activity.startedAt = previousActivity.startedAt;
-          activity.workId = previousActivity.workId;
-        }
-        current.set(key, activity);
+        const display = retainReconnectingThread(
+          { activity, title: mainChat ? activity.title || thread.title : thread.title, reconnectAt: undefined },
+          previousRow,
+          untrack(snoozeClock),
+        );
+        current.set(key, display);
         const update = (patch: SidebarThreadPreference) => input.model.update(serverId, agentId, thread.id, patch);
         rows.push({
           key,
           chat,
           id: thread.id,
-          title: mainChat ? activity.title || previousActivity?.title || thread.title : thread.title,
+          ...display,
           server: machines.length > 1 ? machines.find((machine) => machine.id === serverId)?.name : undefined,
-          activity,
           preference,
           storedSnooze: stored.snoozed,
           update: (patch) => {
@@ -181,8 +181,8 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
             } else update({ pinned: !preference.pinned });
           },
           open: () => {
-            if (!own && ref) props.allMachines?.onOpenAgent(ref.serverId, ref.agentId);
-            else if (!mainChat && props.agentThreads) props.agentThreads.onOpen(agentId, thread.id);
+            if (!mainChat && props.agentThreads) props.agentThreads.onOpen(chat.id, thread.id);
+            else if (!own && ref) props.allMachines?.onOpenAgent(ref.serverId, ref.agentId);
             else if (props.threadLanes) props.threadLanes.onOpenThread(agentId, MAIN_THREAD_ID);
             else if (activeSide) props.agentThreads?.onOpen(agentId, MAIN_THREAD_ID);
             else props.onSelectAgent(agentId);
@@ -214,8 +214,9 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   const row = () => rowProps.row;
   const activity = () => row().activity;
   const preference = () => row().preference;
-  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, snoozeClock());
-  const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, snoozeClock()) === "settled";
+  const shelfClock = () => row().reconnectAt ?? snoozeClock();
+  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock());
+  const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, shelfClock()) === "settled";
   const status = () => {
     if (activity().reconnecting) return t("sidebar.thread.reconnecting");
     if (snoozed()) {
@@ -233,7 +234,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
   const wake = () => row().update({ snoozed: undefined });
   return (
-    <div class="sidebar-thread-row">
+    <div class="sidebar-shelf-row">
       <Button
         variant="ghost"
         type="button"
@@ -253,15 +254,13 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
           </Show>
           <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
             {status()}
-            <Show when={activity().subagents}>
+            <Show when={!activity().reconnecting && activity().subagents}>
               {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
             </Show>
           </span>
         </span>
         <span class="sidebar-thread-title">{row().title}</span>
-        <Show when={row().server}>
-          {(name) => <span class="sidebar-thread-machine">{name()}</span>}
-        </Show>
+        <Show when={row().server}>{(name) => <span class="sidebar-thread-machine">{name()}</span>}</Show>
       </Button>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
         <DropdownMenu.Trigger
@@ -401,6 +400,7 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
     () => {
       const now = snoozeClock();
       return rows().flatMap<{ update: ThreadRow["update"]; patch: SidebarThreadPreference }>((row) => {
+        if (row.activity.reconnecting) return [];
         const { settledAt } = row.preference;
         const snoozed = row.storedSnooze;
         if (settledAt !== undefined && !activeThreadSettle(row.activity, settledAt)) {
@@ -422,7 +422,7 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
       sidebarShelfOrder.map((shelf) => [shelf, { rows: [] as ThreadRow[], channels: [] as SidebarChatItem[] }]),
     );
     for (const row of rows()) {
-      const shelf = sidebarThreadShelf(row.activity, row.preference, now);
+      const shelf = sidebarThreadShelf(row.activity, row.preference, row.reconnectAt ?? now);
       byShelf.get(shelf)?.rows.push(row);
     }
     for (const [shelf, group] of byShelf) {

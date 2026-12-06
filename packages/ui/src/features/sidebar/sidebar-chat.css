@@ -1754,7 +1754,7 @@
   font-size: var(--openbot-text-sm);
 }
 
-.sidebar-thread-row {
+.sidebar-shelf-row {
   position: relative;
 }
 
@@ -1792,17 +1792,17 @@
 
 .sidebar-thread-title {
   color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--openbot-text-md);
   font-weight: var(--openbot-weight-medium);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .sidebar-thread-agent,
 .sidebar-thread-machine,
 .sidebar-thread-status {
   color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-xs);
-  line-height: 1.5;
+  font-size: var(--openbot-text-sm);
+  line-height: 1.4;
 }
 
 .sidebar-thread-status {
@@ -1828,12 +1828,12 @@
   pointer-events: none;
 }
 
-.sidebar-chat .sidebar-thread-row:is(:hover, :focus-within) .sidebar-thread-actions.ui-button {
+.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-actions.ui-button {
   opacity: 1;
   pointer-events: auto;
 }
 
-.sidebar-thread-row:is(:hover, :focus-within) .sidebar-thread-meta {
+.sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-meta {
   padding-inline-end: var(--openbot-space-8);
 }
 

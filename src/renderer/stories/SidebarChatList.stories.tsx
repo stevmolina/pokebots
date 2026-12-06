@@ -388,6 +388,7 @@ const threadShelves = {
         title: thread.title,
         activity: {
           phase: shelfThreadPhases[thread.status.kind],
+          reconnecting: thread.id === "b-cloud",
           eventAt: Date.parse(thread.updatedAt),
           unread: (thread.unread ?? 0) > 0,
         },

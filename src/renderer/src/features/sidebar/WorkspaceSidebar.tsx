@@ -120,7 +120,8 @@ export function WorkspaceSidebar(props: {
   // The host refuses a member: an agent is hidden for every member.
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, activeTurns, queues, failedTurns, subagentTurns, usageLimits } = useTurns();
+  const { pendingPrompts, approvals, activeTurns, sendingTurns, queues, failedTurns, subagentTurns, usageLimits } =
+    useTurns();
   const {
     conversations,
     unreadReplies,
@@ -152,7 +153,10 @@ export function WorkspaceSidebar(props: {
             state: sidebarAgentStates()[agent.id],
             updatedAt: agent.updatedAt,
             hasHistory: Boolean(agent.preview),
-            workId: activeTurns()[agent.id] ?? subagentTurns()[agent.id],
+            workId:
+              activeTurns()[agent.id] ??
+              subagentTurns()[agent.id] ??
+              (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
             messages: conversations[agent.id]?.messages ?? [],
@@ -367,6 +371,10 @@ export function WorkspaceSidebar(props: {
       return ref && ref.serverId !== activeServerId() ? ref : undefined;
     };
     return {
+      activity: (id) =>
+        other(id)
+          ? (allMachinesSidebar()?.sideThreads.get(id) ?? [])
+          : (own?.activity?.(id) ?? allMachinesSidebar()?.sideThreads.get(id) ?? []),
       threads: (id) => {
         const ref = other(id);
         if (!ref) return own?.threads(id) ?? [];
@@ -561,8 +569,14 @@ export function WorkspaceSidebar(props: {
         threadLanes={sidebarThreadLanes()}
         activeThreads={{
           ...shelfPreferences,
-          main: (agentId) => mainThreadActivity().get(agentId),
-          reconnecting: (serverId) => props.reconnect.some((entry) => entry.id === (serverId ?? activeServerId())),
+          main: (id) => {
+            const merged = allMachinesSidebar();
+            const ref = merged?.agentServers.get(id);
+            if (ref && ref.serverId !== activeServerId()) return merged?.mainThreads.get(id);
+            return mainThreadActivity().get(id) ?? merged?.mainThreads.get(id);
+          },
+          reconnecting: (serverId) =>
+            (serverId === undefined || serverId === activeServerId()) && activeServerReloading(),
         }}
         unreadAgentIds={unreadAgentIds()}
         onMarkAgentRead={(agentId) => void markAgentChatRead(agentId)}

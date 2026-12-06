@@ -1,7 +1,8 @@
+import type { AgentTask } from "@pokebots/contracts/ipc";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarEventTime } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
-import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentThreads, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import { sidebarThreadMessageActivity } from "../sidebar/sidebar-active-threads";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
@@ -36,42 +37,25 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
   return {
     activity: (agentId) => {
       const waits = input.waits();
-      return openTasks(agentId).map((task) => {
-        const waiting = taskWaitsFor(task, waits);
-        const workId = task.activeTurnId ?? task.queuedMessages[0]?.deliveryId;
-        const activity = sidebarThreadMessageActivity(
-          tasks.conversation(task.id)?.messages ?? [],
-          "user",
-          workId,
-          task.queue ?? [],
-        );
-        const phase = (() => {
-          if (waiting) return "waiting";
-          if (task.hold === "usage-limit") return "limited";
-          if (task.state === "running" || task.state === "queued" || tasks.sendingToTask(task.id) || activity.background || task.awaitedReplies?.length)
-            return "working";
-          if (task.outcome === "failed") return "failed";
-          if (task.outcome === "completed" || task.outcome === "interrupted" || activity.completed) return "done";
-          return "idle";
-        })();
-        return {
-          id: task.id,
-          title: task.title,
-          activity: {
-            ...activity,
-            phase,
-            workId,
-            userAt: Math.max(activity.userAt, sidebarEventTime(task.queuedMessages.at(-1)?.createdAt)),
-            eventAt: sidebarEventTime(task.updatedAt),
-            unread: tasks.unreadCount(task) > 0,
-          },
-        };
-      });
+      return openTasks(agentId).map((task) =>
+        sidebarTaskActivity(task, {
+          waiting: taskWaitsFor(task, waits),
+          messages: tasks.conversation(task.id)?.messages,
+          unread: tasks.unreadCount(task),
+          sending: tasks.sendingToTask(task.id),
+          reconnecting: input.reconnecting?.(),
+        }),
+      );
     },
     threads: (agentId) => {
       const waits = input.waits();
       return openTasks(agentId)
-        .map((task) => sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task)))
+        .map((task) => {
+          const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
+          if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
+          if (input.reconnecting?.()) item.reconnecting = true;
+          return item;
+        })
         .sort(compareThreadItems);
     },
     openId: (agentId) => {
@@ -88,5 +72,48 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     },
     onOpen: input.openThread,
     onNew: input.onNew,
+  };
+}
+
+/** Projects the same thread list on the open server and on servers in the background. */
+export function sidebarTaskActivity(
+  task: AgentTask,
+  options: {
+    waiting?: SidebarWaitReason | undefined;
+    messages?: Parameters<typeof sidebarThreadMessageActivity>[0] | undefined;
+    unread: number;
+    sending?: boolean | undefined;
+    reconnecting?: boolean | undefined;
+  },
+): ReturnType<NonNullable<SidebarAgentThreads["activity"]>>[number] {
+  const workId = task.activeTurnId ?? task.queuedMessages[0]?.deliveryId;
+  const activity = sidebarThreadMessageActivity(options.messages ?? [], "user", workId, task.queue ?? []);
+  const phase = (() => {
+    if (options.waiting) return "waiting";
+    if (task.hold === "usage-limit") return "limited";
+    if (
+      task.state === "running" ||
+      task.state === "queued" ||
+      options.sending ||
+      activity.background ||
+      task.awaitedReplies?.length
+    )
+      return "working";
+    if (task.outcome === "failed") return "failed";
+    if (task.outcome === "completed" || task.outcome === "interrupted" || activity.completed) return "done";
+    return "idle";
+  })();
+  return {
+    id: task.id,
+    title: task.title,
+    activity: {
+      ...activity,
+      phase,
+      workId,
+      userAt: Math.max(activity.userAt, sidebarEventTime(task.queuedMessages.at(-1)?.createdAt)),
+      eventAt: sidebarEventTime(task.updatedAt),
+      unread: options.unread > 0,
+      reconnecting: options.reconnecting,
+    },
   };
 }
