@@ -201,8 +201,7 @@ function formatDuration(
   t: ReturnType<typeof useText>["t"],
   format: ReturnType<typeof useText>["format"],
 ) {
-  const minutes = Math.floor(milliseconds / 60_000);
-  if (minutes < 1) return t("sidebar.lanes.justNow");
+  const minutes = Math.max(0, Math.floor(milliseconds / 60_000));
   if (minutes < 60) return t("sidebar.lanes.minutes", { value: format.number(minutes) });
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return t("sidebar.lanes.hours", { value: format.number(hours) });
@@ -220,7 +219,8 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   const status = () => {
     if (activity().reconnecting) return t("sidebar.thread.reconnecting");
     if (snoozed()) {
-      return t("sidebar.dock.snoozedUntil", {
+      return t("sidebar.thread.statusTime", {
+        status: t(titleKeys.snoozed),
         time: formatDuration((preference().snoozed?.until ?? 0) - snoozeClock() + 59_999, t, format),
       });
     }
@@ -242,25 +242,25 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
         data-unread={activity().unread ? "" : undefined}
         onClick={() => row().open()}
       >
-        <span class="sidebar-chat-avatar sidebar-thread-avatar">
-          <AgentAvatar agent={row().chat.agent} motion="idle" />
-        </span>
-        <span class="sidebar-chat-copy">
-          <span class="sidebar-chat-name">{row().title}</span>
-          <span class="sidebar-chat-preview">
-            {row().chat.agent.name}
-            <Show when={row().server}>{(name) => <> · {name()}</>}</Show>
+        <span class="sidebar-thread-meta">
+          <span class="sidebar-chat-avatar sidebar-thread-avatar">
+            <AgentAvatar agent={row().chat.agent} motion="idle" />
+          </span>
+          <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
+          <Show when={activity().unread}>
+            <span class="sidebar-chat-unread" aria-hidden="true" />
+            <span class="sr-only">{t("sidebar.chat.unread")}</span>
+          </Show>
+          <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
+            {status()}
+            <Show when={activity().subagents}>
+              {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
+            </Show>
           </span>
         </span>
-        <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
-          {status()}
-          <Show when={activity().subagents}>
-            {(count) => <small>{t("sidebar.thread.subagents", { count: count() })}</small>}
-          </Show>
-        </span>
-        <Show when={activity().unread}>
-          <span class="sidebar-chat-unread" aria-hidden="true" />
-          <span class="sr-only">{t("sidebar.chat.unread")}</span>
+        <span class="sidebar-thread-title">{row().title}</span>
+        <Show when={row().server}>
+          {(name) => <span class="sidebar-thread-machine">{name()}</span>}
         </Show>
       </Button>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>

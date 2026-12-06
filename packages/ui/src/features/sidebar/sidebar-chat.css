@@ -1759,33 +1759,56 @@
 }
 
 .sidebar-chat .sidebar-thread-open.ui-button {
-  min-height: calc(var(--openbot-space-8) + var(--openbot-space-2));
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-1) var(--openbot-space-2);
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--openbot-space-2);
+}
+
+.sidebar-thread-meta,
+.sidebar-thread-title,
+.sidebar-thread-machine {
+  align-self: stretch;
+}
+
+.sidebar-thread-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
 }
 
 .sidebar-thread-open .sidebar-thread-avatar {
-  --sidebar-chat-face: var(--openbot-space-6);
+  --sidebar-chat-face: var(--openbot-space-4);
 }
 
-.sidebar-thread-open .sidebar-chat-name {
-  font-size: var(--openbot-text-sm);
-  line-height: 1.35;
-}
-
-.sidebar-thread-open .sidebar-chat-preview,
+.sidebar-thread-title,
+.sidebar-thread-agent,
+.sidebar-thread-machine,
 .sidebar-thread-status {
-  font-size: var(--openbot-text-xs);
-  line-height: 1.35;
-}
-
-.sidebar-thread-status {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  color: var(--openbot-text-secondary);
-  text-align: end;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar-thread-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: 1.5;
+}
+
+.sidebar-thread-agent,
+.sidebar-thread-machine,
+.sidebar-thread-status {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  line-height: 1.5;
+}
+
+.sidebar-thread-status {
+  max-width: 60%;
+  margin-inline-start: auto;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1799,20 +1822,18 @@
 
 .sidebar-chat .sidebar-thread-actions.ui-button {
   position: absolute;
-  inset-block-start: 50%;
+  inset-block-start: 0;
   inset-inline-end: var(--openbot-space-2);
-  transform: translateY(-50%);
   opacity: 0;
   pointer-events: none;
 }
 
-.sidebar-thread-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .sidebar-thread-actions,
-.sidebar-thread-actions:focus-visible {
+.sidebar-chat .sidebar-thread-row:is(:hover, :focus-within) .sidebar-thread-actions.ui-button {
   opacity: 1;
   pointer-events: auto;
 }
 
-.sidebar-thread-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .sidebar-thread-status {
+.sidebar-thread-row:is(:hover, :focus-within) .sidebar-thread-meta {
   padding-inline-end: var(--openbot-space-8);
 }
 
@@ -1822,7 +1843,7 @@
     pointer-events: auto;
   }
 
-  .sidebar-thread-open .sidebar-thread-status {
+  .sidebar-thread-meta {
     padding-inline-end: var(--openbot-space-8);
   }
 }
