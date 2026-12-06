@@ -1,0 +1,49 @@
+---
+name: limrun-ios
+description: Test the Pokebots native app on a Limrun cloud iPhone with one command. Use when asked to check mobile, the native app, or the Expo dev client without a local simulator.
+---
+
+# Limrun iOS session
+
+One command starts a cloud iPhone with the dev client, local Metro, and
+Fast Refresh. Edit JS, see it on screen in seconds, stop with one command.
+
+```bash
+node scripts/mobile-cloud/limrun-session.mjs start
+node scripts/mobile-cloud/limrun-session.mjs status
+node scripts/mobile-cloud/limrun-session.mjs tree
+node scripts/mobile-cloud/limrun-session.mjs screenshot <file>
+node scripts/mobile-cloud/limrun-session.mjs reload
+node scripts/mobile-cloud/limrun-session.mjs stop
+```
+
+`start` finds the newest green `mobile-dev-client` run (any branch;
+`--run-id` overrides), caches the iOS `.app` under
+`.openbot-build/limrun-ios/apps/<run-id>/`, then starts Metro (log to
+file, big heap), the buffering proxy, the phone, the reverse tunnel,
+installs, opens the dev-client URL, and taps through overlays until the
+home screen shows. The second `start` reuses the cached `.app`, so it is
+faster. State lives in `.openbot-build/limrun-ios/state.json`.
+
+## Loop
+
+Edit code, wait about 3 s for Fast Refresh, check with `tree` or a
+screenshot. When Fast Refresh misses, run `reload` (reopens the
+dev-client URL). Select elements by accessibility label in the
+element tree, never by coordinates.
+
+## Rules
+
+- Always run `stop` at the end. Phones cost credits.
+- Never print, cat, or grep `~/.lim/config.yaml` or any key.
+- Port 8090 belongs to another agent. The script picks free ports.
+- A native code change needs a new dev-client build from the
+  `mobile-dev-client` workflow, not just Metro. Dispatch it with
+  `gh workflow run mobile-dev-client.yml`, then `start --run-id <id>`.
+- Markers for screen checks go in
+  `packages/i18n/src/messages/en/mobile/auth.ts`. Revert them.
+
+## Harmless noise
+
+- Red expo-notifications Keychain LogBox on first load.
+- Dead simulator camera (no image).
