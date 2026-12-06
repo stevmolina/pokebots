@@ -407,9 +407,17 @@ export interface SidebarActiveThreads {
   reconnecting: (serverId: string | undefined) => boolean;
 }
 
+declare global {
+  /** Story-only prototype switches of the sidebar session tree. The app never sets them. */
+  var __openbotSidebarFullTree: boolean | undefined;
+  var __openbotSidebarFullTreeStyle: "minimal" | undefined;
+}
+
 export interface SidebarAgentThreads {
   /** Story-only prototype: show recent sessions as a grouped tree under the row. Never set in the app. */
   fullTree?: boolean | undefined;
+  /** Story-only prototype: the look of the `fullTree`. Unset is the grouped tree. */
+  fullTreeStyle?: "minimal" | undefined;
   activity?:
     | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
     | undefined;
