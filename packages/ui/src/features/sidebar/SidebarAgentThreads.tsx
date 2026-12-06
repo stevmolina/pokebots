@@ -356,58 +356,65 @@ export function SidebarAgentThreads(threadProps: {
   );
 
   return (
-    <Show when={threads().length > 0}>
-      <Button
-        variant="ghost"
-        class="sidebar-threads-toggle"
-        data-open={expanded() ? "" : undefined}
-        data-live={threads().some(threadIsLive) ? "" : undefined}
-        data-thread-count={threads().length}
-        aria-expanded={expanded() ? "true" : "false"}
-        aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
-        title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
-        onClick={(event: MouseEvent) => {
-          event.stopPropagation();
-          close();
-          toggleAgentThreads(threadProps.agentId);
-        }}
-      >
-        <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
-        <span class="sidebar-threads-toggle-count" aria-hidden="true">
-          {threads().length}
-        </span>
-      </Button>
-      <Show
-        when={threadProps.fullTree}
-        fallback={
-          <InlineThreads
+    <>
+      <Show when={threadProps.fullTree && threads().length === 0}>
+        <span class="sidebar-tree-gutter" aria-hidden="true" />
+      </Show>
+      <Show when={threads().length > 0}>
+        <Button
+          variant="ghost"
+          class={threadProps.fullTree ? "sidebar-threads-toggle sidebar-tree-toggle" : "sidebar-threads-toggle"}
+          data-open={expanded() ? "" : undefined}
+          data-live={threads().some(threadIsLive) ? "" : undefined}
+          data-thread-count={threadProps.fullTree ? undefined : threads().length}
+          aria-expanded={expanded() ? "true" : "false"}
+          aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
+          title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
+          onClick={(event: MouseEvent) => {
+            event.stopPropagation();
+            close();
+            toggleAgentThreads(threadProps.agentId);
+          }}
+        >
+          <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
+          <Show when={!threadProps.fullTree}>
+            <span class="sidebar-threads-toggle-count" aria-hidden="true">
+              {threads().length}
+            </span>
+          </Show>
+        </Button>
+        <Show
+          when={threadProps.fullTree}
+          fallback={
+            <InlineThreads
+              model={threadProps.model}
+              agentId={threadProps.agentId}
+              agentName={threadProps.agentName}
+              threads={threads()}
+              mode={mode()}
+            />
+          }
+        >
+          <TreeThreads
             model={threadProps.model}
             agentId={threadProps.agentId}
             agentName={threadProps.agentName}
             threads={threads()}
-            mode={mode()}
+            expanded={expanded()}
           />
-        }
-      >
-        <TreeThreads
+        </Show>
+        <ThreadCard
           model={threadProps.model}
           agentId={threadProps.agentId}
           agentName={threadProps.agentName}
           threads={threads()}
-          expanded={expanded()}
+          open={card()}
+          anchor={threadProps.row}
+          onKeep={clear}
+          onLeave={leave}
+          onClose={close}
         />
       </Show>
-      <ThreadCard
-        model={threadProps.model}
-        agentId={threadProps.agentId}
-        agentName={threadProps.agentName}
-        threads={threads()}
-        open={card()}
-        anchor={threadProps.row}
-        onKeep={clear}
-        onLeave={leave}
-        onClose={close}
-      />
-    </Show>
+    </>
   );
 }
