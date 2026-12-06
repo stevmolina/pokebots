@@ -1753,3 +1753,97 @@
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
 }
+
+.sidebar-shelf-row {
+  position: relative;
+}
+
+.sidebar-chat .sidebar-thread-open.ui-button {
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: var(--openbot-space-2);
+}
+
+.sidebar-thread-meta,
+.sidebar-thread-title,
+.sidebar-thread-machine {
+  align-self: stretch;
+}
+
+.sidebar-thread-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.sidebar-thread-open .sidebar-thread-avatar {
+  --sidebar-chat-face: var(--openbot-space-4);
+}
+
+.sidebar-thread-title,
+.sidebar-thread-agent,
+.sidebar-thread-machine,
+.sidebar-thread-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-thread-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: 1.4;
+}
+
+.sidebar-thread-agent,
+.sidebar-thread-machine,
+.sidebar-thread-status {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: 1.4;
+}
+
+.sidebar-thread-status {
+  max-width: 60%;
+  margin-inline-start: auto;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-thread-status[data-phase="working"] {
+  color: var(--openbot-accent-text);
+}
+
+.sidebar-thread-status:is([data-phase="waiting"], [data-phase="failed"], [data-phase="limited"]) {
+  color: var(--openbot-warning-text);
+}
+
+.sidebar-chat .sidebar-thread-actions.ui-button {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--openbot-space-2);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-actions.ui-button {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-meta {
+  padding-inline-end: var(--openbot-space-8);
+}
+
+@media (hover: none) {
+  .sidebar-chat .sidebar-thread-actions.ui-button {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar-thread-meta {
+    padding-inline-end: var(--openbot-space-8);
+  }
+}

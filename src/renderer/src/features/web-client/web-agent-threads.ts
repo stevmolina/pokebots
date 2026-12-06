@@ -47,11 +47,19 @@ import {
   type TeamRequestError,
 } from "@pokebots/team-client/team-api-requests";
 import { Effect } from "effect";
-import { onCleanup, untrack } from "solid-js";
+import { createEffect, createStore, onCleanup, untrack } from "solid-js";
 import type { AgentTasksPort } from "../agent-tasks/agent-tasks-port";
-import { createAgentTasks, isAgentTaskEvent } from "../agent-tasks/agent-tasks-state";
+import {
+  type AgentTaskLists,
+  createAgentTasks,
+  isAgentTaskEvent,
+  mergeTaskList,
+  taskUnreadKey,
+} from "../agent-tasks/agent-tasks-state";
+import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { createAgentThreadTabs } from "../agent-threads/agent-thread-tabs";
 import type { WebWorkspace } from "./web-client-context";
+import type { WebHostConnections } from "./web-host-connections";
 
 /** The host names attachment previews with the desktop `openbot-attachment:` scheme, which a browser cannot load. */
 export function withoutPreviewUrls(snapshot: ConversationSnapshot): ConversationSnapshot {
@@ -201,4 +209,69 @@ export function createWebAgentThreads(options: {
     }),
   );
   return { tasks, tabs };
+}
+
+/** Reads thread lists through the web client's existing connections to background servers. */
+export function createWebBackgroundThreadLists(
+  hosts: WebHostConnections | undefined,
+  sources: () => readonly { id: string; agentIds: readonly string[]; online: boolean }[],
+) {
+  const [lists, setLists] = createStore<Record<string, AgentTaskLists>>({});
+  const reads = createBackgroundReads(3);
+  let targets = new Map<string, ReadonlySet<string>>();
+  const updateUnread = async (hostId: string, agentId: string) => {
+    const snapshot = lists[hostId]?.snapshots[agentId];
+    if (!snapshot) return;
+    const key = taskUnreadKey(snapshot);
+    const unread = await hosts?.listTaskReads?.(hostId, agentId);
+    const latest = lists[hostId]?.snapshots[agentId];
+    if (!unread || !targets.get(hostId)?.has(agentId) || !latest || taskUnreadKey(latest) !== key) return;
+    setLists((draft) => {
+      const host = draft[hostId];
+      if (host) host.unread[agentId] = Object.fromEntries(unread.map((read) => [read.taskId, read.unreadCount]));
+    });
+  };
+  onCleanup(() => {
+    targets = new Map();
+    reads.clear();
+  });
+  onCleanup(
+    hosts?.onTaskList?.((hostId, snapshot) => {
+      const { agentId } = snapshot;
+      if (!targets.get(hostId)?.has(agentId)) return;
+      const previous = lists[hostId]?.snapshots[agentId];
+      const { tasks } = mergeTaskList(snapshot, previous);
+      setLists((draft) => {
+        draft[hostId] ??= { snapshots: {}, unread: {} };
+        draft[hostId].snapshots[agentId] = { ...snapshot, tasks };
+      });
+      if (!previous || taskUnreadKey(previous) !== taskUnreadKey(snapshot)) {
+        void updateUnread(hostId, agentId).catch(() => undefined);
+      }
+    }) ?? (() => undefined),
+  );
+  createEffect(sources, (current, previous) => {
+    const before = new Map(previous?.filter((host) => host.online).map((host) => [host.id, new Set(host.agentIds)]));
+    targets = new Map(current.filter((host) => host.online).map((host) => [host.id, new Set(host.agentIds)]));
+    for (const { id, agentIds, online } of current) {
+      if (!online) continue;
+      for (const agentId of agentIds) {
+        if (before.get(id)?.has(agentId)) continue;
+        reads.queue(JSON.stringify([id, agentId]), async () => {
+          if (!targets.get(id)?.has(agentId)) return;
+          const previous = lists[id]?.snapshots[agentId];
+          const snapshot = await hosts?.listTasks?.(id, agentId);
+          if (!snapshot || !targets.get(id)?.has(agentId)) return;
+          if (lists[id]?.snapshots[agentId] === previous) {
+            setLists((draft) => {
+              draft[id] ??= { snapshots: {}, unread: {} };
+              draft[id].snapshots[agentId] = snapshot;
+            });
+          }
+          await updateUnread(id, agentId);
+        });
+      }
+    }
+  });
+  return lists;
 }

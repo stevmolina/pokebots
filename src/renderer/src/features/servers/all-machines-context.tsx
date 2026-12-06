@@ -1,10 +1,20 @@
-import { createEffect, createMemo, createSignal, createStore, onSettled, type StoreReturn, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  onCleanup,
+  onSettled,
+  type StoreReturn,
+  untrack,
+} from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
+import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
 import { type AllMachinesSource, machineAgentActivity } from "./all-machines-sidebar";
 import { createMachineActivity } from "./machine-activity";
@@ -107,8 +117,7 @@ const AllMachines = createSimpleContext({
         const [lists, setLists] = cache;
         const { snapshot } = event;
         const previous = lists.snapshots[snapshot.agentId];
-        if (!previous) return;
-        const unreadChanged = taskUnreadKey(previous) !== taskUnreadKey(snapshot);
+        const unreadChanged = !previous || taskUnreadKey(previous) !== taskUnreadKey(snapshot);
         const { tasks } = mergeTaskList(snapshot, previous);
         setLists((current) => {
           current.snapshots[snapshot.agentId] = { ...snapshot, tasks };
@@ -168,6 +177,59 @@ const AllMachines = createSimpleContext({
       if (firstRemote) activity.refresh(firstRemote);
     });
 
+    const threadReads = createBackgroundReads(3);
+    onCleanup(threadReads.clear);
+    createEffect(
+      () =>
+        active()
+          ? orderedServers().flatMap((server) => {
+              if (server.id === activeServerId() || (server.kind !== "local" && server.state !== "online")) return [];
+              if (server.kind !== "local" && !serverSupportsCapability(server, "agent-tasks-v1")) return [];
+              const agentIds = store.sidebarEntry(server.id)?.agents.map((agent) => agent.id) ?? [];
+              return [{ server, agentIds }];
+            })
+          : [],
+      (sources, previous) => {
+        const before = new Map(previous?.map((source) => [source.server.id, source]));
+        for (const { server, agentIds } of sources) {
+          const earlier = before.get(server.id);
+          const loaded = new Set(
+            earlier?.server.connectionSequence === server.connectionSequence ? earlier?.agentIds : [],
+          );
+          const cache = listsFor(server.id);
+          const [lists, setLists] = cache;
+          for (const agentId of agentIds) {
+            if (loaded.has(agentId)) continue;
+            const current = () =>
+              taskLists.get(server.id) === cache &&
+              activeServerId() !== server.id &&
+              orderedServers().some(
+                (entry) => entry.id === server.id && entry.connectionSequence === server.connectionSequence,
+              );
+            threadReads.queue(JSON.stringify([server.id, agentId]), async () => {
+              if (!current()) return;
+              const port = agentTasksPort(server.id);
+              const previousList = lists.snapshots[agentId];
+              const snapshot = await port.listTasks(agentId);
+              if (!current()) return;
+              if (lists.snapshots[agentId] === previousList) {
+                setLists((draft) => {
+                  draft.snapshots[agentId] = snapshot;
+                });
+              }
+              if (server.kind !== "local" && !serverSupportsCapability(server, "agent-thread-reads-v1")) return;
+              const heldList = lists.snapshots[agentId];
+              const reads = await port.listTaskReads?.(agentId);
+              if (!reads || !current() || lists.snapshots[agentId] !== heldList) return;
+              setLists((draft) => {
+                draft.unread[agentId] = Object.fromEntries(reads.map((read) => [read.taskId, read.unreadCount]));
+              });
+            });
+          }
+        }
+      },
+    );
+
     /** The chats and folders of each server but the open one, by server. */
     const otherSources = createMemo(() => {
       const sources = new Map<string, AllMachinesSource>();
@@ -180,8 +242,8 @@ const AllMachines = createSimpleContext({
         const unreadReplies = Object.fromEntries(
           Object.entries(entry.reads).map(([agentId, read]) => [agentId, read.unreadCount]),
         );
-        const { agentStates, agentMoods } = machineAgentActivity({
-          agentIds: agents.map((agent) => agent.id),
+        const threadActivity = machineAgentActivity({
+          agents,
           activity: activity.activity(server.id),
           unreadReplies,
           lists,
@@ -191,8 +253,7 @@ const AllMachines = createSimpleContext({
         sources.set(server.id, {
           serverId: server.id,
           agents,
-          agentStates,
-          agentMoods,
+          ...threadActivity,
           layout: entry.layout,
           reconnecting,
         });

@@ -18,6 +18,7 @@ import type { ServerMenuProps } from "../servers/ServerMenu";
 import type { ServerMarkServer } from "../servers/ServerRail";
 import type { SidebarPages } from "./sidebar-pages";
 import type { SidebarPinnedItem } from "./sidebar-pins";
+import type { SidebarThreadActivity, SidebarThreadPreference } from "./sidebar-thread-shelves";
 
 /**
  * What the sidebar is, as data. These live apart from `Sidebar.tsx` because
@@ -383,6 +384,7 @@ export interface SidebarProps {
    * agent once. Without it, the list shows the sections of the layout, as before.
    */
   threadLanes?: SidebarThreadLanes | undefined;
+  activeThreads?: SidebarActiveThreads | undefined;
   emptyAction?:
     | {
         label: string;
@@ -398,7 +400,17 @@ export interface SidebarProps {
  * The side threads of the agents. A chevron on an agent row shows them under the row, and a longer
  * hover on the row shows them in a card with a new thread item.
  */
+export interface SidebarActiveThreads {
+  main: (agentId: string) => SidebarThreadActivity | undefined;
+  preference: (serverId: string | undefined, agentId: string, threadId: string) => SidebarThreadPreference;
+  update: (serverId: string | undefined, agentId: string, threadId: string, patch: SidebarThreadPreference) => void;
+  reconnecting: (serverId: string | undefined) => boolean;
+}
+
 export interface SidebarAgentThreads {
+  activity?:
+    | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
+    | undefined;
   /** The side threads of an agent that are not archived, the latest first. Empty until `load` reads them. */
   threads: (agentId: string) => readonly ThreadItem[];
   /** The side thread that the open chat of this agent shows, if any. */

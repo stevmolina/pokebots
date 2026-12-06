@@ -1,4 +1,5 @@
 import {
+  type AgentApproval,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
@@ -7,15 +8,23 @@ import {
 import type { AvatarMood } from "@pokebots/ui/bloub-avatar";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { computeAgentAvatarMoods } from "@pokebots/ui/features/agents/agent-avatar-mood";
+import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
 import { computeSidebarAgentStates } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarThreadActivity } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type {
   SidebarAgentState,
+  SidebarAgentThreads,
   SidebarMachineAgentRef,
   SidebarMachineAttention,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
+import { taskWaitsFor } from "../agent-threads/conversation-threads";
+import { sidebarTaskActivity } from "../agent-threads/sidebar-agent-threads";
+import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import type { MachineActivity } from "./machine-activity";
+
+type SideThreads = ReturnType<NonNullable<SidebarAgentThreads["activity"]>>;
 
 /** The chats and folders of one server, as the "All machines" view merges them. */
 export interface AllMachinesSource {
@@ -25,6 +34,8 @@ export interface AllMachinesSource {
   agentStates: Readonly<Record<string, SidebarAgentState>>;
   agentMoods: Readonly<Record<string, AvatarMood>>;
   layout: SidebarLayoutSnapshot | null;
+  mainThreads?: ReadonlyMap<string, SidebarThreadActivity>;
+  sideThreads?: ReadonlyMap<string, SideThreads>;
   /** A side thread of an agent waits for the user. The agent's own state does not show it. */
   threadWaits?: boolean | undefined;
   reconnecting?: boolean | undefined;
@@ -38,6 +49,8 @@ export interface AllMachinesSidebar {
   layout: SidebarLayoutSnapshot;
   agentServers: Map<string, SidebarMachineAgentRef>;
   sectionServers: Map<string, string>;
+  mainThreads: Map<string, SidebarThreadActivity>;
+  sideThreads: Map<string, SideThreads>;
   /** What each machine holds for the user, also a machine that the filter hides. */
   attention: Record<string, SidebarMachineAttention>;
 }
@@ -55,23 +68,37 @@ function scopedId(serverId: string, id: string): string {
  * the server reported: its turns, queues, questions and approvals, and its unread counts.
  */
 export function machineAgentActivity(input: {
-  agentIds: readonly string[];
+  agents: readonly AgentProfile[];
   activity: MachineActivity | null;
   unreadReplies: Readonly<Record<string, number>>;
   lists: AgentTaskLists | undefined;
-}): { agentStates: Record<string, SidebarAgentState>; agentMoods: Record<string, AvatarMood> } {
+}) {
   const activity = input.activity;
   const activeTurns = { ...activity?.activeTurns };
   const unreadThreadReplies: Record<string, number> = {};
-  for (const id of input.agentIds) {
+  const sideThreads = new Map<string, SideThreads>();
+  const pending = Object.values(activity?.pendingPrompts ?? {});
+  const waits = {
+    prompts: pending.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
+    takeovers: pending.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
+    approvals: Object.values(activity?.pendingApprovals ?? {}).filter(
+      (item): item is AgentApproval => item !== undefined,
+    ),
+  };
+  for (const { id } of input.agents) {
+    const threads = [];
+
     for (const task of input.lists?.snapshots[id]?.tasks ?? []) {
       if (task.state === "closed") continue;
       if (task.state === "running") activeTurns[id] ??= task.activeTurnId ?? task.id;
-      unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + (input.lists?.unread[id]?.[task.id] ?? 0);
+      const unread = input.lists?.unread[id]?.[task.id] ?? 0;
+      unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + unread;
+      threads.push(sidebarTaskActivity(task, { waiting: taskWaitsFor(task, waits), unread }));
     }
+    sideThreads.set(id, threads);
   }
   const common = {
-    agentIds: input.agentIds,
+    agentIds: input.agents.map((agent) => agent.id),
     activeTurns,
     queues: activity?.queues ?? {},
     failedTurns: activity?.failedTurns ?? {},
@@ -79,6 +106,37 @@ export function machineAgentActivity(input: {
     pendingApprovals: activity?.pendingApprovals ?? {},
     recentReplies: {},
   };
+  const mainStates = computeSidebarAgentStates({
+    ...common,
+    activeTurns: activity?.activeTurns ?? {},
+    pendingPrompts: Object.fromEntries(
+      Object.entries(common.pendingPrompts).filter(([, event]) =>
+        event?.type === "prompt"
+          ? event.threadId === MAIN_THREAD_ID
+          : event?.type === "browser-takeover-requested" && event.request.threadId === MAIN_THREAD_ID,
+      ),
+    ),
+    pendingApprovals: Object.fromEntries(
+      Object.entries(common.pendingApprovals).filter(([, approval]) => approval?.threadId === MAIN_THREAD_ID),
+    ),
+    unreadReplies: input.unreadReplies,
+  });
+  const mainThreads = new Map(
+    input.agents.map((agent) => [
+      agent.id,
+      sidebarMainThreadActivity({
+        state: mainStates[agent.id],
+        updatedAt: agent.updatedAt,
+        hasHistory: Boolean(agent.preview),
+        workId: activity?.activeTurns[agent.id] ?? undefined,
+        failed: Boolean(activity?.failedTurns[agent.id]),
+        messages: [],
+        userAuthor: "user",
+        queue: activity?.queues[agent.id]?.deliveries ?? [],
+        unread: (input.unreadReplies[agent.id] ?? 0) > 0,
+      }),
+    ]),
+  );
   return {
     agentStates: computeSidebarAgentStates({
       ...common,
@@ -86,6 +144,11 @@ export function machineAgentActivity(input: {
       unreadThreadReplies,
     }),
     agentMoods: computeAgentAvatarMoods(common),
+    mainThreads,
+    sideThreads,
+    threadWaits: [...sideThreads.values()].some((threads) =>
+      threads.some((thread) => thread.activity.phase === "waiting"),
+    ),
   };
 }
 
@@ -116,6 +179,8 @@ export function mergeAllMachinesSidebar(input: {
     layout: { revision: 0, sections: [], order: [], agentAssignments: {}, agentOrder: [] },
     agentServers: new Map(),
     sectionServers: new Map(),
+    mainThreads: new Map(),
+    sideThreads: new Map(),
     attention: {},
   };
   const folderOrder: string[] = [];
@@ -133,6 +198,10 @@ export function mergeAllMachinesSidebar(input: {
         agentId: agent.id,
         ...(source.reconnecting ? { reconnecting: true } : {}),
       });
+      const main = source.mainThreads?.get(agent.id);
+      if (main) result.mainThreads.set(id, main);
+      const sides = source.sideThreads?.get(agent.id);
+      if (sides) result.sideThreads.set(id, sides);
       const state = source.agentStates[agent.id];
       if (state) result.agentStates[id] = state;
       const mood = source.agentMoods[agent.id];

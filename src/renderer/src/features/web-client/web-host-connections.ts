@@ -1,6 +1,8 @@
 import {
   type AgentEvent,
   type AgentNotificationLevelsSnapshot,
+  type AgentTaskReadState,
+  type AgentTasksSnapshot,
   type ClientAgentSummary,
   isClientAgentSummary,
   type ServerNotificationLevel,
@@ -10,6 +12,8 @@ import {
 import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
+import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { runTeamEffect } from "@pokebots/team-client";
@@ -22,7 +26,7 @@ import {
   setAgentNotificationLevel,
   setOwnServerNotificationLevel,
 } from "@pokebots/team-client/team-admin-requests";
-import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
+import { listAgentTasks, listAgentThreadReads, type TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { currentText } from "@pokebots/ui/text";
 import { referenceFrom } from "@pokebots/user-errors";
 import { Effect } from "effect";
@@ -124,6 +128,9 @@ export interface WebHostConnections {
   returnHandover(hostId: string, handover: WebHostHandover, agents?: readonly ClientAgentSummary[]): boolean;
   /** Latest known agent summaries for every background host. */
   agentsByHost(): Record<string, ClientAgentSummary[]>;
+  listTasks?(hostId: string, agentId: string): Promise<AgentTasksSnapshot | undefined>;
+  listTaskReads?(hostId: string, agentId: string): Promise<readonly AgentTaskReadState[]>;
+  onTaskList?(listener: (hostId: string, snapshot: AgentTasksSnapshot) => void): () => void;
   /** Whether this tab holds the lock of the opened host. Only then does it speak for that host. */
   holdSelected(hostId: string, held: boolean): void;
   /** The state of the opened host, for the other tabs. */
@@ -194,6 +201,11 @@ export function createWebHostConnections(options: {
   const { channel } = options;
   const entries = new Map<string, HostEntry>();
   const states = new Map<string, WebHostState>();
+  const taskListListeners = new Set<(hostId: string, snapshot: AgentTasksSnapshot) => void>();
+  function applyTaskEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+    if (event.type !== "agent-tasks-changed") return;
+    for (const listener of taskListListeners) listener(hostId, event.snapshot);
+  }
   const restingUntil = new Map<string, number>();
   const restTimers = new Set<ReturnType<typeof setTimeout>>();
   let hosts: readonly RemoteTeamHost[] = [];
@@ -291,6 +303,7 @@ export function createWebHostConnections(options: {
         // A status connection shows no workspace. It reads only the events that a notification needs.
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
+          applyTaskEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -572,6 +585,7 @@ export function createWebHostConnections(options: {
         },
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
+          applyTaskEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -591,6 +605,22 @@ export function createWebHostConnections(options: {
         if (entry.agents.length > 0) result[hostId] = entry.agents;
       }
       return result;
+    },
+    async listTasks(hostId, agentId) {
+      const { entry, request } = hostRequest(hostId);
+      if (!entry.capabilities?.includes(AGENT_TASKS_CAPABILITY)) return undefined;
+      return runTeamEffect(listAgentTasks(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async listTaskReads(hostId, agentId) {
+      const { entry, request } = hostRequest(hostId);
+      if (!entry.capabilities?.includes(AGENT_THREAD_READS_CAPABILITY)) return [];
+      return runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+    },
+    onTaskList(listener) {
+      taskListListeners.add(listener);
+      return () => {
+        taskListListeners.delete(listener);
+      };
     },
     holdSelected(hostId, held) {
       if (selected?.hostId !== hostId || selected.held === held) return;
