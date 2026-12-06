@@ -13,7 +13,8 @@ function restore(): void {
   restored = true;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) buffer.restore(JSON.parse(raw) as unknown[]);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) buffer.restore(parsed);
   } catch {
     // A bad saved value costs only old records.
   }

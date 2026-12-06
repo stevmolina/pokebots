@@ -33,11 +33,12 @@ function readRecords(path: string): ConnectionLogRecord[] {
   if (!existsSync(path)) return [];
   const text = readFileSync(path, "utf8").trim();
   if (!text) return [];
-  const values: unknown[] = text.startsWith("[")
-    ? (JSON.parse(text) as unknown[])
+  const parsed = text.startsWith("[") ? JSON.parse(text) : null;
+  const values: unknown[] = Array.isArray(parsed)
+    ? parsed
     : text.split("\n").flatMap((line) => {
         try {
-          return [JSON.parse(line) as unknown];
+          return [JSON.parse(line)];
         } catch {
           return [];
         }

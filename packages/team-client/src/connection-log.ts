@@ -59,10 +59,6 @@ export const CONNECTION_STAGES: readonly ConnectionStage[] = [
 ];
 export const CONNECTION_LOG_LIMIT = 200;
 
-const CLIENTS: readonly string[] = ["desktop", "web", "mobile"];
-const RESULTS: readonly string[] = ["online", "failed", "interrupted"];
-const ICE: readonly string[] = ["host", "srflx", "relay", "unknown"];
-
 /** A short stable hash of a server id. It groups records of one server and never shows the id. */
 export function hashServerId(serverId: string): string {
   let first = 0x811c9dc5;
@@ -79,17 +75,30 @@ function isMs(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 3_600_000;
 }
 
+function clientKind(value: unknown): ConnectionClientKind | null {
+  return value === "desktop" || value === "web" || value === "mobile" ? value : null;
+}
+function triggerKind(value: unknown): ConnectionTrigger {
+  if (typeof value !== "string") return "unknown";
+  return CONNECTION_TRIGGERS.find((trigger) => trigger === value) ?? "unknown";
+}
+function resultKind(value: unknown): ConnectionResult | null {
+  return value === "online" || value === "failed" || value === "interrupted" ? value : null;
+}
+function iceKind(value: unknown): ConnectionIceCandidate {
+  return value === "host" || value === "srflx" || value === "relay" ? value : "unknown";
+}
+
 /** Drop every field that is not in the record contract. Returns null when the core fields are wrong. */
 export function sanitizeConnectionRecord(value: unknown): ConnectionLogRecord | null {
   if (!isDynamicRecord(value)) return null;
   const input = value;
   if (typeof input.at !== "string" || Number.isNaN(Date.parse(input.at))) return null;
-  if (typeof input.client !== "string" || !CLIENTS.includes(input.client)) return null;
+  const client = clientKind(input.client);
+  if (client === null) return null;
   if (typeof input.serverHash !== "string" || !/^[a-f0-9]{8,64}$/.test(input.serverHash)) return null;
-  const trigger = CONNECTION_TRIGGERS.includes(input.trigger as ConnectionTrigger)
-    ? (input.trigger as ConnectionTrigger)
-    : "unknown";
-  const result = RESULTS.includes(input.result as string) ? (input.result as ConnectionResult) : null;
+  const trigger = triggerKind(input.trigger);
+  const result = resultKind(input.result);
   if (result === null || !isMs(input.durationMs)) return null;
   const stagesMs: Partial<Record<ConnectionStage, number>> = {};
   if (isDynamicRecord(input.stagesMs)) {
@@ -100,14 +109,12 @@ export function sanitizeConnectionRecord(value: unknown): ConnectionLogRecord | 
   }
   return {
     at: input.at,
-    client: input.client as ConnectionClientKind,
+    client,
     serverHash: input.serverHash,
     trigger,
     stagesMs,
     durationMs: Math.round(input.durationMs),
-    iceCandidate: ICE.includes(input.iceCandidate as string)
-      ? (input.iceCandidate as ConnectionIceCandidate)
-      : "unknown",
+    iceCandidate: iceKind(input.iceCandidate),
     result,
     attempt:
       typeof input.attempt === "number" && Number.isSafeInteger(input.attempt) && input.attempt >= 0
@@ -120,7 +127,9 @@ export function sanitizeConnectionRecord(value: unknown): ConnectionLogRecord | 
 }
 
 /** Map a safe error reference to a trigger. Unknown stays unknown. */
-export function triggerFromErrorCode(errorCode: string | null): ConnectionTrigger {
+export function triggerFromErrorCode(
+  errorCode: string | null,
+): "signal_closed" | "ice_failed" | "read_timeout" | "unknown" {
   if (!errorCode) return "unknown";
   if (errorCode.includes("ice")) return "ice_failed";
   if (errorCode.includes("signal")) return "signal_closed";
@@ -184,11 +193,21 @@ export function summarizeConnectionRecords(records: readonly ConnectionLogRecord
   }
   const usable = records.filter((r) => r.result === "online").map((r) => r.durationMs);
   const iceKnown = records.filter((r) => r.iceCandidate !== "unknown");
-  const stages = {} as ConnectionLogSummary["stages"];
-  for (const stage of CONNECTION_STAGES) {
-    const values = records.map((r) => r.stagesMs[stage]).filter((v): v is number => v !== undefined);
-    stages[stage] = { count: values.length, p50: percentile(values, 0.5), p90: percentile(values, 0.9) };
-  }
+  const stageStats = (stage: ConnectionStage) => {
+    const values = records.flatMap((r) => {
+      const ms = r.stagesMs[stage];
+      return ms === undefined ? [] : [ms];
+    });
+    return { count: values.length, p50: percentile(values, 0.5), p90: percentile(values, 0.9) };
+  };
+  const stages: ConnectionLogSummary["stages"] = {
+    ticket: stageStats("ticket"),
+    signalOpen: stageStats("signalOpen"),
+    iceConnected: stageStats("iceConnected"),
+    compatibility: stageStats("compatibility"),
+    agents: stageStats("agents"),
+    reads: stageStats("reads"),
+  };
   return {
     total: records.length,
     byTrigger,
