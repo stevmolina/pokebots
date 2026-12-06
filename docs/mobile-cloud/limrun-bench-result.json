@@ -1,0 +1,59 @@
+{
+  "startedAt": "2026-12-06T02:35:43.470Z",
+  "metroUrl": "http://10.244.226.32:57093",
+  "runs": 3,
+  "appPath": "/tmp/limbench-dl/ios-dev-client/iosapp/Pokebots.app",
+  "bundlePath": "node_modules/expo-router/entry.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=src%2Fapp&transform.reactCompiler=true&unstable_transformProfile=hermes-stable",
+  "bundle": {
+    "coldMs": 1736,
+    "warmMs": 151,
+    "bytes": 51882106
+  },
+  "phone": {
+    "id": "ios_useb_01m94ka7pcfhzra7xb6eef6npk",
+    "createMs": 1796
+  },
+  "iterations": [
+    {
+      "n": 1,
+      "installMs": 35534,
+      "firstLoadMs": 35078,
+      "autoMs": 2346,
+      "autoFound": true,
+      "reloadMs": null,
+      "attempts": {
+        "firstLoad": 12,
+        "auto": 2
+      },
+      "tapsFirstLoad": 3
+    },
+    {
+      "n": 2,
+      "installMs": 35040,
+      "firstLoadMs": 23016,
+      "autoMs": 2422,
+      "autoFound": true,
+      "reloadMs": null,
+      "attempts": {
+        "firstLoad": 9,
+        "auto": 2
+      },
+      "tapsFirstLoad": 1
+    },
+    {
+      "n": 3,
+      "installMs": 35208,
+      "firstLoadMs": 22907,
+      "autoMs": 2395,
+      "autoFound": true,
+      "reloadMs": null,
+      "attempts": {
+        "firstLoad": 9,
+        "auto": 2
+      },
+      "tapsFirstLoad": 1
+    }
+  ],
+  "retries": {},
+  "endedAt": "2026-12-06T02:39:09.966Z"
+}
