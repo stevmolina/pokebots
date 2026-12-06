@@ -1597,6 +1597,66 @@
   box-shadow: var(--openbot-shadow-card);
 }
 
+/* Desktop open row: the switch is on the center line of the whole sidebar, including the
+ * gutter the window buttons occupy. Collapse, Search and New are quiet icons so they do
+ * not pile up as three different shapes. */
+.sidebar-chat-top[data-layout="centered"] {
+  position: relative;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-switch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tabs.ui-sliding-tabs {
+  height: 28px;
+  grid-template-columns: repeat(2, 26px);
+  padding: 3px;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
+  width: 26px;
+  height: 22px;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tabs .ui-sliding-tabs-pill {
+  top: 3px;
+  height: 22px;
+}
+
+.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-round, .sidebar-chat-toggle) svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-toggle, .sidebar-chat-round) {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--openbot-text-secondary);
+}
+
+.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-toggle, .sidebar-chat-round):hover {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-new {
+  color: var(--openbot-text-primary);
+}
+
 /* "Working" of the "Active" view: each bot is a rounded card with a spinner and the time it has run. */
 .sidebar-chat-rows-cards {
   display: flex;

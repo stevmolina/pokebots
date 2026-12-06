@@ -70,13 +70,15 @@ function RoundButton(props: {
   children: JSX.Element;
   shortcut?: ShortcutId;
   platform?: ShortcutPlatform | undefined;
+  /** Extra class, for the stronger New icon on the centered desktop row. */
+  class?: string;
 }) {
   return (
     <MotionTooltip content={buttonTip(props.label, props.shortcut, props.platform)}>
       <Button
         variant="ghost"
         type="button"
-        class="sidebar-chat-round no-drag"
+        class={`sidebar-chat-round no-drag${props.class ? ` ${props.class}` : ""}`}
         aria-label={props.label}
         aria-keyshortcuts={props.shortcut && props.platform ? shortcutAria(props.shortcut, props.platform) : undefined}
         onClick={() => props.onClick()}
@@ -98,7 +100,10 @@ function NewOnServerButton() {
   return (
     <DropdownMenu.Root placement="bottom-end" gutter={6}>
       <MotionTooltip content={t("server.allMachines.newAgentOn")}>
-        <DropdownMenu.Trigger class="sidebar-chat-round no-drag" aria-label={t("server.allMachines.newAgentOn")}>
+        <DropdownMenu.Trigger
+          class="sidebar-chat-round sidebar-chat-new no-drag"
+          aria-label={t("server.allMachines.newAgentOn")}
+        >
           <Plus aria-hidden="true" />
         </DropdownMenu.Trigger>
       </MotionTooltip>
@@ -138,6 +143,7 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
               onClick={props.onCreateAgent}
               shortcut="newChat"
               platform={newProps.platform}
+              class="sidebar-chat-new"
             >
               <Plus aria-hidden="true" />
             </RoundButton>
@@ -147,7 +153,10 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
         {(createChannel) => (
           <DropdownMenu.Root placement="bottom-end" gutter={6}>
             <MotionTooltip content={buttonTip(t("sidebar.chat.newMenu"), "newChat", newProps.platform)}>
-              <DropdownMenu.Trigger class="sidebar-chat-round no-drag" aria-label={t("sidebar.chat.newMenu")}>
+              <DropdownMenu.Trigger
+                class="sidebar-chat-round sidebar-chat-new no-drag"
+                aria-label={t("sidebar.chat.newMenu")}
+              >
                 <Plus aria-hidden="true" />
               </DropdownMenu.Trigger>
             </MotionTooltip>
@@ -205,9 +214,10 @@ function UpdateButton() {
 }
 
 /**
- * The top row: the sidebar toggle, Search and New. It also moves the window. The dock's button opens
- * the sidebar again, so a closed sidebar always has a way back with the mouse, on every page. The open
- * sidebar has a button that closes it where the window can close it (`onCollapse`); a phone has none.
+ * The top row. It also moves the window. On the desktop the Active/Folders switch sits on the center
+ * line of the sidebar, collapse sits beside the window buttons, and Search and New are quiet icons.
+ * The dock's button opens the sidebar again, so a closed sidebar always has a way back with the mouse.
+ * A phone keeps the large title and leaves the switch in the row.
  */
 function SidebarChatTopbar(topProps: {
   pages: SidebarPages;
@@ -220,6 +230,8 @@ function SidebarChatTopbar(topProps: {
   const label = () => t(props.compact ? "sidebar.topbar.expand" : "sidebar.topbar.collapse");
   const platform = () => topProps.pages.shortcutPlatform;
   const toggle = () => (props.compact ? props.onExpand() : props.onCollapse?.());
+  /** Desktop open row: one line, switch on the center line. A phone keeps the large-title row. */
+  const centered = () => !props.compact && topProps.title === undefined;
   const toggleButton = () => (
     <MotionTooltip content={buttonTip(label(), "toggleSidebar", platform())}>
       <Button
@@ -236,12 +248,14 @@ function SidebarChatTopbar(topProps: {
     </MotionTooltip>
   );
   return (
-    <div class="window-drag sidebar-chat-top">
+    <div class="window-drag sidebar-chat-top" data-layout={centered() ? "centered" : undefined}>
       {/* A phone has no footer: the profile photo sits in the top corner, as the iOS app has it. */}
       <Show when={topProps.title}>
         <SidebarProfileMenu pages={topProps.pages} compact placement="bottom-start" />
       </Show>
       <Show when={props.compact}>{toggleButton()}</Show>
+      {/* Beside the window buttons, the same place Finder puts its sidebar toggle. */}
+      <Show when={centered() && props.onCollapse}>{toggleButton()}</Show>
       <Show when={topProps.title} fallback={<span class="sidebar-chat-spacer" />}>
         {(title) => (
           <span
@@ -258,8 +272,6 @@ function SidebarChatTopbar(topProps: {
         <SidebarListViewSwitch />
       </Show>
       <UpdateButton />
-      {/* The open row has the window buttons at its start, so the toggle joins Search and New at the end. */}
-      <Show when={!props.compact && props.onCollapse && !topProps.title}>{toggleButton()}</Show>
       <RoundButton
         label={t("sidebar.chat.search")}
         onClick={props.onOpenSearch}
