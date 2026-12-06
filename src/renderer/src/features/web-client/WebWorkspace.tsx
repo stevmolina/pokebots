@@ -377,6 +377,7 @@ import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { shortcutPlatform } from "../shortcuts/shortcut-platform";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
+import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -3121,6 +3122,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agent = conversationAgent();
     return ask && agent ? { agentId: agent.id, ask } : undefined;
   });
+  const shelfPreferences = createActiveThreadPreferences(
+    (serverId) => `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`,
+  );
+  const mainThreadActivity = createMemo(() => {
+    const activity = sidebarActivity();
+    return new Map(
+      workspace.profiles().map((agent) => [
+        agent.id,
+        sidebarMainThreadActivity({
+          state: sidebarAgentStates()[agent.id],
+          updatedAt: agent.updatedAt,
+          hasHistory: Boolean(agent.preview),
+          workId: activity.activeTurns[agent.id] ?? undefined,
+          limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
+          messages: workspace.state.conversations[agent.id]?.page?.messages ?? [],
+          queue: activity.queues[agent.id]?.deliveries ?? [],
+          userAuthor: "user",
+          unread: (activity.unreadReplies[agent.id] ?? 0) > 0,
+        }),
+      ]),
+    );
+  });
+  createEffect(
+    () => {
+      const tasks = agentThreads()?.tasks;
+      return {
+        tasks,
+        ids: workspace.state.status === "online" && tasks?.available() ? sidebarActivity().agentIds : [],
+      };
+    },
+    ({ tasks, ids }) => tasks?.loadTasksInBackground(ids, (id) => sidebarAgentStates()[id]?.kind === "working"),
+  );
   /** The side threads under each agent row of the sidebar. */
   const sidebarThreads = createMemo(() => {
     const current = agentThreads();
@@ -4106,6 +4139,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     agents={allMachinesSidebar()?.agents ?? workspace.profiles()}
                     activeAgentId={tasksOpen() || channelOpen() ? "" : (workspace.state.selectedId ?? "")}
                     agentThreads={sidebarThreads()}
+                    activeThreads={{
+                      ...shelfPreferences,
+                      main: (agentId) => mainThreadActivity().get(agentId),
+                      reconnecting: (id) => {
+                        const hostId = workspace.state.host?.hostId;
+                        return (
+                          (!id || id === hostId) &&
+                          workspace.state.workspaceLoaded &&
+                          isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue)
+                        );
+                      },
+                    }}
                     people={[]}
                     directThreads={[]}
                     activeDirectMemberId={null}

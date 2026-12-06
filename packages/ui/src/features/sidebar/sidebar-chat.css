@@ -1753,3 +1753,76 @@
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
 }
+
+.sidebar-thread-row {
+  position: relative;
+}
+
+.sidebar-chat .sidebar-thread-open.ui-button {
+  min-height: calc(var(--openbot-space-8) + var(--openbot-space-2));
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+}
+
+.sidebar-thread-open .sidebar-thread-avatar {
+  --sidebar-chat-face: var(--openbot-space-6);
+}
+
+.sidebar-thread-open .sidebar-chat-name {
+  font-size: var(--openbot-text-sm);
+  line-height: 1.35;
+}
+
+.sidebar-thread-open .sidebar-chat-preview,
+.sidebar-thread-status {
+  font-size: var(--openbot-text-xs);
+  line-height: 1.35;
+}
+
+.sidebar-thread-status {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  color: var(--openbot-text-secondary);
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-thread-status[data-phase="working"] {
+  color: var(--openbot-accent-text);
+}
+
+.sidebar-thread-status:is([data-phase="waiting"], [data-phase="failed"], [data-phase="limited"]) {
+  color: var(--openbot-warning-text);
+}
+
+.sidebar-chat .sidebar-thread-actions.ui-button {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--openbot-space-2);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar-thread-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .sidebar-thread-actions,
+.sidebar-thread-actions:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar-thread-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .sidebar-thread-status {
+  padding-inline-end: var(--openbot-space-8);
+}
+
+@media (hover: none) {
+  .sidebar-chat .sidebar-thread-actions.ui-button {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar-thread-open .sidebar-thread-status {
+    padding-inline-end: var(--openbot-space-8);
+  }
+}

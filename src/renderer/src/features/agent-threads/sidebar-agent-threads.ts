@@ -1,7 +1,9 @@
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
+import { sidebarEventTime } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import { sidebarThreadMessageActivity } from "../sidebar/sidebar-active-threads";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
 import { type ThreadWaits, taskWaitsFor } from "./conversation-threads";
 
@@ -27,19 +29,49 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
   if (!tasks.available() && !input.reconnecting?.()) return undefined;
   // A hover, a focus and an open list can all ask for one agent before its first list comes back.
   const reading = new Set<string>();
+  const openTasks = (agentId: string) => {
+    const hidden = tabs.hidden();
+    return (tasks.snapshot(agentId)?.tasks ?? []).filter((task) => task.state !== "closed" && !hidden.has(task.id));
+  };
   return {
-    threads: (agentId) => {
-      const list = tasks.snapshot(agentId)?.tasks ?? [];
-      const hidden = tabs.hidden();
+    activity: (agentId) => {
       const waits = input.waits();
-      return list
-        .filter((task) => task.state !== "closed" && !hidden.has(task.id))
-        .map((task) => {
-          const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
-          if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
-          if (input.reconnecting?.()) item.reconnecting = true;
-          return item;
-        })
+      return openTasks(agentId).map((task) => {
+        const waiting = taskWaitsFor(task, waits);
+        const workId = task.activeTurnId ?? task.queuedMessages[0]?.deliveryId;
+        const activity = sidebarThreadMessageActivity(
+          tasks.conversation(task.id)?.messages ?? [],
+          "user",
+          workId,
+          task.queue ?? [],
+        );
+        const phase = (() => {
+          if (waiting) return "waiting";
+          if (task.hold === "usage-limit") return "limited";
+          if (task.state === "running" || task.state === "queued" || tasks.sendingToTask(task.id) || activity.background || task.awaitedReplies?.length)
+            return "working";
+          if (task.outcome === "failed") return "failed";
+          if (task.outcome === "completed" || task.outcome === "interrupted" || activity.completed) return "done";
+          return "idle";
+        })();
+        return {
+          id: task.id,
+          title: task.title,
+          activity: {
+            ...activity,
+            phase,
+            workId,
+            userAt: Math.max(activity.userAt, sidebarEventTime(task.queuedMessages.at(-1)?.createdAt)),
+            eventAt: sidebarEventTime(task.updatedAt),
+            unread: tasks.unreadCount(task) > 0,
+          },
+        };
+      });
+    },
+    threads: (agentId) => {
+      const waits = input.waits();
+      return openTasks(agentId)
+        .map((task) => sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task)))
         .sort(compareThreadItems);
     },
     openId: (agentId) => {

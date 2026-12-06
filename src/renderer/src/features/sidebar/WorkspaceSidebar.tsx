@@ -47,6 +47,7 @@ import { useCustomSidebarThreadLanes } from "./custom-sidebar-thread-lanes";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
+import { createActiveThreadPreferences, sidebarMainThreadActivity } from "./sidebar-active-threads";
 import { useSidebar } from "./sidebar-context";
 
 /**
@@ -119,8 +120,15 @@ export function WorkspaceSidebar(props: {
   // The host refuses a member: an agent is hidden for every member.
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals } = useTurns();
-  const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
+  const { pendingPrompts, approvals, activeTurns, queues, failedTurns, subagentTurns, usageLimits } = useTurns();
+  const {
+    conversations,
+    unreadReplies,
+    agentUnreadReplies,
+    markAgentChatRead,
+    markAgentChatUnread,
+    markAllAgentMessagesRead,
+  } = useConversation();
   const { directPeople, teamPresence } = usePresence();
   const { activeDirectMember, activeDirectMemberId, directThreads } = useDirectMessages();
   const { selectAgent, selectDirectMember, setGlobalSearchVisibility, chatHistory } = useNavigation();
@@ -134,6 +142,27 @@ export function WorkspaceSidebar(props: {
     shownAgent: () => (activeDirectMember() || channels.state.selectedId ? undefined : activeAgent()),
     working: (agentId) => sidebarAgentStates()[agentId]?.kind === "working",
   });
+  const shelfPreferences = createActiveThreadPreferences((serverId) => serverId ?? activeServerId());
+  const mainThreadActivity = createMemo(
+    () =>
+      new Map(
+        agentList().map((agent) => [
+          agent.id,
+          sidebarMainThreadActivity({
+            state: sidebarAgentStates()[agent.id],
+            updatedAt: agent.updatedAt,
+            hasHistory: Boolean(agent.preview),
+            workId: activeTurns()[agent.id] ?? subagentTurns()[agent.id],
+            failed: Boolean(failedTurns()[agent.id]),
+            limited: usageLimits()[agent.id] !== undefined,
+            messages: conversations[agent.id]?.messages ?? [],
+            queue: queues()[agent.id]?.deliveries ?? [],
+            userAuthor: "you",
+            unread: (unreadReplies()[agent.id] ?? 0) > 0,
+          }),
+        ]),
+      ),
+  );
   const pages = useWorkspaceSidebarPages();
   const windowPage = useWindowPage();
   const allMachines = useAllMachines();
@@ -530,6 +559,11 @@ export function WorkspaceSidebar(props: {
         userHiddenAgents={allMachinesOn() ? [] : userHiddenAgents()}
         userHiddenAgentsWork={userHiddenAgentsWork()}
         threadLanes={sidebarThreadLanes()}
+        activeThreads={{
+          ...shelfPreferences,
+          main: (agentId) => mainThreadActivity().get(agentId),
+          reconnecting: (serverId) => props.reconnect.some((entry) => entry.id === (serverId ?? activeServerId())),
+        }}
         unreadAgentIds={unreadAgentIds()}
         onMarkAgentRead={(agentId) => void markAgentChatRead(agentId)}
         onMarkAgentUnread={

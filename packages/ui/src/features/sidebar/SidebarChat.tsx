@@ -52,6 +52,7 @@ import { SidebarFooter, SidebarProfileMenu, UpdateAppButton } from "./SidebarFoo
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
 import { SidebarPill } from "./SidebarPill";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
+import { SidebarThreadShelves } from "./SidebarThreadShelves";
 import { SidebarUsage } from "./SidebarUsage";
 import type { SidebarPages } from "./sidebar-pages";
 import { sidebarPinnedItemKey } from "./sidebar-pins";
@@ -486,6 +487,7 @@ function SidebarListViewSwitch() {
 
 function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => void }) {
   const {
+    chatListView,
     dropSidebarNativeDrag,
     draggingKind,
     handleListDragLeave,
@@ -503,6 +505,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
   const recent = useRecentChats();
   const groups = useSidebarChatDockGroups(recent);
   const dockOpen = useSidebarDockOpenState(groups);
+  const activeThreads = () => (chatListView() === "active" ? props.activeThreads : undefined);
   const [listElement, setListElement] = createSignal<HTMLElement>();
   return (
     <nav
@@ -534,7 +537,9 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             />
             <SidebarSearchField onOpen={props.onOpenSearch} />
           </Show>
-          <SidebarFeaturedAgent />
+          <Show when={!activeThreads()}>
+            <SidebarFeaturedAgent />
+          </Show>
           <Show
             when={props.allMachines}
             fallback={
@@ -550,14 +555,25 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
                 >
                   <SidebarEmptyState />
                 </Show>
-                <SidebarPinnedGroup />
+                <Show when={!activeThreads()}>
+                  <SidebarPinnedGroup />
+                </Show>
               </>
             }
           >
             {(view) => <SidebarMachineNotices view={view()} />}
           </Show>
-          <SidebarChatNeedsYou chats={groups().waiting} />
-          <SidebarChatDock groups={groups()} open={dockOpen} />
+          <Show
+            when={activeThreads()}
+            fallback={
+              <>
+                <SidebarChatNeedsYou chats={groups().waiting} />
+                <SidebarChatDock groups={groups()} open={dockOpen} />
+              </>
+            }
+          >
+            {(model) => <SidebarThreadShelves chats={recent()} model={model()} />}
+          </Show>
         </div>
       </div>
       {/* The free area takes the room under a short list. */}

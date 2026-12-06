@@ -9,6 +9,7 @@ import { accountUsageProviderRows } from "@pokebots/ui/features/account/account-
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
+import type { SidebarThreadPhase } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import {
   SIDEBAR_DOCK_FOLDERS_VIEW_ID,
   type SidebarAgentState,
@@ -198,7 +199,10 @@ function ChatSidebar(props: Parameters<typeof Sidebar>[0]) {
       current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
     );
   return (
-    <div class="app-frame" style={{ width: compact() ? "80px" : "300px", height: "100vh" }}>
+    <div
+      class="app-frame"
+      style={{ width: compact() ? "80px" : props.largeTitle ? "min(390px, 100vw)" : "300px", height: "100vh" }}
+    >
       <Sidebar
         {...props}
         compact={compact()}
@@ -353,6 +357,46 @@ export const LiveThreads: Story = {
     agentThreads: liveAgentThreads,
   },
 };
+
+const shelfThreadPhases = {
+  working: "working",
+  waiting: "waiting",
+  failed: "failed",
+  idle: "done",
+  queued: "working",
+  awaiting: "working",
+} satisfies Record<ThreadStatus["kind"], SidebarThreadPhase>;
+
+const threadShelves = {
+  ...LiveThreads.args,
+  activeThreads: {
+    main: () => undefined,
+    preference: (_serverId, _agentId, threadId) => {
+      if (threadId === "b-mobile") return { pinned: true };
+      if (threadId === "b-logs") return { snoozed: { at: Date.now(), until: Date.now() + 3_600_000 } };
+      if (threadId === "r-tiers") return { settledAt: Date.now() };
+      return {};
+    },
+    update: fn(),
+    reconnecting: () => false,
+  },
+  agentThreads: {
+    ...liveAgentThreads,
+    activity: (agentId) =>
+      (liveThreads[agentId] ?? []).map((thread) => ({
+        id: thread.id,
+        title: thread.title,
+        activity: {
+          phase: shelfThreadPhases[thread.status.kind],
+          eventAt: Date.parse(thread.updatedAt),
+          unread: (thread.unread ?? 0) > 0,
+        },
+      })),
+  },
+} satisfies Story["args"];
+
+export const ThreadShelves: Story = { args: threadShelves };
+export const ThreadShelvesOnPhone: Story = { args: { ...threadShelves, largeTitle: true } };
 
 /** No folders: the dock holds "Working" and "Settled". */
 export const NoFolders: Story = {

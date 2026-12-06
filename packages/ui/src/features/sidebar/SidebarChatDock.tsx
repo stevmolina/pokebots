@@ -45,10 +45,11 @@ import {
  * Rows of the open list, in the order given. `compact` rows show the name alone, without the last
  * message, and `note` replaces the time at the end of a row, such as how long a snooze lasts.
  */
-function SidebarChatRows(rowsProps: {
+export function SidebarChatRows(rowsProps: {
   chats: readonly SidebarChatItem[];
   compact?: boolean | undefined;
   card?: boolean | undefined;
+  pinned?: boolean | undefined;
   note?: ((chat: SidebarChatItem) => string | undefined) | undefined;
 }) {
   return (
@@ -60,7 +61,15 @@ function SidebarChatRows(rowsProps: {
     >
       {/* Keyed by chat, so a new order after a message keeps each row, its focus and its menu. */}
       <For each={rowsProps.chats} keyed={(chat) => `${chat.kind}:${chat.id}`}>
-        {(chat) => <SidebarChatRow chat={chat()} look="row" note={rowsProps.note?.(chat())} card={rowsProps.card} />}
+        {(chat) => (
+          <SidebarChatRow
+            chat={chat()}
+            look="row"
+            pinned={rowsProps.pinned === true}
+            note={rowsProps.note?.(chat())}
+            card={rowsProps.card}
+          />
+        )}
       </For>
     </div>
   );
@@ -214,7 +223,7 @@ function useChatUnread() {
 }
 
 /** The body of a group. It is in the DOM while closed, so it opens and closes with the section motion. */
-function SidebarDockBody(bodyProps: { id: string; open: boolean; children: JSX.Element }) {
+export function SidebarChatBody(bodyProps: { id: string; open: boolean; children: JSX.Element }) {
   return (
     <div
       class="sidebar-section-collapse"
@@ -281,7 +290,7 @@ function SidebarDockGroup(groupProps: {
           />
         </Button>
       </header>
-      <SidebarDockBody id={groupProps.id} open={open()}>
+      <SidebarChatBody id={groupProps.id} open={open()}>
         <SidebarChatRows
           chats={groupProps.chats}
           compact={groupProps.compact}
@@ -289,7 +298,7 @@ function SidebarDockGroup(groupProps: {
           note={groupProps.note}
         />
         {groupProps.children}
-      </SidebarDockBody>
+      </SidebarChatBody>
     </section>
   );
 }
@@ -331,13 +340,13 @@ function SidebarDockFolder(folderProps: {
         name={customSectionById().get(sectionId())?.name ?? ""}
         dock={{ count: deep().length, unread: deep().some(unread), open: open(), onToggle: folderProps.onToggle }}
       />
-      <SidebarDockBody id={sectionId()} open={open()}>
+      <SidebarChatBody id={sectionId()} open={open()}>
         <SidebarChatRows chats={folderProps.groups.bySection.get(sectionId()) ?? []} />
         <For each={sectionChildren(sectionId())}>
           {(childId) => <SidebarChatFolder sectionId={childId} depth={1} groups={folderProps.groups} />}
         </For>
         <SidebarSectionDraft parentId={sectionId()} />
-      </SidebarDockBody>
+      </SidebarChatBody>
     </section>
   );
 }
@@ -613,7 +622,7 @@ function closedGroupsOf(row: HTMLElement): string[] {
  * unread chat is in view.
  */
 export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefined; open: SidebarDockOpenState }) {
-  const { sectionIsCollapsed, toggleSection } = useSidebarScope();
+  const { sectionIsCollapsed, toggleSection, props } = useSidebarScope();
   const { t } = useText();
   const [count, setCount] = createSignal(0);
   let frame: number | null = null;
@@ -656,7 +665,9 @@ export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefin
     if (!row) return;
     const opened = closedGroupsOf(row);
     for (const groupId of opened) {
-      if (
+      if (groupId.startsWith("thread-shelf:")) {
+        props.onToggleSection(groupId);
+      } else if (
         jumpProps.open.folderIds().includes(groupId) ||
         groupId === SIDEBAR_DOCK_WORKING_ID ||
         groupId === SIDEBAR_UNASSIGNED_SECTION_ID
