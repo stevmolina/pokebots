@@ -4,6 +4,7 @@ import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/messa
 import { untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
+import { useAllMachines } from "../servers/all-machines-context";
 import { useServers } from "../servers/servers-context";
 import { agentTasksPort } from "./agent-tasks-port";
 import { createAgentTasks } from "./agent-tasks-state";
@@ -25,6 +26,7 @@ const AgentTasks = createSimpleContext({
       return !server || server.kind === "local";
     };
     return createAgentTasks({
+      lists: useAllMachines().listsFor(scopeServerId),
       port: () => agentTasksPort(scopeServerId),
       activeAgentId,
       queuedMessageMovable: () => local() || activeServerSupportsCapability("agent-queue-task-v1"),
@@ -40,7 +42,7 @@ const AgentTasks = createSimpleContext({
       // A server switch or reconnect reads the lists again, and so does a start of the agent.
       reloadKey: () => {
         const server = activeServer();
-        return `${server?.id ?? ""}:${server?.state ?? ""}:${agentStatus().phase}`;
+        return `${server?.connectionSequence ?? ""}:${agentStatus().phase}`;
       },
     });
   },

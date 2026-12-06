@@ -138,6 +138,8 @@ export function AgentEventBridge() {
   } = useConversation();
   const {
     setActiveTurns,
+    finishSending,
+    currentQueue,
     setTurnProgress,
     setTurnStepLines,
     setFailedTurns,
@@ -300,14 +302,14 @@ export function AgentEventBridge() {
         setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
         return;
       }
-      case "queue-changed":
-        queueSnapshotRequests.set(event.snapshot.agentId, (queueSnapshotRequests.get(event.snapshot.agentId) ?? 0) + 1);
+      case "queue-changed": {
+        const queue = currentQueue(event.snapshot);
+        queueSnapshotRequests.set(queue.agentId, (queueSnapshotRequests.get(queue.agentId) ?? 0) + 1);
         setQueues((current) =>
-          sameData(current[event.snapshot.agentId], event.snapshot)
-            ? current
-            : { ...current, [event.snapshot.agentId]: event.snapshot },
+          sameData(current[queue.agentId], queue) ? current : { ...current, [queue.agentId]: queue },
         );
         return;
+      }
       case "waits-changed":
         waitSnapshotRequests.set(event.snapshot.agentId, (waitSnapshotRequests.get(event.snapshot.agentId) ?? 0) + 1);
         setWaits((current) =>
@@ -333,7 +335,7 @@ export function AgentEventBridge() {
         setBrowserControlState(event.state);
         return;
       case "turn-started":
-        completedTurnByAgent.delete(event.agentId);
+        finishSending(event.agentId);
         setTurnProgress((current) => {
           delete current[event.agentId];
         });
@@ -346,6 +348,8 @@ export function AgentEventBridge() {
         return;
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
+        finishSending(event.agentId);
+        queueSnapshotRequests.set(event.agentId, (queueSnapshotRequests.get(event.agentId) ?? 0) + 1);
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
         retryNotices.clearAtTurnEnd(bannerKey, setConversationErrors, setConversationErrorRuns);
         setTurnProgress((current) => {
@@ -357,7 +361,9 @@ export function AgentEventBridge() {
             : withoutAgent(current, event.agentId),
         );
         setActiveTurns((current) =>
-          current[event.agentId] === null ? current : { ...current, [event.agentId]: null },
+          current[event.agentId] && current[event.agentId] !== event.turnId
+            ? current
+            : { ...current, [event.agentId]: null },
         );
         // A steer refusal is about the turn that ended. Kept, it shows below the turn's last reply (#3206).
         setUiErrors((current) => {
@@ -561,7 +567,12 @@ export function AgentEventBridge() {
   // Main sends a snapshot many times a second while agents work. A value that did not change keeps
   // its object, so the readers of all agents do not run again.
   function applyAgentRuntimeSnapshot(snapshot: AgentRuntimeSnapshot): void {
-    const runtimeTurns = new Map(snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId]));
+    const runtimeTurns = new Map(
+      snapshot.activeTurns
+        .filter((turn) => completedTurnByAgent.get(turn.agentId) !== turn.turnId)
+        .map((turn) => [turn.agentId, turn.turnId]),
+    );
+    for (const agentId of runtimeTurns.keys()) finishSending(agentId);
     setActiveTurns((current) => keepEqualRecord(current, Object.fromEntries(runtimeTurns)));
     setTurnProgress((current) => {
       for (const agentId of Object.keys(current)) {
@@ -610,9 +621,12 @@ export function AgentEventBridge() {
         ),
       ),
     );
-    setQueues((current) =>
-      keepEqualRecord(current, reconcileQueuesWithRuntimeWork(current, snapshot.work, runtimeTurns)),
+    const work = snapshot.work.filter(
+      (item) =>
+        (item.status !== "starting" && item.status !== "running") ||
+        completedTurnByAgent.get(item.agentId) !== item.turnId,
     );
+    setQueues((current) => keepEqualRecord(current, reconcileQueuesWithRuntimeWork(current, work, runtimeTurns)));
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
     // A cut approval keeps a new list: each change of the list reads its whole copy again, and a read
     // can fail before a joined server connects.

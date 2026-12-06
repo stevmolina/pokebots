@@ -35,6 +35,7 @@ import { useAgentReadTracking } from "../agents/agent-read-tracking";
 import { appendLatestRuntimeMessages, attentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { useAllMachines } from "../servers/all-machines-context";
 import { useServers } from "../servers/servers-context";
 import { notifyTeamTyping } from "../team/team-typing";
 import { useWindowPage } from "../window/window-page-context";
@@ -177,7 +178,12 @@ const Conversation = createSimpleContext({
         clearUiErrors(currentText().t("chat.errorStatus.readState"));
     });
 
-    const [conversations, writeConversations] = createStore<Record<string, ConversationState>>({});
+    const allMachines = useAllMachines();
+    const sidebarServerId = untrack(activeServerId);
+    const previousReads = untrack(() => allMachines.sidebarEntry(sidebarServerId)?.reads ?? {});
+    const [conversations, writeConversations] = createStore<Record<string, ConversationState>>(
+      Object.fromEntries(Object.entries(previousReads).map(([id, read]) => [id, { messages: [], read }])),
+    );
     const rawAgentMessageBodies = new Map<string, string>();
     /** The streamed text that arrived since the last frame, in arrival order. */
     let queuedDeltas: ConversationDeltaEvent[] = [];
@@ -195,6 +201,8 @@ const Conversation = createSimpleContext({
         update(current[agentId]);
       });
     }
+
+    const { startSending } = useTurns();
 
     // These maps are read projections for the sidebar and Dynamic Island.
     const unreadReplies = createMemo(() =>
@@ -395,6 +403,7 @@ const Conversation = createSimpleContext({
     }
 
     function applyConversationReads(reads: Record<string, ConversationReadState>): void {
+      allMachines.rememberReads(sidebarServerId, reads);
       setConversations((current) => {
         for (const [agentId, conversation] of Object.entries(current)) {
           const read = reads[agentId];
@@ -409,6 +418,7 @@ const Conversation = createSimpleContext({
     }
 
     function applyConversationReadState(agentId: string, state: ConversationReadState): void {
+      allMachines.rememberRead(sidebarServerId, agentId, state);
       updateConversation(agentId, (conversation) => {
         conversation.read = state;
       });
@@ -1111,6 +1121,7 @@ const Conversation = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       const attachmentKinds = takeAttachmentKinds(attachmentDraftIds);
+      const finishSending = queueOnly ? undefined : startSending(serverId, agentId);
       try {
         const input = {
           agentId,
@@ -1155,6 +1166,8 @@ const Conversation = createSimpleContext({
         });
         const { t, errorMessage } = currentText();
         return { error: errorMessage(error, t("chat.errorStatus.send")) };
+      } finally {
+        finishSending?.();
       }
     }
 

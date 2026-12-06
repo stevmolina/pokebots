@@ -88,12 +88,16 @@ export function presentQueueDeliveries(input: {
  * Returns the snapshot it was given when nothing matched, so a caller can leave
  * its state untouched rather than re-render an identical queue.
  */
-export function queueAfterTurnCompleted(snapshot: QueueSnapshot, turnId: string): QueueSnapshot {
+export function queueAfterTurnCompleted(
+  snapshot: QueueSnapshot,
+  turnId: string,
+  includeUnassigned = true,
+): QueueSnapshot {
   const deliveries = snapshot.deliveries.filter(
     (delivery) =>
       !(
         (delivery.status === "starting" || delivery.status === "running") &&
-        (delivery.turnId === null || delivery.turnId === turnId)
+        ((includeUnassigned && delivery.turnId === null) || delivery.turnId === turnId)
       ),
   );
   return deliveries.length === snapshot.deliveries.length ? snapshot : { ...snapshot, deliveries };

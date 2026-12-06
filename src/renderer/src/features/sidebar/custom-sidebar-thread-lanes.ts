@@ -13,7 +13,9 @@ import { createThreadActivity } from "../agent-threads/thread-activity";
  */
 export function useCustomSidebarThreadLanes(input: {
   agentList: () => readonly AgentProfile[];
-  activeServerId: () => string;
+  /** The current roster has loaded from the host. */
+  ready: () => boolean;
+  connectionSequence: () => number | undefined;
   /** The agent whose chat shows now, or undefined while a channel or a person shows. */
   shownAgent: () => AgentProfile | undefined;
   /** The agent works now. Its thread list loads before the others. */
@@ -30,18 +32,18 @@ export function useCustomSidebarThreadLanes(input: {
    */
   const requestedThreadLists = new Set<string>();
   createEffect(
-    () =>
-      agentTasks.available()
-        ? input
-            .agentList()
-            .map((agent) => `${input.activeServerId()}/${agent.id}`)
-            .filter((key) => !requestedThreadLists.has(key))
-        : [],
-    (keys) => {
-      for (const key of keys) requestedThreadLists.add(key);
+    () => ({
+      agents: input.ready() && agentTasks.available() ? input.agentList() : [],
+      sequence: input.connectionSequence(),
+    }),
+    ({ agents, sequence }, previous) => {
+      if (sequence !== previous?.sequence) requestedThreadLists.clear();
+      const requested = agents.filter((agent) => !requestedThreadLists.has(agent.id));
+      for (const agent of requested) requestedThreadLists.add(agent.id);
       agentTasks.loadTasksInBackground(
-        keys.map((key) => key.slice(key.indexOf("/") + 1)),
+        requested.map((agent) => agent.id),
         input.working,
+        true,
       );
     },
   );

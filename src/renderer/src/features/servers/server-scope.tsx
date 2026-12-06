@@ -31,6 +31,7 @@ import { useSetup } from "../onboarding/onboarding-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { usePresence } from "../team/team-context";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
+import { useAllMachines } from "./all-machines-context";
 import { recordDesktopConnection } from "./connection-log-sink";
 import {
   deleteRemoteWorkspaceFrame,
@@ -69,6 +70,7 @@ const ServerScope = createSimpleContext({
   init: () => {
     const { centralAuth } = useAuth();
     const { setupState } = useSetup();
+    const allMachines = useAllMachines();
     const { servers, activeServerId, initialServersReady, serverLoadRequest, serversLoaded } = useServers();
     const {
       pendingAgentSelection,
@@ -260,6 +262,7 @@ const ServerScope = createSimpleContext({
       if (!isCurrent()) return;
       setAgentStatus(status);
       setModelOptions(models);
+      allMachines.rememberWorkspace(serverId, agents);
       if (reads) applyConversationReads(reads);
       applyStoredAgents(agents);
       reconcileActiveServerPins(agents.map((agent) => agent.id));
@@ -424,12 +427,16 @@ const ServerScope = createSimpleContext({
           if (!key || connection.hasContent) return;
           const [account = "", serverId = ""] = key.split("\0");
           const frame = readRemoteWorkspaceFrame(account, serverId);
-          if (!frame?.agents.length) return;
-          setModelOptions(frame.models);
-          applyFrameAgents(frame.agents);
-          applyUserHiddenAgents(frame.hiddenAgents);
-          setFrameChannels(frame.channels);
-          const layout = frame.sidebarLayout;
+          const cached = allMachines.sidebarEntry(serverId);
+          const agents = cached?.agents ?? frame?.agents ?? [];
+          if (agents.length === 0) return;
+          if (frame) {
+            setModelOptions(frame.models);
+            applyUserHiddenAgents(frame.hiddenAgents);
+            setFrameChannels(frame.channels);
+          }
+          applyFrameAgents(agents, cached !== null);
+          const layout = cached?.layout ?? frame?.sidebarLayout;
           if (layout) setSidebarLayout((current) => (layout.revision >= current.revision ? layout : current));
           setConnection((draft) => {
             draft.hasContent = true;

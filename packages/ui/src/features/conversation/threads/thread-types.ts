@@ -21,6 +21,8 @@ export interface ThreadItem {
   title: string;
   updatedAt: string;
   status: ThreadStatus;
+  /** The last state received from a server while it reconnects. */
+  reconnecting?: boolean | undefined;
   /** The agent messages in the thread that the user has not read. Absent when the host keeps no read mark. */
   unread?: number | undefined;
   /**

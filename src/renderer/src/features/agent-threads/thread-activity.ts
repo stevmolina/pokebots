@@ -53,13 +53,13 @@ export function createThreadActivity() {
     const state = mainStates()[agentId];
     if (state?.kind === "waiting") return state;
     // A background subagent that runs on after its turn keeps the agent's own chat at work.
-    if (turns.subagentTurns()[agentId]) return { kind: "working" };
+    if (turns.sendingTurns()[agentId] !== undefined || turns.subagentTurns()[agentId]) return { kind: "working" };
     return isAgentWorking(agentId, turns.activeTurns(), turns.queues()) ? { kind: "working" } : null;
   }
 
   /** A side thread: a running turn that waits for the user, or works. */
   function sideState(task: AgentTask): ThreadActivityState | null {
-    if (task.state !== "running") return null;
+    if (task.state !== "running" && !tasks.sendingToTask(task.id)) return null;
     const prompt = turns.pendingPrompts()[attentionKey(task.agentId, task.threadId)];
     const approval = turns
       .approvals()

@@ -51,7 +51,7 @@ interface ChatView {
   nameMark?: () => JSX.Element | null;
   /** The chat's id, unique across agents and channels. */
   id: string;
-  /** The agent whose side threads show under the row. Undefined for a channel or an agent of another server. */
+  /** The agent whose side threads show under the row. Undefined for a channel. */
   threadsAgent?: AgentProfile | undefined;
   name: string;
   preview: string;
@@ -159,7 +159,8 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
       return props.allMachines ? marks.agent(agent().id) : props.chatServer;
     },
     get threadsAgent() {
-      return elsewhere() ? undefined : agent();
+      const current = agent();
+      return elsewhere() && !props.agentThreads?.threads(current.id).length ? undefined : current;
     },
     avatar: () => <AgentAvatar agent={agent()} motion="idle" mood={mood()} />,
     mark: () => <SidebarAgentIndicator state={markState} />,
@@ -313,7 +314,13 @@ function SidebarChatView(viewProps: {
   const threads = () => {
     const model = sidebarProps.agentThreads;
     const agent = view.threadsAgent;
-    return viewProps.look === "row" && !sidebarProps.compact && model && agent ? { model, agent } : undefined;
+    if (viewProps.look !== "row" || sidebarProps.compact || !model || !agent) return undefined;
+    const machines = sidebarProps.allMachines;
+    const ref = machines?.agentServers.get(agent.id);
+    return {
+      agent,
+      model: ref && ref.serverId !== machines?.activeServerId ? { ...model, onNew: undefined } : model,
+    };
   };
   // The preview can end with its own full stop, so the label does not add a second one.
   const label = () =>

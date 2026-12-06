@@ -2,9 +2,11 @@ import type { ChatWindowTarget } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
+import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "@pokebots/ui/features/sidebar/sidebar-pins";
+import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@pokebots/ui/features/team/TeamPersonAvatar";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
@@ -68,6 +70,10 @@ export function WorkspaceSidebar(props: {
   const platform = usePlatform();
   const channels = useChannels();
   const serverScope = useServerScope();
+  const activeServerReloading = () =>
+    activeServer()?.kind === "remote" &&
+    !serverScope.loaded() &&
+    (serverScope.connection.hasContent || props.reconnect.some((server) => server.id === activeServerId()));
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   // The chats that main shows in a window of their own. Main sends the list on each change.
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
@@ -123,7 +129,8 @@ export function WorkspaceSidebar(props: {
   const { agentStates: sidebarAgentStates, agentMoods } = createAgentActivity();
   const threadLanes = useCustomSidebarThreadLanes({
     agentList,
-    activeServerId,
+    ready: serverScope.loaded,
+    connectionSequence: () => activeServer()?.connectionSequence,
     shownAgent: () => (activeDirectMember() || channels.state.selectedId ? undefined : activeAgent()),
     working: (agentId) => sidebarAgentStates()[agentId]?.kind === "working",
   });
@@ -224,6 +231,7 @@ export function WorkspaceSidebar(props: {
           tabs: agentThreads,
           activeAgentId,
           waits,
+          reconnecting: activeServerReloading,
           openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
           onNew: newAgentThread(),
         }),
@@ -294,22 +302,74 @@ export function WorkspaceSidebar(props: {
     if (!allMachinesOn()) return undefined;
     const hidden = userHiddenAgentIds();
     return mergeAllMachinesSidebar({
-      sources: allMachines.sources({
-        serverId: activeServerId(),
-        agents: agentList().filter((agent) => !hidden.has(agent.id)),
-        // A hidden agent has no row, so it must not light the dot of its machine's chip either.
-        agentStates: Object.fromEntries(
-          Object.entries(sidebarAgentStates()).filter(([agentId]) => !hidden.has(agentId)),
-        ),
-        agentMoods: agentMoods(),
-        layout: sidebarLayout(),
-        threadWaits: threadLanes()?.threads.some(
-          (entry) => entry.state.kind === "waiting" && !hidden.has(entry.agentId),
-        ),
-      }),
+      sources: allMachines.sources(
+        {
+          serverId: activeServerId(),
+          reconnecting: activeServerReloading(),
+          agents: agentList().filter((agent) => !hidden.has(agent.id)),
+          // A hidden agent has no row, so it must not light the dot of its machine's chip either.
+          agentStates: Object.fromEntries(
+            Object.entries(sidebarAgentStates()).filter(([agentId]) => !hidden.has(agentId)),
+          ),
+          agentMoods: agentMoods(),
+          layout: sidebarLayout(),
+          threadWaits: threadLanes()?.threads.some(
+            (entry) => entry.state.kind === "waiting" && !hidden.has(entry.agentId),
+          ),
+        },
+        agentListSettled(),
+      ),
       activeServerId: activeServerId(),
       filter: allMachines.filter(),
     });
+  });
+
+  const reconnectingAgentIds = createMemo(() => {
+    const merged = allMachinesSidebar();
+    return merged
+      ? new Set([...merged.agentServers].flatMap(([id, ref]) => (ref.reconnecting ? [id] : [])))
+      : new Set(activeServerReloading() ? agentList().map((agent) => agent.id) : []);
+  });
+  const sidebarThreads = createMemo((): SidebarAgentThreads | undefined => {
+    const own = sideThreads();
+    if (!allMachinesOn()) return own;
+    const other = (id: string) => {
+      const ref = allMachinesSidebar()?.agentServers.get(id);
+      return ref && ref.serverId !== activeServerId() ? ref : undefined;
+    };
+    return {
+      threads: (id) => {
+        const ref = other(id);
+        if (!ref) return own?.threads(id) ?? [];
+        const [lists] = allMachines.listsFor(ref.serverId);
+        return (lists.snapshots[ref.agentId]?.tasks ?? [])
+          .filter((task) => task.state !== "closed")
+          .map((task) => {
+            const item = sideThreadItem(task, undefined, lists.unread[ref.agentId]?.[task.id] ?? 0);
+            return ref.reconnecting ? { ...item, reconnecting: true } : item;
+          })
+          .sort(compareThreadItems);
+      },
+      openId: (id) => own?.openId(id),
+      load: (id) => {
+        if (!other(id)) own?.load(id);
+      },
+      onOpen: (id, threadId) => {
+        const ref = other(id);
+        if (ref) void machineAgents.openAgent(ref.serverId, ref.agentId, threadId);
+        else own?.onOpen(id, threadId);
+      },
+      onNew: own?.onNew,
+    };
+  });
+  const sidebarThreadLanes = createMemo(() => {
+    const current = threadLanes();
+    return {
+      ...current,
+      threads: current.threads.map((thread) =>
+        reconnectingAgentIds().has(thread.agentId) ? { ...thread, reconnecting: true } : thread,
+      ),
+    };
   });
 
   return (
@@ -469,7 +529,7 @@ export function WorkspaceSidebar(props: {
         onDeleteAgent={deleteAgent}
         userHiddenAgents={allMachinesOn() ? [] : userHiddenAgents()}
         userHiddenAgentsWork={userHiddenAgentsWork()}
-        threadLanes={threadLanes()}
+        threadLanes={sidebarThreadLanes()}
         unreadAgentIds={unreadAgentIds()}
         onMarkAgentRead={(agentId) => void markAgentChatRead(agentId)}
         onMarkAgentUnread={
@@ -482,7 +542,8 @@ export function WorkspaceSidebar(props: {
         onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}
         onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}
         onNewAgentThread={newAgentThread()}
-        agentThreads={sideThreads()}
+        agentThreads={sidebarThreads()}
+        reconnectingAgentIds={reconnectingAgentIds()}
         onOpenAgentWindow={
           platform.landingPreview
             ? undefined
@@ -508,7 +569,7 @@ export function WorkspaceSidebar(props: {
           </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
-        agentsConnecting={agentListConnecting()}
+        agentsConnecting={agentListConnecting() && !allMachinesSidebar()?.agents.length}
         emptyAction={
           agentList().length === 0 && agentListSettled()
             ? {

@@ -83,3 +83,29 @@ describe("allMachinesSearchAgents", () => {
     expect(ordered.every((agent) => merged.agentServers.get(agent.id)?.serverId === "vps-2")).toBe(true);
   });
 });
+
+describe("mergeAllMachinesSidebar", () => {
+  it("keeps the last preview and unread status of a reconnecting server through a switch", () => {
+    const agent = { ...makeAgent("research", "Research"), preview: "The report is ready." };
+    const source: AllMachinesSource = {
+      serverId: "remote",
+      agents: [agent],
+      agentStates: { research: { kind: "unread", count: 2 } },
+      agentMoods: {},
+      layout: null,
+      reconnecting: true,
+    };
+
+    for (const activeServerId of ["local", "remote"]) {
+      const sidebar = mergeAllMachinesSidebar({ sources: [source], activeServerId, filter: null });
+      const [row] = sidebar.agents;
+      expect(row?.preview).toBe(agent.preview);
+      expect(row && sidebar.agentStates[row.id]).toEqual({ kind: "unread", count: 2 });
+      expect(row && sidebar.agentServers.get(row.id)).toEqual({
+        serverId: "remote",
+        agentId: agent.id,
+        reconnecting: true,
+      });
+    }
+  });
+});

@@ -8,7 +8,7 @@ import {
 import type { AppTextKey } from "@pokebots/i18n";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
@@ -36,14 +36,48 @@ export function isAgentTaskEvent(event: { type: string }): event is AgentTaskEve
   );
 }
 
-interface AgentTasksState {
-  /** The task list of each agent that loaded one, by agent id. */
+export interface AgentTaskLists {
   snapshots: Record<string, AgentTasksSnapshot>;
-  /** The conversation of each task that loaded one, by task id. */
-  conversations: Record<string, ConversationSnapshot>;
-  /** The number of agent messages that the person has not read in each open thread, by agent id and task id. */
   unread: Record<string, Record<string, number>>;
-  /** What each opened thread knows of its messages before the loaded ones, by task id. */
+}
+
+/** Keep fields that the released task event leaves to the list response. */
+export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasksSnapshot | undefined) {
+  const stored = new Map(previous?.tasks.map((task) => [task.id, task]));
+  let staleQueue = false;
+  const tasks = snapshot.tasks.map((task) => {
+    const held = stored.get(task.id);
+    if (!held) return task;
+    const next = { ...task };
+    if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
+    if (task.queue === undefined && held.queue) {
+      const waiting = new Set(task.queuedMessages.map((message) => message.deliveryId));
+      next.queue = held.queue.filter((delivery) => waiting.has(delivery.id)).map((delivery) => ({ ...delivery }));
+      if (queuedKey(task) !== queuedKey(held)) staleQueue = true;
+    }
+    if (task.awaitedReplies === undefined && held.awaitedReplies) {
+      next.awaitedReplies = held.awaitedReplies.map((reply) => ({ ...reply }));
+      // A turn that ends can have sent a request, and a turn that starts can read an answer. A queued
+      // request starts, or a person cancels it, with no change of the thread's state.
+      const changed = task.state !== held.state && (task.state === "idle" || held.awaitedReplies.length > 0);
+      if (changed || held.awaitedReplies.some((reply) => reply.status === "queued")) staleQueue = true;
+    }
+    return next;
+  });
+  return { tasks, staleQueue };
+}
+
+/** What the waiting messages of a task are, as each list of the task gives them. */
+function queuedKey(task: AgentTask): string {
+  return JSON.stringify(task.queuedMessages.map((message) => [message.deliveryId, message.text]));
+}
+
+export function taskUnreadKey(snapshot: AgentTasksSnapshot): string {
+  return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.outcome}:${task.updatedAt}`).join("|");
+}
+
+interface AgentTasksState {
+  conversations: Record<string, ConversationSnapshot>;
   history: Record<string, TaskHistory>;
 }
 
@@ -125,6 +159,7 @@ export interface AgentTasksOptions {
    * again, for example when the agent starts again.
    */
   reloadKey: () => unknown;
+  lists?: [AgentTaskLists, StoreSetter<AgentTaskLists>];
 }
 
 /**
@@ -151,7 +186,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
   const scopeIsCurrent = createScopeGuard();
   const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
   onCleanup(backgroundReads.clear);
-  const [state, setState] = createStore<AgentTasksState>({ snapshots: {}, conversations: {}, unread: {}, history: {} });
+  const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
+  const [state, setState] = createStore<AgentTasksState>({ conversations: {}, history: {} });
+  const [taskSends, setTaskSends] = createSignal<ReadonlyMap<string, symbol>>(new Map());
+  function finishTaskSend(taskId: string, token?: symbol): void {
+    setTaskSends((current) => {
+      const pending = current.get(taskId);
+      if (!pending || (token && pending !== token)) return current;
+      const next = new Map(current);
+      next.delete(taskId);
+      return next;
+    });
+  }
   const listRequests = new Map<string, number>();
   const readRequests = new Map<string, number>();
   const unreadRequests = new Map<string, number>();
@@ -248,34 +294,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   function setSnapshot(snapshot: AgentTasksSnapshot): boolean {
     const ids = new Set(snapshot.tasks.map((task) => task.id));
-    // An event handler runs this too: the stored list is input here, not a dependency.
-    const stored = untrack(() => {
-      const byId = new Map<string, AgentTask>();
-      for (const task of state.snapshots[snapshot.agentId]?.tasks ?? []) byId.set(task.id, task);
-      return byId;
-    });
-    let staleQueue = false;
-    const tasks = snapshot.tasks.map((task) => {
-      const held = stored.get(task.id);
-      if (!held) return task;
-      const next = { ...task };
-      if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
-      if (task.queue === undefined && held.queue) {
-        const waiting = new Set(task.queuedMessages.map((message) => message.deliveryId));
-        next.queue = held.queue.filter((delivery) => waiting.has(delivery.id)).map((delivery) => ({ ...delivery }));
-        if (queuedKey(task) !== queuedKey(held)) staleQueue = true;
-      }
-      if (task.awaitedReplies === undefined && held.awaitedReplies) {
-        next.awaitedReplies = held.awaitedReplies.map((reply) => ({ ...reply }));
-        // A turn that ends can have sent a request, and a turn that starts can read an answer. A queued
-        // request starts, or a person cancels it, with no change of the thread's state.
-        const changed = task.state !== held.state && (task.state === "idle" || held.awaitedReplies.length > 0);
-        if (changed || held.awaitedReplies.some((reply) => reply.status === "queued")) staleQueue = true;
-      }
-      return next;
+    const { tasks, staleQueue } = mergeTaskList(
+      snapshot,
+      untrack(() => lists.snapshots[snapshot.agentId]),
+    );
+    for (const task of tasks) {
+      if (task.state !== "idle") finishTaskSend(task.id);
+    }
+    setLists((current) => {
+      current.snapshots[snapshot.agentId] = { ...snapshot, tasks };
     });
     setState((current) => {
-      current.snapshots[snapshot.agentId] = { ...snapshot, tasks };
       for (const [taskId, conversation] of Object.entries(current.conversations)) {
         if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) {
           delete current.conversations[taskId];
@@ -285,11 +314,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
       }
     });
     return staleQueue;
-  }
-
-  /** What the waiting messages of a task are, as each list of the task gives them. */
-  function queuedKey(task: AgentTask): string {
-    return JSON.stringify(task.queuedMessages.map((message) => [message.deliveryId, message.text]));
   }
 
   function applySnapshot(snapshot: AgentTasksSnapshot): boolean {
@@ -511,22 +535,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
    * another device. When a waiting message of a thread changed, the list is read again for its queue.
    */
   function applyTasksChanged(snapshot: AgentTasksSnapshot): void {
-    const stored = untrack(() => state.snapshots[snapshot.agentId]);
+    const stored = untrack(() => lists.snapshots[snapshot.agentId]);
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     // Each progress line sends a list too. Only a saved message or an end of a turn changes a count.
-    const before = stored ? untrack(() => unreadKey(stored)) : undefined;
+    const before = stored ? untrack(() => taskUnreadKey(stored)) : undefined;
     const staleQueue = applySnapshot(snapshot);
     if (staleQueue || (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id))))
       void loadTasks(snapshot.agentId);
     // The host sends no event when a read mark moves, so a changed list reads the marks again.
-    else if (unreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
+    else if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
   }
 
   /** What a thread's unread count can follow: the threads, their states and their last changes. */
-  function unreadKey(snapshot: AgentTasksSnapshot): string {
-    return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.outcome}:${task.updatedAt}`).join("|");
-  }
-
   function applyEvent(event: AgentTaskEvent): void {
     if (event.type === "agent-tasks-changed") applyTasksChanged(event.snapshot);
     else if (event.type === "agent-task-conversation") applyConversation(event.taskId, event.snapshot);
@@ -571,7 +591,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       ...listKey(),
       // A running thread can end while the server is away, and the sidebar shows its agent as working.
       running: untrack(() =>
-        Object.values(state.snapshots).flatMap((snapshot) =>
+        Object.values(lists.snapshots).flatMap((snapshot) =>
           snapshot.tasks.some((task) => task.state === "running") ? [snapshot.agentId] : [],
         ),
       ),
@@ -589,13 +609,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
    * whose list loaded meanwhile, from a read or an event, is not read again. The `first` agents go to
    * the front, such as the agents that work now.
    */
-  function loadTasksInBackground(agentIds: readonly string[], first: (agentId: string) => boolean = () => false): void {
+  function loadTasksInBackground(
+    agentIds: readonly string[],
+    first: (agentId: string) => boolean = () => false,
+    refreshKnown = false,
+  ): void {
     for (const agentId of agentIds) {
-      if (untrack(() => state.snapshots[agentId])) continue;
+      if (!refreshKnown && untrack(() => lists.snapshots[agentId])) continue;
       backgroundReads.queue(
         agentId,
         async () => {
-          if (!scopeIsCurrent() || untrack(() => state.snapshots[agentId])) return;
+          if (!scopeIsCurrent() || (!refreshKnown && untrack(() => lists.snapshots[agentId]))) return;
           // The read keeps its place until the unread counts arrive: they are one more request.
           if (await readList(agentId)) await loadUnread(agentId);
         },
@@ -613,7 +637,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   function setUnread(agentId: string, taskId: string, count: number): void {
-    setState((current) => {
+    setLists((current) => {
       current.unread[agentId] ??= {};
       current.unread[agentId][taskId] = count;
     });
@@ -631,7 +655,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return list(agentId)
       .then((reads) => {
         if (!scopeIsCurrent() || unreadRequests.get(agentId) !== request) return;
-        setState((current) => {
+        setLists((current) => {
           const previous = current.unread[agentId] ?? {};
           current.unread[agentId] = Object.fromEntries(
             reads.map((read) => [
@@ -646,14 +670,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** The agent messages of a thread that the person has not read. An archived thread has none. */
   function unreadCount(task: AgentTask): number {
-    return task.state === "closed" ? 0 : (state.unread[task.agentId]?.[task.id] ?? 0);
+    return task.state === "closed" ? 0 : (lists.unread[task.agentId]?.[task.id] ?? 0);
   }
 
   /** The unread agent messages of all open threads, by agent id. Agents without any are left out. */
   const unreadTotals = createMemo(() => {
     const totals: Record<string, number> = {};
-    for (const agentId of Object.keys(state.unread)) {
-      const total = (state.snapshots[agentId]?.tasks ?? []).reduce((sum, task) => sum + unreadCount(task), 0);
+    for (const agentId of Object.keys(lists.unread)) {
+      const total = (lists.snapshots[agentId]?.tasks ?? []).reduce((sum, task) => sum + unreadCount(task), 0);
       if (total > 0) totals[agentId] = total;
     }
     return totals;
@@ -684,7 +708,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Adds a task that an action returned, so its tab shows before the list event arrives. */
   function rememberTask(task: AgentTask): void {
-    setState((current) => {
+    setLists((current) => {
       const snapshot = current.snapshots[task.agentId];
       if (!snapshot) return;
       const stored = snapshot.tasks.find((entry) => entry.id === task.id);
@@ -795,6 +819,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
       createArtifact === true,
       queueOnly === true,
     ]);
+    const sendToken = Symbol();
+    if (!queueOnly) setTaskSends((current) => new Map(current).set(taskId, sendToken));
     const receipt = await runAction(
       () =>
         port().sendToTask({
@@ -808,12 +834,12 @@ export function createAgentTasks(options: AgentTasksOptions) {
           clientMessageId: message.id,
         }),
       "conversation.threads.error.send",
-    );
+    ).finally(() => finishTaskSend(taskId, sendToken));
     if (receipt === null) message.failed();
     // Tab in the thread's message box: the message that waits goes into the running turn, as Steer on its
     // queue row does. A host that steered it already answers a delivery that does not wait.
     const delivery = steer && isQueuedMessageReceipt(receipt) ? receipt.deliveries[0] : undefined;
-    const activeTurnId = state.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId)?.activeTurnId;
+    const activeTurnId = lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId)?.activeTurnId;
     if (delivery?.status === "queued" && activeTurnId) steerQueuedMessage(agentId, taskId, delivery.id, activeTurnId);
     return receipt !== null;
   }
@@ -833,7 +859,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (!queue) return;
     void queue.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }).catch((error: unknown) => {
       if (!scopeIsCurrent()) return;
-      const task = state.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId);
+      const task = lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId);
       if (task?.activeTurnId !== expectedTurnId) return;
       // A message that left the queue is in the turn already.
       if (!task.queue?.some((delivery) => delivery.id === deliveryId)) return;
@@ -1025,7 +1051,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Moves the read mark of each open thread of an agent with unread messages to its latest message. */
   async function markAllTasksRead(agentId: string): Promise<void> {
-    const unread = (state.snapshots[agentId]?.tasks ?? []).filter((task) => unreadCount(task) > 0);
+    const unread = (lists.snapshots[agentId]?.tasks ?? []).filter((task) => unreadCount(task) > 0);
     await Promise.all(
       unread.map(async (task) => {
         const latestMessageId = (await taskMessages(agentId, task.id)).at(-1)?.id;
@@ -1045,7 +1071,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const active = activeAgentId();
     if (active) agentIds.add(active);
     // A running thread can end while the server is away, and the sidebar shows its agent as working.
-    for (const snapshot of Object.values(state.snapshots))
+    for (const snapshot of Object.values(lists.snapshots))
       if (snapshot.tasks.some((task) => task.state === "running")) agentIds.add(snapshot.agentId);
     for (const agentId of agentIds) {
       void loadTasks(agentId).then((loaded) => {
@@ -1063,7 +1089,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     queuedMessageMovable,
     filesAccepted,
     repliable,
-    snapshot: (agentId: string): AgentTasksSnapshot | undefined => state.snapshots[agentId],
+    sendingToTask: (taskId: string): boolean => taskSends().has(taskId),
+    snapshot: (agentId: string): AgentTasksSnapshot | undefined => lists.snapshots[agentId],
     conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
     /** The thread has messages before the loaded ones, and whether it reads them now. Undefined while it is not known. */
     olderMessages: (taskId: string): { loading: boolean } | undefined => {

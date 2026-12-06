@@ -15,8 +15,17 @@ import { useAgents } from "./agents-context";
  */
 export function createAgentActivity() {
   const { agentList } = useAgents();
-  const { activeTurns, subagentTurns, queues, failedTurns, usageLimits, pendingPrompts, pendingApprovals, approvals } =
-    useTurns();
+  const {
+    activeTurns,
+    sendingTurns,
+    subagentTurns,
+    queues,
+    failedTurns,
+    usageLimits,
+    pendingPrompts,
+    pendingApprovals,
+    approvals,
+  } = useTurns();
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
 
@@ -25,11 +34,15 @@ export function createAgentActivity() {
   const workingTurns = createMemo((previous?: Record<string, string | null>) => {
     const turns = { ...activeTurns() };
     const subagents = subagentTurns();
+    const sending = sendingTurns();
     for (const agent of agentList()) {
       const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
       if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
+      if (!turns[agent.id] && agentTasks.snapshot(agent.id)?.tasks.some((task) => agentTasks.sendingToTask(task.id)))
+        turns[agent.id] = "sending";
       const subagentTurn = subagents[agent.id];
       if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
+      if (sending[agent.id] !== undefined && !turns[agent.id]) turns[agent.id] = "sending";
     }
     return keepPrevious(previous, turns);
   });
