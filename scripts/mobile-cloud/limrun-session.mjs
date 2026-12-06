@@ -61,17 +61,17 @@ function readState() {
 
 function repoSlug() {
   try {
-    const j = JSON.parse(execFileSync("gh", ["repo", "view", "--json", "nameWithOwner"], { encoding: "utf8" }));
-    return j.nameWithOwner;
-  } catch {
-    return "stevmolina/pokebots";
-  }
+    const url = execFileSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).trim();
+    const m = url.match(/github\.com[/:]([^/]+\/[^/]+?)(\.git)?$/);
+    if (m) return m[1];
+  } catch {}
+  return "stevmolina/pokebots";
 }
 
 // Newest successful run of the dev-client workflow, any branch.
 function newestGoodRun() {
   const slug = repoSlug();
-  const out = execFileSync("gh", ["api", `repos/${slug}/actions/runs?status=success&per_page=50`], {
+  const out = execFileSync("gh", ["api", "-R", slug, `repos/${slug}/actions/runs?status=success&per_page=50`], {
     encoding: "utf8",
     timeout: 60_000,
   });
@@ -121,7 +121,7 @@ function resolveApp({ runId, appPath }) {
     const dl = path.join(DIR, `dl-${key}`);
     fs.rmSync(dl, { recursive: true, force: true });
     fs.mkdirSync(dl, { recursive: true });
-    execFileSync("gh", ["run", "download", key, "-n", "ios-dev-client", "-D", dl], {
+    execFileSync("gh", ["run", "download", key, "-R", repoSlug(), "-n", "ios-dev-client", "-D", dl], {
       timeout: 600_000,
       stdio: ["ignore", "pipe", "pipe"],
     });
