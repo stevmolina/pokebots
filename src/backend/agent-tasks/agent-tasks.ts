@@ -329,7 +329,7 @@ export class AgentTasks implements TaskLanes {
   > {
     return yield* this.#starts.withPermit(
       Effect.gen({ self: this }, function* () {
-        const resolvedTitle = taskTitle(title);
+        const resolvedTitle = taskTitle(title) || title.trim().slice(0, INPUT_LIMITS.agentTaskTitle);
         if (!resolvedTitle) return { ok: false as const, error: sourceText("error.backend.threadTitleRequired") };
 
         const existingByAgent = new Map<string, { taskId: string; receipt: QueuedMessageReceipt }>();
