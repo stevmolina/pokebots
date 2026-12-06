@@ -107,6 +107,82 @@ function InlineThreads(props: {
   );
 }
 
+type TreeGroup = { key: "today" | "yesterday" | "earlier"; threads: ThreadItem[] };
+
+function treeGroups(threads: readonly ThreadItem[]): TreeGroup[] {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const groups: TreeGroup[] = [
+    { key: "today", threads: [] },
+    { key: "yesterday", threads: [] },
+    { key: "earlier", threads: [] },
+  ];
+  for (const thread of threads) {
+    const at = Date.parse(thread.updatedAt);
+    const group = groups[at >= startOfToday ? 0 : at >= startOfToday - 86_400_000 ? 1 : 2];
+    group?.threads.push(thread);
+  }
+  return groups.filter((group) => group.threads.length > 0);
+}
+
+/**
+ * Story-only prototype (`fullTree`): recent sessions as a quiet grouped tree under the bot row.
+ * Collapsed, it shows the newest 3 sessions; the chevron shows all of them. A dot marks only a
+ * live or unread session. The hover card and the chevron keep the normal behavior.
+ */
+function TreeThreads(props: {
+  model: SidebarAgentThreadsModel;
+  agentId: string;
+  agentName: string;
+  threads: readonly ThreadItem[];
+  expanded: boolean;
+}) {
+  const { format, t } = useText();
+  const shown = () => (props.expanded ? props.threads : props.threads.slice(0, 3));
+  const labels = {
+    today: t("sidebar.tree.today"),
+    yesterday: t("sidebar.tree.yesterday"),
+    earlier: t("sidebar.tree.earlier"),
+  };
+  return (
+    <div class="sidebar-threads sidebar-tree" data-open="">
+      <div class="sidebar-threads-clip">
+        <div class="sidebar-tree-groups">
+          <For each={treeGroups(shown())}>
+            {(group) => (
+              <div class="sidebar-tree-group">
+                <p class="sidebar-tree-heading">{labels[group.key]}</p>
+                <ul class="sidebar-tree-list">
+                  <For each={group.threads}>
+                    {(thread) => (
+                      <li>
+                        <Button
+                          variant="ghost"
+                          class="sidebar-tree-row"
+                          aria-current={props.model.openId(props.agentId) === thread.id ? "page" : undefined}
+                          onClick={() => props.model.onOpen(props.agentId, thread.id)}
+                        >
+                          <span class="sidebar-tree-dot-col" aria-hidden="true">
+                            <Show when={threadIsLive(thread)}>
+                              <span class="sidebar-tree-dot" />
+                            </Show>
+                          </span>
+                          <ThreadTitle class="sidebar-tree-title" title={thread.title} />
+                          <span class="sidebar-tree-time">{sidebarMessageTime(thread.updatedAt, format)}</span>
+                        </Button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </div>
+            )}
+          </For>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The card beside the sidebar: a new thread, then every thread of the agent. */
 function ThreadCard(props: {
   model: SidebarAgentThreadsModel;
@@ -190,6 +266,8 @@ function ThreadCard(props: {
  * `row` is the agent row button. It shows nothing for an agent without side threads.
  */
 export function SidebarAgentThreads(threadProps: {
+  /** Story-only prototype: render the grouped session tree under the row. Off in the app. */
+  fullTree?: boolean | undefined;
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -299,13 +377,26 @@ export function SidebarAgentThreads(threadProps: {
           {threads().length}
         </span>
       </Button>
-      <InlineThreads
-        model={threadProps.model}
-        agentId={threadProps.agentId}
-        agentName={threadProps.agentName}
-        threads={threads()}
-        mode={mode()}
-      />
+      <Show
+        when={threadProps.fullTree}
+        fallback={
+          <InlineThreads
+            model={threadProps.model}
+            agentId={threadProps.agentId}
+            agentName={threadProps.agentName}
+            threads={threads()}
+            mode={mode()}
+          />
+        }
+      >
+        <TreeThreads
+          model={threadProps.model}
+          agentId={threadProps.agentId}
+          agentName={threadProps.agentName}
+          threads={threads()}
+          expanded={expanded()}
+        />
+      </Show>
       <ThreadCard
         model={threadProps.model}
         agentId={threadProps.agentId}
