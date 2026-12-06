@@ -8,6 +8,14 @@ description: Test the Pokebots native app on a Limrun cloud iPhone with one comm
 One command starts a cloud iPhone with the dev client, local Metro, and
 Fast Refresh. Edit JS, see it on screen in seconds, stop with one command.
 
+## Before the first start
+
+- Install dependencies in this checkout: `bun install --frozen-lockfile`.
+  Without it Metro never turns healthy (missing `expo/config-plugins`).
+- `lim` must be logged in (`lim ios list` works). If not, run `lim login`.
+
+## Commands
+
 ```bash
 node scripts/mobile-cloud/limrun-session.mjs start
 node scripts/mobile-cloud/limrun-session.mjs status
@@ -29,14 +37,25 @@ faster. State lives in `.openbot-build/limrun-ios/state.json`.
 
 Edit code, wait about 3 s for Fast Refresh, check with `tree` or a
 screenshot. When Fast Refresh misses, run `reload` (reopens the
-dev-client URL). Select elements by accessibility label in the
-element tree, never by coordinates.
+dev-client URL).
+
+Drive the app with `lim` and the phone id from
+`.openbot-build/limrun-ios/state.json`:
+
+```bash
+ID=$(node -e 'console.log(require("./.openbot-build/limrun-ios/state.json").phoneId)')
+lim ios tap-element --ax-label "Continue with email" --id "$ID"
+lim ios type "not-an-email" --id "$ID"
+```
+
+Select elements by accessibility label (`--ax-label`, as shown by
+`tree`), never by coordinates.
 
 ## Rules
 
 - Always run `stop` at the end. Phones cost credits.
 - Never print, cat, or grep `~/.lim/config.yaml` or any key.
-- Port 8090 belongs to another agent. The script picks free ports.
+- The script picks free ports, so sessions in other worktrees do not clash.
 - A native code change needs a new dev-client build from the
   `mobile-dev-client` workflow, not just Metro. Dispatch it with
   `gh workflow run mobile-dev-client.yml`, then `start --run-id <id>`.
