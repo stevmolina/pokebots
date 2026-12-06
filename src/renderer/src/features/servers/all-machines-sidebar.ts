@@ -14,6 +14,7 @@ import type {
   SidebarMachineAgentRef,
   SidebarMachineAttention,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
 import type { MachineActivity } from "./machine-activity";
 
 /** The chats and folders of one server, as the "All machines" view merges them. */
@@ -26,6 +27,7 @@ export interface AllMachinesSource {
   layout: SidebarLayoutSnapshot | null;
   /** A side thread of an agent waits for the user. The agent's own state does not show it. */
   threadWaits?: boolean | undefined;
+  reconnecting?: boolean | undefined;
 }
 
 /** What the sidebar shows in the "All machines" view: the chats of the chosen machines as one list. */
@@ -56,11 +58,21 @@ export function machineAgentActivity(input: {
   agentIds: readonly string[];
   activity: MachineActivity | null;
   unreadReplies: Readonly<Record<string, number>>;
+  lists: AgentTaskLists | undefined;
 }): { agentStates: Record<string, SidebarAgentState>; agentMoods: Record<string, AvatarMood> } {
   const activity = input.activity;
+  const activeTurns = { ...activity?.activeTurns };
+  const unreadThreadReplies: Record<string, number> = {};
+  for (const id of input.agentIds) {
+    for (const task of input.lists?.snapshots[id]?.tasks ?? []) {
+      if (task.state === "closed") continue;
+      if (task.state === "running") activeTurns[id] ??= task.activeTurnId ?? task.id;
+      unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + (input.lists?.unread[id]?.[task.id] ?? 0);
+    }
+  }
   const common = {
     agentIds: input.agentIds,
-    activeTurns: activity?.activeTurns ?? {},
+    activeTurns,
     queues: activity?.queues ?? {},
     failedTurns: activity?.failedTurns ?? {},
     pendingPrompts: activity?.pendingPrompts ?? {},
@@ -68,7 +80,11 @@ export function machineAgentActivity(input: {
     recentReplies: {},
   };
   return {
-    agentStates: computeSidebarAgentStates({ ...common, unreadReplies: { ...input.unreadReplies } }),
+    agentStates: computeSidebarAgentStates({
+      ...common,
+      unreadReplies: { ...input.unreadReplies },
+      unreadThreadReplies,
+    }),
     agentMoods: computeAgentAvatarMoods(common),
   };
 }
@@ -112,7 +128,11 @@ export function mergeAllMachinesSidebar(input: {
     for (const agent of source.agents) {
       const id = rowId(agent.id);
       result.agents.push(own ? agent : { ...agent, id });
-      result.agentServers.set(id, { serverId: source.serverId, agentId: agent.id });
+      result.agentServers.set(id, {
+        serverId: source.serverId,
+        agentId: agent.id,
+        ...(source.reconnecting ? { reconnecting: true } : {}),
+      });
       const state = source.agentStates[agent.id];
       if (state) result.agentStates[id] = state;
       const mood = source.agentMoods[agent.id];

@@ -15,7 +15,7 @@ export function useOpenMachineAgent() {
   const { t, errorMessage } = useText();
   const { activeServerId } = useServers();
   const { selectServer } = useServerSelection();
-  const { setPendingAgentSelection } = useServerSwitch();
+  const { setPendingAgentSelection, setPendingThreadSelection } = useServerSwitch();
   const { selectAgent } = useNavigation();
 
   /** Switches to a server. False when the switch did not happen; a failure shows a toast. */
@@ -31,12 +31,14 @@ export function useOpenMachineAgent() {
     }
   }
 
-  async function openAgent(serverId: string, agentId: string): Promise<void> {
+  async function openAgent(serverId: string, agentId: string, threadId?: string): Promise<void> {
     if (activeServerId() === serverId) {
-      selectAgent(agentId);
+      selectAgent(agentId, threadId);
       return;
     }
-    if (await switchTo(serverId)) setPendingAgentSelection(agentId);
+    if (!(await switchTo(serverId))) return;
+    if (threadId) setPendingThreadSelection({ agentId, threadId });
+    setPendingAgentSelection(agentId);
   }
 
   return { openAgent, switchTo };

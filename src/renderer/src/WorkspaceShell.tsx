@@ -3,6 +3,7 @@ import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import {
   ConversationLoadNotice,
+  isQuietServerPhase,
   ServerConnectionNotice,
   ServerPanelLoadNotice,
   serverWorkspacePhase,
@@ -246,7 +247,11 @@ export function WorkspaceShell(props: {
    * The sidebar shows a count. The pane shows no banner. A first load still uses its screen.
    */
   const quietReconnect = () =>
-    scope.connection.synced && isToolbarReconnectPhase(connectionPhase(), activeServer()?.hostedIssue);
+    remote() &&
+    scope.connection.hasContent &&
+    !scope.loaded() &&
+    !activeServer()?.hostedIssue &&
+    (isQuietServerPhase(connectionPhase()) || isToolbarReconnectPhase(connectionPhase(), undefined));
   const reconnectingServers = createMemo(() =>
     toolbarReconnectServers(servers(), activeServer()?.id, quietReconnect()),
   );
@@ -257,14 +262,14 @@ export function WorkspaceShell(props: {
       blocked: serversLoadFailed(),
       waiting: scope.connection.failed,
       loading: activeServer()?.state === "online",
-      hasContent: scope.connection.synced,
+      hasContent: scope.connection.hasContent,
     });
   // The first load covers the whole window. A server that is offline, sleeps, fails or waits shows its
   // screen in the pane only, so the user can select another server from the rail.
   const fullWindowLoading = () =>
     !firstLoadDone &&
     connectionShown() &&
-    !scope.connection.synced &&
+    !scope.connection.hasContent &&
     (connectionPhase() === "loading" || connectionPhase() === "connecting") &&
     (!serversLoaded() ||
       activeServer()?.state === "online" ||

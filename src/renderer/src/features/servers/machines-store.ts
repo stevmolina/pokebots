@@ -5,7 +5,7 @@ import type {
   SidebarLayoutSnapshot,
 } from "@pokebots/contracts/ipc";
 import type { Machine, MachineAgents, MachineState } from "@pokebots/ui/features/servers/MachinesPage";
-import { createEffect, createMemo, createStore, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createStore, onCleanup, onSettled, untrack } from "solid-js";
 import { serversPort } from "./servers-port";
 
 /** What the Machines page read from one server. */
@@ -56,7 +56,7 @@ const HOST_NOT_ON_SIGNAL = "signal/host_unavailable";
  * that Signal says is not connected is offline; a server that main tries again is "reconnecting". A
  * failure that no retry fixes, and a stopped local server on this computer, keep their state.
  */
-function machineState(server: ServerSummary): MachineState {
+export function machineState(server: ServerSummary): MachineState {
   if (server.hostedSleep) return "sleeping";
   if (server.kind === "local") return "online";
   if (server.state === "online" || server.state === "incompatible") return server.state;
@@ -76,6 +76,7 @@ function machineState(server: ServerSummary): MachineState {
 export function createMachinesStore(options: {
   servers: () => readonly ServerSummary[];
   enabled?: (() => boolean) | undefined;
+  accountId?: (() => string | null) | undefined;
 }) {
   const enabled = () => options.enabled?.() !== false;
   const [entries, setEntries] = createStore<Record<string, MachineEntry>>({});
@@ -87,12 +88,32 @@ export function createMachinesStore(options: {
    */
   const eventLayouts = new Map<string, SidebarLayoutSnapshot>();
   const reloads = new Map<string, ReturnType<typeof setTimeout>>();
+  // A result belongs to the account and server that asked for it.
+  createEffect(
+    () => ({ account: options.accountId?.(), ids: options.servers().map((server) => server.id) }),
+    ({ account, ids }, previous) => {
+      const removed = (previous?.ids ?? []).filter(
+        (id) => id !== "local" && (account !== previous?.account || !ids.includes(id)),
+      );
+      for (const id of removed) {
+        generations.delete(id);
+        eventLayouts.delete(id);
+        clearTimeout(reloads.get(id));
+        reloads.delete(id);
+      }
+      setEntries((draft) => {
+        for (const id of removed) delete draft[id];
+      });
+    },
+  );
   onCleanup(() => {
     for (const timer of reloads.values()) clearTimeout(timer);
   });
 
+  let nextGeneration = 0;
   async function load(serverId: string): Promise<void> {
-    const generation = (generations.get(serverId) ?? 0) + 1;
+    if (!untrack(() => options.servers().some((server) => server.id === serverId && serverReachable(server)))) return;
+    const generation = ++nextGeneration;
     generations.set(serverId, generation);
     setEntries((draft) => {
       const previous = draft[serverId];
@@ -104,23 +125,29 @@ export function createMachinesStore(options: {
       const [agents, reads, hidden, layout] = await Promise.all([
         port.listAgents(serverId),
         // The unread counts are extra: a server that cannot give them still shows its agents.
-        port.listConversationReads(serverId).catch(() => ({})),
+        port.listConversationReads(serverId).catch(() => undefined),
         // An older host has no hidden agents to give.
-        port.listHiddenAgents(serverId).catch(() => ({ agents: [] })),
+        port.listHiddenAgents(serverId).catch(() => undefined),
         // The folders are extra too: without them, every agent of the server shows in "Settled".
-        port.getSidebarLayout(serverId).catch(() => null),
+        port.getSidebarLayout(serverId).catch(() => undefined),
       ]);
       if (generations.get(serverId) !== generation) return;
-      const hiddenIds = hidden.agents.map((agent) => agent.agentId);
       const eventLayout = eventLayouts.get(serverId);
       const newestLayout = eventLayout && (!layout || eventLayout.revision > layout.revision) ? eventLayout : layout;
       setEntries((draft) => {
-        draft[serverId] = { status: "ready", agents, reads, hiddenIds, layout: newestLayout };
+        const previous = draft[serverId];
+        draft[serverId] = {
+          status: "ready",
+          agents,
+          reads: reads ?? previous?.reads ?? {},
+          hiddenIds: hidden?.agents.map((agent) => agent.agentId) ?? previous?.hiddenIds ?? [],
+          layout: newestLayout === undefined ? (previous?.layout ?? null) : newestLayout,
+        };
       });
     } catch {
       if (generations.get(serverId) !== generation) return;
       setEntries((draft) => {
-        draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
+        if (draft[serverId]?.status !== "ready") draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
       });
     }
   }
@@ -140,7 +167,7 @@ export function createMachinesStore(options: {
     serversPort().agent.onScopedEvent(({ serverId, event }) => {
       if (event.type === "agents-changed") {
         // The event is newer than a read that is still on its way, so that read is dropped.
-        generations.set(serverId, (generations.get(serverId) ?? 0) + 1);
+        generations.set(serverId, ++nextGeneration);
         setEntries((draft) => {
           const entry = draft[serverId];
           if (entry) {
@@ -167,7 +194,8 @@ export function createMachinesStore(options: {
         return;
       }
       // A new message moves the agent up and can change its unread count.
-      if (event.type === "conversation" && enabled() && entries[serverId]) scheduleReload(serverId);
+      if ((event.type === "conversation" || event.type === "conversation-page") && enabled() && entries[serverId])
+        scheduleReload(serverId);
     }),
   );
 
@@ -284,8 +312,32 @@ export function createMachinesStore(options: {
     };
   }
 
+  function rememberWorkspace(serverId: string, agents: ClientAgentSummary[]): void {
+    setEntries((draft) => {
+      const previous = draft[serverId];
+      draft[serverId] = { ...EMPTY_ENTRY, ...previous, status: "ready", agents };
+    });
+  }
+
+  function rememberReads(serverId: string, reads: Record<string, ConversationReadState>): void {
+    setEntries((draft) => {
+      const entry = draft[serverId];
+      if (entry) entry.reads = reads;
+    });
+  }
+
+  function rememberRead(serverId: string, agentId: string, read: ConversationReadState): void {
+    setEntries((draft) => {
+      const entry = draft[serverId];
+      if (entry) entry.reads[agentId] = read;
+    });
+  }
+
   return {
     machines,
+    rememberRead,
+    rememberReads,
+    rememberWorkspace,
     sidebarEntry,
     /** Reads the agents of a server again. */
     reload: (serverId: string) => void load(serverId),

@@ -13,6 +13,7 @@ export interface SidebarAgentThreadsInput {
   waits: () => ThreadWaits;
   /** Opens the agent's chat at the thread. */
   openThread: (agentId: string, threadId: string) => void;
+  reconnecting?: (() => boolean) | undefined;
   /** Missing where the sidebar does not start a thread, such as in a chat window. */
   onNew?: ((agentId: string) => void) | undefined;
 }
@@ -23,7 +24,7 @@ export interface SidebarAgentThreadsInput {
  */
 export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAgentThreads | undefined {
   const { tasks, tabs } = input;
-  if (!tasks.available()) return undefined;
+  if (!tasks.available() && !input.reconnecting?.()) return undefined;
   // A hover, a focus and an open list can all ask for one agent before its first list comes back.
   const reading = new Set<string>();
   return {
@@ -33,7 +34,12 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
       const waits = input.waits();
       return list
         .filter((task) => task.state !== "closed" && !hidden.has(task.id))
-        .map((task) => sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task)))
+        .map((task) => {
+          const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
+          if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
+          if (input.reconnecting?.()) item.reconnecting = true;
+          return item;
+        })
         .sort(compareThreadItems);
     },
     openId: (agentId) => {
@@ -44,7 +50,7 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     // Events keep a read list current, so a list is read once. An agent with running threads and the open
     // agent are read already.
     load: (agentId) => {
-      if (tasks.snapshot(agentId) || reading.has(agentId)) return;
+      if (!tasks.available() || tasks.snapshot(agentId) || reading.has(agentId)) return;
       reading.add(agentId);
       void tasks.loadTasks(agentId).finally(() => reading.delete(agentId));
     },

@@ -1,15 +1,19 @@
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onSettled, type StoreReturn, untrack } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
+import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
 import { type AllMachinesSource, machineAgentActivity } from "./all-machines-sidebar";
 import { createMachineActivity } from "./machine-activity";
-import { createMachinesStore } from "./machines-store";
+import { createMachinesStore, machineState } from "./machines-store";
 import { readRemoteWorkspaceFrame } from "./remote-workspace-frame";
+import { serverSupportsCapability } from "./server-capabilities";
 import { orderServers } from "./server-order";
 import { useServers } from "./servers-context";
+import { serversPort } from "./servers-port";
 
 /** The choices of the view are choices of this computer, like the server view. */
 const ALL_MACHINES_STORAGE_KEY = "openbot:sidebar-all-machines";
@@ -66,7 +70,65 @@ const AllMachines = createSimpleContext({
     const [pendingCreateServerId, setPendingCreateServerId] = createSignal<string | null>(null);
     const active = () => chosen() && platform.chatWindow === null;
     const orderedServers = createMemo(() => orderServers(servers(), localServerHidden()));
-    const store = createMachinesStore({ servers: orderedServers, enabled: active });
+    const accountId = () => {
+      const auth = centralAuth();
+      return auth.status === "signed_in" ? auth.user.id : null;
+    };
+    const store = createMachinesStore({ servers: orderedServers, enabled: active, accountId });
+    const taskLists = new Map<string, StoreReturn<AgentTaskLists>>();
+    let cacheAccount = untrack(accountId);
+    function listsFor(serverId: string): StoreReturn<AgentTaskLists> {
+      const account = untrack(accountId);
+      if (cacheAccount !== account) {
+        taskLists.clear();
+        cacheAccount = account;
+      }
+      let lists = taskLists.get(serverId);
+      if (!lists) {
+        lists = createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
+        taskLists.set(serverId, lists);
+      }
+      return lists;
+    }
+    createEffect(
+      () => ({ account: accountId(), ids: new Set(servers().map((server) => server.id)) }),
+      ({ account, ids }) => {
+        if (account !== cacheAccount) taskLists.clear();
+        cacheAccount = account;
+        for (const id of taskLists.keys()) if (id !== "local" && !ids.has(id)) taskLists.delete(id);
+      },
+    );
+    // Keep a known thread list current after the user leaves that server.
+    onSettled(() =>
+      serversPort().agent.onScopedEvent(({ serverId, event }) => {
+        if (serverId === activeServerId() || event.type !== "agent-tasks-changed") return;
+        const cache = taskLists.get(serverId);
+        if (!cache) return;
+        const [lists, setLists] = cache;
+        const { snapshot } = event;
+        const previous = lists.snapshots[snapshot.agentId];
+        if (!previous) return;
+        const unreadChanged = taskUnreadKey(previous) !== taskUnreadKey(snapshot);
+        const { tasks } = mergeTaskList(snapshot, previous);
+        setLists((current) => {
+          current.snapshots[snapshot.agentId] = { ...snapshot, tasks };
+        });
+        const server = servers().find((item) => item.id === serverId);
+        if (!unreadChanged || !serverSupportsCapability(server, "agent-thread-reads-v1")) return;
+        const key = taskUnreadKey(snapshot);
+        void agentTasksPort(serverId)
+          .listTaskReads?.(snapshot.agentId)
+          .then((reads) => {
+            if (taskLists.get(serverId) !== cache || serverId === activeServerId()) return;
+            const current = lists.snapshots[snapshot.agentId];
+            if (!current || taskUnreadKey(current) !== key) return;
+            setLists((draft) => {
+              draft.unread[snapshot.agentId] = Object.fromEntries(reads.map((read) => [read.taskId, read.unreadCount]));
+            });
+          })
+          .catch(() => undefined);
+      }),
+    );
     const activity = createMachineActivity({ coordinator: dynamicIslandCoordinator, enabled: active, activeServerId });
     /** The chosen machine. One that the app no longer lists shows all of them. */
     const filter = createMemo(() => {
@@ -111,30 +173,41 @@ const AllMachines = createSimpleContext({
       const sources = new Map<string, AllMachinesSource>();
       if (!active()) return sources;
       for (const server of orderedServers()) {
-        if (server.id === activeServerId()) continue;
-        // A joined server that went offline shows its notice only: its old rows could not open.
-        if (server.kind === "remote" && server.state !== "online") continue;
         const entry = store.sidebarEntry(server.id);
-        const agents = (entry?.agents ?? []).map(toAgentProfile);
+        if (!entry) continue;
+        const agents = entry.agents.map(toAgentProfile);
+        const lists = taskLists.get(server.id)?.[0];
         const unreadReplies = Object.fromEntries(
-          Object.entries(entry?.reads ?? {}).map(([agentId, read]) => [agentId, read.unreadCount]),
+          Object.entries(entry.reads).map(([agentId, read]) => [agentId, read.unreadCount]),
         );
         const { agentStates, agentMoods } = machineAgentActivity({
           agentIds: agents.map((agent) => agent.id),
           activity: activity.activity(server.id),
           unreadReplies,
+          lists,
         });
-        sources.set(server.id, { serverId: server.id, agents, agentStates, agentMoods, layout: entry?.layout ?? null });
+        const state = machineState(server);
+        const reconnecting = state === "connecting" || state === "reconnecting";
+        sources.set(server.id, {
+          serverId: server.id,
+          agents,
+          agentStates,
+          agentMoods,
+          layout: entry.layout,
+          reconnecting,
+        });
       }
       return sources;
     });
 
     /** The source of every server in the order of the server menu, with `own` for the open server. */
-    function sources(own: AllMachinesSource): AllMachinesSource[] {
+    function sources(own: AllMachinesSource, ready: boolean): AllMachinesSource[] {
       const others = otherSources();
       return orderedServers().flatMap((server) => {
-        if (server.id === own.serverId) return [own];
         const source = others.get(server.id);
+        if (server.id === own.serverId) {
+          return [ready || !source ? own : { ...source, reconnecting: own.reconnecting }];
+        }
         return source ? [source] : [];
       });
     }
@@ -218,6 +291,11 @@ const AllMachines = createSimpleContext({
       active,
       setActive,
       machines: store.machines,
+      listsFor,
+      sidebarEntry: store.sidebarEntry,
+      rememberRead: store.rememberRead,
+      rememberReads: store.rememberReads,
+      rememberWorkspace: store.rememberWorkspace,
       filter,
       setFilter,
       sources,

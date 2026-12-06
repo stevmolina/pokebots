@@ -24,7 +24,7 @@ import type { PromptAnswerOptions } from "./features/conversation/conversation-t
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
 import { useDynamicIsland } from "./features/dynamic-island/dynamic-island-context";
 import { useServers } from "./features/servers/servers-context";
-import { queuedDeliveriesInOrder } from "./queue-reconciliation";
+import { queueAfterTurnCompleted, queuedDeliveriesInOrder } from "./queue-reconciliation";
 import { isRoutineSteerRefusal } from "./routine-steer-refusal";
 import { createScopeGuard } from "./scope-lifetime";
 import { createSimpleContext } from "./simple-context";
@@ -85,6 +85,23 @@ const Turns = createSimpleContext({
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
     const [activeTurns, setActiveTurns] = createSignal<Record<string, string | null>>(seed?.activeTurns ?? {});
+    // In-flight sends drive the sidebar until the host reports work or answers the send.
+    const [sendingTurns, setSendingTurns] = createSignal<Record<string, number>>({});
+    let sendSequence = 0;
+    function finishSending(agentId: string, sequence?: number): void {
+      setSendingTurns((turns) => {
+        if (turns[agentId] === undefined || (sequence !== undefined && turns[agentId] !== sequence)) return turns;
+        const { [agentId]: _finished, ...remaining } = turns;
+        return remaining;
+      });
+    }
+    function startSending(serverId: string, agentId: string): (() => void) | undefined {
+      if (serverId !== scopeServerId || !scopeIsCurrent()) return undefined;
+      const sequence = ++sendSequence;
+      setSendingTurns((turns) => ({ ...turns, [agentId]: sequence }));
+      return () => finishSending(agentId, sequence);
+    }
+
     // A store, so a progress line runs again only the readers of its own agent. The seed is copied, so a
     // write does not change the record of the coordinator.
     const [turnProgressStore, setTurnProgress] = createStore<
@@ -180,6 +197,12 @@ const Turns = createSimpleContext({
     );
     const completedTurnByAgent = new Map<string, string>();
     const queueSnapshotRequests = new Map<string, number>();
+
+    function currentQueue(queue: QueueSnapshot): QueueSnapshot {
+      const completed = completedTurnByAgent.get(queue.agentId);
+      if (!completed) return queue;
+      return queueAfterTurnCompleted(queue, completed, false);
+    }
     const waitSnapshotRequests = new Map<string, number>();
     const routineSnapshotRequests = new Map<string, number>();
 
@@ -214,7 +237,7 @@ const Turns = createSimpleContext({
         .agent.listQueue(agentId)
         .then((queue) => {
           if (!scopeIsCurrent() || queueSnapshotRequests.get(agentId) !== queueRequest) return;
-          setQueues((current) => ({ ...current, [agentId]: queue }));
+          setQueues((current) => ({ ...current, [agentId]: currentQueue(queue) }));
         })
         // This background read can time out while chat replies still arrive. Keep the last queue;
         // the next load or queue-changed event updates it. Queue action failures still report errors.
@@ -282,7 +305,7 @@ const Turns = createSimpleContext({
         const active = untrack(activeAgentId);
         const loaded = queues.flatMap((queue) =>
           queue.agentId !== active && queueSnapshotRequests.get(queue.agentId) === requests.get(queue.agentId)
-            ? [[queue.agentId, queue] as const]
+            ? [[queue.agentId, currentQueue(queue)] as const]
             : [],
         );
         if (loaded.length > 0) setQueues((current) => ({ ...current, ...Object.fromEntries(loaded) }));
@@ -686,6 +709,10 @@ const Turns = createSimpleContext({
     return {
       activeTurns,
       setActiveTurns,
+      sendingTurns,
+      startSending,
+      finishSending,
+      currentQueue,
       turnProgress,
       setTurnProgress,
       turnStepLines,

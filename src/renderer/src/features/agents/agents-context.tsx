@@ -283,14 +283,15 @@ const Agents = createSimpleContext({
      * Shows the agents of a saved frame (`remote-workspace-frame`) until the first read. The roster does
      * not settle and no agent opens, so nothing reads the host for them, and the setup sheet stays shut.
      */
-    function applyFrameAgents(storedAgents: ClientAgentSummary[]): void {
+    function applyFrameAgents(storedAgents: readonly ClientAgentSummary[], keepPreview = false): void {
       if (agentListSettled()) return;
       const host = untrack(hostAccounts.host);
       // The frame holds no message text: a row shows no preview, not "No messages yet".
       setAgentList(
-        storedAgents.map((stored) =>
-          createStoredProfile({ ...toAgentProfile(withHostAgentAccount(stored, host)), preview: "" }),
-        ),
+        storedAgents.map((stored) => {
+          const profile = toAgentProfile(withHostAgentAccount(stored, host));
+          return createStoredProfile(keepPreview ? profile : { ...profile, preview: "" });
+        }),
       );
     }
 

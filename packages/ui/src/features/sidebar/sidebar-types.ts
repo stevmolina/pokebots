@@ -146,6 +146,8 @@ export const SIDEBAR_CHAT_ORDER_LABEL = {
 export interface SidebarMachineAgentRef {
   serverId: string;
   agentId: string;
+  /** The row still shows the last state received from the server. */
+  reconnecting?: boolean | undefined;
 }
 
 /** What a machine of the "All machines" view holds for the user: a chat that waits, or one that is unread. */
@@ -353,6 +355,8 @@ export interface SidebarProps {
   onNewAgentThread?: ((agentId: string) => void) | undefined;
   /** The side threads of the agents, under their rows and in a card. Without it, such as on a host without threads, the rows show none. */
   agentThreads?: SidebarAgentThreads | undefined;
+  /** Agent rows that still show the state received before a reconnect or reload. */
+  reconnectingAgentIds?: ReadonlySet<string> | undefined;
   /** Opens the agent's chat in a window of its own. Without it, the agent menu shows no window item. */
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;
   /** The agents whose chat is open in a window of its own. Their rows show a window mark. */
@@ -455,6 +459,7 @@ export interface SidebarThreadEntry {
   /** The title of the side thread. Null for the agent's own chat. */
   title: string | null;
   state: Extract<SidebarAgentState, { kind: "waiting" | "working" }>;
+  reconnecting?: boolean | undefined;
   /** The last change of the thread, as an ISO time. Null when unknown. */
   updatedAt: string | null;
 }
