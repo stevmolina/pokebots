@@ -1,0 +1,210 @@
+/*
+ * One grid for every row, so the dots, the names and the times line up.
+ * Columns: face 28, dot 14, name, time 44. The gap is 8.
+ * The dotted spine sits on the centre of the dot column.
+ */
+
+.bt-shell {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.bt-shell[data-bt] nav.sidebar-chat-list > :not(.bt-slot) {
+  display: none;
+}
+
+.bt-shell[data-bt] nav.sidebar-chat-list {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.bt-slot {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 4px 8px 16px;
+  scrollbar-width: none;
+}
+
+.bt-slot::-webkit-scrollbar {
+  display: none;
+}
+
+.bt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bt-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-grid {
+  display: grid;
+  grid-template-columns: 28px 14px minmax(0, 1fr) 44px;
+  column-gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.bt-label-row {
+  height: 22px;
+}
+
+.bt-label {
+  grid-column: 3 / -1;
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: 11px;
+  font-weight: var(--openbot-weight-medium);
+  letter-spacing: 0.04em;
+  line-height: 22px;
+  text-transform: uppercase;
+}
+
+.bt-bot {
+  position: relative;
+}
+
+.bt-row {
+  height: 32px;
+  border-radius: var(--openbot-radius-md);
+  color: var(--openbot-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bt-session {
+  height: 28px;
+  color: var(--openbot-text-secondary);
+}
+
+.bt-row:hover {
+  background: var(--openbot-hover);
+}
+
+.bt-row[aria-current="page"] {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
+
+.bt-face {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.bt-face .agent-avatar {
+  width: 24px;
+  height: 24px;
+}
+
+.bt-dot-cell {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+}
+
+.bt-dot {
+  position: relative;
+  z-index: 1;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--openbot-text-muted);
+  border-radius: 999px;
+  background: var(--openbot-bg-sidebar);
+  box-shadow: 0 0 0 2px var(--openbot-bg-sidebar);
+}
+
+.bt-dot[data-dot="unread"],
+.bt-dot[data-dot="running"] {
+  border-color: var(--openbot-accent);
+  background: var(--openbot-accent);
+}
+
+.bt-dot[data-dot="running"] {
+  box-shadow:
+    0 0 0 2px var(--openbot-bg-sidebar),
+    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
+}
+
+.bt-row:hover .bt-dot {
+  box-shadow: 0 0 0 2px var(--openbot-hover);
+}
+
+.bt-row:hover .bt-dot[data-dot="running"] {
+  box-shadow:
+    0 0 0 2px var(--openbot-hover),
+    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
+}
+
+.bt-row[aria-current="page"] .bt-dot {
+  box-shadow: 0 0 0 2px var(--openbot-bg-control-active);
+}
+
+.bt-row[aria-current="page"] .bt-dot[data-dot="running"] {
+  box-shadow:
+    0 0 0 2px var(--openbot-bg-control-active),
+    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
+}
+
+.bt-name {
+  overflow: hidden;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bt-row:not(.bt-session) .bt-name[data-unread] {
+  font-weight: var(--openbot-weight-medium);
+}
+
+.bt-time {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: end;
+}
+
+.bt-more {
+  height: 26px;
+  color: var(--openbot-text-muted);
+}
+
+.bt-more-label {
+  grid-column: 3;
+  font-size: var(--openbot-text-sm);
+  line-height: 16px;
+}
+
+/* The spine runs through the centre of the 14px dot column. */
+.bt-bot[data-open] .bt-branch {
+  position: relative;
+}
+
+.bt-bot[data-open] .bt-branch::before {
+  position: absolute;
+  top: -10px;
+  bottom: 12px;
+  left: calc(4px + 28px + 8px + 7px);
+  width: 0;
+  border-left: 1px dotted var(--openbot-border-strong);
+  content: "";
+  pointer-events: none;
+}
