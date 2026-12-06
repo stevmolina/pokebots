@@ -13,6 +13,7 @@
     "./remote-directory": "./src/remote-directory.ts",
     "./remote-peer": "./src/remote-peer.ts",
     "./remote-recovery": "./src/remote-recovery.ts",
+    "./connection-log": "./src/connection-log.ts",
     "./request-id": "./src/request-id.ts",
     "./sync-marks": "./src/sync-marks.ts",
     "./retry-operation-id": "./src/retry-operation-id.ts",
