@@ -254,9 +254,38 @@
 
 /* --- Story-only prototype: the grouped session tree under the bot row --- */
 
-/* Indented to the bot name (row padding 8px + face + gap 10px), with a subtle connector. */
+/* Story-only: the disclosure toggle sits in a 16px gutter on the left of the row, with no count. */
+.sidebar-chat-item:has(> .sidebar-tree-toggle) > .sidebar-chat-row.ui-button,
+.sidebar-chat-item:has(> .sidebar-tree-gutter) > .sidebar-chat-row.ui-button {
+  padding-inline-start: 24px;
+  padding-inline-end: 8px;
+}
+
+.sidebar-tree-gutter {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: 16px;
+  height: 58px;
+}
+
+.sidebar-threads-toggle.sidebar-tree-toggle {
+  top: 18px;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  width: 16px;
+  min-width: 16px;
+  height: 22px;
+  padding: 0;
+}
+
+.sidebar-tree-toggle[data-open] .sidebar-threads-toggle-icon {
+  transform: rotate(90deg);
+}
+
+/* Indented to the bot name (gutter row padding 24px + face + gap 10px), with a subtle connector. */
 .sidebar-tree-groups {
-  margin-inline-start: calc(var(--sidebar-chat-face, 46px) - 4px);
+  margin-inline-start: calc(var(--sidebar-chat-face, 46px) + 7px);
   padding: 2px 0 6px 22px;
   border-inline-start: 1px solid color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
 }
