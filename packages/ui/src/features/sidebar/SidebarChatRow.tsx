@@ -25,7 +25,12 @@ import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { useSidebarMachineMarks } from "./SidebarMachineFilter";
-import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "./sidebar-filtering";
+import {
+  SIDEBAR_WAIT_ACTION,
+  SIDEBAR_WAIT_TITLE,
+  sidebarAgentStateLabel,
+  sidebarElapsedTime,
+} from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
@@ -281,24 +286,6 @@ export function SidebarChatRow(rowProps: {
   );
 }
 
-/** The time since a chat changed, short: now, minutes, hours, or days. */
-function elapsedText(
-  at: string | null | undefined,
-  now: number,
-  t: ReturnType<typeof useText>["t"],
-  format: AppFormat,
-) {
-  if (!at) return "";
-  const time = Date.parse(at);
-  if (Number.isNaN(time)) return "";
-  const minutes = Math.floor((now - time) / 60_000);
-  if (minutes < 1) return t("sidebar.lanes.justNow");
-  if (minutes < 60) return t("sidebar.lanes.minutes", { value: format.number(minutes) });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("sidebar.lanes.hours", { value: format.number(hours) });
-  return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
-}
-
 function SidebarChatView(viewProps: {
   view: ChatView;
   look: SidebarChatLook;
@@ -373,7 +360,7 @@ function SidebarChatView(viewProps: {
         <Show when={viewProps.card}>
           <span class="sidebar-chat-card-status" aria-hidden="true">
             <span class="sidebar-chat-spinner" />
-            <span class="sidebar-chat-elapsed">{elapsedText(view.since, snoozeClock(), t, format)}</span>
+            <span class="sidebar-chat-elapsed">{sidebarElapsedTime(view.since, snoozeClock(), t, format)}</span>
           </span>
         </Show>
         <Show when={viewProps.look === "row" && !viewProps.card && (viewProps.note ?? view.time)}>
@@ -398,10 +385,11 @@ function SidebarChatView(viewProps: {
   const row = () => (
     <Show when={threads()} fallback={trigger()}>
       {(current) => (
-        <div class="sidebar-chat-item">
+        <div class="sidebar-chat-item" data-tree={current().model.fullTree ? current().model.fullTreeStyle : undefined}>
           {trigger()}
           <SidebarAgentThreads
             fullTree={current().model.fullTree === true}
+            fullTreeStyle={current().model.fullTreeStyle}
             model={current().model}
             agentId={current().agent.id}
             agentName={current().agent.name}

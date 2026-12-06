@@ -1,5 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
-import { onSettled } from "solid-js";
+import { onCleanup, onSettled, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
 import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
@@ -7,8 +7,9 @@ import { PrototypeApp } from "./prototype-support";
 
 /**
  * Prototype: today's full bot rows, plus a tree of up to 3 recent sessions under each bot.
- * Story only: `__openbotSidebarFullTree` turns the grouped tree on; the app never sets it.
- * Bot names are Steven's personal VPS bots. Sessions spread over Today, Yesterday, Earlier.
+ * Story only: `__openbotSidebarFullTree` turns the tree on and `__openbotSidebarFullTreeStyle`
+ * picks its look; the app never sets them.
+ * Bot names are the personal VPS bots. Sessions spread over several days.
  */
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -54,35 +55,41 @@ function task(agentId: string, id: string, title: string, hours: number, fields:
   };
 }
 
-const running = { state: "running", outcome: null, activeTurnId: "turn-live" } as Partial<AgentTask>;
+const running: Partial<AgentTask> = { state: "running", outcome: null, activeTurnId: "turn-live" };
 
 const OPTIONS: MockOpenBotOptions = {
   agents: BOTS,
   tasks: {
     chief: [
-      task("chief", "chief-tree", "Sidebar full-tree prototype", 0.3, running),
-      task("chief", "chief-shots", "Screenshot pass for the sidebar", 2),
-      task("chief", "chief-yday", "Yesterday: thread shelves review", 26),
-      task("chief", "chief-old", "Earlier: bot list cleanup", 74),
-      task("chief", "chief-older", "Earlier: rooms naming pass", 120),
+      task("chief", "chief-tree", "Sidebar tree prototype", 0.3, running),
+      task("chief", "chief-shots", "Screenshot pass", 2),
+      task("chief", "chief-yday", "Thread shelves review", 26),
+      task("chief", "chief-old", "Bot list cleanup", 74),
+      task("chief", "chief-older", "Rooms naming pass", 120),
     ],
     "coding-bot": [
-      task("coding-bot", "cb-fix", "Fix the thread row hover", 1, running),
-      task("coding-bot", "cb-old", "Earlier: CI speed check", 96),
+      task("coding-bot", "cb-fix", "Fix thread row hover", 1, running),
+      task("coding-bot", "cb-old", "CI speed check", 96),
     ],
-    "second-brain": [task("second-brain", "sb-machines", "Yesterday: machines page update", 28)],
+    "second-brain": [task("second-brain", "sb-machines", "Machines page update", 28)],
     rooms: [
-      task("rooms", "rooms-today", "Room check-in with two agents", 4),
-      task("rooms", "rooms-yday", "Yesterday: room transcript summary", 30),
-      task("rooms", "rooms-old", "Earlier: room rename", 80),
+      task("rooms", "rooms-today", "Check-in with two agents", 4),
+      task("rooms", "rooms-yday", "Transcript summary", 30),
+      task("rooms", "rooms-old", "Room rename", 80),
     ],
     finance: [],
   },
-  taskUnread: { "chief-shots": 1 },
+  taskUnread: { "chief-shots": 1, "rooms-today": 1 },
 };
 
-function FullTreeApp() {
-  (globalThis as { __openbotSidebarFullTree?: boolean }).__openbotSidebarFullTree = true;
+function FullTreeApp(props: { style?: "minimal" }) {
+  // The flags outlive a story in the same frame, so each story sets both and clears them when it goes.
+  globalThis.__openbotSidebarFullTree = true;
+  globalThis.__openbotSidebarFullTreeStyle = untrack(() => props.style);
+  onCleanup(() => {
+    globalThis.__openbotSidebarFullTree = undefined;
+    globalThis.__openbotSidebarFullTreeStyle = undefined;
+  });
   document.documentElement.dataset.openbotColorScheme = "light";
   onSettled(() => {
     document.documentElement.dataset.openbotColorScheme = "light";
@@ -118,3 +125,5 @@ type Story = StoryObj<typeof meta>;
 
 /** Full bot rows as today, with up to 3 recent sessions as a grouped tree under each bot. */
 export const FullTree: Story = { render: () => <FullTreeApp /> };
+/** Full bot rows, then a flat list of up to 3 recent sessions, with one column for marks and ages. */
+export const FullTreeMinimal: Story = { render: () => <FullTreeApp style="minimal" /> };

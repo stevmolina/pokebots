@@ -7,12 +7,12 @@
  */
 
 import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import type { ThreadItem } from "../conversation/threads/thread-types";
-import { sidebarMessageTime } from "./sidebar-filtering";
+import { sidebarElapsedTime, sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   type SidebarThreadListMode,
@@ -183,6 +183,54 @@ function TreeThreads(props: {
   );
 }
 
+/**
+ * Story-only prototype (`fullTreeStyle: "minimal"`): a flat list of sessions, newest first, with no
+ * headings. Titles start where the bot name starts. The age and the unread dot sit in the same two
+ * columns as the machine mark and the unread dot of the bot row.
+ */
+function MinimalTreeThreads(props: {
+  model: SidebarAgentThreadsModel;
+  agentId: string;
+  agentName: string;
+  threads: readonly ThreadItem[];
+  expanded: boolean;
+}) {
+  const { format, t } = useText();
+  const { snoozeClock } = useSidebarScope();
+  const sorted = createMemo(() => props.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+  const shown = () => (props.expanded ? sorted() : sorted().slice(0, 3));
+  return (
+    <div class="sidebar-tree-min">
+      <ul class="sidebar-tree-min-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
+        <For each={shown()} keyed={(thread) => thread.id}>
+          {(thread) => {
+            const unread = () => (thread().unread ?? 0) > 0;
+            return (
+              <li>
+                <Button
+                  variant="ghost"
+                  class="sidebar-tree-min-row"
+                  data-unread={unread() ? "" : undefined}
+                  aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
+                  onClick={() => props.model.onOpen(props.agentId, thread().id)}
+                >
+                  <ThreadTitle class="sidebar-tree-min-title" title={thread().title} />
+                  <Show when={unread()}>
+                    <span class="sidebar-tree-min-dot" role="img" aria-label={t("sidebar.chat.unread")} />
+                  </Show>
+                  <time class="sidebar-tree-min-time" datetime={thread().updatedAt}>
+                    {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
+                  </time>
+                </Button>
+              </li>
+            );
+          }}
+        </For>
+      </ul>
+    </div>
+  );
+}
+
 /** The card beside the sidebar: a new thread, then every thread of the agent. */
 function ThreadCard(props: {
   model: SidebarAgentThreadsModel;
@@ -268,6 +316,8 @@ function ThreadCard(props: {
 export function SidebarAgentThreads(threadProps: {
   /** Story-only prototype: render the grouped session tree under the row. Off in the app. */
   fullTree?: boolean | undefined;
+  /** Story-only prototype: the look of the `fullTree`. Unset is the grouped tree. */
+  fullTreeStyle?: "minimal" | undefined;
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -383,8 +433,7 @@ export function SidebarAgentThreads(threadProps: {
             </span>
           </Show>
         </Button>
-        <Show
-          when={threadProps.fullTree}
+        <Switch
           fallback={
             <InlineThreads
               model={threadProps.model}
@@ -395,14 +444,25 @@ export function SidebarAgentThreads(threadProps: {
             />
           }
         >
-          <TreeThreads
-            model={threadProps.model}
-            agentId={threadProps.agentId}
-            agentName={threadProps.agentName}
-            threads={threads()}
-            expanded={expanded()}
-          />
-        </Show>
+          <Match when={threadProps.fullTree && threadProps.fullTreeStyle === "minimal"}>
+            <MinimalTreeThreads
+              model={threadProps.model}
+              agentId={threadProps.agentId}
+              agentName={threadProps.agentName}
+              threads={threads()}
+              expanded={expanded()}
+            />
+          </Match>
+          <Match when={threadProps.fullTree}>
+            <TreeThreads
+              model={threadProps.model}
+              agentId={threadProps.agentId}
+              agentName={threadProps.agentName}
+              threads={threads()}
+              expanded={expanded()}
+            />
+          </Match>
+        </Switch>
         <ThreadCard
           model={threadProps.model}
           agentId={threadProps.agentId}

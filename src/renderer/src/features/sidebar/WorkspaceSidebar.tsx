@@ -365,9 +365,12 @@ export function WorkspaceSidebar(props: {
   });
   const sidebarThreads = createMemo((): SidebarAgentThreads | undefined => {
     const own = sideThreads();
-    // Story-only prototype flag (SidebarFullTree story). The app never sets it.
-    const fullTree = (globalThis as { __openbotSidebarFullTree?: boolean }).__openbotSidebarFullTree === true;
-    if (!allMachinesOn()) return own && fullTree ? { ...own, fullTree: true } : own;
+    // Story-only prototype flags (SidebarFullTree story). The app never sets them.
+    if (!allMachinesOn()) {
+      return own && globalThis.__openbotSidebarFullTree === true
+        ? { ...own, fullTree: true, fullTreeStyle: globalThis.__openbotSidebarFullTreeStyle }
+        : own;
+    }
     const other = (id: string) => {
       const ref = allMachinesSidebar()?.agentServers.get(id);
       return ref && ref.serverId !== activeServerId() ? ref : undefined;
