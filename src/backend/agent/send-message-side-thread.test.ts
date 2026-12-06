@@ -259,10 +259,10 @@ describe("send_message side-thread routing", () => {
 
   it("validates taskId ownership, archived state, routine threads, and conflicting options", async () => {
     const { alice, bob, carol, tasks, callSendMessage } = await createFixture();
-    const carolTask = tasks.create(carol.id, "Carol private", "user");
-    const bobArchived = tasks.create(bob.id, "Bob archived", "user");
+    const carolTask = await runCauseEffect(tasks.create(carol.id, "Carol private", "user"));
+    const bobArchived = await runCauseEffect(tasks.create(bob.id, "Bob archived", "user"));
     tasks.close(bobArchived);
-    const bobRoutine = tasks.routineThread(bob.id, "routine-1", "Daily check");
+    const bobRoutine = await runCauseEffect(tasks.routineThread(bob.id, "routine-1", "Daily check"));
     expect(bobRoutine).not.toBeNull();
 
     // Wrong owner (Carol's taskId sent to Bob).
@@ -333,7 +333,7 @@ describe("send_message side-thread routing", () => {
     const { alice, bob, mailbox, tasks, conversation, callSendMessage } = await createFixture();
 
     // Start a turn in Alice's side thread.
-    const aliceTask = tasks.create(alice.id, "Alice work", "user");
+    const aliceTask = await runCauseEffect(tasks.create(alice.id, "Alice work", "user"));
     conversation.bindThread(aliceTask.threadId, alice.id, aliceTask.threadId);
     const seedReceipt = await runCauseEffect(
       mailbox.enqueue({
@@ -487,7 +487,7 @@ describe("send_message side-thread routing", () => {
     expect(explicitReply.success, explicitReply.text).toBe(true);
     expect(mailbox.expectsReply(explicitReply.parsed?.messageId ?? "")).toBe(true);
 
-    const side = tasks.create(alice.id, "Alice side", "user");
+    const side = await runCauseEffect(tasks.create(alice.id, "Alice side", "user"));
     conversation.bindThread(side.threadId, alice.id, side.threadId);
     const seed = await runCauseEffect(
       mailbox.enqueue({
@@ -538,7 +538,7 @@ describe("send_message side-thread routing", () => {
     expect(mailbox.taskIdForDelivery(toTeammateMain.parsed?.deliveries[0]?.id ?? "")).toBeNull();
     expect(mailbox.expectsReply(toTeammateMain.parsed?.messageId ?? "")).toBe(true);
 
-    const other = tasks.create(alice.id, "Other side", "user");
+    const other = await runCauseEffect(tasks.create(alice.id, "Other side", "user"));
     const toOther = await callSendMessage({
       threadId: side.threadId,
       turnId: "alice-side-turn",

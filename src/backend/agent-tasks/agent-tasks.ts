@@ -98,12 +98,17 @@ export interface AgentTasksHooks {
   /** OpenBot archived finished tasks of one agent: their memory reviews start, and a waiting task lane can start. */
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   /**
-   * As `archived`, for a synchronous caller that archived an idle thread to make room for a new one.
-   * The follow-up runs in the background.
+   * Runs `archived` follow-up after a capacity check without holding up thread creation.
    */
   archivedInBackground?(agentId: string, tasks: readonly AgentThreadRecord[]): void;
   /** Whether a question, an approval or a browser takeover waits for a person in this thread. */
   waitsForPerson?(agentId: string, threadId: string): boolean;
+  /** Whether this thread is still needed by the user or a scheduled routine. */
+  neededForUserOrRoutine?(task: AgentThreadRecord): boolean;
+  /** Provider work that is observable in the host, including running subagents. */
+  backgroundWorkTracked?(task: AgentThreadRecord): boolean;
+  /** Queries the live provider session for work that may have outlasted its turn. */
+  backgroundWorkRunning?(threadId: string): Effect.Effect<boolean>;
   /** A side thread updated the agent's last-used timestamp, so agent lists should refresh. */
   agentActivityChanged?(agentId: string): void;
   appendLaunchResult?(agentId: string, threadId: string, originMessageId: string, result: ConversationMessage): void;
@@ -169,6 +174,8 @@ export class AgentTasks implements TaskLanes {
   readonly #branches = Semaphore.makeUnsafe(1);
   /** One `start_task` call runs at a time, so parallel calls in one turn cannot pass the task limits. */
   readonly #starts = Semaphore.makeUnsafe(1);
+  /** Keep the capacity check and the creation or restore together across provider queries. */
+  readonly #admissions = Semaphore.makeUnsafe(1);
 
   constructor(options: AgentTasksOptions) {
     this.#codingJobs = options.codingJobs;
@@ -273,15 +280,16 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The task of this agent, restored first when archived so a user message can land in it. */
-  ensureOpen(agentId: string, taskId: string): AgentThreadRecord {
-    const task = this.require(agentId, taskId);
-    if (task.closedAt !== null) {
-      this.reopen(task);
-      return this.require(agentId, taskId);
-    }
+  readonly ensureOpen = Effect.fn("AgentTasks.ensureOpen")(function* (
+    this: AgentTasks,
+    agentId: string,
+    taskId: string,
+  ) {
+    const task = yield* storedSync(() => this.require(agentId, taskId));
+    if (task.closedAt !== null) return yield* this.reopen(task);
     this.#conversation.registerTaskThread(agentId, task.threadId);
     return task;
-  }
+  }).bind(this);
 
   /**
    * Validates that `taskId` is an open, non-routine side thread owned by `agentId`, and registers it
@@ -336,32 +344,9 @@ export class AgentTasks implements TaskLanes {
           }
         }
 
-        // Check every pending recipient's limits before archiving or creating any thread.
-        const plans: Array<{ agentId: string; idempotencyKey: string; archived: AgentThreadRecord[] }> = [];
-        for (const recipient of pending) {
-          const plan = this.#planAgentThread(recipient.agentId);
-          if (!plan.ok) return plan;
-          plans.push({ ...recipient, archived: plan.archived });
-        }
-
-        const created: Array<{
-          agentId: string;
-          idempotencyKey: string;
-          task: AgentThreadRecord;
-          archived: AgentThreadRecord[];
-          enqueued: boolean;
-        }> = [];
-        for (const plan of plans) {
-          for (const old of plan.archived) this.#closeQuietly(old);
-          const task = this.create(plan.agentId, resolvedTitle, "agent");
-          created.push({
-            agentId: plan.agentId,
-            idempotencyKey: plan.idempotencyKey,
-            task,
-            archived: plan.archived,
-            enqueued: false,
-          });
-        }
+        const admitted = yield* this.#admitAgentThreads(pending, resolvedTitle);
+        if (!admitted.ok) return admitted;
+        const created = admitted.threads.map((item) => ({ ...item, enqueued: false }));
         for (const item of created) {
           if (item.archived.length > 0) yield* this.#hooks.archived(item.agentId, item.archived);
         }
@@ -423,10 +408,21 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The title is the first line of the message that starts the task. */
-  create(agentId: string, text: string, origin: AgentThreadOrigin): AgentThreadRecord {
-    const title = taskTitle(text);
-    if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
-    this.#requireRoom(agentId);
+  create(agentId: string, text: string, origin: AgentThreadOrigin) {
+    return this.#admissions.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const title = yield* storedSync(() => {
+          const resolved = taskTitle(text);
+          if (!resolved) throw new Error(sourceText("error.backend.threadTitleRequired"));
+          return resolved;
+        });
+        yield* this.#requireRoom(agentId);
+        return yield* storedSync(() => this.#create(agentId, title, origin));
+      }),
+    );
+  }
+
+  #create(agentId: string, title: string, origin: AgentThreadOrigin): AgentThreadRecord {
     const task = this.#store.create({ agentId, origin, title, titleSource: origin === "agent" ? "agent" : "auto" });
     this.#conversation.registerTaskThread(agentId, task.threadId);
     this.#hooks.agentActivityChanged?.(agentId);
@@ -437,25 +433,29 @@ export class AgentTasks implements TaskLanes {
    * The open thread that takes the runs of this routine. It is made at the first run and restored when
    * it was archived. Null when the task list has no room: the run then goes to the agent's own chat.
    */
-  routineThread(agentId: string, routineId: string, routineName: string): AgentThreadRecord | null {
-    const existing = this.#store.threadForRoutine(agentId, routineId);
-    const title = taskTitle(routineName);
-    if (existing?.closedAt === null) {
-      this.#conversation.registerTaskThread(agentId, existing.threadId);
-      return this.#followRoutineName(existing, title);
-    }
-    if (!this.#makeRoom(agentId)) return null;
-    if (existing) {
-      this.reopen(existing);
-      const reopened = this.#store.task(existing.taskId);
-      return reopened ? this.#followRoutineName(reopened, title) : null;
-    }
-    if (!title) return null;
-    const task = this.#store.create({ agentId, origin: "agent", title, titleSource: "agent", routineId });
-    this.#conversation.registerTaskThread(agentId, task.threadId);
-    this.changed(agentId);
-    this.#hooks.agentActivityChanged?.(agentId);
-    return task;
+  routineThread(agentId: string, routineId: string, routineName: string) {
+    return this.#admissions.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const existing = yield* storedSync(() => this.#store.threadForRoutine(agentId, routineId));
+        const title = taskTitle(routineName);
+        if ((!existing || existing.closedAt !== null) && !(yield* this.#makeRoom(agentId))) return null;
+        return yield* storedSync(() => {
+          if (existing) {
+            const current = this.#store.task(existing.taskId);
+            if (!current) return null;
+            const open = current.closedAt === null ? current : this.#reopen(current);
+            this.#conversation.registerTaskThread(agentId, open.threadId);
+            return this.#followRoutineName(open, title);
+          }
+          if (!title) return null;
+          const task = this.#store.create({ agentId, origin: "agent", title, titleSource: "agent", routineId });
+          this.#conversation.registerTaskThread(agentId, task.threadId);
+          this.changed(agentId);
+          this.#hooks.agentActivityChanged?.(agentId);
+          return task;
+        });
+      }),
+    );
   }
 
   /** A routine thread takes the routine's new name, unless a person renamed the thread. */
@@ -516,7 +516,6 @@ export class AgentTasks implements TaskLanes {
     yield* branchStep("source-busy", () => {
       if (source.running) throw new Error(sourceText("error.backend.branchSourceBusy"));
     });
-    yield* branchStep("thread-limit", () => this.#requireRoom(input.agentId));
     const messages = yield* branchStep("message-not-found", () => {
       const rows = this.#store.branchSource(source.threadId, input.messageId);
       if (!rows) throw new Error(sourceText("error.backend.branchMessageNotFound"));
@@ -546,18 +545,25 @@ export class AgentTasks implements TaskLanes {
         staged.push(copy.id);
         files.set(attachment.id, copy);
       }
-      return yield* branchStep("storage", () =>
-        this.#mailbox.persistGeneratedAttachmentsWith(staged, "attachment.branch-copied", () =>
-          this.#store.branch({
-            agentId: input.agentId,
-            requestId: input.requestId,
-            threadId,
-            title,
-            sourceThreadId: source.threadId,
-            sourceMessageId: input.messageId,
-            messages: copyBranchMessages(messages, files),
-          }),
-        ),
+      return yield* this.#admissions.withPermit(
+        Effect.gen({ self: this }, function* () {
+          yield* this.#requireRoom(input.agentId).pipe(
+            Effect.mapError(({ cause }) => new AgentTaskBranchFailed({ reason: "thread-limit", cause })),
+          );
+          return yield* branchStep("storage", () =>
+            this.#mailbox.persistGeneratedAttachmentsWith(staged, "attachment.branch-copied", () =>
+              this.#store.branch({
+                agentId: input.agentId,
+                requestId: input.requestId,
+                threadId,
+                title,
+                sourceThreadId: source.threadId,
+                sourceMessageId: input.messageId,
+                messages: copyBranchMessages(messages, files),
+              }),
+            ),
+          );
+        }),
       );
     }).pipe(
       Effect.mapError((failure) =>
@@ -596,60 +602,63 @@ export class AgentTasks implements TaskLanes {
     };
   }
 
-  /**
-   * The task list holds `INPUT_LIMITS.agentTasks` tasks, open ones first, so more open tasks could not be
-   * seen or stopped. When the list is full, the idle thread with the oldest activity is archived to make
-   * room. The error comes only when every open thread is busy.
-   */
-  #requireRoom(agentId: string): void {
-    if (!this.#makeRoom(agentId)) throw new AgentThreadLimitError();
-  }
+  readonly #requireRoom = Effect.fn("AgentTasks.requireRoom")(function* (this: AgentTasks, agentId: string) {
+    if (yield* this.#makeRoom(agentId)) return;
+    yield* storedSync(() => {
+      throw new AgentThreadLimitError();
+    });
+  });
 
-  /** Whether the agent has room for one more open thread, after it archived its oldest idle thread when needed. */
-  #makeRoom(agentId: string): boolean {
+  /** Tries the oldest eligible thread first when the list is full. */
+  readonly #makeRoom = Effect.fn("AgentTasks.makeRoom")(function* (this: AgentTasks, agentId: string) {
     if (this.#store.openTaskIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
-    const [oldest] = this.autoArchivable(agentId);
-    if (!oldest) return false;
-    logger.info("Archived the idle thread with the oldest activity to make room for a new thread.", { agentId });
-    this.#closeQuietly(oldest);
-    this.changed(agentId);
-    this.#hooks.archivedInBackground?.(agentId, [oldest]);
-    return true;
+    for (const candidate of this.autoArchivable(agentId)) {
+      const task = yield* this.#checkAutoArchive(candidate);
+      if (this.#store.openTaskIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
+      if (!task) continue;
+      yield* storedSync(() => {
+        this.#closeQuietly(task);
+        this.changed(agentId);
+        this.#hooks.archivedInBackground?.(agentId, [task]);
+        logger.info("Archived the oldest eligible thread to make room for a new thread.", { agentId });
+      });
+      return true;
+    }
+    this.#logNoRoom(agentId);
+    return false;
+  });
+
+  #logNoRoom(agentId: string): void {
+    logger.info("The open thread limit was reached and no thread was eligible for automatic archive.", { agentId });
   }
 
-  /**
-   * The open threads of this agent that an automatic archive can take, the oldest activity first: no
-   * turn runs, no message is queued or starts, no teammate's answer is awaited, and no question,
-   * approval or browser takeover waits for a person. A routine thread is included: the next run of the
-   * routine restores it.
-   */
+  /** The open threads that pass the host checks, oldest activity first. */
   autoArchivable(agentId: string): AgentThreadRecord[] {
     const awaited = this.#awaitedTaskIds();
     return this.#store
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .filter((task) => this.#autoArchivable(task, awaited))
+      .filter((task) => this.#canAutoArchiveThread(task, awaited))
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt) || left.taskId.localeCompare(right.taskId));
   }
 
-  /**
-   * Archives these threads of one agent, as the person's Archive does, and sends one change event. A
-   * thread that became busy or had new activity after the caller chose it stays open. Returns the
-   * archived threads; the caller runs the `archived` follow-up for them.
-   */
-  autoArchive(agentId: string, chosen: readonly AgentThreadRecord[]): AgentThreadRecord[] {
-    const awaited = this.#awaitedTaskIds();
+  /** Archives only threads that pass the host and provider checks at the time of the close. */
+  readonly autoArchive = Effect.fn("AgentTasks.autoArchive")(function* (
+    this: AgentTasks,
+    agentId: string,
+    chosen: readonly AgentThreadRecord[],
+  ) {
     const archived: AgentThreadRecord[] = [];
     for (const candidate of chosen) {
-      const task = this.#store.task(candidate.taskId);
-      if (!task || task.agentId !== agentId || task.updatedAt !== candidate.updatedAt) continue;
-      if (!this.#autoArchivable(task, awaited)) continue;
+      if (candidate.agentId !== agentId) continue;
+      const task = yield* this.#checkAutoArchive(candidate);
+      if (!task) continue;
       this.#closeQuietly(task);
       archived.push(task);
     }
     if (archived.length > 0) this.changed(agentId);
     return archived;
-  }
+  }).bind(this);
 
   /** The texts of the thread's messages that name a GitHub pull request, for the automatic archive. */
   pullRequestTexts(task: AgentThreadRecord): string[] {
@@ -660,15 +669,35 @@ export class AgentTasks implements TaskLanes {
     return new Set(this.#mailbox.awaitedThreadRequests().map((request) => request.taskId));
   }
 
-  #autoArchivable(task: AgentThreadRecord, awaited: ReadonlySet<string>): boolean {
+  #canAutoArchiveThread(task: AgentThreadRecord, awaited: ReadonlySet<string>): boolean {
     return (
       task.closedAt === null &&
       this.#finished(task) &&
       !this.#mailbox.laneActive(task.agentId, task.taskId) &&
       !awaited.has(task.taskId) &&
-      this.#hooks.waitsForPerson?.(task.agentId, task.threadId) !== true
+      this.#hooks.waitsForPerson?.(task.agentId, task.threadId) !== true &&
+      this.#hooks.backgroundWorkTracked?.(task) !== true &&
+      this.#hooks.neededForUserOrRoutine?.(task) !== true &&
+      !this.#store.hasUnfinishedPlan(task.threadId)
     );
   }
+
+  #currentAutoArchiveCandidate(candidate: AgentThreadRecord): AgentThreadRecord | null {
+    const task = this.#store.task(candidate.taskId);
+    if (!task || task.agentId !== candidate.agentId || task.updatedAt !== candidate.updatedAt) return null;
+    return this.#canAutoArchiveThread(task, this.#awaitedTaskIds()) ? task : null;
+  }
+
+  readonly #checkAutoArchive = Effect.fn("AgentTasks.checkAutoArchive")(function* (
+    this: AgentTasks,
+    candidate: AgentThreadRecord,
+  ) {
+    if (!this.#currentAutoArchiveCandidate(candidate)) return null;
+    const running = this.#hooks.backgroundWorkRunning?.(candidate.threadId);
+    if (running && (yield* running)) return null;
+    // A turn, reply, read mark or other protection can change while the provider answers.
+    return this.#currentAutoArchiveCandidate(candidate);
+  });
 
   /** Removes a new task that took no message, because the move into it was refused. */
   discard(task: AgentThreadRecord): void {
@@ -714,12 +743,22 @@ export class AgentTasks implements TaskLanes {
     this.#stoppedTurns.delete(task.taskId);
   }
 
-  reopen(task: AgentThreadRecord): void {
-    if (task.closedAt !== null) this.#requireRoom(task.agentId);
+  reopen(task: AgentThreadRecord) {
+    return this.#admissions.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const current = yield* storedSync(() => this.require(task.agentId, task.taskId));
+        if (current.closedAt !== null) yield* this.#requireRoom(current.agentId);
+        return yield* storedSync(() => this.#reopen(this.require(task.agentId, task.taskId)));
+      }),
+    );
+  }
+
+  #reopen(task: AgentThreadRecord): AgentThreadRecord {
     this.#store.reopen(task.taskId);
     this.#conversation.registerTaskThread(task.agentId, task.threadId);
     this.changed(task.agentId);
     this.#hooks.agentActivityChanged?.(task.agentId);
+    return this.require(task.agentId, task.taskId);
   }
 
   /**
@@ -1002,12 +1041,13 @@ export class AgentTasks implements TaskLanes {
       }
       return launch ? launchedTaskResult(startedTask) : startedTaskResult(startedTask);
     }
-    const plan = this.#planAgentThread(targetId);
-    if (!plan.ok) return openBotToolFailure(plan.error);
-    const { archived } = plan;
-    // All of them close before the first yield, so no turn starts between the check and the close.
-    for (const task of archived) this.#closeQuietly(task);
-    const task = this.create(targetId, input.title, "agent");
+    const title = taskTitle(input.title);
+    if (!title) return openBotToolFailure(sourceText("error.backend.threadTitleRequired"));
+    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title);
+    if (!admitted.ok) return openBotToolFailure(admitted.error);
+    const thread = admitted.threads[0];
+    if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+    const { task, archived } = thread;
     const accountComputer = coding ? caller.computer?.() : undefined;
     const context = accountComputer
       ? `job-${createHash("sha256").update(task.taskId).digest("hex").slice(0, 28)}`
@@ -1132,39 +1172,85 @@ export class AgentTasks implements TaskLanes {
     }
   }
 
-  /** Checks agent-started thread limits and returns finished agent-started threads to archive. */
-  #planAgentThread(targetId: string): { ok: true; archived: AgentThreadRecord[] } | { ok: false; error: string } {
+  #admitAgentThreads(recipients: readonly { agentId: string; idempotencyKey: string }[], title: string) {
+    return this.#admissions.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const plans = [];
+        for (const recipient of recipients) {
+          const plan = yield* this.#planAgentThread(recipient.agentId);
+          if (!plan.ok) return plan;
+          plans.push({ ...recipient, archived: plan.archived });
+        }
+
+        // Check all recipients again before changing any thread. No provider call follows this check.
+        for (const plan of plans) {
+          const open = this.#store.openTaskIds(plan.agentId);
+          const unfinished = open.reduce((count, taskId) => {
+            const task = this.#store.task(taskId);
+            return task?.routineId === null && !this.#finished(task) ? count + 1 : count;
+          }, 0);
+          if (unfinished >= AGENT_STARTED_UNFINISHED_TASKS) {
+            return {
+              ok: false as const,
+              error: sourceText("error.backend.taskUnfinishedLimit", { count: AGENT_STARTED_UNFINISHED_TASKS }),
+            };
+          }
+          plan.archived = plan.archived.flatMap((task) => this.#currentAutoArchiveCandidate(task) ?? []);
+          if (open.length - plan.archived.length >= INPUT_LIMITS.agentTasks) {
+            this.#logNoRoom(plan.agentId);
+            return {
+              ok: false as const,
+              error: sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }),
+            };
+          }
+        }
+        const threads = plans.map((plan) => {
+          for (const task of plan.archived) this.#closeQuietly(task);
+          return { ...plan, task: this.#create(plan.agentId, title, "agent") };
+        });
+        return { ok: true as const, threads };
+      }),
+    );
+  }
+
+  /** Checks agent-started thread limits and finds finished threads that can be archived. */
+  readonly #planAgentThread = Effect.fn("AgentTasks.planAgentThread")(function* (this: AgentTasks, targetId: string) {
     const open = this.#store.openTaskIds(targetId).flatMap((taskId) => this.#store.task(taskId) ?? []);
     const finished = open.filter((task) => this.#finished(task));
     // A routine thread is the routine's own: its runs do not count as tasks that the agent started.
     const unfinishedTasks = open.filter((task) => task.routineId === null && !finished.includes(task)).length;
     if (unfinishedTasks >= AGENT_STARTED_UNFINISHED_TASKS) {
       return {
-        ok: false,
+        ok: false as const,
         error: sourceText("error.backend.taskUnfinishedLimit", { count: AGENT_STARTED_UNFINISHED_TASKS }),
       };
     }
-    // The newest finished tasks that the agent started stay open, when the task list has a place for them
-    // and for the new task. The person's own tasks, branches and routine threads stay open.
+    // Keep the newest finished tasks. A protected older task also stays open.
     const finishedByAgent = finished
       .filter((task) => task.origin === "agent" && task.branch === null && task.routineId === null)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     const others = open.length - finishedByAgent.length;
     const kept = Math.max(0, Math.min(AGENT_STARTED_FINISHED_KEPT, INPUT_LIMITS.agentTasks - 1 - others));
-    const archived = finishedByAgent.slice(kept);
-    if (open.length - archived.length >= INPUT_LIMITS.agentTasks) {
-      // The list is full of the person's threads: the idle one with the oldest activity makes room.
-      const planned = new Set(archived.map((task) => task.taskId));
-      const oldest = this.autoArchivable(targetId).find((task) => !planned.has(task.taskId));
-      if (oldest && open.length - archived.length - 1 < INPUT_LIMITS.agentTasks)
-        return { ok: true, archived: [...archived, oldest] };
-      return {
-        ok: false,
-        error: sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }),
-      };
+    const archived: AgentThreadRecord[] = [];
+    const trim = finishedByAgent.slice(kept);
+    for (const candidate of trim) {
+      const task = yield* this.#checkAutoArchive(candidate);
+      if (task) archived.push(task);
     }
-    return { ok: true, archived };
-  }
+    if (this.#store.openTaskIds(targetId).length - archived.length >= INPUT_LIMITS.agentTasks) {
+      // The trim did not free a slot. Try the oldest eligible thread still open.
+      const checked = new Set(trim.map((task) => task.taskId));
+      for (const candidate of this.autoArchivable(targetId)) {
+        if (checked.has(candidate.taskId)) continue;
+        const task = yield* this.#checkAutoArchive(candidate);
+        if (task) {
+          archived.push(task);
+          break;
+        }
+      }
+    }
+    return { ok: true as const, archived };
+  });
 
   /** No turn runs in the task, and no message is queued for it. */
   #finished(task: AgentThreadRecord): boolean {

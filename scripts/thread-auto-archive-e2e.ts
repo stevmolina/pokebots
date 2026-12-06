@@ -8,12 +8,20 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { AGENT_PROVIDERS, type AgentTask, isAgentTask, isAgentTasksSnapshot } from "@pokebots/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentTask,
+  CONVERSATION_PLAN_ITEM_TYPE,
+  isAgentTask,
+  isAgentTasksSnapshot,
+} from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
+import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import {
   THREAD_AUTO_ARCHIVE_CAPABILITY,
   THREAD_AUTO_ARCHIVE_ROUTES,
@@ -92,6 +100,7 @@ const { createThreadAutoArchiveControl, GitHubPullRequestStates, ThreadAutoArchi
 );
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -156,6 +165,8 @@ if (process.argv.includes("--version")) {
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let threads = 0;
 let turns = 0;
+const background = new Set();
+const pendingCalls = new Map();
 const finish = (threadId, turnId, text, status = "completed") => {
   if (text) write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" } } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status } } });
@@ -163,6 +174,11 @@ const finish = (threadId, turnId, text, status = "completed") => {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
   const params = message.params || {};
+  const pending = pendingCalls.get(message.id);
+  if (!message.method && pending) {
+    pendingCalls.delete(message.id);
+    return finish(pending.threadId, pending.turnId, JSON.stringify(message.result || message.error));
+  }
   const respond = (result) => write({ id: message.id, result });
   switch (message.method) {
     case "initialize": return respond({});
@@ -183,8 +199,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       respond({ status: "unsubscribed" });
       return write({ method: "thread/closed", params: { threadId: params.threadId } });
     case "thread/turns/list":
-    case "thread/items/list":
-    case "thread/backgroundTerminals/list": return respond({ data: [], nextCursor: null });
+    case "thread/items/list": return respond({ data: [], nextCursor: null });
+    case "thread/backgroundTerminals/list": return respond({ data: background.has(params.threadId) ? [{}] : [], nextCursor: null });
     case "thread/resume":
     case "thread/read": return respond({ thread: { id: params.threadId, turns: [] } });
     case "turn/start": {
@@ -193,7 +209,19 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       respond({ turn: { id: turnId, status: "inProgress", items: [] } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-      const work = [...text.matchAll(/^(RUN|HOLD) ([A-Z0-9-]+)/gm)].at(-1);
+      const work = [...text.matchAll(/^(RUN|HOLD|BACKGROUND|STARTTASK) ([A-Z0-9-]+)/gm)].at(-1);
+      if (work?.[1] === "BACKGROUND") {
+        background.add(threadId);
+        return setImmediate(() => finish(threadId, turnId, "Background terminal started."));
+      }
+      if (work?.[1] === "STARTTASK") {
+        const id = "tool-" + turnId;
+        pendingCalls.set(id, { threadId, turnId });
+        return write({ id, method: "item/tool/call", params: {
+          threadId, turnId, callId: id, namespace: "openbot", tool: "start_task",
+          arguments: { title: "Started by agent", brief: "RUN STARTED-BY-AGENT" },
+        } });
+      }
       if (!work || work[1] === "RUN") return setImmediate(() => finish(threadId, turnId, "Done."));
       const file = join(${JSON.stringify(root)}, "release-" + work[2]);
       const release = () => {
@@ -216,6 +244,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
+const threads = new AgentThreadStore(database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, database);
 const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const team = new TeamStore(join(userData, "team.json"));
@@ -282,7 +311,10 @@ interface Report {
     idleArchives?: { archived: number; busyStaysOpen: boolean };
     restore?: boolean;
     makeRoom?: { limit: number; archivedOldestIdle: string };
-    allBusyRefuses?: { status: number };
+    allProtectedRefuses?: { status: number; open: number };
+    protectedBy?: Record<string, readonly string[]>;
+    routineDeletionKeepsUnread?: boolean;
+    routineFallBackAtCapacity?: boolean;
   };
   error?: string;
 }
@@ -392,6 +424,128 @@ try {
       return taskIds.every((taskId) => tasks.find(({ id }) => id === taskId)?.state === state) ? true : undefined;
     });
 
+  async function markRead(agentId: string, taskId: string, token = ownerToken) {
+    const task = threads.task(taskId);
+    assert.ok(task);
+    const message = database
+      .readConversation(agentId, task.threadId)
+      .messages.findLast(({ author }) => author === "assistant");
+    assert.ok(message);
+    await call(AGENT_THREAD_READS_ROUTES.mark, 200, token, {
+      agentId,
+      taskId,
+      throughMessageId: message.id,
+    });
+    return message.id;
+  }
+
+  function seedThread(agentId: string, title: string, routineId?: string) {
+    return threads.create({
+      agentId,
+      title,
+      origin: "agent",
+      titleSource: "agent",
+      ...(routineId ? { routineId } : {}),
+    });
+  }
+
+  const mergedLink = "https://github.com/acme/widgets/pull/7";
+  const protectedTasks = new Map<string, string>();
+  for (const [reason, command] of [
+    ["unread output", "RUN UNREAD"],
+    ["pinned message", "RUN PINNED"],
+    ["unfinished plan", "RUN UNFINISHED"],
+    ["provider background work", "BACKGROUND TERMINAL"],
+    ["awaited reply", "RUN AWAITED-REPLY"],
+    ["active turn", "HOLD ACTIVE-TURN"],
+  ] as const) {
+    const task = seedThread(agent.id, reason);
+    protectedTasks.set(reason, task.taskId);
+    await call(AGENT_TASKS_ROUTES.send, 202, ownerToken, {
+      agentId: agent.id,
+      taskId: task.taskId,
+      text: `${command} ${mergedLink}`,
+    });
+    await settled(agent.id, [task.taskId], reason === "active turn" ? "running" : "idle");
+    if (reason === "active turn") continue;
+    if (reason === "unread output") {
+      const beforeOutput = database
+        .readConversation(agent.id, task.threadId)
+        .messages.find(({ author }) => author === "user");
+      assert.ok(beforeOutput);
+      await call(AGENT_THREAD_READS_ROUTES.mark, 200, ownerToken, {
+        agentId: agent.id,
+        taskId: task.taskId,
+        throughMessageId: beforeOutput.id,
+      });
+      await markRead(agent.id, task.taskId, memberToken);
+      continue;
+    }
+    if (reason === "unfinished plan") {
+      const conversation = database.readConversation(agent.id, task.threadId);
+      const answer = conversation.messages.findLast(({ author }) => author === "assistant");
+      assert.ok(answer?.turnId);
+      conversation.messages.push({
+        id: `${answer.turnId}:plan`,
+        turnId: answer.turnId,
+        author: "assistant",
+        itemType: CONVERSATION_PLAN_ITEM_TYPE,
+        text: "- [ ] Choose a direction",
+        createdAt: answer.createdAt,
+        status: "completed",
+      });
+      database.persistConversation(conversation, "conversation.snapshot-updated");
+      assert.equal(threads.hasUnfinishedPlan(task.threadId), true);
+    }
+    const messageId = await markRead(agent.id, task.taskId);
+    if (reason === "pinned message") {
+      await call(MESSAGE_PINS_ROUTES.set, 200, ownerToken, {
+        agentId: agent.id,
+        taskId: task.taskId,
+        messageId,
+        pinned: true,
+      });
+    }
+    if (reason === "awaited reply") {
+      const teammate = await create("Teammate");
+      await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "agent", agentId: agent.id },
+          senderTaskId: task.taskId,
+          recipientAgentIds: [teammate.id],
+          text: "Please report back.",
+        }),
+      );
+      assert.ok(mailbox.awaitedThreadRequests().some((request) => request.taskId === task.taskId));
+    }
+  }
+  const routine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Scheduled side thread",
+    instruction: "RUN ROUTINE",
+    active: true,
+    runIn: "thread",
+    schedule: { kind: "daily", time: "10:00" },
+    timezone: "UTC",
+  });
+  const scheduled = seedThread(agent.id, routine.name, routine.id);
+  await call(AGENT_TASKS_ROUTES.send, 202, ownerToken, {
+    agentId: agent.id,
+    taskId: scheduled.taskId,
+    text: `RUN SCHEDULED ${mergedLink}`,
+  });
+  await settled(agent.id, [scheduled.taskId], "idle");
+  await markRead(agent.id, scheduled.taskId);
+  protectedTasks.set("scheduled routine", scheduled.taskId);
+  const assertProtected = () => {
+    for (const [reason, taskId] of protectedTasks) assert.equal(threads.task(taskId)?.closedAt, null, reason);
+  };
+  const reportProtection = (path: string) => {
+    assertProtected();
+    report.checks.protectedBy ??= {};
+    report.checks.protectedBy[path] = [...protectedTasks.keys()];
+  };
+
   const idleOne = await start(agent.id, "RUN IDLE-ONE");
   const idleTwo = await start(agent.id, "RUN IDLE-TWO");
   const busy = await start(agent.id, "HOLD BUSY");
@@ -403,6 +557,7 @@ try {
   );
   await settled(agent.id, [idleOne.id, idleTwo.id, merged.id, open.id, mixed.id], "idle");
   await settled(agent.id, [busy.id], "running");
+  for (const task of [idleOne, idleTwo, merged, open, mixed]) await markRead(agent.id, task.id);
 
   // Pull request rule only: the thread whose one pull request is merged is archived.
   await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: true }));
@@ -411,6 +566,7 @@ try {
   assert.equal(await stateOf(agent.id, merged.id), "idle");
   clock = Date.now() + DAY_MS + 60_000;
   const pullRequestSweep = await Effect.runPromise(scheduler.sweepNow());
+  reportProtection("pull request sweep");
   assert.deepEqual(pullRequestSweep, { idle: 0, pullRequests: 1 });
   assert.equal(await stateOf(agent.id, merged.id), "closed");
   for (const taskId of [idleOne.id, idleTwo.id, open.id, mixed.id])
@@ -427,6 +583,7 @@ try {
   await runCauseEffect(threadAutoArchive.set({ idleDays: 1, mergedPullRequests: false }));
   clock = Date.now() + 2 * DAY_MS;
   const idleSweep = await Effect.runPromise(scheduler.sweepNow());
+  reportProtection("timed sweep");
   assert.deepEqual(idleSweep, { idle: 4, pullRequests: 0 });
   for (const taskId of [idleOne.id, idleTwo.id, open.id, mixed.id])
     assert.equal(await stateOf(agent.id, taskId), "closed");
@@ -455,31 +612,97 @@ try {
   assert.equal(await stateOf(agent.id, idleOne.id), "idle");
   report.checks.restore = true;
 
-  // A full thread list archives the idle thread with the oldest activity instead of refusing.
-  const openCount = async () => (await list(agent.id)).filter(({ state }) => state !== "closed").length;
-  const filler: string[] = [];
-  while ((await openCount()) < INPUT_LIMITS.agentTasks)
-    filler.push((await start(agent.id, `RUN FILL-${filler.length}`)).id);
-  await settled(agent.id, filler, "idle");
-  assert.equal(await openCount(), INPUT_LIMITS.agentTasks);
-  const extra = await start(agent.id, "RUN EXTRA");
-  assert.equal(await openCount(), INPUT_LIMITS.agentTasks);
-  // The restored thread has the oldest activity of the idle threads. The list holds open threads
-  // first, so an archived thread past the limit is not in it.
-  assert.ok([undefined, "closed"].includes(await stateOf(agent.id, idleOne.id)));
-  assert.equal(await stateOf(agent.id, busy.id), "running");
-  assert.notEqual(await stateOf(agent.id, extra.id), "closed");
-  report.checks.makeRoom = { limit: INPUT_LIMITS.agentTasks, archivedOldestIdle: idleOne.id };
+  // Agent-created threads past the trim threshold stay open when protected. One read thread is eligible.
+  const finished = seedThread(agent.id, "Old finished agent thread");
+  database.connection
+    .prepare("UPDATE projection_agent_threads SET updated_at = ? WHERE thread_id = ?")
+    .run("2026-01-01T00:00:00.000Z", finished.threadId);
+  for (let index = 0; index < 8; index++) seedThread(agent.id, `Recent finished agent thread ${index}`);
+  await call(TEAM_API_ROUTES.agent.messages(agent.id), 202, ownerToken, { text: "STARTTASK TRIM" });
+  await waitFor("agent tool's new thread", async () =>
+    (await list(agent.id)).find(({ title }) => title === "Started by agent"),
+  );
+  assert.ok(threads.task(finished.taskId)?.closedAt);
+  reportProtection("agent-created thread trim");
 
-  // Only a list where every thread is busy refuses a new thread.
+  // A full thread list archives a read thread, even when protected threads are older.
+  while (threads.openTaskIds(agent.id).length < INPUT_LIMITS.agentTasks)
+    seedThread(agent.id, `Capacity filler ${threads.openTaskIds(agent.id).length}`);
+  const extra = await start(agent.id, "RUN EXTRA");
+  assert.equal(threads.openTaskIds(agent.id).length, INPUT_LIMITS.agentTasks);
+  assert.notEqual(await stateOf(agent.id, extra.id), "closed");
+  assert.ok(threads.task(idleOne.id)?.closedAt);
+  report.checks.makeRoom = { limit: INPUT_LIMITS.agentTasks, archivedOldestIdle: idleOne.id };
+  reportProtection("make room");
+
+  // A full list of unread threads keeps the existing limit response and every unread thread.
   const full = await create("Full");
-  for (let index = 0; index < INPUT_LIMITS.agentTasks; index += 1) await start(full.id, `HOLD FULL-${index}`);
+  for (let index = 0; index < INPUT_LIMITS.agentTasks; index++) {
+    const task = seedThread(full.id, `Unread thread ${index}`);
+    database.persistConversation(
+      {
+        agentId: full.id,
+        threadId: task.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: task.threadId,
+            author: "assistant",
+            text: "Unread.",
+            status: "completed",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+      "conversation.snapshot-updated",
+    );
+  }
   const refused = await request(AGENT_TASKS_ROUTES.start, ownerToken, { agentId: full.id, text: "RUN REFUSED" });
   assert.notEqual(refused.status, 200);
   assert.deepEqual(refused.body, {
     error: sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }),
   });
-  report.checks.allBusyRefuses = { status: refused.status };
+  assert.equal(threads.openTaskIds(full.id).length, INPUT_LIMITS.agentTasks);
+  report.checks.allProtectedRefuses = { status: refused.status, open: threads.openTaskIds(full.id).length };
+
+  // A full list keeps a routine's fallback to the main chat.
+  const fallback = agents.createRoutine({
+    agentId: full.id,
+    name: "Routine fallback",
+    instruction: "RUN FALLBACK",
+    active: false,
+    runIn: "thread",
+    schedule: { kind: "daily", time: "10:00" },
+    timezone: "UTC",
+  });
+  const run = await runCauseEffect(agents.testRoutine({ agentId: full.id, routineId: fallback.id }));
+  assert.equal(threads.threadForRoutine(full.id, fallback.id), null);
+  const completed = await waitFor("routine run in the main chat", async () =>
+    agents
+      .listRoutineRuns({ agentId: full.id, routineId: fallback.id })
+      .find(({ id, status }) => id === run.id && status === "succeeded"),
+  );
+  assert.ok(completed.deliveryId);
+  assert.equal(mailbox.taskIdForDelivery(completed.deliveryId), null);
+  assert.equal(threads.openTaskIds(full.id).length, INPUT_LIMITS.agentTasks);
+
+  // Deleting a routine leaves its unread thread available to the user.
+  await call(AGENT_TASKS_ROUTES.send, 202, ownerToken, {
+    agentId: agent.id,
+    taskId: scheduled.taskId,
+    text: "RUN BEFORE-DELETE",
+  });
+  await waitFor("new scheduled thread output", async () => {
+    const output = database
+      .readConversation(agent.id, scheduled.threadId)
+      .messages.filter(({ author }) => author === "assistant");
+    return output.length > 1 && (await stateOf(agent.id, scheduled.taskId)) === "idle" ? true : undefined;
+  });
+  await runCauseEffect(agents.deleteRoutine({ agentId: agent.id, routineId: routine.id }));
+  assert.equal(threads.task(scheduled.taskId)?.closedAt, null);
+  report.checks.routineDeletionKeepsUnread = true;
+  report.checks.routineFallBackAtCapacity = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -1999,7 +1999,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
   reopenTask: (input) => {
     if (input.taskId !== "task-archived") return unused("reopenTask")();
     record("reopenTask", input);
-    throw new AgentThreadLimitError();
+    return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
   deleteTask: unused("deleteTask"),

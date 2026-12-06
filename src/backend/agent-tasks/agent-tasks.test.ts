@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentSummary } from "@pokebots/contracts/ipc";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConversationRuntime } from "../agent/conversation-runtime";
 import { AgentStore } from "../agent-store";
@@ -12,14 +12,17 @@ import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
 import { OpenBotDatabase } from "../openbot-database";
 import type { DynamicToolCallParams } from "../protocol";
-import { AgentTasks } from "./agent-tasks";
+import { AgentTasks, type AgentTasksHooks } from "./agent-tasks";
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
 });
 
-async function fixture(turnActive = () => false) {
+async function fixture(
+  turnActive = () => false,
+  archiveHooks: Pick<AgentTasksHooks, "waitsForPerson" | "backgroundWorkRunning"> = {},
+) {
   const root = await mkdtemp(join(tmpdir(), "openbot-task-tool-"));
   const database = new OpenBotDatabase(root);
   cleanup.push(async () => {
@@ -64,6 +67,7 @@ async function fixture(turnActive = () => false) {
       archived: () => Effect.void,
       agentActivityChanged,
       queued,
+      ...archiveHooks,
     },
   });
   return { tasks, store, mailbox, conversation, queued, agentActivityChanged };
@@ -117,8 +121,8 @@ it("shares the eight-task cap across callers and returns the same task on retry 
 
 it("tracks the latest open side-thread updatedAt per agent and notifies on activity", async () => {
   const { tasks, store, agentActivityChanged } = await fixture();
-  const first = tasks.create("chief", "First side thread", "user");
-  const second = tasks.create("chief", "Second side thread", "user");
+  const first = await runCauseEffect(tasks.create("chief", "First side thread", "user"));
+  const second = await runCauseEffect(tasks.create("chief", "Second side thread", "user"));
   expect(agentActivityChanged).toHaveBeenCalledWith("chief");
 
   // Complete the second thread and verify latestUpdatedAtByAgent returns its timestamp.
@@ -145,12 +149,12 @@ it("tracks the latest open side-thread updatedAt per agent and notifies on activ
 
 it("ensureOpen restores an archived thread and returns it open", async () => {
   const { tasks, store, conversation, agentActivityChanged } = await fixture();
-  const created = tasks.create("chief", "Archived thread", "user");
+  const created = await runCauseEffect(tasks.create("chief", "Archived thread", "user"));
   store.close(created.taskId);
   expect(store.task(created.taskId)?.closedAt).not.toBeNull();
   agentActivityChanged.mockClear();
 
-  const restored = tasks.ensureOpen("chief", created.taskId);
+  const restored = await runCauseEffect(tasks.ensureOpen("chief", created.taskId));
   expect(restored.closedAt).toBeNull();
   expect(store.task(created.taskId)?.closedAt).toBeNull();
   expect(conversation.isTaskThread(restored.threadId)).toBe(true);
@@ -159,12 +163,99 @@ it("ensureOpen restores an archived thread and returns it open", async () => {
 
 it("ensureOpen rejects restoring an archived thread when all open thread slots are busy", async () => {
   const { tasks, store } = await fixture(() => true);
-  const archived = tasks.create("chief", "Archived thread", "user");
+  const archived = await runCauseEffect(tasks.create("chief", "Archived thread", "user"));
   store.close(archived.taskId);
   for (let index = 0; index < INPUT_LIMITS.agentTasks; index++) {
-    tasks.create("chief", `Open thread ${index}`, "user");
+    await runCauseEffect(tasks.create("chief", `Open thread ${index}`, "user"));
   }
 
-  expect(() => tasks.ensureOpen("chief", archived.taskId)).toThrow();
+  await expect(runCauseEffect(tasks.ensureOpen("chief", archived.taskId))).rejects.toThrow();
   expect(store.task(archived.taskId)?.closedAt).not.toBeNull();
 });
+
+it("keeps a thread with a detached question open during sweeps, trim and capacity checks", async () => {
+  const waiting = new Set<string>();
+  const { tasks, store } = await fixture(() => false, {
+    waitsForPerson: (_agentId, threadId) => waiting.has(threadId),
+  });
+  const protectedThread = await runCauseEffect(tasks.create("chief", "Detached question", "agent"));
+  waiting.add(protectedThread.threadId);
+  expect(await Effect.runPromise(tasks.autoArchive("chief", [protectedThread]))).toEqual([]);
+
+  for (let index = 0; index < 8; index++) {
+    const thread = await runCauseEffect(tasks.create("chief", `Finished thread ${index}`, "agent"));
+    store.setOutcome(thread.taskId, "completed");
+  }
+  expect(
+    await Effect.runPromise(
+      tasks.handleTool(call("own-chat"), {
+        agentId: "chief",
+        inExecutionThread: false,
+      }),
+    ),
+  ).toMatchObject({ success: true });
+  expect(store.task(protectedThread.taskId)?.closedAt).toBeNull();
+
+  while (store.openTaskIds("chief").length < INPUT_LIMITS.agentTasks) {
+    const thread = await runCauseEffect(tasks.create("chief", "Capacity filler", "user"));
+    waiting.add(thread.threadId);
+  }
+  await runCauseEffect(tasks.create("chief", "Archive an eligible thread", "user"));
+  expect(store.task(protectedThread.taskId)?.closedAt).toBeNull();
+});
+
+it("checks for a new question after the provider reports that background work ended", async () => {
+  const checking = Deferred.makeUnsafe<void>();
+  const answer = Deferred.makeUnsafe<boolean>();
+  let waiting = false;
+  const { tasks, store } = await fixture(() => false, {
+    waitsForPerson: () => waiting,
+    backgroundWorkRunning: () => Deferred.succeed(checking, undefined).pipe(Effect.andThen(Deferred.await(answer))),
+  });
+  const thread = await runCauseEffect(tasks.create("chief", "Question arrives", "user"));
+  const sweep = Effect.runPromise(tasks.autoArchive("chief", [thread]));
+  await Effect.runPromise(Deferred.await(checking));
+  waiting = true;
+  await Effect.runPromise(Deferred.succeed(answer, false));
+  expect(await sweep).toEqual([]);
+  expect(store.task(thread.taskId)?.closedAt).toBeNull();
+});
+
+it.each(["queued", "starting"] as const)(
+  "keeps a thread with a %s delivery open during sweeps, trim and capacity checks",
+  async (status) => {
+    const { tasks, store, mailbox } = await fixture();
+    const busy = await runCauseEffect(tasks.create("chief", "Work waits here", "agent"));
+    const receipt = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "user" },
+        recipientAgentIds: ["chief"],
+        taskId: busy.taskId,
+        text: "Finish this work",
+      }),
+    );
+    const delivery = receipt.deliveries[0];
+    expect(delivery).toBeDefined();
+    if (status === "starting" && delivery) await runCauseEffect(mailbox.markStarting(delivery.id));
+    expect(await Effect.runPromise(tasks.autoArchive("chief", [busy]))).toEqual([]);
+
+    for (let index = 0; index < 9; index++) {
+      await runCauseEffect(tasks.create("chief", `Finished thread ${index}`, "agent"));
+    }
+    expect(
+      await Effect.runPromise(
+        tasks.handleTool(call("own-chat"), {
+          agentId: "chief",
+          inExecutionThread: false,
+        }),
+      ),
+    ).toMatchObject({ success: true });
+    expect(store.task(busy.taskId)?.closedAt).toBeNull();
+
+    while (store.openTaskIds("chief").length < INPUT_LIMITS.agentTasks) {
+      await runCauseEffect(tasks.create("chief", "Capacity filler", "user"));
+    }
+    await runCauseEffect(tasks.create("chief", "Archive an eligible thread", "user"));
+    expect(store.task(busy.taskId)?.closedAt).toBeNull();
+  },
+);

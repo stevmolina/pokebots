@@ -134,7 +134,7 @@ export async function routeAgentTasks(
       await runCauseEffect(tasks.closeTask({ agentId, taskId }));
       return json(200, {});
     case AGENT_TASKS_ROUTES.reopen:
-      tasks.reopenTask({ agentId, taskId });
+      await runCauseEffect(tasks.reopenTask({ agentId, taskId }));
       return json(200, {});
   }
   return "unmatched";

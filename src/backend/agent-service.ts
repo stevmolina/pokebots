@@ -919,6 +919,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.runFork(this.#archivedThreadsFollowUp(agentId, tasks).pipe(Effect.forkIn(this.#scope))),
         // Read late: the attention registry is built further down this constructor.
         waitsForPerson: (agentId, threadId) => this.#attention.hasAttentionForThread(agentId, threadId),
+        neededForUserOrRoutine: ({ agentId, threadId, routineId }) => {
+          if (this.#reader.hasUnreadOutput(threadId) || store.database.pinnedThreadMessageCount(threadId) > 0)
+            return true;
+          if (routineId === null) return false;
+          const routine = this.#routines.getRecord(agentId, routineId);
+          return routine?.active === true && routine.runIn === "thread" && routine.trigger.kind === "schedule";
+        },
+        backgroundWorkTracked: ({ agentId, threadId }) => this.#turn.threadHasTrackedBackgroundWork(agentId, threadId),
+        backgroundWorkRunning: (threadId) => this.#threads.threadRunsBackgroundWork(threadId),
         agentActivityChanged: () => this.#emit({ type: "agents-changed", agents: this.listAgents() }),
       },
     });
@@ -1047,16 +1056,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A ready backup model or pool account takes the run: the drain moves the agent to it, as it
         // does for a chat message. Only an agent with no ready backup skips the run (#11785).
         usageLimited: (agentId) => !this.#usageLimits.mayDrain(agentId) && this.#waitsForLimit(agentId),
-        routineThread: (agentId, routineId, routineName) => this.#tasks.routineThread(agentId, routineId, routineName),
+        routineThread: (agentId, routineId, routineName) =>
+          this.#tasks.routineThread(agentId, routineId, routineName).pipe(toRoutineOperationFailed),
         routineDeleted: (agentId, routineId) => {
           const keys = options.agentApiKeys;
           const removeKey = keys ? removeWebhookSecretKey(keys, agentId, routineId) : Effect.void;
           const thread = this.#tasks.threadOfRoutine(agentId, routineId);
           if (thread?.closedAt !== null) return removeKey;
-          // The routine is gone already, so a thread that does not close stays open for the user.
-          return this.closeTask({ agentId, taskId: thread.taskId }).pipe(
-            Effect.catch((failure) =>
-              Effect.sync(() => this.#emitError("routine_thread_archive_failed", failure.cause, agentId)),
+          // Deleting the routine also retires its thread if the user and provider no longer need it.
+          return this.#tasks.autoArchive(agentId, [thread]).pipe(
+            Effect.flatMap((archived) =>
+              archived.length > 0 ? this.#archivedThreadsFollowUp(agentId, archived) : Effect.void,
+            ),
+            Effect.catchCause((cause) =>
+              Effect.sync(() => this.#emitError("routine_thread_archive_failed", Cause.squash(cause), agentId)),
             ),
             Effect.andThen(removeKey),
           );
@@ -6823,12 +6836,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const titleText =
       input.text.trim() ||
       (input.attachmentDraftIds?.[0] ? (this.#mailbox.draftName(input.attachmentDraftIds[0]) ?? "") : "");
-    const task = yield* lifecycleStep("start task", () => {
+    yield* lifecycleStep("start task", () => {
       if (!this.listAgents().some((agent) => agent.id === input.agentId))
         throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
-      // A start with files and no text takes its title from the first file.
-      return this.#tasks.create(input.agentId, titleText, "user");
     });
+    // A start with files and no text takes its title from the first file.
+    const task = yield* this.#tasks
+      .create(input.agentId, titleText, "user")
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
     this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
@@ -6866,9 +6881,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.backend.queuedMessageUnavailable"));
       return found;
     });
-    const task = yield* lifecycleStep("create task", () =>
-      this.#tasks.create(input.agentId, context.delivery.text, "user"),
-    );
+    const task = yield* this.#tasks
+      .create(input.agentId, context.delivery.text, "user")
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "create task", cause })));
     yield* this.#mailbox.moveToTask(input.agentId, input.deliveryId, task.taskId).pipe(
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "move queued message", cause: failure.cause }),
@@ -7142,9 +7157,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * Archives the idle side threads of every agent, as the person's Archive does (`thread-auto-archive-v1`).
-   * A thread is idle when no turn runs, no message is queued, no teammate's answer is awaited, no
-   * question waits for a person and no provider session runs background work. An idle thread is
-   * archived when its last activity is before `idleBefore`, or when it passes the separate pull
+   * An eligible thread is archived when its last activity is before `idleBefore`, or when it passes the separate pull
    * request inactivity cutoff and every linked GitHub pull request is merged or closed.
    * Each agent gets one change event.
    */
@@ -7178,28 +7191,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             if (done) reason = "pullRequests";
           }
         }
-        if (!reason) continue;
-        // A provider job that runs in the background can still write to the thread.
-        if (yield* this.#threads.threadRunsBackgroundWork(task.threadId)) continue;
-        chosen.push({ task, reason });
+        if (reason) chosen.push({ task, reason });
       }
       if (chosen.length === 0) continue;
-      // The checks run again here, with no yield before the close, so no turn starts in between.
-      const archived = new Set(
-        this.#tasks
-          .autoArchive(
-            agent.id,
-            chosen.map(({ task }) => task),
-          )
-          .map((task) => task.taskId),
+      const archivedTasks = yield* this.#tasks.autoArchive(
+        agent.id,
+        chosen.map(({ task }) => task),
       );
+      const archived = new Set(archivedTasks.map(({ taskId }) => taskId));
       if (archived.size === 0) continue;
       for (const { task, reason } of chosen) if (archived.has(task.taskId)) result[reason] += 1;
       logger.info("Archived idle threads.", { agentId: agent.id, count: archived.size });
-      yield* this.#archivedThreadsFollowUp(
-        agent.id,
-        chosen.flatMap(({ task }) => (archived.has(task.taskId) ? [task] : [])),
-      );
+      yield* this.#archivedThreadsFollowUp(agent.id, archivedTasks);
     }
     return result;
   }).bind(this);
@@ -7217,10 +7220,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return refs;
   }
 
-  reopenTask(input: AgentTaskInput): void {
-    this.#tasks.reopen(this.#tasks.require(input.agentId, input.taskId));
+  readonly reopenTask = Effect.fn("AgentService.reopenTask")(function* (this: AgentService, input: AgentTaskInput) {
+    const task = yield* lifecycleStep("find task to restore", () => this.#tasks.require(input.agentId, input.taskId));
+    yield* this.#tasks
+      .reopen(task)
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "restore task", cause })));
     this.#drain.scheduleDrain(input.agentId);
-  }
+  }).bind(this);
 
   renameTask(input: AgentTaskInput, title: string): void {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
@@ -7274,12 +7280,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#returnTaskAnswers(task);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId))
       yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
-    yield* lifecycleStep("check task", () => {
-      if (!this.#mailbox.taskBusy(task.agentId, task.taskId)) return;
+    if (this.#mailbox.taskBusy(task.agentId, task.taskId)) {
       // A turn that started before the archive runs on, so the thread stays as the person left it.
-      if (wasOpen) this.#tasks.reopen(task);
-      throw new Error(sourceText("error.backend.threadStillRunning"));
-    });
+      if (wasOpen) yield* this.reopenTask(input);
+      return yield* new AgentLifecycleFailed({
+        operation: "check task",
+        cause: new Error(sourceText("error.backend.threadStillRunning")),
+      });
+    }
     // The person's messages and their files go with the thread. A message between the agent and another
     // agent stays in the other agent's history: a request from the thread and a teammate's answer to it.
     yield* this.#mailbox
@@ -7530,7 +7538,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // Sending to an archived thread restores it first.
     const taskId = input.taskId;
     const task = taskId
-      ? yield* lifecycleStep("find message task", () => this.#tasks.ensureOpen(agent.id, taskId))
+      ? yield* this.#tasks
+          .ensureOpen(agent.id, taskId)
+          .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "find message task", cause })))
       : null;
     if (task)
       yield* this.#codingJobs.resumePaused(agent.id, agent.workspacePath, task.taskId, sender?.id).pipe(

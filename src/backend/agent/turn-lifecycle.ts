@@ -598,10 +598,10 @@ export class TurnLifecycle {
    */
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
   /**
-   * The turns of each agent whose subagents still run. A background subagent keeps its turn here after
-   * the turn ended. Boot recovery stops every subagent, so nothing here outlives the process.
+   * Each agent's turns with running subagents, by turn id and provider thread. A background subagent
+   * keeps its turn here after the turn ended. Boot recovery stops every subagent.
    */
-  readonly #subagentTurns = new Map<string, Set<string>>();
+  readonly #subagentTurns = new Map<string, Map<string, string>>();
   /**
    * The threads whose provider runs background work after their turn ended, with the time it started.
    * The provider starts a turn when the work ends, so the chat shows that the agent waits (#11090).
@@ -639,7 +639,7 @@ export class TurnLifecycle {
   subagentTurns(agentIds: ReadonlySet<string>): Array<{ agentId: string; turnId: string }> {
     const turns: Array<{ agentId: string; turnId: string }> = [];
     for (const [agentId, turnIds] of this.#subagentTurns) {
-      const turnId = [...turnIds].at(-1);
+      const turnId = [...turnIds.keys()].at(-1);
       if (turnId && agentIds.has(agentId)) turns.push({ agentId, turnId });
     }
     return turns;
@@ -658,6 +658,20 @@ export class TurnLifecycle {
       if (taskId !== null || ownChat) work.push({ agentId, taskId, since });
     }
     return work.slice(-INPUT_LIMITS.agents);
+  }
+
+  /** Work that can keep writing to an idle chat after its last foreground turn. */
+  threadHasTrackedBackgroundWork(agentId: string, threadId: string): boolean {
+    const belongsToThread = (providerThreadId: string) =>
+      this.#conversation.publicThreadId(agentId, providerThreadId) === threadId;
+    return (
+      this.#backgroundLaunches.has(threadId) ||
+      [...(this.#subagentTurns.get(agentId)?.values() ?? [])].some(belongsToThread) ||
+      [...this.#waitingThreads].some(
+        ([providerThreadId, work]) => work.agentId === agentId && belongsToThread(providerThreadId),
+      ) ||
+      [...this.#codexChildren.values()].some((parent) => parent.agentId === agentId && belongsToThread(parent.threadId))
+    );
   }
 
   forgetAgent(agentId: string): void {
@@ -835,6 +849,7 @@ export class TurnLifecycle {
     this.#refusedRetries.clear();
     this.#sessionFailures.clear();
     this.#lastEventAt.clear();
+    this.#subagentTurns.clear();
     this.#codexChildren.clear();
     this.#codexChildTurns.clear();
     this.#waitingThreads.clear();
@@ -2515,7 +2530,7 @@ export class TurnLifecycle {
       const ownChat = !routineSession && snapshot.threadId === this.#store.get(agentId)?.threadId;
       const working = new Set(ownChat ? this.#workingCodexChildren(turnId).map(({ threadId: child }) => child) : []);
       stopRunningSubagents(subagents?.subagents, new Date().toISOString(), { background: false, keep: working });
-      if (this.#trackSubagents(agentId, turnId, subagents?.subagents)) this.#hooks.emitRuntimeSnapshot();
+      if (this.#trackSubagents(agentId, threadId, turnId, subagents?.subagents)) this.#hooks.emitRuntimeSnapshot();
       if (routineSession && !this.#subagentsWork(agentId, turnId)) this.#archivableRoutineSessions.add(threadId);
       for (const [childId, parent] of this.#codexChildren)
         if (parent.turnId === turnId && !working.has(childId)) this.#codexChildren.delete(childId);
@@ -3036,7 +3051,7 @@ export class TurnLifecycle {
         if (message.turnId !== turnId && this.#itemTurns.get(message.id) !== turnId) continue;
         // As at the normal end, a foreground subagent ends with its turn.
         stopRunningSubagents(message.subagents, now, { background: false });
-        if (message.subagents && this.#trackSubagents(agentId, turnId, message.subagents))
+        if (message.subagents && this.#trackSubagents(agentId, threadId ?? publicThreadId, turnId, message.subagents))
           this.#hooks.emitRuntimeSnapshot();
         message.status = status;
         markIncompleteMediaGeneration(message, status);
@@ -3557,7 +3572,7 @@ export class TurnLifecycle {
       message = this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
       // A quiet routine run removes the list, but the update still ends the agent's work (#8156).
       if (!message) {
-        if (this.#trackSubagents(agentId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
+        if (this.#trackSubagents(agentId, threadId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
         return;
       }
       snapshot.messages.push(message);
@@ -3594,7 +3609,7 @@ export class TurnLifecycle {
       return;
     }
     this.#conversation.emitConversation(snapshot);
-    if (this.#trackSubagents(agentId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
+    if (this.#trackSubagents(agentId, threadId, turnId, subagents)) this.#hooks.emitRuntimeSnapshot();
     const publicThreadId = snapshot.threadId;
     if (!publicThreadId) return;
     const failedBefore = new Set(previous?.filter((subagent) => subagent.status === "failed").map(({ id }) => id));
@@ -3614,11 +3629,16 @@ export class TurnLifecycle {
    * Notes whether a turn's subagents still run, so that their agent shows as at work. Returns true when
    * the turns of the agent changed.
    */
-  #trackSubagents(agentId: string, turnId: string, subagents: readonly ConversationSubagent[] | undefined): boolean {
+  #trackSubagents(
+    agentId: string,
+    providerThreadId: string,
+    turnId: string,
+    subagents: readonly ConversationSubagent[] | undefined,
+  ): boolean {
     const running = subagents?.some((subagent) => subagent.status === "running") === true;
     const turns = this.#subagentTurns.get(agentId);
     if (running === (turns?.has(turnId) === true)) return false;
-    if (running) this.#subagentTurns.set(agentId, (turns ?? new Set()).add(turnId));
+    if (running) this.#subagentTurns.set(agentId, (turns ?? new Map()).set(turnId, providerThreadId));
     else if (turns) {
       turns.delete(turnId);
       if (turns.size === 0) this.#subagentTurns.delete(agentId);
@@ -3704,7 +3724,8 @@ export class TurnLifecycle {
     // A quiet routine run removes the list, but the subagent's end still ends the agent's work (#8156).
     if (!current) {
       const working = this.#workingCodexChildren(parent.turnId).length > 0;
-      if (!working && this.#trackSubagents(parent.agentId, parent.turnId, [])) this.#hooks.emitRuntimeSnapshot();
+      if (!working && this.#trackSubagents(parent.agentId, parent.threadId, parent.turnId, []))
+        this.#hooks.emitRuntimeSnapshot();
       return;
     }
     const subagents = endCodexChild(current, childThreadId, turnStatus, new Date().toISOString());

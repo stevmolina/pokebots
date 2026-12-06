@@ -124,6 +124,10 @@ export class ConversationReader {
     return this.#reads.readStateForThread(memberId, threadId, options);
   }
 
+  hasUnreadOutput(threadId: string): boolean {
+    return this.#reads.hasUnreadOutput(threadId);
+  }
+
   /** Moves the member's read mark of a side thread. The mark never moves back. */
   markThreadRead(
     memberId: string,
