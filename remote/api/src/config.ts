@@ -20,6 +20,9 @@ export interface RemoteApiConfig {
   turnHosts: string[];
   turnPort: number;
   turnTlsPort: number;
+  // Optional external STUN URLs (`STUN_URLS`, comma-separated). Used instead of `stun:<TURN_HOST>`
+  // when hosts run in Docker on the same machine as coturn and local STUN returns a private IP.
+  stunUrls: string[];
   metricsToken: string | null;
   maximumConnectionsPerUser: number;
   maximumConnectionsPerIp: number;
@@ -186,6 +189,7 @@ export function readRemoteApiConfig(environment: Record<string, string | undefin
     turnHosts: readTurnHosts(required(environment.TURN_HOST, "TURN_HOST"), environment.TURN_EXTRA_HOSTS),
     turnPort: positiveInteger(environment.TURN_PORT, 3478),
     turnTlsPort: positiveInteger(environment.TURN_TLS_PORT, 5349),
+    stunUrls: readStunUrls(environment.STUN_URLS),
     metricsToken: optional(environment.REMOTE_METRICS_TOKEN),
     maximumConnectionsPerUser: positiveInteger(environment.REMOTE_MAX_CONNECTIONS_PER_USER, 32),
     maximumConnectionsPerIp: positiveInteger(environment.REMOTE_MAX_CONNECTIONS_PER_IP, 32),
@@ -247,6 +251,16 @@ function readEntryConfig(environment: Record<string, string | undefined>): Signa
 
 // A host name goes into the ICE server URLs, so only DNS names and IPv4 addresses are allowed.
 const TURN_HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/u;
+const STUN_URL_PATTERN = /^stuns?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?$/u;
+
+function readStunUrls(value: string | undefined): string[] {
+  const urls = (value ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  for (const url of urls) if (!STUN_URL_PATTERN.test(url)) throw new Error(`Invalid STUN URL: ${url}`);
+  return [...new Set(urls)];
+}
 
 function readTurnHosts(primary: string, extra: string | undefined): string[] {
   const hosts = [primary, ...(extra ?? "").split(",").map((host) => host.trim())].filter(Boolean);
