@@ -359,7 +359,7 @@ export function SidebarAgentThreads(threadProps: {
     <Show when={threads().length > 0}>
       <Button
         variant="ghost"
-        class="sidebar-threads-toggle"
+        class={["sidebar-threads-toggle", { "sidebar-tree-toggle": threadProps.fullTree === true }]}
         data-open={expanded() ? "" : undefined}
         data-live={threads().some(threadIsLive) ? "" : undefined}
         data-thread-count={threads().length}
@@ -373,9 +373,11 @@ export function SidebarAgentThreads(threadProps: {
         }}
       >
         <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
-        <span class="sidebar-threads-toggle-count" aria-hidden="true">
-          {threads().length}
-        </span>
+        <Show when={!threadProps.fullTree}>
+          <span class="sidebar-threads-toggle-count" aria-hidden="true">
+            {threads().length}
+          </span>
+        </Show>
       </Button>
       <Show
         when={threadProps.fullTree}

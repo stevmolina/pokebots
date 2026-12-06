@@ -254,10 +254,12 @@
 
 /* --- Story-only prototype: the grouped session tree under the bot row --- */
 
-/* Indented to the bot name (row padding 8px + face + gap 10px), with a subtle connector. */
+/* The line grows out of the avatar badge (badge centre at 12px), and session titles sit under
+   the bot name (row padding 8px + face + gap 10px, past the 12px dot column and its gap). The
+   face variable here is the sidebar one; the row face is 4px smaller in the calm list. */
 .sidebar-tree-groups {
-  margin-inline-start: calc(var(--sidebar-chat-face, 46px) - 4px);
-  padding: 2px 0 6px 22px;
+  margin-inline-start: 11px;
+  padding: 2px 0 6px calc(var(--sidebar-chat-face, 46px) - 17px);
   border-inline-start: 1px solid color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
 }
 
@@ -338,6 +340,43 @@
   font-size: var(--openbot-text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Style B: a round chevron badge on the bottom-left corner of the avatar. No gutter, no count,
+   and no space reserved at the trailing edge of the row. */
+.sidebar-chat-item > .sidebar-threads-toggle.sidebar-tree-toggle {
+  /* From the row top: its 8px padding plus the face, less the badge overlap. The item grows
+     with the tree under the row, so the badge is placed from the top, not the bottom. */
+  top: calc(var(--sidebar-chat-face, 46px) - 8px);
+  inset-inline-end: auto;
+  inset-inline-start: 4px;
+  z-index: 2;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface);
+  box-shadow: 0 1px 3px var(--openbot-shadow-popover-ambient);
+  padding: 0;
+  color: var(--openbot-text-secondary);
+  opacity: 1;
+}
+
+.sidebar-tree-toggle .sidebar-threads-toggle-icon {
+  width: 10px;
+  height: 10px;
+  transition: transform 120ms ease;
+}
+
+.sidebar-threads-toggle.sidebar-tree-toggle.ui-button:hover:not(:disabled),
+.sidebar-threads-toggle.sidebar-tree-toggle[data-open] {
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat .sidebar-chat-item:has(> .sidebar-tree-toggle) > .sidebar-chat-row.ui-button {
+  padding-inline-end: 8px;
 }
 
 /* --- The card beside the sidebar --- */

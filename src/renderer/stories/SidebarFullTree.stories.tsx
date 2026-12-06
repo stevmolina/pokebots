@@ -118,3 +118,6 @@ type Story = StoryObj<typeof meta>;
 
 /** Full bot rows as today, with up to 3 recent sessions as a grouped tree under each bot. */
 export const FullTree: Story = { render: () => <FullTreeApp /> };
+
+/** Style B: the tree toggle is a round chevron badge on the bottom-left corner of the avatar. */
+export const FullTreeStyleB: Story = { render: () => <FullTreeApp /> };
