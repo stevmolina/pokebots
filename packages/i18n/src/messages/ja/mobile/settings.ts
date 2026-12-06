@@ -64,6 +64,8 @@ export const messages = {
     "ログはこのスマートフォンに保存されます。Pokebots がログの行を送信するのは、あなたがスマートフォンアプリのバグレポートを送信するときだけで、送信前にレポートのカードに表示されます。接続の手順、リクエスト、エラーを記録します。メッセージやファイルは記録せず、パスワードとトークンは伏せて記録します。共有する前にファイルの内容を確認してください。",
   "mobile.settings.support.saveFailed": "ログファイルを保存できませんでした。もう一度お試しください。",
   "mobile.settings.support.sharingUnavailable": "このスマートフォンでは共有を利用できません。",
+  "mobile.settings.support.connections": "接続の概要",
+  "mobile.settings.support.copyConnections": "接続の概要をコピー",
   "mobile.settings.support.newestFirst": "新しい順に表示しています。",
   "mobile.settings.support.showOlder": "以前のイベントを表示",
   "mobile.settings.support.empty": "まだイベントはありません。",

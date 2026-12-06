@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { MobileConnectionAnalytics } from "@/features/analytics/connection";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
 import { referencedError } from "@/features/workspace/model/referenced-error";
@@ -261,6 +262,14 @@ export const ServerConnection = memo(function ServerConnection({
       },
       undefined,
       true,
+      {
+        client: "mobile",
+        serverId: hostId,
+        onRecord: recordMobileConnection,
+        trigger: () => (inactiveSince.current !== null ? "foreground_return" : "unknown"),
+        blocked: () => false,
+        cached: () => lastStatus.current?.status.phase === "online",
+      },
     );
     controller.current = recovery;
     register(hostId, { client, refresh: () => recovery.refresh(), quietStart });

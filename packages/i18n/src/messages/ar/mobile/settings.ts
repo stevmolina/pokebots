@@ -78,6 +78,8 @@ export const messages = {
     "يبقى السجل على هذا الهاتف. يرسل Pokebots أسطرًا منه فقط مع بلاغ عن خطأ في تطبيق الهاتف ترسله أنت، وتعرضها بطاقة البلاغ أولًا. يسجّل خطوات الاتصال والطلبات والأخطاء. لا يسجّل الرسائل أو الملفات، ويُخفي كلمات المرور والرموز المميزة. اقرأ الملف قبل مشاركته.",
   "mobile.settings.support.saveFailed": "تعذّر حفظ ملف السجل. أعد المحاولة.",
   "mobile.settings.support.sharingUnavailable": "المشاركة غير متاحة على هذا الهاتف.",
+  "mobile.settings.support.connections": "ملخص الاتصال",
+  "mobile.settings.support.copyConnections": "نسخ ملخص الاتصال",
   "mobile.settings.support.newestFirst": "الأحدث أولًا.",
   "mobile.settings.support.showOlder": "عرض الأحداث الأقدم",
   "mobile.settings.support.empty": "لا أحداث بعد.",

@@ -64,6 +64,8 @@ export const messages = {
     "Le journal reste sur ce téléphone. Pokebots en envoie des lignes uniquement avec un rapport de bug sur l’app du téléphone que vous envoyez, et la carte du rapport les affiche d’abord. Il enregistre les étapes de connexion, les requêtes et les erreurs. Il n’enregistre ni les messages ni les fichiers, et il masque les mots de passe et les jetons. Lisez le fichier avant de le partager.",
   "mobile.settings.support.saveFailed": "Impossible d’enregistrer le fichier du journal. Réessayez.",
   "mobile.settings.support.sharingUnavailable": "Le partage n’est pas disponible sur ce téléphone.",
+  "mobile.settings.support.connections": "Résumé de connexion",
+  "mobile.settings.support.copyConnections": "Copier le résumé de connexion",
   "mobile.settings.support.newestFirst": "Les plus récents en premier.",
   "mobile.settings.support.showOlder": "Afficher les événements plus anciens",
   "mobile.settings.support.empty": "Aucun événement pour l’instant.",

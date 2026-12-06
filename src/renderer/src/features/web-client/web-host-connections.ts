@@ -26,6 +26,7 @@ import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { currentText } from "@pokebots/ui/text";
 import { referenceFrom } from "@pokebots/user-errors";
 import { Effect } from "effect";
+import { recordWebConnection } from "./web-connection-log";
 import { readWebHostCompatibility } from "./web-host-compatibility";
 import {
   type acquireWebHostLock,
@@ -370,6 +371,15 @@ export function createWebHostConnections(options: {
                   ? "connecting"
                   : "reconnecting",
         );
+      },
+      undefined,
+      false,
+      {
+        client: "web",
+        serverId: host.hostId,
+        onRecord: recordWebConnection,
+        blocked: () => false,
+        cached: () => entry.agents.length > 0,
       },
     );
     entry.recovery = recovery;

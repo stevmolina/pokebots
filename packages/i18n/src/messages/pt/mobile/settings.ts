@@ -64,6 +64,8 @@ export const messages = {
     "O registro fica neste celular. O Pokebots envia linhas dele só com um relato de bug do app do celular que você envia, e o cartão do relato as mostra antes. Ele registra etapas de conexão, solicitações e erros. Ele não registra mensagens nem arquivos e oculta senhas e tokens. Leia o arquivo antes de compartilhá-lo.",
   "mobile.settings.support.saveFailed": "Não foi possível salvar o arquivo de registro. Tente novamente.",
   "mobile.settings.support.sharingUnavailable": "O compartilhamento não está disponível neste celular.",
+  "mobile.settings.support.connections": "Resumo da conexão",
+  "mobile.settings.support.copyConnections": "Copiar resumo da conexão",
   "mobile.settings.support.newestFirst": "Mais recentes primeiro.",
   "mobile.settings.support.showOlder": "Mostrar eventos anteriores",
   "mobile.settings.support.empty": "Nenhum evento ainda.",

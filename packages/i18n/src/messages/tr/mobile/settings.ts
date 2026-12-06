@@ -64,6 +64,8 @@ export const messages = {
     "Günlük bu telefonda kalır. Pokebots yalnızca sizin gönderdiğiniz telefon uygulaması hata raporuyla günlükten satırlar gönderir ve rapor kartı bunları önce gösterir. Bağlantı adımlarını, istekleri ve hataları kaydeder. Mesajları ve dosyaları kaydetmez; parolaları ve belirteçleri gizler. Paylaşmadan önce dosyayı okuyun.",
   "mobile.settings.support.saveFailed": "Günlük dosyası kaydedilemedi. Tekrar deneyin.",
   "mobile.settings.support.sharingUnavailable": "Bu telefonda paylaşım kullanılamıyor.",
+  "mobile.settings.support.connections": "Bağlantı özeti",
+  "mobile.settings.support.copyConnections": "Bağlantı özetini kopyala",
   "mobile.settings.support.newestFirst": "En yeniler önce gösterilir.",
   "mobile.settings.support.showOlder": "Eski olayları göster",
   "mobile.settings.support.empty": "Henüz olay yok.",

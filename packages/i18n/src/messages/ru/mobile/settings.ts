@@ -74,6 +74,8 @@ export const messages = {
     "Журнал хранится на этом телефоне. Pokebots отправляет его строки только с отчётом об ошибке в приложении на телефоне, который отправляете вы, и карточка отчёта сначала их показывает. В нём записаны шаги подключения, запросы и ошибки, но не сообщения и файлы; пароли и токены скрыты. Прочитайте файл, прежде чем делиться им.",
   "mobile.settings.support.saveFailed": "Не удалось сохранить файл журнала. Повторите попытку.",
   "mobile.settings.support.sharingUnavailable": "На этом телефоне нельзя поделиться файлом.",
+  "mobile.settings.support.connections": "Сводка подключения",
+  "mobile.settings.support.copyConnections": "Копировать сводку подключения",
   "mobile.settings.support.newestFirst": "Сначала новые.",
   "mobile.settings.support.showOlder": "Показать более ранние события",
   "mobile.settings.support.empty": "Событий пока нет.",

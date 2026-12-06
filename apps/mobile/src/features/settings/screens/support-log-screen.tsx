@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import { memo, useContext, useState, useSyncExternalStore } from "react";
@@ -9,6 +10,7 @@ import {
   type SupportLogLevel,
   supportLog,
 } from "@/features/support/model/support-log";
+import { mobileConnectionLog } from "@/features/workspace/model/connection-log-store";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -113,6 +115,19 @@ export function SupportLogScreen() {
           ))}
         </View>
       )}
+      <SettingsSection title={t("mobile.settings.support.connections")}>
+        <View className="px-4 py-2">
+          <Typography.Paragraph type="body-xs" className="font-mono text-grouped-secondary" selectable>
+            {mobileConnectionLog().summaryText}
+          </Typography.Paragraph>
+        </View>
+        <SettingsRow
+          onPress={() => void Clipboard.setStringAsync(mobileConnectionLog().summaryText)}
+          disclosure={false}
+        >
+          <Typography.Paragraph>{t("mobile.settings.support.copyConnections")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
       {showing < entries.length ? (
         <SettingsSection>
           <SettingsRow onPress={() => setShown((count) => count + PAGE_LINES)} disclosure={false}>

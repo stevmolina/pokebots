@@ -64,6 +64,8 @@ export const messages = {
     "היומן נשאר בטלפון הזה. Pokebots שולח שורות ממנו רק עם דיווח על באג באפליקציית הטלפון שנשלח על ידך, וכרטיס הדיווח מציג אותן קודם. הוא מתעד שלבי חיבור, בקשות ושגיאות. הוא אינו מתעד הודעות או קבצים, ומסתיר סיסמאות ואסימונים. מומלץ לקרוא את הקובץ לפני שיתוף.",
   "mobile.settings.support.saveFailed": "לא ניתן לשמור את קובץ היומן. אפשר לנסות שוב.",
   "mobile.settings.support.sharingUnavailable": "שיתוף אינו זמין בטלפון הזה.",
+  "mobile.settings.support.connections": "סיכום חיבור",
+  "mobile.settings.support.copyConnections": "העתקת סיכום חיבור",
   "mobile.settings.support.newestFirst": "מהחדש לישן.",
   "mobile.settings.support.showOlder": "הצגת אירועים ישנים יותר",
   "mobile.settings.support.empty": "עדיין אין אירועים.",

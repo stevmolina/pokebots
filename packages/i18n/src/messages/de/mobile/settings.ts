@@ -67,6 +67,8 @@ export const messages = {
     "Das Protokoll bleibt auf diesem Telefon. Pokebots sendet Zeilen daraus nur mit einem Fehlerbericht zur Telefon-App, den du sendest, und die Berichtskarte zeigt sie vorher an. Es erfasst Verbindungsschritte, Anfragen und Fehler. Es erfasst keine Nachrichten oder Dateien und maskiert Passwörter und Tokens. Lies die Datei, bevor du sie teilst.",
   "mobile.settings.support.saveFailed": "Die Protokolldatei konnte nicht gespeichert werden. Versuche es erneut.",
   "mobile.settings.support.sharingUnavailable": "Teilen ist auf diesem Telefon nicht verfügbar.",
+  "mobile.settings.support.connections": "Verbindungsübersicht",
+  "mobile.settings.support.copyConnections": "Verbindungsübersicht kopieren",
   "mobile.settings.support.newestFirst": "Neueste zuerst.",
   "mobile.settings.support.showOlder": "Ältere Ereignisse anzeigen",
   "mobile.settings.support.empty": "Noch keine Ereignisse.",
