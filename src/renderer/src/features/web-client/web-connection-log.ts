@@ -29,9 +29,3 @@ export function recordWebConnection(record: ConnectionLogRecord): void {
     // Diagnostics never break a connection.
   }
 }
-
-/** The saved records, newest last. Used by `scripts/connection-report.ts` on an exported file. */
-export function readWebConnectionLog(): ConnectionLogRecord[] {
-  restore();
-  return buffer.list();
-}
