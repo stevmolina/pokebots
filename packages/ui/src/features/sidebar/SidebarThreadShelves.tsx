@@ -418,8 +418,8 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
   );
   const groups = createMemo(() => {
     const now = snoozeClock();
-    const byShelf = new Map(
-      sidebarShelfOrder.map((shelf) => [shelf, { rows: [] as ThreadRow[], channels: [] as SidebarChatItem[] }]),
+    const byShelf = new Map<(typeof sidebarShelfOrder)[number], { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
+      sidebarShelfOrder.map((shelf) => [shelf, { rows: [], channels: [] }]),
     );
     for (const row of rows()) {
       const shelf = sidebarThreadShelf(row.activity, row.preference, row.reconnectAt ?? now);
