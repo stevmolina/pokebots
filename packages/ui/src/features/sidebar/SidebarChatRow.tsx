@@ -401,6 +401,7 @@ function SidebarChatView(viewProps: {
         <div class="sidebar-chat-item">
           {trigger()}
           <SidebarAgentThreads
+            fullTree={current().model.fullTree === true}
             model={current().model}
             agentId={current().agent.id}
             agentName={current().agent.name}

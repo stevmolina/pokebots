@@ -408,6 +408,8 @@ export interface SidebarActiveThreads {
 }
 
 export interface SidebarAgentThreads {
+  /** Story-only prototype: show recent sessions as a grouped tree under the row. Never set in the app. */
+  fullTree?: boolean | undefined;
   activity?:
     | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
     | undefined;

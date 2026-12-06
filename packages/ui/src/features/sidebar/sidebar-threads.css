@@ -252,6 +252,94 @@
   transform: rotate(180deg);
 }
 
+/* --- Story-only prototype: the grouped session tree under the bot row --- */
+
+/* Indented to the bot name (row padding 8px + face + gap 10px), with a subtle connector. */
+.sidebar-tree-groups {
+  margin-inline-start: calc(var(--sidebar-chat-face, 46px) - 4px);
+  padding: 2px 0 6px 22px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
+}
+
+.sidebar-tree-heading {
+  margin: 6px 0 2px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs, 11px);
+  font-weight: var(--openbot-weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebar-tree-group:first-child .sidebar-tree-heading {
+  margin-top: 2px;
+}
+
+.sidebar-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+
+.sidebar-tree-row.ui-button {
+  display: flex;
+  width: 100%;
+  height: 30px;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  padding: 0 var(--openbot-space-2) 0 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.sidebar-tree-row.ui-button:hover:not(:disabled) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-tree-row.ui-button[aria-current]:not(:disabled) {
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+}
+
+/* Dots and times line up: the dot column is always present, the dot only on live or unread sessions. */
+.sidebar-tree-dot-col {
+  display: grid;
+  width: 12px;
+  flex: none;
+  place-items: center;
+}
+
+.sidebar-tree-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent);
+}
+
+.sidebar-tree-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-tree-time {
+  flex: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* --- The card beside the sidebar --- */
 
 /* The card is a menu panel of the app, a little wider for the thread titles. */
