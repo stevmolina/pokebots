@@ -1546,7 +1546,7 @@ export function agentIpcHandlers({
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.close, acceptEmpty, agentTaskBody(parsed)),
       }),
       reopenTask: scopedHandler(parseAgentTask, {
-        local: (parsed) => service.reopenTask(parsed),
+        local: (parsed) => runCauseEffect(service.reopenTask(parsed)),
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.reopen, acceptEmpty, agentTaskBody(parsed)),
       }),

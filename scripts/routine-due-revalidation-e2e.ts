@@ -143,7 +143,7 @@ async function openFixture(root: string): Promise<Fixture> {
         excludedAgents: () => new Set(),
         isRunning: () => false,
         usageLimited: (agentId) => limited.has(agentId),
-        routineThread: () => null,
+        routineThread: () => Effect.succeed(null),
         routineDeleted: () => Effect.void,
       },
     });

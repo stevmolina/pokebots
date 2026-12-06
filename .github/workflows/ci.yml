@@ -387,6 +387,10 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun run test:team-api-routes
 
+      - name: Run the automatic thread archive E2E test
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/thread-auto-archive-e2e.ts
+
       - name: Run the Keeper password manager E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun run test:keeper-driver
@@ -406,6 +410,7 @@ jobs:
           name: team-api-routes-e2e
           path: |
             .openbot-build/team-api-routes-e2e/
+            .openbot-build/thread-auto-archive-e2e/
             .openbot-build/agent-computer-e2e/
             .openbot-build/rooms-e2e/
             .openbot-build/keeper-driver-e2e/

@@ -4,7 +4,9 @@ import {
   AGENT_TASK_OUTCOMES,
   type AgentTaskOutcome,
   type AttachmentSummary,
+  CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
+  parseConversationPlanText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { ORDER_KEY_DESC } from "../database/conversation-queries";
@@ -16,6 +18,7 @@ import {
   optionalStringColumn,
   requiredStringColumn,
 } from "../database/database-rows";
+import { cachedStatement } from "../database/statement-cache";
 import { refreshThreadOrder } from "../database/thread-message-order";
 import type { OpenBotDatabase } from "../openbot-database";
 
@@ -273,6 +276,27 @@ export class AgentThreadStore {
         return [];
       }
     });
+  }
+
+  /** Whether the latest turn with assistant output left an unfinished plan. */
+  hasUnfinishedPlan(threadId: string): boolean {
+    const row = cachedStatement(
+      this.#database.connection,
+      `SELECT message_json FROM projection_thread_messages
+       WHERE thread_id = ? AND item_type = ? AND turn_id = (
+         SELECT turn_id FROM projection_thread_messages
+         WHERE thread_id = ? AND author = 'assistant' AND turn_id IS NOT NULL
+         ORDER BY ${ORDER_KEY_DESC} LIMIT 1
+       )
+       ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+    ).get(threadId, CONVERSATION_PLAN_ITEM_TYPE, threadId);
+    const planRow = databaseRow(row);
+    if (!planRow) return false;
+    const message = decodeConversationMessageJson(requiredStringColumn(planRow, "message_json"));
+    return (
+      (message.plan ?? parseConversationPlanText(message.text))?.steps.some(({ status }) => status !== "completed") ===
+      true
+    );
   }
 
   /** The titles of all threads of this agent, open and archived. */

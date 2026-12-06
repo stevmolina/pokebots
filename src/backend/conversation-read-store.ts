@@ -62,6 +62,36 @@ export class ConversationReadStore {
     return this.#withSupportedCursor(threadId, state, options);
   }
 
+  /**
+   * Whether the thread has unread output for a reader with a stored mark. With no marks, use the
+   * same baseline as the first read. The automatic archive must not create marks on anyone's behalf.
+   */
+  hasUnreadOutput(threadId: string): boolean {
+    const latest = cachedStatement(
+      this.database.connection,
+      `${ORDERED_THREAD_MESSAGES}
+       SELECT message_id FROM ordered WHERE ${UNREAD_FILTER} ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+    ).get(threadId);
+    if (!isDynamicRecord(latest) || !isString(latest.message_id)) return false;
+    const latestId = latest.message_id;
+    const marks = cachedStatement(
+      this.database.connection,
+      "SELECT through_message_id FROM projection_thread_reads WHERE thread_id = ?",
+    ).all(threadId);
+    if (marks.length === 0) {
+      const baseline = this.#migrationCursor(threadId);
+      return baseline === null || this.#isAfter(threadId, latestId, this.#messageOrderKey(threadId, baseline));
+    }
+    return marks.some((mark) => {
+      const cursor = mark.through_message_id;
+      if (!isString(cursor)) return true;
+      if (cursor === latestId) return false;
+      // A lost mark cannot establish that anyone saw the remaining output.
+      const key = this.#messageOrderKey(threadId, cursor);
+      return key === undefined || this.#isAfter(threadId, latestId, key);
+    });
+  }
+
   adoptMemberState(sourceMemberId: string, targetMemberId: string): void {
     if (sourceMemberId === targetMemberId) return;
     const rows = this.database.connection

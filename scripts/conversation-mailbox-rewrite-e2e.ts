@@ -157,7 +157,7 @@ async function startRuntime() {
       excludedAgents: () => new Set(),
       isRunning: () => false,
       usageLimited: () => false,
-      routineThread: () => null,
+      routineThread: () => Effect.succeed(null),
       routineDeleted: () => Effect.void,
     },
   });
