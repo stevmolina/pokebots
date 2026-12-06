@@ -1,0 +1,169 @@
+name: metro-cloud-host
+
+# Cloud Metro host for Limrun US East phones: runs the Pokebots native app
+# Metro bundler on a GitHub-hosted runner (free for this public repo),
+# behind the buffering proxy in scripts/metro-cloud-proxy.mjs, exposed
+# through a cloudflared quick tunnel (free, no login).
+#
+# Start it with:
+#   gh workflow run metro-cloud-host.yml --ref <branch> [--field minutes=60]
+# The public https URL is printed into the job log as METRO_PUBLIC_URL=...
+# and re-printed every 5 minutes until the run ends.
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes to keep Metro up (clamped to about 340)
+        required: false
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  metro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Bun, Node and dependencies
+        uses: ./.github/actions/setup-bun
+
+      - name: Run Metro behind the proxy on a quick tunnel
+        env:
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          set -u
+          MINUTES="${MINUTES:-60}"
+          if [ "$MINUTES" -gt 340 ]; then MINUTES=340; fi
+          METRO_PORT=8092
+          PROXY_PORT=8093
+          CLOUDFLARED_VERSION=2026.12.0
+
+          echo "--- runner location ---"
+          curl -s --max-time 15 ipinfo.io || true
+          echo
+          echo "--- cloudflared ${CLOUDFLARED_VERSION} ---"
+          curl -fsSL -o /tmp/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared --version
+
+          echo "--- starting Metro for apps/mobile on :${METRO_PORT} ---"
+          cd apps/mobile
+          CI=true EXPO_NO_TELEMETRY=1 nohup bunx expo start --port "${METRO_PORT}" \
+            < /dev/null > ../../metro.log 2>&1 &
+          echo $! > /tmp/metro.pid
+          cd ../..
+
+          echo "waiting for Metro /status ..."
+          for _ in $(seq 1 90); do
+            if curl -sf --max-time 5 "http://127.0.0.1:${METRO_PORT}/status" 2>/dev/null \
+              | grep -q packager-status; then
+              break
+            fi
+            sleep 2
+          done
+          curl -s --max-time 10 "http://127.0.0.1:${METRO_PORT}/status" || {
+            echo "METRO_FAILED_TO_START"
+            tail -n 50 metro.log
+            exit 1
+          }
+          echo
+          echo "Metro is up"
+
+          echo "--- starting cloudflared quick tunnel -> :${PROXY_PORT} ---"
+          nohup /tmp/cloudflared tunnel --url "http://127.0.0.1:${PROXY_PORT}" --no-autoupdate \
+            < /dev/null > cloudflared.log 2>&1 &
+          echo $! > /tmp/cloudflared.pid
+
+          TUNNEL_URL=""
+          for _ in $(seq 1 60); do
+            TUNNEL_URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' cloudflared.log \
+              | head -n 1 || true)
+            if [ -n "$TUNNEL_URL" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$TUNNEL_URL" ]; then
+            echo "TUNNEL_FAILED_TO_START"
+            tail -n 30 cloudflared.log
+            exit 1
+          fi
+          PUBLIC_HOST="${TUNNEL_URL#https://}"
+          echo "METRO_PUBLIC_URL=${TUNNEL_URL}"
+
+          echo "--- starting buffering proxy :${PROXY_PORT} -> :${METRO_PORT} ---"
+          PUBLIC_HOST="$PUBLIC_HOST" TARGET_PORT="$METRO_PORT" LISTEN_PORT="$PROXY_PORT" \
+            nohup node scripts/metro-cloud-proxy.mjs < /dev/null > proxy.log 2>&1 &
+          echo $! > /tmp/metro-proxy.pid
+          sleep 2
+          cat proxy.log || true
+
+          echo "waiting for public /status ..."
+          for _ in $(seq 1 60); do
+            if curl -sf --max-time 10 "${TUNNEL_URL}/status" 2>/dev/null \
+              | grep -q packager-status; then
+              break
+            fi
+            sleep 2
+          done
+          curl -s --max-time 15 "${TUNNEL_URL}/status" || {
+            echo "PUBLIC_STATUS_FAILED"
+            tail -n 20 proxy.log || true
+            exit 1
+          }
+          echo
+          echo "READY ${TUNNEL_URL}"
+
+          echo "--- in-runner measurements ---"
+          echo "manifest via tunnel (public leg):"
+          curl -s --max-time 90 -o manifest-public.json \
+            -w 'manifest_public http=%{http_code} time_total=%{time_total}s size=%{size_download}B\n' \
+            -H 'Accept: application/expo+json' -H 'expo-platform: ios' \
+            "${TUNNEL_URL}/"
+          BUNDLE_PATH=$(node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("manifest-public.json", "utf8"));
+            const urls = [];
+            (function walk(v) {
+              if (typeof v === "string") { if (v.includes("platform=ios")) urls.push(v); return; }
+              if (Array.isArray(v)) return v.forEach(walk);
+              if (v && typeof v === "object") return Object.values(v).forEach(walk);
+            })(m);
+            let u = m.launchAsset?.url ?? m.bundleUrl ?? m.bundleURL ?? urls[0] ?? "";
+            try { u = new URL(u).pathname + new URL(u).search; } catch {}
+            process.stdout.write(u);
+          ')
+          echo "bundle path: ${BUNDLE_PATH}"
+          echo "hosts inside the manifest (must be the public host only):"
+          grep -oE 'https?://[^"'"'"' ]+' manifest-public.json | sort -u | head -n 20 || true
+          if grep -qE 'localhost|127\.0\.0\.1' manifest-public.json; then
+            echo "MANIFEST_HOST_CHECK=FAIL (localhost leak)"
+          else
+            echo "MANIFEST_HOST_CHECK=pass"
+          fi
+          if [ -n "$BUNDLE_PATH" ]; then
+            echo "cold iOS bundle via localhost:"
+            curl -s --max-time 600 -o bundle-cold-local.js \
+              -w 'bundle_cold_local http=%{http_code} time_total=%{time_total}s size=%{size_download}B\n' \
+              "http://127.0.0.1:${METRO_PORT}${BUNDLE_PATH}"
+            echo "warm iOS bundle via localhost:"
+            curl -s --max-time 600 -o bundle-warm-local.js \
+              -w 'bundle_warm_local http=%{http_code} time_total=%{time_total}s size=%{size_download}B\n' \
+              "http://127.0.0.1:${METRO_PORT}${BUNDLE_PATH}"
+            cmp -s bundle-cold-local.js bundle-warm-local.js \
+              && echo "bundle cold/warm identical" \
+              || echo "bundle cold/warm DIFFER"
+            rm -f bundle-cold-local.js bundle-warm-local.js
+          fi
+
+          echo "--- up for ${MINUTES} minutes; Limrun phones use ${TUNNEL_URL} ---"
+          END=$(( $(date +%s) + MINUTES * 60 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            sleep 300
+            echo "$(date -u +%FT%TZ) METRO_PUBLIC_URL=${TUNNEL_URL} $(curl -s --max-time 10 "${TUNNEL_URL}/status" || echo STATUS_FAIL)"
+          done
+          echo "DONE minutes=${MINUTES}"
