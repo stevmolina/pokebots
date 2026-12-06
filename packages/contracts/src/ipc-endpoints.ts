@@ -196,6 +196,7 @@ import type {
   ComputerUseHighlightPlacement,
   ComputerUsePermissionApp,
   ComputerUseState,
+  ConnectionLogRecordInput,
   ExportResult,
   ExternalDestination,
   HostDefaultProvider,
@@ -806,6 +807,8 @@ export const IPC_ENDPOINTS = {
     setAnalyticsPreference: request<SetAnalyticsPreferenceInput, AnalyticsPreference>()("app:set-analytics-preference"),
     // Host analytics only: `system_startup` and the renderer part of `system_resources`.
     reportRendererTiming: request<RendererTimingReport, void>()("app:report-renderer-timing"),
+    // One safe connection record. Main appends it to `logs/remote/connections.ndjson` with rotation.
+    recordConnectionLog: request<ConnectionLogRecordInput, void>()("app:record-connection-log"),
     getApprovalAutomation: request<undefined, ApprovalAutomationPreference>()("app:get-approval-automation"),
     // A remote owner or admin can change a grant from a phone or the web client, so main tells the
     // window instead of the window only reading the value at start.

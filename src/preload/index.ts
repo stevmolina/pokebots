@@ -818,6 +818,7 @@ const openbotApi: OpenBotDesktopApi = {
     analyticsPreference: decodeAnalyticsPreference,
     setAnalyticsPreference: decodeAnalyticsPreference,
     reportRendererTiming: decodeVoid,
+    recordConnectionLog: decodeVoid,
     getApprovalAutomation: decodeApprovalAutomationPreference,
     approvalAutomation: decodeApprovalAutomationPreference,
     getBusyMessageModePreference: decodeBusyMessageModePreference,

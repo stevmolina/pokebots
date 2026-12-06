@@ -17,8 +17,9 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger } from "@pokebots/logging";
 
 const NAME = "server-connection-events";
@@ -28,8 +29,7 @@ const INSTALLS_LOG = "/var/lib/openbot-vps-update/host/installs.log";
 const HOST_CONTAINER = "openbot-openbot-1";
 const UPTIME_UNIT = "pokebots-uptime-alert";
 
-const argument = (name: string) =>
-  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
+const argument = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(`--${name}=`.length);
 
 const host = argument("host") ?? "contabo";
 const days = Number(argument("days") ?? "14");
@@ -65,9 +65,7 @@ interface Install {
 
 const PHASES = ["stop", "finalSync", "start", "online"] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = isDynamicRecord;
 
 function readInstalls(): Install[] {
   const text = read(`sudo -n cat ${INSTALLS_LOG} 2>/dev/null`);
@@ -201,9 +199,8 @@ const report = {
     },
     phases: phaseStats,
     // The install whose stopped copy took the longest, so the precopy lag can be judged.
-    slowestFinalSync: [...installs].sort(
-      (left, right) => (right.phases.finalSync ?? 0) - (left.phases.finalSync ?? 0),
-    )[0] ?? null,
+    slowestFinalSync:
+      [...installs].sort((left, right) => (right.phases.finalSync ?? 0) - (left.phases.finalSync ?? 0))[0] ?? null,
     all: installs,
   },
   probeFailures,
@@ -224,13 +221,13 @@ if (asJson) {
   );
   for (const phase of PHASES) {
     const stats = phaseStats[phase];
+    if (!stats) continue;
     logger.info(
       `  ${phase.padEnd(10)} n=${String(stats.count).padStart(3)}  p50 ${String(stats.p50Seconds).padStart(6)} s  p90 ${String(stats.p90Seconds).padStart(6)} s  max ${String(stats.maxSeconds).padStart(6)} s`,
     );
   }
   logger.info(`Probe failures: ${probeFailures.length}`);
-  for (const failure of probeFailures.slice(-10))
-    logger.info(`  ${failure.at}  ${failure.services.join(", ")}`);
+  for (const failure of probeFailures.slice(-10)) logger.info(`  ${failure.at}  ${failure.services.join(", ")}`);
   logger.info(`Container events: ${containerEvents.length}`);
   for (const event of containerEvents.slice(-10)) logger.info(`  ${event.at}  ${event.event}`);
   logger.info(`Server boots: ${boots.length}`);

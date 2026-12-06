@@ -270,6 +270,25 @@ export interface RendererTimingReport {
   inputDelaysMs: number[];
 }
 
+/**
+ * One connection attempt or drop from the renderer, for `logs/remote/connections.ndjson`.
+ * Counts, stage milliseconds and a fixed error reference only: no server id, ticket or free text.
+ */
+export interface ConnectionLogRecordInput {
+  at: string;
+  client: "desktop" | "web" | "mobile";
+  serverHash: string;
+  trigger: string;
+  stagesMs: Record<string, number>;
+  durationMs: number;
+  iceCandidate: string;
+  result: string;
+  attempt: number;
+  errorCode: string | null;
+  blocked: boolean;
+  cached: boolean;
+}
+
 export interface SetAnalyticsPreferenceInput {
   enabled: boolean;
   /** True when the user chose this value. Only a choice is sent to the account; a default is not. */

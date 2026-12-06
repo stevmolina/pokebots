@@ -17,6 +17,7 @@ import type {
   BusyMessageModePreference,
   ChatBackgroundColor,
   ChatWindowTarget,
+  ConnectionLogRecordInput,
   DeleteHostedSiteInput,
   DynamicIslandAction,
   DynamicIslandPreference,
@@ -102,6 +103,7 @@ import {
   isString,
 } from "@pokebots/contracts/runtime-values";
 import { validateProfileName } from "@pokebots/contracts/validation";
+import { sanitizeConnectionRecord } from "@pokebots/team-client/connection-log";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, optionalBoolean, requireString } from "./validation";
 
@@ -129,6 +131,13 @@ export function parseAnalyticsPreference(input: unknown): SetAnalyticsPreference
 
 function isCount(value: unknown, max: number): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0 && value <= max;
+}
+
+/** Only the sanitized record may reach the NDJSON log. Unsafe fields are dropped by the sanitizer. */
+export function parseConnectionLogRecord(input: unknown): ConnectionLogRecordInput {
+  const clean = sanitizeConnectionRecord(input);
+  if (!clean) throw new Error("Connection log record is not valid.");
+  return clean;
 }
 
 /** Counts and delays only. Each value has a bound, so one window cannot fill the daily summary. */

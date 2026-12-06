@@ -31,6 +31,7 @@ import { useSetup } from "../onboarding/onboarding-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { usePresence } from "../team/team-context";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
+import { recordDesktopConnection } from "./connection-log-sink";
 import {
   deleteRemoteWorkspaceFrame,
   deleteRemoteWorkspaceFrames,
@@ -187,7 +188,21 @@ const ServerScope = createSimpleContext({
             draft.recovery = status;
           });
       },
+      undefined,
+      false,
+      {
+        client: "desktop",
+        serverId: activeServerId(),
+        onRecord: recordDesktopConnection,
+        trigger: () => (connection.synced ? "unknown" : "cold_start"),
+        blocked: () => !connection.hasContent,
+        cached: () => connection.hasContent,
+        stagesMs: () => lastConnectionStages,
+      },
     );
+    let lastConnectionStages: Partial<
+      Record<"ticket" | "signalOpen" | "iceConnected" | "compatibility" | "agents" | "reads", number>
+    > = {};
     const owner = getOwner();
     /** This scope still owns the screen - the successor to `activeServerId() !== serverId`. */
     const scopeIsCurrent = (): boolean => !(owner && isDisposed(owner));
@@ -232,6 +247,7 @@ const ServerScope = createSimpleContext({
       // The panels do not wait for the agents: a starting host answers its layout at once but holds the
       // agent list until its agents load, and agents shown before their sections show ungrouped.
       void loadPanels();
+      const readsStartedAt = Date.now();
       const [status, models, agents, reads] = await Promise.all([
         serversPort().agent.getStatus(serverId),
         serversPort().agent.listModels(serverId),
@@ -240,6 +256,7 @@ const ServerScope = createSimpleContext({
           .agent.listConversationReads(serverId)
           .catch(() => null),
       ]);
+      lastConnectionStages = { reads: Date.now() - readsStartedAt };
       if (!isCurrent()) return;
       setAgentStatus(status);
       setModelOptions(models);

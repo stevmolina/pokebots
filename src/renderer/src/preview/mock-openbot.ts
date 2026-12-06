@@ -1389,6 +1389,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     onAnalyticsPreference: () => () => undefined,
     reportRendererTiming: async () => undefined,
+    recordConnectionLog: async () => undefined,
     getApprovalAutomation: async () => clone(approvalAutomation),
     onApprovalAutomation: (listener) => {
       approvalAutomationListeners.add(listener);
