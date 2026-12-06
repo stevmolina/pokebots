@@ -1,20 +1,18 @@
 /**
- * Tree options for the bot list, inside the real desktop app.
- * Each option keeps one grid: face, a dot column, the name, the time.
- * Session titles start where the bot name starts. Dots share one vertical line.
+ * The original B tree, inside the real desktop app.
+ * One row per bot. Sessions sit under a quiet line. Unread is one dot before the time.
  */
 
 import type { AvatarHue } from "@pokebots/contracts/ipc";
+import { Button, ChevronRight, LoaderCircle } from "@pokebots/ui";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { Portal } from "@solidjs/web";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { createAppDom, PrototypeApp } from "./prototype-support";
 import "./bot-tree-prototype.css";
 
-/** How many sessions stay visible before "N more". */
+/** How many sessions stay visible before "Show N more". */
 const VISIBLE_SESSIONS = 3;
-
-export type TreeLook = "spine" | "quiet" | "one";
 
 type Dot = "unread" | "running" | "quiet";
 type Group = "Today" | "Yesterday" | "Earlier";
@@ -192,109 +190,141 @@ const BOTS: readonly Bot[] = [
   },
 ];
 
-function sessionsOpen(look: TreeLook, bot: Bot, openId: string): boolean {
-  if (look === "one") return bot.id === openId;
-  if (look === "quiet") return bot.dot !== "none";
-  return bot.sessions.length > 0;
+function startsOpen(bot: Bot): boolean {
+  return bot.dot === "unread" || bot.dot === "running";
 }
 
-function TreeList(props: { look: TreeLook }) {
-  const [openId, setOpenId] = createSignal(props.look === "one" ? "rooms" : "chief");
+function TreeList() {
+  const [expanded, setExpanded] = createSignal<Record<string, boolean>>(
+    Object.fromEntries(BOTS.map((bot) => [bot.id, startsOpen(bot)])),
+  );
+  const [showAll, setShowAll] = createSignal<Record<string, boolean>>({});
   const [current, setCurrent] = createSignal("chief-deadlines");
-  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
-
-  const visible = (bot: Bot) => {
-    const all = expanded().has(bot.id);
-    return all ? bot.sessions : bot.sessions.slice(0, VISIBLE_SESSIONS);
-  };
-  const hidden = (bot: Bot) => Math.max(0, bot.sessions.length - VISIBLE_SESSIONS);
 
   return (
-    <div class="bt-list" data-look={props.look}>
+    <nav class="bot-tree-nav" aria-label="Bots and sessions">
       <For each={GROUPS}>
         {(group) => (
-          <section class="bt-group">
-            <div class="bt-grid bt-label-row">
-              <h2 class="bt-label">{group}</h2>
-            </div>
-            <For each={BOTS.filter((bot) => bot.group === group)}>
-              {(bot) => {
-                const open = () => sessionsOpen(props.look, bot, openId());
-                return (
-                  <div class="bt-bot" data-open={open() ? "" : undefined}>
-                    <button
-                      type="button"
-                      class="bt-grid bt-row"
-                      aria-current={openId() === bot.id && !current() ? "page" : undefined}
-                      onClick={() => {
-                        setOpenId(bot.id);
-                        setCurrent("");
-                      }}
-                    >
-                      <span class="bt-face">
-                        <AgentAvatar
-                          seed={bot.seed}
-                          hue={bot.hue}
-                          mood={bot.dot === "running" ? "working" : "idle"}
-                          motion="idle"
-                          eyeScale={1.35}
-                        />
-                      </span>
-                      <span class="bt-dot-cell">
-                        <Show when={bot.dot !== "none"}>
-                          <span class="bt-dot" data-dot={bot.dot} />
-                        </Show>
-                      </span>
-                      <span class="bt-name" data-unread={bot.dot === "unread" ? "" : undefined}>
-                        {bot.name}
-                      </span>
-                      <span class="bt-time">{bot.time}</span>
-                    </button>
-                    <Show when={open()}>
-                      <div class="bt-branch">
-                        <For each={visible(bot)}>
-                          {(session) => (
-                            <button
-                              type="button"
-                              class="bt-grid bt-row bt-session"
-                              aria-current={current() === session.id ? "page" : undefined}
-                              onClick={() => {
-                                setOpenId(bot.id);
-                                setCurrent(session.id);
-                              }}
-                            >
-                              <span class="bt-face" />
-                              <span class="bt-dot-cell">
-                                <span class="bt-dot" data-dot={session.dot} />
-                              </span>
-                              <span class="bt-name">{session.title}</span>
-                              <span class="bt-time">{session.time}</span>
-                            </button>
-                          )}
-                        </For>
-                        <Show when={!expanded().has(bot.id) && hidden(bot) > 0}>
-                          <button
-                            type="button"
-                            class="bt-grid bt-row bt-more"
-                            onClick={() => setExpanded((currentSet) => new Set([...currentSet, bot.id]))}
-                          >
-                            <span class="bt-face" />
-                            <span class="bt-dot-cell">
-                              <span class="bt-dot" data-dot="quiet" />
-                            </span>
-                            <span class="bt-more-label">{hidden(bot)} more</span>
-                          </button>
-                        </Show>
+          <section class="bot-tree-group">
+            <div class="bot-tree-date-label">{group}</div>
+            <ul class="bot-tree-list">
+              <For each={BOTS.filter((bot) => bot.group === group)}>
+                {(bot) => {
+                  const isOpen = () => Boolean(expanded()[bot.id]);
+                  const isUnread = () => bot.dot === "unread";
+                  const hasRunning = bot.dot === "running";
+                  const showingAll = () => Boolean(showAll()[bot.id]);
+                  const visible = () => (showingAll() ? bot.sessions : bot.sessions.slice(0, VISIBLE_SESSIONS));
+                  const hidden = () => Math.max(0, bot.sessions.length - VISIBLE_SESSIONS);
+                  const botSelected = () => current() === bot.id;
+
+                  return (
+                    <li class="bot-tree-item">
+                      <div
+                        class="bot-tree-row"
+                        data-selected={botSelected() ? "" : undefined}
+                        data-unread={isUnread() ? "" : undefined}
+                      >
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          class="bot-tree-chevron"
+                          aria-expanded={isOpen() ? "true" : "false"}
+                          aria-controls={`bot-tree-sessions-${bot.id}`}
+                          aria-label={isOpen() ? `Collapse ${bot.name} sessions` : `Expand ${bot.name} sessions`}
+                          onClick={() => setExpanded((prev) => ({ ...prev, [bot.id]: !prev[bot.id] }))}
+                        >
+                          <ChevronRight class="bot-tree-chevron-icon" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          class="bot-tree-bot"
+                          aria-current={botSelected() ? "page" : undefined}
+                          onClick={() => setCurrent(bot.id)}
+                        >
+                          <span class="bot-tree-avatar">
+                            <AgentAvatar
+                              seed={bot.seed}
+                              hue={bot.hue}
+                              mood={hasRunning ? "working" : "idle"}
+                              motion="idle"
+                              eyeScale={1.15}
+                            />
+                          </span>
+                          <span class="bot-tree-name">{bot.name}</span>
+                          <span class="bot-tree-dot-slot">
+                            <Show when={isUnread()}>
+                              <span class="bot-tree-unread-dot" />
+                              <span class="bt-sr">unread</span>
+                            </Show>
+                          </span>
+                          <span class="bot-tree-time">{bot.time}</span>
+                        </Button>
                       </div>
-                    </Show>
-                  </div>
-                );
-              }}
-            </For>
+                      <Show when={isOpen()}>
+                        <ul
+                          id={`bot-tree-sessions-${bot.id}`}
+                          class="bot-tree-sessions"
+                          aria-label={`${bot.name} sessions`}
+                        >
+                          <For each={visible()}>
+                            {(session) => (
+                              <li class="bot-tree-session-item">
+                                <Button
+                                  variant="ghost"
+                                  type="button"
+                                  class="bot-tree-session"
+                                  data-selected={current() === session.id ? "" : undefined}
+                                  data-running={session.dot === "running" ? "" : undefined}
+                                  aria-current={current() === session.id ? "page" : undefined}
+                                  onClick={() => setCurrent(session.id)}
+                                >
+                                  <Show when={session.dot === "running"}>
+                                    <LoaderCircle class="bot-tree-spinner" aria-hidden="true" />
+                                    <span class="bt-sr">Running</span>
+                                  </Show>
+                                  <span class="bot-tree-session-title">{session.title}</span>
+                                  <span class="bot-tree-session-time">{session.time}</span>
+                                </Button>
+                              </li>
+                            )}
+                          </For>
+                          <Show when={!showingAll() && hidden() > 0}>
+                            <li class="bot-tree-more-item">
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                class="bot-tree-more"
+                                onClick={() => setShowAll((prev) => ({ ...prev, [bot.id]: true }))}
+                              >
+                                {`Show ${hidden()} more`}
+                              </Button>
+                            </li>
+                          </Show>
+                          <Show when={showingAll() && bot.sessions.length > VISIBLE_SESSIONS}>
+                            <li class="bot-tree-more-item">
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                class="bot-tree-more"
+                                onClick={() => setShowAll((prev) => ({ ...prev, [bot.id]: false }))}
+                              >
+                                Show less
+                              </Button>
+                            </li>
+                          </Show>
+                        </ul>
+                      </Show>
+                    </li>
+                  );
+                }}
+              </For>
+            </ul>
           </section>
         )}
       </For>
-    </div>
+    </nav>
   );
 }
 
@@ -310,7 +340,7 @@ function keepLight(): () => void {
   return () => observer.disconnect();
 }
 
-export function BotTreePrototype(props: { look: TreeLook }) {
+export function BotTreePrototype() {
   const app = createAppDom();
   const [list, setList] = createSignal<HTMLElement | null>(null);
 
@@ -339,7 +369,7 @@ export function BotTreePrototype(props: { look: TreeLook }) {
         {(element) => (
           <Portal mount={element}>
             <div class="bt-slot">
-              <TreeList look={props.look} />
+              <TreeList />
             </div>
           </Portal>
         )}

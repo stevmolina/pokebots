@@ -1,7 +1,7 @@
 /*
- * One grid for every row, so the dots, the names and the times line up.
- * Columns: face 28, dot 14, name, time 44. The gap is 8.
- * The dotted spine sits on the centre of the dot column.
+ * Original B tree, on the current light shell.
+ * A face sits next to the name. One unread dot sits in a fixed slot before the time,
+ * so the dots and the times share a column. Sessions tuck under a quiet line.
  */
 
 .bt-shell {
@@ -23,188 +23,310 @@
 .bt-slot {
   position: absolute;
   inset: 0;
-  overflow: auto;
-  padding: 4px 8px 16px;
+  overflow: hidden;
+}
+
+.bot-tree-nav {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: var(--openbot-space-1) var(--openbot-space-2) var(--openbot-space-3);
   scrollbar-width: none;
 }
 
-.bt-slot::-webkit-scrollbar {
+.bot-tree-nav::-webkit-scrollbar {
   display: none;
 }
 
-.bt-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.bot-tree-group + .bot-tree-group {
+  margin-top: var(--openbot-space-3);
 }
 
-.bt-group {
-  display: flex;
-  flex-direction: column;
-}
-
-.bt-grid {
-  display: grid;
-  grid-template-columns: 28px 14px minmax(0, 1fr) 44px;
-  column-gap: 8px;
-  align-items: center;
-  width: 100%;
-  margin: 0;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: start;
-}
-
-.bt-label-row {
-  height: 22px;
-}
-
-.bt-label {
-  grid-column: 3 / -1;
-  margin: 0;
+.bot-tree-date-label {
+  padding: var(--openbot-space-0-5) var(--openbot-space-2) var(--openbot-space-1);
   color: var(--openbot-text-muted);
-  font-size: 11px;
+  font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
-  letter-spacing: 0.04em;
-  line-height: 22px;
-  text-transform: uppercase;
+  line-height: var(--openbot-leading-sm);
 }
 
-.bt-bot {
-  position: relative;
+.bot-tree-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.bt-row {
-  height: 32px;
+.bot-tree-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.bot-tree-row {
+  display: flex;
+  min-height: var(--openbot-control-md);
+  align-items: center;
   border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-primary);
-  font: inherit;
-  cursor: pointer;
+  padding-inline: var(--openbot-space-1) var(--openbot-space-2);
+  transition: background-color var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-.bt-session {
-  height: 28px;
-  color: var(--openbot-text-secondary);
-}
-
-.bt-row:hover {
+.bot-tree-row:hover {
   background: var(--openbot-hover);
 }
 
-.bt-row[aria-current="page"] {
+.bot-tree-row[data-selected],
+.bot-tree-row[data-selected]:hover {
+  --agent-avatar-outline: var(--openbot-bg-control-active);
+
   background: var(--openbot-bg-control-active);
+}
+
+.bot-tree-chevron.ui-button {
+  display: grid;
+  width: 20px;
+  height: var(--openbot-control-xs);
+  min-width: 0;
+  flex: none;
+  place-items: center;
+  border-radius: var(--openbot-radius-xs);
+  padding: 0;
+  background: transparent;
+  color: var(--openbot-text-muted);
+}
+
+.bot-tree-chevron.ui-button:hover {
+  background: transparent;
   color: var(--openbot-text-primary);
 }
 
-.bt-face {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
+.bot-tree-chevron-icon {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-.bt-face .agent-avatar {
-  width: 24px;
-  height: 24px;
+.bot-tree-chevron[aria-expanded="true"] .bot-tree-chevron-icon {
+  transform: rotate(90deg);
 }
 
-.bt-dot-cell {
-  display: grid;
-  width: 14px;
-  height: 14px;
-  place-items: center;
+.bot-tree-chevron-spacer {
+  width: 20px;
+  height: var(--openbot-control-xs);
+  flex: none;
 }
 
-.bt-dot {
+.bot-tree-bot.ui-button {
+  display: flex;
+  min-width: 0;
+  height: var(--openbot-control-md);
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-sm);
+  padding: 0 0 0 var(--openbot-space-0-5);
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.bot-tree-bot.ui-button:hover {
+  background: transparent;
+}
+
+.bot-tree-avatar {
   position: relative;
-  z-index: 1;
-  width: 7px;
-  height: 7px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--openbot-text-muted);
-  border-radius: 999px;
-  background: var(--openbot-bg-sidebar);
-  box-shadow: 0 0 0 2px var(--openbot-bg-sidebar);
+  display: grid;
+  width: var(--openbot-control-xs);
+  height: var(--openbot-control-xs);
+  flex: none;
+  place-items: center;
 }
 
-.bt-dot[data-dot="unread"],
-.bt-dot[data-dot="running"] {
-  border-color: var(--openbot-accent);
-  background: var(--openbot-accent);
+.bot-tree-avatar > .agent-avatar {
+  --agent-avatar-optical-offset: -3px;
+
+  width: 100%;
+  height: 100%;
 }
 
-.bt-dot[data-dot="running"] {
-  box-shadow:
-    0 0 0 2px var(--openbot-bg-sidebar),
-    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
-}
-
-.bt-row:hover .bt-dot {
-  box-shadow: 0 0 0 2px var(--openbot-hover);
-}
-
-.bt-row:hover .bt-dot[data-dot="running"] {
-  box-shadow:
-    0 0 0 2px var(--openbot-hover),
-    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
-}
-
-.bt-row[aria-current="page"] .bt-dot {
-  box-shadow: 0 0 0 2px var(--openbot-bg-control-active);
-}
-
-.bt-row[aria-current="page"] .bt-dot[data-dot="running"] {
-  box-shadow:
-    0 0 0 2px var(--openbot-bg-control-active),
-    0 0 0 4px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
-}
-
-.bt-name {
+.bot-tree-name {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-md);
   font-weight: var(--openbot-weight-regular);
-  line-height: 20px;
+  line-height: var(--openbot-leading-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.bt-row:not(.bt-session) .bt-name[data-unread] {
+.bot-tree-row:hover .bot-tree-name {
+  color: var(--openbot-text-primary);
+}
+
+.bot-tree-row[data-selected] .bot-tree-name {
+  color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-medium);
 }
 
-.bt-time {
+.bot-tree-row[data-unread] .bot-tree-name {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.bot-tree-dot-slot {
+  display: grid;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  place-items: center;
+}
+
+.bot-tree-unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent);
+}
+
+.bot-tree-time,
+.bot-tree-session-time {
+  width: 36px;
+  flex: none;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: var(--openbot-leading-sm);
   text-align: end;
 }
 
-.bt-more {
-  height: 26px;
-  color: var(--openbot-text-muted);
+.bot-tree-row[data-selected] .bot-tree-time,
+.bot-tree-session.ui-button[data-selected] .bot-tree-session-time {
+  color: var(--openbot-text-secondary);
 }
 
-.bt-more-label {
-  grid-column: 3;
+.bot-tree-sessions {
+  display: flex;
+  margin: var(--openbot-space-0-5) 0 var(--openbot-space-1) 39px;
+  border-left: 1px solid var(--openbot-image-outline);
+  padding: 0;
+  list-style: none;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bot-tree-session-item,
+.bot-tree-more-item {
+  min-width: 0;
+}
+
+.bot-tree-session.ui-button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 26px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-sm);
+  padding: var(--openbot-space-0-5) var(--openbot-space-2);
+  background: transparent;
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
-  line-height: 16px;
+  font-weight: var(--openbot-weight-regular);
+  line-height: var(--openbot-leading-sm);
+  text-align: left;
 }
 
-/* The spine runs through the centre of the 14px dot column. */
-.bt-bot[data-open] .bt-branch {
-  position: relative;
+.bot-tree-session.ui-button:hover {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
 }
 
-.bt-bot[data-open] .bt-branch::before {
+.bot-tree-session.ui-button[data-running] {
+  color: var(--openbot-text-primary);
+}
+
+.bot-tree-session.ui-button[data-selected],
+.bot-tree-session.ui-button[data-selected]:hover {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.bot-tree-spinner {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  flex: none;
+  color: var(--openbot-accent-text);
+  animation: bot-tree-spin 1.1s linear infinite;
+}
+
+.bot-tree-session-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-tree-session.ui-button[data-selected] .bot-tree-session-title {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.bot-tree-more.ui-button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: var(--openbot-control-xs);
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: var(--openbot-radius-sm);
+  padding: var(--openbot-space-0-5) var(--openbot-space-2);
+  background: transparent;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+  line-height: var(--openbot-leading-sm);
+  text-align: left;
+}
+
+.bot-tree-more.ui-button:hover {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.bt-sr {
   position: absolute;
-  top: -10px;
-  bottom: 12px;
-  left: calc(4px + 28px + 8px + 7px);
-  width: 0;
-  border-left: 1px dotted var(--openbot-border-strong);
-  content: "";
-  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+@keyframes bot-tree-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-tree-row,
+  .bot-tree-chevron-icon {
+    transition: none;
+  }
+
+  .bot-tree-spinner {
+    animation: none;
+  }
 }
