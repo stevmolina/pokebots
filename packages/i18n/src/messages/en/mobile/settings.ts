@@ -63,6 +63,8 @@ export const messages = defineMessages("mobile.settings", {
     "The log stays on this phone. Pokebots sends lines of it only with a bug report about the phone app that you send, and the report card shows them first. It records connection steps, requests and errors. It does not record messages or files, and it masks passwords and tokens. Read the file before you share it.",
   "mobile.settings.support.saveFailed": "Could not save the log file. Try again.",
   "mobile.settings.support.sharingUnavailable": "Sharing is not available on this phone.",
+  "mobile.settings.support.connections": "Connection summary",
+  "mobile.settings.support.copyConnections": "Copy connection summary",
   "mobile.settings.support.newestFirst": "Newest first.",
   "mobile.settings.support.showOlder": "Show older events",
   "mobile.settings.support.empty": "No events yet.",

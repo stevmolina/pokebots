@@ -6,6 +6,15 @@ import { SIDEBAR_FOLDERS_ROUTES } from "@pokebots/contracts/team-protocol/sideba
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 import { errorReference } from "@pokebots/user-errors/reference";
 import { Effect, Result, Schema } from "effect";
+import {
+  type ConnectionClientKind,
+  type ConnectionIceCandidate,
+  type ConnectionLogRecord,
+  type ConnectionStage as ConnectionLogStage,
+  type ConnectionTrigger,
+  hashServerId,
+  triggerFromErrorCode,
+} from "./connection-log";
 import { runTeamEffect } from "./effect-boundary";
 
 class RemoteRecoveryError extends Schema.TaggedError<RemoteRecoveryError>()("RemoteRecoveryError", {
@@ -190,6 +199,18 @@ export function remoteRecoveryMessage(status: RemoteRecoveryStatus, failure?: st
  * check the connection that it kept instead of loading everything again. A refresh, a lost
  * connection and a failed check load everything.
  */
+/** Optional diagnostics sink. Every attempt and every `offline()` emits one safe record. */
+export interface RemoteConnectionDiagnostics {
+  client: ConnectionClientKind;
+  serverId: string;
+  onRecord: (record: ConnectionLogRecord) => void;
+  trigger?: () => ConnectionTrigger;
+  blocked?: () => boolean;
+  cached?: () => boolean;
+  iceCandidate?: () => ConnectionIceCandidate;
+  stagesMs?: () => Partial<Record<ConnectionLogStage, number>>;
+}
+
 export function createRemoteConnectionRecovery(
   connect: (check: boolean) => Promise<void>,
   onError: (error: unknown) => void,
@@ -197,7 +218,21 @@ export function createRemoteConnectionRecovery(
   /** The wait while the host starts, such as a hosted server after a wake. It replaces the backoff. */
   startingRetryDelay: () => number | null = () => null,
   reportCheckAsConnecting = false,
+  diagnostics?: RemoteConnectionDiagnostics,
 ) {
+  const emit = (partial: Omit<ConnectionLogRecord, "at" | "client" | "serverHash">) => {
+    if (!diagnostics) return;
+    try {
+      diagnostics.onRecord({
+        at: new Date().toISOString(),
+        client: diagnostics.client,
+        serverHash: hashServerId(diagnostics.serverId),
+        ...partial,
+      });
+    } catch {
+      // Diagnostics never break a connection.
+    }
+  };
   let active = false;
   let disposed = false;
   let running = false;
@@ -277,6 +312,8 @@ export function createRemoteConnectionRecovery(
     refreshRequested = false;
     interrupted = false;
     attempt += 1;
+    const attemptStartedAt = Date.now();
+    const attemptNumber = attempt;
     retryDelay = remoteRetryDelay(attempt);
     // A foreground read is not a lost connection. Keep the workspace usable
     // until the transport reports a failure or the read fails.
@@ -290,8 +327,30 @@ export function createRemoteConnectionRecovery(
           interrupted = true;
           retryRequested = false;
           retryAt = null;
+          emit({
+            trigger: diagnostics?.trigger?.() ?? "foreground_return",
+            stagesMs: diagnostics?.stagesMs?.() ?? {},
+            durationMs: Date.now() - attemptStartedAt,
+            iceCandidate: diagnostics?.iceCandidate?.() ?? "unknown",
+            result: "interrupted",
+            attempt: attemptNumber,
+            errorCode: errorReference(error),
+            blocked: diagnostics?.blocked?.() ?? false,
+            cached: diagnostics?.cached?.() ?? false,
+          });
           return;
         }
+        emit({
+          trigger: diagnostics?.trigger?.() ?? triggerFromErrorCode(errorReference(error)),
+          stagesMs: diagnostics?.stagesMs?.() ?? {},
+          durationMs: Date.now() - attemptStartedAt,
+          iceCandidate: diagnostics?.iceCandidate?.() ?? "unknown",
+          result: "failed",
+          attempt: attemptNumber,
+          errorCode: errorReference(error),
+          blocked: diagnostics?.blocked?.() ?? false,
+          cached: diagnostics?.cached?.() ?? false,
+        });
         if (active) {
           online = false;
           if (!disposed) onError(error);
@@ -320,6 +379,17 @@ export function createRemoteConnectionRecovery(
             else if (interrupted) again = true;
             else {
               online = true;
+              emit({
+                trigger: diagnostics?.trigger?.() ?? "unknown",
+                stagesMs: diagnostics?.stagesMs?.() ?? {},
+                durationMs: Date.now() - attemptStartedAt,
+                iceCandidate: diagnostics?.iceCandidate?.() ?? "unknown",
+                result: "online",
+                attempt: attemptNumber,
+                errorCode: null,
+                blocked: diagnostics?.blocked?.() ?? false,
+                cached: diagnostics?.cached?.() ?? false,
+              });
               attempt = 0;
               retryAt = null;
               onStatus({ phase: "online", attempt: 0, remainingSeconds: 0 });
@@ -357,6 +427,17 @@ export function createRemoteConnectionRecovery(
     },
     offline(error?: unknown) {
       if (disposed) return;
+      emit({
+        trigger: diagnostics?.trigger?.() ?? triggerFromErrorCode(error === undefined ? null : errorReference(error)),
+        stagesMs: diagnostics?.stagesMs?.() ?? {},
+        durationMs: 0,
+        iceCandidate: diagnostics?.iceCandidate?.() ?? "unknown",
+        result: "interrupted",
+        attempt,
+        errorCode: error === undefined ? null : errorReference(error),
+        blocked: diagnostics?.blocked?.() ?? false,
+        cached: diagnostics?.cached?.() ?? false,
+      });
       online = false;
       checkOnReturn = false;
       if (error !== undefined) onError(error);

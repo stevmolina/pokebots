@@ -64,6 +64,8 @@ export const messages = {
     "Il log resta su questo telefono. Pokebots ne invia alcune righe solo con una segnalazione di bug sull'app del telefono che invii tu, e la scheda della segnalazione le mostra prima. Registra i passaggi di connessione, le richieste e gli errori. Non registra messaggi o file e nasconde password e token. Leggi il file prima di condividerlo.",
   "mobile.settings.support.saveFailed": "Impossibile salvare il file del log. Riprova.",
   "mobile.settings.support.sharingUnavailable": "La condivisione non è disponibile su questo telefono.",
+  "mobile.settings.support.connections": "Riepilogo connessione",
+  "mobile.settings.support.copyConnections": "Copia riepilogo connessione",
   "mobile.settings.support.newestFirst": "Prima i più recenti.",
   "mobile.settings.support.showOlder": "Mostra eventi precedenti",
   "mobile.settings.support.empty": "Ancora nessun evento.",

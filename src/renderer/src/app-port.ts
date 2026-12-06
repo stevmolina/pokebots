@@ -20,6 +20,7 @@ export interface AppPort {
   openExternal: OpenBotDesktopApi["openExternal"];
   getSentMessageStats: OpenBotDesktopApi["getSentMessageStats"];
   reportRendererTiming: OpenBotDesktopApi["reportRendererTiming"];
+  recordConnectionLog: OpenBotDesktopApi["recordConnectionLog"];
   openUrl: OpenBotDesktopApi["openUrl"];
   openChatWindow: OpenBotDesktopApi["openChatWindow"];
   getChatWindows: OpenBotDesktopApi["getChatWindows"];

@@ -64,6 +64,8 @@ export const messages = {
     "Het log blijft op deze telefoon. Pokebots verstuurt er alleen regels van met een bugrapport over de telefoon-app dat je zelf verstuurt, en de rapportkaart toont ze eerst. Het legt verbindingsstappen, verzoeken en fouten vast. Het legt geen berichten of bestanden vast en het maskeert wachtwoorden en tokens. Lees het bestand voordat je het deelt.",
   "mobile.settings.support.saveFailed": "Kan het logbestand niet opslaan. Probeer het opnieuw.",
   "mobile.settings.support.sharingUnavailable": "Delen is niet beschikbaar op deze telefoon.",
+  "mobile.settings.support.connections": "Verbindingsoverzicht",
+  "mobile.settings.support.copyConnections": "Verbindingsoverzicht kopiëren",
   "mobile.settings.support.newestFirst": "Nieuwste eerst.",
   "mobile.settings.support.showOlder": "Oudere gebeurtenissen tonen",
   "mobile.settings.support.empty": "Nog geen gebeurtenissen.",

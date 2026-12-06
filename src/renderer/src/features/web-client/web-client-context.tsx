@@ -100,6 +100,7 @@ import {
   readSavedAgentPicture,
   saveAgentPicture,
 } from "./web-agent-pictures";
+import { recordWebConnection } from "./web-connection-log";
 import { readCachedConversationPage, writeCachedConversationPage } from "./web-conversation-cache";
 import type { WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
@@ -434,6 +435,14 @@ export function createWebWorkspace(
       },
       // A hosted server that starts comes online soon, so the next attempt does not wait for the backoff.
       () => (state.hostedSleep === "waking" ? WAKE_RECONNECT_DELAY_MS : null),
+      false,
+      {
+        client: "web",
+        serverId: state.host?.hostId ?? "none",
+        onRecord: recordWebConnection,
+        blocked: () => state.status !== "online",
+        cached: () => state.status === "online",
+      },
     );
   }
   /**

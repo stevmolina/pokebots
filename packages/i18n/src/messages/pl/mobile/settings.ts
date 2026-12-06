@@ -74,6 +74,8 @@ export const messages = {
     "Dziennik pozostaje na tym telefonie. Pokebots wysyła jego wiersze tylko ze zgłoszeniem błędu aplikacji na telefon, które wysyłasz, a karta zgłoszenia najpierw je pokazuje. Zapisuje kroki połączenia, żądania i błędy. Nie zapisuje wiadomości ani plików i maskuje hasła oraz tokeny. Przeczytaj plik, zanim go udostępnisz.",
   "mobile.settings.support.saveFailed": "Nie udało się zapisać pliku dziennika. Spróbuj ponownie.",
   "mobile.settings.support.sharingUnavailable": "Udostępnianie jest niedostępne na tym telefonie.",
+  "mobile.settings.support.connections": "Podsumowanie połączenia",
+  "mobile.settings.support.copyConnections": "Kopiuj podsumowanie połączenia",
   "mobile.settings.support.newestFirst": "Od najnowszych.",
   "mobile.settings.support.showOlder": "Pokaż starsze zdarzenia",
   "mobile.settings.support.empty": "Brak zdarzeń.",
