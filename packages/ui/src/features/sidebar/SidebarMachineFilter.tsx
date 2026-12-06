@@ -8,8 +8,8 @@
  * that is unread (accent), and a machine that does not answer is dimmed. The chips are one radio
  * group, so the arrow keys move between them.
  *
- * A machine of the choice that does not answer shows one muted line in the list, with a retry, and
- * the other machines still show.
+ * A chosen machine that does not answer shows one muted line in the list, with a retry. "All" shows no
+ * line for a machine that is offline: the other machines still show, and its chip is dimmed.
  */
 
 import { Button } from "@pokebots/ui";
@@ -181,6 +181,9 @@ function machineNotice(
   t: ReturnType<typeof useText>["t"],
 ): string | null {
   const name = machine.name;
+  // "All" stays quiet about a machine that is offline, asleep or connecting: its chip is dimmed, and its
+  // agents show when it is back. Only the machine's own list says why it is empty.
+  if (!single && machine.state !== "online") return null;
   if (machine.state === "connecting") return t("server.allMachines.connecting", { name });
   // Between two attempts: the retry starts the next attempt now.
   if (machine.state === "reconnecting") return t("server.allMachines.reconnecting", { name });
