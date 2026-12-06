@@ -103,7 +103,6 @@ import {
 } from "@/features/settings/model/message-color";
 import { useRoutineCollapsePreference } from "@/features/settings/model/routine-collapse";
 import { stopReadAloud } from "@/features/voice/model/message-reading";
-import { useConnectionAppearance } from "@/features/workspace/components/use-connection-appearance";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
@@ -1770,19 +1769,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     calmAgentColor || messageColorMode === "custom" || (messageColorMode === "agent" && target.kind === "agent");
   // Dark text on a light color and white text on a dark one, so the text stays readable.
   const userForeground = readableOn(userBubbleColor);
-  const appearance = useConnectionAppearance(!canSend);
-  const red = Number.parseInt(userBubbleColor.slice(1, 3), 16);
-  const green = Number.parseInt(userBubbleColor.slice(3, 5), 16);
-  const blue = Number.parseInt(userBubbleColor.slice(5, 7), 16);
-  const gray = red * 0.213 + green * 0.715 + blue * 0.072;
-  const userBubbleStyle = useAnimatedStyle(() => {
-    const { saturation } = appearance.get();
-    const r = Math.round(gray + (red - gray) * saturation);
-    const g = Math.round(gray + (green - gray) * saturation);
-    const b = Math.round(gray + (blue - gray) * saturation);
-    // Fade the color while keeping message text fully readable.
-    return { backgroundColor: `rgb(${r}, ${g}, ${b})` };
-  });
+  const userBubbleStyle = useMemo(() => ({ backgroundColor: userBubbleColor }), [userBubbleColor]);
 
   const rowShown = useChatRowShown(turnSummaries);
   const visibleMessages = useMemo(

@@ -420,6 +420,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   useEffect(() => () => directRoomsClient.clearCache(), [directRoomsClient]);
   const connections = useRef(new Map<string, ServerConnectionHandle>());
   const [connectionWaits] = useState(() => new ConnectionWaits());
+  useEffect(
+    () => () => connectionWaits.dropAll(new Error(sourceText("error.remote.selectedServerOffline"))),
+    [connectionWaits],
+  );
   const loadGeneration = useRef(0);
   const directoryGeneration = useRef(0);
   const foreground = useAppForeground();
@@ -519,6 +523,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   }, [session.apiUrl, session.user.id]);
   /** The last agent list of each server, as the host sent it, for the phone's cache. */
   const cachedSummaries = useRef(new Map<string, RemoteAgent[]>());
+  const hasWorkspace = useCallback((id: string) => cachedSummaries.current.has(id), []);
   /** Servers whose cache this run read, once each. */
   const restoredServers = useRef(new Set<string>());
   /**
@@ -815,9 +820,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       largeDownload?: RemoteLargeDownload,
       download?: RemoteDownloadWatch,
     ): Promise<T> => {
-      if (serverId) await connectionWaits.whenConnected(serverId);
+      if (serverId && foregroundRef.current) await connectionWaits.whenConnected(serverId);
       const client = serverId ? connections.current.get(serverId)?.client : null;
-      if (!client) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
+      if (!client || !foregroundRef.current || (serverId && removedServers.current.has(serverId)))
+        throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
       return client.request(method, path, decode, body, upload, onUploadProgress, largeDownload, download);
     },
     [connectionWaits],
@@ -1629,12 +1635,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const next = applyServerRecovery(server, status, failure?.message ?? null, failure, resuming);
         return sameServerRecovery(server, next) ? current : current.map((item, at) => (at === index ? next : item));
       });
-      connectionWaits.setResuming(hostId, resuming && status.phase !== "online");
-      // A waiting request goes when the server is online, and fails with the attempt. An attempt that
-      // still runs after the quiet time keeps it waiting.
-      if (status.phase === "online") connectionWaits.settle(hostId, null);
-      else if (!resuming && status.phase !== "connecting")
-        connectionWaits.settle(hostId, new Error(sourceText("error.remote.selectedServerOffline")));
+      if (!removedServers.current.has(hostId)) connectionWaits.update(hostId, status.phase);
       // The status repeats each second while it waits, so each failed attempt asks once.
       if (status.phase === "online") wakeAttempts.current.delete(hostId);
       if (status.phase !== "waiting" && status.phase !== "cooldown") return;
@@ -2947,6 +2948,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               register={registerConnection}
               load={loadServer}
               onStatus={handleConnectionStatus}
+              hasWorkspace={hasWorkspace}
               onMembershipChanged={refreshMemberships}
               onTeamEvent={handleTeamEvent}
               onHostOffline={handleHostOffline}

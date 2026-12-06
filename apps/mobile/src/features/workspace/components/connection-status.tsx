@@ -78,13 +78,29 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
 }
 
 /** Under the reconnect status: what the chat waits for, such as its history. */
-export function ConnectionStatus({ server, note = null }: { server: MobileServer | undefined; note?: string | null }) {
+export function ConnectionStatus({
+  server,
+  note = null,
+  usable = false,
+}: {
+  server: MobileServer | undefined;
+  note?: string | null;
+  usable?: boolean;
+}) {
+  const { t } = useText();
+  const shown =
+    server && (usable ? server.state !== "online" : !server.initialConnectionPending && !showsOnline(server));
   return (
-    <ConnectionStatusReveal
-      value={server && !server.initialConnectionPending && !showsOnline(server) ? server : null}
-      collapseOnHide
-    >
-      {(displayed) => <ConnectionStatusText server={displayed} note={note} />}
+    <ConnectionStatusReveal value={shown ? server : null} collapseOnHide>
+      {(displayed) =>
+        usable && displayed.recoveryStatus?.phase !== "suspended" ? (
+          <Typography.Paragraph type="body-xs" align="center" className="px-5 py-1 text-text-secondary">
+            {t("mobile.workspace.status.reconnecting")}
+          </Typography.Paragraph>
+        ) : (
+          <ConnectionStatusText server={displayed} note={note} />
+        )
+      }
     </ConnectionStatusReveal>
   );
 }

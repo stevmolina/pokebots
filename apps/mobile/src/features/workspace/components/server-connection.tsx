@@ -68,6 +68,7 @@ interface Props {
   directory: RemoteTeamDirectoryClient;
   /** The connection hints that the phone keeps for each server. */
   peerHints: PeerHintCache | null;
+  hasWorkspace(hostId: string): boolean;
   register(hostId: string, handle: ServerConnectionHandle | null): void;
   load(hostId: string, publicKey: string, client: RemoteTeamTransportRef, context: ServerLoadContext): Promise<void>;
   /** `resuming` is true while a return to the app connects again in its quiet time. */
@@ -93,6 +94,7 @@ export const ServerConnection = memo(function ServerConnection({
   active,
   directory,
   peerHints,
+  hasWorkspace,
   register,
   load,
   onStatus,
@@ -190,6 +192,7 @@ export const ServerConnection = memo(function ServerConnection({
   useEffect(() => {
     if (!client) return;
     let disposed = false;
+    let cachedAtAttemptStart = false;
     let failure: RemoteConnectionFailure | null = null;
     let loggedStatus = "";
     let context: ServerLoadContext = { stage: "connection", isCurrent: () => false, check: false };
@@ -205,6 +208,7 @@ export const ServerConnection = memo(function ServerConnection({
         const initiatingContext = context;
         const started = Date.now();
         supportLog.add("info", "connection", `${hostId} attempt ${attempt} started${check ? ", check" : ""}`);
+        cachedAtAttemptStart = hasWorkspace(hostId);
         const loading = load(hostId, publicKey, client, initiatingContext);
         const expiresAt = foregroundDeadline.current;
         if (!check) foregroundDeadline.current = null;
@@ -265,10 +269,15 @@ export const ServerConnection = memo(function ServerConnection({
       {
         client: "mobile",
         serverId: hostId,
-        onRecord: recordMobileConnection,
+        onRecord: (record) =>
+          recordMobileConnection(
+            record.result === "online"
+              ? { ...record, blocked: !cachedAtAttemptStart, cached: cachedAtAttemptStart }
+              : record,
+          ),
         trigger: () => (inactiveSince.current !== null ? "foreground_return" : "unknown"),
-        blocked: () => false,
-        cached: () => lastStatus.current?.status.phase === "online",
+        blocked: () => activeRef.current && !hasWorkspace(hostId),
+        cached: () => activeRef.current && hasWorkspace(hostId),
       },
     );
     controller.current = recovery;
@@ -281,7 +290,7 @@ export const ServerConnection = memo(function ServerConnection({
       controller.current = null;
       register(hostId, null);
     };
-  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart]);
+  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart, hasWorkspace]);
 
   useEffect(() => {
     const returned = active && inactiveSince.current !== null;

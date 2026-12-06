@@ -25,6 +25,11 @@ export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | u
   return server?.state === "online" || server?.resuming === true;
 }
 
+/** Chat actions can wait for an active recovery. A suspended recovery needs user action first. */
+export function canUseChatActions(server: Pick<MobileServer, "state"> | undefined, writable: boolean): boolean {
+  return writable && server !== undefined && server.state !== "error";
+}
+
 /**
  * A server that the app tries again, in an attempt or in the wait before the next one. Only a host that
  * Signal says is not connected is offline: a slow or failed attempt can have another cause.

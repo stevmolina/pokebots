@@ -32,8 +32,9 @@ const recoveryCall = <A>(operation: () => Promise<A>) =>
       }),
   });
 
-/** The wait after the first failed attempt. Each next failed attempt doubles it: 2, 4, 8 and 16 seconds. */
+/** Base for the later retry waits of 4, 8 and 16 seconds. */
 export const REMOTE_RETRY_INTERVAL_MS = 2_000;
+const FIRST_RETRY_MS = 1_500;
 export const REMOTE_RETRY_LIMIT = 5;
 /**
  * The wait after `REMOTE_RETRY_LIMIT` failed attempts. Then the attempts start again from the first wait.
@@ -46,7 +47,8 @@ const REMOTE_RETRY_JITTER = 0.2;
 function remoteRetryDelay(attempt: number): number {
   const delay =
     attempt >= REMOTE_RETRY_LIMIT ? REMOTE_RETRY_COOLDOWN_MS : REMOTE_RETRY_INTERVAL_MS * 2 ** Math.max(0, attempt - 1);
-  return Math.round(delay * (1 + REMOTE_RETRY_JITTER * Math.random()));
+  const wait = attempt <= 1 ? FIRST_RETRY_MS : delay;
+  return Math.round(wait + delay * REMOTE_RETRY_JITTER * Math.random());
 }
 
 export interface RemoteRecoveryStatus {

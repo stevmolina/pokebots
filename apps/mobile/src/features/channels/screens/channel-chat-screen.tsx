@@ -18,7 +18,7 @@ import {
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity, MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { canUseChatActions } from "@/features/workspace/model/server-status";
 import { useText } from "@/shared/lib/text";
 import { useChannel } from "../components/use-channels";
 import { channelTaskActivities, channelTasksNeedingAction } from "../model/channel-task-actions";
@@ -275,7 +275,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const questionForm = useQuestionPrompt(
     promptAgentId,
     activePrompt?.kind === "question" ? activePrompt : undefined,
-    showsOnline(server) && canSend,
+    canUseChatActions(server, canSend),
     respondToPrompt,
   );
   // A voice conversation in the channel shows the leader, then the member that gets the task, and

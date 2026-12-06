@@ -511,9 +511,12 @@ lower_priority() {
 start_job() {
   local kind=$1 self=${SELF:-$(readlink -f "$0")}
   if [ -d /run/systemd/system ] && command -v systemd-run >/dev/null; then
-    systemd-run --quiet --collect --unit="openbot-vps-update-$kind" --property=Nice=19 \
+    # A previous transient unit can still exist after the script exits. Give each start its own
+    # name. The mirror lock in the job still allows only one copy or archive at a time.
+    local unit=openbot-vps-update-$kind-$(date +%s%N)-$$
+    systemd-run --quiet --collect --unit="$unit" --service-type=exec --property=Nice=19 \
       --property=IOSchedulingClass=idle --setenv=OPENBOT_VPS_UPDATE_CONFIG="$CONFIG" "$self" "$kind" \
-      >/dev/null 2>&1 || log "The $kind job did not start. It can be running already."
+      >/dev/null || log "The $kind job did not start ($unit)."
   else
     OPENBOT_VPS_UPDATE_CONFIG=$CONFIG setsid nohup "$self" "$kind" </dev/null >>"$UPDATE_DIR/$kind.log" 2>&1 8>&- 9>&- &
   fi
