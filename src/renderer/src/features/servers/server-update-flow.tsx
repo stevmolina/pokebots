@@ -17,8 +17,9 @@ import type { HostUpdateCalls } from "./ServerUpdatePanel";
 
 /**
  * The OpenBot update of a joined server (`host-update-v1`), from the offer to the server back online.
- * The host sends no progress event, so the status is read again while the update runs. The update
- * outlives Server Settings and the dialog: a hidden update keeps a notice that opens it again.
+ * The host sends no progress event, so the status is read again while the update runs. Starting or
+ * restarting an update hides the dialog automatically into a live notice that opens it again. The
+ * update outlives Server Settings and the dialog.
  */
 
 export interface ServerUpdateTarget {
@@ -238,8 +239,8 @@ function running(flow: Flow): boolean {
   return stage === "downloading" || stage === "waiting" || stage === "restarting";
 }
 
-function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = flows[id]): void {
-  if (!stored || stored.result) return;
+function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = flows[id]): Flow | null {
+  if (!stored || stored.result) return null;
   const runtime = runtimes.get(id);
   if (runtime) note({ serverId: id, name: stored.name, canManage: stored.canManage, calls: runtime.calls }, status);
   // A store write shows in a later read only, so the checks below read this copy.
@@ -268,7 +269,7 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
     });
     if (status.currentVersion === flow.version) finish(id, "online", null);
     else finish(id, "failed", "version");
-    return;
+    return null;
   }
   setFlows((draft) => {
     const current = draft[id];
@@ -278,21 +279,22 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
   });
   if (status.errorCode === "install_failed") {
     finish(id, "failed", "install");
-    return;
+    return null;
   }
   const started = flow.startedAt !== null;
   if (status.phase === "error" && started) {
     finish(id, "failed", "download");
-    return;
+    return null;
   }
   // An update that ends before this session started it, such as one installed from the host.
   if (!running(flow) && !offerable(status) && status.phase !== "error") {
     end(id);
-    return;
+    return null;
   }
   if (running(flow)) startClock(id);
   else stopClock(id);
   schedulePoll(id, flow);
+  return flow;
 }
 
 function schedulePoll(id: string, flow: Flow | undefined = flows[id], delay?: number): void {
@@ -451,8 +453,7 @@ function closeNotice(id: string, runtime: Runtime): void {
 }
 
 /** Later ends an offer. Hide keeps a running update in a notice with its live status. */
-function hide(id: string): void {
-  const flow = flows[id];
+function hide(id: string, flow: Flow | undefined = flows[id]): void {
   if (!flow) return;
   if (!running(flow)) {
     end(id);
@@ -504,7 +505,12 @@ function noticeLine(id: string): string {
   }
 }
 
-async function act(id: string, busy: ServerUpdateBusy, call: (runtime: Runtime) => Promise<HostUpdateStatus>) {
+async function act(
+  id: string,
+  busy: ServerUpdateBusy,
+  call: (runtime: Runtime) => Promise<HostUpdateStatus>,
+  options?: { autoHide?: boolean },
+) {
   const runtime = runtimes.get(id);
   if (!runtime || flows[id]?.busy) return;
   const generation = runtime.generation;
@@ -522,7 +528,8 @@ async function act(id: string, busy: ServerUpdateBusy, call: (runtime: Runtime) 
       if (current) current.busy = null;
     });
     // A drop or a server switch after the call makes its answer old. The next read gives the status.
-    if (runtime.generation === generation) apply(id, status);
+    const next = runtime.generation === generation ? apply(id, status) : flows[id];
+    if (options?.autoHide && openId() === id && next && running(next)) hide(id, next);
   } catch (error) {
     if (runtimes.get(id) !== runtime) return;
     const { t, errorMessage } = currentText();
@@ -548,7 +555,7 @@ function start(id: string, mode: UpdateRestartMode): void {
       current.wentDown = false;
       current.restarting = false;
     });
-  void act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id));
+  void act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id), { autoHide: true });
 }
 
 /**
@@ -654,7 +661,7 @@ export function ServerUpdateDialogHost(props: { hosts: readonly HostRestartView[
       }}
       onRestartNow={() => {
         const id = openId();
-        if (id) void act(id, "now", (runtime) => runtime.calls.startUpdate("now", id));
+        if (id) void act(id, "now", (runtime) => runtime.calls.startUpdate("now", id), { autoHide: true });
       }}
       onCancelRestart={() => {
         const id = openId();
