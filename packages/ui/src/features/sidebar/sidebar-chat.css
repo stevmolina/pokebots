@@ -1580,31 +1580,24 @@
   box-shadow: var(--openbot-shadow-card);
 }
 
-/* Desktop open row: the switch sits in flex flow so it centers optically when space allows and
- * yields left instead of overlapping when transient notices appear. Update, Reconnect, Search and
- * New share one quiet 26px scale; below 286px, dual notices collapse into one menu trigger. */
-.sidebar-chat-top[data-layout="centered"] {
+/* Desktop open row: the Active/Folders switch sits at inline-start (clear of macOS traffic lights),
+ * while Update, Reconnect, Search and New share one quiet 26px scale at inline-end. At narrow
+ * widths, dual notices collapse into one menu trigger and controls tighten slightly so nothing clips. */
+.sidebar-chat-top[data-layout="desktop"] {
   container-name: sidebar-chat-top;
   container-type: inline-size;
   gap: 4px;
-  padding: 0 var(--openbot-space-2);
-}
-
-.sidebar-chat-top-start {
-  display: flex;
-  box-sizing: border-box;
-  min-width: max-content;
-  flex: 1 1 0;
-  align-items: center;
-  padding-left: var(--sidebar-chat-traffic-inset, 0px);
+  padding-block: 0;
+  padding-inline: var(--openbot-space-3) var(--openbot-space-2);
 }
 
 .sidebar-chat-top-end {
   display: inline-flex;
   min-width: max-content;
-  flex: 1 1 0;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
+  margin-inline-start: auto;
   gap: 2px;
 }
 
@@ -1621,38 +1614,38 @@
   align-items: center;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tabs.ui-sliding-tabs {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs.ui-sliding-tabs {
   height: 28px;
   grid-template-columns: repeat(2, 26px);
   padding: 3px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
   width: 26px;
   height: 22px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tabs .ui-sliding-tabs-pill {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs .ui-sliding-tabs-pill {
   top: 3px;
   height: 22px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round svg {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round svg {
   width: 15px;
   height: 15px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect svg {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect svg {
   width: 14px;
   height: 14px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
   width: 14px;
   height: 14px;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round {
   width: 26px;
   height: 26px;
   border: 0;
@@ -1662,13 +1655,13 @@
   color: var(--openbot-text-secondary);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round:hover {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round:hover {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect.ui-button,
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect.ui-button,
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-status-trigger {
   display: inline-flex;
   height: 26px;
   min-width: 0;
@@ -1688,17 +1681,17 @@
     transform var(--openbot-duration-hover) ease;
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect.ui-button:hover,
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger:hover {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect.ui-button:hover,
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-status-trigger:hover {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger:active {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-status-trigger:active {
   transform: scale(0.94);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect-count {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect-count {
   font-size: var(--openbot-text-xs, 12px);
   font-weight: var(--openbot-weight-medium);
 }
@@ -1711,18 +1704,39 @@
   background: var(--openbot-warning);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-chat-new {
+.sidebar-chat-top[data-layout="desktop"] .sidebar-chat-new {
   color: var(--openbot-text-primary);
 }
 
-/* 268px content-box = 284px sidebar width (16px inline padding); default 300px keeps both split. */
-@container sidebar-chat-top (max-width: 268px) {
-  .sidebar-chat-top[data-layout="centered"][data-has-both-notices] .sidebar-chat-status-split {
+/* 192px content-box = 284px sidebar width on macOS (84px + 8px padding); default 300px keeps both split. */
+@container sidebar-chat-top (max-width: 192px) {
+  .sidebar-chat-top[data-layout="desktop"][data-has-both-notices] .sidebar-chat-status-split {
     display: none;
   }
 
-  .sidebar-chat-top[data-layout="centered"][data-has-both-notices] .sidebar-chat-status-merged {
+  .sidebar-chat-top[data-layout="desktop"][data-has-both-notices] .sidebar-chat-status-merged {
     display: inline-flex;
+  }
+}
+
+/* Near LEFT_PANEL_MIN (240px on macOS -> 148px content-box), trim 2px per control so reconnect fits cleanly. */
+@container sidebar-chat-top (max-width: 160px) {
+  .sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs.ui-sliding-tabs {
+    grid-template-columns: repeat(2, 24px);
+  }
+
+  .sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
+    width: 24px;
+  }
+
+  .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round {
+    width: 24px;
+    height: 24px;
+  }
+
+  .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect.ui-button,
+  .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-status-trigger {
+    padding: 0 5px;
   }
 }
 

@@ -375,7 +375,7 @@ describe("SidebarChat Active shelf headers", () => {
   });
 });
 
-describe("SidebarChat centered topbar notices", () => {
+describe("SidebarChat desktop topbar notices", () => {
   it("renders a direct retry button without a combined notice menu when only one notice is active", () => {
     const onRetry = vi.fn();
     renderChatSidebar(builderThreads, false, {
