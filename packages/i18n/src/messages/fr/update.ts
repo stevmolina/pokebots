@@ -77,4 +77,12 @@ export const messages = {
   "update.required.download": "Télécharger Pokebots",
   "update.required.continue": "Continuer sans mettre à jour",
   "update.required.failed": "La mise à jour ne s’est pas terminée.",
+  "update.screen.readyTitle": "Mise à jour prête",
+  "update.screen.readySubtitle": "Redémarrez pour terminer. Cela prend quelques secondes.",
+  "update.screen.installingTitle": "Installation de la mise à jour",
+  "update.screen.installingSubtitle": "Redémarrage pour terminer. Cela prend quelques secondes.",
+  "update.screen.downloadingTitle": "Téléchargement de la mise à jour",
+  "update.screen.downloadingSubtitle": "Téléchargement en arrière-plan…",
+  "update.screen.downloadLatest": "Télécharger la dernière version",
+  "update.screen.hide": "Continuer en arrière-plan",
 } as const satisfies PartialTranslation<typeof source>;

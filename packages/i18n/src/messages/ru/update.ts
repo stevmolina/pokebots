@@ -80,4 +80,12 @@ export const messages = {
   "update.required.download": "Скачать Pokebots",
   "update.required.continue": "Продолжить без обновления",
   "update.required.failed": "Обновление не завершилось.",
+  "update.screen.readyTitle": "Обновление готово",
+  "update.screen.readySubtitle": "Перезапустите для завершения. Это займет несколько секунд.",
+  "update.screen.installingTitle": "Установка обновления",
+  "update.screen.installingSubtitle": "Перезапуск для завершения. Это займет несколько секунд.",
+  "update.screen.downloadingTitle": "Загрузка обновления",
+  "update.screen.downloadingSubtitle": "Загрузка в фоновом режиме…",
+  "update.screen.downloadLatest": "Скачать последнюю версию",
+  "update.screen.hide": "Продолжить в фоне",
 } as const satisfies PartialTranslation<typeof source>;

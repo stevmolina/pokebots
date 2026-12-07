@@ -442,6 +442,8 @@
     "./features/team/TeamPersonAvatar": "./src/features/team/TeamPersonAvatar.tsx",
     "./features/updates/HelpMenu": "./src/features/updates/HelpMenu.tsx",
     "./features/updates/restart-reasons": "./src/features/updates/restart-reasons.ts",
+    "./features/updates/AppUpdateScreen": "./src/features/updates/AppUpdateScreen.tsx",
+    "./features/updates/app-update-screen.css": "./src/features/updates/app-update-screen.css",
     "./features/updates/UpdateRequiredScreen": "./src/features/updates/UpdateRequiredScreen.tsx",
     "./features/updates/update-status": "./src/features/updates/update-status.ts",
     "./features/updates/WhatsNewDialog": "./src/features/updates/WhatsNewDialog.tsx",

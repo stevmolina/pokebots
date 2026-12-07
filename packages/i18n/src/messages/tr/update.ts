@@ -77,4 +77,12 @@ export const messages = {
   "update.required.download": "Pokebots’u indir",
   "update.required.continue": "Güncellemeden devam et",
   "update.required.failed": "Güncelleme tamamlanmadı.",
+  "update.screen.readyTitle": "Güncelleme hazır",
+  "update.screen.readySubtitle": "Bitirmek için yeniden başlatın. Birkaç saniye sürer.",
+  "update.screen.installingTitle": "Güncelleme yükleniyor",
+  "update.screen.installingSubtitle": "Bitirmek için yeniden başlatılıyor. Birkaç saniye sürer.",
+  "update.screen.downloadingTitle": "Güncelleme indiriliyor",
+  "update.screen.downloadingSubtitle": "Arka planda indiriliyor…",
+  "update.screen.downloadLatest": "En son sürümü indir",
+  "update.screen.hide": "Arka planda devam et",
 } as const satisfies PartialTranslation<typeof source>;

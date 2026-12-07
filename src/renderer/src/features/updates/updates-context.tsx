@@ -45,10 +45,12 @@ const Updates = createSimpleContext({
       if (current.managedByHost === true) return;
       const phase = current.phase;
       if (phase === "ready") {
+        setStatus({ ...current, phase: "installing" });
         try {
           await updatesPort().update.install();
           analytics.track("update_action", { action: "install", result: "succeeded", phase: "installing" });
         } catch (error) {
+          setStatus(current);
           analytics.track("update_action", {
             action: "install",
             result: "failed",
