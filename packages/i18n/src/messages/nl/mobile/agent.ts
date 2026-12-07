@@ -594,7 +594,6 @@ export const messages = {
   "mobile.agent.machines.offlineShort": "Offline",
   "mobile.agent.machines.reconnectingShort": "Opnieuw verbinden",
   "mobile.agent.machines.offline": "{name} is offline. De agents verschijnen zodra het verbindt.",
-  "mobile.agent.machines.reconnecting": "Opnieuw verbinden met {name}.",
   "mobile.agent.machines.empty": "Nog geen agents op je machines.",
   "mobile.agent.machines.onlineCount": "{count} van {total} online",
   "mobile.agent.list.waiting.label": {

@@ -662,7 +662,6 @@ export const messages = {
   "mobile.agent.machines.offlineShort": "غير متصل",
   "mobile.agent.machines.reconnectingShort": "جارٍ إعادة الاتصال",
   "mobile.agent.machines.offline": "{name} غير متصل. يظهر وكلاؤه عند الاتصال.",
-  "mobile.agent.machines.reconnecting": "جارٍ إعادة الاتصال بـ {name}.",
   "mobile.agent.machines.empty": "لا يوجد وكلاء على أجهزتك بعد.",
   "mobile.agent.machines.onlineCount": "{count} من {total} متصل",
   "mobile.agent.list.waiting.label": {

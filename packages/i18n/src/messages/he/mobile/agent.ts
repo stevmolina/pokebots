@@ -594,7 +594,6 @@ export const messages = {
   "mobile.agent.machines.offlineShort": "לא מחובר",
   "mobile.agent.machines.reconnectingShort": "מתחבר מחדש",
   "mobile.agent.machines.offline": "{name} לא מחובר. הסוכנים שלו יופיעו כשיתחבר.",
-  "mobile.agent.machines.reconnecting": "מתחבר מחדש אל {name}.",
   "mobile.agent.machines.empty": "עדיין אין סוכנים במכונות שלך.",
   "mobile.agent.machines.onlineCount": "{count} מתוך {total} מחוברים",
   "mobile.agent.list.waiting.label": {

@@ -567,7 +567,6 @@ export const messages = {
   "mobile.agent.machines.offlineShort": "离线",
   "mobile.agent.machines.reconnectingShort": "正在重新连接",
   "mobile.agent.machines.offline": "{name} 已离线。连接后会显示其智能体。",
-  "mobile.agent.machines.reconnecting": "正在重新连接 {name}。",
   "mobile.agent.machines.empty": "你的机器上还没有智能体。",
   "mobile.agent.machines.onlineCount": "{total} 台中 {count} 台在线",
   "mobile.agent.list.waiting.label": { one: "需要你，{count} 个助手", other: "需要你，{count} 个助手" },
