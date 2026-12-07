@@ -2656,9 +2656,9 @@ export class TurnLifecycle {
       const answerText = latestTurnAnswer(snapshot.messages, turnId)?.text;
       // A teammate's request that the agent did not answer itself gets the turn's answer as its result
       // below, so that answer is in the teammate's chat and nobody waits for it here (#8021).
+      // A side thread of the agent answers a teammate as its own chat does; only a channel turn sends no result.
       const resultSent = (delivery: QueueDelivery) =>
-        !this.#conversation.isExecutionThread(snapshot.threadId) &&
-        this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
+        !channelTurn && this.#sendsResult(agentId, turnId, delivery, deliveries, answerText);
       // Only a turn that ran nothing but scheduled, script or webhook runs, teammate updates and
       // answered teammate requests: a person who wrote in the same turn, or who started a Test run,
       // waits for the answer. The owner
@@ -2790,7 +2790,7 @@ export class TurnLifecycle {
         }
         // A turn can start with the answers of several teammates. `#relayAgentResult` skips each one
         // that wants no answer, so only a teammate that asked for a result gets one.
-        if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
+        if (!continuation && !channelTurn && terminal === "completed") {
           // A quiet turn's answer is a quiet answer now, so the result is the answer from before it settled.
           const resultText = quiet ? answerText : latestAssistant?.text;
           // A turn with no answer text can still have run tools and made files. The note says so, or
@@ -3302,8 +3302,9 @@ export class TurnLifecycle {
 
   /**
    * Whether the end of this turn sends its answer (`text`) to the teammate who sent `delivery`, as the
-   * result of its request. The turn's lane must also allow it: a task or another side thread sends no
-   * result. The quiet decision of the turn uses the same check (#8021).
+   * result of its request. The turn's lane must also allow it: a channel thread sends no result. A side
+   * thread does, so a teammate that asked with `newThread` gets the answer when the agent did not
+   * reply with `send_message`. The quiet decision of the turn uses the same check (#8021).
    */
   #sendsResult(
     agentId: string,
