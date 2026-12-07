@@ -465,9 +465,6 @@ function SidebarThreadShelfGroup(group: {
             <span class="sidebar-dock-count" data-open={open() ? "" : undefined} aria-hidden="true">
               {format.number(count())}
             </span>
-            <Show when={!open() && unread()}>
-              <span class="sidebar-chat-unread" aria-hidden="true" />
-            </Show>
             <ChevronRight
               class={`sidebar-dock-chevron${open() ? " sidebar-dock-chevron-open" : ""}`}
               aria-hidden="true"
