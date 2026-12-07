@@ -1,10 +1,11 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@pokebots/contracts/ipc";
-import { Button, DropdownMenu, Ellipsis } from "@pokebots/ui";
+import { Button, Check, Clock3, DropdownMenu, Ellipsis } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
+import { ServerMark } from "../servers/ServerRail";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatBody, SidebarChatRows } from "./SidebarChatDock";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
@@ -12,7 +13,6 @@ import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { useSidebarScope } from "./sidebar-scope";
 import {
-  activeThreadSettle,
   activeThreadSnooze,
   retainReconnectingThread,
   type SidebarShelf,
@@ -20,10 +20,16 @@ import {
   type SidebarThreadDisplay,
   type SidebarThreadPreference,
   sidebarEventTime,
-  sidebarShelfOrder,
-  sidebarShelfSortTime,
+  sidebarLegacySnooze,
+  sidebarStaleThreadPatch,
+  sidebarThreadActivity,
+  sidebarThreadPreference,
+  sidebarThreadSettlePatch,
   sidebarThreadShelf,
-  threadSnoozeUntil,
+  sidebarThreadShelfGroups,
+  sidebarThreadSnoozePatch,
+  sidebarThreadUnsettlePatch,
+  sidebarThreadWakePatch,
 } from "./sidebar-thread-shelves";
 import type { SidebarActiveThreads, SidebarChatItem } from "./sidebar-types";
 
@@ -60,6 +66,14 @@ const phaseKeys = {
   idle: "sidebar.thread.idle",
 } as const;
 
+/** The snooze presets of the row menu and of the snooze button. */
+const snoozePresets = [
+  ["hour", "sidebar.snooze.hour"],
+  ["threeHours", "sidebar.thread.snoozeThreeHours"],
+  ["tomorrow", "sidebar.thread.snoozeTomorrow"],
+  ["monday", "sidebar.thread.snoozeMonday"],
+] as const;
+
 function sidebarThreadShelfOpenId(shelf: SidebarShelf): string {
   return `thread-shelf:${shelf}`;
 }
@@ -69,6 +83,8 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
   const { t } = useText();
   // Hosts with no start or wait timestamp use the instant this client first saw the change.
   let previous = new Map<string, SidebarThreadDisplay>();
+  // The start of each snooze that the older parts of the sidebar keep as a marker with an end time only.
+  const legacySnoozes = new Map<string, { at: number; until: number }>();
   return createMemo(() => {
     const current = new Map<string, SidebarThreadDisplay>();
     const machines = props.serverMenu?.servers ?? [];
@@ -116,43 +132,17 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
         const key = JSON.stringify([serverId, agentId, thread.id]);
         const stored = input.model.preference(serverId, agentId, thread.id);
         const mainChat = thread.id === MAIN_THREAD_ID;
-        const legacyPin = mainChat && pinnedAgents.has(chat.id);
-        const legacySnooze = mainChat ? snoozedAgents().get(chat.id) : undefined;
-        const preference = {
-          ...stored,
-          pinned: stored.pinned ?? legacyPin,
-          snoozed:
-            stored.snoozed ??
-            (legacySnooze
-              ? { at: Math.max(thread.activity.eventAt, thread.activity.userAt ?? 0), until: legacySnooze }
-              : undefined),
-        };
+        const legacyPinned = mainChat && pinnedAgents.has(chat.id);
+        const legacyUntil = mainChat ? snoozedAgents().get(chat.id) : undefined;
         const previousRow = previous.get(key);
-        const previousActivity = previousRow?.activity;
         const reconnecting = Boolean(
           thread.activity.reconnecting || ref?.reconnecting || input.model.reconnecting(serverId),
         );
-        const now = Date.now();
-        const phaseChanged = previousActivity?.phase !== thread.activity.phase;
-        const hasNewWork = previousActivity?.workId !== thread.activity.workId;
-        const activity: SidebarThreadActivity = {
-          ...thread.activity,
-          title: thread.activity.title ?? previousActivity?.title,
-          reconnecting,
-          eventAt: Math.max(
-            thread.activity.eventAt,
-            previousActivity?.eventAt ?? 0,
-            previousActivity && (phaseChanged || hasNewWork) ? now : 0,
-          ),
-          startedAt:
-            thread.activity.startedAt ??
-            (!hasNewWork ? previousActivity?.startedAt : undefined) ??
-            (thread.activity.phase === "working"
-              ? previousActivity
-                ? now
-                : thread.activity.eventAt || now
-              : undefined),
-        };
+        const activity = sidebarThreadActivity({ ...thread.activity, reconnecting }, previousRow?.activity, Date.now());
+        const legacySnooze =
+          legacyUntil === undefined ? undefined : sidebarLegacySnooze(legacySnoozes.get(key), legacyUntil, activity);
+        if (legacySnooze) legacySnoozes.set(key, legacySnooze);
+        const preference = sidebarThreadPreference({ stored, activity, legacyPinned, legacySnooze });
         const display = retainReconnectingThread(
           { activity, title: mainChat ? activity.title || thread.title : thread.title, reconnectAt: undefined },
           previousRow,
@@ -175,7 +165,7 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
           togglePin: () => {
             if (mainChat && !props.allMachines) {
               const ref = { kind: "agent", id: chat.id } as const;
-              if (legacyPin) props.onUnpin(ref);
+              if (legacyPinned) props.onUnpin(ref);
               else if (!preference.pinned) props.onPin(ref);
               if (stored.pinned !== undefined) update({ pinned: undefined });
             } else update({ pinned: !preference.pinned });
@@ -232,7 +222,16 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
       : label;
   };
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
-  const wake = () => row().update({ snoozed: undefined });
+  const wake = () => row().update(sidebarThreadWakePatch());
+  const toggleSettled = () => {
+    if (settled()) row().update(sidebarThreadUnsettlePatch(Date.now()));
+    else row().update(sidebarThreadSettlePatch(activity(), Date.now()));
+  };
+  const snooze = (preset: (typeof snoozePresets)[number][0]) => {
+    row().update(sidebarThreadSnoozePatch(preset, activity(), Date.now()));
+  };
+  /** The machine of the row. The row marks it only while the list shows more than one machine. */
+  const machine = () => props.serverMenu?.servers.find((server) => server.name === row().server);
   return (
     <div class="sidebar-shelf-row">
       <Button
@@ -243,105 +242,128 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
         data-unread={activity().unread ? "" : undefined}
         onClick={() => row().open()}
       >
-        <span class="sidebar-thread-meta">
-          <span class="sidebar-chat-avatar sidebar-thread-avatar">
-            <AgentAvatar agent={row().chat.agent} motion="idle" />
+        <span class="sidebar-chat-avatar">
+          <AgentAvatar agent={row().chat.agent} motion="idle" />
+        </span>
+        <span class="sidebar-chat-copy">
+          <strong class="sidebar-thread-title">{row().title}</strong>
+          <span class="sidebar-thread-line">
+            <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
+            <span class="sidebar-thread-sep" aria-hidden="true">
+              ·
+            </span>
+            <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
+              {status()}
+              <Show when={!activity().reconnecting && activity().subagents}>
+                {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
+              </Show>
+            </span>
           </span>
-          <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
           <Show when={activity().unread}>
-            <span class="sidebar-chat-unread" aria-hidden="true" />
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
           </Show>
-          <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
-            {status()}
-            <Show when={!activity().reconnecting && activity().subagents}>
-              {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
-            </Show>
-          </span>
         </span>
-        <span class="sidebar-thread-title">{row().title}</span>
-        <Show when={row().server}>{(name) => <span class="sidebar-thread-machine">{name()}</span>}</Show>
+        <Show when={machine()}>
+          {(server) => (
+            <span class="sidebar-chat-server" title={server().name} aria-hidden="true">
+              <ServerMark server={server()} />
+            </span>
+          )}
+        </Show>
       </Button>
-      <DropdownMenu.Root placement="bottom-end" gutter={4}>
-        <DropdownMenu.Trigger
-          as={Button}
+      <div class="sidebar-thread-actions">
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.snooze.menu")}
+          >
+            <Clock3 aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <Show
+                when={snoozed()}
+                fallback={
+                  <For each={snoozePresets}>
+                    {([preset, label]) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
+                    )}
+                  </For>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        <Button
           type="button"
           variant="ghost"
-          size="icon"
-          class="sidebar-thread-actions"
-          aria-label={t("sidebar.thread.actions", { title: row().title, agent: row().chat.agent.name })}
+          size="icon-xs"
+          class="sidebar-thread-action"
+          aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+          onClick={toggleSettled}
         >
-          <Ellipsis aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class="ui-action-menu agent-context-menu">
-            <DropdownMenu.Item onSelectAfterClose={() => row().togglePin()}>
-              {t(preference().pinned ? "sidebar.unpin" : "sidebar.pin")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelectAfterClose={() => {
-                const now = Date.now();
-                if (settled()) row().update({ settledAt: undefined, reopenedAt: now });
-                else {
-                  row().update({ settledAt: now, reopenedAt: undefined, snoozed: undefined });
-                }
-              }}
-            >
-              {t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
-            </DropdownMenu.Item>
-            <Show
-              when={snoozed()}
-              fallback={
-                <DropdownMenu.Sub>
-                  <DropdownMenu.SubTrigger>{t("sidebar.snooze.menu")}</DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent class="ui-action-menu agent-context-menu">
-                      <For
-                        each={
-                          [
-                            ["hour", "sidebar.snooze.hour"],
-                            ["threeHours", "sidebar.thread.snoozeThreeHours"],
-                            ["tomorrow", "sidebar.thread.snoozeTomorrow"],
-                            ["monday", "sidebar.thread.snoozeMonday"],
-                          ] as const
-                        }
-                      >
-                        {([preset, label]) => (
-                          <DropdownMenu.Item
-                            onSelectAfterClose={() => {
-                              const at = Date.now();
-                              row().update({
-                                settledAt: undefined,
-                                snoozed: { at, until: threadSnoozeUntil(preset, at) },
-                              });
-                            }}
-                          >
-                            {t(label)}
-                          </DropdownMenu.Item>
-                        )}
-                      </For>
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              }
-            >
-              <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
-            </Show>
-            <Show when={mainOwnAgent() && props.onNewAgentThread}>
-              {(start) => (
-                <DropdownMenu.Item onSelectAfterClose={() => start()(row().chat.id)}>
-                  {t("sidebar.agentMenu.newThread")}
-                </DropdownMenu.Item>
-              )}
-            </Show>
-            <Show when={mainOwnAgent()}>
-              <DropdownMenu.Item onSelectAfterClose={() => props.onEditAgent(row().chat.id)}>
-                {t("sidebar.agentMenu.edit")}
+          <Check aria-hidden="true" />
+        </Button>
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.thread.actions", { title: row().title, agent: row().chat.agent.name })}
+          >
+            <Ellipsis aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <DropdownMenu.Item onSelectAfterClose={() => row().togglePin()}>
+                {t(preference().pinned ? "sidebar.unpin" : "sidebar.pin")}
               </DropdownMenu.Item>
-            </Show>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+              <DropdownMenu.Item onSelectAfterClose={toggleSettled}>
+                {t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+              </DropdownMenu.Item>
+              <Show
+                when={snoozed()}
+                fallback={
+                  <DropdownMenu.Sub>
+                    <DropdownMenu.SubTrigger>{t("sidebar.snooze.menu")}</DropdownMenu.SubTrigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.SubContent class="ui-action-menu agent-context-menu">
+                        <For each={snoozePresets}>
+                          {([preset, label]) => (
+                            <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
+                          )}
+                        </For>
+                      </DropdownMenu.SubContent>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Sub>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+              <Show when={mainOwnAgent() && props.onNewAgentThread}>
+                {(start) => (
+                  <DropdownMenu.Item onSelectAfterClose={() => start()(row().chat.id)}>
+                    {t("sidebar.agentMenu.newThread")}
+                  </DropdownMenu.Item>
+                )}
+              </Show>
+              <Show when={mainOwnAgent()}>
+                <DropdownMenu.Item onSelectAfterClose={() => props.onEditAgent(row().chat.id)}>
+                  {t("sidebar.agentMenu.edit")}
+                </DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </div>
     </div>
   );
 }
@@ -400,16 +422,13 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
     () => {
       const now = snoozeClock();
       return rows().flatMap<{ update: ThreadRow["update"]; patch: SidebarThreadPreference }>((row) => {
-        if (row.activity.reconnecting) return [];
-        const { settledAt } = row.preference;
-        const snoozed = row.storedSnooze;
-        if (settledAt !== undefined && !activeThreadSettle(row.activity, settledAt)) {
-          return [{ update: row.update, patch: { settledAt: undefined } }];
-        }
-        if (snoozed !== undefined && !activeThreadSnooze(row.activity, snoozed, now)) {
-          return [{ update: row.update, patch: { snoozed: undefined } }];
-        }
-        return [];
+        const patch = sidebarStaleThreadPatch({
+          activity: row.activity,
+          settledAt: row.preference.settledAt,
+          snoozed: row.storedSnooze,
+          now,
+        });
+        return patch ? [{ update: row.update, patch }] : [];
       });
     },
     (woken) => {
@@ -418,20 +437,9 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
   );
   const groups = createMemo(() => {
     const now = snoozeClock();
-    const byShelf = new Map<(typeof sidebarShelfOrder)[number], { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
-      sidebarShelfOrder.map((shelf) => [shelf, { rows: [], channels: [] }]),
+    const byShelf = new Map<SidebarShelf, { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
+      sidebarThreadShelfGroups(rows(), now).map((group) => [group.shelf, { rows: group.rows, channels: [] }]),
     );
-    for (const row of rows()) {
-      const shelf = sidebarThreadShelf(row.activity, row.preference, row.reconnectAt ?? now);
-      byShelf.get(shelf)?.rows.push(row);
-    }
-    for (const [shelf, group] of byShelf) {
-      group.rows.sort(
-        (a, b) =>
-          sidebarShelfSortTime(shelf, b.activity, b.preference) -
-            sidebarShelfSortTime(shelf, a.activity, a.preference) || a.key.localeCompare(b.key),
-      );
-    }
     const pinned = resolvedPinnedItems().filter((item) => item.chat.kind === "channel");
     const pinIds = new Set(pinned.map((item) => item.chat.id));
     byShelf.get("pinned")?.channels.push(...pinned.map((item) => item.chat));
