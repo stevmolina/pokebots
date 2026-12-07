@@ -36,7 +36,31 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { NativeIntegrationAccess } from "../src/main/native-integration-access";
+import { NativeIntegrationAccess, type NativeIntegrationAccessOptions } from "../src/main/native-integration-access";
+
+/** The SDK's transports with optional handlers, as the `Transport` that `connect` takes. */
+function asTransport(inner: {
+  start(): Promise<void>;
+  send: Transport["send"];
+  close(): Promise<void>;
+  onclose?: (() => void) | undefined;
+  onerror?: ((error: Error) => void) | undefined;
+  onmessage?: Transport["onmessage"] | undefined;
+  setProtocolVersion?: ((version: string) => void) | undefined;
+}): Transport {
+  const transport: Transport = {
+    start: () => {
+      inner.onclose = () => transport.onclose?.();
+      inner.onerror = (error) => transport.onerror?.(error);
+      inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
+      return inner.start();
+    },
+    send: (message, options) => inner.send(message, options),
+    close: () => inner.close(),
+    setProtocolVersion: (version) => inner.setProtocolVersion?.(version),
+  };
+  return transport;
+}
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/native-integrations-e2e");
 const checks: Array<{ name: string; ok: true; detail?: unknown }> = [];
@@ -74,7 +98,7 @@ const stub = createServer(async (request, response) => {
     void transport.close();
     void server.close();
   });
-  await server.connect(transport as unknown as Transport);
+  await server.connect(asTransport(transport));
   await transport.handleRequest(request, response);
 });
 await new Promise<void>((done) => stub.listen(0, "127.0.0.1", done));
@@ -97,14 +121,14 @@ globalThis.fetch = Object.assign(
 );
 
 // --- A fake account service: one token per request, numbered per audience. ---
-let state: CentralAuthState = { status: "signed_out" } as CentralAuthState;
-const signedIn = {
+let state: CentralAuthState = { status: "signed_out" };
+const signedIn: CentralAuthState = {
   status: "signed_in",
   user: { id: "user_e2e", email: "e2e@example.com", name: "E2E", avatarUrl: null },
-} as CentralAuthState;
+};
 const issued: Record<string, number> = {};
 let accountFails = false;
-const auth = {
+const auth: NativeIntegrationAccessOptions["auth"] = {
   getState: () => state,
   integrationAccountsAvailable: () => true,
   requestIntegrationBearer: (_userId: string, { audience }: { audience: string }) =>
@@ -117,7 +141,7 @@ const auth = {
     }),
 };
 const access = new NativeIntegrationAccess({
-  auth: auth as unknown as ConstructorParameters<typeof NativeIntegrationAccess>[0]["auth"],
+  auth,
   joined: () => null,
   owner: () => null,
 });
@@ -192,9 +216,11 @@ try {
     const client = new Client({ name: "e2e-provider", version: "1.0.0" });
     clients.push(client);
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(url), {
-        requestInit: { headers: { Authorization: `Bearer ${bearer}` } },
-      }) as unknown as Transport,
+      asTransport(
+        new StreamableHTTPClientTransport(new URL(url), {
+          requestInit: { headers: { Authorization: `Bearer ${bearer}` } },
+        }),
+      ),
     );
     return client;
   };
@@ -288,7 +314,7 @@ try {
   check("start-of-chat brain context uses the account token", { outcomes });
 
   // 9. Sign out: the saved rows come back and nothing is deleted.
-  state = { status: "signed_out" } as CentralAuthState;
+  state = { status: "signed_out" };
   assert.deepEqual(ids(), [marketplaceBrain.id, customRooms.id, other.id].sort());
   assert.equal(servers.list().length, 3);
   assert.equal(access.status().integrations.find((entry) => entry.integration === "rooms")?.state, "signedOut");
