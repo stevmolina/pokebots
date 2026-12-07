@@ -38,6 +38,7 @@ import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { useAgentModelPicker } from "./agent-model-picker";
+import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
 import { ConversationSideThread } from "./ConversationSideThread";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";
 import { htmlAttachmentPageHtml, htmlAttachmentPageUrl } from "./chat-visual-url";
@@ -328,6 +329,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const { t, errorMessage } = useText();
   const agentModelPicker = useAgentModelPicker();
   const chatPins = useChatPinnedMessages();
+  const cloudComputer = useChatCloudComputer(() => props.agent?.name);
   // Each side thread has its own pill, so a pill for another thread does not stay in view.
   const chatAgentKey = () => {
     const target = voiceTarget();
@@ -892,6 +894,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
               modelPicker={agentModelPicker()}
               pins={chatPins()}
+              cloudComputer={cloudComputer()}
               computer={
                 props.remoteDesktopEnabled !== false && props.server?.kind === "remote"
                   ? {

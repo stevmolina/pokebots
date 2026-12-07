@@ -4121,10 +4121,16 @@ function claudeStepTarget(name: string, input: unknown): Record<string, string> 
   const pattern = name === "Grep" || name === "Glob" ? text("pattern") : null;
   const query = name === "WebSearch" ? text("query") : null;
   const url = name === "WebFetch" ? text("url") : null;
+  // Second Brain searches and Rooms calls, for labels such as "Searching the brain for “pricing”…".
+  const brain = /^mcp__second[-_]brain__/u.test(name);
+  const brainQuery = brain ? (text("query") ?? text("question")) : null;
+  const room = name.startsWith("mcp__rooms__") ? (text("room") ?? text("room_id")) : null;
   return {
     ...(path ? { path } : {}),
     ...(pattern ? { pattern } : {}),
     ...(query ? { query } : {}),
+    ...(brainQuery ? { query: brainQuery } : {}),
+    ...(room ? { room } : {}),
     ...(url ? { url } : {}),
   };
 }

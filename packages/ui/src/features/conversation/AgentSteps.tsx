@@ -8,6 +8,8 @@ import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ActivityShine } from "./ActivityShine";
+import { IntegrationChip, IntegrationChips } from "./IntegrationChips";
+import { integrationStep } from "./integration-steps";
 import { useDuration } from "./Subagents";
 import { type TraceKeyboard, type TraceSpan, TraceWaterfallDialog } from "./TraceWaterfall";
 
@@ -84,7 +86,7 @@ export function AgentStepList(props: {
               data-step-id={step().id}
               data-focused={props.focus?.id === step().id ? "" : undefined}
             >
-              <StepIcon kind={step().kind} />
+              <StepIcon step={step()} />
               <StepBody step={step()} newest={props.live && index() === props.steps.length - 1} />
             </li>
           )}
@@ -132,6 +134,9 @@ function stepBody(step: AgentStep, newest: boolean, text: TextValue): JSX.Elemen
       </span>
     );
   }
+  // A Second Brain or Rooms step is a chip, with a spinner while it runs.
+  const integration = integrationStep(step.text);
+  if (integration) return <IntegrationChip step={integration} running={newest} />;
   const label = text.sourceText(step.text);
   return (
     <span class={["agent-step-text", { "agent-activity-label": newest }]}>
@@ -177,12 +182,15 @@ function FailedStep(props: { text: string; error: string | undefined; newest: bo
   );
 }
 
-function StepIcon(props: { kind: AgentStep["kind"] }) {
+function StepIcon(props: { step: AgentStep }) {
+  // A Second Brain or Rooms chip has its own icon.
+  const kind = () =>
+    props.step.kind === "progress" && !props.step.error && integrationStep(props.step.text) ? null : props.step.kind;
   return (
     <>
-      {props.kind === "thinking" ? (
+      {kind() === null ? null : kind() === "thinking" ? (
         <Sparkles class="agent-step-icon" aria-hidden="true" />
-      ) : props.kind === "progress" ? (
+      ) : kind() === "progress" ? (
         <Puzzle class="agent-step-icon" aria-hidden="true" />
       ) : (
         <Brain class="agent-step-icon" aria-hidden="true" />
@@ -259,6 +267,9 @@ export function AgentStepsDisclosure(props: {
   // A long chat has a row for each turn, so a row builds its trace dialog when it first opens.
   const [traceUsed, setTraceUsed] = createSignal(false);
   const open = () => props.list !== false && (choice() ?? props.defaultOpen);
+  const progressTexts = createMemo(() =>
+    props.steps.flatMap((step) => (step.kind === "progress" && !step.error ? [step.text] : [])),
+  );
   // The step that the user picked in the trace. A new object each time scrolls to it again.
   const [focus, setFocus] = createSignal<{ id: string } | null>(null);
   const isStep = (id: string) => props.steps.some((step) => step.id === id);
@@ -321,6 +332,10 @@ export function AgentStepsDisclosure(props: {
         </Show>
         <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
       </Button>
+      {/* The Second Brain and Rooms steps stay in sight while the list is closed. */}
+      <Show when={!open()}>
+        <IntegrationChips texts={progressTexts()} />
+      </Show>
       <Show when={traceUsed() && props.trace}>
         {(trace) => {
           // The waterfall reads its spans many times for each change; this builds them once.
