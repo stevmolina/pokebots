@@ -236,6 +236,13 @@
   color: var(--openbot-data-table-text);
 }
 
+/* On a phone, a column needs less room: two or three columns fit the bubble, and more scroll. */
+@media (max-width: 480px) {
+  .message-markdown-table {
+    min-width: calc(var(--message-markdown-table-columns) * 88px);
+  }
+}
+
 .message-markdown-table :is(th, td) {
   border-inline-end: 1px solid var(--openbot-data-table-border);
   border-bottom: 1px solid var(--openbot-data-table-border);
@@ -1042,6 +1049,12 @@
   background: var(--openbot-bg-surface-raised);
   box-shadow: 0 0 0 0.5px var(--openbot-data-table-ring);
   font-size: var(--openbot-text-md);
+}
+
+@media (max-width: 480px) {
+  .message-data-table {
+    min-width: calc(var(--message-data-table-columns) * 88px);
+  }
 }
 
 .message-data-table thead {

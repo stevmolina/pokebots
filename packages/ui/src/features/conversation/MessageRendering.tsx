@@ -1178,7 +1178,7 @@ export function MessageActions(props: {
       </Show>
       <Show when={props.menu}>
         {(menu) => (
-          <div class="message-action-popover-anchor">
+          <div class="message-action-popover-anchor message-action-more">
             <DropdownMenu.Root open={menuOpen()} onOpenChange={setMenuOpen} placement="bottom-start" gutter={6}>
               <DropdownMenu.Trigger class="message-action-button" aria-label={t("chat.actions.more")}>
                 <MoreIcon />

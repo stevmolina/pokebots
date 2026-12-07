@@ -82,6 +82,11 @@ html:has(.web-app-frame) body {
 
 /* The phone layout is in web-phone.css. These rules fit the parts of a pushed chat to a phone. */
 @media (max-width: 720px) {
+  /* The phone chat header is taller than a desktop header row (`web-phone-chat.css`). */
+  .web-app-frame[data-web-mobile-pane="conversation"] {
+    --web-phone-chat-header-height: 64px;
+  }
+
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header {
     padding-inline-end: var(--openbot-space-2);
   }
@@ -131,7 +136,7 @@ html:has(.web-app-frame) body {
   .web-app-frame[data-web-mobile-pane="conversation"]
     .side-panel-docked:not(.side-panel-maximized)
     > .side-panel-header {
-    top: var(--left-header-height, 38px);
+    top: var(--web-phone-chat-header-height);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .side-panel-docked > .side-panel-header::before,
@@ -142,7 +147,7 @@ html:has(.web-app-frame) body {
   .web-app-frame[data-web-mobile-pane="conversation"]
     .side-panel-docked:not(.side-panel-maximized)
     > :is(.browser-panel, .settings-panel) {
-    top: calc(2 * var(--left-header-height, 38px));
+    top: calc(var(--web-phone-chat-header-height) + var(--left-header-height, 38px));
   }
 
   /*
@@ -226,7 +231,7 @@ html:has(.web-app-frame) body {
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .side-panel-docked:has(> .side-panel-empty) > .side-panel-empty {
-    top: var(--left-header-height, 38px);
+    top: var(--web-phone-chat-header-height);
   }
 
   .web-app .join-server-backdrop {
