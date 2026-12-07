@@ -158,6 +158,8 @@ jobs:
         working-directory: apps/mobile/ios
         run: pod install
 
+      # Sign to run locally (no Apple account). An unsigned build has no entitlements, so
+      # Keychain calls fail and the app cannot store a sign-in.
       - name: Build Debug simulator app
         working-directory: apps/mobile
         run: |
@@ -168,7 +170,8 @@ jobs:
           xcodebuild -workspace "$workspace" -scheme "$scheme" \
             -configuration Debug -sdk iphonesimulator -arch arm64 \
             -derivedDataPath ios/DerivedData \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             build
           ccache -s || true
 
