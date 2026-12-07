@@ -204,6 +204,13 @@ export const messages = {
   "sidebar.thread.pinned": "Закреплённые",
   "sidebar.thread.reconnecting": "Переподключение",
   "sidebar.thread.settle": "Завершить",
+  "sidebar.thread.settleAll": "Завершить все",
+  "sidebar.thread.settledAll": {
+    one: "Завершён {count} чат",
+    few: "Завершены {count} чата",
+    many: "Завершено {count} чатов",
+    other: "Завершено {count} чата",
+  },
   "sidebar.thread.unsettle": "Открыть снова",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} субагент", other: "{count} субагентов" },

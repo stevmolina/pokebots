@@ -4,7 +4,11 @@ import {
   type SidebarThreadPreference,
   sidebarEventTime,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
-import type { SidebarActiveThreads, SidebarAgentState } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type {
+  SidebarActiveThreads,
+  SidebarAgentState,
+  SidebarThreadPreferenceUpdate,
+} from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createSignal, onCleanup } from "solid-js";
 import { z } from "zod";
 
@@ -40,24 +44,29 @@ export function createActiveThreadPreferences(scope: (serverId: string | undefin
   onCleanup(() => window.removeEventListener("storage", onStorage));
   const key = (serverId: string | undefined, agentId: string, threadId: string) =>
     JSON.stringify([scope(serverId), agentId, threadId]);
-  return {
-    preference: (serverId, agentId, threadId) => preferences()[key(serverId, agentId, threadId)] ?? {},
-    update: (serverId, agentId, threadId, patch) => {
-      const id = key(serverId, agentId, threadId);
-      setPreferences((held) => {
-        const next = { ...(readPreferences() ?? held) };
-        const updated = { ...next[id], ...patch };
+  const applyPatches = (entries: readonly SidebarThreadPreferenceUpdate[]) => {
+    if (entries.length === 0) return;
+    setPreferences((held) => {
+      const next = { ...(readPreferences() ?? held) };
+      for (const entry of entries) {
+        const id = key(entry.serverId, entry.agentId, entry.threadId);
+        const updated = { ...next[id], ...entry.patch };
         if (Object.values(updated).some((value) => value !== undefined && value !== false)) next[id] = updated;
         else delete next[id];
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // Local storage can be unavailable. The current window still keeps its preferences.
-        }
-        return next;
-      });
-    },
-  } satisfies Pick<SidebarActiveThreads, "preference" | "update">;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Local storage can be unavailable. The current window still keeps its preferences.
+      }
+      return next;
+    });
+  };
+  return {
+    preference: (serverId, agentId, threadId) => preferences()[key(serverId, agentId, threadId)] ?? {},
+    update: (serverId, agentId, threadId, patch) => applyPatches([{ serverId, agentId, threadId, patch }]),
+    updateMany: applyPatches,
+  } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany">;
 }
 
 interface ShelfMessage {

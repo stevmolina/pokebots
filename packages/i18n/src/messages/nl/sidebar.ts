@@ -160,6 +160,8 @@ export const messages = {
   "sidebar.thread.pinned": "Vastgezet",
   "sidebar.thread.reconnecting": "Verbindt opnieuw",
   "sidebar.thread.settle": "Afronden",
+  "sidebar.thread.settleAll": "Alles afronden",
+  "sidebar.thread.settledAll": { one: "{count} chat afgerond", other: "{count} chats afgerond" },
   "sidebar.thread.unsettle": "Heropenen",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} subagent", other: "{count} subagenten" },

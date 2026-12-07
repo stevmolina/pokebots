@@ -1,5 +1,5 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@pokebots/contracts/ipc";
-import { Button, Check, Clock3, DropdownMenu, Ellipsis } from "@pokebots/ui";
+import { Button, Check, ChevronRight, Clock3, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -28,10 +28,11 @@ import {
   sidebarThreadShelf,
   sidebarThreadShelfGroups,
   sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
   sidebarThreadWakePatch,
 } from "./sidebar-thread-shelves";
-import type { SidebarActiveThreads, SidebarChatItem } from "./sidebar-types";
+import type { SidebarActiveThreads, SidebarChatItem, SidebarThreadPreferenceUpdate } from "./sidebar-types";
 
 type AgentChat = Extract<SidebarChatItem, { kind: "agent" }>;
 
@@ -39,9 +40,13 @@ interface ThreadRow extends SidebarThreadDisplay {
   key: string;
   chat: AgentChat;
   id: string;
+  serverId: string | undefined;
+  agentId: string;
   server?: string | undefined;
   preference: SidebarThreadPreference;
+  stored: SidebarThreadPreference;
   storedSnooze: SidebarThreadPreference["snoozed"];
+  hasLegacySnooze: boolean;
   update: (patch: SidebarThreadPreference) => void;
   togglePin: () => void;
   open: () => void;
@@ -154,10 +159,14 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
           key,
           chat,
           id: thread.id,
+          serverId,
+          agentId,
           ...display,
           server: machines.length > 1 ? machines.find((machine) => machine.id === serverId)?.name : undefined,
           preference,
+          stored,
           storedSnooze: stored.snoozed,
+          hasLegacySnooze: legacySnooze !== undefined,
           update: (patch) => {
             if (legacySnooze && "snoozed" in patch) unsnoozeAgent(chat.id);
             update(patch);
@@ -368,39 +377,83 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   );
 }
 
+function applyPreferenceUpdates(model: SidebarActiveThreads, entries: readonly SidebarThreadPreferenceUpdate[]) {
+  if (entries.length === 0) return;
+  if (model.updateMany) {
+    model.updateMany(entries);
+    return;
+  }
+  for (const entry of entries) {
+    model.update(entry.serverId, entry.agentId, entry.threadId, entry.patch);
+  }
+}
+
 function SidebarThreadShelfGroup(group: {
   shelf: SidebarShelf;
   rows: readonly ThreadRow[];
   channels: readonly SidebarChatItem[];
+  onSettleAll?: (() => void) | undefined;
   children?: JSX.Element;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const { props } = useSidebarScope();
   const id = () => sidebarThreadShelfOpenId(group.shelf);
   const name = () => t(titleKeys[group.shelf]);
   const open = () => props.collapsedSectionIds.includes(id()) === (group.shelf === "settled");
+  const count = () => group.rows.length + group.channels.length;
+  const unread = () =>
+    group.rows.some((row) => row.activity.unread) ||
+    group.channels.some((chat) => chat.kind === "channel" && chat.channel.unreadCount > 0);
   return (
     <section class="sidebar-dock-group" aria-label={name()} data-dock-group={id()}>
-      <header>
-        <Button
-          variant="ghost"
-          type="button"
-          class="sidebar-section-toggle sidebar-dock-head"
-          aria-expanded={open() ? "true" : "false"}
-          aria-controls={`sidebar-section-body-${id()}`}
-          onClick={() => props.onToggleSection(id())}
-        >
-          <SidebarDockHeadContent
-            name={name()}
-            count={group.rows.length + group.channels.length}
-            open={open()}
-            unread={
-              group.rows.some((row) => row.activity.unread) ||
-              group.channels.some((chat) => chat.kind === "channel" && chat.channel.unreadCount > 0)
-            }
-          />
-        </Button>
-      </header>
+      <Show
+        when={group.onSettleAll}
+        fallback={
+          <header>
+            <Button
+              variant="ghost"
+              type="button"
+              class="sidebar-section-toggle sidebar-dock-head"
+              aria-expanded={open() ? "true" : "false"}
+              aria-controls={`sidebar-section-body-${id()}`}
+              onClick={() => props.onToggleSection(id())}
+            >
+              <SidebarDockHeadContent name={name()} count={count()} open={open()} unread={unread()} />
+            </Button>
+          </header>
+        }
+      >
+        {(settleAll) => (
+          <header class="sidebar-shelf-head" data-has-action="">
+            <Button
+              variant="ghost"
+              type="button"
+              class="sidebar-section-toggle sidebar-dock-head"
+              aria-expanded={open() ? "true" : "false"}
+              aria-controls={`sidebar-section-body-${id()}`}
+              onClick={() => props.onToggleSection(id())}
+            >
+              <span class="sidebar-dock-name">{name()}</span>
+              <Show when={!open() && unread()}>
+                <span class="sr-only">{t("sidebar.chat.unread")}</span>
+              </Show>
+            </Button>
+            <Button type="button" variant="ghost" class="sidebar-shelf-action" onClick={() => settleAll()()}>
+              {t("sidebar.thread.settleAll")}
+            </Button>
+            <span class="sidebar-dock-count" data-open={open() ? "" : undefined} aria-hidden="true">
+              {format.number(count())}
+            </span>
+            <Show when={!open() && unread()}>
+              <span class="sidebar-chat-unread" aria-hidden="true" />
+            </Show>
+            <ChevronRight
+              class={`sidebar-dock-chevron${open() ? " sidebar-dock-chevron-open" : ""}`}
+              aria-hidden="true"
+            />
+          </header>
+        )}
+      </Show>
       <SidebarChatBody id={id()} open={open()}>
         <div class="sidebar-chat-rows">
           <For each={group.rows} keyed={(row) => row.key}>
@@ -415,7 +468,8 @@ function SidebarThreadShelfGroup(group: {
 }
 
 export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[]; model: SidebarActiveThreads }) {
-  const { props, snoozeClock, resolvedPinnedItems, orderedPeople, userHiddenAgentList } = useSidebarScope();
+  const { props, snoozeClock, resolvedPinnedItems, orderedPeople, userHiddenAgentList, unsnoozeAgent } =
+    useSidebarScope();
   const { t } = useText();
   const rows = useThreadRows(input);
   createEffect(
@@ -435,6 +489,34 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
       for (const { update, patch } of woken) update(patch);
     },
   );
+  const settleRows = (targets: readonly ThreadRow[]) => {
+    if (targets.length === 0) return;
+    const snapshot = [...targets];
+    const now = Date.now();
+    const settleEntries: SidebarThreadPreferenceUpdate[] = snapshot.map((row) => ({
+      serverId: row.serverId,
+      agentId: row.agentId,
+      threadId: row.id,
+      patch: sidebarThreadSettlePatch(row.activity, now),
+    }));
+    const undoEntries: SidebarThreadPreferenceUpdate[] = snapshot.map((row) => ({
+      serverId: row.serverId,
+      agentId: row.agentId,
+      threadId: row.id,
+      patch: sidebarThreadUndoSettlePatch(row.stored),
+    }));
+    for (const row of snapshot) {
+      if (row.hasLegacySnooze) unsnoozeAgent(row.chat.id);
+    }
+    applyPreferenceUpdates(input.model, settleEntries);
+    toast.success(t("sidebar.thread.settledAll", { count: snapshot.length }), {
+      id: "sidebar-thread-settle-all",
+      action: {
+        label: t("menu.undo"),
+        onClick: () => applyPreferenceUpdates(input.model, undoEntries),
+      },
+    });
+  };
   const groups = createMemo(() => {
     const now = snoozeClock();
     const byShelf = new Map<SidebarShelf, { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
@@ -465,7 +547,14 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
       <For each={groups()} keyed={(group) => group.shelf}>
         {(group) => (
           <Show when={group().rows.length || group().channels.length || (group().shelf === "settled" && extras())}>
-            <SidebarThreadShelfGroup shelf={group().shelf} rows={group().rows} channels={group().channels}>
+            <SidebarThreadShelfGroup
+              shelf={group().shelf}
+              rows={group().rows}
+              channels={group().channels}
+              onSettleAll={
+                group().shelf === "done" && group().rows.length > 0 ? () => settleRows(group().rows) : undefined
+              }
+            >
               <Show when={group().shelf === "settled"}>
                 <SidebarPeopleSection sectionId={SIDEBAR_PEOPLE_SECTION_ID} />
                 <SidebarHiddenGroup />

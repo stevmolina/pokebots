@@ -157,6 +157,8 @@ export const messages = {
   "sidebar.thread.pinned": "Fissati",
   "sidebar.thread.reconnecting": "Riconnessione",
   "sidebar.thread.settle": "Chiudi",
+  "sidebar.thread.settleAll": "Chiudi tutto",
+  "sidebar.thread.settledAll": { one: "{count} chat chiusa", other: "{count} chat chiuse" },
   "sidebar.thread.unsettle": "Riapri",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} sottoagente", other: "{count} sottoagenti" },

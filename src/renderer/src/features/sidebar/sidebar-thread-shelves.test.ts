@@ -14,6 +14,7 @@ import {
   sidebarThreadShelf,
   sidebarThreadShelfGroups,
   sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
   sidebarThreadWakePatch,
   threadSnoozeUntil,
@@ -195,6 +196,31 @@ describe("Settle and Unsettle", () => {
     const later = { ...working, eventAt: now + 1 };
     expect(sidebarThreadShelf(later, patch, now)).toBe("working");
     expect(sidebarStaleThreadPatch({ activity: later, ...patch, now })).toEqual({ settledAt: undefined });
+  });
+
+  it("undoes a bulk settle back to the prior state without overwriting a pin added afterward", () => {
+    const recentSession = activity("done", now - 2000);
+    const reopenedSession = activity("done", now - 4 * day);
+    const beforeRecent: SidebarThreadPreference = {};
+    const beforeReopened: SidebarThreadPreference = { reopenedAt: now - 1000 };
+
+    const settledRecent: SidebarThreadPreference = {
+      ...beforeRecent,
+      ...sidebarThreadSettlePatch(recentSession, now),
+      pinned: true,
+    };
+    const settledReopened: SidebarThreadPreference = {
+      ...beforeReopened,
+      ...sidebarThreadSettlePatch(reopenedSession, now),
+    };
+    expect(sidebarThreadShelf(reopenedSession, settledReopened, now)).toBe("settled");
+
+    const undoneRecent = { ...settledRecent, ...sidebarThreadUndoSettlePatch(beforeRecent) };
+    const undoneReopened = { ...settledReopened, ...sidebarThreadUndoSettlePatch(beforeReopened) };
+    expect(undoneRecent.pinned).toBe(true);
+    expect(undoneRecent.settledAt).toBeUndefined();
+    expect(sidebarThreadShelf(recentSession, { ...undoneRecent, pinned: false }, now)).toBe("done");
+    expect(sidebarThreadShelf(reopenedSession, undoneReopened, now)).toBe("done");
   });
 });
 
