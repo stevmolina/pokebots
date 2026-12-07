@@ -104,43 +104,6 @@ function paneLabel(t: TextValue["t"], pane: SidePanelPane, settingsLabel: string
   return pane === "settings" && settingsLabel !== undefined ? settingsLabel : t(SIDE_PANEL_PANES[pane].label);
 }
 
-export interface SidePanelToggleProps {
-  open: boolean;
-  /** The name of the agent that controls the browser now. */
-  actingAgentName?: string | undefined;
-  onToggle: () => void;
-}
-
-/** The panel button at the end of the chat header. Its dot shows browser control. */
-export function SidePanelToggle(props: SidePanelToggleProps) {
-  const { t } = useText();
-  const label = () => {
-    if (props.actingAgentName !== undefined)
-      return t("conversation.header.browserActing", { name: props.actingAgentName });
-    if (props.open) return t("conversation.sidePanel.close");
-    return t("conversation.sidePanel.open");
-  };
-  return (
-    <Button
-      variant="ghost"
-      type="button"
-      class={[
-        "header-panel-toggle side-panel-toggle",
-        { "computer-button-agent-active": props.actingAgentName !== undefined },
-      ]}
-      aria-label={label()}
-      title={label()}
-      aria-expanded={props.open ? "true" : "false"}
-      onClick={() => props.onToggle()}
-    >
-      <PanelRight aria-hidden="true" class="size-[14px]" />
-      <Show when={props.actingAgentName !== undefined}>
-        <span class="computer-control-dot" aria-hidden="true" />
-      </Show>
-    </Button>
-  );
-}
-
 export interface SidePanelHeaderProps {
   /** The open panes, in tab order. */
   panes: readonly SidePanelPane[];

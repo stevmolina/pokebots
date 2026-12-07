@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "Bediening op afstand hervatten",
   "conversation.header.openRemote": "Bediening op afstand openen",
   "conversation.header.publish": "Agent publiceren",
-  "conversation.header.browserActing": "{name} bestuurt de browser",
-  "conversation.header.agentFallback": "Agent",
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",

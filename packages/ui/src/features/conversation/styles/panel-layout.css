@@ -110,18 +110,6 @@
   }
 }
 
-@keyframes browser-control-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.88);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .browser-panel,
   .remote-desktop-workspace,
@@ -166,10 +154,6 @@
   .agent-queue-panel-resize,
   .message-content-resize {
     will-change: auto;
-  }
-
-  .computer-control-dot {
-    animation: none;
   }
 }
 

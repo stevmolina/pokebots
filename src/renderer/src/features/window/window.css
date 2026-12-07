@@ -413,31 +413,10 @@
   .app-window
     > .app-frame-edge
     .conversation-header
-    :is(.provider-model-trigger, .header-panel-toggle):is([aria-expanded="true"], [data-expanded]):not(
-      .computer-button-agent-active,
-      .side-panel-toggle
-    ) {
+    :is(.provider-model-trigger, .header-panel-toggle):is([aria-expanded="true"], [data-expanded]) {
     border-color: transparent;
     background: var(--openbot-bg-control-active);
     color: var(--openbot-text-primary);
-  }
-
-  /* The side panel button is a round button like the search and new buttons of the sidebar: a surface-color
-   * circle with a hairline, and no short line before it. */
-  .app-window > .app-frame-edge .conversation-header .conversation-header-actions > .side-panel-toggle {
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
-    border: 1px solid color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-surface);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .app-window > .app-frame-edge .conversation-header .conversation-header-actions > .side-panel-toggle:hover {
-      border-color: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-      background: var(--openbot-bg-control-hover);
-    }
   }
 
   /* The usage and schedule pages sit in the card, as the chat does. Their title and controls go in the

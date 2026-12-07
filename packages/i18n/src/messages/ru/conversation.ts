@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "Возобновить удалённое управление",
   "conversation.header.openRemote": "Открыть удалённое управление",
   "conversation.header.publish": "Опубликовать агента",
-  "conversation.header.browserActing": "{name} управляет браузером",
-  "conversation.header.agentFallback": "Агент",
   "conversation.header.modelsUnavailable": "Модели станут доступны после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
