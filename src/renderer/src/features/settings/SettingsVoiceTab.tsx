@@ -52,6 +52,12 @@ import {
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
+import {
+  setGeminiLive,
+  setGeminiLiveTimings,
+  useGeminiLive,
+  useGeminiLiveTimings,
+} from "../conversation/stores/gemini-live-preference";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { SettingsVoiceStore } from "./settings-voice-store";
 import {
@@ -623,6 +629,22 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
 
       <SettingsSection title={t("settings.voice.live.section")}>
         <ItemGroup class="settings-modal-card">
+          {/* Gemini 4 Live is the main live voice: it comes first, and it wins over Codex when both are on. */}
+          <SwitchField
+            data-settings-row="settings.voice.geminiLive.title"
+            checked={useGeminiLive()}
+            onChange={setGeminiLive}
+            label={t("settings.voice.geminiLive.title")}
+            description={t("settings.voice.geminiLive.description")}
+          />
+          <SwitchField
+            data-settings-row="settings.voice.timings.title"
+            checked={useGeminiLiveTimings()}
+            disabled={!useGeminiLive()}
+            onChange={setGeminiLiveTimings}
+            label={t("settings.voice.timings.title")}
+            description={t("settings.voice.timings.description")}
+          />
           <Show
             when={props.codexLiveAccess !== "signIn"}
             fallback={

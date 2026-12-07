@@ -12,6 +12,7 @@ import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
 import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
+import { useGeminiLiveTimings } from "../conversation/stores/gemini-live-preference";
 
 const WEB_LIVE_VOICE_STORAGE_KEY = "openbot:web-live-voice";
 
@@ -97,50 +98,6 @@ export function webLiveVoicePort(
   };
 }
 
-const GEMINI_STORAGE_KEY = "pokebots:web-gemini-live";
-const GEMINI_TIMINGS_STORAGE_KEY = "pokebots:web-gemini-live-timings";
-
-/**
- * Gemini 4 Live is the main live voice: a browser that never chose uses it on each host that serves it
- * (`gemini-live-v1`, which needs the host's own `POKEBOTS_GEMINI_LIVE=1` and Gemini key). It became the default
- * after it passed the Voice Lab clips in `scripts/gemini-live-voice-e2e.ts`. A saved choice wins.
- */
-const GEMINI_LIVE_DEFAULT = true;
-
-function readStoredSwitch(key: string, fallback: boolean): boolean {
-  try {
-    const value = window.localStorage.getItem(key);
-    return value === null ? fallback : value === "true";
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStoredSwitch(key: string, enabled: boolean): void {
-  try {
-    window.localStorage.setItem(key, String(enabled));
-  } catch {
-    // When storage is blocked, the choice applies to this page.
-  }
-}
-
-const [geminiEnabled, setGeminiEnabled] = createSignal(readStoredSwitch(GEMINI_STORAGE_KEY, GEMINI_LIVE_DEFAULT));
-export const useWebGeminiLive = geminiEnabled;
-
-export function setWebGeminiLive(enabled: boolean): void {
-  setGeminiEnabled(enabled);
-  writeStoredSwitch(GEMINI_STORAGE_KEY, enabled);
-}
-
-const [geminiTimings, setGeminiTimings] = createSignal(readStoredSwitch(GEMINI_TIMINGS_STORAGE_KEY, false));
-/** Whether a Gemini Live call shows its timings and cost under the voice pill. Off until the user turns it on. */
-export const useWebGeminiLiveTimings = geminiTimings;
-
-export function setWebGeminiLiveTimings(enabled: boolean): void {
-  setGeminiTimings(enabled);
-  writeStoredSwitch(GEMINI_TIMINGS_STORAGE_KEY, enabled);
-}
-
 export function geminiLivePort(
   request: () => TeamApiRequest,
   onHostEvent?: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
@@ -183,7 +140,7 @@ export function geminiLivePort(
             }),
         }
       : {}),
-    showTimings: geminiTimings,
+    showTimings: useGeminiLiveTimings,
     ask: ({ agentId, taskId }, text) =>
       call("POST", GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
         agentId,

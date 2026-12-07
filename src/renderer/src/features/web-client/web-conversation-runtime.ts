@@ -59,6 +59,7 @@ import { onCleanup } from "solid-js";
 import type { SkillCatalogCalls } from "../../skills-port";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
+import { useGeminiLive } from "../conversation/stores/gemini-live-preference";
 import type { FilesPort } from "../files/files-port";
 import {
   webAgentFoldersApi,
@@ -70,7 +71,7 @@ import {
 import { createWebAttachmentMedia } from "./web-attachment-media";
 import { createWebAttachmentFiles, openWebLink } from "./web-attachments";
 import { webBrowserProfileCalls } from "./web-browser-profiles";
-import { geminiLivePort, useWebGeminiLive, useWebLiveVoice, webLiveVoicePort } from "./web-live-voice";
+import { geminiLivePort, useWebLiveVoice, webLiveVoicePort } from "./web-live-voice";
 import { webMessageLinks } from "./web-message-link-relay";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
@@ -435,7 +436,7 @@ export function createWebConversationRuntime(
     openUrl: openWebLink,
     // Any member who can chat with the agent can talk to it, so the request is not limited to an admin.
     get geminiLive() {
-      if (!adminRequest || hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true || !useWebGeminiLive()) return undefined;
+      if (!adminRequest || hasCapability?.(GEMINI_LIVE_CAPABILITY) !== true || !useGeminiLive()) return undefined;
       return geminiLivePort(adminRequest, onHostEvent);
     },
     get liveVoice() {

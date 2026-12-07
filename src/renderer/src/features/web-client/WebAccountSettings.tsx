@@ -45,20 +45,19 @@ import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-s
 import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
+import {
+  setGeminiLive,
+  setGeminiLiveTimings,
+  useGeminiLive,
+  useGeminiLiveTimings,
+} from "../conversation/stores/gemini-live-preference";
 import { ChatBackdropSetting } from "../settings/ChatBackdropSetting";
 import { MotionSwitches } from "../settings/MotionSwitches";
 import { connectionLogText } from "./connection-log";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
 import { setWebChatBackground, useWebChatBackground } from "./web-chat-background";
-import {
-  setWebGeminiLive,
-  setWebGeminiLiveTimings,
-  setWebLiveVoice,
-  useWebGeminiLive,
-  useWebGeminiLiveTimings,
-  useWebLiveVoice,
-} from "./web-live-voice";
+import { setWebLiveVoice, useWebLiveVoice } from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
 import type { WebPush } from "./web-push";
 
@@ -390,14 +389,14 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               {/* Gemini 4 Live is the main live voice: it comes first, and it wins over Codex when both are on. */}
               <Show when={props.geminiLiveAvailable}>
                 <SwitchField
-                  checked={useWebGeminiLive()}
-                  onChange={setWebGeminiLive}
+                  checked={useGeminiLive()}
+                  onChange={setGeminiLive}
                   label={t("settings.voice.geminiLive.title")}
                   description={t("settings.voice.geminiLive.description")}
                 />
                 <SwitchField
-                  checked={useWebGeminiLiveTimings()}
-                  onChange={setWebGeminiLiveTimings}
+                  checked={useGeminiLiveTimings()}
+                  onChange={setGeminiLiveTimings}
                   label={t("settings.voice.timings.title")}
                   description={t("settings.voice.timings.description")}
                 />

@@ -643,6 +643,9 @@ import type {
 import type { ThreadAutoArchiveSetting } from "./ipc-thread-auto-archive";
 import type { VaultImportResult, VaultSaveInput, VaultSecretRequest, VaultState, VaultTwoStepCodes } from "./ipc-vault";
 import type {
+  GeminiLiveAsk,
+  GeminiLiveReplyRequest,
+  GeminiLiveToken,
   SpeechApiKeyInput,
   SpeechAudio,
   SpeechInput,
@@ -1085,6 +1088,17 @@ export const IPC_ENDPOINTS = {
     /** Ends a live voice session. It does nothing when the session ended already. */
     stopLive: request<VoiceLiveStop, void>()("voice:stop-live"),
     liveEvent: event<VoiceLiveEvent>()("voice:live-event"),
+    /**
+     * Whether Gemini 4 Live serves the chats of this computer (its host has `POKEBOTS_GEMINI_LIVE=1` and a
+     * Gemini key) or of a joined server (`gemini-live-v1`, for the owner).
+     */
+    geminiLiveAvailable: scopedQuery<boolean>()("voice:gemini-live-available"),
+    /** A one-use Gemini 4 Live token from the host of the chat. The Gemini key stays on that host. */
+    geminiLiveToken: scopedQuery<GeminiLiveToken>()("voice:gemini-live-token"),
+    /** Gives a spoken request to the agent. Answers an id for `geminiLiveReply`. */
+    geminiLiveAsk: scopedRequest<GeminiLiveAsk, string>()("voice:gemini-live-ask"),
+    /** The agent's answer to an ask, or null while the agent still works. */
+    geminiLiveReply: scopedRequest<GeminiLiveReplyRequest, string | null>()("voice:gemini-live-reply"),
   },
   dynamicIsland: {
     getPreference: request<undefined, DynamicIslandPreference>()("dynamic-island:get-preference"),
