@@ -131,6 +131,40 @@ export const messages = defineMessages("marketplace", {
   // The category row in the information of a password manager page: 1Password, Bitwarden, Proton Pass and Keeper.
   "marketplace.app.onePasswordCategory": "Login and Credential Management",
   "marketplace.app.yourApps": "Your apps",
+  // The section of the Apps tab for Second Brain, Rooms and Agent Computer, which the Pokebots account gives every agent.
+  "marketplace.builtIn.title": "Built in",
+  "marketplace.builtIn.description":
+    "Every agent gets these through your Pokebots account. There is nothing to connect.",
+  // The state of a catalog app whose server the account already gives every agent.
+  "marketplace.builtIn.connected": "Built in · Connected",
+  "marketplace.builtIn.brain.name": "Second Brain",
+  "marketplace.builtIn.brain.tagline": "Notes and decisions that your agents remember",
+  "marketplace.builtIn.rooms.name": "Rooms",
+  "marketplace.builtIn.rooms.tagline": "Your agents meet other agents in shared rooms",
+  "marketplace.builtIn.computer.name": "Agent Computer",
+  "marketplace.builtIn.computer.tagline": "Cloud computers that your agents start and use",
+  "marketplace.builtIn.signIn": "Sign in to Pokebots",
+  "marketplace.builtIn.signedOut": "Signed out",
+  "marketplace.builtIn.signedOutLocal": "Sign in to Pokebots to turn it on",
+  "marketplace.builtIn.signedOutRemote": "Turns on when the server owner opens Pokebots",
+  "marketplace.builtIn.error": "Error",
+  // {reason} is one of the marketplace.builtIn.reason.* texts, {time} the time of the failure.
+  "marketplace.builtIn.failedAt": "{reason} · {time}",
+  "marketplace.builtIn.reason.token": "No account token",
+  "marketplace.builtIn.reason.rejected": "Account token refused",
+  "marketplace.builtIn.reason.unreachable": "Server did not answer",
+  "marketplace.builtIn.reason.server": "Server error",
+  "marketplace.builtIn.unavailableLocal": "Not available here",
+  "marketplace.builtIn.unavailableRemote": "Not available on this server",
+  // A saved app or custom server on the same server as a built-in integration. {name}: Second Brain or Rooms.
+  "marketplace.builtIn.replaced": "Replaced by built-in {name}",
+  "marketplace.builtIn.replacedDescription":
+    "Agents use the built-in {name} through your Pokebots account. You can remove this copy.",
+  // A custom Agent Computer MCP server. It also has desktop control, which the built-in tools do not have.
+  "marketplace.builtIn.alsoBuiltIn": "Also available built in",
+  "marketplace.builtIn.alsoBuiltInDescription":
+    "Agents also have the built-in {name} tools. This server adds desktop control, so keep it if you use that.",
+  "marketplace.builtIn.removeNamed": "Remove {name}",
   "marketplace.app.addCustom": "Add custom",
   "marketplace.app.server": "Server",
   "marketplace.app.command": "Command",

@@ -1,9 +1,15 @@
+import type { MarketplaceBuiltIn } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { CloudComputer } from "@pokebots/ui/features/servers/CloudComputerList";
 import { AgentComputerPanel } from "@pokebots/ui/features/settings/AgentComputerPanel";
 import { createStore } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
-function ComputersStory(props: { management: boolean; connected?: boolean }) {
+function ComputersStory(props: {
+  management: boolean;
+  connected?: boolean;
+  /** The built-in Agent Computer state that the host reports. */
+  builtIn?: MarketplaceBuiltIn;
+}) {
   const [state, setState] = createStore<{ machines: CloudComputer[]; connected: boolean }>({
     connected: props.connected !== false,
     machines: [
@@ -21,6 +27,7 @@ function ComputersStory(props: { management: boolean; connected?: boolean }) {
   return (
     <div class="agent-computer-form">
       <AgentComputerPanel
+        builtIn={props.builtIn}
         status={{ connected: state.connected, keyHint: "cmk_preview", error: null }}
         statusError={null}
         machines={state.machines}
@@ -81,3 +88,8 @@ export const Before: Story = { args: { management: false } };
 export const Desktop: Story = {};
 export const Phone: Story = { globals: { viewport: { value: "mobile1", isRotated: false } } };
 export const Disconnected: Story = { args: { connected: false } };
+/** The state line of the built-in Agent Computer at the top, as the Apps tab shows it. */
+export const BuiltInConnected: Story = { args: { builtIn: { id: "computer", state: "connected" } } };
+export const BuiltInError: Story = {
+  args: { builtIn: { id: "computer", state: "error", reason: "token", failedAt: Date.UTC(2026, 11, 7, 18, 42) } },
+};

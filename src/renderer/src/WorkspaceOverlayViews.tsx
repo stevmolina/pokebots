@@ -1,8 +1,10 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@pokebots/contracts/ipc";
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
+import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac-apps-limit-v1";
 import { NewInstancePicker } from "@pokebots/ui/components/NewInstancePicker";
 import type { BrowserViewRuntime } from "@pokebots/ui/features/browser/BrowserLiveView";
+import { BUILT_IN_IDS, type BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { MarketplaceAppsBlock } from "@pokebots/ui/features/marketplace/marketplace-model";
 import type { ComponentProps } from "@solidjs/web";
 import { createMemo, Loading, omit, Show } from "solid-js";
@@ -104,8 +106,42 @@ export function MarketplaceOverlay(props: {
   onMcpSignInRequestHandled?: (() => void) | undefined;
   /** The sign-in state of the MCP rows of a server, after each read, for the agents' cards. */
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
+  /** The page of each built-in integration on `server`: Brain, Rooms, Cloud computers. */
+  builtInPages?: Partial<Record<BuiltInId, () => void>> | undefined;
+  /** Opens the Pokebots account sign-in of this computer. Absent for a joined server, whose owner signs in. */
+  onBuiltInSignIn?: (() => void) | undefined;
 }) {
   const controller = useConversationController();
+  /* The built-in integrations of this computer, or of a joined server that reports them. Any member
+     reads them; an older host has no status, and the section stays hidden. */
+  const integrationStatusServerId = createMemo(() => {
+    const server = props.server;
+    if (!server) return undefined;
+    return server.kind === "local" || serverSupportsCapability(server, INTEGRATION_STATUS_CAPABILITY)
+      ? server.id
+      : undefined;
+  });
+  /** A page or the sign-in replaces the Marketplace, so it closes first. */
+  const leaveFor = (go: () => void) => () => {
+    props.onPluginSlugConsumed();
+    props.onMarketplaceListingConsumed?.();
+    props.onOpenChange(false);
+    go();
+  };
+  const builtInPages = createMemo(() => {
+    const pages = props.builtInPages;
+    if (!pages) return undefined;
+    const result: Partial<Record<BuiltInId, () => void>> = {};
+    for (const id of BUILT_IN_IDS) {
+      const go = pages[id];
+      if (go) result[id] = leaveFor(go);
+    }
+    return result;
+  });
+  const builtInSignIn = createMemo(() => {
+    const signIn = props.onBuiltInSignIn;
+    return signIn && props.server?.kind === "local" ? leaveFor(signIn) : undefined;
+  });
   const access = createMarketplaceServerAccess(props);
   const manage = access.manage;
   /* A memo: the Marketplace reads this prop when a sign-in starts, also from an effect, and a
@@ -187,6 +223,10 @@ export function MarketplaceOverlay(props: {
           onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
           onMcpSignIns={props.onMcpSignIns}
           pluginHostView={pluginHostView()}
+          integrationStatusServerId={integrationStatusServerId()}
+          integrationStatusRemote={props.server?.kind === "remote"}
+          builtInPages={builtInPages()}
+          onBuiltInSignIn={builtInSignIn()}
           onRunPluginPrompt={
             composerFree()
               ? (agentId, prompt) =>

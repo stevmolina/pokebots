@@ -255,7 +255,9 @@ import "katex/contrib/copy-tex";
 // Copying a selection gives clean HTML, as on desktop.
 import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
+import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
+import type { BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -356,6 +358,7 @@ import {
   serverCanManageMcp,
   serverRoleCanAdminister,
   serverRotatesHostKey,
+  serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
 import {
@@ -3583,6 +3586,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** As on desktop: the pages, the provider usage and the account switch of the chat sidebar. */
   const builtInIntegrations = () => workspace.state.capabilities.includes(POKEBOTS_INTEGRATIONS_CAPABILITY);
   const roomsBuiltIn = () => Boolean(workspace.runtime.directRooms) || builtInIntegrations();
+  /** The pages of the built-in integrations, as the sidebar opens them, for the Built in rows of the apps. */
+  const builtInPages = (): Partial<Record<BuiltInId, () => void>> => {
+    const pages = sidebarPages();
+    return {
+      ...(pages.onBrain ? { brain: () => pages.onBrain?.() } : {}),
+      ...(pages.onRooms ? { rooms: () => pages.onRooms?.() } : {}),
+      ...(pages.onComputers ? { computer: () => pages.onComputers?.() } : {}),
+    };
+  };
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -3858,6 +3870,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           mcpSignInRequest={mcpSignInRequest()}
                           onMcpSignInRequestHandled={() => setMcpSignInRequest(null)}
                           onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
+                          builtInPages={builtInPages()}
                         />
                       }
                     >
@@ -4462,6 +4475,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 management: serverCanAdminister(target(), COMPUTER_MANAGEMENT_CAPABILITY),
                                 api: cloudComputers,
                                 openUrl: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+                                integrationStatus: serverSupportsCapability(target(), INTEGRATION_STATUS_CAPABILITY)
+                                  ? marketplaceCalls.integrationStatus
+                                  : undefined,
+                                remote: true,
                               }
                             : undefined
                         }

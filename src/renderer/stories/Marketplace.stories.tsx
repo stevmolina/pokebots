@@ -1,3 +1,5 @@
+import type { McpServerConfig } from "@pokebots/contracts/ipc";
+import type { MarketplaceBuiltIn } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { MarketplaceNavigation } from "@pokebots/ui/features/marketplace/marketplace-view";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
@@ -21,6 +23,7 @@ const meta = {
       options: {
         marketplaceDesktop: { name: "Marketplace — 1280 × 880", styles: { width: "1280px", height: "880px" } },
         marketplaceNarrow: { name: "Marketplace — 720 × 780", styles: { width: "720px", height: "780px" } },
+        marketplacePhone: { name: "Marketplace — 390 × 844", styles: { width: "390px", height: "844px" } },
       },
     },
   },
@@ -186,3 +189,114 @@ export const TelegramConnected = connector("telegram");
 export const OnePasswordConnected = connector("onepassword");
 
 export const BitwardenConnected = connector("bitwarden");
+
+/* ---------------------------------------------------------------- built in */
+
+/** A custom MCP server on `url`, as a person added it by hand before the integrations were built in. */
+const handAdded = (id: string, name: string, url: string): McpServerConfig => ({
+  id,
+  name,
+  transport: "http",
+  enabled: true,
+  command: "",
+  args: [],
+  env: [],
+  envPassthrough: [],
+  workingDirectory: "",
+  url,
+  headers: [],
+});
+
+/** The real catalog apps of the two built-in MCP servers. */
+const BUILT_IN_CATALOG = ["second-brain", "rooms"] as const;
+
+const CONNECTED: readonly MarketplaceBuiltIn[] = [
+  { id: "brain", state: "connected" },
+  { id: "rooms", state: "connected" },
+  { id: "computer", state: "connected" },
+];
+
+const builtIn = (builtIns: readonly MarketplaceBuiltIn[], props: Omit<StoryProps, "builtIns"> = {}): Story => ({
+  render: (args) => (
+    <MarketplaceStory catalog={BUILT_IN_CATALOG} held={{}} {...props} builtIns={builtIns} outcome={args.outcome} />
+  ),
+});
+
+/**
+ * Every agent has Second Brain, Rooms and Agent Computer through the Pokebots account. The catalog
+ * cards of Second Brain and Rooms say "Built in · Connected" instead of Connect.
+ */
+export const BuiltInConnected = builtIn(CONNECTED);
+
+/**
+ * Steven's computer before the clean-up: the Second Brain catalog app, a hand-added Rooms server and a
+ * hand-added Agent Computer server. Each one says that the built-in integration covers it, with Remove.
+ */
+export const BuiltInDuplicates = builtIn(CONNECTED, {
+  held: { "second-brain": "connected" },
+  customServers: [
+    handAdded("story-room", "Room", "https://rooms.mcpbox.dev/mcp"),
+    handAdded("story-agent-computer", "Agent Computer", "https://computer.mcpbox.dev/mcp"),
+  ],
+});
+
+/** The page of a hand-added Rooms server, with the notice and Remove. */
+export const BuiltInDuplicatePage: Story = {
+  render: (args) => (
+    <MarketplaceStory
+      catalog={BUILT_IN_CATALOG}
+      held={{}}
+      builtIns={CONNECTED}
+      customServers={[handAdded("story-room", "Room", "https://rooms.mcpbox.dev/mcp")]}
+      outcome={args.outcome}
+      start={(nav) => nav.go({ kind: "app", id: "custom:story-room" })}
+    />
+  ),
+};
+
+/** Nobody is signed in to Pokebots on this computer: each row offers the sign-in. */
+export const BuiltInSignedOut = builtIn([
+  { id: "brain", state: "signedOut" },
+  { id: "rooms", state: "signedOut" },
+  { id: "computer", state: "signedOut" },
+]);
+
+/** On a joined server, the owner signs the server in; a member reads who can turn it on. */
+export const BuiltInSignedOutServer = builtIn(
+  [
+    { id: "brain", state: "signedOut" },
+    { id: "rooms", state: "signedOut" },
+    { id: "computer", state: "signedOut" },
+  ],
+  { builtInRemote: true },
+);
+
+/** The last call failed: the row says why and when, and offers Reconnect. */
+export const BuiltInError = builtIn([
+  { id: "brain", state: "connected" },
+  { id: "rooms", state: "error", reason: "rejected", failedAt: Date.UTC(2026, 11, 7, 18, 42) },
+  { id: "computer", state: "error", reason: "unreachable", failedAt: Date.UTC(2026, 11, 7, 18, 40) },
+]);
+
+/**
+ * The server's account service has no integrations, but the server has its own Agent Computer key. The
+ * two account integrations say so. With all three unavailable, the section is gone.
+ */
+export const BuiltInUnavailable = builtIn(
+  [
+    { id: "brain", state: "unavailable" },
+    { id: "rooms", state: "unavailable" },
+    { id: "computer", state: "connected" },
+  ],
+  { builtInRemote: true },
+);
+
+export const BuiltInConnectedLight: Story = { ...BuiltInConnected, globals: { colorScheme: "light" } };
+export const BuiltInErrorLight: Story = { ...BuiltInError, globals: { colorScheme: "light" } };
+export const BuiltInDuplicatesLight: Story = { ...BuiltInDuplicates, globals: { colorScheme: "light" } };
+
+const PHONE = { viewport: { value: "marketplacePhone", isRotated: false } };
+export const BuiltInConnectedPhone: Story = { ...BuiltInConnected, globals: PHONE };
+export const BuiltInSignedOutPhone: Story = { ...BuiltInSignedOut, globals: PHONE };
+export const BuiltInErrorPhone: Story = { ...BuiltInError, globals: { ...PHONE, colorScheme: "light" } };
+export const BuiltInDuplicatesPhone: Story = { ...BuiltInDuplicates, globals: PHONE };

@@ -40,6 +40,12 @@ import { connectorSummary } from "@pokebots/ui/features/connectors/ConnectorDeta
 import { CONNECTOR_LISTINGS } from "@pokebots/ui/features/connectors/connector-catalog";
 import { isConnectorId } from "@pokebots/ui/features/connectors/connectors";
 import { safeBrowserUrl } from "@pokebots/ui/features/conversation/RichMessageText";
+import {
+  BUILT_IN_IDS,
+  type BuiltInId,
+  type MarketplaceBuiltIn,
+  type MarketplaceBuiltIns,
+} from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type {
   AgentListingState,
   GithubSkillRead,
@@ -163,6 +169,17 @@ export interface MarketplaceControllerProps {
   onMcpSignInRequestHandled?: (() => void) | undefined;
   /** The sign-in state of the MCP rows of `serverId`, after each read. An agent's card shows it. */
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
+  /**
+   * The server whose built-in integrations the Apps tab shows: this computer, or a joined server with
+   * `integration-status-v1`. Any member reads it. Absent: no Built in section.
+   */
+  integrationStatusServerId?: string | undefined;
+  /** `integrationStatusServerId` is a joined server, whose owner signs it in. */
+  integrationStatusRemote?: boolean | undefined;
+  /** The page of each built-in integration here. The Marketplace closes first. */
+  builtInPages?: Partial<Record<BuiltInId, () => void>> | undefined;
+  /** Opens the Pokebots account sign-in. Absent: this client cannot sign the host in. */
+  onBuiltInSignIn?: (() => void) | undefined;
 }
 
 /** The connect step of one app. `settle(null)` is a closed dialog. */
@@ -1962,6 +1979,41 @@ export function createMarketplaceController(
     untrack(agentUpdate)?.settle(null);
   });
 
+  /* Second Brain, Rooms and Agent Computer, read from the host while the window is open. A failed read
+     shows no section: the status is a badge, not the catalog. */
+  const [builtInItems, setBuiltInItems] = createSignal<readonly MarketplaceBuiltIn[]>([]);
+  let builtInRead = 0;
+  createEffect(
+    () => (props.open ? props.integrationStatusServerId : undefined),
+    (serverId) => {
+      const request = ++builtInRead;
+      setBuiltInItems([]);
+      const read = serverId ? calls().integrationStatus : undefined;
+      if (!serverId || !read) return;
+      void read(serverId).then(
+        (status) => {
+          if (request !== builtInRead) return;
+          setBuiltInItems(
+            BUILT_IN_IDS.flatMap((id) => {
+              const entry = status.integrations.find((item) => item.integration === id);
+              return entry ? [{ id, state: entry.state, reason: entry.reason, failedAt: entry.failedAt }] : [];
+            }),
+          );
+        },
+        () => undefined,
+      );
+    },
+  );
+  const builtIns: MarketplaceBuiltIns = {
+    items: builtInItems,
+    remote: () => props.integrationStatusRemote === true,
+    open: (id) => props.builtInPages?.[id]?.(),
+    canOpen: (id) => Boolean(props.builtInPages?.[id]),
+    get signIn() {
+      return props.onBuiltInSignIn;
+    },
+  };
+
   const model: MarketplaceModel = {
     listAgents: async (query) => {
       const page = await calls().agents.list(agentQuery(query));
@@ -2043,6 +2095,9 @@ export function createMarketplaceController(
     },
     disconnectApp: (app) => setUninstalling(app.plugin),
     removeServer,
+    get builtIns() {
+      return props.integrationStatusServerId ? builtIns : undefined;
+    },
     get mcpAccess() {
       return accessServers() ? mcpAccess : undefined;
     },

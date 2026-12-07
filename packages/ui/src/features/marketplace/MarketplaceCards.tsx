@@ -1,9 +1,23 @@
-import { Button, Plus, TriangleAlert } from "@pokebots/ui";
+import {
+  Alert,
+  AlertActions,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  Button,
+  Info,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { AppLogo, Done } from "./MarketplaceParts";
+import { activeBuiltInOf, BUILT_IN_NAME, type MarketplaceBuiltIn, replacedByBuiltIn } from "./marketplace-built-ins";
 import { customServerStatus, type MarketplaceApp, pluginNeedsMac } from "./marketplace-model";
 import type { MarketplaceScope } from "./marketplace-view";
+import { RemoveServerDialog } from "./RemoveServerDialog";
 
 /** "1,204 installs", in the reader's number format. */
 export function useInstalls() {
@@ -78,45 +92,65 @@ export function AppAction(props: {
     if (!props.size) return "default";
     return attention() ? "outline" : "secondary";
   };
+  /* A catalog app that the host does not hold, while the host gives agents the same server built in:
+     there is nothing to connect. */
+  const builtIn = () => (props.app.status === "idle" ? activeBuiltInOf(model().builtIns, props.app) : undefined);
   return (
-    <Show
-      when={props.app.status !== "connected"}
-      fallback={
-        <Show when={list()}>
-          <Done>{t(props.app.kind === "custom" ? customServerStatus(props.app) : "marketplace.app.connected")}</Done>
-        </Show>
-      }
-    >
-      {/* A custom server is turned on on its own page, not here. The Apps tab lists only the
-          connectors that this account can connect. While the app reads what a joined server serves,
-          the app page shows Connect as busy; a list leaves it out. */}
+    <Show when={builtIn()} keyed fallback={connectAction()}>
+      {(entry) => <BuiltInDone entry={entry} />}
+    </Show>
+  );
+  function connectAction() {
+    return (
       <Show
-        when={
-          props.app.kind === "connector" ||
-          (props.app.kind === "plugin" &&
-            !pluginNeedsMac(model(), props.app.plugin) &&
-            (model().canConnectApps() || (!list() && checking())))
+        when={props.app.status !== "connected"}
+        fallback={
+          <Show when={list()}>
+            <Done>{t(props.app.kind === "custom" ? customServerStatus(props.app) : "marketplace.app.connected")}</Done>
+          </Show>
         }
       >
-        <Button
-          type="button"
-          variant={variant()}
-          size={props.size}
-          class={list() ? "marketplace-app-action" : undefined}
-          data-status={props.app.status}
-          loading={model().appBusy(props.app.id) || props.app.status === "connecting" || checking()}
-          aria-label={label()}
-          onClick={connect}
+        {/* A custom server is turned on on its own page, not here. The Apps tab lists only the
+          connectors that this account can connect. While the app reads what a joined server serves,
+          the app page shows Connect as busy; a list leaves it out. */}
+        <Show
+          when={
+            props.app.kind === "connector" ||
+            (props.app.kind === "plugin" &&
+              !pluginNeedsMac(model(), props.app.plugin) &&
+              (model().canConnectApps() || (!list() && checking())))
+          }
         >
-          <Show when={list() && !model().appBusy(props.app.id) && props.app.status !== "connecting"}>
-            <Show when={attention()} fallback={<Plus aria-hidden="true" />}>
-              <TriangleAlert aria-hidden="true" />
+          <Button
+            type="button"
+            variant={variant()}
+            size={props.size}
+            class={list() ? "marketplace-app-action" : undefined}
+            data-status={props.app.status}
+            loading={model().appBusy(props.app.id) || props.app.status === "connecting" || checking()}
+            aria-label={label()}
+            onClick={connect}
+          >
+            <Show when={list() && !model().appBusy(props.app.id) && props.app.status !== "connecting"}>
+              <Show when={attention()} fallback={<Plus aria-hidden="true" />}>
+                <TriangleAlert aria-hidden="true" />
+              </Show>
             </Show>
-          </Show>
-          {props.named ? label() : shortLabel()}
-        </Button>
+            {props.named ? label() : shortLabel()}
+          </Button>
+        </Show>
       </Show>
-    </Show>
+    );
+  }
+}
+
+/** "Built in · Connected": the host gives the app's server to every agent through the Pokebots account. */
+function BuiltInDone(props: { entry: MarketplaceBuiltIn }) {
+  const { t } = useText();
+  return (
+    <Done>
+      {props.entry.state === "connected" ? t("marketplace.builtIn.connected") : t("marketplace.builtIn.title")}
+    </Done>
   );
 }
 
@@ -129,12 +163,94 @@ function focusRow(label: string) {
   );
 }
 
+/**
+ * The note and the Remove action of a saved app that a built-in integration replaces. A catalog app
+ * asks with its own disconnect dialog, and a custom server with the remove dialog of its page. Nothing
+ * is removed without the person.
+ */
+function BuiltInDuplicate(props: { scope: MarketplaceScope; app: MarketplaceApp; size?: "sm" }) {
+  const { t } = useText();
+  const model = () => props.scope.model;
+  const [confirm, setConfirm] = createSignal(false);
+  const remove = () => {
+    const app = props.app;
+    if (app.kind === "plugin") model().disconnectApp(app);
+    else if (app.kind === "custom") setConfirm(true);
+  };
+  return (
+    <Show when={model().canConnectApps()}>
+      <Button
+        type="button"
+        variant="outline"
+        size={props.size ?? "sm"}
+        class="marketplace-app-action"
+        aria-label={t("marketplace.builtIn.removeNamed", { name: props.app.name })}
+        loading={model().appBusy(props.app.id)}
+        onClick={remove}
+      >
+        <Trash2 aria-hidden="true" />
+        {t("marketplace.app.remove.action")}
+      </Button>
+      <Show when={props.app.kind === "custom" ? props.app : undefined}>
+        {(custom) => (
+          <RemoveServerDialog scope={props.scope} app={custom()} open={confirm()} onClose={() => setConfirm(false)} />
+        )}
+      </Show>
+    </Show>
+  );
+}
+
+/** "Replaced by built-in Second Brain", or "Also available built in" for Agent Computer. */
+function builtInDuplicateNote(t: ReturnType<typeof useText>["t"], entry: MarketplaceBuiltIn): string {
+  /* The Agent Computer MCP server also has desktop control (click, type), which the built-in
+     `computer_*` tools do not have, so the built-in tools do not replace it. */
+  return entry.id === "computer"
+    ? t("marketplace.builtIn.alsoBuiltIn")
+    : t("marketplace.builtIn.replaced", { name: t(BUILT_IN_NAME[entry.id]) });
+}
+
+/**
+ * The notice on the page of a saved app that a built-in integration replaces: agents use the built-in
+ * one, and the saved row can go.
+ */
+export function BuiltInDuplicateAlert(props: { scope: MarketplaceScope; app: MarketplaceApp }) {
+  const { t } = useText();
+  return (
+    <Show when={replacedByBuiltIn(props.scope.model.builtIns, props.app)} keyed>
+      {(entry) => (
+        <Alert tone="neutral" class="marketplace-built-in-alert">
+          <AlertIcon>
+            <Info />
+          </AlertIcon>
+          <AlertContent>
+            <AlertTitle>{builtInDuplicateNote(t, entry)}</AlertTitle>
+            <AlertDescription>
+              {t(
+                entry.id === "computer"
+                  ? "marketplace.builtIn.alsoBuiltInDescription"
+                  : "marketplace.builtIn.replacedDescription",
+                {
+                  name: t(BUILT_IN_NAME[entry.id]),
+                },
+              )}
+            </AlertDescription>
+          </AlertContent>
+          <AlertActions>
+            <BuiltInDuplicate scope={props.scope} app={props.app} />
+          </AlertActions>
+        </Alert>
+      )}
+    </Show>
+  );
+}
+
 /** An app in the list: its logo, name and one line, and its status. The row opens the app page. */
 export function AppRow(props: { scope: MarketplaceScope; app: MarketplaceApp }) {
   const { t } = useText();
   const open = () => t("marketplace.open", { name: props.app.name });
+  const replaced = () => replacedByBuiltIn(props.scope.model.builtIns, props.app);
   return (
-    <li class="marketplace-app-row">
+    <li class="marketplace-app-row" data-replaced={replaced() ? "" : undefined}>
       <Button
         type="button"
         variant="ghost"
@@ -146,10 +262,21 @@ export function AppRow(props: { scope: MarketplaceScope; app: MarketplaceApp }) 
       <AppLogo app={props.app} />
       <span class="marketplace-app-row-copy">
         <span class="marketplace-app-row-name">{props.app.name}</span>
-        <span class="marketplace-app-row-tagline">{props.app.tagline}</span>
+        <Show when={replaced()} keyed fallback={<span class="marketplace-app-row-tagline">{props.app.tagline}</span>}>
+          {(entry) => (
+            <span class="marketplace-app-row-tagline marketplace-app-row-replaced">
+              {builtInDuplicateNote(t, entry)}
+            </span>
+          )}
+        </Show>
       </span>
       <span class="marketplace-app-row-status">
-        <AppAction scope={props.scope} app={props.app} size="sm" onConnected={() => focusRow(open())} />
+        <Show
+          when={replaced()}
+          fallback={<AppAction scope={props.scope} app={props.app} size="sm" onConnected={() => focusRow(open())} />}
+        >
+          <BuiltInDuplicate scope={props.scope} app={props.app} />
+        </Show>
       </span>
     </li>
   );

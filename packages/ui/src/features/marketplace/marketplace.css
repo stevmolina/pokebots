@@ -603,6 +603,60 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   --marketplace-done-mark: var(--openbot-success);
 }
 
+/* ---------------------------------------------------------------- built in */
+
+/* Second Brain, Rooms and Agent Computer: the rows of the catalog, with the state the host reads. */
+.marketplace-built-in-head {
+  display: grid;
+  gap: var(--openbot-space-1);
+}
+
+.marketplace-built-in-head > .marketplace-app-group-title {
+  font-size: var(--openbot-text-lg);
+}
+
+/* "Connected" uses the success colour, as in the Grok Bot list: it is the state, not a quiet word. */
+.marketplace-app-row-status > .marketplace-built-in-connected {
+  color: var(--openbot-success-text);
+}
+
+.marketplace-built-in-error {
+  display: inline-flex;
+  height: var(--openbot-control-md);
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  padding-inline: var(--openbot-space-2);
+  color: var(--openbot-warning-text);
+  font-size: var(--openbot-text-md);
+  white-space: nowrap;
+}
+
+.marketplace-built-in-error > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.marketplace-built-in-quiet {
+  display: inline-flex;
+  height: var(--openbot-control-md);
+  align-items: center;
+  padding-inline: var(--openbot-space-2);
+  white-space: nowrap;
+}
+
+.marketplace-built-in-row[data-state="error"] .marketplace-app-row-tagline {
+  color: var(--openbot-warning-text);
+}
+
+.marketplace-built-in-row[data-state="unavailable"] > .integration-logo-tile {
+  opacity: 0.5;
+}
+
+/* A saved row that a built-in integration replaces says so in place of its tagline. */
+.marketplace-app-row-replaced {
+  font-style: italic;
+}
+
 /* ---------------------------------------------------------------- pages */
 
 /* `dt` and `dd` are direct children of the list, so each fact is one pair of grid rows. */

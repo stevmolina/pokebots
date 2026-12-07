@@ -1,5 +1,9 @@
 import { agentTemplateShareOrigin } from "@pokebots/contracts/agent-template-links";
 import type { McpServerConfig, McpTestResult } from "@pokebots/contracts/ipc";
+import {
+  decodeIntegrationStatusResponse,
+  INTEGRATION_STATUS_ROUTES,
+} from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { sourceText } from "@pokebots/i18n";
 import { runTeamEffect } from "@pokebots/team-client";
 import { createMarketplaceCatalog } from "@pokebots/team-client/marketplace-catalog";
@@ -156,6 +160,9 @@ export function createWebMarketplaceCalls(
         await runTeamEffect(cancelMcpSignIn(request(serverId), input).pipe(Effect.mapError((error) => error.cause)));
       },
     },
+    // The Marketplace asks only a host with `integration-status-v1`.
+    integrationStatus: (serverId) =>
+      request(serverId)("POST", INTEGRATION_STATUS_ROUTES.status, decodeIntegrationStatusResponse, {}),
     mcpAccess: {
       get: async (serverId) =>
         runTeamEffect(getHostMcpAccess(request(serverId)).pipe(Effect.mapError((error) => error.cause))),

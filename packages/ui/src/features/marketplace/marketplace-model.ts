@@ -21,6 +21,7 @@ import type {
   MarketplacePluginDetail,
   MarketplacePluginPrompt,
 } from "../settings/marketplace-plugins";
+import type { MarketplaceBuiltIns } from "./marketplace-built-ins";
 import type { CatalogList, MarketplaceHomeCache } from "./marketplace-listing";
 
 /** An agent of the user's that a skill can go to. */
@@ -320,6 +321,11 @@ export interface MarketplaceModel {
   disconnectApp: (app: Extract<MarketplaceApp, { kind: "plugin" }>) => void;
   /** Removes a custom MCP server. */
   removeServer: (id: string) => Promise<boolean>;
+  /**
+   * Second Brain, Rooms and Agent Computer, which the host gives every agent through the Pokebots
+   * account (`integration-status-v1` on a joined server). Absent while the host does not say.
+   */
+  builtIns?: MarketplaceBuiltIns | undefined;
   /**
    * Who gets the MCP servers of an app (`mcp-access-v1`). Absent while the host does not have it, the
    * user is not an owner or admin, or the answer did not arrive.
