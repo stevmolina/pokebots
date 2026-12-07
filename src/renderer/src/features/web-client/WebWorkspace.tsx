@@ -255,6 +255,7 @@ import "katex/contrib/copy-tex";
 // Copying a selection gives clean HTML, as on desktop.
 import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
+import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { actionToast } from "../../action-toast";
@@ -357,6 +358,7 @@ import {
   serverCanManageMcp,
   serverRoleCanAdminister,
   serverRotatesHostKey,
+  serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
 import {
@@ -4473,6 +4475,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 management: serverCanAdminister(target(), COMPUTER_MANAGEMENT_CAPABILITY),
                                 api: cloudComputers,
                                 openUrl: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+                                integrationStatus: serverSupportsCapability(target(), INTEGRATION_STATUS_CAPABILITY)
+                                  ? marketplaceCalls.integrationStatus
+                                  : undefined,
+                                remote: true,
                               }
                             : undefined
                         }

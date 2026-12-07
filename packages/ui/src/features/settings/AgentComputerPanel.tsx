@@ -23,6 +23,8 @@ import {
 } from "@pokebots/ui";
 import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
+import { BuiltInLine, BuiltInState } from "../marketplace/BuiltInIntegrations";
+import type { MarketplaceBuiltIn } from "../marketplace/marketplace-built-ins";
 import { type CloudComputer, CloudComputerList } from "../servers/CloudComputerList";
 import { type ComputerAction, ComputerStartForm } from "../servers/ComputerControls";
 
@@ -46,6 +48,13 @@ export interface AgentComputerPanelProps {
   onOpenLiveView: (url: string) => void;
   /** Opens the page where the user makes a key. */
   onGetKey: () => void;
+  /**
+   * Whether the built-in Agent Computer of the host works now (`integration-status-v1`), as the Apps
+   * tab shows it. Absent: the host does not say.
+   */
+  builtIn?: MarketplaceBuiltIn | null | undefined;
+  /** The host is a joined server, whose owner signs it in. */
+  builtInRemote?: boolean | undefined;
 }
 
 export function AgentComputerPanel(props: AgentComputerPanelProps) {
@@ -54,6 +63,25 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
   const connected = () => props.status?.connected === true;
   return (
     <>
+      <Show when={props.builtIn}>
+        {(entry) => (
+          <SettingsSection title={t("marketplace.builtIn.title")} description={t("marketplace.builtIn.description")}>
+            <ItemGroup class="settings-modal-card">
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{t("marketplace.builtIn.computer.name")}</ItemTitle>
+                  <ItemDescription>
+                    <BuiltInLine entry={entry()} remote={props.builtInRemote === true} />
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <BuiltInState entry={entry()} />
+                </ItemActions>
+              </Item>
+            </ItemGroup>
+          </SettingsSection>
+        )}
+      </Show>
       <Show when={props.allowance}>
         {(allowance) => (
           <SettingsSection

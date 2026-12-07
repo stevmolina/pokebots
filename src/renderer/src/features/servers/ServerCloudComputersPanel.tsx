@@ -2,8 +2,10 @@ import type {
   AgentComputerAccountAllowance,
   AgentComputerStatus,
   ComputerManagementInput,
+  IntegrationStatus,
 } from "@pokebots/contracts/ipc";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
+import type { MarketplaceBuiltIn } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { CloudComputer } from "@pokebots/ui/features/servers/CloudComputerList";
 import { AgentComputerPanel } from "@pokebots/ui/features/settings/AgentComputerPanel";
 import { useText } from "@pokebots/ui/text";
@@ -20,6 +22,13 @@ export interface ServerCloudComputersOptions {
   api: AgentComputerPort;
   management?: boolean | undefined;
   openUrl: (url: string) => void;
+  /**
+   * Whether the built-in integrations of the server work now (`integration-status-v1`). Absent: the
+   * host does not say, and the page shows no built-in state.
+   */
+  integrationStatus?: ((serverId: string) => Promise<IntegrationStatus>) | undefined;
+  /** The server is a joined server, whose owner signs it in to Pokebots. */
+  remote?: boolean | undefined;
 }
 
 export function ServerCloudComputersPanel(props: {
@@ -27,6 +36,8 @@ export function ServerCloudComputersPanel(props: {
   api: AgentComputerPort;
   management?: boolean | undefined;
   openUrl: (url: string) => void;
+  integrationStatus?: ((serverId: string) => Promise<IntegrationStatus>) | undefined;
+  remote?: boolean | undefined;
 }) {
   const { t, errorMessage } = useText();
   const api = () => props.api;
@@ -37,8 +48,26 @@ export function ServerCloudComputersPanel(props: {
   const [machines, setMachines] = createSignal<readonly CloudComputer[] | null>(null);
   const [machinesError, setMachinesError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
+  const [builtIn, setBuiltIn] = createSignal<MarketplaceBuiltIn | null>(null);
   /** Bumped for each server, so an answer for an earlier server is dropped. */
   let generation = 0;
+  let builtInRead = 0;
+  /* The state line of the built-in Agent Computer, as the Apps tab shows it. A failed read shows none. */
+  createEffect(
+    () => ({ serverId: props.serverId, read: props.integrationStatus }),
+    ({ serverId, read }) => {
+      const current = ++builtInRead;
+      setBuiltIn(null);
+      void read?.(serverId).then(
+        (status) => {
+          const entry = status.integrations.find((item) => item.integration === "computer");
+          if (current === builtInRead && entry && entry.state !== "unavailable")
+            setBuiltIn({ id: "computer", state: entry.state, reason: entry.reason, failedAt: entry.failedAt });
+        },
+        () => undefined,
+      );
+    },
+  );
   onCleanup(() => {
     generation++;
   });
@@ -149,6 +178,8 @@ export function ServerCloudComputersPanel(props: {
 
   return (
     <AgentComputerPanel
+      builtIn={builtIn()}
+      builtInRemote={props.remote}
       onManage={props.management ? manage : undefined}
       screenshot={screenshot()}
       status={status()}

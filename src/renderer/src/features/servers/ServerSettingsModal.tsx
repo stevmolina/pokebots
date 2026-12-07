@@ -1061,6 +1061,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   management={api().management}
                   api={api().api}
                   openUrl={api().openUrl}
+                  integrationStatus={api().integrationStatus}
+                  remote={api().remote}
                 />
               </Tabs.Content>
             </>

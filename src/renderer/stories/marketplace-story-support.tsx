@@ -15,6 +15,7 @@ import type { McpConnectFlow } from "@pokebots/contracts/mcp-connect-flows";
 import { CONNECTOR_LISTINGS } from "@pokebots/ui/features/connectors/connector-catalog";
 import { Marketplace } from "@pokebots/ui/features/marketplace/Marketplace";
 import { AgentsDialog } from "@pokebots/ui/features/marketplace/MarketplaceAgentsDialog";
+import type { MarketplaceBuiltIn } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type {
   MarketplaceApp,
   MarketplaceAppAccount,
@@ -281,6 +282,15 @@ export interface StoryProps {
   dialogSkill?: string;
   /** Listings that the user already has, and the state of each. By default, the second agent is added. */
   agentStates?: Readonly<Record<string, "added" | "update">>;
+  /**
+   * Second Brain, Rooms and Agent Computer, as the host's integration status reports them. Absent: the
+   * host does not say, and the Apps tab has no Built in section.
+   */
+  builtIns?: readonly MarketplaceBuiltIn[];
+  /** The host is a joined server, whose owner signs it in to Pokebots. */
+  builtInRemote?: boolean;
+  /** More custom MCP servers that the host holds, such as a hand-added Rooms server. */
+  customServers?: readonly McpServerConfig[];
   /** More UI over the window, with the window's model and navigation. */
   children?: (context: { model: MarketplaceModel; nav: MarketplaceNavigation }) => JSX.Element;
 }
@@ -333,6 +343,9 @@ export function MarketplaceStory(props: StoryProps) {
     noSkills,
     dialogSkill,
     agentStates,
+    builtIns,
+    builtInRemote,
+    customServers: extraServers = [],
     children,
   } = untrack(() => ({ ...props }));
   const details = connected ? CONNECTED_CONNECTOR_DETAILS : STORY_CONNECTOR_DETAILS;
@@ -393,6 +406,16 @@ export function MarketplaceStory(props: StoryProps) {
           name: server.name,
           tagline: server.command,
           status: "connected",
+          server,
+        }),
+      ),
+      ...extraServers.map(
+        (server): MarketplaceApp => ({
+          kind: "custom",
+          id: `custom:${server.id}`,
+          name: server.name,
+          tagline: server.url,
+          status: server.enabled ? "connected" : "idle",
           server,
         }),
       ),
@@ -684,6 +707,15 @@ export function MarketplaceStory(props: StoryProps) {
         app.plugin.apps.map((entry) => entry.id),
         false,
       ),
+    builtIns: builtIns
+      ? {
+          items: () => builtIns,
+          remote: () => builtInRemote === true,
+          open: fn(),
+          canOpen: () => true,
+          signIn: builtInRemote ? undefined : fn(),
+        }
+      : undefined,
     removeServer: async (id) => {
       setState((draft) => {
         draft.apps = draft.apps.filter((app) => app.id !== id && !(app.kind === "custom" && app.server.id === id));
