@@ -1,9 +1,9 @@
 /**
- * The side threads of one agent in the sidebar. Threads that work, wait or have unread replies show
- * under the row by themselves, a few at a time with a "Show N more" pill. The chevron in the corner of
- * the row shows every thread: the threads that need a look first, then the latest others. A longer
- * hover on the row shows all of them in a card beside the sidebar, with a new thread item at the top.
- * The icon of each thread shows its state, as the tabs of the chat header do.
+ * The side threads of one agent in the sidebar, which the interface also calls sessions. The rows of
+ * the bot list show the latest few under the bot, and the chevron left of the face shows all of them.
+ * Other rows show none until the chevron in their corner opens the list: the threads that need a look
+ * first, then the latest others. A longer hover on a row shows all of them in a card beside the
+ * sidebar, with a new thread item at the top.
  */
 
 import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
@@ -12,13 +12,14 @@ import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import type { ThreadItem } from "../conversation/threads/thread-types";
-import { sidebarMessageTime } from "./sidebar-filtering";
+import { sidebarElapsedTime, sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   type SidebarThreadListMode,
   sidebarThreadList,
   sidebarThreadListMode,
   THREAD_CARD_OPEN_DELAY,
+  THREAD_LIST_LIMIT,
   threadIsLive,
 } from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
@@ -107,6 +108,54 @@ function InlineThreads(props: {
   );
 }
 
+/**
+ * The sessions under a bot row of the list: one flat list, newest first. A closed bot shows its latest
+ * few, and the chevron shows them all. Titles start where the bot name starts, and the age and the
+ * unread dot sit in the columns of the machine mark and the unread dot of the bot row.
+ */
+function SessionTree(props: {
+  model: SidebarAgentThreadsModel;
+  agentId: string;
+  agentName: string;
+  threads: readonly ThreadItem[];
+  expanded: boolean;
+}) {
+  const { format, t } = useText();
+  // The sidebar clock ticks each minute, so the ages move on.
+  const { snoozeClock } = useSidebarScope();
+  const sorted = createMemo(() => props.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+  const shown = () => (props.expanded ? sorted() : sorted().slice(0, THREAD_LIST_LIMIT));
+  return (
+    <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
+      <For each={shown()} keyed={(thread) => thread.id}>
+        {(thread) => {
+          const unread = () => (thread().unread ?? 0) > 0;
+          return (
+            <li>
+              <Button
+                variant="ghost"
+                class="sidebar-tree-session"
+                data-unread={unread() ? "" : undefined}
+                aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
+                onClick={() => props.model.onOpen(props.agentId, thread().id)}
+              >
+                <ThreadTitle class="sidebar-tree-title" title={thread().title} />
+                <ThreadStatusText status={thread().status} unread={thread().unread} />
+                <Show when={unread()}>
+                  <span class="sidebar-tree-dot" aria-hidden="true" />
+                </Show>
+                <time class="sidebar-tree-age" datetime={thread().updatedAt}>
+                  {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
+                </time>
+              </Button>
+            </li>
+          );
+        }}
+      </For>
+    </ul>
+  );
+}
+
 /** The card beside the sidebar: a new thread, then every thread of the agent. */
 function ThreadCard(props: {
   model: SidebarAgentThreadsModel;
@@ -190,6 +239,8 @@ function ThreadCard(props: {
  * `row` is the agent row button. It shows nothing for an agent without side threads.
  */
 export function SidebarAgentThreads(threadProps: {
+  /** The row is in the bot list: its latest sessions show under it, and the chevron sits left of the face. */
+  tree?: boolean | undefined;
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -281,10 +332,10 @@ export function SidebarAgentThreads(threadProps: {
     <Show when={threads().length > 0}>
       <Button
         variant="ghost"
-        class="sidebar-threads-toggle"
+        class={["sidebar-threads-toggle", { "sidebar-tree-toggle": threadProps.tree === true }]}
         data-open={expanded() ? "" : undefined}
         data-live={threads().some(threadIsLive) ? "" : undefined}
-        data-thread-count={threads().length}
+        data-thread-count={threadProps.tree ? undefined : threads().length}
         aria-expanded={expanded() ? "true" : "false"}
         aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
         title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
@@ -295,17 +346,32 @@ export function SidebarAgentThreads(threadProps: {
         }}
       >
         <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
-        <span class="sidebar-threads-toggle-count" aria-hidden="true">
-          {threads().length}
-        </span>
+        <Show when={!threadProps.tree}>
+          <span class="sidebar-threads-toggle-count" aria-hidden="true">
+            {threads().length}
+          </span>
+        </Show>
       </Button>
-      <InlineThreads
-        model={threadProps.model}
-        agentId={threadProps.agentId}
-        agentName={threadProps.agentName}
-        threads={threads()}
-        mode={mode()}
-      />
+      <Show
+        when={threadProps.tree}
+        fallback={
+          <InlineThreads
+            model={threadProps.model}
+            agentId={threadProps.agentId}
+            agentName={threadProps.agentName}
+            threads={threads()}
+            mode={mode()}
+          />
+        }
+      >
+        <SessionTree
+          model={threadProps.model}
+          agentId={threadProps.agentId}
+          agentName={threadProps.agentName}
+          threads={threads()}
+          expanded={expanded()}
+        />
+      </Show>
       <ThreadCard
         model={threadProps.model}
         agentId={threadProps.agentId}

@@ -25,7 +25,12 @@ import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { useSidebarMachineMarks } from "./SidebarMachineFilter";
-import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "./sidebar-filtering";
+import {
+  SIDEBAR_WAIT_ACTION,
+  SIDEBAR_WAIT_TITLE,
+  sidebarAgentStateLabel,
+  sidebarElapsedTime,
+} from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
@@ -251,6 +256,8 @@ export function SidebarChatRow(rowProps: {
   note?: string | undefined;
   /** A working card: a rounded card with a spinner and the time since the chat last changed. */
   card?: boolean | undefined;
+  /** A full row of the bot list, which can show the sessions of a bot under it. */
+  tree?: boolean | undefined;
 }) {
   const pinned = () => rowProps.pinned === true;
   const agent = () => (rowProps.chat.kind === "agent" ? rowProps.chat.agent : undefined);
@@ -264,6 +271,7 @@ export function SidebarChatRow(rowProps: {
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}
+            tree={rowProps.tree}
           />
         )}
       </Match>
@@ -274,6 +282,7 @@ export function SidebarChatRow(rowProps: {
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}
+            tree={rowProps.tree}
           />
         )}
       </Match>
@@ -281,36 +290,29 @@ export function SidebarChatRow(rowProps: {
   );
 }
 
-/** The time since a chat changed, short: now, minutes, hours, or days. */
-function elapsedText(
-  at: string | null | undefined,
-  now: number,
-  t: ReturnType<typeof useText>["t"],
-  format: AppFormat,
-) {
-  if (!at) return "";
-  const time = Date.parse(at);
-  if (Number.isNaN(time)) return "";
-  const minutes = Math.floor((now - time) / 60_000);
-  if (minutes < 1) return t("sidebar.lanes.justNow");
-  if (minutes < 60) return t("sidebar.lanes.minutes", { value: format.number(minutes) });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("sidebar.lanes.hours", { value: format.number(hours) });
-  return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
-}
-
 function SidebarChatView(viewProps: {
   view: ChatView;
   look: SidebarChatLook;
   note?: string | undefined;
   card?: boolean | undefined;
+  tree?: boolean | undefined;
 }) {
   const { t, format } = useText();
   const { snoozeClock, props: sidebarProps } = useSidebarScope();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
-  /** The side threads of an agent row: live ones under the row, all of them with the chevron or a hover. */
+  /**
+   * The session tree: every full row keeps a gutter left of the face, also a channel or a bot without
+   * sessions, so the faces line up. The phone list keeps its own rows, and a host without side threads
+   * has no tree.
+   */
+  const tree = () =>
+    viewProps.tree === true &&
+    !sidebarProps.compact &&
+    !sidebarProps.largeTitle &&
+    sidebarProps.agentThreads !== undefined;
+  /** The side threads of an agent row: under the row, and all of them with the chevron or a hover. */
   const threads = () => {
     const model = sidebarProps.agentThreads;
     const agent = view.threadsAgent;
@@ -342,7 +344,11 @@ function SidebarChatView(viewProps: {
         class={[
           buttonVariants({ variant: "ghost" }),
           viewProps.look === "row" ? "sidebar-chat-row" : "sidebar-chat-face",
-          { "sidebar-chat-active": view.active, "sidebar-chat-card": viewProps.card === true },
+          {
+            "sidebar-chat-active": view.active,
+            "sidebar-chat-card": viewProps.card === true,
+            "sidebar-chat-tree": tree(),
+          },
         ]}
         aria-label={label()}
         aria-current={view.active ? "page" : undefined}
@@ -373,7 +379,7 @@ function SidebarChatView(viewProps: {
         <Show when={viewProps.card}>
           <span class="sidebar-chat-card-status" aria-hidden="true">
             <span class="sidebar-chat-spinner" />
-            <span class="sidebar-chat-elapsed">{elapsedText(view.since, snoozeClock(), t, format)}</span>
+            <span class="sidebar-chat-elapsed">{sidebarElapsedTime(view.since, snoozeClock(), t, format)}</span>
           </span>
         </Show>
         <Show when={viewProps.look === "row" && !viewProps.card && (viewProps.note ?? view.time)}>
@@ -401,6 +407,7 @@ function SidebarChatView(viewProps: {
         <div class="sidebar-chat-item">
           {trigger()}
           <SidebarAgentThreads
+            tree={tree()}
             model={current().model}
             agentId={current().agent.id}
             agentName={current().agent.name}

@@ -74,3 +74,21 @@ export function sidebarMessageTime(value: string, format: AppFormat): string {
     day: "numeric",
   });
 }
+
+/** The time since a chat or thread changed, short: now, minutes, hours, or days. */
+export function sidebarElapsedTime(
+  at: string | null | undefined,
+  now: number,
+  t: AppTranslate,
+  format: AppFormat,
+): string {
+  if (!at) return "";
+  const time = Date.parse(at);
+  if (Number.isNaN(time)) return "";
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return t("sidebar.lanes.justNow");
+  if (minutes < 60) return t("sidebar.lanes.minutes", { value: format.number(minutes) });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t("sidebar.lanes.hours", { value: format.number(hours) });
+  return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
+}

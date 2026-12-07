@@ -397,8 +397,8 @@ export interface SidebarProps {
 }
 
 /**
- * The side threads of the agents. A chevron on an agent row shows them under the row, and a longer
- * hover on the row shows them in a card with a new thread item.
+ * The side threads of the agents. The bot list shows the latest under each row and a chevron shows them
+ * all, and a longer hover on the row shows them in a card with a new thread item.
  */
 export interface SidebarActiveThreads {
   main: (agentId: string) => SidebarThreadActivity | undefined;
