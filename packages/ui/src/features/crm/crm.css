@@ -1,5 +1,7 @@
 /* CRM page: a header with the tabs and the tools, then the sheets. The drawer slides over the sheets. */
 .crm-page {
+  /* The page sits next to the app sidebar, so its own width decides the compact layout. */
+  container: crm-page / inline-size;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -300,7 +302,7 @@
 /* Side panel */
 .crm-side {
   display: flex;
-  width: 400px;
+  width: min(400px, 100%);
   flex: 0 0 auto;
   flex-direction: column;
   border-left: 1px solid var(--openbot-border);
@@ -785,6 +787,7 @@
   right: 0;
   bottom: 0;
   display: flex;
+  width: min(400px, 100%);
   max-width: 100%;
   /* The shadow falls on the sheet at the left. */
   box-shadow: -16px 0 40px var(--openbot-shadow-dialog);
@@ -1816,6 +1819,35 @@ on focus and while dragged. */
 
   .crm-top .ui-sliding-tabs-trigger {
     padding-inline: var(--openbot-space-2);
+  }
+}
+
+/* Below 900px of page width the header wraps: the tabs and the buttons in the first row, the search
+   field in a row of its own. The tools box gives its items to the header row, so each one keeps the
+   clicks in a window that moves by its header. */
+@container crm-page (width < 900px) {
+  .crm-top {
+    flex-wrap: wrap;
+    gap: var(--openbot-space-2);
+  }
+
+  .crm-top .ui-sliding-tabs {
+    min-width: 0;
+    margin-inline-end: auto;
+  }
+
+  .crm-top-tools {
+    display: contents;
+  }
+
+  .crm-top-tools > * {
+    -webkit-app-region: no-drag;
+  }
+
+  .crm-top .crm-search {
+    width: 100%;
+    flex: 1 0 100%;
+    order: 1;
   }
 }
 

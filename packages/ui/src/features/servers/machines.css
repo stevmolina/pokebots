@@ -11,6 +11,7 @@
 
 .machines-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--openbot-space-4);
@@ -37,7 +38,7 @@
 }
 
 .machines-search {
-  width: 240px;
+  width: min(240px, 100%);
   flex: none;
 }
 
@@ -231,7 +232,15 @@
   background: var(--openbot-accent);
 }
 
-@media (max-width: 640px) {
+/* A compact tablet keeps the page, with less space at the sides. */
+@media (max-width: 1024px) {
+  .machines-page {
+    padding-inline: var(--openbot-space-4);
+  }
+}
+
+/* The phone layout of the shell starts at 720px: the search field goes below the title. */
+@media (max-width: 720px) {
   .machines-page {
     padding: var(--openbot-space-4);
   }

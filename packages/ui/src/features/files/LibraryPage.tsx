@@ -17,9 +17,11 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  IconButton,
   LayoutDashboard,
   LayoutGrid,
   List,
+  PanelLeft,
   toast,
 } from "@pokebots/ui";
 import type { AgentProfile } from "@pokebots/ui/data";
@@ -249,6 +251,24 @@ export function LibraryPage(props: LibraryPageProps) {
     ({ keys, notify }) => notify?.([...keys]),
   );
   const [shell, setShell] = createSignal<HTMLElement | null>(null);
+  /** In a narrow Library the side panel is a drawer that the folders button opens. */
+  const [sideOpen, setSideOpen] = createSignal(false);
+  let sideToggle: HTMLButtonElement | undefined;
+  function closeSide(): void {
+    setSideOpen(false);
+    sideToggle?.focus({ preventScroll: true });
+  }
+  // Escape closes the drawer. A name or search field in it handles its own Escape.
+  createEffect(sideOpen, (open) => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.target instanceof HTMLInputElement) return;
+      closeSide();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
 
   /** The favorites of the viewer: folder ids and agent keys. A key whose folder is gone stays, so Undo brings it back. */
   const [favoriteKeys, setFavoriteKeys] = createSignal<readonly string[]>(untrack(() => props.initialFavorites) ?? []);
@@ -1374,7 +1394,7 @@ export function LibraryPage(props: LibraryPageProps) {
 
   return (
     <Show when={folderMode()} fallback={frame()}>
-      <div class="library-shell" ref={setShell}>
+      <div class="library-shell" ref={setShell} data-side-open={sideOpen() ? "" : undefined}>
         <LibraryPathHead
           place={place()}
           title={title()}
@@ -1382,6 +1402,21 @@ export function LibraryPage(props: LibraryPageProps) {
           parents={parentFolders()}
           dropMark={drag.dropMark}
           onGo={go}
+          start={
+            <IconButton
+              ref={(element: HTMLButtonElement) => {
+                sideToggle = element;
+              }}
+              variant="ghost"
+              size="icon-sm"
+              class="library-side-toggle"
+              label={t("files.library.folders")}
+              aria-expanded={sideOpen() ? "true" : "false"}
+              onClick={() => setSideOpen((open) => !open)}
+            >
+              <PanelLeft aria-hidden="true" />
+            </IconButton>
+          }
         >
           <Show when={newFolderPlace() === "here"}>
             <Button
@@ -1431,7 +1466,10 @@ export function LibraryPage(props: LibraryPageProps) {
           canOrganize={organizes}
           removedFiles={removedFilesExist()}
           onSearch={setSearch}
-          onGo={go}
+          onGo={(next) => {
+            setSideOpen(false);
+            go(next);
+          }}
           onOpenChange={setOpen}
           onNewFolder={(agentId, parentId) => newFolder(agentId, parentId, "side")}
           onRename={(folderId) => startRename(folderId, "side")}
@@ -1439,6 +1477,14 @@ export function LibraryPage(props: LibraryPageProps) {
           onCancelName={cancelName}
           onDelete={deleteFolder}
           onToggleFavorite={toggleFavorite}
+        />
+        <Button
+          variant="ghost"
+          type="button"
+          class="library-side-scrim"
+          tabindex={-1}
+          aria-label={t("common.close")}
+          onClick={closeSide}
         />
         {frame()}
         <Show when={drag.state.item} keyed>

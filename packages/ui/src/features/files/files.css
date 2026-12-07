@@ -1240,11 +1240,12 @@
 /* The Library with folders: the path and the tools in the top row, the tree of agents and folders at
    the side, then the files. A host with no folders keeps the page above. */
 .library-shell {
+  /* The side panel sets the width of the first column, so a narrow Library can take it out of the grid. */
+  container: library-shell / inline-size;
   display: grid;
   height: 100%;
   min-height: 0;
-  /* The side panel has the width of the settings page nav. */
-  grid-template-columns: var(--library-side-width, max(var(--left-panel-width, 280px), 220px)) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: var(--library-head-height, 54px) minmax(0, 1fr);
 }
 
@@ -1273,6 +1274,7 @@
 }
 
 .library-path {
+  flex: 1 1 auto;
   gap: var(--openbot-space-0-5);
 }
 
@@ -1296,6 +1298,7 @@
 
 .library-path-head .ui-button.library-crumb {
   flex: 0 1 auto;
+  max-width: 14em;
   color: var(--openbot-text-secondary);
   font-weight: 400;
 }
@@ -1330,6 +1333,9 @@
 /* The side panel: the search field and one tree. The tree has all files, then each agent with its folders. */
 .library-side {
   display: flex;
+  box-sizing: border-box;
+  /* The side panel has the width of the settings page nav. */
+  width: max(var(--left-panel-width, 280px), 220px);
   min-height: 0;
   grid-row: var(--library-side-row, 1 / -1);
   grid-column: 1;
@@ -2347,14 +2353,104 @@ html:not(.library-dragging)
 }
 
 @media (max-width: 720px) {
-  .library-shell {
-    --library-side-width: minmax(150px, 36%);
-  }
-
   /* The chips stay in one row that scrolls, as in the compact file list. */
   .library-shell .file-list-filters {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+}
+
+/* The folders button and its scrim show only when the Library is narrow. */
+.library-side-toggle.ui-button,
+.library-side-scrim.ui-button {
+  display: none;
+}
+
+/* Below 900px of Library width the file list takes the whole width. The side panel is a drawer from the
+   leading edge, which the folders button at the start of the path opens. A Library next to the app
+   sidebar is narrower than the window, so the Library width decides, not the window width. */
+@container library-shell (width < 900px) {
+  .library-path-head {
+    padding-inline-start: var(--openbot-space-2);
+  }
+
+  .library-path-head .ui-button.library-side-toggle {
+    display: inline-grid;
+    flex: 0 0 auto;
+    margin-inline-end: var(--openbot-space-1);
+  }
+
+  .library-side {
+    position: absolute;
+    z-index: 4;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(300px, 86%);
+    grid-column: 1 / -1;
+    box-shadow: var(--openbot-shadow-raised);
+    transform: translateX(calc(-100% - 24px));
+    visibility: hidden;
+    transition:
+      transform var(--openbot-duration-normal) var(--openbot-ease-out),
+      visibility 0s linear var(--openbot-duration-normal);
+  }
+
+  .library-side:dir(rtl) {
+    transform: translateX(calc(100% + 24px));
+  }
+
+  .library-shell[data-side-open] > .library-side {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+  }
+
+  .library-shell[data-side-open] > .library-side-scrim.ui-button {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: block;
+    width: auto;
+    height: auto;
+    grid-row: var(--library-side-row, 1 / -1);
+    grid-column: 1 / -1;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: var(--openbot-dialog-overlay);
+    /* The desktop window lets clicks through the Library page; the scrim takes them, so it can close. */
+    pointer-events: auto;
+  }
+
+  /* A phone width keeps one step up: the folder above the current one. The drawer shows the whole tree. */
+  @container library-shell (width < 520px) {
+    .library-path > .library-crumb:not(:nth-last-child(3)),
+    .library-path > .library-path-rule:not(:nth-last-child(2)) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .library-side,
+    .library-shell[data-side-open] > .library-side {
+      transition: none;
+    }
+  }
+}
+
+/* A touch screen has no hover: the arrows of rows with folders and the row buttons show all the time. */
+@media (hover: none) {
+  .library-side .ui-button.library-row-toggle,
+  .library-row-actions {
+    opacity: 1;
+  }
+
+  .library-row[data-actions] {
+    --library-row-end: 60px;
+  }
+
+  .library-row:has(.library-row-actions) .library-row-count {
+    opacity: 0;
   }
 }
