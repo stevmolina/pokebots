@@ -244,7 +244,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "スレッドを続ける",
   "mobile.server.threads.notFound": "このスレッドはもうサーバーにありません。",
   "mobile.server.threads.error.start": "スレッドを開始できませんでした。",
-  "mobile.server.threads.error.send": "スレッドにメッセージを送信できませんでした。",
   "mobile.server.threads.error.stop": "スレッドを停止できませんでした。",
   "mobile.server.threads.error.close": "スレッドをアーカイブできませんでした。",
   "mobile.server.threads.error.reopen": "スレッドを復元できませんでした。",

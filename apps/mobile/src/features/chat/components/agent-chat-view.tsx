@@ -23,7 +23,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import { currentText, useText } from "@/shared/lib/text";
 import {
@@ -433,7 +433,7 @@ export function MobileChatView({
   const questionForm = useQuestionPrompt(
     agent.id,
     activePrompt?.kind === "question" ? activePrompt : undefined,
-    showsOnline(server) && !viewOnly,
+    canUseChatActions(server, !viewOnly),
     respondToPrompt,
   );
   // The swipe away from Back opens the screen chosen in Settings, on top of this chat, so Back returns

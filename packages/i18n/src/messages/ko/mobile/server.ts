@@ -240,7 +240,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "스레드 계속하기",
   "mobile.server.threads.notFound": "이 스레드는 더 이상 서버에 없어요.",
   "mobile.server.threads.error.start": "스레드를 시작할 수 없어요.",
-  "mobile.server.threads.error.send": "스레드에 메시지를 보낼 수 없어요.",
   "mobile.server.threads.error.stop": "스레드를 중지할 수 없어요.",
   "mobile.server.threads.error.close": "스레드를 보관할 수 없어요.",
   "mobile.server.threads.error.reopen": "스레드를 복원할 수 없어요.",

@@ -33,6 +33,7 @@ export function OutboxMessageMenu({
   const { t } = useText();
   const { theme } = useUniwind();
   const { message } = status;
+  if (message.state === "sending" || message.state === "sent") return children;
   const failed = message.state === "failed";
   const retryable = failed && outboxRetrySafe(message, Date.now());
   const actions: MenuAction[] = [

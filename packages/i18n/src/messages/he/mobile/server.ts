@@ -368,7 +368,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "המשך השרשור",
   "mobile.server.threads.notFound": "השרשור הזה כבר לא נמצא בשרת.",
   "mobile.server.threads.error.start": "לא ניתן להתחיל את השרשור.",
-  "mobile.server.threads.error.send": "לא ניתן לשלוח את ההודעה לשרשור.",
   "mobile.server.threads.error.stop": "לא ניתן לעצור את השרשור.",
   "mobile.server.threads.error.close": "לא ניתן להעביר את השרשור לארכיון.",
   "mobile.server.threads.error.reopen": "לא ניתן לשחזר את השרשור.",

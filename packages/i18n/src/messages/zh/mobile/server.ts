@@ -242,7 +242,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "继续话题",
   "mobile.server.threads.notFound": "此话题已不在服务器上。",
   "mobile.server.threads.error.start": "无法发起话题。",
-  "mobile.server.threads.error.send": "无法将消息发送到话题。",
   "mobile.server.threads.error.stop": "无法停止话题。",
   "mobile.server.threads.error.close": "无法归档话题。",
   "mobile.server.threads.error.reopen": "无法恢复话题。",

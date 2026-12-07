@@ -288,7 +288,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Продолжить ветку",
   "mobile.server.threads.notFound": "Этой ветки больше нет на сервере.",
   "mobile.server.threads.error.start": "Не удалось начать ветку.",
-  "mobile.server.threads.error.send": "Не удалось отправить сообщение в ветку.",
   "mobile.server.threads.error.stop": "Не удалось остановить ветку.",
   "mobile.server.threads.error.close": "Не удалось архивировать ветку.",
   "mobile.server.threads.error.reopen": "Не удалось восстановить ветку.",

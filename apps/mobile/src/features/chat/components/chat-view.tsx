@@ -68,7 +68,7 @@ import {
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
@@ -735,17 +735,18 @@ export function ChatView({
     );
   };
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
-  // A quiet return to the app counts as online: the chat keeps its look, and its requests wait.
   const serverOnline = showsOnline(server);
+  const liveConnection = server?.state === "online";
   // The mic beside the main control dictates into the draft, and only Send makes it a message.
   // Leaving the chat or losing the server stops listening and keeps the words.
   const dictation = useComposerDictation({
-    enabled: isFocused && serverOnline && canSend && !readOnly && !notice,
+    enabled: isFocused && liveConnection && canSend && !readOnly && !notice,
     focused: isFocused,
     draft,
     onDraft: setDraft,
   });
   const writable = canSend && !readOnly && !notice;
+  const canAct = canUseChatActions(server, writable);
   const voiceMissing = !speechNative;
   const composerDictation = useComposerDictationWithSettings(dictation);
   // Hands-free, as the voice pane on desktop: the agent hears a pause as the end of a turn, and its
@@ -758,7 +759,7 @@ export function ChatView({
   const gptLive = useGptLiveConversation({
     active: target.kind === "agent" && gptLiveChosen && serverLiveVoice && liveVoiceWebRtc !== null,
     enabled: isFocused && writable,
-    online: serverOnline,
+    online: liveConnection,
     focused: isFocused,
     foreground: foregroundVisit,
     agentId: target.id,
@@ -769,7 +770,7 @@ export function ChatView({
   });
   const phoneLive = useLiveConversation({
     enabled: isFocused && writable && !gptLive.open,
-    online: serverOnline,
+    online: liveConnection,
     focused: isFocused,
     foreground: foregroundVisit,
     conversation,
@@ -791,7 +792,7 @@ export function ChatView({
       : (target.members.find((member) => member.id === (live.speakerId ?? channelLeadAgentId)) ?? null);
   // Not gated on `appActive`. Notification Center and other system overlays make iOS report the app
   // inactive, and a request must stay with its typed value. It goes when the app leaves.
-  const showBrowserRequests = serverOnline && foregroundVisit && isFocused && !readOnly;
+  const showBrowserRequests = canAct && foregroundVisit && isFocused;
   // The main control of an empty composer: a live conversation in an agent chat, as on desktop. A
   // channel has no one conversation to follow, so there only the dictation mic beside it listens.
   // With no voice ready, the tap opens Settings > Voice, where the user downloads Supertonic 3 or adds
@@ -1167,7 +1168,7 @@ export function ChatView({
 
   /** A card in the chat sends its text as a new message, as Continue after a sign-in on desktop. */
   function sendCardText(text: string): boolean {
-    if (!writable || !serverOnline) return false;
+    if (!canAct) return false;
     deliver(text, null, []);
     return true;
   }
@@ -1250,14 +1251,14 @@ export function ChatView({
       if (message.state === "waiting" || message.state === "failed")
         statuses.set(outboxRowId(message), {
           message,
-          online: serverOnline,
+          online: liveConnection,
           showStatus: message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
           edit: () => void editOutboxMessage.current(message.clientMessageId),
           cancel: () => void outbox.cancel(message.clientMessageId),
         });
     return statuses;
-  }, [outboxMessages, serverOnline, outbox]);
+  }, [outboxMessages, liveConnection, outbox]);
 
   const replyToMessage = useCallback((message: ChatBubbleMessage) => {
     setReplyTarget(message);
@@ -1408,7 +1409,7 @@ export function ChatView({
                   sending={Boolean(sendingMessage)}
                   awaitingTurn={awaitingTurn}
                   keyboardOffset={keyboardOffset}
-                  canSend={serverOnline && canSend}
+                  canSend={canAct}
                   online={serverOnline}
                   activity={activity}
                   activities={activities}
@@ -1468,9 +1469,7 @@ export function ChatView({
                   onSelectionChange={changeSelection}
                   onDismissSelection={dismissSelection}
                   muted={muted}
-                  showStarter={
-                    showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
-                  }
+                  showStarter={showStarter && writable && ready && !activity && projectedMessages.length === 0}
                   topInset={insets.top}
                   onRetryHistory={fetchHistory}
                   focusMessageId={focusMessageId}
@@ -1503,6 +1502,7 @@ export function ChatView({
                 <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
                   <ConnectionStatus
                     server={server}
+                    usable={ready}
                     // The history waits for the server: the chat says so under the reconnect status.
                     note={
                       !ready && !server?.initialConnectionPending && !serverOnline
@@ -1525,7 +1525,7 @@ export function ChatView({
                             })
                           }
                           openBrowser={
-                            browserAllowed && browserViewAvailable
+                            liveConnection && browserAllowed && browserViewAvailable
                               ? () =>
                                   router.push({
                                     pathname: "/browser/[agentId]",

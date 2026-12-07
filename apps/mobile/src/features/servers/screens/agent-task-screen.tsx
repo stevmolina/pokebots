@@ -1,9 +1,7 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentTask, RespondToPromptInput } from "@pokebots/contracts/ipc";
-import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -28,6 +26,7 @@ import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
+import type { OutboxRowStatus } from "@/features/chat/components/chat-outbox-status";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useRowsAfterOpenTransition } from "@/features/chat/components/chat-view";
 import { useAgentModelButton } from "@/features/chat/components/use-agent-model-button";
@@ -45,6 +44,7 @@ import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useMessagePins } from "@/features/chat/components/use-message-pins";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
+import { useOutbox } from "@/features/chat/context/outbox-context";
 import { branchDividerRowId } from "@/features/chat/model/branch-points";
 import { mentionDraft } from "@/features/chat/model/chat-mentions";
 import {
@@ -57,19 +57,17 @@ import {
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { setMainSession } from "@/features/chat/model/main-session";
+import { type OutboxTarget, outboxChatMessage, outboxRowId, outboxTargetKey } from "@/features/chat/model/outbox";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
   type TurnStepsSummary,
 } from "@/features/chat/model/turn-thinking";
-import { uploadChatAttachments } from "@/features/chat/model/upload-chat-attachments";
 import { useAgentMentionReferences } from "@/features/chat/model/use-agent-mention-references";
 import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-skills";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
-import { deliverAgentTaskMessage } from "@/features/servers/model/send-task-message";
-import { taskStartId } from "@/features/servers/model/task-start-id";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
@@ -83,8 +81,7 @@ import {
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
-import { addStartedTask } from "@/features/workspace/model/task-cache";
+import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
 import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { MenuAction } from "@/shared/components/menu-view";
@@ -98,20 +95,11 @@ const NO_MESSAGES: never[] = [];
 /** The item of the thread's menu that opens the pinned messages. */
 const PINS_ACTION = "pinned-messages";
 const NO_ALIASES: ReadonlyMap<string, string> = new Map();
-/** As in the agent's chat: a host starts a turn within a second or two; this only ends a wait for a turn that never shows. */
-const AWAIT_TURN_MS = 10_000;
-/**
- * The client ids of thread messages. A failed send can still have stored its message on the server
- * (the answer got lost), so a send again of the same message, which the failure put back in the
- * composer, sends the same id and the server stores no second copy.
- */
-const taskMessageId = retryOperationIds(() => Crypto.randomUUID());
-
 /**
  * One thread of an agent, laid out as the agent's chat: the same header, message list and composer.
  * The agent's name in the header opens the thread menu, the header has the thread's actions in place
  * of the browser. The composer has files only on a host with `agent-thread-files-v1`: `agent-tasks-v1`
- * carries text only. The files upload when the person sends, and a failed send keeps them. The task id
+ * carries text only. The outbox keeps messages and files until delivery. The task id
  * `DRAFT_THREAD_ID` is a new thread: its first message starts the thread, as on desktop.
  */
 export function AgentTaskScreen() {
@@ -215,16 +203,11 @@ function AgentTaskChat({
     servers,
     agents,
     canUseTasks,
+    knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
-    uploadAttachment,
-    discardAttachment,
-    startAgentTask,
     loadAgentTasks,
     loadAgentTaskConversation,
-    sendAgentTaskMessage,
-    changeQueue,
-    controlAgentTask,
     respondToTaskPrompt,
     respondToApproval,
     readsWholeApprovals,
@@ -379,7 +362,7 @@ function AgentTaskChat({
   const questionForm = useQuestionPrompt(
     agentId,
     activePrompt?.kind === "question" ? activePrompt : undefined,
-    online,
+    canUseChatActions(server, Boolean(task)),
     respond,
   );
   // The composer answers only after the person chooses it in the form. A private answer has its own field.
@@ -457,14 +440,12 @@ function AgentTaskChat({
   );
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const filesAllowed = canAttachThreadFiles(serverId);
+  const { store: outbox, snapshot: outboxSnapshot } = useOutbox("task");
+  const knownChecks = knownServerChecks(serverId);
+  const filesAllowed = canAttachThreadFiles(serverId) || knownChecks?.canAttachThreadFiles(serverId) === true;
   const attachments = useChatAttachments([], undefined, () => attachmentSupport(serverId));
   // The card's open progress, shared with the composer, as in the agent's chat.
   const menuProgress = useSharedValue(0);
-  // As in the agent's chat: after the host takes the message, the activity row waits for the turn,
-  // the reply or a failure. Task events can arrive after the read that holds the reply.
-  const [awaitingTurn, setAwaitingTurn] = useState(false);
   const ready = isDraft || Boolean(conversation.data);
   const rowsShown = useRowsAfterOpenTransition();
   const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
@@ -492,7 +473,84 @@ function AgentTaskChat({
     if (shownWithoutFocus) setUnreadOpening("done");
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
-  const canSend = online && (!isDraft || enabled);
+  const canSend = (canUseTasks(serverId) || knownChecks?.canUseTasks(serverId) === true) && (isDraft || Boolean(task));
+  const destination: OutboxTarget = {
+    kind: "task",
+    serverId,
+    agentId,
+    taskId: isDraft ? null : taskId,
+    reopen: closed,
+    expectedTurnId: activeTurnId,
+  };
+  const outboxKey = outboxTargetKey(destination);
+  const pending = useMemo(
+    () =>
+      outboxSnapshot.messages.filter(
+        (message) =>
+          outboxTargetKey(message.target) === outboxKey && !outboxSnapshot.editing.has(message.clientMessageId),
+      ),
+    [outboxSnapshot.messages, outboxSnapshot.editing, outboxKey],
+  );
+  const composerError =
+    sendError ?? (outboxSnapshot.storageFailed && pending.length ? t("mobile.chat.outbox.saveFailed") : null);
+  const sending = pending.find((message) => message.state === "sending");
+  const upload = sending ? outboxSnapshot.uploads.get(sending.clientMessageId) : undefined;
+  const starting = isDraft && pending.length > 0;
+  const started = isDraft ? pending.find((message) => message.state === "sent") : undefined;
+  useEffect(() => {
+    if (!isFocused || !started?.messageId) return;
+    outbox.settle([started.clientMessageId]);
+    router.setParams<"/task/[taskId]">({ taskId: started.messageId });
+  }, [isFocused, outbox, started]);
+
+  const [edits] = useState(() => new Set<string>());
+  const editingTarget = useRef<string | null>(null);
+  useEffect(() => {
+    editingTarget.current = outboxKey;
+    return () => {
+      editingTarget.current = null;
+      outbox.stopEditing(edits);
+      edits.clear();
+    };
+  }, [outboxKey, outbox, edits]);
+  const editMessage = useCallback(
+    async (id: string) => {
+      try {
+        const restored = await outbox.edit(id);
+        if (!restored) return;
+        if (editingTarget.current !== outboxKey) {
+          outbox.stopEditing([id]);
+          return;
+        }
+        edits.add(id);
+        setDraft((current) => (current ? [restored.text, current].filter(Boolean).join("\n") : restored.text));
+        attachments.restore(restored.files);
+      } catch (error) {
+        setSendError(errorMessage(error, t("mobile.chat.outbox.editFailed")));
+      }
+    },
+    [outbox, edits, attachments, errorMessage, t, outboxKey],
+  );
+  const pendingRows = useMemo(
+    () => pending.map((message) => outboxChatMessage(message, (file) => outbox.previewUri(message, file))),
+    [outbox, pending],
+  );
+  const outboxStatuses = useMemo(() => {
+    const statuses = new Map<string, OutboxRowStatus>();
+    const lastWaiting = pending.findLast((message) => message.state === "waiting");
+    for (const message of pending) {
+      const id = message.clientMessageId;
+      statuses.set(outboxRowId(message), {
+        message,
+        online: enabled,
+        showStatus: message === lastWaiting || message.state === "failed",
+        retry: () => outbox.retry(id),
+        edit: () => void editMessage(id),
+        cancel: () => void outbox.cancel(id),
+      });
+    }
+    return statuses;
+  }, [pending, enabled, outbox, editMessage]);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
@@ -507,7 +565,7 @@ function AgentTaskChat({
   // As in the agent's chat: the mic beside the main control dictates into the draft, and only Send
   // makes it a message. Losing the server or a screen on top stops listening and keeps the words.
   const dictation = useComposerDictation({
-    enabled: isFocused && canSend,
+    enabled: isFocused && enabled && canSend,
     focused: isFocused,
     draft,
     onDraft: setDraft,
@@ -531,7 +589,7 @@ function AgentTaskChat({
     onOpen: openInfo,
   });
   // As in the agent's chat: a password or a code is typed where the composer is.
-  const showBrowserRequests = online && foregroundVisit && isFocused;
+  const showBrowserRequests = canUseChatActions(server, canSend) && foregroundVisit && isFocused;
   // Dictation and the attachment card keep the composer until they close: replacing it would end them.
   const keepsComposer = dictating || attachments.menuOpen;
   const secretRequest = showBrowserRequests && !keepsComposer ? taskBrowserRequests.find(asksForSecret) : undefined;
@@ -544,123 +602,31 @@ function AgentTaskChat({
   );
   const accent = useMemo(() => voiceAccent(palette), [palette]);
 
-  const tailUserIndex = messages.findLastIndex((row) => row.kind === "message" && row.author === "user");
-  const turnShown = Boolean(activity || activeTurnId) || tailUserIndex < messages.length - 1;
-  useEffect(() => {
-    if (awaitingTurn && turnShown) setAwaitingTurn(false);
-  }, [awaitingTurn, turnShown]);
-  useEffect(() => {
-    if (!awaitingTurn) return;
-    const timer = setTimeout(() => setAwaitingTurn(false), AWAIT_TURN_MS);
-    return () => clearTimeout(timer);
-  }, [awaitingTurn]);
-
-  /**
-   * As in a chat, the text leaves the composer at once; a failed send puts it back in an empty composer.
-   * The files stay in the composer until the host takes the message, because they upload first.
-   */
-  async function send(value: string, busy?: BusySendAction) {
+  function send(value: string, busy?: BusySendAction) {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
-    // The files of a send in progress are still in the composer, so they do not go twice. A second
-    // start of a new thread would make a second thread.
-    if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return;
+    if ((!text && files.length === 0) || !canSend || starting) return;
     if (files.length > INPUT_LIMITS.attachments) {
       void haptics.notification("error");
       setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
       return;
     }
-    setDraft("");
-    setSendError(null);
-    Keyboard.dismiss();
-    void haptics.impact();
-    // While the agent asks a question and the person chose to reply here, the text is the answer.
-    // Files still go as a message, as in the agent's chat.
     if (answersQuestion && files.length === 0) {
-      if (!questionForm.disabled) questionForm.answer([mentionDraft(text).text]);
-      return;
-    }
-    /** Uploads the files as drafts, then sends; a failure discards the drafts that uploaded. */
-    const withFiles = <R,>(deliver: (attachmentDraftIds: string[]) => Promise<R>) =>
-      uploadChatAttachments(files, {
-        upload: (file, onProgress) => uploadAttachment(agentId, file, serverId, onProgress),
-        discard: (id) => discardAttachment(agentId, id, serverId),
-        send: deliver,
-      });
-    // A new thread starts with this message, and the screen then shows the thread.
-    if (isDraft) {
-      setSending(true);
-      const start = taskStartId(
-        serverId,
-        agentId,
-        text,
-        files.map((file) => file.id),
-      );
-      try {
-        const started = await withFiles((attachmentDraftIds) =>
-          startAgentTask({ agentId, text, attachmentDraftIds, clientMessageId: start.id }, serverId),
-        );
-        attachments.clear();
-        // The thread shows in the menu before its list event arrives.
-        addStartedTask(queryClient, queryScope, serverId, started);
-        router.setParams<"/task/[taskId]">({ taskId: started.id });
-      } catch (error) {
-        start.failed();
-        void haptics.notification("error");
-        setDraft((current) => (current.trim() ? current : value));
-        setSendError(errorMessage(error, t("mobile.server.threads.error.start")));
-        setSending(false);
+      if (!questionForm.disabled) {
+        questionForm.answer([mentionDraft(text).text]);
+        setDraft("");
+        Keyboard.dismiss();
       }
       return;
     }
-    // As in the agent's chat: a message to an idle task moves to the top of the chat when its row
-    // shows. A running task takes the message into its turn or its queue, so the list only goes to the end.
-    const startsTurn = activeTurnId === null;
-    if (startsTurn && ready) motion.beginSend();
-    else motion.scrollToLatest();
-    setSending(true);
-    const message = taskMessageId([serverId, agentId, taskId, text, files.map((file) => file.id)]);
-    try {
-      await deliverAgentTaskMessage({
-        closed,
-        reopen: () => controlAgentTask("reopen", { agentId, taskId }, serverId),
-        send: async () => {
-          const turnId = activeTurnId;
-          const receipt = await withFiles((attachmentDraftIds) =>
-            sendAgentTaskMessage(
-              {
-                agentId,
-                taskId,
-                text,
-                attachmentDraftIds,
-                clientMessageId: message.id,
-                ...(busy === "queue" ? { queueOnly: true } : {}),
-              },
-              serverId,
-            ),
-          );
-          // Steer: the message the host queued goes into the running turn, as Steer on its queue row.
-          // A failed steer leaves it in the queue.
-          const queued = receipt.deliveries.find((delivery) => delivery.status === "queued");
-          if (busy === "steer" && turnId && queued) {
-            await changeQueue(agentId, serverId, "steer", { deliveryId: queued.id, expectedTurnId: turnId }).catch(
-              () => undefined,
-            );
-          }
-          return receipt;
-        },
-      });
-      attachments.clear();
-      if (startsTurn) setAwaitingTurn(true);
-    } catch (error) {
-      message.failed();
-      motion.cancelSend();
-      void haptics.notification("error");
-      setDraft((current) => (current.trim() ? current : value));
-      setSendError(errorMessage(error, t("mobile.server.threads.error.send")));
-    } finally {
-      setSending(false);
-    }
+    outbox.add(destination, { text, files, busy, replyToMessageId: null }, [...edits]);
+    edits.clear();
+    setDraft("");
+    setSendError(null);
+    attachments.clear();
+    Keyboard.dismiss();
+    void haptics.impact();
+    motion.scrollToLatest();
   }
 
   if (!task && !isDraft) {
@@ -761,10 +727,19 @@ function AgentTaskChat({
           rowsShown={rowsShown}
           target={target}
           motion={motion}
-          sending={sending}
-          awaitingTurn={awaitingTurn}
+          sending={Boolean(sending)}
+          upload={
+            sending && upload
+              ? {
+                  ...upload,
+                  messageId: outboxRowId(sending),
+                  cancel: () => outbox.cancelUpload(sending.clientMessageId),
+                }
+              : undefined
+          }
+          awaitingTurn={false}
           keyboardOffset={keyboardOffset}
-          canSend={canSend}
+          canSend={canUseChatActions(server, canSend)}
           online={online}
           activity={activity}
           historyState={
@@ -791,7 +766,8 @@ function AgentTaskChat({
           readsWholeApprovals={readsWholeApprovals(serverId)}
           onLoadWholeApproval={(approval) => readWholeApproval(serverId, approval)}
           foreground={foreground}
-          messages={messages}
+          messages={pendingRows.length ? [...messages, ...pendingRows] : messages}
+          outboxStatuses={outboxStatuses}
           turnSummaries={turnSummaries}
           onOpenTurn={isDraft ? undefined : openTurn}
           messageAliases={NO_ALIASES}
@@ -827,7 +803,7 @@ function AgentTaskChat({
         >
           {pullOn ? <ChatEndPullRing pull={endPull} target={target} /> : null}
           <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-            <ConnectionStatus server={server} />
+            <ConnectionStatus server={server} usable={canSend} />
           </View>
           {showBrowserRequests
             ? taskBrowserRequests
@@ -840,7 +816,7 @@ function AgentTaskChat({
                       respondToBrowserTakeover(serverId, { requestId: request.requestId, decision })
                     }
                     openBrowser={
-                      browserAllowed && browserViewAvailable
+                      enabled && browserAllowed && browserViewAvailable
                         ? () =>
                             router.push({
                               pathname: "/browser/[agentId]",
@@ -851,13 +827,13 @@ function AgentTaskChat({
                   />
                 ))
             : null}
-          {sendError ? (
+          {composerError ? (
             <Typography.Paragraph
               accessibilityRole="alert"
               className="bg-background py-2 text-danger-text"
               style={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}
             >
-              {sendError}
+              {composerError}
             </Typography.Paragraph>
           ) : null}
           {secretRequest ? (
@@ -911,7 +887,7 @@ function AgentTaskChat({
                       ))
               }
               bottomInset={insets.bottom}
-              disabled={!canSend || (sending && (isDraft || attachments.items.length > 0))}
+              disabled={!canSend || starting}
               attachments={filesAllowed ? attachments : undefined}
               menuOpen={attachments.menuOpen}
               menuProgress={menuProgress}
@@ -923,7 +899,7 @@ function AgentTaskChat({
               raised={raised}
               modelButton={modelButton}
               onChangeDraft={setDraft}
-              onSend={(text, busy) => void send(text, busy)}
+              onSend={send}
               busySend={answersQuestion ? undefined : busySend.choice}
               onStop={task?.state === "running" && !answersQuestion ? () => threadActions.run(task, "stop") : undefined}
               stopping={task ? threadActions.acting(task) : false}

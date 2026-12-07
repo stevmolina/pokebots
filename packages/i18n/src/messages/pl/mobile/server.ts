@@ -289,7 +289,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Kontynuuj wątek",
   "mobile.server.threads.notFound": "Tego wątku nie ma już na serwerze.",
   "mobile.server.threads.error.start": "Nie udało się rozpocząć wątku.",
-  "mobile.server.threads.error.send": "Nie udało się wysłać wiadomości do wątku.",
   "mobile.server.threads.error.stop": "Nie udało się zatrzymać wątku.",
   "mobile.server.threads.error.close": "Nie udało się zarchiwizować wątku.",
   "mobile.server.threads.error.reopen": "Nie udało się przywrócić wątku.",

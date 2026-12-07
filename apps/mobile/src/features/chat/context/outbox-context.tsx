@@ -1,4 +1,5 @@
 import { classifyFailure } from "@pokebots/telemetry";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import {
   createContext,
@@ -10,13 +11,16 @@ import {
   useSyncExternalStore,
 } from "react";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
-import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
+import { deliverAgentTaskMessage } from "@/features/servers/model/send-task-message";
 import { donateShareTarget } from "@/features/share/model/share-extension";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { queryKeys } from "@/features/workspace/model/query-keys";
+import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
@@ -30,26 +34,25 @@ import {
 } from "../model/outbox-store";
 import { uploadChatAttachments } from "../model/upload-chat-attachments";
 
-const OutboxContext = createContext<OutboxStore | null>(null);
+const OutboxContext = createContext<{ chat: OutboxStore; task: OutboxStore } | null>(null);
 const NO_SERVERS: ReadonlySet<string> = new Set();
 
 interface AccountOutbox {
   store: OutboxStore;
-  /** Reads the workspace that sends now. A send in flight keeps the one that started it. */
-  workspace: { current: (() => MobileWorkspaceContextValue) | null };
+  delivery: { current: ((message: OutboxMessage, delivery: OutboxDelivery) => Promise<OutboxDeliveryResult>) | null };
 }
 
 // One outbox per account for the whole run. A sign-out and a sign-in to the same account use it
 // again: a second store would read the same file while the first one still writes it.
 const accountOutboxes = new Map<string, AccountOutbox>();
 
-function createAccountOutbox(scope: string | null): AccountOutbox {
-  const workspace: AccountOutbox["workspace"] = { current: null };
+function createAccountOutbox(scope: string | null, kind: "chat" | "task"): AccountOutbox {
+  const delivery: AccountOutbox["delivery"] = { current: null };
   const store = new OutboxStore({
-    storage: scope ? createOutboxFiles(scope) : null,
-    deliver: async (message, delivery) => {
-      if (!workspace.current) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
-      return deliverOutboxMessage(workspace.current(), message, delivery);
+    storage: scope ? createOutboxFiles(scope, kind === "task" ? "task-outbox" : "outbox") : null,
+    deliver: async (message, controls) => {
+      if (!delivery.current) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
+      return delivery.current(message, controls);
     },
     describeError: (error) => {
       const { t, errorMessage } = currentText();
@@ -58,16 +61,17 @@ function createAccountOutbox(scope: string | null): AccountOutbox {
     reportFailure: (error) => reportMobileNotification({ code: classifyFailure(error) }, "turn", "banner"),
     randomId: Crypto.randomUUID,
   });
-  return { store, workspace };
+  return { store, delivery };
 }
 
-function accountOutbox(scope: string | null): AccountOutbox {
+function accountOutbox(scope: string | null, kind: "chat" | "task"): AccountOutbox {
   // Signed out: nothing to keep, and nothing to send.
-  if (!scope) return createAccountOutbox(null);
-  let outbox = accountOutboxes.get(scope);
+  if (!scope) return createAccountOutbox(null, kind);
+  const key = JSON.stringify([scope, kind]);
+  let outbox = accountOutboxes.get(key);
   if (!outbox) {
-    outbox = createAccountOutbox(scope);
-    accountOutboxes.set(scope, outbox);
+    outbox = createAccountOutbox(scope, kind);
+    accountOutboxes.set(key, outbox);
   }
   return outbox;
 }
@@ -80,10 +84,14 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   // The provider reads the workspace when it sends, so a message for an agent does not render the app again.
   const readWorkspace = useMobileWorkspaceReader();
   const { session } = useMobileSession();
-  const [{ store, workspace: current }] = useState(() =>
-    accountOutbox(session ? `${session.apiUrl}:${session.user.id}` : null),
-  );
-  current.current = readWorkspace;
+  const queryClient = useQueryClient();
+  const queryScope = useQueryScope();
+  // An older mobile bundle can still read its chat queue after a rollback.
+  const [accounts] = useState(() => {
+    const scope = session ? `${session.apiUrl}:${session.user.id}` : null;
+    return { chat: accountOutbox(scope, "chat"), task: accountOutbox(scope, "task") };
+  });
+  const stores = useMemo(() => ({ chat: accounts.chat.store, task: accounts.task.store }), [accounts]);
   const onlineKey = useMobileWorkspaceSelector((workspace) =>
     workspace.servers
       .filter((server) => server.state === "online")
@@ -93,18 +101,30 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   );
   const online = useMemo(() => new Set(onlineKey ? onlineKey.split("\n") : []), [onlineKey]);
   useEffect(() => {
-    void store.load();
-  }, [store]);
+    void stores.chat.load();
+    void stores.task.load();
+    return () => {
+      stores.chat.setOnline(NO_SERVERS);
+      stores.task.setOnline(NO_SERVERS);
+    };
+  }, [stores]);
+  // An in-flight send keeps the workspace that started it.
   useEffect(() => {
-    store.setOnline(online);
-  }, [store, online]);
-  // After sign-out nothing starts. A send in flight still saves its result for this account.
-  useEffect(() => () => store.setOnline(NO_SERVERS), [store]);
-  return <OutboxContext value={store}>{children}</OutboxContext>;
+    const deliver = (message: OutboxMessage, controls: OutboxDelivery) =>
+      deliverOutboxMessage(readWorkspace(), message, controls, queryClient, queryScope);
+    for (const account of Object.values(accounts)) {
+      account.delivery.current = deliver;
+      account.store.setOnline(online);
+    }
+    return () => {
+      for (const account of Object.values(accounts)) account.delivery.current = null;
+    };
+  }, [accounts, readWorkspace, queryClient, queryScope, online]);
+  return <OutboxContext value={stores}>{children}</OutboxContext>;
 }
 
-export function useOutbox(): { store: OutboxStore; snapshot: OutboxSnapshot } {
-  const store = useContext(OutboxContext);
+export function useOutbox(kind: "chat" | "task" = "chat"): { store: OutboxStore; snapshot: OutboxSnapshot } {
+  const store = useContext(OutboxContext)?.[kind];
   if (!store) throw new Error("OutboxProvider is missing.");
   const snapshot = useSyncExternalStore(store.subscribe, store.snapshot);
   return { store, snapshot };
@@ -114,8 +134,11 @@ async function deliverOutboxMessage(
   workspace: MobileWorkspaceContextValue,
   message: OutboxMessage,
   delivery: OutboxDelivery,
+  queryClient: ReturnType<typeof useQueryClient>,
+  scope: ReturnType<typeof useQueryScope>,
 ): Promise<OutboxDeliveryResult> {
   const { target } = message;
+  if (target.kind === "task") return deliverTaskMessage(workspace, message, target, delivery, queryClient, scope);
   const control = { cancelled: delivery.cancelled, progress: delivery.progress, fileProgress: delivery.fileProgress };
   if (target.kind === "agent") {
     const repeatSafe = workspace.canRetryMessage(target.serverId);
@@ -177,4 +200,54 @@ async function deliverOutboxMessage(
     },
   });
   return { messageId: null };
+}
+
+async function deliverTaskMessage(
+  workspace: MobileWorkspaceContextValue,
+  message: OutboxMessage,
+  target: Extract<OutboxMessage["target"], { kind: "task" }>,
+  delivery: OutboxDelivery,
+  queryClient: ReturnType<typeof useQueryClient>,
+  scope: ReturnType<typeof useQueryScope>,
+): Promise<OutboxDeliveryResult> {
+  const { serverId, agentId, taskId } = target;
+  // Task start receipts were added after the message retry capability. Older hosts can start twice.
+  const repeatSafe = taskId !== null && workspace.canRetryMessage(serverId);
+  const send = () =>
+    uploadChatAttachments(delivery.files, {
+      cancelled: delivery.cancelled,
+      progress: delivery.progress,
+      fileProgress: delivery.fileProgress,
+      upload: (file, onProgress) =>
+        withUploadCancel(file, delivery.cancelled, () =>
+          workspace.uploadAttachment(agentId, file, serverId, onProgress),
+        ),
+      discard: (id) => workspace.discardAttachment(agentId, id, serverId),
+      send: async (attachmentDraftIds) => {
+        await delivery.beforeStore(repeatSafe);
+        const input = { agentId, text: message.text, attachmentDraftIds, clientMessageId: message.clientMessageId };
+        if (taskId === null) {
+          const task = await workspace.startAgentTask(input, serverId);
+          addStartedTask(queryClient, scope, serverId, task);
+          return { messageId: task.id };
+        }
+        const receipt = await workspace.sendAgentTaskMessage(
+          { ...input, taskId, ...(message.busy === "queue" ? { queueOnly: true } : {}) },
+          serverId,
+        );
+        const queued = receipt.deliveries.find((item) => item.status === "queued");
+        if (message.busy === "steer" && target.expectedTurnId && queued)
+          await workspace
+            .changeQueue(agentId, serverId, "steer", { deliveryId: queued.id, expectedTurnId: target.expectedTurnId })
+            .catch(() => undefined);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.agentTaskConversation(scope, serverId, taskId) });
+        return { messageId: null };
+      },
+    });
+  if (taskId === null) return send();
+  return deliverAgentTaskMessage({
+    closed: target.reopen && message.firstAttemptAt === null,
+    reopen: () => workspace.controlAgentTask("reopen", { agentId, taskId }, serverId),
+    send,
+  });
 }

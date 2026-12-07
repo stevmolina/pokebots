@@ -483,8 +483,8 @@ starting container every 0.25 s (`POLL_SECONDS`).
 install and archive. `sudo openbot-vps-update install` installs the staged build from the shell. Each
 install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with the seconds from the
 stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`) and of each phase.
-`journalctl -u openbot-vps-update -u openbot-vps-update-stage -u openbot-vps-update-precopy -u
-openbot-vps-update-archive` shows what the host did. To restore an archive by hand, stop the
+`journalctl -u openbot-vps-update -u openbot-vps-update-stage -u 'openbot-vps-update-precopy*' -u
+'openbot-vps-update-archive*'` shows what the host did. To restore an archive by hand, stop the
 container, empty the volume folder and extract the archive into it with `tar --numeric-owner`.
 `scripts/vps-update-e2e.ts` checks the request flow, the build rule, the mirror and the rollback.
 

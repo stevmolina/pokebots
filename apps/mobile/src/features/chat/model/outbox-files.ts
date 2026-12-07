@@ -8,9 +8,9 @@ import type { OutboxStorage } from "./outbox-store";
  * The outbox of one account, in the app's documents. `messages.json` holds the list. A write goes to
  * `messages.next.json` first, so a restart during a write finds one complete list.
  */
-export function createOutboxFiles(scope: string): OutboxStorage | null {
+export function createOutboxFiles(scope: string, directory: "outbox" | "task-outbox" = "outbox"): OutboxStorage | null {
   if (!FileSystem.documentDirectory) return null;
-  const root = `${FileSystem.documentDirectory}outbox/${encodeURIComponent(scope)}/`;
+  const root = `${FileSystem.documentDirectory}${directory}/${encodeURIComponent(scope)}/`;
   const list = `${root}messages.json`;
   const next = `${root}messages.next.json`;
   const filesOf = (clientMessageId: string) => {

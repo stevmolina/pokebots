@@ -10,6 +10,14 @@ import type { ImageDimensions } from "./image-dimensions";
  */
 export type OutboxTarget =
   | { kind: "agent"; serverId: string; agentId: string }
+  | {
+      kind: "task";
+      serverId: string;
+      agentId: string;
+      taskId: string | null;
+      reopen: boolean;
+      expectedTurnId: string | null;
+    }
   | { kind: "channel"; serverId: string; channelId: string; recipientAgentId: string | null };
 
 /**
@@ -105,6 +113,7 @@ export function outboxChatKey(target: { kind: "agent" | "channel"; serverId: str
 }
 
 export function outboxTargetKey(target: OutboxTarget): string {
+  if (target.kind === "task") return JSON.stringify(["task", target.serverId, target.agentId, target.taskId]);
   return outboxChatKey({
     kind: target.kind,
     serverId: target.serverId,
@@ -157,6 +166,22 @@ function decodeTarget(value: unknown): OutboxTarget | null {
   if (!isDynamicRecord(value) || !isString(value.serverId) || !value.serverId) return null;
   if (value.kind === "agent" && isString(value.agentId) && value.agentId)
     return { kind: "agent", serverId: value.serverId, agentId: value.agentId };
+  if (
+    value.kind === "task" &&
+    isString(value.agentId) &&
+    value.agentId &&
+    isNullableString(value.taskId) &&
+    isBoolean(value.reopen) &&
+    isNullableString(value.expectedTurnId)
+  )
+    return {
+      kind: "task",
+      serverId: value.serverId,
+      agentId: value.agentId,
+      taskId: value.taskId,
+      reopen: value.reopen,
+      expectedTurnId: value.expectedTurnId,
+    };
   if (
     value.kind === "channel" &&
     isString(value.channelId) &&

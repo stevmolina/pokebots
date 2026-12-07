@@ -251,7 +251,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Diziye devam et",
   "mobile.server.threads.notFound": "Bu dizi artık sunucuda değil.",
   "mobile.server.threads.error.start": "Dizi başlatılamadı.",
-  "mobile.server.threads.error.send": "Mesaj diziye gönderilemedi.",
   "mobile.server.threads.error.stop": "Dizi durdurulamadı.",
   "mobile.server.threads.error.close": "Dizi arşivlenemedi.",
   "mobile.server.threads.error.reopen": "Dizi geri yüklenemedi.",
