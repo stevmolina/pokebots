@@ -81,4 +81,14 @@ export const messages = defineMessages("update", {
   "update.required.download": "Download Pokebots",
   "update.required.continue": "Continue without updating",
   "update.required.failed": "The update did not finish.",
+
+  // The centered full-screen update view shown when restarting into an update.
+  "update.screen.readyTitle": "Update ready",
+  "update.screen.readySubtitle": "Restart to finish. It takes a few seconds.",
+  "update.screen.installingTitle": "Installing update",
+  "update.screen.installingSubtitle": "Restarting to finish. It takes a few seconds.",
+  "update.screen.downloadingTitle": "Downloading update",
+  "update.screen.downloadingSubtitle": "Downloading in the background…",
+  "update.screen.downloadLatest": "Download the latest version",
+  "update.screen.hide": "Continue in background",
 });

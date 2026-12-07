@@ -77,4 +77,12 @@ export const messages = {
   "update.required.download": "تنزيل Pokebots",
   "update.required.continue": "المتابعة دون تحديث",
   "update.required.failed": "لم يكتمل التحديث.",
+  "update.screen.readyTitle": "التحديث جاهز",
+  "update.screen.readySubtitle": "أعد التشغيل للإكمال. يستغرق بضع ثوانٍ.",
+  "update.screen.installingTitle": "جارٍ تثبيت التحديث",
+  "update.screen.installingSubtitle": "جارٍ إعادة التشغيل للإكمال. يستغرق بضع ثوانٍ.",
+  "update.screen.downloadingTitle": "جارٍ تنزيل التحديث",
+  "update.screen.downloadingSubtitle": "جارٍ التنزيل في الخلفية…",
+  "update.screen.downloadLatest": "تنزيل أحدث إصدار",
+  "update.screen.hide": "المتابعة في الخلفية",
 } as const satisfies PartialTranslation<typeof source>;

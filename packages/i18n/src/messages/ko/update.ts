@@ -72,4 +72,12 @@ export const messages = {
   "update.required.download": "Pokebots 다운로드",
   "update.required.continue": "업데이트 없이 계속",
   "update.required.failed": "업데이트를 완료하지 못했습니다.",
+  "update.screen.readyTitle": "업데이트 준비됨",
+  "update.screen.readySubtitle": "다시 시작하여 완료하세요. 몇 초 걸립니다.",
+  "update.screen.installingTitle": "업데이트 설치 중",
+  "update.screen.installingSubtitle": "다시 시작하여 완료하는 중입니다. 몇 초 걸립니다.",
+  "update.screen.downloadingTitle": "업데이트 다운로드 중",
+  "update.screen.downloadingSubtitle": "백그라운드에서 다운로드 중…",
+  "update.screen.downloadLatest": "최신 버전 다운로드",
+  "update.screen.hide": "백그라운드에서 계속",
 } as const satisfies PartialTranslation<typeof source>;

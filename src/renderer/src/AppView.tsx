@@ -13,6 +13,7 @@ import { useSetupProviderProps } from "./features/onboarding/setup-provider-prop
 import { useServerScope } from "./features/servers/server-scope";
 import { useServerSelection } from "./features/servers/server-selection";
 import { useSettings } from "./features/settings/settings-context";
+import { AppUpdateOverlay } from "./features/updates/AppUpdateOverlay";
 import { useUpdates } from "./features/updates/updates-context";
 import { WhatsNewOverlay } from "./features/updates/WhatsNewOverlay";
 import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
@@ -228,6 +229,7 @@ export function AppAccessGate() {
           )}
         </Show>
       </Show>
+      <AppUpdateOverlay enabled={!platform.chatWindow && !updateRequired() && !splashShown()} />
       <WhatsNewOverlay
         ready={
           !platform.chatWindow &&
