@@ -148,8 +148,7 @@ if (argv.includes("--skip-prebuild")) {
   // Strict native fingerprints include config, native modules, plugins and configured extra sources.
   // CNG mode excludes generated ios/ from the inputs.
   Object.assign(process.env, env);
-  const expoRequire = createRequire(expo);
-  const { createProjectHashAsync } = expoRequire("@expo/fingerprint") as typeof import("@expo/fingerprint");
+  const { createProjectHashAsync } = require("expo/fingerprint") as typeof import("expo/fingerprint");
   const nativeHash = await createProjectHashAsync(mobileRoot, {
     platforms: ["ios"],
     preset: "strict",
