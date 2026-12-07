@@ -143,7 +143,16 @@ try {
     assert.ok(on.includes(CLOUD_AGENT_RULE), `${provider} instructions have the cloud agent rule`);
     assert.ok(!off.includes(CLOUD_AGENT_RULE), `${provider} instructions without Agent Computer leave it out`);
   }
-  for (const phrase of ["Cloud agent", "cloud machine", "cloud computer", "at once", "do not offer", "computer_list"])
+  for (const phrase of [
+    "Agent Computer",
+    "cloud agent",
+    "cloud machine",
+    "cloud computer",
+    "not local Computer Use",
+    "at once",
+    "do not offer",
+    "computer_list",
+  ])
     assert.ok(CLOUD_AGENT_RULE.includes(phrase), phrase);
   assert.match(CLOUD_AGENT_RULE, /Talk about it starts nothing/u);
   assert.match(CLOUD_AGENT_RULE, /open it or to work on it/u);

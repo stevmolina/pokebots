@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { Brain, MessageCircle } from "../../icons";
+import { Brain, MessageCircle, Monitor } from "../../icons";
 import { Spinner } from "../../surface";
 import { useText } from "../../text";
 import {
@@ -11,8 +11,8 @@ import {
 } from "./integration-steps";
 
 /**
- * One Second Brain or Rooms step as a small chip: the app's icon, or a spinner while it runs, the
- * action and what it worked on. "Searched brain · pricing", "Posted in · r_71zrs7cv5b".
+ * One Second Brain, Rooms or Agent Computer step as a small chip: the app's icon, or a spinner while
+ * it runs, the action and what it worked on. "Searched brain · pricing", "Posted in · launch".
  */
 export function IntegrationChip(props: { step: IntegrationStep; running?: boolean | undefined }) {
   const { t } = useText();
@@ -21,7 +21,9 @@ export function IntegrationChip(props: { step: IntegrationStep; running?: boolea
     <span class="integration-chip" data-app={props.step.app} data-running={props.running ? "" : undefined}>
       <span class="integration-chip-icon" aria-hidden="true">
         <Show when={!props.running} fallback={<Spinner size="sm" />}>
-          {props.step.app === "brain" ? <Brain /> : <MessageCircle />}
+          <Show when={props.step.app !== "computer"} fallback={<Monitor />}>
+            {props.step.app === "brain" ? <Brain /> : <MessageCircle />}
+          </Show>
         </Show>
       </span>
       <span class="integration-chip-action">{t(integrationStepLabel(props.step, props.running === true))}</span>

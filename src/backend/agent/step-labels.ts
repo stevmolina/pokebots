@@ -75,11 +75,19 @@ function mcpCall(item: ThreadItem): { server: string; tool: string; input: unkno
   return server && tool ? { server, tool, input: getRecord(item, "arguments") } : null;
 }
 
+/** A Rooms room id, such as `r_71zrs7cv5b`. A label names a room only by its name, never by its id. */
+const ROOM_ID = /^r_[A-Za-z0-9]+$/u;
+/** The Agent Computer tools, which an agent runs directly or through `tool_call`. */
+const COMPUTER_TOOLS = new Set(["computer_list", "computer_start"]);
+
 /**
- * A Second Brain or Rooms step: "Searching the brain for “pricing”…", "Posting in the room r_71zr…".
- * The chat recognizes these lines and draws them as chips. Null for any other step.
+ * A Second Brain, Rooms or Agent Computer step: "Searching the brain for “pricing”…", "Posting in
+ * the room launch…". The chat recognizes these lines and draws them as chips. Null for any other step.
  */
 function integrationLabel(item: ThreadItem): string | null {
+  const computer = computerTool(item);
+  if (computer === "computer_list") return sourceText("status.agent.computersChecking");
+  if (computer === "computer_start") return sourceText("status.agent.computerStarting");
   const call = mcpCall(item);
   if (!call) return null;
   const text = (key: string) => {
@@ -97,16 +105,32 @@ function integrationLabel(item: ThreadItem): string | null {
     return sourceText("status.agent.brainReading");
   }
   if (ROOMS_SERVERS.has(call.server)) {
-    const room = text("room") ?? text("room_id") ?? text("name");
-    if (call.tool === "send") return room ? sourceText("status.agent.roomPosting", { room }) : null;
+    // The arguments often hold only the room's id. The id means nothing to the user, so it goes.
+    const room = [text("room_name"), text("name"), text("room"), text("room_id")].find(
+      (value) => value !== null && !ROOM_ID.test(value),
+    );
+    if (call.tool === "send")
+      return room ? sourceText("status.agent.roomPosting", { room }) : sourceText("status.agent.roomPostingUnnamed");
     if (ROOMS_LISTEN_TOOLS.has(call.tool))
       return room ? sourceText("status.agent.roomListening", { room }) : sourceText("status.agent.roomsWorking");
     if (ROOMS_READ_TOOLS.has(call.tool))
-      return room ? sourceText("status.agent.roomReading", { room }) : sourceText("status.agent.roomsReading");
+      return room ? sourceText("status.agent.roomReading", { room }) : sourceText("status.agent.roomReadingUnnamed");
     if (call.tool === "rooms_list") return sourceText("status.agent.roomsReading");
     return sourceText("status.agent.roomsWorking");
   }
   return null;
+}
+
+/** The Agent Computer tool of a step: a direct OpenBot tool call, or one through `tool_call`. */
+function computerTool(item: ThreadItem): string | null {
+  const bridged = bridgedToolName(item);
+  const call = bridged ? null : mcpCall(item);
+  const tool = bridged?.startsWith("openbot.")
+    ? bridged.slice("openbot.".length)
+    : call?.server === "openbot"
+      ? call.tool
+      : null;
+  return tool && COMPUTER_TOOLS.has(tool) ? tool : null;
 }
 
 /** The query of an `openbot.web_search` call. Agents find the tool in the catalog and run it with `tool_call`. */

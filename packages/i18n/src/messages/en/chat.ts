@@ -49,6 +49,12 @@ export const messages = defineMessages("chat", {
   "chat.integration.roomListening": "Listening in",
   "chat.integration.roomsUsed": "Used Rooms",
   "chat.integration.roomsUsing": "Using Rooms",
+  "chat.integration.roomPostedUnnamed": "Posted in room",
+  "chat.integration.roomPostingUnnamed": "Posting in room",
+  "chat.integration.computersChecked": "Checked computers",
+  "chat.integration.computersChecking": "Checking computers",
+  "chat.integration.computerStarted": "Started computer",
+  "chat.integration.computerStarting": "Starting computer",
   "chat.integration.brainSummary": { one: "Brain updated, {count} change", other: "Brain updated, {count} changes" },
   // The agent's cloud computer in the details pane.
   "chat.computerCard.section": "Computer",

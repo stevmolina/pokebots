@@ -270,12 +270,15 @@ const Conversation = createSimpleContext({
         openRevision: agentChatOpenRevision(),
         serverState: activeServer()?.state,
         sequence: activeServer()?.connectionSequence,
+        // A read that failed before a sign-in reads again after it.
+        account: signedInAccount(),
       }),
       (next, previous) => {
         // Each provider status update gives a new source, also when these values do not change. A read
         // of the latest page replaces the older pages that the reader scrolled up to load.
         if (
           previous &&
+          next.account === previous.account &&
           next.agentId === previous.agentId &&
           next.agentPhase === previous.agentPhase &&
           next.openRevision === previous.openRevision &&

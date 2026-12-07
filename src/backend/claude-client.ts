@@ -2784,6 +2784,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // A bridged call names the OpenBot tool and holds its own arguments in `arguments`.
     const bridged = name === "mcp__openbot__tool_call" && isRecord(input) && input.name === "openbot.send_message";
     const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
+    // The tool that a running `tool_call` runs, such as `openbot.computer_list`, for its step label.
+    // Only the name: its arguments can hold content.
+    const toolCallName =
+      !completed && name === "mcp__openbot__tool_call" && isRecord(input) && typeof input.name === "string"
+        ? input.name.slice(0, INPUT_LIMITS.identifier)
+        : null;
     const recipients =
       isRecord(message) && Array.isArray(message.recipientAgentIds)
         ? { recipientAgentIds: message.recipientAgentIds }
@@ -2827,7 +2833,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ? { command: input.command.slice(0, INPUT_LIMITS.messageText) }
             : {}),
           ...(recipients === null
-            ? {}
+            ? toolCallName === null
+              ? {}
+              : { arguments: { name: toolCallName } }
             : { arguments: bridged ? { name: "openbot.send_message", arguments: recipients } : recipients }),
         },
       },

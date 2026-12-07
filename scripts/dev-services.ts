@@ -159,9 +159,29 @@ export function createDevelopmentServiceSpec(
       OPENBOT_DEV_REMOTE_DEBUGGING_PORT:
         childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT ??
         String(isTestClient ? DEFAULT_REMOTE_DEBUGGING_PORTS["test-client"] : DEFAULT_REMOTE_DEBUGGING_PORTS.app),
-      OPENBOT_DEV_REMOTE_ROLE: childEnvironment.OPENBOT_DEV_REMOTE_ROLE ?? (isTestClient ? "client" : "host"),
+      OPENBOT_DEV_REMOTE_ROLE:
+        childEnvironment.OPENBOT_DEV_REMOTE_ROLE ?? defaultDevelopmentRemoteRole(childEnvironment, isTestClient),
     },
   };
+}
+
+// A dev role signs a throwaway account in with a code that only the local Worker returns. When
+// the app talks to a real account service (for example production), it signs in as a person.
+function defaultDevelopmentRemoteRole(
+  environment: NodeJS.ProcessEnv,
+  isTestClient: boolean,
+): "none" | "client" | "host" {
+  if (!isLoopbackUrl(environment.OPENBOT_AUTH_API_URL)) return "none";
+  return isTestClient ? "client" : "host";
+}
+
+function isLoopbackUrl(value: string | undefined): boolean {
+  if (!value) return true;
+  try {
+    return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
 }
 
 // The ports in the spec are the ones this instance actually won, after

@@ -222,6 +222,19 @@ function stepsSummary(steps: readonly AgentStep[], text: TextValue): string {
     .join(" · ");
 }
 
+/** The text of each progress step that did not fail. */
+function progressStepTexts(steps: readonly AgentStep[]): string[] {
+  return steps.flatMap((step) => (step.kind === "progress" && !step.error ? [step.text] : []));
+}
+
+/**
+ * The Second Brain, Rooms and Agent Computer chips of a finished turn, for a chat whose steps row
+ * stands with the message actions. The chips stay in sight; nothing when the turn used none.
+ */
+export function AgentStepChips(props: { steps: readonly AgentStep[] }) {
+  return <IntegrationChips texts={progressStepTexts(props.steps)} />;
+}
+
 /** The trace of a turn, which its steps row opens in a dialog. */
 export interface AgentStepsTrace {
   /** Read only while the dialog is open. */
@@ -267,9 +280,7 @@ export function AgentStepsDisclosure(props: {
   // A long chat has a row for each turn, so a row builds its trace dialog when it first opens.
   const [traceUsed, setTraceUsed] = createSignal(false);
   const open = () => props.list !== false && (choice() ?? props.defaultOpen);
-  const progressTexts = createMemo(() =>
-    props.steps.flatMap((step) => (step.kind === "progress" && !step.error ? [step.text] : [])),
-  );
+  const progressTexts = createMemo(() => progressStepTexts(props.steps));
   // The step that the user picked in the trace. A new object each time scrolls to it again.
   const [focus, setFocus] = createSignal<{ id: string } | null>(null);
   const isStep = (id: string) => props.steps.some((step) => step.id === id);
@@ -332,8 +343,10 @@ export function AgentStepsDisclosure(props: {
         </Show>
         <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
       </Button>
-      {/* The Second Brain and Rooms steps stay in sight while the list is closed. */}
-      <Show when={!open()}>
+      {/* The Second Brain and Rooms steps stay in sight while the list is closed. A row that opens only
+          the trace stands with the message actions, which hide until hover, so its chat shows the
+          chips with `AgentStepChips` instead. */}
+      <Show when={!open() && props.list !== false}>
         <IntegrationChips texts={progressTexts()} />
       </Show>
       <Show when={traceUsed() && props.trace}>
