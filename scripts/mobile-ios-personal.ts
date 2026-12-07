@@ -148,7 +148,7 @@ if (argv.includes("--skip-prebuild")) {
   // Strict native fingerprints include config, native modules, plugins and configured extra sources.
   // CNG mode excludes generated ios/ from the inputs.
   Object.assign(process.env, env);
-  const { createProjectHashAsync } = require("expo/fingerprint") as typeof import("expo/fingerprint");
+  const { createProjectHashAsync } = await import("expo/fingerprint");
   const nativeHash = await createProjectHashAsync(mobileRoot, {
     platforms: ["ios"],
     preset: "strict",
@@ -161,7 +161,9 @@ if (argv.includes("--skip-prebuild")) {
     .update(readFileSync(join(mobileRoot, "../../bun.lock")))
     .digest("hex");
   const previous = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
-  const ready = existsSync(join(workspace, "contents.xcworkspacedata")) && existsSync(join(mobileRoot, "ios/Pods/Manifest.lock")) &&
+  const ready =
+    existsSync(join(workspace, "contents.xcworkspacedata")) &&
+    existsSync(join(mobileRoot, "ios/Pods/Manifest.lock")) &&
     existsSync(join(mobileRoot, "ios/build/generated/autolinking/autolinking.json"));
   if (previous !== fingerprint || !ready) {
     // A failed or interrupted prebuild must never be treated as complete.
