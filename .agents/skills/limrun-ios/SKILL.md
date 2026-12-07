@@ -62,7 +62,12 @@ Select elements by accessibility label (`--ax-label`, as shown by
 - Markers for screen checks go in
   `packages/i18n/src/messages/en/mobile/auth.ts`. Revert them.
 
+## Sign-in
+
+Open a Mobile Connect link on the phone with `lim ios open-url`, then tap Connect.
+If Connect says "A required entitlement isn't present", the dev client was built
+unsigned (no Keychain access); use a build from a run that signs to run locally.
+
 ## Harmless noise
 
-- Red expo-notifications Keychain LogBox on first load.
 - Dead simulator camera (no image).
