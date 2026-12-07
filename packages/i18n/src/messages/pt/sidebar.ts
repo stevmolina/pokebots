@@ -157,6 +157,8 @@ export const messages = {
   "sidebar.thread.pinned": "Fixados",
   "sidebar.thread.reconnecting": "Reconectando",
   "sidebar.thread.settle": "Resolver",
+  "sidebar.thread.settleAll": "Resolver tudo",
+  "sidebar.thread.settledAll": { one: "{count} conversa resolvida", other: "{count} conversas resolvidas" },
   "sidebar.thread.unsettle": "Reabrir",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} subagente", other: "{count} subagentes" },

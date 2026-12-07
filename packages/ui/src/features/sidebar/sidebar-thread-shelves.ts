@@ -230,6 +230,15 @@ export function sidebarThreadUnsettlePatch(now: number): SidebarThreadPreference
   return { settledAt: undefined, reopenedAt: now };
 }
 
+/** What undoing a bulk settle writes: each row's previous settle, reopen and snooze state, without touching its pin. */
+export function sidebarThreadUndoSettlePatch(previous: SidebarThreadPreference): SidebarThreadPreference {
+  return {
+    settledAt: previous.settledAt,
+    reopenedAt: previous.reopenedAt,
+    snoozed: previous.snoozed,
+  };
+}
+
 /** What a snooze preset writes. Its start is never before the activity of the row, for the same reason. */
 export function sidebarThreadSnoozePatch(
   preset: "hour" | "threeHours" | "tomorrow" | "monday",

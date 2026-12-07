@@ -67,6 +67,19 @@
     display: none;
   }
 
+  .web-app-frame > .sidebar-chat .sidebar-shelf-head[data-has-action] {
+    min-height: 48px;
+  }
+
+  .web-app-frame > .sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-count {
+    color: color-mix(in srgb, var(--openbot-text-muted) 70%, transparent);
+    font-size: var(--openbot-text-lg);
+  }
+
+  .web-app-frame > .sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-count[data-open] {
+    display: none;
+  }
+
   .web-app-frame > .sidebar-chat .sidebar-dock-group + .sidebar-dock-group {
     margin-top: 0;
   }

@@ -6,7 +6,7 @@ import {
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { THREAD_CARD_OPEN_DELAY } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
-import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentThreads, SidebarThreadPreferenceUpdate } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -372,6 +372,132 @@ describe("SidebarChat Active shelf headers", () => {
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("true"));
     fireEvent.click(header);
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("shows Settle all only on Done, settles all Done rows in one batch, and keeps header collapse working", async () => {
+    const now = Date.now();
+    const update = vi.fn();
+    const updateMany = vi.fn<(entries: readonly SidebarThreadPreferenceUpdate[]) => void>();
+    const doneAgents = sampleAgents.map((agent, index) => ({
+      ...agent,
+      updatedAt: new Date(now - (index + 1) * 60_000).toISOString(),
+    }));
+    const prefs = new Map<string, SidebarThreadPreferenceUpdate["patch"]>();
+    const [revision, setRevision] = createSignal(0);
+
+    const applyMany = (entries: readonly SidebarThreadPreferenceUpdate[]) => {
+      updateMany(entries);
+      for (const entry of entries) {
+        const key = `${entry.agentId}:${entry.threadId}`;
+        prefs.set(key, { ...prefs.get(key), ...entry.patch });
+      }
+      setRevision((count) => count + 1);
+    };
+
+    render(() => {
+      const [collapsed, setCollapsed] = createSignal<string[]>([]);
+      const toggleSection = (sectionId: string) =>
+        setCollapsed((current) =>
+          current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
+        );
+      return (
+        <StaticI18nProvider locale="en">
+          <Sidebar
+            serverName="Personal"
+            onOpenServerSettings={vi.fn()}
+            agents={doneAgents}
+            activeAgentId="writer"
+            people={[]}
+            directThreads={[]}
+            activeDirectMemberId={null}
+            agentStates={{}}
+            agentMoods={{}}
+            channels={[]}
+            layout={sampleLayout}
+            collapsedSectionIds={collapsed()}
+            onMutateLayout={vi.fn(async () => undefined)}
+            onToggleSection={toggleSection}
+            pinnedItems={[]}
+            peopleOrder={[]}
+            onPin={vi.fn()}
+            onUnpin={vi.fn()}
+            onReorderPinned={vi.fn()}
+            onReorderPeople={vi.fn()}
+            onSelectAgent={vi.fn()}
+            onSelectPerson={vi.fn()}
+            onCreateAgent={vi.fn()}
+            onEditAgent={vi.fn()}
+            onDeleteAgent={vi.fn(async () => undefined)}
+            compact={false}
+            onExpand={vi.fn()}
+            onOpenSearch={vi.fn()}
+            onOpenMarketplace={vi.fn()}
+            activeThreads={{
+              main: (agentId) => ({
+                phase: agentId === "builder" ? "working" : "done",
+                eventAt: now - 5_000,
+                startedAt: agentId === "builder" ? now - 5_000 : undefined,
+                unread: false,
+              }),
+              preference: (_serverId, agentId, threadId) => {
+                revision();
+                return prefs.get(`${agentId}:${threadId}`) ?? {};
+              },
+              update,
+              updateMany: applyMany,
+              reconnecting: () => false,
+            }}
+            agentThreads={{
+              threads: () => [],
+              openId: () => undefined,
+              load: vi.fn(),
+              onOpen: vi.fn(),
+              activity: (agentId) =>
+                agentId === "writer"
+                  ? [
+                      {
+                        id: "side-done-1",
+                        title: "Release notes draft",
+                        activity: { phase: "done", eventAt: now - 10_000, unread: true },
+                      },
+                    ]
+                  : [],
+            }}
+            pages={storySidebarPages()}
+          />
+        </StaticI18nProvider>
+      );
+    });
+
+    const settleAllButton = await screen.findByRole("button", { name: "Settle all" });
+    expect(screen.getAllByRole("button", { name: "Settle all" })).toHaveLength(1);
+
+    const doneSection = document.querySelector<HTMLElement>('[data-dock-group="thread-shelf:done"]');
+    const doneToggle = doneSection?.querySelector<HTMLButtonElement>(".sidebar-dock-head");
+    expect(doneToggle?.getAttribute("aria-expanded")).toBe("true");
+
+    // Clicking the Done header toggles collapse without triggering Settle all.
+    if (!doneToggle) throw new Error("Done shelf toggle missing");
+    fireEvent.click(doneToggle);
+    await waitFor(() => expect(doneToggle.getAttribute("aria-expanded")).toBe("false"));
+    expect(updateMany).not.toHaveBeenCalled();
+
+    // Clicking Settle all settles every Done thread in one batch (main + side thread), leaving Working untouched.
+    fireEvent.click(settleAllButton);
+    await waitFor(() => expect(updateMany).toHaveBeenCalledTimes(1));
+    expect(update).not.toHaveBeenCalled();
+    const batch = updateMany.mock.calls[0]?.[0] ?? [];
+    expect(batch.map((entry) => `${entry.agentId}:${entry.threadId}`).sort()).toEqual([
+      "writer:main",
+      "writer:side-done-1",
+    ]);
+    expect(batch.every((entry) => typeof entry.patch.settledAt === "number")).toBe(true);
+
+    // Done shelf disappears once all its rows are settled, while Working stays.
+    await waitFor(() => {
+      expect(document.querySelector('[data-dock-group="thread-shelf:done"]')).toBeNull();
+      expect(document.querySelector('[data-dock-group="thread-shelf:working"]')).toBeTruthy();
+    });
   });
 });
 

@@ -160,6 +160,8 @@ export const messages = {
   "sidebar.thread.pinned": "Épinglés",
   "sidebar.thread.reconnecting": "Reconnexion",
   "sidebar.thread.settle": "Clore",
+  "sidebar.thread.settleAll": "Tout clore",
+  "sidebar.thread.settledAll": { one: "{count} discussion close", other: "{count} discussions closes" },
   "sidebar.thread.unsettle": "Rouvrir",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} sous-agent", other: "{count} sous-agents" },

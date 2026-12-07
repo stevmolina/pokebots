@@ -204,6 +204,13 @@ export const messages = {
   "sidebar.thread.pinned": "Przypięte",
   "sidebar.thread.reconnecting": "Łączenie ponownie",
   "sidebar.thread.settle": "Zamknij",
+  "sidebar.thread.settleAll": "Zamknij wszystko",
+  "sidebar.thread.settledAll": {
+    one: "Zamknięto {count} czat",
+    few: "Zamknięto {count} czaty",
+    many: "Zamknięto {count} czatów",
+    other: "Zamknięto {count} czatu",
+  },
   "sidebar.thread.unsettle": "Otwórz ponownie",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} podagent", other: "{count} podagentów" },

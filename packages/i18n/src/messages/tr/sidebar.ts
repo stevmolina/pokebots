@@ -157,6 +157,8 @@ export const messages = {
   "sidebar.thread.pinned": "Sabitlenenler",
   "sidebar.thread.reconnecting": "Yeniden bağlanıyor",
   "sidebar.thread.settle": "Kapat",
+  "sidebar.thread.settleAll": "Tümünü kapat",
+  "sidebar.thread.settledAll": { one: "{count} sohbet kapatıldı", other: "{count} sohbet kapatıldı" },
   "sidebar.thread.unsettle": "Yeniden aç",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "{count} alt ajan", other: "{count} alt ajan" },

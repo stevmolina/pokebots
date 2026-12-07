@@ -154,6 +154,8 @@ export const messages = {
   "sidebar.thread.pinned": "고정됨",
   "sidebar.thread.reconnecting": "재연결 중",
   "sidebar.thread.settle": "정리",
+  "sidebar.thread.settleAll": "모두 정리",
+  "sidebar.thread.settledAll": { one: "채팅 {count}개 정리됨", other: "채팅 {count}개 정리됨" },
   "sidebar.thread.unsettle": "다시 열기",
   "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.subagents": { one: "하위 에이전트 {count}개", other: "하위 에이전트 {count}개" },

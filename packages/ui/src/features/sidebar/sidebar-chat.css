@@ -193,6 +193,73 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A shelf heading with an inline bulk action (Done > Settle all): keep the name, count and chevron
+   in line with every other shelf, stretch the toggle across the heading, and layer the action above it. */
+.sidebar-shelf-head[data-has-action] {
+  position: relative;
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-sm);
+  padding: var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-1);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+  line-height: 18px;
+}
+
+.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button {
+  position: static;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 1 auto;
+  padding: 0;
+  color: inherit;
+}
+
+.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.sidebar-chat .sidebar-shelf-head[data-has-action]:has(> .sidebar-dock-head:is(:hover, :focus-visible)) {
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-shelf-head[data-has-action] > :is(.sidebar-dock-count, .sidebar-chat-unread, .sidebar-dock-chevron) {
+  pointer-events: none;
+}
+
+.sidebar-shelf-head[data-has-action] > .sidebar-dock-count {
+  margin-inline-start: 0;
+}
+
+.sidebar-chat .sidebar-shelf-action.ui-button {
+  position: relative;
+  z-index: 1;
+  height: auto;
+  min-height: 0;
+  flex: none;
+  margin-block: -2px;
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: var(--openbot-radius-sm);
+  padding: 2px var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.sidebar-chat .sidebar-shelf-action.ui-button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
 .sidebar-dock-group {
   display: flex;
   flex: none;
