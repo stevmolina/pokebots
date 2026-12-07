@@ -4132,13 +4132,16 @@ function claudeStepTarget(name: string, input: unknown): Record<string, string> 
   // Second Brain searches and Rooms calls, for labels such as "Searching the brain for “pricing”…".
   const brain = /^mcp__second[-_]brain__/u.test(name);
   const brainQuery = brain ? (text("query") ?? text("question")) : null;
-  const room = name.startsWith("mcp__rooms__") ? (text("room") ?? text("room_id")) : null;
+  const rooms = name.startsWith("mcp__rooms__");
+  const roomName = rooms ? text("room_name") : null;
+  const room = rooms ? (text("room") ?? text("room_id")) : null;
   return {
     ...(path ? { path } : {}),
     ...(pattern ? { pattern } : {}),
     ...(query ? { query } : {}),
     ...(brainQuery ? { query: brainQuery } : {}),
     ...(room ? { room } : {}),
+    ...(roomName ? { room_name: roomName } : {}),
     ...(url ? { url } : {}),
   };
 }

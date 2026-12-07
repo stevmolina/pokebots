@@ -105,8 +105,9 @@ function integrationLabel(item: ThreadItem): string | null {
     return sourceText("status.agent.brainReading");
   }
   if (ROOMS_SERVERS.has(call.server)) {
-    // The arguments often hold only the room's id. The id means nothing to the user, so it goes.
-    const room = [text("room_name"), text("name"), text("room"), text("room_id")].find(
+    // The arguments often hold only the room's id. The id means nothing to the user, so it goes. A
+    // Claude item keeps its arguments on the item, so its `name` is the tool's name, not a room's.
+    const room = [text("room_name"), text("room"), text("room_id")].find(
       (value) => value !== null && !ROOM_ID.test(value),
     );
     if (call.tool === "send")
