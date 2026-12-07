@@ -257,7 +257,15 @@ function sessionPhones() {
 }
 
 async function cmdStart(args) {
-  const o = { runId: null, appPath: null, metroPort: 0, proxyPort: 0, remotePort: 0, phoneModel: "iphone", hold: false };
+  const o = {
+    runId: null,
+    appPath: null,
+    metroPort: 0,
+    proxyPort: 0,
+    remotePort: 0,
+    phoneModel: "iphone",
+    hold: false,
+  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const next = () => args[++i];
