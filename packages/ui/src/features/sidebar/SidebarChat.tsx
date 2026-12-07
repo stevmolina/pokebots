@@ -66,7 +66,7 @@ function RoundButton(props: {
   children: JSX.Element;
   shortcut?: ShortcutId;
   platform?: ShortcutPlatform | undefined;
-  /** Extra class, for the stronger New icon on the centered desktop row. */
+  /** Extra class, for the stronger New icon on the desktop top row. */
   class?: string;
 }) {
   return (
@@ -292,11 +292,11 @@ function MergedNoticesButton() {
 }
 
 /**
- * The top row. It also moves the window. On the desktop the Active/Folders switch sits in flex flow
- * between the start and end tracks so it centers optically when space allows and yields left instead
- * of overlapping when notices appear. Search, Reconnect and New share one quiet 26px scale. The
- * sidebar toggle is in the header of the chat or page (`SidebarToggle`), so it stays in one place
- * when the sidebar closes. A phone keeps the large title and leaves the switch in the row.
+ * The top row. It also moves the window. On the desktop the Active/Folders switch sits at the
+ * inline-start edge (clear of the macOS traffic lights), while Update, Reconnect, Search and New
+ * share one quiet 26px scale at the inline-end edge. The sidebar toggle is in the header of the
+ * chat or page (`SidebarToggle`), so it stays in one place when the sidebar closes. A phone keeps
+ * the large title and leaves the switch in the row.
  */
 function SidebarChatTopbar(topProps: {
   pages: SidebarPages;
@@ -307,17 +307,17 @@ function SidebarChatTopbar(topProps: {
   const { props } = useSidebarScope();
   const { t } = useText();
   const platform = () => topProps.pages.shortcutPlatform;
-  /** Desktop open row: one line, switch in flex flow. A phone keeps the large-title row. */
-  const centered = () => topProps.title === undefined;
+  /** Desktop open row: switch on the left, actions on the right. A phone keeps the large-title row. */
+  const desktop = () => topProps.title === undefined;
   const bothNotices = () => Boolean(props.serverUpdate && props.reconnect);
   return (
     <div
       class="window-drag sidebar-chat-top"
-      data-layout={centered() ? "centered" : undefined}
-      data-has-both-notices={centered() && bothNotices() ? "" : undefined}
+      data-layout={desktop() ? "desktop" : undefined}
+      data-has-both-notices={desktop() && bothNotices() ? "" : undefined}
     >
       <Show
-        when={centered()}
+        when={desktop()}
         fallback={
           <>
             {/* A phone has no footer: the profile photo sits in the top corner, as the iOS app has it. */}
@@ -351,7 +351,6 @@ function SidebarChatTopbar(topProps: {
           </>
         }
       >
-        <span class="sidebar-chat-top-start" aria-hidden="true" />
         <SidebarListViewSwitch />
         <div class="sidebar-chat-top-end">
           <Show when={props.serverUpdate || props.reconnect}>
