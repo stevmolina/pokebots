@@ -1,0 +1,427 @@
+{
+  "createdAt": "2026-12-07T19:16:51.713Z",
+  "commit": "5ddb1406e43e4e0cede8bf891d27e3ececb608c5",
+  "agent": "Chief",
+  "judge": "Voice Lab patterns + Gemini Flash-Lite",
+  "price": {
+    "textIn": 0.75,
+    "audioIn": 3,
+    "cachedIn": 0.75,
+    "textOut": 4.5,
+    "audioOut": 12,
+    "source": "https://aistudio.google.com/docs/pricing",
+    "checkedOn": "2026-12-07"
+  },
+  "summary": {
+    "pass": 7,
+    "clips": 8,
+    "firstAudioMedianMs": 1691,
+    "firstAudioFromSpeechEndMedianMs": 1902,
+    "turnDetectMedianMs": 1401,
+    "bargeInStopMs": 339,
+    "agentDoneMedianMs": 4037,
+    "finalAudioMedianMs": 4853,
+    "estimatedUsd": 0.04255,
+    "billedUsd": 0
+  },
+  "runs": [
+    {
+      "clip": "01-en-greeting",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": false,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1488,
+        "firstAudio": 1488,
+        "firstAudioFromClipEnd": 1291,
+        "toolFired": null,
+        "agentFirstToken": null,
+        "agentDone": null,
+        "finalAudio": null,
+        "bargeInStop": null
+      },
+      "heard": "Hey, can you hear me? Give me a quick one sentence hello.",
+      "said": "Yes, I can hear you loud and clear!",
+      "agentRequests": [],
+      "agentResults": [],
+      "notes": [],
+      "usage": {
+        "textIn": 328,
+        "audioIn": 101,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 55
+      },
+      "estimatedUsd": 0.001209
+    },
+    {
+      "clip": "02-es-switch",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "Spanish reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": false,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1732,
+        "firstAudio": 1732,
+        "firstAudioFromClipEnd": 1358,
+        "toolFired": null,
+        "agentFirstToken": null,
+        "agentDone": null,
+        "finalAudio": null,
+        "bargeInStop": null
+      },
+      "heard": "Hola, cambiemos a español. ¿Me podés decir en una frase corta qué es Buenos Aires?",
+      "said": "¡Claro que sí! Buenos Aires es la vibrante capital de Argentina, conocida por su arquitectura europea, su pasión por el tango y su rica vida cultural.",
+      "agentRequests": [],
+      "agentResults": [],
+      "notes": [],
+      "usage": {
+        "textIn": 334,
+        "audioIn": 155,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 261
+      },
+      "estimatedUsd": 0.0038475
+    },
+    {
+      "clip": "03-barge-in",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": false,
+          "pass": true
+        },
+        "bargeIn": {
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1467,
+        "firstAudio": 1467,
+        "firstAudioFromClipEnd": 1259,
+        "toolFired": null,
+        "agentFirstToken": null,
+        "agentDone": null,
+        "finalAudio": null,
+        "bargeInStop": 353
+      },
+      "heard": "Count slowly from 1 to 20 out loud, saying the word Mississippi after each number.Stop, never mind. Just tell me what 2 + 2 is.",
+      "said": "One Mississippi, two Mississippi,Got it. Two plus two is four.",
+      "agentRequests": [],
+      "agentResults": [],
+      "notes": [],
+      "usage": {
+        "textIn": 704,
+        "audioIn": 414,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 138
+      },
+      "estimatedUsd": 0.003426
+    },
+    {
+      "clip": "04-brain-context",
+      "pass": false,
+      "verdict": {
+        "pass": false,
+        "facts": {
+          "pass": false,
+          "missing": [
+            "halo\\s*rx",
+            "empirical"
+          ]
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": false,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1288,
+        "firstAudio": 2137,
+        "firstAudioFromClipEnd": 1929,
+        "toolFired": 1288,
+        "agentFirstToken": 7407,
+        "agentDone": 11187,
+        "finalAudio": 11994,
+        "bargeInStop": null
+      },
+      "heard": "Quick question, what are my two active on-pace clients right now?",
+      "said": "I'll check on those right now.I couldn't find any active clients matching \"on-pace\" or \"OnPay\" in your CRM. The search only pulled up records with \"fast-paced\" in their descriptions. If you'd like, I can search your Gmail to see if there's any mention of OnPay there.",
+      "agentRequests": [
+        "What are my two active on-pace clients right now?"
+      ],
+      "agentResults": [
+        "I couldn't find two clients for \"on-pace\" or \"OnPay\" in Zoho CRM.\n\n- The \"pace\" search returned only two records, and they matched the word \"fast-paced\" in their descriptions, not a client status. One is Student Works (an account) and the other is an Executive Assistant deal for Leveraged Media, which is closed lost.\n- I can't tell from the CRM what \"on-pace\" means. If you mean OnPay, the earlier answer still holds: no OnPay accounts or deals turned up.\n\nTell me what \"on-pace\" refers to, or say \"check email\" and I'll search Gmail for OnPay. I only read CRM records and changed nothing."
+      ],
+      "notes": [],
+      "usage": {
+        "textIn": 1306,
+        "audioIn": 365,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 395
+      },
+      "estimatedUsd": 0.0068145
+    },
+    {
+      "clip": "05-tool-lookup",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": true,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1425,
+        "firstAudio": 2589,
+        "firstAudioFromClipEnd": 2328,
+        "toolFired": 1425,
+        "agentFirstToken": 2810,
+        "agentDone": 4037,
+        "finalAudio": 4774,
+        "bargeInStop": null
+      },
+      "heard": "Check my local voice lab repository right now and tell me what git branch it is on and name two files in it.",
+      "said": "I'm looking into that now.Your voice lab repository is currently on the main branch, and two of the files in it are dot gitignore and README.md.",
+      "agentRequests": [
+        "Check the local voice lab repository, identify the current git branch, and name two files within it."
+      ],
+      "agentResults": [
+        "The `voice-lab` repo is on branch `main`. Two files in it are `.gitignore` and `README.md`. This matches what I found earlier, and I changed nothing."
+      ],
+      "notes": [],
+      "usage": {
+        "textIn": 1232,
+        "audioIn": 505,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 254
+      },
+      "estimatedUsd": 0.005487
+    },
+    {
+      "clip": "06-multi-step-chat",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": true,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1311,
+        "firstAudio": 2107,
+        "firstAudioFromClipEnd": 1819,
+        "toolFired": 1311,
+        "agentFirstToken": 3242,
+        "agentDone": 5417,
+        "finalAudio": 8184,
+        "bargeInStop": 325
+      },
+      "heard": "Ask the agent to inspect my dev projects folder. Count how many repositories are inside and tell me the three most recently modified ones.By the way, while that is running, what is the capital of Argentina?",
+      "said": "I'll check on that now.The capital of Argentina is Buenos Aires.Your results just came in: there are 42 repositories, with voice dash lab, claudito dash soul, and headroom being the most recently updated.",
+      "agentRequests": [
+        "Inspect the user's dev projects folder, count the number of repositories inside, and identify the three most recently modified ones."
+      ],
+      "agentResults": [
+        "There are 42 git repositories directly inside `~/dev/projects`. The three most recently changed, by last commit time, are:\n\n1. `voice-lab`, 2026-12-07 16:00\n2. `claudito-soul`, 2026-12-07 15:32\n3. `headroom`, 2026-12-07 08:17\n\nThis matches the earlier count. A repo with uncommitted edits could rank lower than it should, because I used commit times. I didn't write any files this time, and I changed nothing in the repos."
+      ],
+      "notes": [
+        "(System note, not spoken by the user: the ask_agent result arrived and you have not told the user yet. Tell them now in one or two short sentences, without repeating what you already said. Speak English, the language of the user. Result: There are 42 git repositories directly inside `~/dev/projects`. The three most recently changed, by last commit time, are:\n\n1. `voice-lab`, 2026-12-07 16:00\n2. `claudito-soul`, 2026-12-07 15:32\n3. `headroom`, 2026-12-07 08:17\n\nThis matches the earlier count. A repo with uncommitted edits could rank lower than it should, because I used commit times. I didn't write any files this time, and I changed nothing in the repos.)"
+      ],
+      "usage": {
+        "textIn": 2239,
+        "audioIn": 1292,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 378
+      },
+      "estimatedUsd": 0.01009125
+    },
+    {
+      "clip": "07-first-commit",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": true,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1376,
+        "firstAudio": 1958,
+        "firstAudioFromClipEnd": 1755,
+        "toolFired": 1376,
+        "agentFirstToken": 2497,
+        "agentDone": 3443,
+        "finalAudio": 4853,
+        "bargeInStop": null
+      },
+      "heard": "What was the very first commit message in my voice lab repository?",
+      "said": "Checking your repository's history now.The very first commit message in your voice lab repository was \"Initialize voice lab repository\".",
+      "agentRequests": [
+        "What was the very first commit message in the voice-lab repository?"
+      ],
+      "agentResults": [
+        "The first commit in `voice-lab` is still `926842e`, dated 2026-12-07, with the message \"Initialize voice-lab repository\". I changed nothing."
+      ],
+      "notes": [],
+      "usage": {
+        "textIn": 1195,
+        "audioIn": 364,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 238
+      },
+      "estimatedUsd": 0.00484425
+    },
+    {
+      "clip": "08-count-files",
+      "pass": true,
+      "verdict": {
+        "pass": true,
+        "facts": {
+          "pass": true,
+          "missing": []
+        },
+        "language": {
+          "pass": true,
+          "note": "English reply."
+        },
+        "duplicates": 0,
+        "wait": {
+          "applicable": true,
+          "pass": true
+        },
+        "llm": {
+          "error": "Flash-Lite judge returned 429."
+        }
+      },
+      "hops": {
+        "turnDetect": 1207,
+        "firstAudio": 1845,
+        "firstAudioFromClipEnd": 1626,
+        "toolFired": 1207,
+        "agentFirstToken": 2703,
+        "agentDone": 3771,
+        "finalAudio": 4530,
+        "bargeInStop": null
+      },
+      "heard": "How many files are in the backends folder inside the source folder of my voice lab repo?",
+      "said": "Checking on that for you now.There are exactly seven files in that backends folder.It contains no subfolders, and the total matches what was previously counted.",
+      "agentRequests": [
+        "Count the number of files in the backends folder inside the source folder of the voice-lab repository."
+      ],
+      "agentResults": [
+        "There are 7 files in `~/dev/projects/voice-lab/src/backends`, and it has no subfolders. That matches the earlier count. I changed nothing."
+      ],
+      "notes": [
+        "(System note, not spoken by the user: the ask_agent result arrived and you have not told the user yet. Tell them now in one or two short sentences, without repeating what you already said. Speak English, the language of the user. Result: There are 7 files in `~/dev/projects/voice-lab/src/backends`, and it has no subfolders. That matches the earlier count. I changed nothing.)"
+      ],
+      "usage": {
+        "textIn": 1811,
+        "audioIn": 692,
+        "cachedIn": 0,
+        "textOut": 0,
+        "audioOut": 283
+      },
+      "estimatedUsd": 0.00683025
+    }
+  ]
+}
