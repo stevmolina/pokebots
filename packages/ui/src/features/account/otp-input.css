@@ -232,6 +232,15 @@
   }
 }
 
+@media (max-width: 480px) {
+  .otp-input-slots {
+    --otp-slot-size: 30px;
+    --otp-slot-height: 46px;
+    --otp-slot-gap: 4px;
+    --otp-group-gap: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .otp-input-slot,
   .otp-input-focus-ring {

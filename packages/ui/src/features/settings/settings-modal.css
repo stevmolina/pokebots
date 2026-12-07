@@ -786,6 +786,41 @@
   .settings-modal-save-bar {
     padding-inline: var(--openbot-space-4);
   }
+
+  /*
+   * Settings rows stack on a phone: label above, control below at full width. A row with only a switch
+   * keeps the switch beside its label, as iOS settings do.
+   */
+  :is(.app-settings-modal-shell, .server-settings-modal-shell)
+  .settings-modal-row.ui-item:not(:has(.ui-item-actions > .ui-switch:only-child)) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  :is(.app-settings-modal-shell, .server-settings-modal-shell)
+    .settings-modal-row:not(:has(.ui-item-actions > .ui-switch:only-child))
+    .ui-item-actions {
+    width: 100%;
+    max-width: none;
+    flex-wrap: wrap;
+  }
+
+  :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-select {
+    width: min(168px, 100%);
+  }
+
+  :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-link-select {
+    width: min(220px, 100%);
+  }
+
+  .settings-backdrop-control {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .settings-modal-link-command {
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 520px) {
@@ -813,9 +848,8 @@
     justify-content: flex-end;
   }
 
-  /* Server settings rows do not stack, so their selects keep the width of their value. */
   .server-settings-modal-shell .settings-modal-select {
-    width: auto;
+    width: 100%;
   }
 }
 

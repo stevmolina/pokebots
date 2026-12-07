@@ -54,7 +54,7 @@
   /* Not `hidden`: focus on a radio outside the band, as a screen reader moves it, would scroll the rows off the band. */
   overflow: clip;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-x;
   user-select: none;
   mask-image: linear-gradient(
     transparent,
@@ -175,6 +175,14 @@
 
 .language-wheel-continue:active:not(:disabled) svg:dir(rtl) {
   translate: calc(var(--openbot-space-2) * -1) 0;
+}
+
+/* On a phone the arrows would fall outside the screen: tuck them inside the wheel's edge. */
+@media (max-width: 480px) {
+  .language-wheel-arrows {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

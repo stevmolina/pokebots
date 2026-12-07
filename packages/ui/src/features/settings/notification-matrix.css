@@ -80,3 +80,11 @@
 .ui-item-description.notification-matrix-notes {
   white-space: normal;
 }
+
+/* A phone: each card scrolls sideways inside itself, not the page. */
+@media (max-width: 720px) {
+  .notification-matrix > * {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
