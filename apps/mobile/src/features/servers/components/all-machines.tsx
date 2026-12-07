@@ -16,7 +16,7 @@ import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
-import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
+import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
@@ -84,7 +84,9 @@ export function AllMachinesList({
   const agents = useAllMachineAgents();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const byId = useMemo(() => new Map(servers.map((server) => [server.id, server])), [servers]);
-  const offline = servers.filter((server) => !showsOnline(server));
+  // Only a truly unreachable server names its state here. A reconnect in progress stays quiet;
+  // the chat line carries it after a real drop. This is the same rule as the sidebar header.
+  const offline = servers.filter((server) => showsHeaderConnectionStatus(server));
   const { selectServer } = useMobileWorkspaceActions();
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const openAgent = useCallback(
@@ -111,9 +113,7 @@ export function AllMachinesList({
               key={server.id}
               style={[previewType.groupCaption, { color: colors.groupCaption, paddingHorizontal: 20, paddingTop: 6 }]}
             >
-              {t(showsOffline(server) ? "mobile.agent.machines.offline" : "mobile.agent.machines.reconnecting", {
-                name: server.name,
-              })}
+              {t("mobile.agent.machines.offline", { name: server.name })}
             </Typography>
           ))}
         </View>

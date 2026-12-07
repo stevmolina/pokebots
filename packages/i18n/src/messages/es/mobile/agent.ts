@@ -592,7 +592,6 @@ export const messages = {
   "mobile.agent.machines.offlineShort": "Sin conexión",
   "mobile.agent.machines.reconnectingShort": "Reconectando",
   "mobile.agent.machines.offline": "{name} está sin conexión. Sus agentes aparecen cuando se conecta.",
-  "mobile.agent.machines.reconnecting": "Reconectando con {name}.",
   "mobile.agent.machines.empty": "Aún no hay agentes en tus máquinas.",
   "mobile.agent.machines.onlineCount": "{count} de {total} en línea",
   "mobile.agent.list.waiting.label": { one: "Te necesita, {count} agente", other: "Te necesitan, {count} agentes" },
