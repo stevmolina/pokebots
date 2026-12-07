@@ -275,13 +275,7 @@ describe("SidebarChat session tree in the bot list", () => {
   it("opens the chat and every session on a bot click, and never hides them again", async () => {
     const { onSelectAgent } = await renderFolders();
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
-    const every = [
-      "Sidebar tree",
-      "Screenshot pass",
-      "Thread shelves review",
-      "Bot list cleanup",
-      "Rooms naming pass",
-    ];
+    const every = ["Sidebar tree", "Screenshot pass", "Thread shelves review", "Bot list cleanup", "Rooms naming pass"];
     expect(sessions()).toEqual(every.slice(0, 3));
 
     // Every click on the bot opens its chat and shows every session under it.

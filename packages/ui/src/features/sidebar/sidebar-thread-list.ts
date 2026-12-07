@@ -11,6 +11,7 @@
  */
 
 import type { ThreadItem } from "../conversation/threads/thread-types";
+import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 
 /** The rows of each part of the list before the "Show N more" pill. */
 export const THREAD_LIST_LIMIT = 3;
@@ -56,6 +57,26 @@ function userFirst(threads: readonly ThreadItem[]): ThreadItem[] {
  */
 export function sidebarThreadListMode(_threads: readonly ThreadItem[], expanded: boolean): SidebarThreadListMode {
   return expanded ? "all" : "closed";
+}
+
+/**
+ * What a click on a bot row does: which chat it opens, and whether its sessions show under it.
+ *
+ * The sessions open when they are closed and stay open when they are open, so a click never hides
+ * them. Only the session toggle of the row hides them.
+ */
+export function sidebarAgentRowOpen(input: {
+  /** The side thread that waits for the user, if one does. */
+  waitThreadId?: string | undefined;
+  /** The host lists each thread of the bot, so the wait can open its own thread. */
+  hasLanes: boolean;
+  /** The bot has sessions to show. */
+  hasThreads: boolean;
+  /** Its sessions show under the row already. */
+  threadsOpen: boolean;
+}): { target: "agent" | "wait-thread"; showThreads: boolean } {
+  const waitThread = input.hasLanes && input.waitThreadId !== undefined && input.waitThreadId !== MAIN_THREAD_ID;
+  return { target: waitThread ? "wait-thread" : "agent", showThreads: input.hasThreads && !input.threadsOpen };
 }
 
 export interface SidebarThreadList {

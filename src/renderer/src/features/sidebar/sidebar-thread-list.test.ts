@@ -1,5 +1,6 @@
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import {
+  sidebarAgentRowOpen,
   sidebarThreadList,
   sidebarThreadListMode,
   THREAD_CARD_OPEN_DELAY,
@@ -46,6 +47,34 @@ describe("sidebarThreadListMode", () => {
 describe("THREAD_CARD_OPEN_DELAY", () => {
   it("opens the hover preview card quickly", () => {
     expect(THREAD_CARD_OPEN_DELAY).toBe(250);
+  });
+});
+
+describe("sidebarAgentRowOpen", () => {
+  const open = (input: Partial<Parameters<typeof sidebarAgentRowOpen>[0]> = {}) =>
+    sidebarAgentRowOpen({ hasLanes: true, hasThreads: true, threadsOpen: false, ...input });
+
+  it("opens the chat of the bot and shows its sessions", () => {
+    expect(open()).toEqual({ target: "agent", showThreads: true });
+    expect(open({ hasLanes: false })).toEqual({ target: "agent", showThreads: true });
+    expect(open({ waitThreadId: "main" })).toEqual({ target: "agent", showThreads: true });
+  });
+
+  it("opens the thread that waits for the user, when the host lists the threads", () => {
+    expect(open({ waitThreadId: "side-1" })).toEqual({ target: "wait-thread", showThreads: true });
+    expect(open({ waitThreadId: "side-1", hasLanes: false })).toEqual({ target: "agent", showThreads: true });
+  });
+
+  it("leaves the sessions of an open bot open, however often the bot is clicked", () => {
+    expect(open({ threadsOpen: true })).toEqual({ target: "agent", showThreads: false });
+    expect(open({ threadsOpen: true, waitThreadId: "side-1" })).toEqual({
+      target: "wait-thread",
+      showThreads: false,
+    });
+  });
+
+  it("has nothing to show for a bot without sessions", () => {
+    expect(open({ hasThreads: false, threadsOpen: true })).toEqual({ target: "agent", showThreads: false });
   });
 });
 

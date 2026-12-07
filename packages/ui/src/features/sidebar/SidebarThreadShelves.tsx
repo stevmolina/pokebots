@@ -12,7 +12,6 @@ import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { useSidebarScope } from "./sidebar-scope";
 import {
-  activeThreadSettle,
   activeThreadSnooze,
   retainReconnectingThread,
   type SidebarShelf,
@@ -20,10 +19,16 @@ import {
   type SidebarThreadDisplay,
   type SidebarThreadPreference,
   sidebarEventTime,
-  sidebarShelfOrder,
-  sidebarShelfSortTime,
+  sidebarLegacySnooze,
+  sidebarStaleThreadPatch,
+  sidebarThreadActivity,
+  sidebarThreadPreference,
+  sidebarThreadSettlePatch,
   sidebarThreadShelf,
-  threadSnoozeUntil,
+  sidebarThreadShelfGroups,
+  sidebarThreadSnoozePatch,
+  sidebarThreadUnsettlePatch,
+  sidebarThreadWakePatch,
 } from "./sidebar-thread-shelves";
 import type { SidebarActiveThreads, SidebarChatItem } from "./sidebar-types";
 
@@ -69,6 +74,8 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
   const { t } = useText();
   // Hosts with no start or wait timestamp use the instant this client first saw the change.
   let previous = new Map<string, SidebarThreadDisplay>();
+  // The start of each snooze that the older parts of the sidebar keep as a marker with an end time only.
+  const legacySnoozes = new Map<string, { at: number; until: number }>();
   return createMemo(() => {
     const current = new Map<string, SidebarThreadDisplay>();
     const machines = props.serverMenu?.servers ?? [];
@@ -116,43 +123,17 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
         const key = JSON.stringify([serverId, agentId, thread.id]);
         const stored = input.model.preference(serverId, agentId, thread.id);
         const mainChat = thread.id === MAIN_THREAD_ID;
-        const legacyPin = mainChat && pinnedAgents.has(chat.id);
-        const legacySnooze = mainChat ? snoozedAgents().get(chat.id) : undefined;
-        const preference = {
-          ...stored,
-          pinned: stored.pinned ?? legacyPin,
-          snoozed:
-            stored.snoozed ??
-            (legacySnooze
-              ? { at: Math.max(thread.activity.eventAt, thread.activity.userAt ?? 0), until: legacySnooze }
-              : undefined),
-        };
+        const legacyPinned = mainChat && pinnedAgents.has(chat.id);
+        const legacyUntil = mainChat ? snoozedAgents().get(chat.id) : undefined;
         const previousRow = previous.get(key);
-        const previousActivity = previousRow?.activity;
         const reconnecting = Boolean(
           thread.activity.reconnecting || ref?.reconnecting || input.model.reconnecting(serverId),
         );
-        const now = Date.now();
-        const phaseChanged = previousActivity?.phase !== thread.activity.phase;
-        const hasNewWork = previousActivity?.workId !== thread.activity.workId;
-        const activity: SidebarThreadActivity = {
-          ...thread.activity,
-          title: thread.activity.title ?? previousActivity?.title,
-          reconnecting,
-          eventAt: Math.max(
-            thread.activity.eventAt,
-            previousActivity?.eventAt ?? 0,
-            previousActivity && (phaseChanged || hasNewWork) ? now : 0,
-          ),
-          startedAt:
-            thread.activity.startedAt ??
-            (!hasNewWork ? previousActivity?.startedAt : undefined) ??
-            (thread.activity.phase === "working"
-              ? previousActivity
-                ? now
-                : thread.activity.eventAt || now
-              : undefined),
-        };
+        const activity = sidebarThreadActivity({ ...thread.activity, reconnecting }, previousRow?.activity, Date.now());
+        const legacySnooze =
+          legacyUntil === undefined ? undefined : sidebarLegacySnooze(legacySnoozes.get(key), legacyUntil, activity);
+        if (legacySnooze) legacySnoozes.set(key, legacySnooze);
+        const preference = sidebarThreadPreference({ stored, activity, legacyPinned, legacySnooze });
         const display = retainReconnectingThread(
           { activity, title: mainChat ? activity.title || thread.title : thread.title, reconnectAt: undefined },
           previousRow,
@@ -175,7 +156,7 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
           togglePin: () => {
             if (mainChat && !props.allMachines) {
               const ref = { kind: "agent", id: chat.id } as const;
-              if (legacyPin) props.onUnpin(ref);
+              if (legacyPinned) props.onUnpin(ref);
               else if (!preference.pinned) props.onPin(ref);
               if (stored.pinned !== undefined) update({ pinned: undefined });
             } else update({ pinned: !preference.pinned });
@@ -232,7 +213,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
       : label;
   };
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
-  const wake = () => row().update({ snoozed: undefined });
+  const wake = () => row().update(sidebarThreadWakePatch());
   return (
     <div class="sidebar-shelf-row">
       <Button
@@ -280,11 +261,8 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
             </DropdownMenu.Item>
             <DropdownMenu.Item
               onSelectAfterClose={() => {
-                const now = Date.now();
-                if (settled()) row().update({ settledAt: undefined, reopenedAt: now });
-                else {
-                  row().update({ settledAt: now, reopenedAt: undefined, snoozed: undefined });
-                }
+                if (settled()) row().update(sidebarThreadUnsettlePatch(Date.now()));
+                else row().update(sidebarThreadSettlePatch(activity(), Date.now()));
               }}
             >
               {t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
@@ -309,11 +287,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
                         {([preset, label]) => (
                           <DropdownMenu.Item
                             onSelectAfterClose={() => {
-                              const at = Date.now();
-                              row().update({
-                                settledAt: undefined,
-                                snoozed: { at, until: threadSnoozeUntil(preset, at) },
-                              });
+                              row().update(sidebarThreadSnoozePatch(preset, activity(), Date.now()));
                             }}
                           >
                             {t(label)}
@@ -400,16 +374,13 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
     () => {
       const now = snoozeClock();
       return rows().flatMap<{ update: ThreadRow["update"]; patch: SidebarThreadPreference }>((row) => {
-        if (row.activity.reconnecting) return [];
-        const { settledAt } = row.preference;
-        const snoozed = row.storedSnooze;
-        if (settledAt !== undefined && !activeThreadSettle(row.activity, settledAt)) {
-          return [{ update: row.update, patch: { settledAt: undefined } }];
-        }
-        if (snoozed !== undefined && !activeThreadSnooze(row.activity, snoozed, now)) {
-          return [{ update: row.update, patch: { snoozed: undefined } }];
-        }
-        return [];
+        const patch = sidebarStaleThreadPatch({
+          activity: row.activity,
+          settledAt: row.preference.settledAt,
+          snoozed: row.storedSnooze,
+          now,
+        });
+        return patch ? [{ update: row.update, patch }] : [];
       });
     },
     (woken) => {
@@ -418,20 +389,9 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
   );
   const groups = createMemo(() => {
     const now = snoozeClock();
-    const byShelf = new Map<(typeof sidebarShelfOrder)[number], { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
-      sidebarShelfOrder.map((shelf) => [shelf, { rows: [], channels: [] }]),
+    const byShelf = new Map<SidebarShelf, { rows: ThreadRow[]; channels: SidebarChatItem[] }>(
+      sidebarThreadShelfGroups(rows(), now).map((group) => [group.shelf, { rows: group.rows, channels: [] }]),
     );
-    for (const row of rows()) {
-      const shelf = sidebarThreadShelf(row.activity, row.preference, row.reconnectAt ?? now);
-      byShelf.get(shelf)?.rows.push(row);
-    }
-    for (const [shelf, group] of byShelf) {
-      group.rows.sort(
-        (a, b) =>
-          sidebarShelfSortTime(shelf, b.activity, b.preference) -
-            sidebarShelfSortTime(shelf, a.activity, a.preference) || a.key.localeCompare(b.key),
-      );
-    }
     const pinned = resolvedPinnedItems().filter((item) => item.chat.kind === "channel");
     const pinIds = new Set(pinned.map((item) => item.chat.id));
     byShelf.get("pinned")?.channels.push(...pinned.map((item) => item.chat));

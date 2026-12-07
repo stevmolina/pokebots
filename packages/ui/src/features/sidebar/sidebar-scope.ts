@@ -53,6 +53,9 @@ export function createSidebarScope(props: SidebarProps) {
       if (!next.delete(agentId)) next.add(agentId);
       return next;
     });
+  /** Shows the sessions of an agent under its row. A row that is open stays open. */
+  const openAgentThreads = (agentId: string) =>
+    setThreadsOpenIds((current) => (current.has(agentId) ? current : new Set(current).add(agentId)));
   const {
     assignedSectionId,
     chatIsUnread,
@@ -330,6 +333,7 @@ export function createSidebarScope(props: SidebarProps) {
    */
   return {
     agentThreadsOpen,
+    openAgentThreads,
     assignChatSection,
     cancelSectionEditor,
     closeDelete,

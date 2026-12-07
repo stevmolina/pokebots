@@ -33,6 +33,7 @@ import {
 } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
+import { sidebarAgentRowOpen } from "./sidebar-thread-list";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
 
 /** How a chat shows: a row of the open list, or a face of the collapsed dock. */
@@ -101,7 +102,7 @@ function useWaitText() {
 }
 
 function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
-  const { agentThreadsOpen, props, toggleAgentThreads } = useSidebarScope();
+  const { agentThreadsOpen, openAgentThreads, props } = useSidebarScope();
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
@@ -177,16 +178,16 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
         return;
       }
       const id = agent().id;
-      const hasThreads = !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0;
       const current = wait();
-      const lanes = props.threadLanes;
-      if (current && lanes && current.threadId !== MAIN_THREAD_ID) {
-        lanes.onOpenThread(id, current.threadId);
-        if (hasThreads && !agentThreadsOpen(id)) toggleAgentThreads(id);
-      } else {
-        props.onSelectAgent(id);
-        if (hasThreads) toggleAgentThreads(id);
-      }
+      const plan = sidebarAgentRowOpen({
+        waitThreadId: current?.threadId,
+        hasLanes: props.threadLanes !== undefined,
+        hasThreads: !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0,
+        threadsOpen: agentThreadsOpen(id),
+      });
+      if (plan.target === "wait-thread") props.threadLanes?.onOpenThread(id, current?.threadId ?? MAIN_THREAD_ID);
+      else props.onSelectAgent(id);
+      if (plan.showThreads) openAgentThreads(id);
     },
     prefetch: () => {
       // A chat of a server that is not open has no conversation to read here.

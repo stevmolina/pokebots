@@ -321,10 +321,13 @@ describe("The order inside each shelf", () => {
     expect(groups([waiting("older", now - 5000), waiting("newer", now - 1000)])).toMatchObject({
       needs: ["newer", "older"],
     });
-    const settled = (key: string, eventAt: number, settledAt?: number) =>
-      row(key, activity("done", eventAt), { settledAt });
-    expect(groups([settled("a", now - 5000, now - 9000), settled("b", now - 9000, now - 1000)])).toMatchObject({
-      settled: ["b", "a"],
+    // Settled by the user: the later settle comes first, whatever the event time of each row.
+    const settled = (key: string, settledAt: number) => row(key, activity("done", now - 9000), { settledAt });
+    expect(groups([settled("a", now - 5000), settled("b", now - 1000)])).toMatchObject({ settled: ["b", "a"] });
+    // Settled by three idle days: the later event comes first.
+    const quiet = (key: string, eventAt: number) => row(key, activity("done", eventAt));
+    expect(groups([quiet("older", now - 4 * day), quiet("newer", now - 3 * day - 1)])).toMatchObject({
+      settled: ["newer", "older"],
     });
   });
 
@@ -358,12 +361,7 @@ describe("Rows stay where they are", () => {
       row("c", activity("done", now - 1000)),
     ];
     const before = shelvesOf(rows);
-    const after = shelvesOf([
-      rows[0] as (typeof rows)[number],
-      row("d", activity("working", now)),
-      rows[1] as (typeof rows)[number],
-      rows[2] as (typeof rows)[number],
-    ]);
+    const after = shelvesOf([...rows, row("d", activity("working", now))]);
     expect(after.done).toEqual(before.done);
   });
 
