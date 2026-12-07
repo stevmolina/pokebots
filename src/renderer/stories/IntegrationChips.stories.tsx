@@ -39,7 +39,7 @@ type Story = StoryObj<typeof meta>;
 
 function Gallery(props: { width: string }) {
   return (
-    <div style={{ width: props.width, display: "grid", gap: "24px" }}>
+    <div style={{ width: props.width, display: "grid", "grid-template-columns": "minmax(0, 1fr)", gap: "24px" }}>
       <section aria-label="Chips">
         <div style={{ display: "flex", "flex-wrap": "wrap", gap: "8px" }}>
           <IntegrationChip step={{ app: "brain", action: "search", query: "pricing decision" }} running />

@@ -273,8 +273,11 @@
 
 /* Second Brain and Rooms steps: small chips with the app's icon, as Grok Bot draws a tool, and one
    grey line for the brain writes of a turn. */
+/* No minimum width: a long query ends in an ellipsis instead of widening the chat column. */
 .integration-chips {
   display: grid;
+  min-width: 0;
+  width: 100%;
   justify-items: start;
   gap: var(--openbot-space-1);
   max-width: 100%;
