@@ -10,7 +10,7 @@
  * The thread open on screen stays in a cut list even when it is older than the threads shown.
  */
 
-import type { ThreadItem } from "../conversation/threads/thread-types";
+import { MAIN_THREAD_ID, type ThreadItem } from "../conversation/threads/thread-types";
 
 /** The rows of each part of the list before the "Show N more" pill. */
 export const THREAD_LIST_LIMIT = 3;
@@ -56,6 +56,40 @@ function userFirst(threads: readonly ThreadItem[]): ThreadItem[] {
  */
 export function sidebarThreadListMode(_threads: readonly ThreadItem[], expanded: boolean): SidebarThreadListMode {
   return expanded ? "all" : "closed";
+}
+
+/**
+ * What a click on a bot row does: which chat it opens, and what it does with the sessions under it.
+ *
+ * A click with no waiting side thread flips the sessions: open hides them, hidden shows them.
+ * A click that opens a waiting side thread only shows the sessions, and never hides them.
+ */
+export function sidebarBotRowClick(input: {
+  /** The side thread that waits for the user, if one does. */
+  waitThreadId?: string | undefined;
+  /** The host lists each thread of the bot, so the wait can open its own thread. */
+  hasLanes: boolean;
+  /** The bot has sessions to show. */
+  hasThreads: boolean;
+  /** Its sessions show under the row already. */
+  threadsOpen: boolean;
+}): { target: "agent" | "wait-thread"; threads: "toggle" | "open" | "keep" } {
+  const waitThread = input.hasLanes && input.waitThreadId !== undefined && input.waitThreadId !== MAIN_THREAD_ID;
+  if (waitThread) return { target: "wait-thread", threads: input.hasThreads ? "open" : "keep" };
+  return { target: "agent", threads: input.hasThreads ? "toggle" : "keep" };
+}
+
+/** The sessions of a bot of the tree that show in place: none when hidden, else the newest few or all. */
+export function sidebarTreeSessions(input: { threads: readonly ThreadItem[]; open: boolean; showAll: boolean }): {
+  shown: ThreadItem[];
+  hidden: number;
+  pill: boolean;
+} {
+  if (!input.open) return { shown: [], hidden: 0, pill: false };
+  const sorted = input.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  if (input.showAll) return { shown: sorted, hidden: 0, pill: sorted.length > THREAD_LIST_LIMIT };
+  const shown = sorted.slice(0, THREAD_LIST_LIMIT);
+  return { shown, hidden: sorted.length - shown.length, pill: sorted.length > THREAD_LIST_LIMIT };
 }
 
 export interface SidebarThreadList {

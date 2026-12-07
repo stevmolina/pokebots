@@ -53,6 +53,26 @@ export function createSidebarScope(props: SidebarProps) {
       if (!next.delete(agentId)) next.add(agentId);
       return next;
     });
+  /** Shows the sessions of an agent under its row. A row that is open stays open. */
+  const openAgentThreads = (agentId: string) =>
+    setThreadsOpenIds((current) => (current.has(agentId) ? current : new Set(current).add(agentId)));
+  /** The bots of the tree whose sessions are hidden. Bots show their sessions until the user hides them. */
+  const [treeThreadsCollapsedIds, setTreeThreadsCollapsedIds] = createSignal<ReadonlySet<string>>(new Set());
+  const agentTreeThreadsOpen = (agentId: string) => !treeThreadsCollapsedIds().has(agentId);
+  const toggleAgentTreeThreads = (agentId: string) =>
+    setTreeThreadsCollapsedIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(agentId)) next.add(agentId);
+      return next;
+    });
+  /** Shows the sessions of a bot of the tree. A bot that shows them keeps them. */
+  const openAgentTreeThreads = (agentId: string) =>
+    setTreeThreadsCollapsedIds((current) => {
+      if (!current.has(agentId)) return current;
+      const next = new Set(current);
+      next.delete(agentId);
+      return next;
+    });
   const {
     assignedSectionId,
     chatIsUnread,
@@ -330,6 +350,10 @@ export function createSidebarScope(props: SidebarProps) {
    */
   return {
     agentThreadsOpen,
+    agentTreeThreadsOpen,
+    openAgentThreads,
+    openAgentTreeThreads,
+    toggleAgentTreeThreads,
     assignChatSection,
     cancelSectionEditor,
     closeDelete,

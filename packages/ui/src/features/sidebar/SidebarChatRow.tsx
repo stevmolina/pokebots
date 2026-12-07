@@ -4,8 +4,8 @@
  * message in its tooltip. Both have the context menu of the chat.
  *
  * A chat that waits for the user shows the wait in place of the last message, in the warning color.
- * The face shows that the agent works or waits through its mood. A dot marks a reply that the user
- * did not read.
+ * The face shows that the agent works or waits through its mood. A row shows a reply that the user
+ * did not read in a bold name; the face of the dock keeps a dot.
  */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
@@ -33,6 +33,7 @@ import {
 } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
+import { sidebarBotRowClick } from "./sidebar-thread-list";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
 
 /** How a chat shows: a row of the open list, or a face of the collapsed dock. */
@@ -100,8 +101,16 @@ function useWaitText() {
       : t(SIDEBAR_WAIT_TITLE[wait.reason]);
 }
 
-function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
-  const { agentThreadsOpen, props, toggleAgentThreads } = useSidebarScope();
+function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: () => boolean): ChatView {
+  const {
+    agentThreadsOpen,
+    agentTreeThreadsOpen,
+    openAgentThreads,
+    openAgentTreeThreads,
+    props,
+    toggleAgentThreads,
+    toggleAgentTreeThreads,
+  } = useSidebarScope();
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
@@ -179,13 +188,21 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
       const id = agent().id;
       const hasThreads = !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0;
       const current = wait();
-      const lanes = props.threadLanes;
-      if (current && lanes && current.threadId !== MAIN_THREAD_ID) {
-        lanes.onOpenThread(id, current.threadId);
-        if (hasThreads && !agentThreadsOpen(id)) toggleAgentThreads(id);
-      } else {
-        props.onSelectAgent(id);
-        if (hasThreads) toggleAgentThreads(id);
+      const inTree = tree() && !props.compact && !props.largeTitle && props.agentThreads !== undefined;
+      const plan = sidebarBotRowClick({
+        waitThreadId: current?.threadId,
+        hasLanes: props.threadLanes !== undefined,
+        hasThreads,
+        threadsOpen: inTree ? agentTreeThreadsOpen(id) : agentThreadsOpen(id),
+      });
+      if (plan.target === "wait-thread") props.threadLanes?.onOpenThread(id, current?.threadId ?? MAIN_THREAD_ID);
+      else props.onSelectAgent(id);
+      if (plan.threads === "toggle") {
+        if (inTree) toggleAgentTreeThreads(id);
+        else toggleAgentThreads(id);
+      } else if (plan.threads === "open") {
+        if (inTree) openAgentTreeThreads(id);
+        else openAgentThreads(id);
       }
     },
     prefetch: () => {
@@ -267,7 +284,7 @@ export function SidebarChatRow(rowProps: {
       <Match when={agent()}>
         {(profile) => (
           <SidebarChatView
-            view={useAgentView(profile, pinned)}
+            view={useAgentView(profile, pinned, () => rowProps.tree === true)}
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}
@@ -303,16 +320,15 @@ function SidebarChatView(viewProps: {
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
   /**
-   * The session tree: every full row keeps a gutter left of the face, also a channel or a bot without
-   * sessions, so the faces line up. The phone list keeps its own rows, and a host without side threads
-   * has no tree.
+   * The session tree: the latest sessions of a bot show under its row. The phone list keeps its own
+   * rows, and a host without side threads has no tree.
    */
   const tree = () =>
     viewProps.tree === true &&
     !sidebarProps.compact &&
     !sidebarProps.largeTitle &&
     sidebarProps.agentThreads !== undefined;
-  /** The side threads of an agent row: under the row, and all of them with the chevron or a hover. */
+  /** The side threads of an agent row: under the row, and all of them with a click or a hover. */
   const threads = () => {
     const model = sidebarProps.agentThreads;
     const agent = view.threadsAgent;
@@ -387,7 +403,8 @@ function SidebarChatView(viewProps: {
             {viewProps.note ?? view.time}
           </span>
         </Show>
-        <Show when={view.unread}>
+        {/* A row shows an unread reply in a bold name. Only the face of the dock keeps the dot. */}
+        <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />
         </Show>
         <Show when={viewProps.look === "row" ? view.server : undefined}>

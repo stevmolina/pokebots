@@ -81,7 +81,7 @@ const treeThreads: ThreadItem[] = [
   unread: id === "second" ? 2 : 0,
 }));
 
-function renderChatSidebar(threads: readonly ThreadItem[] = builderThreads) {
+function renderChatSidebar(threads: readonly ThreadItem[] = builderThreads, withShelves = false) {
   const onSelectAgent = vi.fn();
   const onOpenThread = vi.fn();
   const loadThreads = vi.fn();
@@ -136,6 +136,24 @@ function renderChatSidebar(threads: readonly ThreadItem[] = builderThreads) {
           onOpenSearch={vi.fn()}
           onOpenMarketplace={vi.fn()}
           agentThreads={agentThreads}
+          activeThreads={
+            withShelves
+              ? {
+                  main: (agentId: string) =>
+                    agentId === "builder"
+                      ? {
+                          phase: "working" as const,
+                          eventAt: Date.now() - 1000,
+                          unread: false,
+                          startedAt: Date.now() - 1000,
+                        }
+                      : undefined,
+                  preference: () => ({}),
+                  update: vi.fn(),
+                  reconnecting: () => false,
+                }
+              : undefined
+          }
           pages={storySidebarPages()}
         />
       </StaticI18nProvider>
@@ -240,23 +258,52 @@ describe("SidebarChat session tree in the bot list", () => {
       (title) => title.textContent,
     );
 
-  it("shows the three newest sessions under the bot, with no count", async () => {
+  it("shows the three newest sessions under the bot, with no toggle", async () => {
     await renderFolders();
 
     expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
-    const toggle = screen.getByRole("button", { name: /Builder/i, expanded: false });
-    expect(toggle.textContent).toBe("");
-    expect(toggle.hasAttribute("data-thread-count")).toBe(false);
+    expect(screen.queryByRole("button", { name: /Builder/i, expanded: true })).toBeNull();
     expect(screen.getByRole("button", { name: /Screenshot pass/ }).hasAttribute("data-unread")).toBe(true);
     expect(screen.getByRole("button", { name: /Sidebar tree/ }).hasAttribute("data-unread")).toBe(false);
   });
 
-  it("shows every session from the chevron without opening the chat or the card", async () => {
-    const { onSelectAgent, onOpenThread } = await renderFolders();
-    const toggle = screen.getByRole("button", { name: /Builder/i, expanded: false });
+  it("hides and shows the sessions of a bot with five sessions when its row is clicked", async () => {
+    const { onSelectAgent } = await renderFolders();
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    const three = ["Sidebar tree", "Screenshot pass", "Thread shelves review"];
 
-    fireEvent.click(toggle);
+    expect(sessions()).toEqual(three);
+    for (const want of [[], three, [], three] as const) {
+      fireEvent.click(builderRow);
+      await waitFor(() => expect(sessions()).toEqual([...want]));
+    }
+    expect(onSelectAgent).toHaveBeenCalledWith("builder");
+    expect(onSelectAgent.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
 
+  it("hides and shows the sessions of a bot with two sessions when its row is clicked", async () => {
+    const calls = renderChatSidebar(builderThreads);
+    fireEvent.click(screen.getByRole("tab", { name: "Folders" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Projects/, expanded: false }));
+    await screen.findByRole("list", { name: /Builder/i });
+    const titles = () =>
+      [...screen.getByRole("list", { name: /Builder/i }).querySelectorAll(".sidebar-tree-title")].map(
+        (title) => title.textContent,
+      );
+    const two = ["Sidebar compact toggle", "Hover card timing"];
+    expect(titles()).toEqual(two);
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    for (const want of [[], two, [], two] as const) {
+      fireEvent.click(builderRow);
+      await waitFor(() => expect(titles()).toEqual([...want]));
+    }
+    expect(calls.onSelectAgent).toHaveBeenCalledWith("builder");
+  });
+
+  it("shows every session from Show more and goes back with Show less", async () => {
+    const { onOpenThread } = await renderFolders();
+
+    fireEvent.click(screen.getByRole("button", { name: /Show 2 more/i }));
     await waitFor(() =>
       expect(sessions()).toEqual([
         "Sidebar tree",
@@ -266,22 +313,55 @@ describe("SidebarChat session tree in the bot list", () => {
         "Rooms naming pass",
       ]),
     );
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(onSelectAgent).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Show less/i }));
+    await waitFor(() => expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]));
 
-    fireEvent.click(screen.getByRole("button", { name: /Rooms naming pass/ }));
-    expect(onOpenThread).toHaveBeenCalledWith("builder", "oldest");
+    // A session click opens the session and does not hide the bot sessions.
+    fireEvent.click(screen.getByRole("button", { name: /Screenshot pass/ }));
+    expect(onOpenThread).toHaveBeenCalledWith("builder", "second");
+    expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
+  });
+
+  it("opens the card on hover only while the bot sessions are hidden", async () => {
+    await renderFolders();
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    fireEvent.pointerEnter(builderRow);
+    await new Promise((resolve) => setTimeout(resolve, THREAD_CARD_OPEN_DELAY + 100));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.pointerLeave(builderRow);
+    fireEvent.click(builderRow);
+    await waitFor(() => expect(sessions()).toEqual([]));
+    fireEvent.pointerEnter(builderRow);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
+    expect(screen.getByText("Sidebar tree")).toBeTruthy();
   });
 
   it("has no chevron on a bot without sessions, which keeps the same row", async () => {
     await renderFolders();
 
-    expect(screen.queryByRole("button", { name: /Writer/i, expanded: false })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Threads of Writer" })).toBeNull();
     expect(screen.queryByRole("list", { name: /Writer/i })).toBeNull();
     const rows = [/Building the sidebar update/i, /Release notes are ready/i].map((name) =>
       screen.getByRole("button", { name }),
     );
     expect(rows.map((row) => row.classList.contains("sidebar-chat-tree"))).toEqual([true, true]);
+  });
+});
+
+describe("SidebarChat Active shelf headers", () => {
+  it("closes and opens a shelf on its header click and keeps the state", async () => {
+    renderChatSidebar(builderThreads, true);
+    const header = await waitFor(() => {
+      const found = document.querySelector<HTMLButtonElement>(".sidebar-dock-head");
+      if (!found?.textContent?.includes("Working")) throw new Error("Working shelf header is missing");
+      return found;
+    });
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(header);
+    await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("false"));
+    fireEvent.click(header);
+    await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("true"));
+    fireEvent.click(header);
+    await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("false"));
   });
 });
