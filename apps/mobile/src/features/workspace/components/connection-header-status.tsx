@@ -10,7 +10,7 @@ import {
   recoveryAttempt,
   recoveryCountdown,
   serverStatusLabel,
-  showsOnline,
+  showsConnectionStatus,
 } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { ErrorReference } from "@/shared/components/error-reference";
@@ -91,7 +91,7 @@ export function ConnectionHeaderStatus({
     // Keep this native toolbar slot mounted: removing it would cut off the exit animation.
     <View className="justify-center" style={fill ? { flex: 1, minWidth: 0, height: 44 } : { width: 164, height: 44 }}>
       <ConnectionStatusReveal
-        value={server && !server.initialConnectionPending && !showsOnline(server) ? server : null}
+        value={showsConnectionStatus(server) ? server : null}
       >
         {(displayed) => <StatusText server={displayed} />}
       </ConnectionStatusReveal>
