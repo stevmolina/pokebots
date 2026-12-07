@@ -59,17 +59,20 @@ const BRAIN_WRITE_TOOLS = new Set(["remember", "update_fact", "save_to_brain", "
 const ROOMS_READ_TOOLS = new Set(["read", "room_resume"]);
 const ROOMS_LISTEN_TOOLS = new Set(["wait", "listen_token"]);
 
-/** The server, tool and arguments of an MCP call: a Claude `mcp__<server>__<tool>` call, or a Codex or ACP MCP item. */
-function mcpCall(item: ThreadItem): { server: string; tool: string; input: Record<string, unknown> } | null {
+/**
+ * The server and tool of an MCP call, and where its arguments are: a Claude `mcp__<server>__<tool>`
+ * call keeps its target fields, such as `query` and `room`, on the item; a Codex or ACP MCP item
+ * keeps them in `arguments`.
+ */
+function mcpCall(item: ThreadItem): { server: string; tool: string; input: unknown } | null {
   if (item.type === "toolCall") {
     const name = /^mcp__(.+?)__([^_].*)$/u.exec(getString(item, "name") ?? "");
-    // Claude's step keeps its target fields, such as `query` and `room`, on the item itself.
     return name?.[1] && name[2] ? { server: name[1], tool: name[2], input: item } : null;
   }
   if (item.type !== "mcpToolCall" && item.type !== "dynamicToolCall") return null;
   const server = getString(item, "server") ?? getString(item, "namespace");
   const tool = getString(item, "tool");
-  return server && tool ? { server, tool, input: getRecord(item, "arguments") ?? {} } : null;
+  return server && tool ? { server, tool, input: getRecord(item, "arguments") } : null;
 }
 
 /**
@@ -80,8 +83,8 @@ function integrationLabel(item: ThreadItem): string | null {
   const call = mcpCall(item);
   if (!call) return null;
   const text = (key: string) => {
-    const value = call.input[key];
-    return isString(value) && value.trim() ? quote(value) : null;
+    const value = getString(call.input, key)?.trim();
+    return value ? quote(value) : null;
   };
   if (BRAIN_SERVERS.has(call.server)) {
     if (BRAIN_SEARCH_TOOLS.has(call.tool)) {

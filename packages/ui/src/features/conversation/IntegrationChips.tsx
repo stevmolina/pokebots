@@ -62,7 +62,7 @@ export function IntegrationChips(props: { texts: readonly string[] }) {
             <For each={chips()}>
               {(step) => (
                 <li>
-                  <IntegrationChip step={step()} />
+                  <IntegrationChip step={step} />
                 </li>
               )}
             </For>

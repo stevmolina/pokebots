@@ -31,6 +31,7 @@ import { SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/Sett
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { BrowserProfileSelectProfile } from "@pokebots/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@pokebots/ui/features/browser/BrowserProxies";
+import { AgentComputerCard, type AgentComputerCardProps } from "@pokebots/ui/features/conversation/AgentComputerCard";
 import {
   type AgentInstructionsCalls,
   AgentInstructionsView,
@@ -44,10 +45,6 @@ import SharedAgentSettingsPanel, {
   type AgentNotificationLevelOptions,
   type AgentSettingsPanelProps as SharedAgentSettingsPanelProps,
 } from "@pokebots/ui/features/conversation/AgentSettingsPanel";
-import {
-  AgentComputerCard,
-  type AgentComputerCardProps,
-} from "@pokebots/ui/features/conversation/AgentComputerCard";
 import { AttachmentReferenceVisual } from "@pokebots/ui/features/conversation/AttachmentReference";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@pokebots/ui/features/conversation/agent-setting-links";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";

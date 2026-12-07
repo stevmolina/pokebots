@@ -1,5 +1,5 @@
 import type { AppTextKey } from "@pokebots/i18n";
-import { type SourceMessages, sourceText } from "@pokebots/i18n/source-english";
+import { sourceText } from "@pokebots/i18n/source-english";
 
 /**
  * A Second Brain or Rooms step, read back from the host's progress line. The host writes the line
@@ -11,29 +11,16 @@ export type IntegrationStep =
   | { app: "rooms"; action: "read" | "post" | "listen"; room?: string | undefined }
   | { app: "rooms"; action: "work" };
 
-type IntegrationKey = Extract<
-  keyof SourceMessages,
-  | "status.agent.brainSearching"
-  | "status.agent.brainSearchingUnnamed"
-  | "status.agent.brainReading"
-  | "status.agent.brainSaving"
-  | "status.agent.roomReading"
-  | "status.agent.roomsReading"
-  | "status.agent.roomPosting"
-  | "status.agent.roomListening"
-  | "status.agent.roomsWorking"
->;
-
 /** A value that no host text holds, so the English of a key splits at its placeholder. */
 const MARK = "\u0000";
 
-function escape(text: string): string {
+function escapePattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 /** The anchored pattern of a key's English, with one group for its placeholder when it has one. */
 function pattern(english: string): RegExp {
-  return new RegExp(`^${english.split(MARK).map(escape).join("([^\\n]+?)")}$`, "u");
+  return new RegExp(`^${english.split(MARK).map(escapePattern).join("([^\\n]+?)")}$`, "u");
 }
 
 interface Template {
@@ -46,8 +33,8 @@ let templates: readonly Template[] | undefined;
 /** Built on first use, from the same English that the host writes. */
 function integrationTemplates(): readonly Template[] {
   if (templates) return templates;
-  const fixed = (key: IntegrationKey, step: IntegrationStep): Template => ({
-    pattern: pattern(sourceText(key)),
+  const fixed = (english: string, step: IntegrationStep): Template => ({
+    pattern: pattern(english),
     step: () => step,
   });
   templates = [
@@ -55,14 +42,14 @@ function integrationTemplates(): readonly Template[] {
       pattern: pattern(sourceText("status.agent.brainSearching", { query: MARK })),
       step: (query) => ({ app: "brain", action: "search", query }),
     },
-    fixed("status.agent.brainSearchingUnnamed", { app: "brain", action: "search" }),
-    fixed("status.agent.brainReading", { app: "brain", action: "read" }),
-    fixed("status.agent.brainSaving", { app: "brain", action: "save" }),
+    fixed(sourceText("status.agent.brainSearchingUnnamed"), { app: "brain", action: "search" }),
+    fixed(sourceText("status.agent.brainReading"), { app: "brain", action: "read" }),
+    fixed(sourceText("status.agent.brainSaving"), { app: "brain", action: "save" }),
     {
       pattern: pattern(sourceText("status.agent.roomReading", { room: MARK })),
       step: (room) => ({ app: "rooms", action: "read", room }),
     },
-    fixed("status.agent.roomsReading", { app: "rooms", action: "read" }),
+    fixed(sourceText("status.agent.roomsReading"), { app: "rooms", action: "read" }),
     {
       pattern: pattern(sourceText("status.agent.roomPosting", { room: MARK })),
       step: (room) => ({ app: "rooms", action: "post", room }),
@@ -71,7 +58,7 @@ function integrationTemplates(): readonly Template[] {
       pattern: pattern(sourceText("status.agent.roomListening", { room: MARK })),
       step: (room) => ({ app: "rooms", action: "listen", room }),
     },
-    fixed("status.agent.roomsWorking", { app: "rooms", action: "work" }),
+    fixed(sourceText("status.agent.roomsWorking"), { app: "rooms", action: "work" }),
   ];
   return templates;
 }
