@@ -95,10 +95,8 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
   }
 
   return (
-    <div
+    <section
       class="app-update-screen"
-      role="dialog"
-      aria-modal="true"
       aria-labelledby="app-update-screen-title"
       aria-describedby="app-update-screen-subtitle"
       data-phase={installing() ? "installing" : phase()}
@@ -154,21 +152,33 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
 
           <Show when={(ready() || failed()) && props.onOpenDownloadPage}>
             {(openDownload) => (
-              <button type="button" class="app-update-screen__link" onClick={() => openDownload()()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="app-update-screen__link"
+                onClick={() => openDownload()()}
+              >
                 {t("update.screen.downloadLatest")}
-              </button>
+              </Button>
             )}
           </Show>
 
           <Show when={props.onDismiss}>
             {(dismiss) => (
-              <button type="button" class="app-update-screen__dismiss" onClick={() => dismiss()()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="app-update-screen__dismiss"
+                onClick={() => dismiss()()}
+              >
                 {t("update.screen.hide")}
-              </button>
+              </Button>
             )}
           </Show>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

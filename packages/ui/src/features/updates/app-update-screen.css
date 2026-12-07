@@ -41,7 +41,7 @@
 .app-update-screen__title {
   margin: 0;
   color: var(--openbot-text-primary);
-  font-size: 20px;
+  font-size: var(--openbot-text-xl);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 26px;
