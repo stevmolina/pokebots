@@ -8,7 +8,7 @@ import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { THREAD_CARD_OPEN_DELAY } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
 import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requireFixture, STORY_AGENTS } from "../../../stories/fixtures";
 import { storySidebarPages } from "../../../stories/sidebar-pages-story";
@@ -176,7 +176,7 @@ describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
     });
   });
 
-  it("keeps live bot sessions collapsed by default and toggles them on bot click and indicator click", async () => {
+  it("keeps live bot sessions collapsed by default, opens them on a bot click, and never closes them by a bot click", () => {
     const { onSelectAgent } = renderChatSidebar();
 
     const toggle = screen.getByRole("button", { name: /Builder/i, expanded: false });
@@ -185,29 +185,27 @@ describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
 
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
 
-    // Clicking the bot selects it and expands its sessions.
-    fireEvent.click(builderRow);
-    expect(onSelectAgent).toHaveBeenCalledWith("builder");
-    await waitFor(() => {
+    // Every click on the bot opens its chat and leaves its sessions open.
+    for (let click = 1; click <= 3; click += 1) {
+      fireEvent.click(builderRow);
+      flush();
+      expect(onSelectAgent).toHaveBeenCalledTimes(click);
       expect(toggle.getAttribute("aria-expanded")).toBe("true");
       expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy();
-    });
+    }
 
-    // Clicking the bot again collapses its sessions.
-    fireEvent.click(builderRow);
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(screen.queryByRole("button", { name: /Sidebar compact toggle/i })).toBeNull();
-    });
-
-    // Clicking the indicator pill toggles sessions without calling onSelectAgent again.
-    const callsBeforePill = onSelectAgent.mock.calls.length;
+    // The indicator pill closes and opens the sessions, without opening the chat.
     fireEvent.click(toggle);
-    expect(onSelectAgent).toHaveBeenCalledTimes(callsBeforePill);
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy();
-    });
+    flush();
+    expect(onSelectAgent).toHaveBeenCalledTimes(3);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Sidebar compact toggle/i })).toBeNull();
+
+    fireEvent.click(toggle);
+    flush();
+    expect(onSelectAgent).toHaveBeenCalledTimes(3);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy();
   });
 
   it("opens the hover preview card after THREAD_CARD_OPEN_DELAY (250ms)", async () => {
@@ -272,6 +270,27 @@ describe("SidebarChat session tree in the bot list", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Rooms naming pass/ }));
     expect(onOpenThread).toHaveBeenCalledWith("builder", "oldest");
+  });
+
+  it("opens the chat and every session on a bot click, and never hides them again", async () => {
+    const { onSelectAgent } = await renderFolders();
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    const every = [
+      "Sidebar tree",
+      "Screenshot pass",
+      "Thread shelves review",
+      "Bot list cleanup",
+      "Rooms naming pass",
+    ];
+    expect(sessions()).toEqual(every.slice(0, 3));
+
+    // Every click on the bot opens its chat and shows every session under it.
+    for (let click = 1; click <= 3; click += 1) {
+      fireEvent.click(builderRow);
+      flush();
+      expect(onSelectAgent).toHaveBeenCalledTimes(click);
+      expect(sessions()).toEqual(every);
+    }
   });
 
   it("has no chevron on a bot without sessions, which keeps the same row", async () => {
