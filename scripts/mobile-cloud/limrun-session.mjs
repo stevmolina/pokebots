@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node scripts/mobile-cloud/limrun-session.mjs start [--run-id ID] [--app-path DIR]
-//     [--metro-port P] [--proxy-port P] [--remote-port R] [--phone-model M]
+//     [--metro-port P] [--proxy-port P] [--remote-port R] [--phone-model M] [--hold]
 //   node scripts/mobile-cloud/limrun-session.mjs status
 //   node scripts/mobile-cloud/limrun-session.mjs screenshot <file>
 //   node scripts/mobile-cloud/limrun-session.mjs tree [--json-out F]
@@ -18,6 +18,11 @@
 // tunnel + install + open dev-client URL + tap through overlays until the
 // home screen shows. State lands in .openbot-build/limrun-ios/state.json.
 // stop: delete the phone, kill Metro/proxy/tunnel, verify list is clean.
+//
+// --hold: after start, keep this process running until Metro or the proxy exits. On a Mac
+// with a dev-server reaper (Steven's dev-orphan-stop), a server whose starting process is gone
+// is stopped about 3 minutes later, which breaks the phone's hidden pages and leaves every
+// server on "Reconnecting". Run `start --hold` in the background so the agent holds Metro.
 //
 // Phones cost credits. Name prefix "limrun-ios-" lets a crashed session be
 // found and deleted. Never print ~/.lim/config.yaml or any key.
@@ -46,7 +51,7 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 function usage() {
   console.error(`usage:
-  limrun-session.mjs start [--run-id ID] [--app-path DIR] [--metro-port P] [--proxy-port P] [--remote-port R] [--phone-model M]
+  limrun-session.mjs start [--run-id ID] [--app-path DIR] [--metro-port P] [--proxy-port P] [--remote-port R] [--phone-model M] [--hold]
   limrun-session.mjs status | screenshot <file> | tree [--json-out F] | reload | stop`);
   process.exit(2);
 }
@@ -252,7 +257,15 @@ function sessionPhones() {
 }
 
 async function cmdStart(args) {
-  const o = { runId: null, appPath: null, metroPort: 0, proxyPort: 0, remotePort: 0, phoneModel: "iphone" };
+  const o = {
+    runId: null,
+    appPath: null,
+    metroPort: 0,
+    proxyPort: 0,
+    remotePort: 0,
+    phoneModel: "iphone",
+    hold: false,
+  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const next = () => args[++i];
@@ -262,6 +275,7 @@ async function cmdStart(args) {
     else if (a === "--proxy-port") o.proxyPort = Number(next());
     else if (a === "--remote-port") o.remotePort = Number(next());
     else if (a === "--phone-model") o.phoneModel = next();
+    else if (a === "--hold") o.hold = true;
     else usage();
   }
   if (o.metroPort === 8090 || o.proxyPort === 8090) throw new Error("port 8090 belongs to another agent");
@@ -384,6 +398,16 @@ async function cmdStart(args) {
     cleanup(state);
     throw e;
   }
+  if (!o.hold) {
+    err("note: without --hold, a dev-server reaper may stop Metro once this process exits");
+    return;
+  }
+  // Holding: the phone stays up after this process ends (run `stop` to end the session).
+  process.off("SIGINT", onSignal);
+  process.off("SIGTERM", onSignal);
+  console.log(`SESSION holding Metro pid ${state.metroPid} and proxy pid ${state.proxyPid}; run stop to end`);
+  while (pidAlive(state.metroPid) && pidAlive(state.proxyPid)) await sleep(5000);
+  console.log("SESSION hold ended: Metro or the proxy exited");
 }
 
 function cmdStatus() {
