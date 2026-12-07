@@ -202,6 +202,7 @@ export const messages = {
   "error.team.providerUseInvalid": "هذا المزوّد ليس له مفتاح تشغيل وإيقاف.",
   "error.team.brainContextUnsupported": "هذا الخادم لا يدعم سياق الدماغ.",
   "error.team.roomsListeningUnsupported": "هذا الخادم لا يدعم الاستماع إلى Rooms.",
+  "error.team.integrationStatusUnsupported": "لا يُبلغ هذا الخادم عن تكاملات Pokebots الخاصة به.",
   "error.team.bridgeUnavailable": "لا يمكن لهذا الخادم مشاركة القنوات مع خوادم أخرى. حدّثه إلى أحدث إصدار من Pokebots.",
   "error.team.bridgeRoomLinked": "قناة أخرى على هذا الخادم مرتبطة بتلك الغرفة.",
   "error.team.bridgeInviteOwnerOnly": "يمكن لمالك الغرفة فقط إنشاء رابط دعوة.",

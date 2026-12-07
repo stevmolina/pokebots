@@ -62,6 +62,7 @@ import type {
   CentralAuthUser,
   DirectMessageRealtimeEvent,
   DirectTypingRealtimeEvent,
+  IntegrationStatus,
   McpAccessLevel,
   RemoteControlAccess,
   RoutineResultConnectionOption,
@@ -832,6 +833,8 @@ export interface TeamApiOptions {
   /** `channel-bridge-v1`: the links of channels to rooms on Rooms. */
   channelBridge?: ChannelBridgeService;
   pokebotsIntegrations?: PokebotsIntegrationRoutes;
+  /** `integration-status-v1`: whether the Pokebots account integrations of this host work now. */
+  integrationStatus?: () => IntegrationStatus;
   agentComputer?: TeamApiAgentComputer | undefined;
   /** `computer-live-view-v1`: the live view link of one machine that this member may open, or null. */
   computerLiveView?: TeamApiComputerLiveView | undefined;

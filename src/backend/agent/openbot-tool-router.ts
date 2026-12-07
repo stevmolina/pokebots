@@ -555,6 +555,8 @@ export interface OpenBotToolRouterOptions {
   /** The Agent Computer REST API, for the `computer_*` tools; null where nothing holds a key. */
   agentComputer?: AgentComputerApi | null | undefined;
   agentComputerCredential?: ((memberId: string) => IntegrationCredential<"computer"> | undefined) | undefined;
+  /** The member whose allowance a turn that no person asked for uses while this computer has no key. */
+  agentComputerOwnerId?: (() => string | null) | undefined;
   /** This build's version and system for `send_feedback`; null where this process does not know them. */
   feedbackFacts?: FeedbackFacts | null | undefined;
   /** Sends approved `send_feedback` text; null where this process has no account service. */
@@ -624,6 +626,7 @@ export class OpenBotToolRouter {
   readonly #githubConnected: () => boolean;
   readonly #agentComputer: AgentComputerApi | null;
   readonly #agentComputerCredential: (memberId: string) => IntegrationCredential<"computer"> | undefined;
+  readonly #agentComputerOwnerId: () => string | null;
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
   readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
@@ -696,6 +699,7 @@ export class OpenBotToolRouter {
     this.#githubConnected = options.githubConnected ?? (() => false);
     this.#agentComputer = options.agentComputer ?? null;
     this.#agentComputerCredential = options.agentComputerCredential ?? (() => undefined);
+    this.#agentComputerOwnerId = options.agentComputerOwnerId ?? (() => null);
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
     this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
@@ -3089,8 +3093,9 @@ export class OpenBotToolRouter {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const agent = agentId ? this.#hooks.listAgents().find((candidate) => candidate.id === agentId) : undefined;
     const api = this.#agentComputer;
-    if (!agent || !api || !isAgentComputerTool(params.tool))
+    if (!agent || !isAgentComputerTool(params.tool))
       return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (!api) return openBotToolFailure(sourceText("error.connector.agentComputerSignInNeeded"));
     const threadId = this.#conversation.publicThreadId(agent.id, params.threadId);
     const taskId = this.#tasks.taskForThread(threadId);
     const creator = taskId === null ? undefined : this.#tasks.scopedCodingCreator(agent.id, taskId);
@@ -3414,9 +3419,14 @@ export class OpenBotToolRouter {
     turnId: string,
     creator?: string | null,
   ): { api: AgentComputerApi; memberId: string } | undefined {
-    const [memberId, another] = this.#turnRequesters(agentId, turnId);
-    if (!memberId || another || !this.#agentComputer || (creator !== undefined && memberId !== creator))
-      return undefined;
+    const [requester, another] = this.#turnRequesters(agentId, turnId);
+    if (!this.#agentComputer) return undefined;
+    // A turn that no person asked for (a routine, a workflow, a Rooms turn) on a computer with no key
+    // uses the allowance of the person signed in here, or of the server owner. A turn that a person
+    // asked for, an external chat included, keeps that person's own allowance or the key.
+    const memberId =
+      requester ?? (creator === undefined && !this.#agentComputer.connected() ? this.#agentComputerOwnerId() : null);
+    if (!memberId || another || (creator !== undefined && memberId !== creator)) return undefined;
     const credential = this.#agentComputerCredential(memberId);
     return credential ? { api: this.#agentComputer.forAccount(credential), memberId } : undefined;
   }

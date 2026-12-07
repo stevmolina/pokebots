@@ -199,6 +199,7 @@ export const messages = {
   "error.team.providerUseInvalid": "Ten dostawca nie ma przełącznika włączania.",
   "error.team.brainContextUnsupported": "Ten serwer nie obsługuje kontekstu mózgu.",
   "error.team.roomsListeningUnsupported": "Ten serwer nie obsługuje słuchania Rooms.",
+  "error.team.integrationStatusUnsupported": "Ten serwer nie zgłasza swoich integracji Pokebots.",
   "error.team.bridgeUnavailable":
     "Ten serwer nie może udostępniać kanałów innym serwerom. Zaktualizuj go do najnowszego Pokebots.",
   "error.team.bridgeRoomLinked": "Inny kanał na tym serwerze jest połączony z tym pokojem.",

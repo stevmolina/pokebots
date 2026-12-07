@@ -3915,6 +3915,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           })),
         };
       },
+      getIntegrationStatus: async () => ({
+        integrations: [
+          { integration: "brain", state: "connected" as const },
+          { integration: "rooms", state: "error" as const, reason: "rejected", failedAt: Date.now() - 60_000 },
+          { integration: "computer", state: "signedOut" as const },
+        ],
+      }),
       getClaudeUserSetup: async () => clone(claudeUserSetup),
       setClaudeUserSetup: async (enabled) => {
         if (typeof enabled !== "boolean") throw new Error("Invalid Claude setup setting.");

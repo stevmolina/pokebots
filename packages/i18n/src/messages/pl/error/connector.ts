@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "Połączenie z GitHub wygasło. Połącz GitHub ponownie.",
   "error.connector.githubFileUnreadable": "Nie można odczytać pliku połączenia z GitHub.",
   "error.connector.githubFileTooLarge": "Plik połączenia z GitHub jest za duży.",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer nie jest połączony. Zaloguj się do Pokebots lub dodaj klucz API w Ustawieniach serwera > Komputery w chmurze.",
   "error.connector.onePasswordCliMissing":
     "Pokebots nie może znaleźć 1Password CLI. Zainstaluj je i włącz jego integrację w aplikacji 1Password albo użyj tokenu konta usługi.",
   "error.connector.onePasswordCliInstallFailed":

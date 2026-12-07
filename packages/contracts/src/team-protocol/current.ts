@@ -129,6 +129,7 @@ import { HOSTED_SITES_CAPABILITY } from "./hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "./instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_CAPABILITY } from "./instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "./instance-transfer-v1";
+import { INTEGRATION_STATUS_CAPABILITY } from "./integration-status-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "./library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "./library-folders-v1";
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "./live-activity-push-v1";
@@ -877,6 +878,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CHANNEL_BRIDGE_CAPABILITY, POKEBOTS],
   [LIVE_VOICE_THREAD_CAPABILITY, POKEBOTS],
   [GEMINI_LIVE_CAPABILITY, POKEBOTS],
+  [INTEGRATION_STATUS_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -201,6 +201,7 @@ export const messages = {
   "error.team.providerUseInvalid": "Bu sağlayıcının açma/kapatma anahtarı yok.",
   "error.team.brainContextUnsupported": "Bu sunucu beyin bağlamını desteklemiyor.",
   "error.team.roomsListeningUnsupported": "Bu sunucu Rooms dinlemeyi desteklemiyor.",
+  "error.team.integrationStatusUnsupported": "Bu sunucu Pokebots entegrasyonlarını bildirmiyor.",
   "error.team.bridgeUnavailable":
     "Bu sunucu kanalları diğer sunucularla paylaşamaz. En yeni Pokebots sürümüne güncelle.",
   "error.team.bridgeRoomLinked": "Bu sunucudaki başka bir kanal o odaya bağlı.",

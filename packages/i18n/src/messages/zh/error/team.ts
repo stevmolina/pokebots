@@ -196,6 +196,7 @@ export const messages = {
   "error.team.providerUseInvalid": "该服务商没有开关。",
   "error.team.brainContextUnsupported": "此服务器不支持大脑上下文。",
   "error.team.roomsListeningUnsupported": "此服务器不支持 Rooms 监听。",
+  "error.team.integrationStatusUnsupported": "此服务器不报告其 Pokebots 集成。",
   "error.team.bridgeUnavailable": "此服务器无法与其他服务器共享频道。请将它更新到最新的 Pokebots。",
   "error.team.bridgeRoomLinked": "此服务器上的另一个频道已链接到该房间。",
   "error.team.bridgeInviteOwnerOnly": "只有房间的所有者才能创建邀请链接。",

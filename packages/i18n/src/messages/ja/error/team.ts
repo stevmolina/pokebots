@@ -201,6 +201,7 @@ export const messages = {
   "error.team.providerUseInvalid": "このプロバイダーにはオン・オフの切り替えがありません。",
   "error.team.brainContextUnsupported": "このサーバーはブレインのコンテキストに対応していません。",
   "error.team.roomsListeningUnsupported": "このサーバーは Rooms のリッスンに対応していません。",
+  "error.team.integrationStatusUnsupported": "このサーバーは Pokebots の連携の状態を報告しません。",
   "error.team.bridgeUnavailable":
     "このサーバーは他のサーバーとチャンネルを共有できません。最新の Pokebots に更新してください。",
   "error.team.bridgeRoomLinked": "このサーバーの別のチャンネルがそのルームにリンクされています。",

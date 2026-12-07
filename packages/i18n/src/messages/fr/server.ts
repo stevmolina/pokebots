@@ -677,7 +677,7 @@ export const messages = {
   "server.settings.brainContext": "Contexte du cerveau",
   "server.settings.brainContextEnable": "Démarrer les chats avec le contexte du cerveau",
   "server.settings.brainContextDescription":
-    "Avant le premier message d'un nouveau chat, et après 6 heures d'inactivité, les agents connectés à Second Brain reçoivent ce que le cerveau sait de ce message. Si le cerveau ne répond pas en 3 secondes, le chat démarre sans lui.",
+    "Avant le premier message d'un nouveau chat, et après 6 heures d'inactivité, les agents connectés à Second Brain reçoivent ce que le cerveau sait de ce message. Si le cerveau ne répond pas en 4,5 secondes, le chat démarre sans lui.",
   "server.settings.brainContextLoadFailed": "Impossible de charger le réglage du contexte du cerveau.",
   "server.settings.roomsListening": "Écoute de Rooms",
   "server.settings.roomsListeningDescription":

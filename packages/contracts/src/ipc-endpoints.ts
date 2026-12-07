@@ -422,6 +422,7 @@ import type {
   InstanceTransferSummary,
   InstanceTransferUploadProgress,
 } from "./ipc-instance-transfer";
+import type { IntegrationStatus } from "./ipc-integration-status";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
@@ -1577,6 +1578,9 @@ export const IPC_ENDPOINTS = {
     setRoomsListening: scopedRequest<RoomsListeningChange, RoomsListeningSetting, "required">()(
       "host-admin:set-rooms-listening",
     ),
+    // Whether the Pokebots account integrations of the computer or server work now: Second Brain,
+    // Rooms and Agent Computer (`integration-status-v1` on a server). Any member reads it.
+    getIntegrationStatus: scopedQuery<IntegrationStatus>()("host-admin:get-integration-status"),
     // Whether the server includes selected `~/.agents/rules` files across providers
     // (`home-agent-rules-v1`). Off by default. The host owner sets it.
     getHomeAgentRules: scopedQuery<HomeAgentRulesSetting, "required">()("host-admin:get-home-agent-rules"),

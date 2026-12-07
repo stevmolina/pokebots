@@ -51,6 +51,11 @@ export class JoinedIntegrationAccess {
     return this.#credential(() => this.store.integrationGrantForSession(token, sessionId), request);
   }
 
+  /** Whether a connected client of this member gave the host a grant that has not expired. */
+  hasMemberGrant(member: { memberId: string; accountId: string }): boolean {
+    return this.store.integrationGrantForMember(member.memberId, member.accountId) !== null;
+  }
+
   credentialForMember<Audience extends IntegrationAudience>(
     member: { memberId: string; accountId: string },
     request: IntegrationTokenRequest<Audience>,

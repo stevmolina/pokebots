@@ -688,7 +688,7 @@ export const messages = {
   "server.settings.brainContext": "Gehirn-Kontext",
   "server.settings.brainContextEnable": "Chats mit Gehirn-Kontext starten",
   "server.settings.brainContextDescription":
-    "Vor der ersten Nachricht eines neuen Chats und nach 6 Stunden Ruhe erhalten Agenten mit einer Second-Brain-Verbindung, was das Gehirn über diese Nachricht weiß. Antwortet das Gehirn nicht innerhalb von 3 Sekunden, startet der Chat ohne.",
+    "Vor der ersten Nachricht eines neuen Chats und nach 6 Stunden Ruhe erhalten Agenten mit einer Second-Brain-Verbindung, was das Gehirn über diese Nachricht weiß. Antwortet das Gehirn nicht innerhalb von 4,5 Sekunden, startet der Chat ohne.",
   "server.settings.brainContextLoadFailed": "Die Einstellung für den Gehirn-Kontext konnte nicht geladen werden.",
   "server.settings.roomsListening": "Rooms-Zuhören",
   "server.settings.roomsListeningDescription":

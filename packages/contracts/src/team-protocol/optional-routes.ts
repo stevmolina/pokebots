@@ -98,6 +98,7 @@ import { HOSTED_SITES_CODECS } from "./hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CODECS } from "./instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_CODECS } from "./instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_CODECS } from "./instance-transfer-v1";
+import { INTEGRATION_STATUS_CODECS } from "./integration-status-v1";
 import { LIBRARY_FOLDERS_CODECS } from "./library-folders-v1";
 import { LIVE_ACTIVITY_PUSH_CODECS } from "./live-activity-push-v1";
 import { LIVE_VOICE_THREAD_CODECS } from "./live-voice-thread-v1";
@@ -275,6 +276,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CLAUDE_USER_SETUP_CODECS,
   ...BRAIN_CONTEXT_CODECS,
   ...ROOMS_LISTENING_CODECS,
+  ...INTEGRATION_STATUS_CODECS,
   ...CHANNEL_BRIDGE_CODECS,
   ...HOME_AGENT_RULES_CODECS,
   ...HOME_AGENT_RULES_V2_CODECS,

@@ -138,6 +138,7 @@ interface HostServiceOptions {
   rooms?: ForwardedApiOptions["rooms"];
   channelBridge?: ForwardedApiOptions["channelBridge"];
   pokebotsIntegrations?: ForwardedApiOptions["pokebotsIntegrations"];
+  integrationStatus?: ForwardedApiOptions["integrationStatus"];
   agentComputer?: ForwardedApiOptions["agentComputer"];
   computerLiveView?: ForwardedApiOptions["computerLiveView"];
   passwordManagers?: ForwardedApiOptions["passwordManagers"];
@@ -517,6 +518,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.rooms === undefined ? {} : { rooms: options.rooms }),
       ...(options.channelBridge === undefined ? {} : { channelBridge: options.channelBridge }),
       ...(options.pokebotsIntegrations ? { pokebotsIntegrations: options.pokebotsIntegrations } : {}),
+      ...(options.integrationStatus === undefined ? {} : { integrationStatus: options.integrationStatus }),
       ...(options.agentComputer === undefined ? {} : { agentComputer: options.agentComputer }),
       ...(options.computerLiveView === undefined ? {} : { computerLiveView: options.computerLiveView }),
       ...(options.passwordManagers === undefined ? {} : { passwordManagers: options.passwordManagers }),

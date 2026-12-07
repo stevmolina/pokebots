@@ -476,7 +476,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "大脑上下文",
   "mobile.server.settings.brainContextEnable": "用大脑上下文开始聊天",
   "mobile.server.settings.brainContextDescription":
-    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 3 秒内没有回应，聊天会在没有它的情况下开始。",
+    "在新聊天的第一条消息之前，以及安静 6 小时之后，连接了 Second Brain 的智能体会收到大脑对这条消息所知道的内容。如果大脑在 4.5 秒内没有回应，聊天会在没有它的情况下开始。",
   "mobile.server.settings.brainContextLoadFailed": "无法加载大脑上下文设置。",
   "mobile.server.settings.roomsListening": "Rooms 监听",
   "mobile.server.settings.roomsListeningDescription":

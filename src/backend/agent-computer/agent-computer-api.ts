@@ -287,7 +287,7 @@ export class AgentComputerApi {
 function notConnected() {
   return new AgentComputerFailed({
     code: "NOT_CONNECTED",
-    message: sourceText("error.connector.agentComputerNotConnected"),
+    message: sourceText("error.connector.agentComputerSignInNeeded"),
     status: 0,
   });
 }

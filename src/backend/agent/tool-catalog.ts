@@ -2,6 +2,7 @@ import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { z } from "zod";
+import { isAgentComputerTool } from "../agent-computer/agent-computer-tools";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
@@ -85,9 +86,31 @@ const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
   (tool) => tool.name !== `${OPENBOT_DYNAMIC_TOOLS.name}.web_search`,
 );
 
+type ToolCatalog = typeof BUILTIN_TOOL_CATALOG;
+
+function withoutAgentComputer(catalog: ToolCatalog): ToolCatalog {
+  return catalog.filter((tool) => tool.namespace !== OPENBOT_DYNAMIC_TOOLS.name || !isAgentComputerTool(tool.tool));
+}
+const NO_COMPUTER_CATALOG = withoutAgentComputer(BUILTIN_TOOL_CATALOG);
+const OWN_WEB_SEARCH_NO_COMPUTER_CATALOG = withoutAgentComputer(OWN_WEB_SEARCH_CATALOG);
+
+/**
+ * Whether this process lists the `computer_*` tools: an Agent Computer key, or a Pokebots account
+ * whose allowance an agent can use. The agent service sets it once; it is read at each session start
+ * and each search, and a change replaces the agents' sessions. Without a source, the tools show.
+ */
+let agentComputerToolsShown: () => boolean = () => true;
+
+export function showAgentComputerTools(shown: () => boolean): void {
+  agentComputerToolsShown = shown;
+}
+
 /** The deferred tools of an agent on `provider`. */
-function catalogFor(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
+function catalogFor(provider: AgentProviderId): ToolCatalog {
+  const computer = agentComputerToolsShown();
+  if (OWN_WEB_SEARCH_PROVIDERS.has(provider))
+    return computer ? OWN_WEB_SEARCH_CATALOG : OWN_WEB_SEARCH_NO_COMPUTER_CATALOG;
+  return computer ? BUILTIN_TOOL_CATALOG : NO_COMPUTER_CATALOG;
 }
 
 /**
@@ -183,25 +206,38 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
   ];
 }
 
-const ALL_TOOL_DEFINITIONS = toolDefinitions(BUILTIN_TOOL_CATALOG);
-const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
-const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
-const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
-const KIMI_DYNAMIC_TOOLS = dynamicTools(
-  visibleToolDefinitions("kimi").map((definition) =>
-    definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
-  ),
-);
+/** Built once for each of the four catalogs, on first use. */
+const definitionsByCatalog = new Map<ToolCatalog, ReturnType<typeof toolDefinitions>>();
+const dynamicByCatalog = new Map<ToolCatalog, ReturnType<typeof dynamicTools>>();
+const kimiDynamicByCatalog = new Map<ToolCatalog, ReturnType<typeof dynamicTools>>();
+
+function definitionsFor(catalog: ToolCatalog) {
+  const definitions = definitionsByCatalog.get(catalog) ?? toolDefinitions(catalog);
+  definitionsByCatalog.set(catalog, definitions);
+  return definitions;
+}
 
 /** The direct OpenBot tools of an agent on `provider`, as an MCP server declares them. */
 export function visibleToolDefinitions(provider: AgentProviderId) {
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_TOOL_DEFINITIONS : ALL_TOOL_DEFINITIONS;
+  return definitionsFor(catalogFor(provider));
 }
 
 /** The direct OpenBot tools of an agent on `provider`, as the dynamic tools of a thread. */
 export function visibleDynamicTools(provider: AgentProviderId) {
-  if (provider === "kimi") return KIMI_DYNAMIC_TOOLS;
-  return OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_DYNAMIC_TOOLS : ALL_DYNAMIC_TOOLS;
+  const catalog = catalogFor(provider);
+  const cache = provider === "kimi" ? kimiDynamicByCatalog : dynamicByCatalog;
+  const cached = cache.get(catalog);
+  if (cached) return cached;
+  const definitions = definitionsFor(catalog);
+  const tools = dynamicTools(
+    provider === "kimi"
+      ? definitions.map((definition) =>
+          definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
+        )
+      : definitions,
+  );
+  cache.set(catalog, tools);
+  return tools;
 }
 
 /**

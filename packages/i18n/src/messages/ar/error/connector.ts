@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "انتهت صلاحية الاتصال بـ GitHub. اتصل بـ GitHub مرة أخرى.",
   "error.connector.githubFileUnreadable": "ملف اتصال GitHub غير قابل للقراءة.",
   "error.connector.githubFileTooLarge": "ملف اتصال GitHub كبير جدًا.",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer غير متصل. سجّل الدخول إلى Pokebots، أو أضف مفتاح API في إعدادات الخادم > أجهزة الكمبيوتر السحابية.",
   "error.connector.linkDenied": "تم رفض تسجيل الدخول إلى Link.",
   "error.connector.linkCodeExpired": "انتهت صلاحية تسجيل الدخول إلى Link. اتصل بـ Link مرة أخرى.",
   "error.connector.linkUnexpected": "أرسل Link إجابة غير متوقعة: {detail}",

@@ -575,7 +575,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "سياق الدماغ",
   "mobile.server.settings.brainContextEnable": "بدء المحادثات بسياق الدماغ",
   "mobile.server.settings.brainContextDescription":
-    "قبل الرسالة الأولى في محادثة جديدة، وبعد 6 ساعات من الهدوء، يحصل الوكلاء المتصلون بـ Second Brain على ما يعرفه الدماغ عن تلك الرسالة. إذا لم يرد الدماغ خلال 3 ثوانٍ، تبدأ المحادثة بدونه.",
+    "قبل الرسالة الأولى في محادثة جديدة، وبعد 6 ساعات من الهدوء، يحصل الوكلاء المتصلون بـ Second Brain على ما يعرفه الدماغ عن تلك الرسالة. إذا لم يرد الدماغ خلال 4.5 ثانية، تبدأ المحادثة بدونه.",
   "mobile.server.settings.brainContextLoadFailed": "تعذر تحميل إعداد سياق الدماغ.",
   "mobile.server.settings.roomsListening": "الاستماع إلى Rooms",
   "mobile.server.settings.roomsListeningDescription":

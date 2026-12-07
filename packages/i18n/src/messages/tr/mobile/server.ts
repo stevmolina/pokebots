@@ -503,7 +503,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Beyin bağlamı",
   "mobile.server.settings.brainContextEnable": "Sohbetleri beyin bağlamıyla başlat",
   "mobile.server.settings.brainContextDescription":
-    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 3 saniye içinde yanıt vermezse sohbet onsuz başlar.",
+    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 4,5 saniye içinde yanıt vermezse sohbet onsuz başlar.",
   "mobile.server.settings.brainContextLoadFailed": "Beyin bağlamı ayarı yüklenemedi.",
   "mobile.server.settings.roomsListening": "Rooms dinleme",
   "mobile.server.settings.roomsListeningDescription":

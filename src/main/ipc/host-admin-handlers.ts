@@ -37,6 +37,7 @@ import {
   hostBrowsingMemory,
   hostMemoryReview,
   hostSkillLearning,
+  type IntegrationStatus,
   isClaudeCompactWindowTokens,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
@@ -128,6 +129,11 @@ import {
   HOST_TURN_LIMITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
+import {
+  decodeIntegrationStatusResponse,
+  INTEGRATION_STATUS_CAPABILITY,
+  INTEGRATION_STATUS_ROUTES,
+} from "@pokebots/contracts/team-protocol/integration-status-v1";
 import {
   MACHINE_RESOURCES_CAPABILITY,
   MACHINE_RESOURCES_ROUTES,
@@ -226,6 +232,7 @@ interface HostAdminIpcDependencies {
   homeAgentRules: HomeAgentRulesControl;
   brainContext: BrainContextControl;
   roomsListening: RoomsListeningControl;
+  integrationStatus: () => IntegrationStatus;
   threadAutoArchive: ThreadAutoArchiveControl;
   claudeAiTools: ClaudeAiToolsControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
@@ -262,6 +269,7 @@ export function hostAdminIpcHandlers({
   homeAgentRules,
   brainContext,
   roomsListening,
+  integrationStatus,
   threadAutoArchive,
   claudeAiTools,
   claudeCompactWindow,
@@ -663,6 +671,19 @@ export function hostAdminIpcHandlers({
       setRoomsListening: scopedHandler(parseRoomsListeningChange, {
         local: (change) => runCauseEffect(roomsListening.set(change)),
         remote: (change, serverId) => remoteRoomsListening(serverId, ROOMS_LISTENING_ROUTES.update, change),
+      }),
+      getIntegrationStatus: scopedQueryHandler({
+        local: () => integrationStatus(),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, INTEGRATION_STATUS_CAPABILITY))
+            throw new Error(sourceText("error.team.integrationStatusUnsupported"));
+          return runCauseEffect(
+            remoteServers.request(serverId, INTEGRATION_STATUS_ROUTES.status, decodeIntegrationStatusResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
       }),
       getHomeAgentRules: scopedQueryHandler({
         local: () => runCauseEffect(homeAgentRules.get()),

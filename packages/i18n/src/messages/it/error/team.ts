@@ -221,6 +221,7 @@ export const messages = {
   "error.team.providerUseInvalid": "Questo provider non ha un interruttore di attivazione.",
   "error.team.brainContextUnsupported": "Questo server non supporta il contesto del cervello.",
   "error.team.roomsListeningUnsupported": "Questo server non supporta l'ascolto di Rooms.",
+  "error.team.integrationStatusUnsupported": "Questo server non segnala le sue integrazioni Pokebots.",
   "error.team.bridgeUnavailable":
     "Questo server non può condividere canali con altri server. Aggiornalo all’ultima versione di Pokebots.",
   "error.team.bridgeRoomLinked": "Un altro canale di questo server è collegato a quella stanza.",

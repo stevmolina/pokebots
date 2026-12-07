@@ -317,7 +317,7 @@ const agents = new AgentService({
   // The same wiring as `application-services.ts`, with the agent's connection list from the fixture.
   brainStartContext: ({ agent, question }) => {
     if (!brainContext.get().enabled || !connected.has(agent.id)) return Effect.succeed(null);
-    return brain.startContext(brainConnection, { question, cwd: agent.workspacePath });
+    return brain.startContext({ connection: brainConnection }, { question, cwd: agent.workspacePath });
   },
 });
 const server = new TeamApiServer({
@@ -535,9 +535,12 @@ try {
     connections: () => [],
     fetch: () => Promise.reject(new Error("must not be called without a token")),
   });
-  assert.deepEqual(await runCauseEffect(noToken.startContext(brainConnection, { question: "NOTOKEN-FIRST hi" })), {
-    kind: "unavailable",
-  });
+  assert.deepEqual(
+    await runCauseEffect(noToken.startContext({ connection: brainConnection }, { question: "NOTOKEN-FIRST hi" })),
+    {
+      kind: "unavailable",
+    },
+  );
   assert.equal(skipLines().length, 4, brainLog.join("\n"));
   assert.match(skipLines()[3] ?? "", /reason.{0,5}no-token/);
   report.checks.noTokenLogged = true;
