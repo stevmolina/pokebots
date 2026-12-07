@@ -252,7 +252,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
     const at = Date.now();
     row().update({ settledAt: undefined, snoozed: { at, until: threadSnoozeUntil(preset, at) } });
   };
-  /** The machine of the row. The row names it only while the list shows more than one machine. */
+  /** The machine of the row. The row marks it only while the list shows more than one machine. */
   const machine = () => props.serverMenu?.servers.find((server) => server.name === row().server);
   const time = () => sidebarChatTime(new Date(activity().eventAt).toISOString(), format);
   return (
@@ -282,21 +282,18 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
               </Show>
             </span>
           </span>
-          <Show when={machine()}>
-            {(server) => (
-              <span class="sidebar-chat-machine">
-                <span class="sidebar-chat-server" aria-hidden="true">
-                  <ServerMark server={server()} />
-                </span>
-                <span class="sidebar-chat-machine-name">{server().name}</span>
-              </span>
-            )}
-          </Show>
           <Show when={activity().unread}>
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
           </Show>
         </span>
         <span class="sidebar-chat-time">{time()}</span>
+        <Show when={machine()}>
+          {(server) => (
+            <span class="sidebar-chat-server" title={server().name} aria-hidden="true">
+              <ServerMark server={server()} />
+            </span>
+          )}
+        </Show>
       </Button>
       <div class="sidebar-thread-actions">
         <DropdownMenu.Root placement="bottom-end" gutter={4}>

@@ -373,16 +373,6 @@ function SidebarChatView(viewProps: {
               {view.nameMark?.()}
             </strong>
             <span class={["sidebar-chat-preview", { "sidebar-chat-preview-wait": view.waiting }]}>{view.preview}</span>
-            <Show when={view.server}>
-              {(server) => (
-                <span class="sidebar-chat-machine">
-                  <span class="sidebar-chat-server" aria-hidden="true">
-                    <ServerMark server={server()} />
-                  </span>
-                  <span class="sidebar-chat-machine-name">{server().name}</span>
-                </span>
-              )}
-            </Show>
           </span>
         </Show>
         <Show when={viewProps.card}>
@@ -399,6 +389,13 @@ function SidebarChatView(viewProps: {
         {/* A row shows an unread reply in a bold name. Only the face of the dock keeps the dot. */}
         <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />
+        </Show>
+        <Show when={viewProps.look === "row" ? view.server : undefined}>
+          {(server) => (
+            <span class="sidebar-chat-server" title={server().name} aria-hidden="true">
+              <ServerMark server={server()} />
+            </span>
+          )}
         </Show>
       </ContextMenu.Trigger>
       {view.menu()}

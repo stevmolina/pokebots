@@ -439,23 +439,7 @@
   background: transparent;
 }
 
-/* The machine of a row, under its text: the icon and the name, small and quiet. */
-.sidebar-chat-machine {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xs, 11px);
-  line-height: 16px;
-}
-
-.sidebar-chat-machine-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* The machine mark at the right edge of a row: the unclipped icon only, with the name as its title. */
 
 /* "All machines": a row of chips over the list. "All", then one round chip per machine with its logo;
  * the chosen chip shows its name. The row scrolls sideways when the machines do not fit. */

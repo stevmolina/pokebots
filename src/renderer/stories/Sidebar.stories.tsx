@@ -983,7 +983,7 @@ const unifiedPreferences = new Map<string, { snoozed?: { at: number; until: numb
 ]);
 
 /**
- * The unified rows: Folders and Active share one row. Three machines, so each row names its machine.
+ * The unified rows: Folders and Active share one row. Three machines, so each row marks its machine.
  * Sessions sit under their bot. Active holds Needs you, Working, Done, Snoozed and Settled rows.
  * The view switch at the top moves between the two views.
  */
