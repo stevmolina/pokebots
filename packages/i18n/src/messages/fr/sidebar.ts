@@ -164,6 +164,7 @@ export const messages = {
   "sidebar.thread.settledAll": { one: "{count} discussion close", other: "{count} discussions closes" },
   "sidebar.thread.unsettle": "Rouvrir",
   "sidebar.thread.statusTime": "{status} {time}",
+  "sidebar.thread.timeLeft": "encore {time}",
   "sidebar.thread.subagents": { one: "{count} sous-agent", other: "{count} sous-agents" },
   "sidebar.thread.snoozeThreeHours": "Pendant 3 heures",
   "sidebar.thread.snoozeTomorrow": "Demain à 9 h",

@@ -178,6 +178,7 @@ export const messages = {
   },
   "sidebar.thread.unsettle": "פתיחה מחדש",
   "sidebar.thread.statusTime": "{status} {time}",
+  "sidebar.thread.timeLeft": "עוד {time}",
   "sidebar.thread.subagents": { one: "סוכן משנה אחד ({count})", other: "{count} סוכני משנה" },
   "sidebar.thread.snoozeThreeHours": "למשך 3 שעות",
   "sidebar.thread.snoozeTomorrow": "מחר ב־9:00",

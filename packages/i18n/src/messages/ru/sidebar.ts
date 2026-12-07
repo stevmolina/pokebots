@@ -213,6 +213,7 @@ export const messages = {
   },
   "sidebar.thread.unsettle": "Открыть снова",
   "sidebar.thread.statusTime": "{status} {time}",
+  "sidebar.thread.timeLeft": "ещё {time}",
   "sidebar.thread.subagents": { one: "{count} субагент", other: "{count} субагентов" },
   "sidebar.thread.snoozeThreeHours": "На 3 часа",
   "sidebar.thread.snoozeTomorrow": "Завтра в 9:00",

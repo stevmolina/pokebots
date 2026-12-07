@@ -242,6 +242,7 @@ export const messages = {
   },
   "sidebar.thread.unsettle": "إعادة فتح",
   "sidebar.thread.statusTime": "{status} {time}",
+  "sidebar.thread.timeLeft": "متبقٍ {time}",
   "sidebar.thread.subagents": { one: "وكيل فرعي واحد ({count})", other: "{count} وكلاء فرعيين" },
   "sidebar.thread.snoozeThreeHours": "لمدة 3 ساعات",
   "sidebar.thread.snoozeTomorrow": "غدًا الساعة 9 صباحًا",
