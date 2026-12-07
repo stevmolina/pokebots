@@ -24,7 +24,11 @@ const server = http.createServer((req, res) => {
   const chunks = [];
   const headers = {
     ...req.headers,
-    host: `127.0.0.1:${TARGET_PORT}`,
+    // Metro writes absolute URLs from the Host header, such as the bundle script of an Expo DOM
+    // component page (`//<host>/node_modules/expo/dom/entry.bundle`). With 127.0.0.1 the phone's
+    // WebView looks for Metro on its own loopback, the page never loads, and every server stays on
+    // "Reconnecting · Attempt 1/5", because the peer lives in that hidden page.
+    host: PUBLIC_HOST || req.headers.host || `127.0.0.1:${TARGET_PORT}`,
     ...(PUBLIC_HOST
       ? {
           "x-forwarded-host": PUBLIC_HOST,
