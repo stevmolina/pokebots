@@ -17,7 +17,7 @@ Fast Refresh. Edit JS, see it on screen in seconds, stop with one command.
 ## Commands
 
 ```bash
-node scripts/mobile-cloud/limrun-session.mjs start
+node scripts/mobile-cloud/limrun-session.mjs start --hold   # run in the background
 node scripts/mobile-cloud/limrun-session.mjs status
 node scripts/mobile-cloud/limrun-session.mjs tree
 node scripts/mobile-cloud/limrun-session.mjs screenshot <file>
@@ -32,6 +32,11 @@ file, big heap), the buffering proxy, the phone, the reverse tunnel,
 installs, opens the dev-client URL, and taps through overlays until the
 home screen shows. The second `start` reuses the cached `.app`, so it is
 faster. State lives in `.openbot-build/limrun-ios/state.json`.
+
+Run `start --hold` as a background command. It keeps running until Metro or
+the proxy exits, so your agent stays Metro's owner. Without it, a Mac that
+stops orphaned dev servers kills Metro a few minutes after `start` returns:
+the phone's hidden pages stop loading and every server shows "Reconnecting".
 
 ## Loop
 
