@@ -26,14 +26,25 @@
   letter-spacing: 0;
 }
 
-/* The name keeps its width. The title column takes only the room that is left, down to none. A
-   channel heading is not in this grid: its name has its own ellipsis (channels.css). */
+/* The name keeps its width. The session title takes only the room that is left, down to none: it
+   shrinks first because of its large shrink factor. Then a long name ends in an ellipsis. A channel
+   heading is not in this row: its name has its own ellipsis (channels.css). */
 .conversation-agent-heading {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: auto minmax(0, max-content);
   align-items: center;
   white-space: nowrap;
+}
+
+.conversation-agent-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversation-agent-heading > .conversation-session-title {
+  flex: 0 100000 auto;
 }
 
 .conversation-access-lock {
