@@ -81,7 +81,14 @@ const treeThreads: ThreadItem[] = [
   unread: id === "second" ? 2 : 0,
 }));
 
-function renderChatSidebar(threads: readonly ThreadItem[] = builderThreads, withShelves = false) {
+function renderChatSidebar(
+  threads: readonly ThreadItem[] = builderThreads,
+  withShelves = false,
+  notices?: {
+    serverUpdate?: { version: string; running: boolean; onOpen: () => void };
+    reconnect?: { count: number; name: string; onRetry: () => void };
+  },
+) {
   const onSelectAgent = vi.fn();
   const onOpenThread = vi.fn();
   const loadThreads = vi.fn();
@@ -104,6 +111,8 @@ function renderChatSidebar(threads: readonly ThreadItem[] = builderThreads, with
       <StaticI18nProvider locale="en">
         <Sidebar
           serverName="Personal"
+          serverUpdate={notices?.serverUpdate}
+          reconnect={notices?.reconnect}
           onOpenServerSettings={vi.fn()}
           agents={sampleAgents}
           activeAgentId={activeId()}
@@ -363,5 +372,43 @@ describe("SidebarChat Active shelf headers", () => {
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("true"));
     fireEvent.click(header);
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("false"));
+  });
+});
+
+describe("SidebarChat centered topbar notices", () => {
+  it("renders a direct retry button without a combined notice menu when only one notice is active", () => {
+    const onRetry = vi.fn();
+    renderChatSidebar(builderThreads, false, {
+      reconnect: { count: 1, name: "Studio", onRetry },
+    });
+
+    const retryButton = screen.getByRole("button", { name: "Reconnecting to Studio. Retry" });
+    expect(screen.queryByRole("button", { name: /Update Personal/i })).toBeNull();
+
+    fireEvent.click(retryButton);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("wires both split buttons and a combined narrow-width notice menu when update and reconnect are both active", async () => {
+    const onOpen = vi.fn();
+    const onRetry = vi.fn();
+    renderChatSidebar(builderThreads, false, {
+      serverUpdate: { version: "0.74.0", running: false, onOpen },
+      reconnect: { count: 1, name: "Studio", onRetry },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reconnecting to Studio. Retry" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Update Personal to Pokebots 0.74.0" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    const mergedTrigger = screen.getByRole("button", {
+      name: "Reconnecting to Studio. Retry. Update Personal to Pokebots 0.74.0",
+    });
+    expect(mergedTrigger.textContent).toBe("2");
+    fireEvent.pointerDown(mergedTrigger, { pointerType: "mouse", button: 0 });
+
+    expect(await screen.findByRole("menuitem", { name: "Reconnecting to Studio. Retry" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Update Personal to Pokebots 0.74.0" })).toBeTruthy();
   });
 });

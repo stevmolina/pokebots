@@ -1580,19 +1580,45 @@
   box-shadow: var(--openbot-shadow-card);
 }
 
-/* Desktop open row: the switch is on the center line of the whole sidebar, including the
- * gutter the window buttons occupy. Collapse, Search and New are quiet icons so they do
- * not pile up as three different shapes. */
+/* Desktop open row: the switch sits in flex flow so it centers optically when space allows and
+ * yields left instead of overlapping when transient notices appear. Update, Reconnect, Search and
+ * New share one quiet 26px scale; below 286px, dual notices collapse into one menu trigger. */
 .sidebar-chat-top[data-layout="centered"] {
-  position: relative;
+  container-name: sidebar-chat-top;
+  container-type: inline-size;
+  gap: 4px;
+  padding: 0 var(--openbot-space-2);
 }
 
-.sidebar-chat-top[data-layout="centered"] .sidebar-list-view-switch {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 1;
-  transform: translate(-50%, -50%);
+.sidebar-chat-top-start {
+  display: flex;
+  box-sizing: border-box;
+  min-width: max-content;
+  flex: 1 1 0;
+  align-items: center;
+  padding-left: var(--sidebar-chat-traffic-inset, 0px);
+}
+
+.sidebar-chat-top-end {
+  display: inline-flex;
+  min-width: max-content;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.sidebar-chat-status-split {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-chat-status-merged {
+  display: none;
+  flex: none;
+  align-items: center;
 }
 
 .sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tabs.ui-sliding-tabs {
@@ -1612,8 +1638,13 @@
 }
 
 .sidebar-chat-top[data-layout="centered"] .sidebar-chat-round svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect svg {
+  width: 14px;
+  height: 14px;
 }
 
 .sidebar-chat-top[data-layout="centered"] .sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
@@ -1622,8 +1653,8 @@
 }
 
 .sidebar-chat-top[data-layout="centered"] .sidebar-chat-round {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: var(--openbot-radius-pill);
   background: transparent;
@@ -1636,8 +1667,63 @@
   color: var(--openbot-text-primary);
 }
 
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect.ui-button,
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger {
+  display: inline-flex;
+  height: 26px;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
+  box-shadow: none;
+  padding: 0 7px;
+  color: var(--openbot-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--openbot-duration-hover) ease,
+    color var(--openbot-duration-hover) ease,
+    transform var(--openbot-duration-hover) ease;
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect.ui-button:hover,
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger:hover {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-status-trigger:active {
+  transform: scale(0.94);
+}
+
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-reconnect-count {
+  font-size: var(--openbot-text-xs, 12px);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.sidebar-chat-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-warning);
+}
+
 .sidebar-chat-top[data-layout="centered"] .sidebar-chat-new {
   color: var(--openbot-text-primary);
+}
+
+/* 268px content-box = 284px sidebar width (16px inline padding); default 300px keeps both split. */
+@container sidebar-chat-top (max-width: 268px) {
+  .sidebar-chat-top[data-layout="centered"][data-has-both-notices] .sidebar-chat-status-split {
+    display: none;
+  }
+
+  .sidebar-chat-top[data-layout="centered"][data-has-both-notices] .sidebar-chat-status-merged {
+    display: inline-flex;
+  }
 }
 
 /* "Working" of the "Active" view: each bot is a rounded card with a spinner and the time it has run. */

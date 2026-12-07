@@ -25,8 +25,15 @@
 .app-window
   > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
   > .sidebar-chat:not(.sidebar-compact)
-  .sidebar-chat-top {
+  .sidebar-chat-top:not([data-layout="centered"]) {
   padding-left: 84px;
+}
+
+.app-window
+  > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
+  > .sidebar-chat:not(.sidebar-compact)
+  .sidebar-chat-top[data-layout="centered"] {
+  --sidebar-chat-traffic-inset: 68px;
 }
 
 .app-window
