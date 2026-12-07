@@ -69,7 +69,7 @@ const stub = createServer(async (request, response) => {
   server.setRequestHandler(CallToolRequestSchema, async (call) => ({
     content: [{ type: "text", text: `${service}:${call.params.name}` }],
   }));
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const transport = new StreamableHTTPServerTransport({});
   response.on("close", () => {
     void transport.close();
     void server.close();
