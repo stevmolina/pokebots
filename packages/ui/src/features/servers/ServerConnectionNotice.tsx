@@ -43,8 +43,10 @@ export function serverWorkspacePhase(state: ServerWorkspaceState): ServerWorkspa
 
 /**
  * The phases of a connection that mends itself. The pane shows no notice for them: the composer
- * already says "Connecting...", and the chat stays as it is. A server that sleeps, updates, has an
- * issue, or needs the user (blocked) still shows its notice with Retry.
+ * already says "Connecting...", and the chat stays as it is. A server that sleeps, has an
+ * issue, or needs the user (blocked) still shows its notice with Retry. An updating server
+ * with loaded content also stays quiet through the toolbar reconnect path at the call site;
+ * a first load or an issue still shows its notice.
  */
 export function isQuietServerPhase(phase: ServerWorkspacePhase): boolean {
   return phase === "connecting" || phase === "loading" || phase === "reconnecting";
