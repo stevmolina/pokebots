@@ -207,7 +207,7 @@ function formatDuration(
   return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
 }
 
-function SidebarShelfRow(rowProps: { row: ThreadRow }) {
+function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
   const { props, snoozeClock } = useSidebarScope();
   const { t, format } = useText();
   const row = () => rowProps.row;
@@ -216,20 +216,26 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   const shelfClock = () => row().reconnectAt ?? snoozeClock();
   const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock());
   const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, shelfClock()) === "settled";
+  /**
+   * The status of the row. The header of Working, Done, Snoozed and Settled already names the state,
+   * so a row there shows only its time. Pinned and Needs you mix states, so a row there names its own.
+   */
   const status = () => {
     if (activity().reconnecting) return t("sidebar.thread.reconnecting");
+    const named = rowProps.shelf === "pinned" || rowProps.shelf === "needs";
     if (snoozed()) {
-      return t("sidebar.thread.statusTime", {
-        status: t(titleKeys.snoozed),
-        time: formatDuration((preference().snoozed?.until ?? 0) - snoozeClock() + 59_999, t, format),
-      });
+      const time = formatDuration((preference().snoozed?.until ?? 0) - snoozeClock() + 59_999, t, format);
+      return named
+        ? t("sidebar.thread.statusTime", { status: t(titleKeys.snoozed), time })
+        : t("sidebar.thread.timeLeft", { time });
     }
-    const label = t(settled() ? titleKeys.settled : phaseKeys[activity().phase]);
     const at = activity().phase === "working" ? activity().startedAt : activity().eventAt;
-    return at
-      ? t("sidebar.thread.statusTime", { status: label, time: formatDuration(snoozeClock() - at, t, format) })
-      : label;
+    const time = at ? formatDuration(snoozeClock() - at, t, format) : undefined;
+    if (!named) return time;
+    const label = t(settled() ? titleKeys.settled : phaseKeys[activity().phase]);
+    return time ? t("sidebar.thread.statusTime", { status: label, time }) : label;
   };
+  const subagents = () => (activity().reconnecting ? undefined : activity().subagents);
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
   const wake = () => row().update(sidebarThreadWakePatch());
   const toggleSettled = () => {
@@ -258,15 +264,22 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
           <strong class="sidebar-thread-title">{row().title}</strong>
           <span class="sidebar-thread-line">
             <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
-            <span class="sidebar-thread-sep" aria-hidden="true">
-              ·
-            </span>
-            <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
-              {status()}
-              <Show when={!activity().reconnecting && activity().subagents}>
-                {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
-              </Show>
-            </span>
+            <Show when={status() || subagents()}>
+              <span class="sidebar-thread-sep" aria-hidden="true">
+                ·
+              </span>
+              <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
+                {status()}
+                <Show when={subagents()}>
+                  {(count) => (
+                    <>
+                      {status() ? " · " : ""}
+                      {t("sidebar.thread.subagents", { count: count() })}
+                    </>
+                  )}
+                </Show>
+              </span>
+            </Show>
           </span>
           <Show when={activity().unread}>
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
@@ -457,7 +470,7 @@ function SidebarThreadShelfGroup(group: {
       <SidebarChatBody id={id()} open={open()}>
         <div class="sidebar-chat-rows">
           <For each={group.rows} keyed={(row) => row.key}>
-            {(row) => <SidebarShelfRow row={row()} />}
+            {(row) => <SidebarShelfRow row={row()} shelf={group.shelf} />}
           </For>
         </div>
         <SidebarChatRows chats={group.channels} pinned={group.shelf === "pinned"} tree={false} />

@@ -158,6 +158,7 @@ export const messages = {
   "sidebar.thread.settledAll": { one: "채팅 {count}개 정리됨", other: "채팅 {count}개 정리됨" },
   "sidebar.thread.unsettle": "다시 열기",
   "sidebar.thread.statusTime": "{status} {time}",
+  "sidebar.thread.timeLeft": "{time} 남음",
   "sidebar.thread.subagents": { one: "하위 에이전트 {count}개", other: "하위 에이전트 {count}개" },
   "sidebar.thread.snoozeThreeHours": "3시간 동안",
   "sidebar.thread.snoozeTomorrow": "내일 오전 9시",
