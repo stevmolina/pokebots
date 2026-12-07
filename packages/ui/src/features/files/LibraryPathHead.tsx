@@ -18,6 +18,8 @@ interface LibraryPathHeadProps {
   onGo: (place: LibraryLocation) => void;
   /** How a step of the path shows a drop. */
   dropMark: (agentId: string, folderId: string | null) => LibraryDropMark | undefined;
+  /** A control at the start of the path: the folders button of a narrow Library. */
+  start?: JSX.Element;
   /** The controls at the end of the row. */
   children: JSX.Element;
 }
@@ -34,6 +36,7 @@ export function LibraryPathHead(props: LibraryPathHeadProps) {
   return (
     <header class="library-path-head">
       <div class="library-path">
+        {props.start}
         <Show when={parentAgent()} keyed>
           {(agent) => (
             <>
