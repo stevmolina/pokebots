@@ -9,8 +9,6 @@ import { create } from "zustand";
  */
 export interface DrawerSnapshot {
   memberCount?: number;
-  /** The estimated cost of the Usage screen's default period, or null when the host has none. */
-  usageUsd?: number | null;
   /** The next routine runs, earliest first. The drawer does not show a run that has passed. */
   routineRuns?: string[];
   /** Null on a host without `agent-tasks-v1`. */
@@ -29,8 +27,6 @@ export function decodeDrawerSnapshot(value: unknown): DrawerSnapshot | null {
   if (!isDynamicRecord(value)) return null;
   const snapshot: DrawerSnapshot = {};
   if (isCount(value.memberCount)) snapshot.memberCount = value.memberCount;
-  if (value.usageUsd === null || (typeof value.usageUsd === "number" && Number.isFinite(value.usageUsd)))
-    snapshot.usageUsd = value.usageUsd;
   if (Array.isArray(value.routineRuns) && value.routineRuns.every(isString))
     snapshot.routineRuns = value.routineRuns.slice(0, DRAWER_ROUTINE_RUNS);
   const { tasks, workflows } = value;

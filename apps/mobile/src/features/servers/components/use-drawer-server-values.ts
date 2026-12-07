@@ -53,7 +53,7 @@ export interface DrawerServerValues {
 }
 
 /** The member count of a server, from the host's presence event, else from the last start. */
-export function useDrawerMemberCount(serverId: string): number | null {
+function useDrawerMemberCount(serverId: string): number | null {
   const cached = useDrawerSnapshot(serverId).memberCount ?? null;
   return useMobileWorkspaceSelector((current) => current.memberCountByServer[serverId] ?? cached);
 }
@@ -144,8 +144,9 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
               time,
             });
   }
-  const usageUsd = usage.data ? (usage.data.totals.estimatedCostUsd ?? null) : undefined;
-  const cost = usageUsd !== undefined ? usageUsd : usage.isError ? null : (cached.usageUsd ?? null);
+  // The cost shows only once this read answers. A kept cost could be stale or a zero from a host that
+  // had not counted yet, so the row showed "US$ 0.00" while the real amount loaded.
+  const cost = usage.data ? (usage.data.totals.estimatedCostUsd ?? null) : null;
   // A large amount drops its cents: the row has room for a short value.
   const digits = cost !== null && cost >= 100 ? 0 : 2;
   // The threads with agent messages that the person has not read, else the threads that run. The host
@@ -167,10 +168,9 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
     if (!serverId) return;
     rememberDrawerValues(serverId, {
       ...(routineRuns ? { routineRuns } : null),
-      ...(usageUsd === undefined ? null : { usageUsd }),
       ...(tasksKnown ? { tasks: tasksSupported ? { unread, working } : null } : null),
     });
-  }, [serverId, routineRuns, usageUsd, tasksKnown, tasksSupported, unread, working]);
+  }, [serverId, routineRuns, tasksKnown, tasksSupported, unread, working]);
   return {
     tasks: tasks
       ? {

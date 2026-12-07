@@ -88,7 +88,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   const calmColors = usePreviewColors();
   const pending = useRef(false);
   // Android: the label's own long press opens the calm menu. `shouldOpenOnLongPress` does not open it
-  // there, because the label takes the long press (as in `server-drawer-content.tsx`).
+  // there, because the label takes the long press.
   const calmMenu = useRef<MenuComponentRef | null>(null);
   const [saving, setSaving] = useState(false);
   const index = layout?.order.indexOf(id) ?? -1;

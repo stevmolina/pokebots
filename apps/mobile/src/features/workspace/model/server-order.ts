@@ -75,11 +75,3 @@ export function sortServers<T extends { id: string }>(
     .map(({ server }) => server);
   return [...first, ...others];
 }
-
-export function moveServerId(ids: readonly string[], serverId: string, targetIndex: number): string[] {
-  const from = ids.indexOf(serverId);
-  if (from < 0) return [...ids];
-  const next = ids.filter((id) => id !== serverId);
-  next.splice(Math.max(0, Math.min(next.length, targetIndex)), 0, serverId);
-  return next;
-}

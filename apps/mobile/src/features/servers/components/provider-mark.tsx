@@ -14,8 +14,10 @@ function useProviderColor(provider: AgentProviderId): string {
 }
 
 /** The mark of a provider, from the shapes that desktop draws too. */
-export function ProviderMark({ provider, size }: { provider: AgentProviderId; size: number }) {
-  const color = useProviderColor(provider);
+/** `color` replaces the brand color, as on a selected chip whose fill hides a dark mark. */
+export function ProviderMark({ provider, size, color }: { provider: AgentProviderId; size: number; color?: string }) {
+  const brand = useProviderColor(provider);
+  const fill = color ?? brand;
   const shape = providerLogoShape(provider);
   return (
     <Svg width={size} height={size} viewBox={shape.viewBox} accessibilityElementsHidden importantForAccessibility="no">
@@ -23,7 +25,7 @@ export function ProviderMark({ provider, size }: { provider: AgentProviderId; si
         <Path
           key={path.d}
           d={path.d}
-          fill={color}
+          fill={fill}
           opacity={path.opacity}
           fillRule={path.evenOdd ? "evenodd" : "nonzero"}
         />

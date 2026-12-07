@@ -342,6 +342,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Maksimum",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.retryModels": "Modelleri tekrar dene",
+  "mobile.agent.calmModel.new": "Yeni",
+  "mobile.agent.calmModel.olderModels": "Eski modeller",
+  "mobile.agent.calmModel.noMatches": "Aramanızla eşleşen model yok.",
   "mobile.agent.runtime.loadingModels": "Modeller yükleniyor…",
   "mobile.agent.runtime.noModels": "Bu sağlayıcı için kullanılabilir model yok.",
   "mobile.agent.runtime.searchModels": "Modellerde ara",
@@ -606,7 +609,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "{name} ile yeniden bağlanılıyor.",
   "mobile.agent.machines.empty": "Makinelerinde henüz ajan yok.",
   "mobile.agent.machines.onlineCount": "{total} makineden {count} tanesi çevrimiçi",
-  "mobile.agent.machines.switchHint": "Makinelerini gösterir",
   "mobile.agent.list.waiting.label": {
     one: "Size ihtiyacı var, {count} ajan",
     other: "Size ihtiyacı var, {count} ajan",

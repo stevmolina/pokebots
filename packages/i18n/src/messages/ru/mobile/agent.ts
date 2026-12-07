@@ -355,6 +355,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Максимальное",
   "mobile.agent.runtime.effort.ultra": "Ультра",
   "mobile.agent.runtime.retryModels": "Повторить загрузку моделей",
+  "mobile.agent.calmModel.new": "Новая",
+  "mobile.agent.calmModel.olderModels": "Старые модели",
+  "mobile.agent.calmModel.noMatches": "Моделей по вашему запросу не найдено.",
   "mobile.agent.runtime.loadingModels": "Загрузка моделей…",
   "mobile.agent.runtime.noModels": "Для этого провайдера нет доступных моделей.",
   "mobile.agent.runtime.searchModels": "Поиск моделей",
@@ -650,7 +653,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "Переподключение к {name}.",
   "mobile.agent.machines.empty": "На ваших машинах пока нет агентов.",
   "mobile.agent.machines.onlineCount": "В сети: {count} из {total}",
-  "mobile.agent.machines.switchHint": "Показывает ваши машины",
   "mobile.agent.list.waiting.label": {
     one: "Нужны вы: {count} агент",
     few: "Нужны вы: {count} агента",

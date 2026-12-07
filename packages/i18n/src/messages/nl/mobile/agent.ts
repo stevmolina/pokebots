@@ -332,6 +332,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Max",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.retryModels": "Modellen opnieuw laden",
+  "mobile.agent.calmModel.new": "Nieuw",
+  "mobile.agent.calmModel.olderModels": "Oudere modellen",
+  "mobile.agent.calmModel.noMatches": "Geen modellen gevonden.",
   "mobile.agent.runtime.loadingModels": "Modellen laden…",
   "mobile.agent.runtime.noModels": "Geen modellen beschikbaar voor deze aanbieder.",
   "mobile.agent.runtime.searchModels": "Modellen zoeken",
@@ -594,7 +597,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "Opnieuw verbinden met {name}.",
   "mobile.agent.machines.empty": "Nog geen agents op je machines.",
   "mobile.agent.machines.onlineCount": "{count} van {total} online",
-  "mobile.agent.machines.switchHint": "Toont je machines",
   "mobile.agent.list.waiting.label": {
     one: "Wacht op jou, {count} agent",
     other: "Wacht op jou, {count} agents",

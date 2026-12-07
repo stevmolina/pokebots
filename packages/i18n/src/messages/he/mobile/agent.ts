@@ -323,6 +323,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "מרבי",
   "mobile.agent.runtime.effort.ultra": "אולטרה",
   "mobile.agent.runtime.retryModels": "ניסיון חוזר לטעינת מודלים",
+  "mobile.agent.calmModel.new": "חדש",
+  "mobile.agent.calmModel.olderModels": "מודלים ישנים",
+  "mobile.agent.calmModel.noMatches": "אין מודלים שתואמים לחיפוש.",
   "mobile.agent.runtime.loadingModels": "טוען מודלים…",
   "mobile.agent.runtime.noModels": "אין מודלים זמינים לספק הזה.",
   "mobile.agent.runtime.searchModels": "חיפוש מודלים",
@@ -594,7 +597,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "מתחבר מחדש אל {name}.",
   "mobile.agent.machines.empty": "עדיין אין סוכנים במכונות שלך.",
   "mobile.agent.machines.onlineCount": "{count} מתוך {total} מחוברים",
-  "mobile.agent.machines.switchHint": "מציג את המכונות שלך",
   "mobile.agent.list.waiting.label": {
     one: "דורש אותך, סוכן אחד",
     two: "דורשים אותך, שני סוכנים",

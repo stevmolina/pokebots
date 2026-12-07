@@ -13,6 +13,7 @@ import {
   decodeAgentFastModeSettings,
   decodeAgentHostSettings,
   decodeAgentInstructionsFileFromMain,
+  decodeAgentModelListings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
   decodeAgentSpeedSettings,
@@ -41,6 +42,7 @@ import {
   STORAGE_CAPABILITY,
   type TeamRole,
   withFastServiceTiers,
+  withModelListings,
   withSteeringModels,
   withWhatsAppStatusReactions,
   withWhatsAppWorkingMessages,
@@ -182,6 +184,10 @@ import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/cont
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
+import {
+  MODEL_VISIBILITY_CAPABILITY,
+  MODEL_VISIBILITY_ROUTES,
+} from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import {
@@ -1401,15 +1407,20 @@ export function createHostRequestActions({
           : null;
       // `model-steering-v1` marks the models of a custom agent that steers, as for desktop. It is
       // optional: when the route fails, a custom agent shows Send now.
-      const [options, fast, steering] = await Promise.all([
+      // `model-visibility-v1` says which models the picker folds under Older models, as for desktop.
+      // It is optional too: when the route fails, every model shows in the main list.
+      const [options, fast, steering, listings] = await Promise.all([
         models,
         fastRoute ? request("POST", fastRoute, decodeAgentFastModels, {}, serverId).catch(() => []) : [],
         has(serverId, MODEL_STEERING_CAPABILITY)
           ? request("POST", MODEL_STEERING_ROUTES.list, decodeAgentSteeringModels, {}, serverId).catch(() => [])
           : [],
+        has(serverId, MODEL_VISIBILITY_CAPABILITY)
+          ? request("POST", MODEL_VISIBILITY_ROUTES.listing, decodeAgentModelListings, {}, serverId).catch(() => [])
+          : [],
       ]);
       return withWorkspaceOnlyLimit(
-        withSteeringModels(withFastServiceTiers(options, fast), steering),
+        withSteeringModels(withModelListings(withFastServiceTiers(options, fast), listings), steering),
         has(serverId, WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
       );
     },

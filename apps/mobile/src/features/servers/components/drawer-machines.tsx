@@ -1,6 +1,5 @@
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { type ReactElement, useCallback, useMemo } from "react";
 import { Pressable, View } from "react-native";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
@@ -43,7 +42,7 @@ interface MachineChoice {
 }
 
 /** All machines (with two servers or more) and each server, with the open one marked. */
-function useMachineChoices(): { choices: MachineChoice[]; current: MachineChoice | undefined } {
+export function useMachineChoices(): { choices: MachineChoice[]; current: MachineChoice | undefined } {
   const { t } = useText();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);
@@ -142,41 +141,7 @@ function MachineRow({ choice, onChosen, size = 30 }: { choice: MachineChoice; on
   );
 }
 
-/** The drawer header: a large pill with the open machine. It opens the machine list below it. */
-export function DrawerMachinePill({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const { t } = useText();
-  const colors = usePreviewColors();
-  const { current } = useMachineChoices();
-  if (!current) return null;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={t("mobile.agent.machines.switchHint")}
-      accessibilityState={{ expanded: open }}
-      onPress={() => {
-        void haptics.selection();
-        onToggle();
-      }}
-      className="min-w-0 shrink flex-row items-center gap-2.5 rounded-full bg-control"
-      style={({ pressed }) => ({ paddingLeft: 6, paddingRight: 14, height: 48, opacity: pressed ? 0.7 : 1 })}
-    >
-      {current.mark(36)}
-      <View className="min-w-0 shrink">
-        <Typography.Heading className="font-semibold shrink" numberOfLines={1} style={typeScale.rowTitle}>
-          {current.label}
-        </Typography.Heading>
-        <Typography.Paragraph className="text-text-secondary" numberOfLines={1} style={typeScale.small}>
-          {current.detail}
-        </Typography.Paragraph>
-      </View>
-      <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}>
-        <ChevronDown size={18} color={colors.rowValue} strokeWidth={2.4} />
-      </View>
-    </Pressable>
-  );
-}
-
-/** The machine list under the pill: All machines and each server. */
+/** The machine list of the menu sheet: All machines and each server. */
 export function DrawerMachineList({ onChosen }: { onChosen: () => void }) {
   const { choices } = useMachineChoices();
   return (

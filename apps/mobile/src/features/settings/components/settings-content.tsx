@@ -21,11 +21,18 @@ import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 export function SettingsContent({
   children,
   androidNativeHeader,
+  headerOverlaysContent,
   onScroll,
-}: PropsWithChildren<{ androidNativeHeader?: boolean; onScroll?: ScrollViewProps["onScroll"] }>) {
+}: PropsWithChildren<{
+  androidNativeHeader?: boolean;
+  /** False under a solid header: the content starts below it, with no blur at its edge. */
+  headerOverlaysContent?: boolean;
+  onScroll?: ScrollViewProps["onScroll"];
+}>) {
   return (
     <SheetScrollView
       androidNativeHeader={androidNativeHeader}
+      headerOverlaysContent={headerOverlaysContent}
       onScroll={onScroll}
       scrollEdgeEffect={false}
       contentContainerClassName="gap-7 px-4 pb-safe-offset-5 pt-5"
