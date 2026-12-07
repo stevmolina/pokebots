@@ -22,7 +22,7 @@ import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pi
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
 import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -103,6 +103,10 @@ export const ChatHeader = memo(function ChatHeader({
   const disconnected = useMobileWorkspaceSelector(
     (current) => !current.servers.some((server) => server.id === target.serverId && showsOnline(server)),
   );
+  // A reconnect in progress keeps full color: only a truly unreachable server mutes the picture.
+  const pictureMuted = useMobileWorkspaceSelector((current) =>
+    showsOffline(current.servers.find((server) => server.id === target.serverId)),
+  );
   const browserView = useMobileWorkspaceSelector((current) => current.browserViewSupport(target.serverId).view);
   const browserAllowed = useBrowserFeature();
   // A channel opens the browser of one member: the browser is the browser of an agent.
@@ -143,7 +147,7 @@ export const ChatHeader = memo(function ChatHeader({
           agents={members}
           size={28}
           serverId={target.serverId}
-          disconnected={disconnected}
+          disconnected={pictureMuted}
         />
       ) : (
         <AgentPinAvatar agentId={target.id} location="chat" size={28}>

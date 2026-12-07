@@ -2233,7 +2233,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       accessibilityLabel: `${activityAgent?.name ?? target.name}: ${activityLabel}`,
       agent: activityAgent,
       mood: animateMessages ? agentActivityMood(activity) : "idle",
-      online,
       animateAvatar: animateMessages,
       onPress: onOpenTurn && turnId ? () => onOpenTurn(turnId) : undefined,
       shimmer:

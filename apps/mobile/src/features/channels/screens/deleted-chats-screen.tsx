@@ -8,7 +8,7 @@ import { useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -98,7 +98,7 @@ export function DeletedChatsScreen() {
                       agents={members}
                       size={46}
                       serverId={serverId}
-                      disconnected={!online}
+                      disconnected={showsOffline(server)}
                     />
                     <View className="min-w-0 flex-1 gap-1">
                       <Typography.Paragraph weight="semibold" numberOfLines={1}>

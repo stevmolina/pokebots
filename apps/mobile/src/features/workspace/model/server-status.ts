@@ -53,10 +53,23 @@ function showsReconnecting(
 
 /**
  * A server that the machine lists show as offline: Signal says that its host is not connected, or no
- * retry can fix its connection. Each other server that is not online connects or tries again.
+ * retry can fix its connection. Each other server that is not online connects or tries again. A
+ * server that the phone does not list is not offline: its pictures stay full color.
  */
-export function showsOffline(server: Pick<MobileServer, "state" | "resuming" | "hostOffline">): boolean {
-  return !showsOnline(server) && (server.hostOffline === true || server.state === "error");
+export function showsOffline(server: Pick<MobileServer, "state" | "resuming" | "hostOffline"> | undefined): boolean {
+  return server !== undefined && !showsOnline(server) && (server.hostOffline === true || server.state === "error");
+}
+
+/**
+ * Whether the sidebar header shows the connection line. Only when the server is really unreachable:
+ * Signal says its host is not connected, or the recovery gave up and waits for the user. A reconnect
+ * in progress stays quiet there, even after the quiet resume ends; the chat line still shows it
+ * after a real drop.
+ */
+export function showsHeaderConnectionStatus(
+  server: Pick<MobileServer, "state" | "resuming" | "initialConnectionPending" | "hostOffline"> | undefined,
+): server is NonNullable<typeof server> {
+  return showsConnectionStatus(server) && showsOffline(server);
 }
 
 export function serverStatusLabel(

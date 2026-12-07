@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "שגיאת חיבור",
   "mobile.workspace.status.reconnecting": "מתחבר מחדש",
   "mobile.workspace.status.attempt": "ניסיון {attempt}/{limit}",
-  "mobile.workspace.status.attemptPrefix": "ניסיון ",
   "mobile.workspace.status.retryIn": "ניסיון חוזר בעוד {seconds} שניות",
   "mobile.workspace.section.agents": "סוכנים",
   "mobile.workspace.error.directoryUnavailable": "ספריית השרתים אינה זמינה.",

@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "Bağlantı hatası",
   "mobile.workspace.status.reconnecting": "Yeniden bağlanıyor",
   "mobile.workspace.status.attempt": "Deneme {attempt}/{limit}",
-  "mobile.workspace.status.attemptPrefix": "Deneme ",
   "mobile.workspace.status.retryIn": "{seconds} saniye içinde tekrar dene",
   "mobile.workspace.section.agents": "Ajanlar",
   "mobile.workspace.error.directoryUnavailable": "Sunucu dizini kullanılamıyor.",

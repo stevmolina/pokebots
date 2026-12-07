@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUseChatActions, showsConnectionStatus } from "./server-status";
+import { canUseChatActions, showsConnectionStatus, showsHeaderConnectionStatus, showsOffline } from "./server-status";
 
 describe("cached chat actions", () => {
   it("allows actions during an attempt and between retries", () => {
@@ -31,5 +31,42 @@ describe("connection line under a chat", () => {
     expect(showsConnectionStatus({ state: "error", initialConnectionPending: false })).toBe(true);
     expect(showsConnectionStatus({ state: "online", initialConnectionPending: false })).toBe(false);
     expect(showsConnectionStatus(undefined)).toBe(false);
+  });
+});
+
+describe("muted pictures", () => {
+  it("stays full color while the server reconnects or quietly resumes", () => {
+    expect(showsOffline({ state: "connecting" })).toBe(false);
+    expect(showsOffline({ state: "offline" })).toBe(false);
+    expect(showsOffline({ state: "connecting", resuming: true })).toBe(false);
+    expect(showsOffline({ state: "unknown" })).toBe(false);
+    expect(showsOffline(undefined)).toBe(false);
+  });
+
+  it("mutes only a truly unreachable server", () => {
+    expect(showsOffline({ state: "offline", hostOffline: true })).toBe(true);
+    expect(showsOffline({ state: "connecting", hostOffline: true })).toBe(true);
+    expect(showsOffline({ state: "error" })).toBe(true);
+    expect(showsOffline({ state: "online", hostOffline: true })).toBe(false);
+  });
+});
+
+describe("connection line in the sidebar header", () => {
+  it("stays hidden while a reconnect is in progress, even after the quiet resume", () => {
+    expect(showsHeaderConnectionStatus({ state: "connecting", initialConnectionPending: true })).toBe(false);
+    expect(showsHeaderConnectionStatus({ state: "connecting", initialConnectionPending: false, resuming: true })).toBe(
+      false,
+    );
+    expect(showsHeaderConnectionStatus({ state: "connecting", initialConnectionPending: false })).toBe(false);
+    expect(showsHeaderConnectionStatus({ state: "offline", initialConnectionPending: false })).toBe(false);
+    expect(showsHeaderConnectionStatus({ state: "online", initialConnectionPending: false })).toBe(false);
+    expect(showsHeaderConnectionStatus(undefined)).toBe(false);
+  });
+
+  it("shows only a truly unreachable server", () => {
+    expect(showsHeaderConnectionStatus({ state: "offline", initialConnectionPending: false, hostOffline: true })).toBe(
+      true,
+    );
+    expect(showsHeaderConnectionStatus({ state: "error", initialConnectionPending: false })).toBe(true);
   });
 });
