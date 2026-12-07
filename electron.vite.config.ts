@@ -101,6 +101,9 @@ export default defineConfig({
     },
     ...(rendererPort ? { server: { port: rendererPort, strictPort: true } } : {}),
     build: {
+      // An audio worklet must load from a file: the page's `script-src 'self'` refuses the data URL
+      // that Vite makes of a small asset, and live voice then fails to start.
+      assetsInlineLimit: (file) => (file.endsWith("gemini-microphone.js") ? false : undefined),
       rollupOptions: {
         input: {
           index: resolve("src/renderer/index.html"),
