@@ -168,7 +168,7 @@ function focusRow(label: string) {
  * asks with its own disconnect dialog, and a custom server with the remove dialog of its page. Nothing
  * is removed without the person.
  */
-export function BuiltInDuplicate(props: { scope: MarketplaceScope; app: MarketplaceApp; size?: "sm" }) {
+function BuiltInDuplicate(props: { scope: MarketplaceScope; app: MarketplaceApp; size?: "sm" }) {
   const { t } = useText();
   const model = () => props.scope.model;
   const [confirm, setConfirm] = createSignal(false);
@@ -201,7 +201,7 @@ export function BuiltInDuplicate(props: { scope: MarketplaceScope; app: Marketpl
 }
 
 /** "Replaced by built-in Second Brain", or "Also available built in" for Agent Computer. */
-export function builtInDuplicateNote(t: ReturnType<typeof useText>["t"], entry: MarketplaceBuiltIn): string {
+function builtInDuplicateNote(t: ReturnType<typeof useText>["t"], entry: MarketplaceBuiltIn): string {
   /* The Agent Computer MCP server also has desktop control (click, type), which the built-in
      `computer_*` tools do not have, so the built-in tools do not replace it. */
   return entry.id === "computer"
