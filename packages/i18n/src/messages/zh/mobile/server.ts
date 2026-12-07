@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "机器设置",
   "mobile.server.menu.edit": "编辑菜单",
   "mobile.server.menu.doneEditing": "完成编辑菜单",
-  "mobile.server.menu.toolsHint": "固定或取消固定工具，或将其上移或下移。未固定的工具仅在编辑时显示。顺序保存在此设备上。",
+  "mobile.server.menu.toolsHint":
+    "固定或取消固定工具，或将其上移或下移。未固定的工具仅在编辑时显示。顺序保存在此设备上。",
   "mobile.server.invite.noExpiry": "{role} · 不过期",
   "mobile.server.invite.expires": "{role} · 到期 {date}",
   "mobile.server.invite.loadFailed": "Pokebots 无法加载该邀请。",

@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "Makine ayarları",
   "mobile.server.menu.edit": "Menüyü düzenle",
   "mobile.server.menu.doneEditing": "Menü düzenlemeyi bitir",
-  "mobile.server.menu.toolsHint": "Bir aracı sabitleyin veya sabitlemeyi kaldırın ya da yukarı veya aşağı taşıyın. Sabitlenmemiş araçlar yalnızca düzenlerken görünür. Sıra bu cihazda kaydedilir.",
+  "mobile.server.menu.toolsHint":
+    "Bir aracı sabitleyin veya sabitlemeyi kaldırın ya da yukarı veya aşağı taşıyın. Sabitlenmemiş araçlar yalnızca düzenlerken görünür. Sıra bu cihazda kaydedilir.",
   "mobile.server.invite.noExpiry": "{role} · Süre sınırı yok",
   "mobile.server.invite.expires": "{role} · Bitiş {date}",
   "mobile.server.invite.loadFailed": "Pokebots bu daveti yükleyemedi.",

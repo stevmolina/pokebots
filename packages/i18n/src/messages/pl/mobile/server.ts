@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "Ustawienia maszyny",
   "mobile.server.menu.edit": "Edytuj menu",
   "mobile.server.menu.doneEditing": "Zakończ edycję menu",
-  "mobile.server.menu.toolsHint": "Przypnij lub odepnij narzędzie albo przesuń je w górę lub w dół. Odpięte narzędzia widać tylko podczas edycji. Kolejność jest zapisana na tym urządzeniu.",
+  "mobile.server.menu.toolsHint":
+    "Przypnij lub odepnij narzędzie albo przesuń je w górę lub w dół. Odpięte narzędzia widać tylko podczas edycji. Kolejność jest zapisana na tym urządzeniu.",
   "mobile.server.invite.noExpiry": "{role} · Bez wygasania",
   "mobile.server.invite.expires": "{role} · Wygasa {date}",
   "mobile.server.invite.loadFailed": "Nie udało się wczytać tego zaproszenia.",

@@ -148,7 +148,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.menu.machineSettings": "Machine settings",
   "mobile.server.menu.edit": "Edit menu",
   "mobile.server.menu.doneEditing": "Done editing menu",
-  "mobile.server.menu.toolsHint": "Pin or unpin a tool, or move it up or down. Unpinned tools show only while you edit. The order is saved on this device.",
+  "mobile.server.menu.toolsHint":
+    "Pin or unpin a tool, or move it up or down. Unpinned tools show only while you edit. The order is saved on this device.",
   "mobile.server.invite.noExpiry": "{role} · No expiry",
   "mobile.server.invite.expires": "{role} · Expires {date}",
   "mobile.server.invite.loadFailed": "Pokebots could not load this invitation.",

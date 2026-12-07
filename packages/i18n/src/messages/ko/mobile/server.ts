@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "머신 설정",
   "mobile.server.menu.edit": "메뉴 편집",
   "mobile.server.menu.doneEditing": "메뉴 편집 완료",
-  "mobile.server.menu.toolsHint": "도구를 고정하거나 고정 해제하고, 위아래로 옮길 수 있습니다. 고정하지 않은 도구는 편집할 때만 보입니다. 순서는 이 기기에 저장됩니다.",
+  "mobile.server.menu.toolsHint":
+    "도구를 고정하거나 고정 해제하고, 위아래로 옮길 수 있습니다. 고정하지 않은 도구는 편집할 때만 보입니다. 순서는 이 기기에 저장됩니다.",
   "mobile.server.invite.noExpiry": "{role} · 만료 없음",
   "mobile.server.invite.expires": "{role} · {date} 만료",
   "mobile.server.invite.loadFailed": "Pokebots에서 이 초대를 불러오지 못했어요.",

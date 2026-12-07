@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "Machine-instellingen",
   "mobile.server.menu.edit": "Menu bewerken",
   "mobile.server.menu.doneEditing": "Klaar met menu bewerken",
-  "mobile.server.menu.toolsHint": "Maak een tool vast of los, of verplaats hem omhoog of omlaag. Losgemaakte tools zie je alleen tijdens het bewerken. De volgorde wordt op dit apparaat bewaard.",
+  "mobile.server.menu.toolsHint":
+    "Maak een tool vast of los, of verplaats hem omhoog of omlaag. Losgemaakte tools zie je alleen tijdens het bewerken. De volgorde wordt op dit apparaat bewaard.",
   "mobile.server.invite.noExpiry": "{role} · Verloopt niet",
   "mobile.server.invite.expires": "{role} · Verloopt {date}",
   "mobile.server.invite.loadFailed": "Pokebots kan deze uitnodiging niet laden.",

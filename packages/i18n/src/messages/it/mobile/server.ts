@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "Impostazioni della macchina",
   "mobile.server.menu.edit": "Modifica menu",
   "mobile.server.menu.doneEditing": "Fine modifica menu",
-  "mobile.server.menu.toolsHint": "Fissa o sblocca uno strumento, oppure spostalo su o giù. Gli strumenti non fissati compaiono solo durante la modifica. L’ordine viene salvato su questo dispositivo.",
+  "mobile.server.menu.toolsHint":
+    "Fissa o sblocca uno strumento, oppure spostalo su o giù. Gli strumenti non fissati compaiono solo durante la modifica. L’ordine viene salvato su questo dispositivo.",
   "mobile.server.invite.noExpiry": "{role} · Senza scadenza",
   "mobile.server.invite.expires": "{role} · Scade il {date}",
   "mobile.server.invite.loadFailed": "Pokebots non è riuscito a caricare questo invito.",

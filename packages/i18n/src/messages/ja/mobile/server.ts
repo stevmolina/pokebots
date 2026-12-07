@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "マシンの設定",
   "mobile.server.menu.edit": "メニューを編集",
   "mobile.server.menu.doneEditing": "メニューの編集を終了",
-  "mobile.server.menu.toolsHint": "ツールを固定または固定解除するか、上下に移動します。固定していないツールは編集中だけ表示されます。順序はこのデバイスに保存されます。",
+  "mobile.server.menu.toolsHint":
+    "ツールを固定または固定解除するか、上下に移動します。固定していないツールは編集中だけ表示されます。順序はこのデバイスに保存されます。",
   "mobile.server.invite.noExpiry": "{role} · 有効期限なし",
   "mobile.server.invite.expires": "{role} · 有効期限 {date}",
   "mobile.server.invite.loadFailed": "Pokebots はこの招待を読み込めませんでした。",

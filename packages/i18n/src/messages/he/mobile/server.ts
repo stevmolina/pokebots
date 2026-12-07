@@ -122,7 +122,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "הגדרות המכונה",
   "mobile.server.menu.edit": "עריכת התפריט",
   "mobile.server.menu.doneEditing": "סיום עריכת התפריט",
-  "mobile.server.menu.toolsHint": "הצמידו כלי או בטלו את ההצמדה, או הזיזו אותו למעלה או למטה. כלים לא מוצמדים מופיעים רק בזמן העריכה. הסדר נשמר במכשיר הזה.",
+  "mobile.server.menu.toolsHint":
+    "הצמידו כלי או בטלו את ההצמדה, או הזיזו אותו למעלה או למטה. כלים לא מוצמדים מופיעים רק בזמן העריכה. הסדר נשמר במכשיר הזה.",
   "mobile.server.invite.noExpiry": "{role} · ללא תפוגה",
   "mobile.server.invite.expires": "{role} · תפוגה ב-{date}",
   "mobile.server.invite.loadFailed": "Pokebots לא הצליח לטעון את ההזמנה הזו.",

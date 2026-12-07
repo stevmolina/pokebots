@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "Настройки машины",
   "mobile.server.menu.edit": "Изменить меню",
   "mobile.server.menu.doneEditing": "Закончить изменение меню",
-  "mobile.server.menu.toolsHint": "Закрепите или открепите инструмент либо переместите его вверх или вниз. Открепленные инструменты видны только при редактировании. Порядок сохраняется на этом устройстве.",
+  "mobile.server.menu.toolsHint":
+    "Закрепите или открепите инструмент либо переместите его вверх или вниз. Открепленные инструменты видны только при редактировании. Порядок сохраняется на этом устройстве.",
   "mobile.server.invite.noExpiry": "{role} · Без срока",
   "mobile.server.invite.expires": "{role} · Действует до {date}",
   "mobile.server.invite.loadFailed": "Pokebots не удалось загрузить это приглашение.",

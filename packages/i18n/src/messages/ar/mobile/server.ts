@@ -20,7 +20,8 @@ export const messages = {
   "mobile.server.menu.machineSettings": "إعدادات الجهاز",
   "mobile.server.menu.edit": "تعديل القائمة",
   "mobile.server.menu.doneEditing": "إنهاء تعديل القائمة",
-  "mobile.server.menu.toolsHint": "ثبّت أداة أو ألغِ تثبيتها، أو حرّكها لأعلى أو لأسفل. لا تظهر الأدوات غير المثبتة إلا أثناء التعديل. يُحفظ الترتيب على هذا الجهاز.",
+  "mobile.server.menu.toolsHint":
+    "ثبّت أداة أو ألغِ تثبيتها، أو حرّكها لأعلى أو لأسفل. لا تظهر الأدوات غير المثبتة إلا أثناء التعديل. يُحفظ الترتيب على هذا الجهاز.",
   "mobile.server.invite.noExpiry": "{role} · بلا انتهاء صلاحية",
   "mobile.server.invite.expires": "{role} · تنتهي في {date}",
   "mobile.server.invite.loadFailed": "تعذّر على Pokebots تحميل هذه الدعوة.",
