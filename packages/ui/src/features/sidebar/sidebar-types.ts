@@ -397,8 +397,8 @@ export interface SidebarProps {
 }
 
 /**
- * The side threads of the agents. A chevron on an agent row shows them under the row, and a longer
- * hover on the row shows them in a card with a new thread item.
+ * The side threads of the agents. The bot list shows the latest under each row and a chevron shows them
+ * all, and a longer hover on the row shows them in a card with a new thread item.
  */
 export interface SidebarActiveThreads {
   main: (agentId: string) => SidebarThreadActivity | undefined;
@@ -407,17 +407,7 @@ export interface SidebarActiveThreads {
   reconnecting: (serverId: string | undefined) => boolean;
 }
 
-declare global {
-  /** Story-only prototype switches of the sidebar session tree. The app never sets them. */
-  var __openbotSidebarFullTree: boolean | undefined;
-  var __openbotSidebarFullTreeStyle: "minimal" | undefined;
-}
-
 export interface SidebarAgentThreads {
-  /** Story-only prototype: show recent sessions as a grouped tree under the row. Never set in the app. */
-  fullTree?: boolean | undefined;
-  /** Story-only prototype: the look of the `fullTree`. Unset is the grouped tree. */
-  fullTreeStyle?: "minimal" | undefined;
   activity?:
     | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
     | undefined;

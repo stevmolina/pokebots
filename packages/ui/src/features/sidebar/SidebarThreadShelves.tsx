@@ -385,7 +385,7 @@ function SidebarThreadShelfGroup(group: {
             {(row) => <SidebarShelfRow row={row()} />}
           </For>
         </div>
-        <SidebarChatRows chats={group.channels} pinned={group.shelf === "pinned"} />
+        <SidebarChatRows chats={group.channels} pinned={group.shelf === "pinned"} tree={false} />
         {group.children}
       </SidebarChatBody>
     </section>

@@ -90,7 +90,7 @@
 
 /* Keep machine marks in one column, including on rows that have no session toggle. */
 .sidebar-chat
-.sidebar-chat-row.ui-button:is(
+.sidebar-chat-row.ui-button:not(.sidebar-chat-tree):is(
   .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row,
   :has(> .sidebar-chat-server)
 ) {
@@ -252,123 +252,6 @@
   transform: rotate(180deg);
 }
 
-/* --- Story-only prototype: the grouped session tree under the bot row --- */
-
-/* Story-only: the disclosure toggle sits in a 16px gutter on the left of the row, with no count. */
-.sidebar-chat-item:has(> .sidebar-tree-toggle) > .sidebar-chat-row.ui-button,
-.sidebar-chat-item:has(> .sidebar-tree-gutter) > .sidebar-chat-row.ui-button {
-  padding-inline-start: 24px;
-  padding-inline-end: 8px;
-}
-
-.sidebar-tree-gutter {
-  position: absolute;
-  top: 0;
-  inset-inline-start: 0;
-  width: 16px;
-  height: 58px;
-}
-
-.sidebar-threads-toggle.sidebar-tree-toggle {
-  top: 18px;
-  inset-inline-start: 0;
-  inset-inline-end: auto;
-  width: 16px;
-  min-width: 16px;
-  height: 22px;
-  padding: 0;
-}
-
-.sidebar-tree-toggle[data-open] .sidebar-threads-toggle-icon {
-  transform: rotate(90deg);
-}
-
-/* Indented to the bot name (gutter row padding 24px + face + gap 10px), with a subtle connector. */
-.sidebar-tree-groups {
-  margin-inline-start: calc(var(--sidebar-chat-face, 46px) + 7px);
-  padding: 2px 0 6px 22px;
-  border-inline-start: 1px solid color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
-}
-
-.sidebar-tree-heading {
-  margin: 6px 0 2px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xs, 11px);
-  font-weight: var(--openbot-weight-medium);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.sidebar-tree-group:first-child .sidebar-tree-heading {
-  margin-top: 2px;
-}
-
-.sidebar-tree-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  list-style: none;
-  padding: 0;
-}
-
-.sidebar-tree-row.ui-button {
-  display: flex;
-  width: 100%;
-  height: 30px;
-  align-items: center;
-  gap: var(--openbot-space-2);
-  border: 0;
-  border-radius: var(--openbot-radius-md);
-  background: transparent;
-  padding: 0 var(--openbot-space-2) 0 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  justify-content: flex-start;
-  text-align: start;
-}
-
-.sidebar-tree-row.ui-button:hover:not(:disabled) {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-tree-row.ui-button[aria-current]:not(:disabled) {
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
-}
-
-/* Dots and times line up: the dot column is always present, the dot only on live or unread sessions. */
-.sidebar-tree-dot-col {
-  display: grid;
-  width: 12px;
-  flex: none;
-  place-items: center;
-}
-
-.sidebar-tree-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-}
-
-.sidebar-tree-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-tree-time {
-  flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* --- The card beside the sidebar --- */
 
 /* The card is a menu panel of the app, a little wider for the thread titles. */
@@ -452,14 +335,14 @@
   white-space: nowrap;
 }
 
-/* --- Story-only prototype: the minimal session tree (`data-tree="minimal"`) --- */
+/* --- The session tree of the bot list --- */
 
 /*
- * Two columns at the end of every line, from the right edge of the row text:
- * the meta column (machine mark on a bot, age on a session), then a gap, then the unread dot.
- * Session titles start where the bot name starts.
+ * A full row keeps a gutter for the chevron left of the face. Its right side and the sessions under it
+ * share two columns from the right edge: the meta column (the machine mark on a bot, the age on a
+ * session), then the unread dot. Session titles start where the bot name starts.
  */
-.sidebar-chat-item[data-tree="minimal"] {
+.sidebar.sidebar-chat {
   --tree-gutter: 24px;
   --tree-face: 42px;
   --tree-text: calc(var(--tree-gutter) + var(--tree-face) + 10px);
@@ -468,32 +351,37 @@
   --tree-gap: 6px;
   --tree-dot: 8px;
   --tree-mark: 14px;
-  /* The middle of the name line, from the top of the row: padding 8, the copy 2 under it, half of 20. */
-  --tree-name-middle: 20px;
 }
 
-.sidebar.sidebar-chat .sidebar-chat-item[data-tree="minimal"] > .sidebar-chat-row.ui-button {
+.sidebar.sidebar-chat .sidebar-chat-row.sidebar-chat-tree.ui-button {
+  /* The middle of the name line, from the top of the row: padding 8, the copy 2 under it, half of 20. */
+  --tree-name-middle: 20px;
   --sidebar-chat-face: var(--tree-face);
 
   padding-inline: var(--tree-gutter) var(--tree-inset);
 }
 
+/* A row with no preview centers the name alone. */
+.sidebar.sidebar-chat .sidebar-chat-row.sidebar-chat-tree.ui-button:has(.sidebar-chat-preview:empty) {
+  --tree-name-middle: 29px;
+}
+
 /* The name stops before the machine mark, and before the dot when there is one. The preview does not. */
-.sidebar-chat-item[data-tree="minimal"] > .sidebar-chat-row .sidebar-chat-name {
+.sidebar-chat-tree .sidebar-chat-name {
   padding-inline-end: calc(var(--tree-mark) + var(--tree-inset));
 }
 
-.sidebar-chat-item[data-tree="minimal"] > .sidebar-chat-row[data-unread] .sidebar-chat-name {
+.sidebar-chat-tree[data-unread] .sidebar-chat-name {
   padding-inline-end: calc(var(--tree-meta) + var(--tree-gap) + var(--tree-dot) + var(--tree-inset));
 }
 
-.sidebar-chat-item[data-tree="minimal"] > .sidebar-chat-row > .sidebar-chat-unread {
+.sidebar-chat-tree > .sidebar-chat-unread {
   position: absolute;
   top: calc(var(--tree-name-middle) - var(--tree-dot) / 2);
   inset-inline-end: calc(var(--tree-inset) + var(--tree-meta) + var(--tree-gap));
 }
 
-.sidebar-chat .sidebar-chat-item[data-tree="minimal"] > .sidebar-chat-row > .sidebar-chat-server {
+.sidebar-chat .sidebar-chat-tree > .sidebar-chat-server {
   position: absolute;
   top: calc(var(--tree-name-middle) - var(--tree-mark) / 2);
   inset-inline-end: var(--tree-inset);
@@ -502,26 +390,36 @@
   opacity: 1;
 }
 
-.sidebar-chat-item[data-tree="minimal"] .sidebar-chat-server > .server-rail-logo.ui-machine-icon {
+.sidebar-chat-tree .sidebar-chat-server > .server-rail-logo.ui-machine-icon {
   background: transparent;
   color: var(--openbot-text-muted);
 }
 
-.sidebar-chat-item[data-tree="minimal"] .sidebar-chat-server > .ui-machine-icon > svg {
+.sidebar-chat-tree .sidebar-chat-server > .ui-machine-icon > svg {
   width: 100%;
   height: 100%;
 }
 
+/* The chevron fills the gutter, centered on the 58px row. */
+.sidebar-chat-item > .sidebar-threads-toggle.sidebar-tree-toggle {
+  top: 18px;
+  inset-inline: 0 auto;
+  width: 16px;
+  min-width: 16px;
+  height: 22px;
+  padding: 0;
+}
+
 /* The open chevron only turns. It has a fill on hover, as every button. */
-.sidebar-chat-item[data-tree="minimal"] > .sidebar-threads-toggle[data-open]:not(:hover) {
+.sidebar-chat-item > .sidebar-threads-toggle.sidebar-tree-toggle[data-open]:not(:hover) {
   background: transparent;
   color: var(--openbot-text-muted);
 }
 
 /* An open session is the open chat, so the bot row gives up its highlight. One selection at a time. */
 .sidebar.sidebar-chat
-  .sidebar-chat-item[data-tree="minimal"]:has(.sidebar-tree-min [aria-current])
-  > .sidebar-chat-active.ui-button:not(:hover) {
+  .sidebar-chat-item:has(.sidebar-tree-list [aria-current])
+  > .sidebar-chat-tree.sidebar-chat-active.ui-button:not(:hover) {
   --agent-avatar-outline: var(--openbot-bg-sidebar);
 
   background: transparent;
@@ -529,21 +427,17 @@
 
 /* No tree line: the indent under the name already says whose the sessions are. The 2px keep the
    first session's highlight apart from the highlight of the bot row. */
-.sidebar-tree-min {
-  padding-block: 2px 6px;
-}
-
-.sidebar-tree-min-list {
+.sidebar-tree-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
   margin: 0;
   list-style: none;
-  padding: 0;
+  padding: 2px 0 6px;
 }
 
 /* The highlight starts one inset before the title and ends where the bot row ends. */
-.sidebar-chat .sidebar-tree-min-row.ui-button {
+.sidebar-chat .sidebar-tree-session.ui-button {
   display: flex;
   width: calc(100% - var(--tree-text) + var(--tree-inset));
   height: 28px;
@@ -562,22 +456,22 @@
   text-align: start;
 }
 
-.sidebar-chat .sidebar-tree-min-row.ui-button:hover:not(:disabled) {
+.sidebar-chat .sidebar-tree-session.ui-button:hover:not(:disabled) {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
 }
 
-.sidebar-chat .sidebar-tree-min-row.ui-button[aria-current]:not(:disabled) {
+.sidebar-chat .sidebar-tree-session.ui-button[aria-current]:not(:disabled) {
   background: var(--openbot-bg-control-active);
   color: var(--openbot-text-primary);
 }
 
-.sidebar-chat .sidebar-tree-min-row.ui-button[data-unread] {
+.sidebar-chat .sidebar-tree-session.ui-button[data-unread] {
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-semibold);
 }
 
-.sidebar-tree-min-title {
+.sidebar-tree-title {
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -585,7 +479,7 @@
   white-space: nowrap;
 }
 
-.sidebar-tree-min-dot {
+.sidebar-tree-dot {
   width: var(--tree-dot);
   height: var(--tree-dot);
   flex: none;
@@ -593,8 +487,9 @@
   background: var(--openbot-accent);
 }
 
-.sidebar-tree-min-time {
-  width: var(--tree-meta);
+/* A minimum: a longer age, as some languages write it, takes its own width. */
+.sidebar-tree-age {
+  min-width: var(--tree-meta);
   flex: none;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-xs, 11px);

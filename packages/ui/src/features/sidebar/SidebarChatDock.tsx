@@ -51,6 +51,8 @@ export function SidebarChatRows(rowsProps: {
   card?: boolean | undefined;
   pinned?: boolean | undefined;
   note?: ((chat: SidebarChatItem) => string | undefined) | undefined;
+  /** False in a list that has no session tree under its rows, such as the "Active" shelves. */
+  tree?: boolean | undefined;
 }) {
   return (
     <div
@@ -68,6 +70,7 @@ export function SidebarChatRows(rowsProps: {
             pinned={rowsProps.pinned === true}
             note={rowsProps.note?.(chat())}
             card={rowsProps.card}
+            tree={rowsProps.tree !== false && !rowsProps.compact && !rowsProps.card}
           />
         )}
       </For>

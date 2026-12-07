@@ -1,13 +1,13 @@
 /**
- * The side threads of one agent in the sidebar. Threads that work, wait or have unread replies show
- * under the row by themselves, a few at a time with a "Show N more" pill. The chevron in the corner of
- * the row shows every thread: the threads that need a look first, then the latest others. A longer
- * hover on the row shows all of them in a card beside the sidebar, with a new thread item at the top.
- * The icon of each thread shows its state, as the tabs of the chat header do.
+ * The side threads of one agent in the sidebar, which the interface also calls sessions. The rows of
+ * the bot list show the latest few under the bot, and the chevron left of the face shows all of them.
+ * Other rows show none until the chevron in their corner opens the list: the threads that need a look
+ * first, then the latest others. A longer hover on a row shows all of them in a card beside the
+ * sidebar, with a new thread item at the top.
  */
 
 import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
@@ -19,6 +19,7 @@ import {
   sidebarThreadList,
   sidebarThreadListMode,
   THREAD_CARD_OPEN_DELAY,
+  THREAD_LIST_LIMIT,
   threadIsLive,
 } from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
@@ -107,30 +108,12 @@ function InlineThreads(props: {
   );
 }
 
-type TreeGroup = { key: "today" | "yesterday" | "earlier"; threads: ThreadItem[] };
-
-function treeGroups(threads: readonly ThreadItem[]): TreeGroup[] {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const groups: TreeGroup[] = [
-    { key: "today", threads: [] },
-    { key: "yesterday", threads: [] },
-    { key: "earlier", threads: [] },
-  ];
-  for (const thread of threads) {
-    const at = Date.parse(thread.updatedAt);
-    const group = groups[at >= startOfToday ? 0 : at >= startOfToday - 86_400_000 ? 1 : 2];
-    group?.threads.push(thread);
-  }
-  return groups.filter((group) => group.threads.length > 0);
-}
-
 /**
- * Story-only prototype (`fullTree`): recent sessions as a quiet grouped tree under the bot row.
- * Collapsed, it shows the newest 3 sessions; the chevron shows all of them. A dot marks only a
- * live or unread session. The hover card and the chevron keep the normal behavior.
+ * The sessions under a bot row of the list: one flat list, newest first. A closed bot shows its latest
+ * few, and the chevron shows them all. Titles start where the bot name starts, and the age and the
+ * unread dot sit in the columns of the machine mark and the unread dot of the bot row.
  */
-function TreeThreads(props: {
+function SessionTree(props: {
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -138,96 +121,38 @@ function TreeThreads(props: {
   expanded: boolean;
 }) {
   const { format, t } = useText();
-  const shown = () => (props.expanded ? props.threads : props.threads.slice(0, 3));
-  const labels = {
-    today: t("sidebar.tree.today"),
-    yesterday: t("sidebar.tree.yesterday"),
-    earlier: t("sidebar.tree.earlier"),
-  };
-  return (
-    <div class="sidebar-threads sidebar-tree" data-open="">
-      <div class="sidebar-threads-clip">
-        <div class="sidebar-tree-groups">
-          <For each={treeGroups(shown())}>
-            {(group) => (
-              <div class="sidebar-tree-group">
-                <p class="sidebar-tree-heading">{labels[group.key]}</p>
-                <ul class="sidebar-tree-list">
-                  <For each={group.threads}>
-                    {(thread) => (
-                      <li>
-                        <Button
-                          variant="ghost"
-                          class="sidebar-tree-row"
-                          aria-current={props.model.openId(props.agentId) === thread.id ? "page" : undefined}
-                          onClick={() => props.model.onOpen(props.agentId, thread.id)}
-                        >
-                          <span class="sidebar-tree-dot-col" aria-hidden="true">
-                            <Show when={threadIsLive(thread)}>
-                              <span class="sidebar-tree-dot" />
-                            </Show>
-                          </span>
-                          <ThreadTitle class="sidebar-tree-title" title={thread.title} />
-                          <span class="sidebar-tree-time">{sidebarMessageTime(thread.updatedAt, format)}</span>
-                        </Button>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </div>
-            )}
-          </For>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Story-only prototype (`fullTreeStyle: "minimal"`): a flat list of sessions, newest first, with no
- * headings. Titles start where the bot name starts. The age and the unread dot sit in the same two
- * columns as the machine mark and the unread dot of the bot row.
- */
-function MinimalTreeThreads(props: {
-  model: SidebarAgentThreadsModel;
-  agentId: string;
-  agentName: string;
-  threads: readonly ThreadItem[];
-  expanded: boolean;
-}) {
-  const { format, t } = useText();
+  // The sidebar clock ticks each minute, so the ages move on.
   const { snoozeClock } = useSidebarScope();
   const sorted = createMemo(() => props.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-  const shown = () => (props.expanded ? sorted() : sorted().slice(0, 3));
+  const shown = () => (props.expanded ? sorted() : sorted().slice(0, THREAD_LIST_LIMIT));
   return (
-    <div class="sidebar-tree-min">
-      <ul class="sidebar-tree-min-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
-        <For each={shown()} keyed={(thread) => thread.id}>
-          {(thread) => {
-            const unread = () => (thread().unread ?? 0) > 0;
-            return (
-              <li>
-                <Button
-                  variant="ghost"
-                  class="sidebar-tree-min-row"
-                  data-unread={unread() ? "" : undefined}
-                  aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
-                  onClick={() => props.model.onOpen(props.agentId, thread().id)}
-                >
-                  <ThreadTitle class="sidebar-tree-min-title" title={thread().title} />
-                  <Show when={unread()}>
-                    <span class="sidebar-tree-min-dot" role="img" aria-label={t("sidebar.chat.unread")} />
-                  </Show>
-                  <time class="sidebar-tree-min-time" datetime={thread().updatedAt}>
-                    {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
-                  </time>
-                </Button>
-              </li>
-            );
-          }}
-        </For>
-      </ul>
-    </div>
+    <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
+      <For each={shown()} keyed={(thread) => thread.id}>
+        {(thread) => {
+          const unread = () => (thread().unread ?? 0) > 0;
+          return (
+            <li>
+              <Button
+                variant="ghost"
+                class="sidebar-tree-session"
+                data-unread={unread() ? "" : undefined}
+                aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
+                onClick={() => props.model.onOpen(props.agentId, thread().id)}
+              >
+                <ThreadTitle class="sidebar-tree-title" title={thread().title} />
+                <ThreadStatusText status={thread().status} unread={thread().unread} />
+                <Show when={unread()}>
+                  <span class="sidebar-tree-dot" aria-hidden="true" />
+                </Show>
+                <time class="sidebar-tree-age" datetime={thread().updatedAt}>
+                  {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
+                </time>
+              </Button>
+            </li>
+          );
+        }}
+      </For>
+    </ul>
   );
 }
 
@@ -314,10 +239,8 @@ function ThreadCard(props: {
  * `row` is the agent row button. It shows nothing for an agent without side threads.
  */
 export function SidebarAgentThreads(threadProps: {
-  /** Story-only prototype: render the grouped session tree under the row. Off in the app. */
-  fullTree?: boolean | undefined;
-  /** Story-only prototype: the look of the `fullTree`. Unset is the grouped tree. */
-  fullTreeStyle?: "minimal" | undefined;
+  /** The row is in the bot list: its latest sessions show under it, and the chevron sits left of the face. */
+  tree?: boolean | undefined;
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -406,75 +329,60 @@ export function SidebarAgentThreads(threadProps: {
   );
 
   return (
-    <>
-      <Show when={threadProps.fullTree && threads().length === 0}>
-        <span class="sidebar-tree-gutter" aria-hidden="true" />
-      </Show>
-      <Show when={threads().length > 0}>
-        <Button
-          variant="ghost"
-          class={threadProps.fullTree ? "sidebar-threads-toggle sidebar-tree-toggle" : "sidebar-threads-toggle"}
-          data-open={expanded() ? "" : undefined}
-          data-live={threads().some(threadIsLive) ? "" : undefined}
-          data-thread-count={threadProps.fullTree ? undefined : threads().length}
-          aria-expanded={expanded() ? "true" : "false"}
-          aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
-          title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
-          onClick={(event: MouseEvent) => {
-            event.stopPropagation();
-            close();
-            toggleAgentThreads(threadProps.agentId);
-          }}
-        >
-          <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
-          <Show when={!threadProps.fullTree}>
-            <span class="sidebar-threads-toggle-count" aria-hidden="true">
-              {threads().length}
-            </span>
-          </Show>
-        </Button>
-        <Switch
-          fallback={
-            <InlineThreads
-              model={threadProps.model}
-              agentId={threadProps.agentId}
-              agentName={threadProps.agentName}
-              threads={threads()}
-              mode={mode()}
-            />
-          }
-        >
-          <Match when={threadProps.fullTree && threadProps.fullTreeStyle === "minimal"}>
-            <MinimalTreeThreads
-              model={threadProps.model}
-              agentId={threadProps.agentId}
-              agentName={threadProps.agentName}
-              threads={threads()}
-              expanded={expanded()}
-            />
-          </Match>
-          <Match when={threadProps.fullTree}>
-            <TreeThreads
-              model={threadProps.model}
-              agentId={threadProps.agentId}
-              agentName={threadProps.agentName}
-              threads={threads()}
-              expanded={expanded()}
-            />
-          </Match>
-        </Switch>
-        <ThreadCard
+    <Show when={threads().length > 0}>
+      <Button
+        variant="ghost"
+        class={["sidebar-threads-toggle", { "sidebar-tree-toggle": threadProps.tree === true }]}
+        data-open={expanded() ? "" : undefined}
+        data-live={threads().some(threadIsLive) ? "" : undefined}
+        data-thread-count={threadProps.tree ? undefined : threads().length}
+        aria-expanded={expanded() ? "true" : "false"}
+        aria-label={t("sidebar.threads.label", { name: threadProps.agentName })}
+        title={expanded() ? t("sidebar.threads.hide") : t("sidebar.threads.show")}
+        onClick={(event: MouseEvent) => {
+          event.stopPropagation();
+          close();
+          toggleAgentThreads(threadProps.agentId);
+        }}
+      >
+        <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
+        <Show when={!threadProps.tree}>
+          <span class="sidebar-threads-toggle-count" aria-hidden="true">
+            {threads().length}
+          </span>
+        </Show>
+      </Button>
+      <Show
+        when={threadProps.tree}
+        fallback={
+          <InlineThreads
+            model={threadProps.model}
+            agentId={threadProps.agentId}
+            agentName={threadProps.agentName}
+            threads={threads()}
+            mode={mode()}
+          />
+        }
+      >
+        <SessionTree
           model={threadProps.model}
           agentId={threadProps.agentId}
           agentName={threadProps.agentName}
           threads={threads()}
-          open={card()}
-          anchor={threadProps.row}
-          onKeep={clear}
-          onLeave={leave}
-          onClose={close}
+          expanded={expanded()}
         />
       </Show>
-    </>
+      <ThreadCard
+        model={threadProps.model}
+        agentId={threadProps.agentId}
+        agentName={threadProps.agentName}
+        threads={threads()}
+        open={card()}
+        anchor={threadProps.row}
+        onKeep={clear}
+        onLeave={leave}
+        onClose={close}
+      />
+    </Show>
   );
 }

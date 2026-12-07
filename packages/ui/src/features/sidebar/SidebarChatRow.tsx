@@ -256,6 +256,8 @@ export function SidebarChatRow(rowProps: {
   note?: string | undefined;
   /** A working card: a rounded card with a spinner and the time since the chat last changed. */
   card?: boolean | undefined;
+  /** A full row of the bot list, which can show the sessions of a bot under it. */
+  tree?: boolean | undefined;
 }) {
   const pinned = () => rowProps.pinned === true;
   const agent = () => (rowProps.chat.kind === "agent" ? rowProps.chat.agent : undefined);
@@ -269,6 +271,7 @@ export function SidebarChatRow(rowProps: {
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}
+            tree={rowProps.tree}
           />
         )}
       </Match>
@@ -279,6 +282,7 @@ export function SidebarChatRow(rowProps: {
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}
+            tree={rowProps.tree}
           />
         )}
       </Match>
@@ -291,13 +295,24 @@ function SidebarChatView(viewProps: {
   look: SidebarChatLook;
   note?: string | undefined;
   card?: boolean | undefined;
+  tree?: boolean | undefined;
 }) {
   const { t, format } = useText();
   const { snoozeClock, props: sidebarProps } = useSidebarScope();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
-  /** The side threads of an agent row: live ones under the row, all of them with the chevron or a hover. */
+  /**
+   * The session tree: every full row keeps a gutter left of the face, also a channel or a bot without
+   * sessions, so the faces line up. The phone list keeps its own rows, and a host without side threads
+   * has no tree.
+   */
+  const tree = () =>
+    viewProps.tree === true &&
+    !sidebarProps.compact &&
+    !sidebarProps.largeTitle &&
+    sidebarProps.agentThreads !== undefined;
+  /** The side threads of an agent row: under the row, and all of them with the chevron or a hover. */
   const threads = () => {
     const model = sidebarProps.agentThreads;
     const agent = view.threadsAgent;
@@ -329,7 +344,11 @@ function SidebarChatView(viewProps: {
         class={[
           buttonVariants({ variant: "ghost" }),
           viewProps.look === "row" ? "sidebar-chat-row" : "sidebar-chat-face",
-          { "sidebar-chat-active": view.active, "sidebar-chat-card": viewProps.card === true },
+          {
+            "sidebar-chat-active": view.active,
+            "sidebar-chat-card": viewProps.card === true,
+            "sidebar-chat-tree": tree(),
+          },
         ]}
         aria-label={label()}
         aria-current={view.active ? "page" : undefined}
@@ -385,11 +404,10 @@ function SidebarChatView(viewProps: {
   const row = () => (
     <Show when={threads()} fallback={trigger()}>
       {(current) => (
-        <div class="sidebar-chat-item" data-tree={current().model.fullTree ? current().model.fullTreeStyle : undefined}>
+        <div class="sidebar-chat-item">
           {trigger()}
           <SidebarAgentThreads
-            fullTree={current().model.fullTree === true}
-            fullTreeStyle={current().model.fullTreeStyle}
+            tree={tree()}
             model={current().model}
             agentId={current().agent.id}
             agentName={current().agent.name}
