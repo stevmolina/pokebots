@@ -420,7 +420,6 @@
     display: none;
   }
 
-  .web-app-frame > .sidebar-chat .sidebar-chat-toggle,
   .web-app-frame > .sidebar-chat .sidebar-chat-bar-title,
   .web-app-frame > .sidebar-chat .sidebar-chat-top .sidebar-chat-round:has(> .lucide-search) {
     display: none;

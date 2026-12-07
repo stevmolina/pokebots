@@ -19,6 +19,7 @@ import {
   UnreadMessagesDivider,
   unreadMessagesDividerIsVisible,
 } from "@pokebots/ui/features/conversation/UnreadMessages";
+import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import { TeamPersonAvatar, teamMemberName } from "@pokebots/ui/features/team/TeamPersonAvatar";
 import { type TextValue, useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
@@ -279,6 +280,7 @@ export function DirectConversation(props: DirectConversationProps) {
     >
       <header class="window-drag direct-conversation-header">
         <div class="direct-conversation-person no-drag">
+          <SidebarToggleButton />
           <TeamPersonAvatar member={props.member} />
           <div>
             <h1>{teamMemberName(props.member)}</h1>

@@ -3754,6 +3754,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               data-web-phone-tab-page={phone() && phoneTab() !== null && phoneTab() !== "chats" ? "" : undefined}
               data-web-phone-settings={phone() && settingsKind() ? "" : undefined}
               compact={compact()}
+              sidebarToggle={!phone()}
               blockedServer={blockedServer()}
               initialLoading={hostOffline()}
               connection={

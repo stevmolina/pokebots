@@ -19,8 +19,9 @@
 }
 
 /* The macOS window buttons sit at the top left of the window. The open chat sidebar starts its top row
- * after them; the dock puts its first button under them. The web frame has the macOS class but no
- * buttons, and a server rail at the left holds the buttons itself. */
+ * after them. A closed sidebar takes no column, so the header of the chat or page starts after them
+ * and its sidebar toggle sits right of them. The web frame has the macOS class but no buttons, and a
+ * server rail at the left holds the buttons itself. */
 .app-window
   > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
   > .sidebar-chat:not(.sidebar-compact)
@@ -29,10 +30,25 @@
 }
 
 .app-window
-  > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
-  > .sidebar-chat.sidebar-compact
-  .sidebar-chat-top {
-  padding-top: var(--left-header-height);
+  > .app-frame-platform-darwin.app-frame-sidebar-compact:not(.web-app-frame, .app-frame-with-server-rail)
+  :is(.conversation-header, .direct-conversation-header, .page-header, .diagram-view-header):has(
+    .sidebar-header-toggle
+  ) {
+  padding-inline-start: 84px;
+}
+
+/* A closed sidebar takes no column and cannot be reached. The toggle in the header opens it again. */
+.app-window > .app-frame-sidebar-compact > .sidebar-chat {
+  min-width: 0;
+  overflow: hidden;
+  border-inline-end: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear var(--panel-resize-duration, var(--openbot-duration-overlay));
+}
+
+.app-frame-sidebar-compact > .left-panel-resizer {
+  display: none;
 }
 
 /* The padding of each top row: the chat header, a page header and the Workflows bar. The buttons of

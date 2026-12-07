@@ -32,15 +32,6 @@
   flex: 1;
 }
 
-.sidebar-chat .sidebar-chat-toggle.ui-button {
-  width: var(--sidebar-chat-control);
-  height: var(--sidebar-chat-control);
-  flex: none;
-  padding: 0;
-  border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-secondary);
-}
-
 .sidebar-chat .sidebar-chat-round {
   display: grid;
   width: var(--sidebar-chat-control);
@@ -62,11 +53,11 @@
   background: var(--openbot-bg-control-hover);
 }
 
-.sidebar-chat :is(.sidebar-chat-round, .sidebar-chat-toggle, .sidebar-pill-button):active {
+.sidebar-chat :is(.sidebar-chat-round, .sidebar-pill-button):active {
   transform: scale(0.94);
 }
 
-.sidebar-chat :is(.sidebar-chat-round, .sidebar-chat-toggle, .sidebar-pill-button, .sidebar-chat-reconnect) svg {
+.sidebar-chat :is(.sidebar-chat-round, .sidebar-pill-button, .sidebar-chat-reconnect) svg {
   width: 18px;
   height: 18px;
 }
@@ -541,10 +532,6 @@
   padding: var(--openbot-space-1) var(--openbot-space-3) var(--openbot-space-3);
 }
 
-.sidebar-chat-dock-bottom {
-  gap: var(--openbot-space-1);
-}
-
 .sidebar-usage {
   display: flex;
   min-width: 0;
@@ -850,46 +837,6 @@
   white-space: nowrap;
 }
 
-/* The dock. */
-.sidebar-chat.sidebar-compact {
-  align-items: center;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-top {
-  height: auto;
-  flex-direction: column;
-  gap: 6px;
-  padding: var(--openbot-space-2) 0 6px;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-top > .ui-motion-tooltip-trigger {
-  display: grid;
-  place-items: center;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-spacer {
-  display: none;
-}
-
-.sidebar-chat-dock-list {
-  display: flex;
-  width: 100%;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--openbot-space-1);
-  overflow-y: auto;
-  padding: 6px 0 28px;
-  scrollbar-width: none;
-  /* A face cut by the edge fades out, so the list reads as one that scrolls. */
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary) calc(100% - 28px), transparent);
-}
-
-.sidebar-chat-dock-list::-webkit-scrollbar {
-  display: none;
-}
-
 .sidebar-chat .sidebar-chat-face.ui-button {
   position: relative;
   display: grid;
@@ -910,13 +857,6 @@
   top: 5px;
   right: 5px;
   box-shadow: 0 0 0 2px var(--openbot-bg-sidebar);
-}
-
-.sidebar-chat-dock-bottom {
-  align-items: center;
-  gap: 6px;
-  border-top: 1px solid var(--openbot-border);
-  padding: var(--openbot-space-2) 0 var(--openbot-space-3);
 }
 
 .sidebar-chat-tip {
@@ -1628,7 +1568,7 @@
   height: 22px;
 }
 
-.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-round, .sidebar-chat-toggle) svg {
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round svg {
   width: 16px;
   height: 16px;
 }
@@ -1638,7 +1578,7 @@
   height: 14px;
 }
 
-.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-toggle, .sidebar-chat-round) {
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round {
   width: 28px;
   height: 28px;
   border: 0;
@@ -1648,7 +1588,7 @@
   color: var(--openbot-text-secondary);
 }
 
-.sidebar-chat-top[data-layout="centered"] :is(.sidebar-chat-toggle, .sidebar-chat-round):hover {
+.sidebar-chat-top[data-layout="centered"] .sidebar-chat-round:hover {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
 }

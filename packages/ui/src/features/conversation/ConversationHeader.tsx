@@ -6,6 +6,7 @@ import { agentAccessLockLabel } from "@pokebots/ui/features/agents/agent-access"
 import { RemoteDesktopIcon } from "@pokebots/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
 import { SidePanelToggle, type SidePanelToggleProps } from "@pokebots/ui/features/conversation/SidePanel";
+import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import { useText } from "@pokebots/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { Show } from "solid-js";
@@ -77,6 +78,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
       data-sessions-in-pane={props.sessionsInPane ? "" : undefined}
     >
       <div class="conversation-heading-group">
+        <SidebarToggleButton />
         <Show when={props.agent} fallback={props.title}>
           {(agent) => (
             <div class="conversation-session-pill">

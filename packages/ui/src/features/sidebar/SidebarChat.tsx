@@ -27,7 +27,6 @@ import {
   Globe2,
   Hash,
   MotionTooltip,
-  PanelLeft,
   Plus,
   Search,
   SlidingTabs,
@@ -45,17 +44,13 @@ import {
   useSidebarChatDockGroups,
   useSidebarDockOpenState,
 } from "./SidebarChatDock";
-import { SidebarChatRow } from "./SidebarChatRow";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
-import { SidebarFooter, SidebarProfileMenu, UpdateAppButton } from "./SidebarFooter";
+import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
-import { SidebarPill } from "./SidebarPill";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
 import { SidebarThreadShelves } from "./SidebarThreadShelves";
-import { SidebarUsage } from "./SidebarUsage";
 import type { SidebarPages } from "./sidebar-pages";
-import { sidebarPinnedItemKey } from "./sidebar-pins";
 import { sidebarRecentChats } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -216,8 +211,8 @@ function UpdateButton() {
 
 /**
  * The top row. It also moves the window. On the desktop the Active/Folders switch sits on the center
- * line of the sidebar, collapse sits beside the window buttons, and Search and New are quiet icons.
- * The dock's button opens the sidebar again, so a closed sidebar always has a way back with the mouse.
+ * line of the sidebar, and Search and New are quiet icons. The sidebar toggle is in the header of the
+ * chat or page (`SidebarToggle`), so it stays in one place when the sidebar closes.
  * A phone keeps the large title and leaves the switch in the row.
  */
 function SidebarChatTopbar(topProps: {
@@ -228,35 +223,15 @@ function SidebarChatTopbar(topProps: {
 }) {
   const { props } = useSidebarScope();
   const { t } = useText();
-  const label = () => t(props.compact ? "sidebar.topbar.expand" : "sidebar.topbar.collapse");
   const platform = () => topProps.pages.shortcutPlatform;
-  const toggle = () => (props.compact ? props.onExpand() : props.onCollapse?.());
   /** Desktop open row: one line, switch on the center line. A phone keeps the large-title row. */
-  const centered = () => !props.compact && topProps.title === undefined;
-  const toggleButton = () => (
-    <MotionTooltip content={buttonTip(label(), "toggleSidebar", platform())}>
-      <Button
-        variant="ghost"
-        type="button"
-        class="sidebar-chat-toggle no-drag"
-        aria-label={label()}
-        aria-controls="agent-sidebar"
-        aria-expanded={props.compact ? "false" : "true"}
-        onClick={toggle}
-      >
-        <PanelLeft aria-hidden="true" />
-      </Button>
-    </MotionTooltip>
-  );
+  const centered = () => topProps.title === undefined;
   return (
     <div class="window-drag sidebar-chat-top" data-layout={centered() ? "centered" : undefined}>
       {/* A phone has no footer: the profile photo sits in the top corner, as the iOS app has it. */}
       <Show when={topProps.title}>
         <SidebarProfileMenu pages={topProps.pages} compact placement="bottom-start" />
       </Show>
-      <Show when={props.compact}>{toggleButton()}</Show>
-      {/* Beside the window buttons, the same place Finder puts its sidebar toggle. */}
-      <Show when={centered() && props.onCollapse}>{toggleButton()}</Show>
       <Show when={topProps.title} fallback={<span class="sidebar-chat-spacer" />}>
         {(title) => (
           <span
@@ -269,9 +244,7 @@ function SidebarChatTopbar(topProps: {
           </span>
         )}
       </Show>
-      <Show when={!props.compact}>
-        <SidebarListViewSwitch />
-      </Show>
+      <SidebarListViewSwitch />
       <UpdateButton />
       <RoundButton
         label={t("sidebar.chat.search")}
@@ -586,49 +559,11 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
   );
 }
 
-/** The faces of the dock: the pinned chats, then the others, newest first. */
-function SidebarChatDockList() {
-  const { props, resolvedPinnedItems } = useSidebarScope();
-  const { t } = useText();
-  const recent = useRecentChats();
-  const pinnedKeys = createMemo(() => new Set(props.pinnedItems.map(sidebarPinnedItemKey)));
-  return (
-    <nav aria-label={t("sidebar.nav.label")} class="sidebar-chat-dock-list">
-      <For each={resolvedPinnedItems()} keyed={(item) => sidebarPinnedItemKey(item.ref)}>
-        {(item) => <SidebarChatRow chat={item().chat} look="face" pinned />}
-      </For>
-      <For
-        each={recent().filter((chat) => !pinnedKeys().has(sidebarPinnedItemKey({ kind: chat.kind, id: chat.id })))}
-        keyed={(chat) => `${chat.kind}:${chat.id}`}
-      >
-        {(chat) => <SidebarChatRow chat={chat()} look="face" />}
-      </For>
-    </nav>
-  );
-}
-
 export function SidebarChat(chatProps: { pages: SidebarPages }) {
   const { props } = useSidebarScope();
   const [titleHidden, setTitleHidden] = createSignal(false);
   return (
-    <Show
-      when={!props.compact}
-      fallback={
-        <>
-          <SidebarChatTopbar pages={chatProps.pages} />
-          <SidebarChatDockList />
-          <div class="sidebar-chat-bottom sidebar-chat-dock-bottom">
-            <SidebarUsage
-              usageRows={chatProps.pages.usageRows}
-              customAgentUsage={chatProps.pages.customAgentUsage}
-              onOpen={chatProps.pages.onUsage}
-            />
-            <UpdateAppButton pages={chatProps.pages} />
-            <SidebarPill pages={chatProps.pages} vertical />
-          </div>
-        </>
-      }
-    >
+    <Show when={!props.compact}>
       <SidebarChatTopbar
         pages={chatProps.pages}
         title={props.largeTitle ? props.serverName : undefined}
