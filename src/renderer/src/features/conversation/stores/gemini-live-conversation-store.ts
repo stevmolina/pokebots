@@ -513,8 +513,10 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     const output = content.outputTranscription;
     if (isDynamicRecord(output) && typeof output.text === "string" && output.text) {
       openTurn(now);
+      // A new model turn starts a new sentence in the panel.
+      const gap = !turnSaid && current.said && !/\s$/.test(current.said) ? " " : "";
       turnSaid += output.text;
-      updateMetrics({ said: `${current.said}${output.text}` });
+      updateMetrics({ said: `${current.said}${gap}${output.text}` });
     }
     if (content.interrupted) {
       interrupt();
