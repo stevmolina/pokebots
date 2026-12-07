@@ -188,6 +188,16 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
   );
 }
 
+function serverUpdateLabel(
+  t: ReturnType<typeof useText>["t"],
+  serverName: string,
+  update: { running: boolean; version: string },
+) {
+  return update.running
+    ? t("server.update.dialog.progressTitle", { name: serverName })
+    : t("server.update.dialog.offerTitle", { name: serverName, version: update.version });
+}
+
 /** The update of the server, when it has one. */
 function UpdateButton() {
   const { props } = useSidebarScope();
@@ -195,10 +205,7 @@ function UpdateButton() {
   return (
     <Show when={props.serverUpdate}>
       {(update) => {
-        const label = () =>
-          update().running
-            ? t("server.update.dialog.progressTitle", { name: props.serverName })
-            : t("server.update.dialog.offerTitle", { name: props.serverName, version: update().version });
+        const label = () => serverUpdateLabel(t, props.serverName, update());
         return (
           <RoundButton label={label()} onClick={() => update().onOpen()}>
             <CircleFadingArrowUp aria-hidden="true" />
@@ -209,11 +216,87 @@ function UpdateButton() {
   );
 }
 
+/** Servers reconnecting on their own: a cloud icon with a count. Clicking retries them. */
+function ReconnectButton() {
+  const { props } = useSidebarScope();
+  const { t } = useText();
+  return (
+    <Show when={props.reconnect}>
+      {(reconnect) => {
+        const label = () => t("sidebar.reconnect.label", { count: reconnect().count, name: reconnect().name });
+        return (
+          <MotionTooltip content={label()}>
+            <Button
+              type="button"
+              variant="ghost"
+              class="sidebar-chat-reconnect no-drag"
+              aria-label={label()}
+              onClick={() => reconnect().onRetry()}
+            >
+              <Cloud aria-hidden="true" />
+              <span class="sidebar-chat-reconnect-count">{reconnect().count}</span>
+            </Button>
+          </MotionTooltip>
+        );
+      }}
+    </Show>
+  );
+}
+
 /**
- * The top row. It also moves the window. On the desktop the Active/Folders switch sits on the center
- * line of the sidebar, and Search and New are quiet icons. The sidebar toggle is in the header of the
- * chat or page (`SidebarToggle`), so it stays in one place when the sidebar closes.
- * A phone keeps the large title and leaves the switch in the row.
+ * Narrow-width fallback when both a server update and a reconnect notice are active at once:
+ * combines both into one compact menu trigger so the single-row topbar never crowds or clips.
+ */
+function MergedNoticesButton() {
+  const { props } = useSidebarScope();
+  const { t } = useText();
+  const pair = () => {
+    const update = props.serverUpdate;
+    const reconnect = props.reconnect;
+    return update && reconnect ? { update, reconnect } : undefined;
+  };
+  return (
+    <Show when={pair()}>
+      {(notices) => {
+        const updateLabel = () => serverUpdateLabel(t, props.serverName, notices().update);
+        const reconnectLabel = () =>
+          t("sidebar.reconnect.label", { count: notices().reconnect.count, name: notices().reconnect.name });
+        const triggerLabel = () => `${reconnectLabel()}. ${updateLabel()}`;
+        return (
+          <div class="sidebar-chat-status-merged">
+            <DropdownMenu.Root placement="bottom-end" gutter={6}>
+              <MotionTooltip content={triggerLabel()}>
+                <DropdownMenu.Trigger class="sidebar-chat-status-trigger no-drag" aria-label={triggerLabel()}>
+                  <span class="sidebar-chat-status-dot" aria-hidden="true" />
+                  <span class="sidebar-chat-reconnect-count">2</span>
+                </DropdownMenu.Trigger>
+              </MotionTooltip>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class="agent-context-menu" aria-label={triggerLabel()}>
+                  <DropdownMenu.Item onSelectAfterClose={() => notices().reconnect.onRetry()}>
+                    <Cloud class="agent-context-icon size-4" aria-hidden="true" />
+                    <span>{reconnectLabel()}</span>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelectAfterClose={() => notices().update.onOpen()}>
+                    <CircleFadingArrowUp class="agent-context-icon size-4" aria-hidden="true" />
+                    <span>{updateLabel()}</span>
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        );
+      }}
+    </Show>
+  );
+}
+
+/**
+ * The top row. It also moves the window. On the desktop the Active/Folders switch sits in flex flow
+ * between the start and end tracks so it centers optically when space allows and yields left instead
+ * of overlapping when notices appear. Search, Reconnect and New share one quiet 26px scale. The
+ * sidebar toggle is in the header of the chat or page (`SidebarToggle`), so it stays in one place
+ * when the sidebar closes. A phone keeps the large title and leaves the switch in the row.
  */
 function SidebarChatTopbar(topProps: {
   pages: SidebarPages;
@@ -224,56 +307,71 @@ function SidebarChatTopbar(topProps: {
   const { props } = useSidebarScope();
   const { t } = useText();
   const platform = () => topProps.pages.shortcutPlatform;
-  /** Desktop open row: one line, switch on the center line. A phone keeps the large-title row. */
+  /** Desktop open row: one line, switch in flex flow. A phone keeps the large-title row. */
   const centered = () => topProps.title === undefined;
+  const bothNotices = () => Boolean(props.serverUpdate && props.reconnect);
   return (
-    <div class="window-drag sidebar-chat-top" data-layout={centered() ? "centered" : undefined}>
-      {/* A phone has no footer: the profile photo sits in the top corner, as the iOS app has it. */}
-      <Show when={topProps.title}>
-        <SidebarProfileMenu pages={topProps.pages} compact placement="bottom-start" />
-      </Show>
-      <Show when={topProps.title} fallback={<span class="sidebar-chat-spacer" />}>
-        {(title) => (
-          <span
-            class="sidebar-chat-spacer sidebar-chat-bar-title"
-            data-shown={topProps.titleShown ? "" : undefined}
-            aria-hidden="true"
-            dir="auto"
-          >
-            {title()}
-          </span>
-        )}
-      </Show>
-      <SidebarListViewSwitch />
-      <UpdateButton />
-      <RoundButton
-        label={t("sidebar.chat.search")}
-        onClick={props.onOpenSearch}
-        shortcut="search"
-        platform={platform()}
+    <div
+      class="window-drag sidebar-chat-top"
+      data-layout={centered() ? "centered" : undefined}
+      data-has-both-notices={centered() && bothNotices() ? "" : undefined}
+    >
+      <Show
+        when={centered()}
+        fallback={
+          <>
+            {/* A phone has no footer: the profile photo sits in the top corner, as the iOS app has it. */}
+            <Show when={topProps.title}>
+              <SidebarProfileMenu pages={topProps.pages} compact placement="bottom-start" />
+            </Show>
+            <Show when={topProps.title} fallback={<span class="sidebar-chat-spacer" />}>
+              {(title) => (
+                <span
+                  class="sidebar-chat-spacer sidebar-chat-bar-title"
+                  data-shown={topProps.titleShown ? "" : undefined}
+                  aria-hidden="true"
+                  dir="auto"
+                >
+                  {title()}
+                </span>
+              )}
+            </Show>
+            <SidebarListViewSwitch />
+            <UpdateButton />
+            <RoundButton
+              label={t("sidebar.chat.search")}
+              onClick={props.onOpenSearch}
+              shortcut="search"
+              platform={platform()}
+            >
+              <Search aria-hidden="true" />
+            </RoundButton>
+            <ReconnectButton />
+            <NewButton platform={platform()} />
+          </>
+        }
       >
-        <Search aria-hidden="true" />
-      </RoundButton>
-      <Show when={props.reconnect}>
-        {(reconnect) => {
-          const label = () => t("sidebar.reconnect.label", { count: reconnect().count, name: reconnect().name });
-          return (
-            <MotionTooltip content={label()}>
-              <Button
-                type="button"
-                variant="ghost"
-                class="sidebar-chat-reconnect no-drag"
-                aria-label={label()}
-                onClick={() => reconnect().onRetry()}
-              >
-                <Cloud aria-hidden="true" />
-                <span class="sidebar-chat-reconnect-count">{reconnect().count}</span>
-              </Button>
-            </MotionTooltip>
-          );
-        }}
+        <span class="sidebar-chat-top-start" aria-hidden="true" />
+        <SidebarListViewSwitch />
+        <div class="sidebar-chat-top-end">
+          <Show when={props.serverUpdate || props.reconnect}>
+            <div class="sidebar-chat-status-split">
+              <UpdateButton />
+              <ReconnectButton />
+            </div>
+          </Show>
+          <MergedNoticesButton />
+          <RoundButton
+            label={t("sidebar.chat.search")}
+            onClick={props.onOpenSearch}
+            shortcut="search"
+            platform={platform()}
+          >
+            <Search aria-hidden="true" />
+          </RoundButton>
+          <NewButton platform={platform()} />
+        </div>
       </Show>
-      <NewButton platform={platform()} />
     </div>
   );
 }
