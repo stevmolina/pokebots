@@ -682,10 +682,6 @@ export const SectionRename: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
-export const Compact: Story = {
-  args: { compact: true },
-};
-
 export const LongServerName: Story = {
   args: { serverName: "Synthetify production workspace with a long name" },
   decorators: [(Story) => <div style={{ width: "240px", height: "100vh" }}>{Story()}</div>],
@@ -785,11 +781,6 @@ export const FirstAgentNarrow: Story = {
   decorators: [(Story) => <div style={{ width: "220px", height: "100vh" }}>{Story()}</div>],
 };
 
-export const FirstAgentCompact: Story = {
-  args: { ...FirstAgent.args, compact: true },
-  decorators: [(Story) => <div style={{ width: "80px", height: "100vh" }}>{Story()}</div>],
-};
-
 export const Channels: Story = {
   args: {
     agents: stressAgents,
@@ -817,10 +808,6 @@ export const ChannelsWaiting: Story = {
     },
   },
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
-export const ChannelsCompact: Story = {
-  args: { ...Channels.args, compact: true },
 };
 
 export const ChannelContextMenu: Story = {

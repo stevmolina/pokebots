@@ -24,6 +24,7 @@ import { createSignal, createStore, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { SidebarToggleButton } from "../sidebar/SidebarToggle";
 import { DiagramBoard } from "./DiagramBoard";
 import { DiagramBoardEmpty } from "./DiagramBoardEmpty";
 import { DiagramChatPanel } from "./DiagramChatPanel";
@@ -181,6 +182,7 @@ export function DiagramView(props: DiagramViewProps) {
   return (
     <main class="diagram-view" aria-label={t("diagram.view.label", { name: props.diagram.name })}>
       <header class="window-drag diagram-view-header">
+        <SidebarToggleButton />
         <Show
           when={props.owner}
           fallback={

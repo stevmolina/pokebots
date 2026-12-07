@@ -411,7 +411,7 @@ function ConnectAppsButton(props: { pages: SidebarPages; class?: string }) {
  * Manual app update button in the sidebar footer. Lets the user check for, download, or restart to
  * install an update on demand instead of restarting automatically.
  */
-export function UpdateAppButton(props: { pages: SidebarPages; class?: string }) {
+function UpdateAppButton(props: { pages: SidebarPages; class?: string }) {
   return (
     <Show when={props.pages.update}>
       {(update) => (

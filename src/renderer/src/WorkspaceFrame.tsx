@@ -1,10 +1,11 @@
 import type { ServerSummary } from "@pokebots/contracts/ipc";
 import { RemoteCompatibilityScreen } from "@pokebots/ui/features/remote-desktop/RemoteCompatibilityScreen";
+import { SidebarToggleProvider } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import type { JSX } from "@solidjs/web";
 import { omit, type ParentProps, Show } from "solid-js";
+import { shortcutPlatform } from "./features/shortcuts/shortcut-platform";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
-import { LEFT_PANEL_COMPACT } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { WorkspaceLeftPanelResizer } from "./WorkspaceLeftPanelResizer";
 
@@ -12,6 +13,11 @@ type WorkspaceFrameProps = ParentProps<
   {
     /** Whether the sidebar is drawn compact. The web keeps it wide on a phone, where it is a full pane. */
     compact: boolean;
+    /**
+     * Whether the headers show the sidebar toggle. It is false for a window with no sidebar, and for the
+     * web client on a phone, where the sidebar is a full pane.
+     */
+    sidebarToggle?: boolean | undefined;
     /** Set while the remote-desktop workspace covers the frame. */
     hidden?: boolean;
     /** A remote server this build cannot talk to. Its screen replaces the middle panes. */
@@ -46,6 +52,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
   const rest = omit(
     props,
     "compact",
+    "sidebarToggle",
     "hidden",
     "blockedServer",
     "onRetryServer",
@@ -59,8 +66,16 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     "class",
   );
 
-  /** A page that covers the sidebar keeps its column width when the user closed the sidebar. */
-  const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
+  /** A closed sidebar takes no column: the chat or the page fills the window. */
+  const toggle = () => {
+    if (props.sidebarToggle === false) return undefined;
+    const info = platform.appInfo();
+    return {
+      closed: props.compact,
+      onToggle: () => (props.compact ? layout.expandSidebar() : layout.setSidebarClosed(true)),
+      shortcutPlatform: info ? shortcutPlatform(info.platform) : undefined,
+    };
+  };
 
   return (
     <div
@@ -82,27 +97,29 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         },
       ]}
       aria-hidden={props.hidden ? "true" : undefined}
-      style={`--left-panel-width: ${compactWidth() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth()}px`}
+      style={`--left-panel-width: ${props.compact ? 0 : layout.leftPanelWidth()}px`}
     >
-      {props.left}
-      <WorkspaceLeftPanelResizer />
-      <div
-        class="app-frame-panes server-connection-workspace"
-        inert={pageOpen()}
-        aria-hidden={pageOpen() ? "true" : undefined}
-      >
-        {props.connection}
-        <div class="server-connection-content" hidden={props.initialLoading && !props.blockedServer}>
-          <Show when={props.blockedServer} keyed fallback={props.children}>
-            {(server) => <RemoteCompatibilityScreen server={server} onRetry={() => props.onRetryServer(server.id)} />}
-          </Show>
+      <SidebarToggleProvider value={toggle}>
+        {props.left}
+        <WorkspaceLeftPanelResizer />
+        <div
+          class="app-frame-panes server-connection-workspace"
+          inert={pageOpen()}
+          aria-hidden={pageOpen() ? "true" : undefined}
+        >
+          {props.connection}
+          <div class="server-connection-content" hidden={props.initialLoading && !props.blockedServer}>
+            <Show when={props.blockedServer} keyed fallback={props.children}>
+              {(server) => <RemoteCompatibilityScreen server={server} onRetry={() => props.onRetryServer(server.id)} />}
+            </Show>
+          </div>
         </div>
-      </div>
-      <Show when={pageOpen()}>
-        <div class="conversation-panel window-page">{props.page}</div>
-      </Show>
-      <Show when={modalOpen()}>{props.page}</Show>
-      {props.after}
+        <Show when={pageOpen()}>
+          <div class="conversation-panel window-page">{props.page}</div>
+        </Show>
+        <Show when={modalOpen()}>{props.page}</Show>
+        {props.after}
+      </SidebarToggleProvider>
     </div>
   );
 }

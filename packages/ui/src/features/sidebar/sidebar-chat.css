@@ -850,27 +850,6 @@
   white-space: nowrap;
 }
 
-/* The dock. */
-.sidebar-chat.sidebar-compact {
-  align-items: center;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-top {
-  height: auto;
-  flex-direction: column;
-  gap: 6px;
-  padding: var(--openbot-space-2) 0 6px;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-top > .ui-motion-tooltip-trigger {
-  display: grid;
-  place-items: center;
-}
-
-.sidebar-chat.sidebar-compact .sidebar-chat-spacer {
-  display: none;
-}
-
 .sidebar-chat-dock-list {
   display: flex;
   width: 100%;

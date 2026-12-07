@@ -1,4 +1,5 @@
 import { ArrowLeft, Button, ChevronRight, IconButton } from "@pokebots/ui";
+import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { For, onSettled, Show, untrack } from "solid-js";
@@ -52,6 +53,7 @@ export function PageHeader(props: {
   const hasPath = () => (props.path?.length ? "" : undefined);
   const identity = () => (
     <>
+      <SidebarToggleButton />
       <Show when={back()}>
         {(goBack) => (
           <IconButton

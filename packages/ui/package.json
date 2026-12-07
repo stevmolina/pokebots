@@ -403,6 +403,7 @@
     "./features/sidebar/SidebarSectionEditor": "./src/features/sidebar/SidebarSectionEditor.tsx",
     "./features/sidebar/SidebarSectionHeader": "./src/features/sidebar/SidebarSectionHeader.tsx",
     "./features/sidebar/SidebarSectionList": "./src/features/sidebar/SidebarSectionList.tsx",
+    "./features/sidebar/SidebarToggle": "./src/features/sidebar/SidebarToggle.tsx",
     "./features/sidebar/SidebarTopbar": "./src/features/sidebar/SidebarTopbar.tsx",
     "./features/sidebar/SidebarViewSwitch": "./src/features/sidebar/SidebarViewSwitch.tsx",
     "./features/sidebar/sidebar-views.css": "./src/features/sidebar/sidebar-views.css",

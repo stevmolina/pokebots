@@ -131,11 +131,11 @@ async function main(): Promise<void> {
 
     await check("Sidebar toggles", `${mod}+B`, async () => {
       const expanded = () =>
-        page.evaluate(() => document.querySelector(".sidebar-chat-toggle")?.getAttribute("aria-expanded") ?? null);
+        page.evaluate(() => document.querySelector(".sidebar-header-toggle")?.getAttribute("aria-expanded") ?? null);
       const before = await expanded();
       await page.keyboard.press(`${mod}+b`);
       await page.waitForFunction(
-        (value) => document.querySelector(".sidebar-chat-toggle")?.getAttribute("aria-expanded") !== value,
+        (value) => document.querySelector(".sidebar-header-toggle")?.getAttribute("aria-expanded") !== value,
         before,
         { timeout: 3_000 },
       );
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
       await pace(page);
       await page.keyboard.press(`${mod}+b`);
       await page.waitForFunction(
-        (value) => document.querySelector(".sidebar-chat-toggle")?.getAttribute("aria-expanded") === value,
+        (value) => document.querySelector(".sidebar-header-toggle")?.getAttribute("aria-expanded") === value,
         before,
         { timeout: 3_000 },
       );

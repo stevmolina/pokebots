@@ -381,6 +381,7 @@ export function WorkspaceShell(props: {
         <WorkspaceFrame
           class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
           compact={layout.leftPanelCompact()}
+          sidebarToggle={!chatWindow}
           initialLoading={!serversLoaded() || !scope.connection.synced}
           connection={
             <>
