@@ -312,6 +312,30 @@
   height: var(--openbot-icon-sm);
 }
 
+/*
+ * Touch: small buttons keep their look but get a 44px hit area through a centred pseudo-element.
+ * Both selectors have no specificity, so a button that a component positions keeps its position.
+ * The excluded classes draw their own pseudo-element.
+ */
+@media (pointer: coarse) {
+  :where(.ui-button-size-icon-xs, .ui-button-size-icon-sm, .ui-button-size-xs, .ui-button-size-sm):where(
+    :not(.diagram-port, .message-code-copy, .account-update-island__action, .account-usage-refresh)
+  ) {
+    position: relative;
+  }
+
+  :where(.ui-button-size-icon-xs, .ui-button-size-icon-sm, .ui-button-size-xs, .ui-button-size-sm):where(
+    :not(.diagram-port, .message-code-copy, .account-update-island__action, .account-usage-refresh)
+  )::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
+}
+
 .ui-removable-image {
   position: relative;
 }

@@ -237,9 +237,10 @@
   width: 100%;
   min-height: var(--openbot-control-sm);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
 }
 
 .account-login-code-action {
@@ -1178,6 +1179,15 @@
     padding: 40px 20px;
   }
 
+  /* The sign-in, provider and setup buttons are full-width stacked pills, as in Grok Bot. */
+  .account-login-primary,
+  .initial-setup-actions .ui-button,
+  .initial-setup-actions button {
+    width: 100%;
+    min-height: 48px;
+    border-radius: var(--openbot-radius-pill);
+  }
+
   .account-login-brand-lockup {
     margin-bottom: 24px;
   }
@@ -1497,4 +1507,23 @@ body,
 /* Change email goes back, so its arrow follows the reading direction. */
 .account-login-code-action-change > svg[class~="lucide-arrow-left"]:dir(rtl) {
   transform: scaleX(-1);
+}
+
+/* Touch: the small sign-in and setup buttons get 44px targets. */
+@media (pointer: coarse) {
+  .account-login-code-action,
+  .initial-setup-signout,
+  .initial-setup-back,
+  .ui-button.provider-picker-refresh,
+  .ui-button.provider-picker-install {
+    min-height: 44px;
+  }
+
+  .initial-setup-back {
+    min-width: 44px;
+  }
+
+  .ui-button.provider-picker-install {
+    min-width: 58px;
+  }
 }

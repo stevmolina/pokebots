@@ -54,7 +54,7 @@
   /* Not `hidden`: focus on a radio outside the band, as a screen reader moves it, would scroll the rows off the band. */
   overflow: clip;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-x;
   user-select: none;
   mask-image: linear-gradient(
     transparent,
@@ -175,6 +175,16 @@
 
 .language-wheel-continue:active:not(:disabled) svg:dir(rtl) {
   translate: calc(var(--openbot-space-2) * -1) 0;
+}
+
+/*
+ * On a phone the arrows fall outside the screen, or over the chosen row. A swipe and a tap on a row
+ * choose a language there, and the radios keep the arrow keys.
+ */
+@media (max-width: 480px) {
+  .language-wheel-arrows {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -324,6 +324,14 @@
     text-align: start;
   }
 
+  .server-settings-search {
+    width: min(188px, 100%);
+  }
+
+  .server-settings-member-row {
+    flex-wrap: wrap;
+  }
+
   .server-settings-error-toast {
     right: var(--openbot-space-4);
     left: var(--openbot-space-4);
