@@ -11,9 +11,11 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { IpcMainInvokeEvent } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import { agentRequest } from "./agent-inputs";
+import { agentRequest, agentScope } from "./agent-inputs";
 import { eventPayloadHandler, handler, payloadHandler, registerIpcGroup } from "./define-ipc-group";
 import {
+  parseGeminiLiveAsk,
+  parseGeminiLiveReply,
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
@@ -104,6 +106,10 @@ function registerVoice(
     setServer: payloadHandler(parseVoiceServerSave, () => null),
     startLive: payloadHandler(agentRequest(parseVoiceLiveStart), () => ({ sessionId: "live-1", sdp: "answer" })),
     stopLive: payloadHandler(parseVoiceLiveStop, () => undefined),
+    geminiLiveAvailable: payloadHandler(agentScope, () => false),
+    geminiLiveToken: payloadHandler(agentScope, () => ({ token: "auth_tokens/1", taskSetup: true })),
+    geminiLiveAsk: payloadHandler(agentRequest(parseGeminiLiveAsk), () => "ask-1"),
+    geminiLiveReply: payloadHandler(agentRequest(parseGeminiLiveReply), () => null),
   });
 }
 

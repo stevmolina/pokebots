@@ -61,6 +61,7 @@ import {
   type ExternalLinkBrowsers,
   type ExternalLinkFallback,
   type ExternalLinkPreference,
+  type GeminiLiveToken,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
   type HostedSiteList,
@@ -669,6 +670,26 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
 export function decodeVoiceLiveSession(value: unknown): VoiceLiveSession {
   const session = decodeRecord(value, "live voice session");
   return { sessionId: requiredString(session, "sessionId"), sdp: requiredString(session, "sdp") };
+}
+
+export function decodeGeminiLiveToken(value: unknown): GeminiLiveToken {
+  const token = decodeRecord(value, "Gemini Live token");
+  return { token: requiredString(token, "token"), taskSetup: requiredBoolean(token, "taskSetup") };
+}
+
+export function decodeGeminiLiveAvailable(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid Gemini Live availability.");
+  return value;
+}
+
+export function decodeGeminiLiveAskId(value: unknown): string {
+  if (typeof value !== "string" || !value) throw new Error("Invalid Gemini Live request.");
+  return value;
+}
+
+export function decodeGeminiLiveReply(value: unknown): string | null {
+  if (value !== null && typeof value !== "string") throw new Error("Invalid Gemini Live reply.");
+  return value;
 }
 
 export function decodeVoiceLiveEvent(value: unknown): VoiceLiveEvent {

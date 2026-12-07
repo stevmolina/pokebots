@@ -1,4 +1,6 @@
 import {
+  type GeminiLiveAsk,
+  type GeminiLiveReplyRequest,
   isCodexLiveVoice,
   isDictationKeyProvider,
   isElevenLabsSpeechVoice,
@@ -177,6 +179,26 @@ export function parseVoiceLiveStop(input: unknown): VoiceLiveStop {
   if (!isObject(input) || !isString(input.sessionId) || !input.sessionId)
     throw new Error("Live voice needs a session.");
   return { sessionId: input.sessionId };
+}
+
+/** A spoken request of Gemini 4 Live. The host takes at most 2,000 characters. */
+export function parseGeminiLiveAsk(input: unknown): GeminiLiveAsk {
+  if (!isObject(input) || !isString(input.agentId) || !input.agentId || !isString(input.text) || !input.text.trim())
+    throw new Error("Gemini Live needs an agent and a request.");
+  if (input.text.length > 2000) throw new Error("The Gemini Live request is too long.");
+  if (input.taskId !== undefined && (!isString(input.taskId) || !input.taskId))
+    throw new Error("Gemini Live needs a valid thread.");
+  return {
+    agentId: input.agentId,
+    text: input.text.trim(),
+    ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
+  };
+}
+
+export function parseGeminiLiveReply(input: unknown): GeminiLiveReplyRequest {
+  if (!isObject(input) || !isString(input.id) || !input.id || input.id.length > 200)
+    throw new Error("Gemini Live needs a request id.");
+  return { id: input.id };
 }
 
 export function parseSpeechInput(input: unknown): SpeechInput {

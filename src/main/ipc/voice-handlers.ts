@@ -2,8 +2,10 @@
 // the cloud), their settings, and dictation. Also the speech model that reads replies aloud, and the
 // user's own OpenAI-compatible voice server, which can take either route.
 
+import { randomUUID } from "node:crypto";
 import type {
   DraftAttachment,
+  GeminiLiveToken,
   SpeechAudio,
   SpeechModelStatus,
   SpeechSettings,
@@ -16,6 +18,13 @@ import type {
   VoiceStream,
   VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import {
+  GEMINI_LIVE_CAPABILITY,
+  GEMINI_LIVE_LIMIT_MS,
+  GEMINI_LIVE_ROUTES,
+  geminiLiveField,
+} from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
   LIVE_VOICE_THREAD_CAPABILITY,
   LIVE_VOICE_THREAD_ROUTES,
@@ -32,6 +41,7 @@ import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { acceptEmpty } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
+import { geminiLiveEnabled, mintGeminiLiveToken } from "../team-api/route-gemini-live";
 import { voiceLiveEventFromWire } from "../team-api/route-live-voice";
 import type { VoiceServerService } from "../voice-server-service";
 import type { VoiceSpeechService } from "../voice-speech-service";
@@ -39,7 +49,10 @@ import type { VoiceTranscriptionService } from "../voice-transcription-service";
 import { agentRequest } from "./agent-inputs";
 import { eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
+import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import {
+  parseGeminiLiveAsk,
+  parseGeminiLiveReply,
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
@@ -62,11 +75,29 @@ export interface VoiceIpcDependencies {
   /** The user's own server. While one of its routes is on, it replaces the model on this computer. */
   server: VoiceServerService;
   /** Keeps a voice turn's recording as an attachment draft. Voice turns go to this computer's host only. */
-  service: Pick<AgentService, "prepareVoiceRecording" | "startLiveVoice" | "stopLiveVoice">;
+  service: Pick<
+    AgentService,
+    "prepareVoiceRecording" | "startLiveVoice" | "stopLiveVoice" | "sendGeminiVoiceRequest" | "geminiVoiceReply"
+  >;
   /** A joined server answers the WebRTC offer of an agent there with its own Codex sign-in (`live-voice-v1`). */
-  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability" | "on">;
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability" | "on" | "list">;
   /** Sends a live voice event of a joined server to the windows. */
   forwardLiveEvent(event: VoiceLiveEvent): void;
+}
+
+/** Google mints a Gemini 4 Live token in about a second. */
+const GEMINI_LIVE_TOKEN_TIMEOUT_MS = 15_000;
+
+function decodeGeminiLiveTokenResponse(value: unknown): GeminiLiveToken {
+  return {
+    token: geminiLiveField(value, "token"),
+    taskSetup: isDynamicRecord(value) && value.taskSetup === true,
+  };
+}
+
+function decodeGeminiLiveReplyResponse(value: unknown): string | null {
+  if (isDynamicRecord(value) && (value.answer === null || typeof value.answer === "string")) return value.answer;
+  throw new Error("Invalid Gemini Live reply.");
 }
 
 /** A start can wait for the host to start Codex, and then up to 20 seconds for the answer of OpenAI. */
@@ -80,6 +111,21 @@ export function voiceIpcHandlers({
   remoteServers,
   forwardLiveEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
+  // Gemini 4 Live of the agents on this computer. The host route of a joined server keeps the same records.
+  const geminiAsks = new Map<string, { agentId: string; deliveryId: string }>();
+  let nextGeminiTokenAt = 0;
+  // The joined server serves Gemini 4 Live only to its owner.
+  const remoteGemini = (serverId: string) =>
+    remoteServers.supportsCapability(serverId, GEMINI_LIVE_CAPABILITY) &&
+    remoteServers.list().some((summary) => summary.id === serverId && summary.role === "owner");
+  const requireRemoteGemini = (serverId: string) => {
+    if (!remoteGemini(serverId)) throw new Error(sourceText("error.team.liveVoiceUnsupported"));
+  };
+  const requireLocalGemini = () => {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!key || !geminiLiveEnabled()) throw new Error(sourceText("error.team.liveVoiceUnsupported"));
+    return key;
+  };
   // A window that closes, reloads or crashes cannot stop its live voice any more, so main stops it.
   const liveSessions = new WeakMap<WebContents, Set<string>>();
   /** The joined server of each remote session. A session that is not here runs on this computer. */
@@ -273,6 +319,69 @@ export function voiceIpcHandlers({
       stopLive: eventPayloadHandler(parseVoiceLiveStop, ({ sender }, { sessionId }): Promise<void> => {
         liveSessions.get(sender)?.delete(sessionId);
         return stopLive(sessionId);
+      }),
+      // Gemini 4 Live: the host of the chat mints a one-use token with its own Gemini key, and the renderer
+      // streams the microphone directly to Google. Gemini answers conversation itself and gives explicit agent
+      // work to the agent through `geminiLiveAsk`.
+      geminiLiveAvailable: scopedQueryHandler({
+        local: () => geminiLiveEnabled(),
+        remote: (serverId) => remoteGemini(serverId),
+      }),
+      geminiLiveToken: scopedQueryHandler({
+        local: async (): Promise<GeminiLiveToken> => {
+          const key = requireLocalGemini();
+          if (Date.now() < nextGeminiTokenAt) throw new Error(sourceText("error.voice.live.disconnected"));
+          nextGeminiTokenAt = Date.now() + 5000;
+          return { token: await mintGeminiLiveToken(key, true), taskSetup: true };
+        },
+        remote: (serverId): Promise<GeminiLiveToken> => {
+          requireRemoteGemini(serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, GEMINI_LIVE_ROUTES.token, decodeGeminiLiveTokenResponse, {
+              method: "POST",
+              body: { taskSetup: true },
+              timeoutMs: GEMINI_LIVE_TOKEN_TIMEOUT_MS,
+            }),
+          );
+        },
+      }),
+      geminiLiveAsk: scopedHandler(parseGeminiLiveAsk, {
+        local: async ({ agentId, taskId, text }): Promise<string> => {
+          requireLocalGemini();
+          if (geminiAsks.size >= 24) throw new Error(sourceText("error.team.requestFailed"));
+          const deliveryId = await runCauseEffect(
+            service.sendGeminiVoiceRequest(agentId, taskId ?? null, text, undefined),
+          );
+          const id = randomUUID();
+          geminiAsks.set(id, { agentId, deliveryId });
+          setTimeout(() => geminiAsks.delete(id), GEMINI_LIVE_LIMIT_MS).unref();
+          return id;
+        },
+        remote: ({ agentId, taskId, text }, serverId): Promise<string> => {
+          requireRemoteGemini(serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
+              method: "POST",
+              body: { agentId, text, ...(taskId ? { taskId } : {}) },
+            }),
+          );
+        },
+      }),
+      geminiLiveReply: scopedHandler(parseGeminiLiveReply, {
+        local: ({ id }): string | null => {
+          const ask = geminiAsks.get(id);
+          if (!ask) throw new Error(sourceText("error.team.requestFailed"));
+          return service.geminiVoiceReply(ask.agentId, ask.deliveryId);
+        },
+        remote: ({ id }, serverId): Promise<string | null> => {
+          requireRemoteGemini(serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, GEMINI_LIVE_ROUTES.reply, decodeGeminiLiveReplyResponse, {
+              method: "POST",
+              body: { id },
+            }),
+          );
+        },
       }),
     },
   };

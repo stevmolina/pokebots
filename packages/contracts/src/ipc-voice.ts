@@ -642,6 +642,27 @@ export interface VoiceLiveStop {
 }
 
 /**
+ * A one-use Gemini 4 Live token for the renderer, which streams the microphone directly to Google.
+ * `taskSetup` is true when the token carries the setup that sends only explicit agent work to the agent.
+ */
+export interface GeminiLiveToken {
+  token: string;
+  taskSetup: boolean;
+}
+
+/** A spoken request that Gemini 4 Live gives to the agent of the chat, or to its open side thread. */
+export interface GeminiLiveAsk {
+  agentId: string;
+  text: string;
+  taskId?: string;
+}
+
+/** The agent's answer to a `GeminiLiveAsk`, by the id that the ask returned. */
+export interface GeminiLiveReplyRequest {
+  id: string;
+}
+
+/**
  * What a live voice session sends while it runs. A transcript part with `final: false` is new text
  * of the part that is spoken now; `final: true` gives the whole part. `ended` is the last event of a
  * session; `error` is null when the user or the app ended it.

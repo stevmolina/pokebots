@@ -19,7 +19,8 @@ export function geminiLiveEnabled(): boolean {
   return process.env.POKEBOTS_GEMINI_LIVE === "1" && Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-async function mintGeminiLiveToken(key: string, taskSetup: boolean): Promise<string> {
+/** A one-use token of Google for one Gemini 4 Live call. The key stays in this process. */
+export async function mintGeminiLiveToken(key: string, taskSetup: boolean): Promise<string> {
   const now = Date.now();
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
     method: "POST",

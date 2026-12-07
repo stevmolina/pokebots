@@ -318,6 +318,15 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       liveListeners.add(listener);
       return () => liveListeners.delete(listener);
     },
+    // The preview has no Gemini key: its chats use Codex live voice.
+    geminiLiveAvailable: async () => false,
+    geminiLiveToken: async () => {
+      throw new Error("Gemini Live is not available in the preview.");
+    },
+    geminiLiveAsk: async () => {
+      throw new Error("Gemini Live is not available in the preview.");
+    },
+    geminiLiveReply: async () => null,
   };
   return { voice };
 }

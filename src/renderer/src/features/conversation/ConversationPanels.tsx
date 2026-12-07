@@ -49,6 +49,7 @@ import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
 import { createGeminiLiveConversation, type GeminiLivePort } from "./stores/gemini-live-conversation-store";
 import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "./stores/gemini-live-metrics";
+import { useGeminiLive } from "./stores/gemini-live-preference";
 import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./stores/voice-session-store";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
 
@@ -76,13 +77,15 @@ import {
   remoteAgentFolderCalls,
 } from "./agent-folders-port";
 import { conversationPort } from "./conversation-port";
+import { desktopGeminiLiveAvailable, desktopGeminiLivePort } from "./desktop-gemini-live";
 
 /**
  * The voice conversation with the chat's agent, in a pill at the top of the chat. An agent on this computer,
  * or on a joined server with `live-voice-v1`, uses Codex live voice when the user turned it on in
  * Settings → Voice, whatever the agent's provider: the voice sends each request to the agent. A failed read of that setting keeps the conversation that
  * transcribes on this computer. A conversation that still runs from an earlier visit to the chat shows again.
- * The browser client has only Codex live voice: its runtime gives the port only when the user turned it on.
+ * The browser client gets its live voice ports from its runtime. The desktop app uses Gemini 4 Live first when
+ * the host of the chat serves it.
  */
 function VoiceConversationPane(pill: VoicePillPresence) {
   const controller = useConversationController();
@@ -114,17 +117,47 @@ function VoiceConversationPane(pill: VoicePillPresence) {
           (!target.taskId || serverSupportsCapability(props.server, "live-voice-thread-v1")))) &&
       codexLiveAccess(props.agentStatus.providers) !== "signIn",
   );
-  const [kind, setKind] = createSignal<VoiceConversationKind | null>(running ?? (codex ? null : "transcribed"));
-  if (!running && codex)
+  // The desktop app: Gemini 4 Live first when the host of the chat serves it and the user did not turn it off.
+  // Gemini answers conversation itself and gives only explicit agent work to the agent. Codex live voice sends
+  // every request to the agent, so it stays the choice for a host without Gemini.
+  const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
+  const desktopGemini =
+    !props.runtime && untrack(useGeminiLive) && (running === null || running === "gemini-live")
+      ? desktopGeminiLivePort(serverId)
+      : undefined;
+  const [kind, setKind] = createSignal<VoiceConversationKind | null>(
+    running ?? (codex || desktopGemini ? null : "transcribed"),
+  );
+  const chooseCodex = () => {
+    if (!codex) {
+      setKind("transcribed");
+      return;
+    }
     void speechPort()
       .voice.getSpeechSettings()
       .then(
         (settings) => setKind(settings.codexLive ? "codex-live" : "transcribed"),
         () => setKind("transcribed"),
       );
+  };
+  if (!running) {
+    if (desktopGemini)
+      void desktopGeminiLiveAvailable(serverId).then((available) =>
+        available ? setKind("gemini-live") : chooseCodex(),
+      );
+    else if (codex) chooseCodex();
+  }
   return (
     <Show when={kind()} keyed>
-      {(next) => <VoiceConversation target={target} kind={next} open={pill.open} onClosed={pill.onClosed} />}
+      {(next) => (
+        <VoiceConversation
+          target={target}
+          kind={next}
+          {...(desktopGemini ? { gemini: desktopGemini } : {})}
+          open={pill.open}
+          onClosed={pill.onClosed}
+        />
+      )}
     </Show>
   );
 }
