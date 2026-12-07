@@ -1,3 +1,4 @@
+import { BRAIN_CAPABILITY } from "@pokebots/contracts/brain";
 import { INSTALL_SERVER_SCRIPT_URL } from "@pokebots/contracts/hosted-servers";
 import {
   type CentralAuthUser,
@@ -9,7 +10,9 @@ import {
 import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
+import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-detection-v1";
+import { ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v1";
 import { VAULT_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v2";
@@ -249,6 +252,27 @@ export function SkillsMarketplace() {
   const connectors = useConnectors();
   const platform = usePlatform();
   const { remoteDesktopWorkspaceVisible, hideRemoteDesktopWorkspace } = useRemoteDesktop();
+  const windowPage = useWindowPage();
+  const serverSettings = useServerSettings();
+  const { openAppSettings } = useSettings();
+  /* The pages of the built-in integrations, as the sidebar opens them: Brain and Rooms on this
+     computer or a server with the account integrations, Cloud computers for an owner or admin. */
+  const builtInPages = createMemo(() => {
+    const server = activeServer();
+    const integrations = serverSupportsCapability(server, POKEBOTS_INTEGRATIONS_CAPABILITY);
+    const local = !server || server.kind === "local";
+    return {
+      ...(local || integrations || serverSupportsCapability(server, BRAIN_CAPABILITY)
+        ? { brain: () => windowPage.openBrain(null) }
+        : {}),
+      ...(local || integrations || serverCanAdminister(server, ROOMS_CAPABILITY)
+        ? { rooms: () => windowPage.openRooms(null) }
+        : {}),
+      ...(server && serverCanAdminister(server, AGENT_COMPUTER_CAPABILITY)
+        ? { computer: () => serverSettings.openServerSettings(server.id, null, "cloud-computers") }
+        : {}),
+    };
+  });
   /**
    * The tool runtime note, only when the providers context holds this server's runtimes: this
    * computer's, or, over `providers-v1`, those of the host of the joined server on screen. Another
@@ -293,6 +317,9 @@ export function SkillsMarketplace() {
       mcpSignInRequest={pendingMcpSignIn()}
       onMcpSignInRequestHandled={() => setPendingMcpSignIn(null)}
       onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
+      builtInPages={builtInPages()}
+      // The account of this computer: its page signs out and in again.
+      onBuiltInSignIn={() => openAppSettings(null, "profile")}
     />
   );
 }

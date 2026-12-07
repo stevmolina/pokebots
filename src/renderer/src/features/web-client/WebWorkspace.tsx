@@ -256,6 +256,7 @@ import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
+import type { BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -3583,6 +3584,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** As on desktop: the pages, the provider usage and the account switch of the chat sidebar. */
   const builtInIntegrations = () => workspace.state.capabilities.includes(POKEBOTS_INTEGRATIONS_CAPABILITY);
   const roomsBuiltIn = () => Boolean(workspace.runtime.directRooms) || builtInIntegrations();
+  /** The pages of the built-in integrations, as the sidebar opens them, for the Built in rows of the apps. */
+  const builtInPages = (): Partial<Record<BuiltInId, () => void>> => {
+    const pages = sidebarPages();
+    return {
+      ...(pages.onBrain ? { brain: () => pages.onBrain?.() } : {}),
+      ...(pages.onRooms ? { rooms: () => pages.onRooms?.() } : {}),
+      ...(pages.onComputers ? { computer: () => pages.onComputers?.() } : {}),
+    };
+  };
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -3858,6 +3868,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           mcpSignInRequest={mcpSignInRequest()}
                           onMcpSignInRequestHandled={() => setMcpSignInRequest(null)}
                           onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
+                          builtInPages={builtInPages()}
                         />
                       }
                     >

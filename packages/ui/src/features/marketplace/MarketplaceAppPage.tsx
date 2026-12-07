@@ -38,10 +38,10 @@ import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { ProviderAccountRenameField } from "../../components/ProviderAccountList";
 import { type ConnectorDetail, ConnectorDetailPanel, connectorDescription } from "../connectors/ConnectorDetailPanel";
 import type { ConnectorId } from "../connectors/connectors";
-import { DangerZone, IntegrationPage, StatusPill, WizardDialog } from "../settings/IntegrationLayout";
+import { DangerZone, IntegrationPage, StatusPill } from "../settings/IntegrationLayout";
 import type { MarketplacePluginApp } from "../settings/marketplace-plugins";
 import { AppAccessSections } from "./MarketplaceAppAccess";
-import { AppAction } from "./MarketplaceCards";
+import { AppAction, BuiltInDuplicateAlert } from "./MarketplaceCards";
 import { AppMark, TryCard } from "./MarketplaceParts";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import {
@@ -57,6 +57,7 @@ import {
 } from "./marketplace-model";
 import { type MarketplaceScope, serverAddress } from "./marketplace-view";
 import { PluginIcon } from "./PluginIcon";
+import { RemoveServerDialog } from "./RemoveServerDialog";
 
 type PluginApp = Extract<MarketplaceApp, { kind: "plugin" }>;
 type ConnectorApp = Extract<MarketplaceApp, { kind: "connector" }>;
@@ -136,31 +137,36 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
         </Show>
       }
       alert={
-        <Show when={props.app.status === "attention"}>
-          <Alert tone="warning" role="alert">
-            <AlertIcon>
-              <TriangleAlert />
-            </AlertIcon>
-            <AlertContent>
-              <Show
-                when={refused()}
-                fallback={
-                  <>
-                    <AlertTitle>{t("marketplace.app.partialTitle", { name: props.app.name })}</AlertTitle>
-                    <AlertDescription>{t("marketplace.app.partialDescription")}</AlertDescription>
-                  </>
-                }
-              >
-                {(app) => (
-                  <>
-                    <AlertTitle>{t("marketplace.app.signInTitle", { name: app().name })}</AlertTitle>
-                    <AlertDescription>{t("marketplace.app.signInDescription", { name: app().name })}</AlertDescription>
-                  </>
-                )}
-              </Show>
-            </AlertContent>
-          </Alert>
-        </Show>
+        <>
+          <BuiltInDuplicateAlert scope={props.scope} app={props.app} />
+          <Show when={props.app.status === "attention"}>
+            <Alert tone="warning" role="alert">
+              <AlertIcon>
+                <TriangleAlert />
+              </AlertIcon>
+              <AlertContent>
+                <Show
+                  when={refused()}
+                  fallback={
+                    <>
+                      <AlertTitle>{t("marketplace.app.partialTitle", { name: props.app.name })}</AlertTitle>
+                      <AlertDescription>{t("marketplace.app.partialDescription")}</AlertDescription>
+                    </>
+                  }
+                >
+                  {(app) => (
+                    <>
+                      <AlertTitle>{t("marketplace.app.signInTitle", { name: app().name })}</AlertTitle>
+                      <AlertDescription>
+                        {t("marketplace.app.signInDescription", { name: app().name })}
+                      </AlertDescription>
+                    </>
+                  )}
+                </Show>
+              </AlertContent>
+            </Alert>
+          </Show>
+        </>
       }
       details={
         <AppInformation
@@ -668,18 +674,6 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
   const { t } = useText();
   const model = () => props.scope.model;
   const [confirm, setConfirm] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  const remove = () => {
-    setBusy(true);
-    void model()
-      .removeServer(props.app.server.id)
-      .then((removed) => {
-        setBusy(false);
-        if (!removed) return;
-        setConfirm(false);
-        props.scope.nav.back();
-      });
-  };
   /* OpenBot connects to a custom server only for a test, so the header says what the user set, and
      not that the server answers. */
   return (
@@ -690,6 +684,7 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
       status="idle"
       statusLabel={t(customServerStatus(props.app))}
       subtitle={t("marketplace.app.custom")}
+      alert={<BuiltInDuplicateAlert scope={props.scope} app={props.app} />}
       actions={
         <Show when={model().canConnectApps() ? model().servers : undefined}>
           <Button
@@ -742,34 +737,12 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
           />
         )}
       </Show>
-      <WizardDialog
+      <RemoveServerDialog
+        scope={props.scope}
+        app={props.app}
         open={confirm()}
-        closeLabel={t("common.close")}
-        dismissible={!busy()}
-        onClose={() => {
-          if (!busy()) setConfirm(false);
-        }}
-        logo={<Plug aria-hidden="true" />}
-        link="broken"
-        title={t("marketplace.app.remove.confirmTitle", { name: props.app.name })}
-        description={t("marketplace.app.remove.description")}
-        footer={
-          <>
-            <Button type="button" variant="outline" disabled={busy()} onClick={() => setConfirm(false)}>
-              {t("marketplace.app.remove.keep")}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={busy()}
-              data-cuelume-tap="close"
-              data-cuelume-emphasis="strong"
-              onClick={remove}
-            >
-              {t("marketplace.app.remove.action")}
-            </Button>
-          </>
-        }
+        onClose={() => setConfirm(false)}
+        onRemoved={() => props.scope.nav.back()}
       />
     </IntegrationPage>
   );

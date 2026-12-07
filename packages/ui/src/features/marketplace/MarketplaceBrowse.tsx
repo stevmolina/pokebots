@@ -2,6 +2,7 @@ import type { SkillCategory } from "@pokebots/contracts/ipc";
 import { Button, Heading, Input, Plus, Search, Text } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, For, Match, Show, Switch, untrack } from "solid-js";
+import { BuiltInSection } from "./BuiltInIntegrations";
 import { AgentLibrary, agentFromSource } from "./MarketplaceAgents";
 import { AppRow } from "./MarketplaceCards";
 import { MarketplaceNoMatchPlush } from "./MarketplaceNoMatchPlush";
@@ -302,6 +303,10 @@ export function MarketplaceBrowse(props: { scope: MarketplaceScope; lists: Brows
           <div class="marketplace-stack">
             <Show when={state().missingApp}>
               <MissingNotice>{t("marketplace.plugins.missing")}</MissingNotice>
+            </Show>
+            {/* The built-in integrations come first and need no connect. A search lists only catalog apps. */}
+            <Show when={state().query.trim() === "" ? model().builtIns : undefined}>
+              {(builtIns) => <BuiltInSection builtIns={builtIns()} apps={model().apps()} />}
             </Show>
             <AppList scope={props.scope} lists={props.lists} />
           </div>

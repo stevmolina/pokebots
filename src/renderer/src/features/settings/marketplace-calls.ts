@@ -1,6 +1,7 @@
 import type {
   AddedAgent,
   InstallMarketplaceAgentInput,
+  IntegrationStatus,
   McpAccessSnapshot,
   McpSignInRelayPage,
   SetMcpAccessInput,
@@ -31,6 +32,11 @@ export interface MarketplaceCalls {
     | "signOutMcpServer"
     | "testMcpServer"
   >;
+  /**
+   * Whether Second Brain, Rooms and Agent Computer work on this computer or a joined server
+   * (`integration-status-v1`). Absent: this client cannot read it.
+   */
+  integrationStatus?: ((serverId: string) => Promise<IntegrationStatus>) | undefined;
   /** Who gets each MCP server (`mcp-access-v1`). Absent: this client cannot change it. */
   mcpAccess?: MarketplaceMcpAccessCalls | undefined;
   /** `serverId` absent: this computer, which is also the only place an installed agent is updated. */
@@ -79,6 +85,7 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
     agents: port.marketplaceAgents,
     agentSkills: agentSkillCalls,
     mcp: port.agent,
+    integrationStatus: (serverId) => port.hostAdmin.getIntegrationStatus(serverId),
     mcpAccess: {
       get: (serverId) => port.agent.getMcpAccess(serverId),
       set: (input, serverId) => port.agent.setMcpAccess(input, serverId),
