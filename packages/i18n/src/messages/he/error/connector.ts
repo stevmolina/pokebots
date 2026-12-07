@@ -107,4 +107,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "בכספת שלכם יש תיקייה פרטית בשם “{folder}”. שנו את שמה ונסו שוב: Pokebots יוצר תיקייה משותפת בשם הזה.",
   "error.connector.keeperAccountNeeded": "התחברו קודם ל־Keeper עם החשבון שלכם במחשב הזה.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer אינו מחובר. התחברו ל-Pokebots, או הוסיפו מפתח API בהגדרות השרת > מחשבי ענן.",
 } as const satisfies PartialTranslation<typeof source>;

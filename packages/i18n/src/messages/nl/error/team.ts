@@ -220,4 +220,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag om een nieuwe.",
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
+  "error.team.integrationStatusUnsupported": "Deze server meldt zijn Pokebots-integraties niet.",
 } as const satisfies PartialTranslation<typeof source>;

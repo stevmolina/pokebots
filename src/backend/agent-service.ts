@@ -227,6 +227,7 @@ import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceReply } from "./agent/live-voice";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
+import { showAgentComputerTools } from "./agent/tool-catalog";
 import { type MarketplaceAppServer, mcpFallbackRunsServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { MemoryHold } from "./agent/memory-hold";
 import { MEMORY_REVIEW_MESSAGES, MemoryReview } from "./agent/memory-review";
@@ -330,6 +331,7 @@ import { reportOriginalFailure } from "./effect-boundary";
 import { encodedModelId } from "./encoded-model-id";
 import type { HostMemory } from "./host-memory";
 import type { IntegrationCredential } from "./integration-credential";
+import type { NativeIntegrationSource } from "./native-integrations";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
 import { type DeliveryContext, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
@@ -594,6 +596,8 @@ export interface AgentServiceOptions {
    * for the same reason as `computerUseMcpServer`: the user connects and disconnects while OpenBot runs.
    */
   githubConnector?: GitHubConnectorSource | null;
+  /** Second Brain and Rooms on the Pokebots account, given to every agent while a token can be had. */
+  nativeIntegrations?: NativeIntegrationSource | null;
   /** The 1Password vault the user shared with OpenBot, or `null`. The browser fills logins from it. */
   passwordVault?: PasswordVault | null;
   /** The cards and contact info of the Vault, or `null`. The browser fills cards from it. */
@@ -606,6 +610,12 @@ export interface AgentServiceOptions {
   /** Whether an agent can start an Agent Computer: the server key or the user's account. */
   agentComputerConnected?: () => boolean;
   agentComputerCredential?: (memberId: string) => IntegrationCredential<"computer"> | undefined;
+  /**
+   * The member whose Agent Computer allowance a turn that no person asked for uses (a routine, a
+   * workflow, a Rooms turn) while this computer has no key: the person signed in here, or the owner of
+   * a server. `null` when there is none.
+   */
+  agentComputerOwnerId?: () => string | null;
   /** The Link account of this computer, or `null`. Agents ask it for one-time cards. */
   linkWallet?: LinkWallet | null;
   /** Where the API keys that users enter through `request_api_key` are saved, or `null`. */
@@ -804,6 +814,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       observeTurn = () => undefined,
     } = options;
     this.#observeTurn = observeTurn;
+    // The `computer_*` tools show only while an agent can start an Agent Computer.
+    const agentComputerConnected = options.agentComputerConnected;
+    if (agentComputerConnected) showAgentComputerTools(agentComputerConnected);
     this.#developmentDefaults = developmentDefaults;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
@@ -819,6 +832,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       computerUseMcpServer,
       remoteComputerMcpServers,
       githubConnector,
+      nativeIntegrations: options.nativeIntegrations ?? null,
       agents: () => store.list(),
       logger,
       hooks: {
@@ -2303,6 +2317,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       githubConnected: () => Boolean(githubConnector?.mcpServer()),
       agentComputer,
       agentComputerCredential: options.agentComputerCredential,
+      ...(options.agentComputerOwnerId ? { agentComputerOwnerId: options.agentComputerOwnerId } : {}),
       feedbackFacts: options.feedbackFacts ?? null,
       feedback: options.feedback ?? null,
       feedbackWithdrawal: this.#feedbackWithdrawal,

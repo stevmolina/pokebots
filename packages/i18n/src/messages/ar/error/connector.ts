@@ -106,4 +106,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "يحتوي مخزنك على مجلد خاص باسم “{folder}”. أعد تسميته، ثم حاول مرة أخرى: ينشئ Pokebots مجلدًا مشتركًا بهذا الاسم.",
   "error.connector.keeperAccountNeeded": "سجّل الدخول إلى Keeper بحسابك على هذا الكمبيوتر أولًا.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer غير متصل. سجّل الدخول إلى Pokebots، أو أضف مفتاح API في إعدادات الخادم > أجهزة الكمبيوتر السحابية.",
 } as const satisfies PartialTranslation<typeof source>;

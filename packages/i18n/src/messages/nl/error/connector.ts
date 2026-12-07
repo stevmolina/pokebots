@@ -104,4 +104,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "Je kluis heeft een privémap met de naam ‘{folder}’. Geef die een andere naam en probeer het opnieuw: Pokebots maakt een gedeelde map met deze naam.",
   "error.connector.keeperAccountNeeded": "Meld je eerst op deze computer aan bij Keeper met je account.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer is niet verbonden. Meld je aan bij Pokebots of voeg een API-sleutel toe in Serverinstellingen > Cloudcomputers.",
 } as const satisfies PartialTranslation<typeof source>;

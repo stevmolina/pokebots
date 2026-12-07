@@ -208,4 +208,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "이 초대 링크는 더 이상 작동하지 않습니다. 새 링크를 요청하세요.",
   "error.team.bridgeAlreadyLinked": "이 채널은 이미 방에 연결되어 있습니다.",
   "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
+  "error.team.integrationStatusUnsupported": "이 서버는 Pokebots 연동 상태를 알려 주지 않습니다.",
 } as const satisfies PartialTranslation<typeof source>;

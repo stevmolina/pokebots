@@ -46,6 +46,15 @@ import {
 } from "../mcp-provider-shapes";
 import { mcpSecretValues, redactMcpValues } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
+import {
+  NATIVE_INTEGRATIONS,
+  type NativeIntegration,
+  type NativeIntegrationSource,
+  nativeIntegrationOfId,
+  nativeIntegrationOfRow,
+  nativeIntegrationOfUrl,
+  nativeIntegrationServer,
+} from "../native-integrations";
 import type { ProviderClientContext } from "../provider-drivers";
 import { providerLabel } from "./thread-items";
 
@@ -97,6 +106,12 @@ export interface McpGatewayOptions {
    */
   remoteComputerMcpServers?: () => readonly McpServerConfig[];
   githubConnector?: GitHubConnectorSource | null;
+  /**
+   * Second Brain and Rooms on the Pokebots account (`native-integrations.ts`), or `null`. While an
+   * account token can be had, every agent gets both servers through the proxy, and a saved row on the
+   * same host is left out of the hand-off.
+   */
+  nativeIntegrations?: NativeIntegrationSource | null;
   /** The agents, read when a server signed in through the proxy opens a session, for their names. */
   agents?: () => ReadonlyArray<{ id: string; name: string }>;
   /** The agent service logger, so a drop report keeps the `agent-service` prefix it always had. */
@@ -116,6 +131,7 @@ export class McpGateway {
   readonly #computerUseMcpServer: (audience: McpServerAudience | null) => McpServerConfig | null;
   readonly #remoteComputerMcpServers: () => readonly McpServerConfig[];
   readonly #githubConnector: GitHubConnectorSource | null;
+  readonly #native: NativeIntegrationSource | null;
   /**
    * What OpenBot downloaded for the MCP servers, read at each use. It travels with the credentials
    * because both are the main process's knowledge of this machine, and because the clients already
@@ -158,17 +174,27 @@ export class McpGateway {
     this.#computerUseMcpServer = options.computerUseMcpServer;
     this.#remoteComputerMcpServers = options.remoteComputerMcpServers ?? (() => []);
     this.#githubConnector = options.githubConnector ?? null;
+    this.#native = options.nativeIntegrations ?? null;
     this.#toolRuntimes = () => credentials.mcpToolRuntimes?.() ?? NO_MCP_TOOL_RUNTIMES;
     this.#oauth = credentials.mcpOAuth ?? null;
     this.#logger = options.logger;
     this.#hooks = options.hooks;
     const oauth = this.#oauth;
+    const native = this.#native;
     const agents = options.agents;
     this.#proxy = new McpOAuthProxy({
       settings: credentials.mcpOAuthProxySettings ?? null,
       target: (route) => this.#proxyTarget(route),
-      refresh: (url, rejected) => (oauth ? oauth.refreshAccessToken(url, rejected) : Effect.succeed(null)),
-      signInEnded: (url) => !oauth?.signedIn(url),
+      refresh: (url, rejected) => {
+        const integration = nativeIntegrationOfUrl(url);
+        if (integration && native) return native.refresh(integration, rejected);
+        return oauth ? oauth.refreshAccessToken(url, rejected) : Effect.succeed(null);
+      },
+      signInEnded: (url) => {
+        const integration = nativeIntegrationOfUrl(url);
+        if (integration) return !native?.available(integration);
+        return !oauth?.signedIn(url);
+      },
       ...(credentials.appVersion
         ? {
             client: {
@@ -269,6 +295,7 @@ export class McpGateway {
    * through, so the agent reads that it has to sign in again rather than a bare refusal.
    */
   #proxied(config: McpServerConfig): boolean {
+    if (nativeIntegrationOfId(config.id) !== null) return this.#native !== null;
     const oauth = this.#oauth;
     return (
       oauth !== null &&
@@ -284,6 +311,17 @@ export class McpGateway {
    * the proxy, and its token now. A removed, turned-off, edited or signed-out row has no route.
    */
   #proxyTarget(route: string): Effect.Effect<McpOAuthProxyTarget | null, McpOperationError> {
+    const native = this.#native;
+    if (native)
+      for (const integration of NATIVE_INTEGRATIONS) {
+        const config = nativeIntegrationServer(integration);
+        if (mcpOAuthProxyRoute(config.id, config.url) !== route) continue;
+        // A server that the agent was given while the account was signed in: a token now, or the
+        // sign-in error the proxy turns into a JSON-RPC answer.
+        return native
+          .bearer(integration)
+          .pipe(Effect.map((token) => (token ? { url: config.url, headers: config.headers, token } : null)));
+      }
     const oauth = this.#oauth;
     const config = this.#servers
       .listEnabled()
@@ -473,9 +511,12 @@ export class McpGateway {
     const firstError = errors.name ?? errors.command ?? errors.url;
     if (firstError) return yield* new McpGatewayFailed({ cause: new Error(firstError) });
     const stored = this.#oauth;
-    const silent: Pick<McpOAuthAuthority, "accessToken" | "signIn"> | undefined = stored
-      ? { accessToken: (url) => stored.accessToken(url), signIn: () => null }
-      : undefined;
+    const native = this.#nativeAuthority(normalized);
+    const silent: Pick<McpOAuthAuthority, "accessToken" | "signIn"> | undefined = native
+      ? { accessToken: native.accessToken, signIn: () => null }
+      : stored
+        ? { accessToken: (url) => stored.accessToken(url), signIn: () => null }
+        : undefined;
     const outcome = yield* inspectMcpServer(normalized, undefined, this.#toolRuntimes(), silent, "here").pipe(
       toMcpGatewayFailed,
     );
@@ -496,6 +537,7 @@ export class McpGateway {
   ) {
     const github = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? yield* this.#githubAuthorization() : null;
     const stored = this.#oauth;
+    const native = this.#nativeAuthority(config);
     return yield* callMcpServerTool(
       config,
       name,
@@ -503,11 +545,17 @@ export class McpGateway {
       this.#toolRuntimes(),
       config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
         ? { accessToken: () => Effect.succeed(github) }
-        : stored
-          ? { accessToken: (url) => stored.accessToken(url) }
-          : undefined,
+        : (native ?? (stored ? { accessToken: (url) => stored.accessToken(url) } : undefined)),
     ).pipe(toMcpGatewayFailed);
   });
+
+  /** The account token of a built-in row, in the shape of a sign-in, or `null` for any other row. */
+  #nativeAuthority(config: McpServerConfig): { accessToken: () => Effect.Effect<string | null> } | null {
+    const integration = nativeIntegrationOfId(config.id);
+    const native = this.#native;
+    if (integration === null || !native) return null;
+    return { accessToken: () => native.bearer(integration) };
+  }
 
   /**
    * The test that may open a browser: the user pressed Sign in. A sign-in that ends with a working
@@ -702,7 +750,30 @@ export class McpGateway {
    */
   enabled(audience?: McpServerAudience): McpServerConfig[] {
     const configured = this.#servers.listEnabled();
-    return this.#handoff.record([...configured, ...this.#builtIn(configured, audience)]);
+    const native = this.#nativeServers(configured);
+    const given = new Set(native.map((config) => nativeIntegrationOfId(config.id)));
+    // A saved row on the host of a built-in server gives the same tools under another name, or the
+    // same name twice. The built-in row wins; the saved row stays in Settings and comes back when
+    // the account is signed out.
+    const kept = configured.filter((config) => !given.has(nativeIntegrationOfRow(config)));
+    return this.#handoff.record([...kept, ...this.#builtIn(kept, audience), ...native]);
+  }
+
+  /**
+   * The built-in Second Brain and Rooms rows while an account token can be had. A saved row with the
+   * same name on another host keeps its name, as for GitHub.
+   */
+  #nativeServers(configured: readonly McpServerConfig[]): McpServerConfig[] {
+    const native = this.#native;
+    if (!native) return [];
+    return NATIVE_INTEGRATIONS.filter((integration) => native.available(integration))
+      .map((integration: NativeIntegration) => nativeIntegrationServer(integration))
+      .filter(
+        (server) =>
+          !configured.some(
+            (config) => config.name === server.name && nativeIntegrationOfRow(config) !== nativeIntegrationOfId(server.id),
+          ),
+      );
   }
 
   /**
@@ -710,7 +781,8 @@ export class McpGateway {
    * names they report are the names the agents get (#7088).
    */
   builtIn(): McpServerConfig[] {
-    return this.#builtIn(this.#servers.listEnabled());
+    const configured = this.#servers.listEnabled();
+    return [...this.#builtIn(configured), ...this.#nativeServers(configured)];
   }
 
   #builtIn(configured: readonly McpServerConfig[], audience?: McpServerAudience): McpServerConfig[] {

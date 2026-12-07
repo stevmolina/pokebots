@@ -640,7 +640,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.brainContext": "Brain context",
   "mobile.server.settings.brainContextEnable": "Start chats with brain context",
   "mobile.server.settings.brainContextDescription":
-    "Before the first message of a new chat, and after 6 hours of quiet, agents with a Second Brain connection get what the brain knows about that message. If the brain does not answer in 3 seconds, the chat starts without it.",
+    "Before the first message of a new chat, and after 6 hours of quiet, agents with a Second Brain connection get what the brain knows about that message. If the brain does not answer in 4.5 seconds, the chat starts without it.",
   "mobile.server.settings.brainContextLoadFailed": "Could not load the brain context setting.",
   "mobile.server.settings.roomsListening": "Rooms listening",
   "mobile.server.settings.roomsListeningDescription":

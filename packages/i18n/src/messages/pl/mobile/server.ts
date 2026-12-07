@@ -551,7 +551,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Kontekst mózgu",
   "mobile.server.settings.brainContextEnable": "Zaczynaj czaty z kontekstem mózgu",
   "mobile.server.settings.brainContextDescription":
-    "Przed pierwszą wiadomością nowego czatu i po 6 godzinach ciszy agenci z połączeniem Second Brain dostają to, co mózg wie o tej wiadomości. Jeśli mózg nie odpowie w 3 sekundy, czat zaczyna się bez niego.",
+    "Przed pierwszą wiadomością nowego czatu i po 6 godzinach ciszy agenci z połączeniem Second Brain dostają to, co mózg wie o tej wiadomości. Jeśli mózg nie odpowie w 4,5 sekundy, czat zaczyna się bez niego.",
   "mobile.server.settings.brainContextLoadFailed": "Nie udało się wczytać ustawienia kontekstu mózgu.",
   "mobile.server.settings.roomsListening": "Słuchanie Rooms",
   "mobile.server.settings.roomsListeningDescription":

@@ -104,4 +104,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "Kasanızda “{folder}” adlı özel bir klasör var. Adını değiştirip tekrar deneyin: Pokebots bu adla paylaşılan bir klasör oluşturur.",
   "error.connector.keeperAccountNeeded": "Önce bu bilgisayarda hesabınızla Keeper'a giriş yapın.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer bağlı değil. Pokebots'a giriş yapın veya Sunucu ayarları > Bulut bilgisayarlar bölümünde bir API anahtarı ekleyin.",
 } as const satisfies PartialTranslation<typeof source>;

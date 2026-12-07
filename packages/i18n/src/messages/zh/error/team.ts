@@ -203,4 +203,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "此邀请链接已失效。请索要新的链接。",
   "error.team.bridgeAlreadyLinked": "此频道已链接到房间。",
   "error.team.bridgeNotLinked": "此频道未链接到房间。",
+  "error.team.integrationStatusUnsupported": "此服务器不报告其 Pokebots 集成。",
 } as const satisfies PartialTranslation<typeof source>;

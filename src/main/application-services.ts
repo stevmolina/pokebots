@@ -13,7 +13,8 @@ import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
 import { AgentRoutineStore } from "../backend/agent-routine-store";
-import { BrainService, isBrainConnection } from "../backend/brain-service";
+import { type BrainSkipReason, BrainService, isBrainConnection } from "../backend/brain-service";
+import { nativeIntegrationOfId } from "../backend/native-integrations";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
@@ -72,6 +73,7 @@ import {
   serverBuildVersion,
 } from "./hosted-update-adapter";
 import { JoinedIntegrationAccess } from "./joined-integration-access";
+import { NativeIntegrationAccess } from "./native-integration-access";
 import { LicenseDesktopService } from "./license-service";
 import { LocalSignInWindows } from "./local-sign-in-window";
 import { localSkillLearner } from "./local-skill-learner";
@@ -122,6 +124,7 @@ import type {
   CapabilityState,
   CentralAuthState,
   ComputerUseState,
+  IntegrationStatus,
   ProviderRuntimeSnapshot,
   SpeechModelStatus,
   VoiceModelStatus,
@@ -720,6 +723,8 @@ const TEARDOWN_ORDER = {
   passwordManagers: 106.75,
   // Before the GitHub connection and the agent service: a sweep reads both.
   threadAutoArchive: 106.9,
+  // Before the agent service: it refreshes the agents' sessions.
+  nativeIntegrationCheck: 106.94,
   // Before the agent service: a listener starts turns in it.
   roomsListener: 106.95,
   // Before the agent service: it writes room messages into channels.
@@ -886,6 +891,7 @@ export interface ApplicationServices {
   homeAgentRules: HomeAgentRulesControl;
   brainContext: BrainContextControl;
   roomsListening: RoomsListeningControl;
+  integrationStatus: () => IntegrationStatus;
   threadAutoArchive: ThreadAutoArchiveControl;
   claudeAiTools: ClaudeAiToolsControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
@@ -2153,6 +2159,19 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   await Effect.runPromise(agentComputer.load());
+  /*
+   * Second Brain, Rooms and Agent Computer on the Pokebots account: the person signed in here, or the
+   * owner of this server through the grant that the owner's client gives. The joined-server access and
+   * the owner are set once the team store is loaded, below.
+   */
+  let joinedIntegrations: JoinedIntegrationAccess | null = null;
+  let integrationOwner: () => { memberId: string; accountId: string } | null = () => null;
+  const nativeIntegrations = new NativeIntegrationAccess({
+    auth: centralAuth,
+    joined: () => joinedIntegrations,
+    owner: () => integrationOwner(),
+    computerKey: () => agentComputer.key() !== null,
+  });
 
   /*
    * The Vault in Server settings. Every agent fills its logins, cards and contact info; the file
@@ -2646,10 +2665,27 @@ export async function createApplicationServices({
     homeAgentRules: homeAgentRules.preference,
     // Read at the start of each turn: a new chat of an agent with a Second Brain connection starts
     // with what the brain knows about its first message.
+    // The Pokebots account first, so the agent needs no Second Brain app; then the OAuth sign-in of
+    // the agent's own Second Brain row.
     brainStartContext: ({ agent, question }) => {
       if (!brainContext.get().enabled) return Effect.succeed(null);
-      const connection = service.enabledMcpServers(agent.id).find(isBrainConnection);
-      return connection ? brain.startContext(connection, { question, cwd: agent.workspacePath }) : Effect.succeed(null);
+      const connection =
+        service.enabledMcpServers(agent.id).find((row) => isBrainConnection(row) && nativeIntegrationOfId(row.id) === null) ??
+        null;
+      const account = nativeIntegrations.available("brain")
+        ? {
+            token: () => nativeIntegrations.bearer("brain"),
+            refresh: (rejected: string) => nativeIntegrations.refresh("brain", rejected),
+          }
+        : null;
+      return brain.startContext(
+        {
+          account,
+          connection,
+          ...(account ? { report: (outcome: BrainSkipReason | "ok") => reportBrainOutcome(nativeIntegrations, outcome) } : {}),
+        },
+        { question, cwd: agent.workspacePath },
+      );
     },
     credentials: {
       apiKey: (provider) => providerCredentials.get(provider),
@@ -2717,6 +2753,7 @@ export async function createApplicationServices({
     },
     // Members' own computers, one entry for each agent that only that member can use.
     remoteComputerMcpServers: () => remoteComputers.mcpServers(),
+    nativeIntegrations,
     githubConnector: {
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
@@ -2730,9 +2767,13 @@ export async function createApplicationServices({
     vaultItems: vault.items,
     linkWallet: linkAccount,
     agentComputerKey: () => agentComputer.key(),
-    agentComputerConnected: () =>
-      agentComputer.key() !== null || currentIntegrationCredential(centralAuth, "computer") !== undefined,
+    agentComputerConnected: () => agentComputer.key() !== null || nativeIntegrations.available("computer"),
     agentComputerCredential: (memberId) => memberComputerCredential(memberId),
+    // The person signed in here, or the server owner. `host` is built later; a tool reads it when it runs.
+    agentComputerOwnerId: () =>
+      centralAuth.getState().status === "signed_in"
+        ? (host.conversationSender()?.id ?? null)
+        : (integrationOwner()?.memberId ?? null),
     agentApiKeys,
     localSkillTools: () => localSkillTools(skills),
     browserProfiles: () => agentBrowserProfiles,
@@ -2801,8 +2842,22 @@ export async function createApplicationServices({
   // Rooms listening: new room messages start a turn for each agent that listens. Started after the
   // agents load (below), so a restart picks the saved agents up again.
   roomsListener = new RoomsListener({
-    accessToken: () => mcpOAuth.accessToken(ROOMS_MCP_URL),
-    refreshAccessToken: (rejected) => mcpOAuth.refreshAccessToken(ROOMS_MCP_URL, rejected),
+    // The Pokebots account first, then the host's Rooms sign-in.
+    accessToken: () =>
+      nativeIntegrations
+        .bearer("rooms")
+        .pipe(Effect.flatMap((token) => (token ? Effect.succeed(token) : mcpOAuth.accessToken(ROOMS_MCP_URL)))),
+    refreshAccessToken: (rejected) =>
+      nativeIntegrations
+        .refresh("rooms", rejected)
+        .pipe(
+          Effect.flatMap((token) =>
+            token && token !== rejected ? Effect.succeed(token) : mcpOAuth.refreshAccessToken(ROOMS_MCP_URL, rejected),
+          ),
+        ),
+    report: (outcome) => {
+      if (nativeIntegrations.available("rooms")) nativeIntegrations.report("rooms", outcome);
+    },
     listeningAgents: () => roomsListening.listeningAgents(),
     deliver: (agentId, text, key) =>
       service.sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" }).pipe(Effect.asVoid),
@@ -3915,6 +3970,49 @@ export async function createApplicationServices({
     new URL(centralAuthApiUrl()).origin === "https://api.pokebots.xyz"
       ? new JoinedIntegrationAccess(teamStore, centralAuth, centralAuthApiUrl(), accountServiceFetch)
       : null;
+  joinedIntegrations = joinedIntegrationAccess;
+  integrationOwner = () => {
+    try {
+      const owner = teamStore.memberAccounts().find((member) => member.owner);
+      return owner ? { memberId: owner.memberId, accountId: owner.accountId } : null;
+    } catch {
+      // A computer with no team yet has no owner.
+      return null;
+    }
+  };
+  /*
+   * The agents get Second Brain, Rooms and the `computer_*` tools only while a token or a key can be
+   * had. A change of the account here, or of the owner's grant on a server, gives every agent a fresh
+   * provider session with the new tools at its next turn.
+   */
+  const nativeAvailability = () =>
+    [
+      nativeIntegrations.available("brain"),
+      nativeIntegrations.available("rooms"),
+      nativeIntegrations.available("computer") || agentComputer.key() !== null,
+    ].join();
+  let lastNativeAvailability = nativeAvailability();
+  let lastIntegrationUser = signedInUserId(centralAuth);
+  const checkNativeIntegrations = () => {
+    const user = signedInUserId(centralAuth);
+    if (user !== lastIntegrationUser) {
+      lastIntegrationUser = user;
+      nativeIntegrations.clear();
+    }
+    const next = nativeAvailability();
+    if (next === lastNativeAvailability) return;
+    lastNativeAvailability = next;
+    logger.info("The Pokebots account integrations changed; agents get fresh sessions.", { available: next });
+    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    roomsListener?.refresh();
+  };
+  centralAuth.on("changed", checkNativeIntegrations);
+  const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
+  nativeIntegrationCheck.unref?.();
+  teardown.push(TEARDOWN_ORDER.nativeIntegrationCheck, "the Pokebots integration check", () => {
+    clearInterval(nativeIntegrationCheck);
+    centralAuth.off("changed", checkNativeIntegrations);
+  });
   /**
    * The Pokebots account credential of a person for Agent Computer: this computer's own signed-in
    * person, or a joined member through their integration grant. The tool router starts an
@@ -3975,6 +4073,9 @@ export async function createApplicationServices({
           },
         }
       : {}),
+    // Present, so the host advertises `integration-status-v1`: any member reads whether Second Brain,
+    // Rooms and Agent Computer work on the host's Pokebots account.
+    integrationStatus: () => nativeIntegrations.status(),
     // Rooms uses the host's encrypted MCP account and is restricted to owners and admins.
     rooms,
     // Present, so the host advertises `channel-bridge-v1`: owners and admins link channels to rooms.
@@ -5355,6 +5456,7 @@ export async function createApplicationServices({
     homeAgentRules,
     brainContext,
     roomsListening,
+    integrationStatus: () => nativeIntegrations.status(),
     threadAutoArchive,
     claudeAiTools: claudeAiToolsSetting,
     claudeCompactWindow: claudeCompactWindowSetting,
@@ -5447,4 +5549,20 @@ function readComputerName(): string {
     }
   }
   return hostname().replace(/\.local$/u, "");
+}
+
+/** The id of the person signed in to Pokebots here, or `null`. */
+function signedInUserId(auth: Pick<CentralAuthManager, "getState">): string | null {
+  const state = auth.getState();
+  return state.status === "signed_in" ? state.user.id : null;
+}
+
+/** How a start-of-chat read of the account's brain ended, as the integration status keeps it. */
+function reportBrainOutcome(integrations: NativeIntegrationAccess, outcome: BrainSkipReason | "ok"): void {
+  if (outcome === "ok" || outcome === "empty") integrations.report("brain", { ok: true });
+  // A missing token is already reported by the token exchange.
+  else if (outcome === "no-token") return;
+  else if (outcome === "http-401" || outcome === "http-403") integrations.report("brain", { ok: false, reason: "rejected" });
+  else if (outcome === "timeout" || outcome === "network") integrations.report("brain", { ok: false, reason: "unreachable" });
+  else integrations.report("brain", { ok: false, reason: "server" });
 }

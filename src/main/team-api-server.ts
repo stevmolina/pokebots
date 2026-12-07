@@ -207,6 +207,7 @@ import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/t
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
+import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HERMES_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/hermes-import-v1";
 import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
@@ -473,6 +474,7 @@ import { routePushNotifications } from "./team-api/route-push-notifications";
 import { routeRemoteComputer } from "./team-api/route-remote-computer";
 import { routeRemoteScreen } from "./team-api/route-remote-screen";
 import { routeRooms } from "./team-api/route-rooms";
+import { routeIntegrationStatus } from "./team-api/route-integration-status";
 import { routeRoomsListening } from "./team-api/route-rooms-listening";
 import { routeRoutineFlows } from "./team-api/route-routine-flows";
 import { routeRoutinePauseReasons } from "./team-api/route-routine-pause-reasons";
@@ -1334,6 +1336,7 @@ export class TeamApiServer {
       if ((await routeOnePasswordConnector(context, this.#options.onePasswordConnector)) === "handled") return;
       if ((await routeBitwardenConnector(context, this.#options.bitwardenConnector)) === "handled") return;
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
+      if ((await routeIntegrationStatus(context, this.#options.integrationStatus)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
       if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
       if (
@@ -2983,6 +2986,7 @@ export class TeamApiServer {
           const integration = this.#options.pokebotsIntegrations;
           return integration !== undefined && integration.available?.() !== false;
         }
+        if (capability === INTEGRATION_STATUS_CAPABILITY) return this.#options.integrationStatus !== undefined;
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
         if (capability === CHANNEL_BRIDGE_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;

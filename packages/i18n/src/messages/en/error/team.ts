@@ -211,6 +211,7 @@ export const messages = defineMessages("error.team", {
   "error.team.remoteTerminalNeedsComputer": "Turn on Computer Use for this server first.",
   "error.team.brainContextUnsupported": "This server does not support brain context.",
   "error.team.roomsListeningUnsupported": "This server does not support Rooms listening.",
+  "error.team.integrationStatusUnsupported": "This server does not report its Pokebots integrations.",
   "error.team.bridgeUnavailable":
     "This server cannot share channels with other servers. Update it to the newest Pokebots.",
   "error.team.bridgeRoomLinked": "Another channel on this server is linked to that room.",

@@ -730,7 +730,7 @@ export const messages = {
   "server.settings.brainContext": "Breincontext",
   "server.settings.brainContextEnable": "Chats starten met breincontext",
   "server.settings.brainContextDescription":
-    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 3 seconden, dan start de chat zonder.",
+    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 4,5 seconden, dan start de chat zonder.",
   "server.settings.brainContextLoadFailed": "Kan de instelling voor breincontext niet laden.",
   "server.settings.roomsListening": "Rooms luisteren",
   "server.settings.roomsListeningDescription":

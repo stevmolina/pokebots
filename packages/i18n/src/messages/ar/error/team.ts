@@ -209,4 +209,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "رابط الدعوة هذا لم يعد يعمل. اطلب رابطًا جديدًا.",
   "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",
   "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
+  "error.team.integrationStatusUnsupported": "لا يُبلغ هذا الخادم عن تكاملات Pokebots الخاصة به.",
 } as const satisfies PartialTranslation<typeof source>;

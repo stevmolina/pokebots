@@ -103,4 +103,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "보관함에 “{folder}”라는 개인 폴더가 있습니다. 이름을 바꾼 뒤 다시 시도하세요. Pokebots는 이 이름의 공유 폴더를 만듭니다.",
   "error.connector.keeperAccountNeeded": "먼저 이 컴퓨터에서 내 계정으로 Keeper에 로그인하세요.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer가 연결되지 않았습니다. Pokebots에 로그인하거나 서버 설정 > 클라우드 컴퓨터에서 API 키를 추가하세요.",
 } as const satisfies PartialTranslation<typeof source>;

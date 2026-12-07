@@ -103,4 +103,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "Seu cofre tem uma pasta privada chamada “{folder}”. Renomeie-a e tente novamente: o Pokebots cria uma pasta compartilhada com esse nome.",
   "error.connector.keeperAccountNeeded": "Primeiro entre no Keeper com sua conta neste computador.",
+  "error.connector.agentComputerSignInNeeded": "O Agent Computer não está conectado. Entre no Pokebots ou adicione uma chave de API em Configurações do servidor > Computadores na nuvem.",
 } as const satisfies PartialTranslation<typeof source>;

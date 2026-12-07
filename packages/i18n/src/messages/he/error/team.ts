@@ -209,4 +209,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "קישור ההזמנה הזה כבר לא עובד. בקשו קישור חדש.",
   "error.team.bridgeAlreadyLinked": "הערוץ הזה כבר מקושר לחדר.",
   "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
+  "error.team.integrationStatusUnsupported": "שרת זה אינו מדווח על השילובים שלו עם Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -104,4 +104,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "Twój sejf ma prywatny folder o nazwie „{folder}”. Zmień jego nazwę i spróbuj ponownie: Pokebots tworzy folder współdzielony o tej nazwie.",
   "error.connector.keeperAccountNeeded": "Najpierw zaloguj się do Keeper na tym komputerze swoim kontem.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer nie jest połączony. Zaloguj się do Pokebots lub dodaj klucz API w Ustawieniach serwera > Komputery w chmurze.",
 } as const satisfies PartialTranslation<typeof source>;

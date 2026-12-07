@@ -498,7 +498,7 @@ export const messages = {
   "mobile.server.settings.brainContext": "Breincontext",
   "mobile.server.settings.brainContextEnable": "Chats starten met breincontext",
   "mobile.server.settings.brainContextDescription":
-    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 3 seconden, dan start de chat zonder.",
+    "Voor het eerste bericht van een nieuwe chat, en na 6 uur stilte, krijgen agents met een Second Brain-verbinding wat het brein over dat bericht weet. Antwoordt het brein niet binnen 4,5 seconden, dan start de chat zonder.",
   "mobile.server.settings.brainContextLoadFailed": "Kan de instelling voor breincontext niet laden.",
   "mobile.server.settings.roomsListening": "Rooms luisteren",
   "mobile.server.settings.roomsListeningDescription":

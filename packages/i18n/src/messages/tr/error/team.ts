@@ -209,4 +209,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini iste.",
   "error.team.bridgeAlreadyLinked": "Bu kanal zaten bir odaya bağlı.",
   "error.team.bridgeNotLinked": "Bu kanal bir odaya bağlı değil.",
+  "error.team.integrationStatusUnsupported": "Bu sunucu Pokebots entegrasyonlarını bildirmiyor.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -227,4 +227,5 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
   "error.team.bridgeAlreadyLinked": "Dieser Kanal ist bereits mit einem Raum verknüpft.",
   "error.team.bridgeNotLinked": "Dieser Kanal ist mit keinem Raum verknüpft.",
+  "error.team.integrationStatusUnsupported": "Dieser Server meldet seine Pokebots-Integrationen nicht.",
 } as const satisfies PartialTranslation<typeof source>;

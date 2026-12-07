@@ -103,4 +103,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "La tua cassaforte ha una cartella privata chiamata “{folder}”. Rinominala e riprova: Pokebots crea una cartella condivisa con questo nome.",
   "error.connector.keeperAccountNeeded": "Prima accedi a Keeper con il tuo account su questo computer.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer non è connesso. Accedi a Pokebots o aggiungi una chiave API in Impostazioni server > Computer cloud.",
 } as const satisfies PartialTranslation<typeof source>;

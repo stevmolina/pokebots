@@ -683,7 +683,7 @@ export const messages = {
   "server.settings.brainContext": "Beyin bağlamı",
   "server.settings.brainContextEnable": "Sohbetleri beyin bağlamıyla başlat",
   "server.settings.brainContextDescription":
-    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 3 saniye içinde yanıt vermezse sohbet onsuz başlar.",
+    "Yeni bir sohbetin ilk mesajından önce ve 6 saatlik sessizlikten sonra, Second Brain bağlantısı olan ajanlar beynin o mesaj hakkında bildiklerini alır. Beyin 4,5 saniye içinde yanıt vermezse sohbet onsuz başlar.",
   "server.settings.brainContextLoadFailed": "Beyin bağlamı ayarı yüklenemedi.",
   "server.settings.roomsListening": "Rooms dinleme",
   "server.settings.roomsListeningDescription":

@@ -26,7 +26,8 @@ const SHARED_WAIT_SECONDS = 10;
 const RECONCILE_MS = 60_000;
 const MIN_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
-const SIGNED_OUT_MS = 10 * 60_000;
+/** A signed-out host looks for a token again each minute: a sign-in to Pokebots gives one at once. */
+const SIGNED_OUT_MS = 60_000;
 const ROOMS_TURNS_PER_HOUR = 20;
 const MESSAGE_LIMIT = 4_000;
 const PROMPT_LIMIT = 24_000;
@@ -52,7 +53,10 @@ interface RoomsWaitResult {
 }
 
 export interface RoomsListenerOptions {
-  /** The host's Rooms sign-in. Null when the host is not signed in to Rooms. */
+  /**
+   * The host's Rooms token: the Pokebots account token, or the Rooms OAuth sign-in. Null when the host
+   * has neither.
+   */
   accessToken: () => Effect.Effect<string | null, unknown>;
   refreshAccessToken: (rejected: string) => Effect.Effect<string | null, unknown>;
   /** The agents that listen: listening on, Rooms connected for the agent, and the agent exists. */
@@ -64,6 +68,8 @@ export interface RoomsListenerOptions {
   url?: string;
   fetch?: FetchLike;
   turnsPerHour?: number;
+  /** Told how each wait ended, for the integration status. A failure is kept, not only logged. */
+  report?: (outcome: { ok: true } | { ok: false; reason: "rejected" | "unreachable" | "server" }) => void;
 }
 
 /** A Rooms agent name: 1 to 40 letters, digits, spaces, `-`, `_` or `.`. */
@@ -242,6 +248,7 @@ export class RoomsListener {
     const turnsPerHour = options.turnsPerHour ?? ROOMS_TURNS_PER_HOUR;
     return Effect.gen(function* () {
       let backoff = MIN_BACKOFF_MS;
+      let signedOutLogged = false;
       for (;;) {
         // The hourly cap: a loop between agents waits here instead of starting more turns.
         const hourAgo = Date.now() - 60 * 60_000;
@@ -255,9 +262,13 @@ export class RoomsListener {
         }
         const token = yield* options.accessToken().pipe(Effect.orElseSucceed(() => null));
         if (!token) {
+          if (!signedOutLogged)
+            logger.info("Rooms listening waits for a Pokebots or Rooms sign-in.", { agentId, retryMs: SIGNED_OUT_MS });
+          signedOutLogged = true;
           yield* Effect.sleep(SIGNED_OUT_MS);
           continue;
         }
+        signedOutLogged = false;
         const timeout = listeners() <= WAIT_SLOTS ? LONG_WAIT_SECONDS : SHARED_WAIT_SECONDS;
         const waitStartedAt = Date.now();
         const waited = yield* Effect.scoped(
@@ -287,12 +298,15 @@ export class RoomsListener {
           }),
         ).pipe((effect) => slots.withPermit(effect), Effect.result);
         if (Result.isFailure(waited)) {
-          logger.warn("Rooms wait failed; trying again later.", { agentId, retryMs: backoff });
+          const reason = unauthorized(waited.failure) ? "rejected" : "unreachable";
+          options.report?.({ ok: false, reason });
+          logger.warn("Rooms wait failed; trying again later.", { agentId, reason, retryMs: backoff });
           yield* Effect.sleep(backoff);
           backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
           continue;
         }
         backoff = MIN_BACKOFF_MS;
+        options.report?.({ ok: true });
         const result = waited.success;
         if (/Stop on the room page/i.test(result.next)) {
           logger.info("The person pressed Stop on a room page: Rooms listening goes off for the agent.", { agentId });

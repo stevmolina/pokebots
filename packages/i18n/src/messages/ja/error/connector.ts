@@ -105,4 +105,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "保管庫に「{folder}」という名前のプライベートフォルダーがあります。名前を変更してからもう一度お試しください。Pokebots はこの名前の共有フォルダーを作成します。",
   "error.connector.keeperAccountNeeded": "先にこのコンピューターで自分のアカウントで Keeper にサインインしてください。",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer が接続されていません。Pokebots にサインインするか、サーバー設定 > クラウドコンピューターで API キーを追加してください。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -104,4 +104,5 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "В вашем хранилище есть личная папка «{folder}». Переименуйте её и повторите попытку: Pokebots создаёт общую папку с этим именем.",
   "error.connector.keeperAccountNeeded": "Сначала войдите в Keeper со своей учётной записью на этом компьютере.",
+  "error.connector.agentComputerSignInNeeded": "Agent Computer не подключён. Войдите в Pokebots или добавьте ключ API в разделе «Настройки сервера» > «Облачные компьютеры».",
 } as const satisfies PartialTranslation<typeof source>;
