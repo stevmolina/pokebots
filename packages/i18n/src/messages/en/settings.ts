@@ -766,9 +766,12 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",
-  "settings.voice.geminiLive.title": "Gemini 4 Live (experimental)",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (recommended)",
   "settings.voice.geminiLive.description":
     "Use Gemini for voice when this host supports it. Google receives audio and replies from the agent. Calls end after five minutes.",
+  "settings.voice.timings.title": "Show call timings",
+  "settings.voice.timings.description":
+    "Shows under the voice pill how long each step of a Gemini Live call takes, and its estimated cost.",
   "settings.voice.speech.codexLive.title": "Codex live voice",
   "settings.voice.speech.codexLive.description":
     "Voice conversations with any agent use OpenAI live voice with your Codex sign-in. Your voice, your requests and the agent's replies go to OpenAI.",

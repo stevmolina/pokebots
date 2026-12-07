@@ -747,9 +747,12 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",
-  "settings.voice.geminiLive.title": "Gemini 4 Live (expérimental)",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (recommandé)",
   "settings.voice.geminiLive.description":
     "Utilisez Gemini pour les conversations vocales si ce serveur le permet. Google reçoit le son et les réponses de l’agent. Les appels se terminent après cinq minutes.",
+  "settings.voice.timings.title": "Afficher les temps de l’appel",
+  "settings.voice.timings.description":
+    "Affiche sous la pastille vocale la durée de chaque étape d’un appel Gemini Live et son coût estimé.",
   "settings.voice.speech.codexLive.title": "Voix en direct Codex",
   "settings.voice.speech.codexLive.description":
     "Les conversations vocales avec n’importe quel agent utilisent la voix en direct d’OpenAI avec votre connexion Codex. Votre voix, vos demandes et les réponses de l’agent sont envoyées à OpenAI.",

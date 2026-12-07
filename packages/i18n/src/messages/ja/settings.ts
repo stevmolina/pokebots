@@ -723,9 +723,12 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "返信を読み上げる",
   "settings.voice.speech.readReplies.description":
     "メッセージを音声入力すると、返信が読み上げられます。止めるには、もう一度音声入力してください。",
-  "settings.voice.geminiLive.title": "Gemini 4 Live (試験運用)",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (おすすめ)",
   "settings.voice.geminiLive.description":
     "このサーバーが対応している場合、音声会話に Gemini を使用できます。音声とエージェントの返信は Google に送信されます。通話は5分で終了します。",
+  "settings.voice.timings.title": "通話のタイミングを表示",
+  "settings.voice.timings.description":
+    "音声ピルの下に、Gemini Live 通話の各ステップにかかった時間と推定コストを表示します。",
   "settings.voice.speech.codexLive.title": "Codex ライブ音声",
   "settings.voice.speech.codexLive.description":
     "どのエージェントとの音声会話も、Codex のサインインで OpenAI のライブ音声を使います。音声、依頼、エージェントの返信は OpenAI に送られます。",

@@ -13,6 +13,7 @@ import { SidePanelHeader, SidePanelLauncher, type SidePanelPane } from "@pokebot
 import { SideQuestionPanel } from "@pokebots/ui/features/conversation/SideQuestionPanel";
 import { SubagentPanel } from "@pokebots/ui/features/conversation/Subagents";
 import { VoicePill } from "@pokebots/ui/features/conversation/VoicePill";
+import { VoiceTimings } from "@pokebots/ui/features/conversation/VoiceTimings";
 import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
 import { useText } from "@pokebots/ui/text";
 import { actionToast } from "../../action-toast";
@@ -47,6 +48,7 @@ import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
 import { createGeminiLiveConversation, type GeminiLivePort } from "./stores/gemini-live-conversation-store";
+import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "./stores/gemini-live-metrics";
 import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./stores/voice-session-store";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
 
@@ -163,6 +165,21 @@ function VoiceConversation(
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
+  const metrics = "metrics" in conversation ? conversation.metrics : undefined;
+  const timings = () => {
+    const current = metrics && gemini?.showTimings?.() ? metrics() : undefined;
+    if (!current) return undefined;
+    return (
+      <VoiceTimings
+        timings={GEMINI_LIVE_HOP_KEYS.map((key) => ({ key, ms: current.hops[key] }))}
+        estimatedUsd={estimatedUsd(current.usage)}
+        priceSource={`${GEMINI_LIVE_PRICE.source}, ${GEMINI_LIVE_PRICE.checkedOn}`}
+        heard={current.heard}
+        said={current.said}
+        language={current.language}
+      />
+    );
+  };
   return (
     <Show when={props.agent}>
       {(agent) => (
@@ -179,6 +196,7 @@ function VoiceConversation(
           onCycleSpeed={cycleSpeed}
           open={paneProps.open}
           onClosed={paneProps.onClosed}
+          details={timings()}
         />
       )}
     </Show>

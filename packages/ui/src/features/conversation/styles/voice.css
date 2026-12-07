@@ -354,6 +354,53 @@
   opacity: 0;
 }
 
+/* The timings of a voice call, under the pill, when the user turned them on in Settings. */
+.voice-timings {
+  width: min(360px, 100%);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  pointer-events: auto;
+  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.voice-timings dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--openbot-space-1) var(--openbot-space-3);
+  margin: 0;
+}
+
+.voice-timings dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.voice-timings dd {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-timings p {
+  margin: var(--openbot-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.voice-timings p > span {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.voice-pill-dock[data-closing] > .voice-timings {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .speaking-bar {
     animation: none;

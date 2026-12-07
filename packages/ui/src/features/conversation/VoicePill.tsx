@@ -58,6 +58,8 @@ export interface VoicePillProps {
   /** Off: the pill flows back into the top edge, then calls `onClosed`. On by default. */
   open?: boolean | undefined;
   onClosed?: (() => void) | undefined;
+  /** Shown under the pill, such as the timings of the call. */
+  details?: JSX.Element | undefined;
 }
 
 /**
@@ -270,6 +272,7 @@ export function VoicePill(props: VoicePillProps) {
           </p>
         )}
       </Show>
+      {props.details}
     </div>
   );
 }

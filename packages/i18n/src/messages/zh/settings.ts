@@ -698,9 +698,11 @@ export const messages = {
   "settings.voice.speech.model.description": "在这台电脑上朗读回复，支持 31 种语言。",
   "settings.voice.speech.readReplies.title": "朗读回复",
   "settings.voice.speech.readReplies.description": "你用听写发送消息时，会朗读回复。再次听写即可停止朗读。",
-  "settings.voice.geminiLive.title": "Gemini 4 Live (实验功能)",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (推荐)",
   "settings.voice.geminiLive.description":
     "如果此服务器支持，你可以使用 Gemini 进行语音对话。Google 会收到音频和智能体的回复。通话将在五分钟后结束。",
+  "settings.voice.timings.title": "显示通话耗时",
+  "settings.voice.timings.description": "在语音胶囊下方显示 Gemini Live 通话每一步所用的时间及预估费用。",
   "settings.voice.speech.codexLive.title": "Codex 实时语音",
   "settings.voice.speech.codexLive.description":
     "与任何智能体的语音对话都会通过你的 Codex 登录使用 OpenAI 实时语音。你的语音、你的请求和智能体的回复会发送给 OpenAI。",
