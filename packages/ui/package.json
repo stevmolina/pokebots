@@ -116,6 +116,8 @@
     "./features/conversation/AgentMemoriesEmpty": "./src/features/conversation/AgentMemoriesEmpty.tsx",
     "./features/conversation/AgentMemoriesView": "./src/features/conversation/AgentMemoriesView.tsx",
     "./features/conversation/AgentSteps": "./src/features/conversation/AgentSteps.tsx",
+    "./features/conversation/AgentComputerCard": "./src/features/conversation/AgentComputerCard.tsx",
+    "./features/conversation/IntegrationChips": "./src/features/conversation/IntegrationChips.tsx",
     "./features/conversation/AgentTasks": "./src/features/conversation/AgentTasks.tsx",
     "./features/conversation/BrowserSecretCard": "./src/features/conversation/BrowserSecretCard.tsx",
     "./features/conversation/BrowserTakeoverPreview": "./src/features/conversation/BrowserTakeoverPreview.tsx",

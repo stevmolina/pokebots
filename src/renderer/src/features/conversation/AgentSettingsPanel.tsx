@@ -31,6 +31,7 @@ import { SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/Sett
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { BrowserProfileSelectProfile } from "@pokebots/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@pokebots/ui/features/browser/BrowserProxies";
+import { AgentComputerCard, type AgentComputerCardProps } from "@pokebots/ui/features/conversation/AgentComputerCard";
 import {
   type AgentInstructionsCalls,
   AgentInstructionsView,
@@ -119,6 +120,8 @@ interface AgentSettingsPanelProps
   pins?: Omit<PinnedMessagesProps, "variant" | "openRequest" | "quiet"> | undefined;
   /** The agent's computer: the remote desktop of a joined server. Missing where the agent has none. */
   computer?: AgentComputerRow | undefined;
+  /** The cloud computer that the agent started in this chat, at the top of the Activity view. */
+  cloudComputer?: AgentComputerCardProps | undefined;
   skillSelectionRequest?: { skillId: string } | null | undefined;
   /**
    * The instruction file in the agent's workspace: on this computer, or on a joined server through
@@ -715,6 +718,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       }
       overview={
         <>
+          <Show when={props.cloudComputer}>{(computer) => <AgentComputerCard {...computer()} />}</Show>
           <Show when={props.sessions}>{(sessions) => <AgentSessions {...sessions()} />}</Show>
           <Show when={routinesShown()}>
             <div class="agent-settings-routines-footer">

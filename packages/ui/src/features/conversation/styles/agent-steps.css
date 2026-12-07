@@ -270,3 +270,92 @@
 :dir(rtl) .agent-step-error-toggle[aria-expanded="true"] svg[class~="lucide-chevron-right"].agent-steps-chevron {
   rotate: -90deg;
 }
+
+/* Second Brain and Rooms steps: small chips with the app's icon, as Grok Bot draws a tool, and one
+   muted line for the brain writes of a turn. */
+/* No minimum width: a long query ends in an ellipsis instead of widening the chat column. */
+.integration-chips {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+  justify-items: start;
+  gap: var(--openbot-space-1);
+  max-width: 100%;
+  padding-block: var(--openbot-space-1) 0;
+}
+
+.integration-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1-5);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-chip-row > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.integration-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  padding: var(--openbot-space-0-5) var(--openbot-space-2);
+  background: var(--openbot-bg-control);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: nowrap;
+}
+
+.integration-chip-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--openbot-text-muted);
+}
+
+.integration-chip-icon svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+.integration-chip-action {
+  flex: 0 0 auto;
+  color: var(--openbot-text-primary);
+}
+
+.integration-chip-separator {
+  flex: 0 0 auto;
+  color: var(--openbot-text-muted);
+}
+
+.integration-chip-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.integration-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.integration-summary-icon {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  flex: 0 0 auto;
+}
