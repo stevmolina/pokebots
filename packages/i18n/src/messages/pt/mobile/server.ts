@@ -247,7 +247,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Continuar o tópico",
   "mobile.server.threads.notFound": "Este tópico não está mais no servidor.",
   "mobile.server.threads.error.start": "Não foi possível iniciar o tópico.",
-  "mobile.server.threads.error.send": "Não foi possível enviar a mensagem ao tópico.",
   "mobile.server.threads.error.stop": "Não foi possível parar o tópico.",
   "mobile.server.threads.error.close": "Não foi possível arquivar o tópico.",
   "mobile.server.threads.error.reopen": "Não foi possível restaurar o tópico.",

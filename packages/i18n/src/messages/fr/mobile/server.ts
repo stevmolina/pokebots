@@ -249,7 +249,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Continuer le fil",
   "mobile.server.threads.notFound": "Ce fil n’est plus sur le serveur.",
   "mobile.server.threads.error.start": "Impossible de démarrer le fil.",
-  "mobile.server.threads.error.send": "Impossible d’envoyer le message au fil.",
   "mobile.server.threads.error.stop": "Impossible d’arrêter le fil.",
   "mobile.server.threads.error.close": "Impossible d’archiver le fil.",
   "mobile.server.threads.error.reopen": "Impossible de restaurer le fil.",

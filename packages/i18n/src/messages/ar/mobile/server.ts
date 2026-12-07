@@ -315,7 +315,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "تابع السلسلة",
   "mobile.server.threads.notFound": "لم تعد هذه السلسلة على الخادم.",
   "mobile.server.threads.error.start": "تعذّر بدء السلسلة.",
-  "mobile.server.threads.error.send": "تعذّر إرسال الرسالة إلى السلسلة.",
   "mobile.server.threads.error.stop": "تعذّر إيقاف السلسلة.",
   "mobile.server.threads.error.close": "تعذّرت أرشفة السلسلة.",
   "mobile.server.threads.error.reopen": "تعذّرت استعادة السلسلة.",

@@ -247,7 +247,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Continuar el hilo",
   "mobile.server.threads.notFound": "Este hilo ya no está en el servidor.",
   "mobile.server.threads.error.start": "No se pudo iniciar el hilo.",
-  "mobile.server.threads.error.send": "No se pudo enviar el mensaje al hilo.",
   "mobile.server.threads.error.stop": "No se pudo detener el hilo.",
   "mobile.server.threads.error.close": "No se pudo archivar el hilo.",
   "mobile.server.threads.error.reopen": "No se pudo restaurar el hilo.",

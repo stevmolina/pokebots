@@ -250,7 +250,6 @@ export const messages = {
   "mobile.server.threads.continuePlaceholder": "Thread fortsetzen",
   "mobile.server.threads.notFound": "Dieser Thread ist nicht mehr auf dem Server.",
   "mobile.server.threads.error.start": "Der Thread konnte nicht gestartet werden.",
-  "mobile.server.threads.error.send": "Die Nachricht konnte nicht an den Thread gesendet werden.",
   "mobile.server.threads.error.stop": "Der Thread konnte nicht gestoppt werden.",
   "mobile.server.threads.error.close": "Der Thread konnte nicht archiviert werden.",
   "mobile.server.threads.error.reopen": "Der Thread konnte nicht wiederhergestellt werden.",

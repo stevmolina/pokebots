@@ -378,7 +378,6 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.continuePlaceholder": "Continue the thread",
   "mobile.server.threads.notFound": "This thread is no longer on the server.",
   "mobile.server.threads.error.start": "Could not start the thread.",
-  "mobile.server.threads.error.send": "Could not send the message to the thread.",
   "mobile.server.threads.error.stop": "Could not stop the thread.",
   "mobile.server.threads.error.close": "Could not archive the thread.",
   "mobile.server.threads.error.reopen": "Could not restore the thread.",
