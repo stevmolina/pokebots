@@ -212,6 +212,7 @@ export const messages = {
   "error.team.providerUseInvalid": "Deze aanbieder heeft geen aan/uit-schakelaar.",
   "error.team.brainContextUnsupported": "Deze server ondersteunt geen breincontext.",
   "error.team.roomsListeningUnsupported": "Deze server ondersteunt Rooms luisteren niet.",
+  "error.team.integrationStatusUnsupported": "Deze server meldt zijn Pokebots-integraties niet.",
   "error.team.bridgeUnavailable":
     "Deze server kan geen kanalen delen met andere servers. Werk hem bij naar de nieuwste Pokebots.",
   "error.team.bridgeRoomLinked": "Een ander kanaal op deze server is aan die ruimte gekoppeld.",
@@ -220,5 +221,4 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag om een nieuwe.",
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
-  "error.team.integrationStatusUnsupported": "Deze server meldt zijn Pokebots-integraties niet.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -201,6 +201,7 @@ export const messages = {
   "error.team.providerUseInvalid": "У этого провайдера нет переключателя включения.",
   "error.team.brainContextUnsupported": "Этот сервер не поддерживает контекст мозга.",
   "error.team.roomsListeningUnsupported": "Этот сервер не поддерживает прослушивание Rooms.",
+  "error.team.integrationStatusUnsupported": "Этот сервер не сообщает о своих интеграциях Pokebots.",
   "error.team.bridgeUnavailable":
     "Этот сервер не умеет делиться каналами с другими серверами. Обновите его до новой версии Pokebots.",
   "error.team.bridgeRoomLinked": "С этой комнатой уже связан другой канал этого сервера.",
@@ -209,5 +210,4 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Это приглашение больше не работает. Попросите новое.",
   "error.team.bridgeAlreadyLinked": "Этот канал уже связан с комнатой.",
   "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
-  "error.team.integrationStatusUnsupported": "Этот сервер не сообщает о своих интеграциях Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

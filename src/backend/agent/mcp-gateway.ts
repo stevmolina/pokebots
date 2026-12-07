@@ -771,7 +771,8 @@ export class McpGateway {
       .filter(
         (server) =>
           !configured.some(
-            (config) => config.name === server.name && nativeIntegrationOfRow(config) !== nativeIntegrationOfId(server.id),
+            (config) =>
+              config.name === server.name && nativeIntegrationOfRow(config) !== nativeIntegrationOfId(server.id),
           ),
       );
   }

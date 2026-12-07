@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "Подключение к GitHub истекло. Подключите GitHub заново.",
   "error.connector.githubFileUnreadable": "Файл подключения GitHub не читается.",
   "error.connector.githubFileTooLarge": "Файл подключения GitHub слишком большой.",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer не подключён. Войдите в Pokebots или добавьте ключ API в разделе «Настройки сервера» > «Облачные компьютеры».",
   "error.connector.onePasswordCliMissing":
     "Pokebots не находит CLI 1Password. Установите его и включите интеграцию в приложении 1Password либо используйте токен сервисного аккаунта.",
   "error.connector.onePasswordCliInstallFailed":
@@ -104,5 +106,4 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "В вашем хранилище есть личная папка «{folder}». Переименуйте её и повторите попытку: Pokebots создаёт общую папку с этим именем.",
   "error.connector.keeperAccountNeeded": "Сначала войдите в Keeper со своей учётной записью на этом компьютере.",
-  "error.connector.agentComputerSignInNeeded": "Agent Computer не подключён. Войдите в Pokebots или добавьте ключ API в разделе «Настройки сервера» > «Облачные компьютеры».",
 } as const satisfies PartialTranslation<typeof source>;

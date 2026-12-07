@@ -3425,8 +3425,7 @@ export class OpenBotToolRouter {
     // uses the allowance of the person signed in here, or of the server owner. A turn that a person
     // asked for, an external chat included, keeps that person's own allowance or the key.
     const memberId =
-      requester ??
-      (creator === undefined && !this.#agentComputer.connected() ? this.#agentComputerOwnerId() : null);
+      requester ?? (creator === undefined && !this.#agentComputer.connected() ? this.#agentComputerOwnerId() : null);
     if (!memberId || another || (creator !== undefined && memberId !== creator)) return undefined;
     const credential = this.#agentComputerCredential(memberId);
     return credential ? { api: this.#agentComputer.forAccount(credential), memberId } : undefined;

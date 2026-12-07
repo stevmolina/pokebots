@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "GitHub の接続の有効期限が切れました。もう一度 GitHub に接続してください。",
   "error.connector.githubFileUnreadable": "GitHub の接続ファイルを読み取れません。",
   "error.connector.githubFileTooLarge": "GitHub の接続ファイルが大きすぎます。",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer が接続されていません。Pokebots にサインインするか、サーバー設定 > クラウドコンピューターで API キーを追加してください。",
   "error.connector.onePasswordCliMissing":
     "Pokebots は 1Password CLI を見つけられません。インストールして 1Password アプリで連携をオンにするか、サービスアカウントのトークンを使用してください。",
   "error.connector.onePasswordCliInstallFailed":
@@ -105,5 +107,4 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "保管庫に「{folder}」という名前のプライベートフォルダーがあります。名前を変更してからもう一度お試しください。Pokebots はこの名前の共有フォルダーを作成します。",
   "error.connector.keeperAccountNeeded": "先にこのコンピューターで自分のアカウントで Keeper にサインインしてください。",
-  "error.connector.agentComputerSignInNeeded": "Agent Computer が接続されていません。Pokebots にサインインするか、サーバー設定 > クラウドコンピューターで API キーを追加してください。",
 } as const satisfies PartialTranslation<typeof source>;

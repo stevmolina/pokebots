@@ -13,8 +13,6 @@ export const messages = defineMessages("error.connector", {
   "error.connector.githubFileUnreadable": "The GitHub connection file is unreadable.",
   "error.connector.githubFileTooLarge": "The GitHub connection file is too large.",
   // Agent Computer, the cloud computers of a server (computer.mcpbox.dev).
-  "error.connector.agentComputerNotConnected":
-    "Agent Computer is not connected. Add an API key in Server settings > Cloud computers.",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer is not connected. Sign in to Pokebots, or add an API key in Server settings > Cloud computers.",
   "error.connector.agentComputerAllowanceExhausted":

@@ -130,6 +130,11 @@ import {
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import {
+  decodeIntegrationStatusResponse,
+  INTEGRATION_STATUS_CAPABILITY,
+  INTEGRATION_STATUS_ROUTES,
+} from "@pokebots/contracts/team-protocol/integration-status-v1";
+import {
   MACHINE_RESOURCES_CAPABILITY,
   MACHINE_RESOURCES_ROUTES,
 } from "@pokebots/contracts/team-protocol/machine-resources-v1";
@@ -138,11 +143,6 @@ import {
   MODEL_VISIBILITY_CAPABILITY,
   MODEL_VISIBILITY_ROUTES,
 } from "@pokebots/contracts/team-protocol/model-visibility-v1";
-import {
-  decodeIntegrationStatusResponse,
-  INTEGRATION_STATUS_CAPABILITY,
-  INTEGRATION_STATUS_ROUTES,
-} from "@pokebots/contracts/team-protocol/integration-status-v1";
 import {
   PROMPT_CACHE_TTL_CAPABILITY,
   PROMPT_CACHE_TTL_ROUTES,

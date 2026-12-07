@@ -13,6 +13,8 @@ export const messages = {
   "error.connector.githubExpired": "GitHub 연결이 만료됐어요. GitHub를 다시 연결해 주세요.",
   "error.connector.githubFileUnreadable": "GitHub 연결 파일을 읽을 수 없어요.",
   "error.connector.githubFileTooLarge": "GitHub 연결 파일이 너무 커요.",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer가 연결되지 않았습니다. Pokebots에 로그인하거나 서버 설정 > 클라우드 컴퓨터에서 API 키를 추가하세요.",
   // The 1Password connection: the CLI that creates the service account, the token and the stored file.
   "error.connector.onePasswordCliMissing":
     "Pokebots이 1Password CLI를 찾을 수 없어요. CLI를 설치하고 1Password 앱에서 연동을 켜거나, 서비스 계정 토큰을 사용해 주세요.",
@@ -103,5 +105,4 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "보관함에 “{folder}”라는 개인 폴더가 있습니다. 이름을 바꾼 뒤 다시 시도하세요. Pokebots는 이 이름의 공유 폴더를 만듭니다.",
   "error.connector.keeperAccountNeeded": "먼저 이 컴퓨터에서 내 계정으로 Keeper에 로그인하세요.",
-  "error.connector.agentComputerSignInNeeded": "Agent Computer가 연결되지 않았습니다. Pokebots에 로그인하거나 서버 설정 > 클라우드 컴퓨터에서 API 키를 추가하세요.",
 } as const satisfies PartialTranslation<typeof source>;

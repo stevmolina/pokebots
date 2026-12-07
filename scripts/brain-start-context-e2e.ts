@@ -535,9 +535,12 @@ try {
     connections: () => [],
     fetch: () => Promise.reject(new Error("must not be called without a token")),
   });
-  assert.deepEqual(await runCauseEffect(noToken.startContext({ connection: brainConnection }, { question: "NOTOKEN-FIRST hi" })), {
-    kind: "unavailable",
-  });
+  assert.deepEqual(
+    await runCauseEffect(noToken.startContext({ connection: brainConnection }, { question: "NOTOKEN-FIRST hi" })),
+    {
+      kind: "unavailable",
+    },
+  );
   assert.equal(skipLines().length, 4, brainLog.join("\n"));
   assert.match(skipLines()[3] ?? "", /reason.{0,5}no-token/);
   report.checks.noTokenLogged = true;

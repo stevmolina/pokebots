@@ -221,6 +221,7 @@ export const messages = {
   "error.team.providerUseInvalid": "Questo provider non ha un interruttore di attivazione.",
   "error.team.brainContextUnsupported": "Questo server non supporta il contesto del cervello.",
   "error.team.roomsListeningUnsupported": "Questo server non supporta l'ascolto di Rooms.",
+  "error.team.integrationStatusUnsupported": "Questo server non segnala le sue integrazioni Pokebots.",
   "error.team.bridgeUnavailable":
     "Questo server non può condividere canali con altri server. Aggiornalo all’ultima versione di Pokebots.",
   "error.team.bridgeRoomLinked": "Un altro canale di questo server è collegato a quella stanza.",
@@ -230,5 +231,4 @@ export const messages = {
   "error.team.bridgeInviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",
   "error.team.bridgeAlreadyLinked": "Questo canale è già collegato a una stanza.",
   "error.team.bridgeNotLinked": "Questo canale non è collegato a una stanza.",
-  "error.team.integrationStatusUnsupported": "Questo server non segnala le sue integrazioni Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

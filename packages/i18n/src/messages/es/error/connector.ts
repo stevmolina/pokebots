@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "La conexión con GitHub caducó. Conecta GitHub de nuevo.",
   "error.connector.githubFileUnreadable": "El archivo de conexión de GitHub no se puede leer.",
   "error.connector.githubFileTooLarge": "El archivo de conexión de GitHub es demasiado grande.",
+  "error.connector.agentComputerSignInNeeded":
+    "Agent Computer no está conectado. Inicia sesión en Pokebots o añade una clave de API en Ajustes del servidor > Ordenadores en la nube.",
   "error.connector.onePasswordCliMissing":
     "Pokebots no encuentra la CLI de 1Password. Instálala y activa su integración en la aplicación 1Password, o usa un token de cuenta de servicio.",
   "error.connector.onePasswordCliInstallFailed":
@@ -103,5 +105,4 @@ export const messages = {
   "error.connector.keeperKsmPrivateFolder":
     "Tu bóveda tiene una carpeta privada llamada “{folder}”. Cámbiale el nombre y vuelve a intentarlo: Pokebots crea una carpeta compartida con ese nombre.",
   "error.connector.keeperAccountNeeded": "Primero inicia sesión en Keeper con tu cuenta en este equipo.",
-  "error.connector.agentComputerSignInNeeded": "Agent Computer no está conectado. Inicia sesión en Pokebots o añade una clave de API en Ajustes del servidor > Ordenadores en la nube.",
 } as const satisfies PartialTranslation<typeof source>;

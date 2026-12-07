@@ -13,14 +13,14 @@ import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
 import { AgentRoutineStore } from "../backend/agent-routine-store";
-import { type BrainSkipReason, BrainService, isBrainConnection } from "../backend/brain-service";
-import { nativeIntegrationOfId } from "../backend/native-integrations";
+import { BrainService, type BrainSkipReason, isBrainConnection } from "../backend/brain-service";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { DiscordConnectFailed, toDiscordConnectFailed } from "../backend/messaging/discord/discord-connect";
 import { SlackConnectFailed, toSlackConnectFailed } from "../backend/messaging/slack/slack-connect";
+import { nativeIntegrationOfId } from "../backend/native-integrations";
 import { routineFlowRoutines } from "../backend/routine-flows/routine-flow-routines";
 import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
 import {
@@ -73,7 +73,6 @@ import {
   serverBuildVersion,
 } from "./hosted-update-adapter";
 import { JoinedIntegrationAccess } from "./joined-integration-access";
-import { NativeIntegrationAccess } from "./native-integration-access";
 import { LicenseDesktopService } from "./license-service";
 import { LocalSignInWindows } from "./local-sign-in-window";
 import { localSkillLearner } from "./local-skill-learner";
@@ -81,6 +80,7 @@ import { LocalSkillLibrary } from "./local-skill-library";
 import { localSkillTools } from "./local-skill-tools";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
+import { NativeIntegrationAccess } from "./native-integration-access";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
@@ -2670,8 +2670,9 @@ export async function createApplicationServices({
     brainStartContext: ({ agent, question }) => {
       if (!brainContext.get().enabled) return Effect.succeed(null);
       const connection =
-        service.enabledMcpServers(agent.id).find((row) => isBrainConnection(row) && nativeIntegrationOfId(row.id) === null) ??
-        null;
+        service
+          .enabledMcpServers(agent.id)
+          .find((row) => isBrainConnection(row) && nativeIntegrationOfId(row.id) === null) ?? null;
       const account = nativeIntegrations.available("brain")
         ? {
             token: () => nativeIntegrations.bearer("brain"),
@@ -2682,7 +2683,9 @@ export async function createApplicationServices({
         {
           account,
           connection,
-          ...(account ? { report: (outcome: BrainSkipReason | "ok") => reportBrainOutcome(nativeIntegrations, outcome) } : {}),
+          ...(account
+            ? { report: (outcome: BrainSkipReason | "ok") => reportBrainOutcome(nativeIntegrations, outcome) }
+            : {}),
         },
         { question, cwd: agent.workspacePath },
       );
@@ -5562,7 +5565,9 @@ function reportBrainOutcome(integrations: NativeIntegrationAccess, outcome: Brai
   if (outcome === "ok" || outcome === "empty") integrations.report("brain", { ok: true });
   // A missing token is already reported by the token exchange.
   else if (outcome === "no-token") return;
-  else if (outcome === "http-401" || outcome === "http-403") integrations.report("brain", { ok: false, reason: "rejected" });
-  else if (outcome === "timeout" || outcome === "network") integrations.report("brain", { ok: false, reason: "unreachable" });
+  else if (outcome === "http-401" || outcome === "http-403")
+    integrations.report("brain", { ok: false, reason: "rejected" });
+  else if (outcome === "timeout" || outcome === "network")
+    integrations.report("brain", { ok: false, reason: "unreachable" });
   else integrations.report("brain", { ok: false, reason: "server" });
 }

@@ -422,6 +422,7 @@ import type {
   InstanceTransferSummary,
   InstanceTransferUploadProgress,
 } from "./ipc-instance-transfer";
+import type { IntegrationStatus } from "./ipc-integration-status";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
@@ -539,7 +540,6 @@ import type {
   RemoteNetworkRouteState,
   RemoteSessionReusePreference,
 } from "./ipc-remote-sessions";
-import type { IntegrationStatus } from "./ipc-integration-status";
 import type { RoomsListeningChange, RoomsListeningSetting } from "./ipc-rooms-listening";
 import type {
   ConnectRoutineFlowInput,

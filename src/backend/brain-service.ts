@@ -66,7 +66,10 @@ export type BrainSkipReason = "timeout" | "no-token" | "network" | "unreadable" 
  * An empty brain has nothing to add. Any other reason means the brain was not read, so the turn gets
  * the `unavailable` note and the agent can read the brain itself.
  */
-function skipped(reason: BrainSkipReason, report?: (outcome: BrainSkipReason | "ok") => void): BrainStartContext | null {
+function skipped(
+  reason: BrainSkipReason,
+  report?: (outcome: BrainSkipReason | "ok") => void,
+): BrainStartContext | null {
   logger.info("A new chat starts without Second Brain context.", { reason });
   report?.(reason);
   return reason === "empty" ? null : { kind: "unavailable" };
@@ -131,99 +134,101 @@ export class BrainService {
     );
   }
 
-  readonly #startContext = Effect.fn("Brain.startContext")(
-    function* (this: BrainService, sources: BrainStartContextSources, input: BrainStartContextInput) {
-      const connection =
-        sources.connection && isBrainConnection(sources.connection) && sources.connection.enabled
-          ? sources.connection
-          : null;
-      const account = sources.account ?? null;
-      if (!account && !connection) return null;
-      // A query string can reach access logs: the question goes out redacted, and short.
-      const question = redactSecrets(input.question).trim().slice(0, 1000);
-      if (!question) return null;
-      const report = sources.report;
-      let token = account ? yield* account.token() : null;
-      let renew: (rejected: string) => Effect.Effect<string | null> = account
-        ? account.refresh
-        : () => Effect.succeed(null);
-      if (!token && connection) {
-        const oauth = this.options.oauth;
-        token = yield* oauth.accessToken(connection.url).pipe(Effect.orElseSucceed(() => null));
-        renew = (rejected) => oauth.refreshAccessToken(connection.url, rejected).pipe(Effect.orElseSucceed(() => null));
-      }
-      if (token) registerSecretValue(token);
-      if (!token) return skipped("no-token", report);
-      const fetcher = this.options.fetch ?? fetch;
-      const unreadable = () => "unreadable" as const;
-      const send = (path: string, query: Record<string, string>, accessToken: string) =>
-        Effect.tryPromise({
-          try: (signal) => {
-            const url = new URL(`https://brain.mcpbox.dev/api/v1${path}`);
-            for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-            return fetcher(url, {
-              method: "GET",
-              redirect: "error",
-              signal,
-              headers: { Authorization: `Bearer ${accessToken}` },
-            });
-          },
-          catch: () => "network" as const,
-        });
-      const get = (path: string, query: Record<string, string>) =>
-        Effect.gen(function* () {
-          if (!token) return { status: 401, value: null };
-          let response = yield* send(path, query, token);
-          // Retry only authentication, once, as `request` does.
-          if (response.status === 401) {
-            yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
-            token = yield* renew(token);
-            if (!token) return { status: 401, value: null };
-            response = yield* send(path, query, token);
-          }
-          if (!response.ok) {
-            yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
-            return { status: response.status, value: null };
-          }
-          const bytes = yield* readLimitedBody(response, 1024 * 1024, unreadable);
-          const value = yield* Effect.try({
-            try: (): unknown => JSON.parse(bytes.toString("utf8")),
-            catch: unreadable,
+  readonly #startContext = Effect.fn("Brain.startContext")(function* (
+    this: BrainService,
+    sources: BrainStartContextSources,
+    input: BrainStartContextInput,
+  ) {
+    const connection =
+      sources.connection && isBrainConnection(sources.connection) && sources.connection.enabled
+        ? sources.connection
+        : null;
+    const account = sources.account ?? null;
+    if (!account && !connection) return null;
+    // A query string can reach access logs: the question goes out redacted, and short.
+    const question = redactSecrets(input.question).trim().slice(0, 1000);
+    if (!question) return null;
+    const report = sources.report;
+    let token = account ? yield* account.token() : null;
+    let renew: (rejected: string) => Effect.Effect<string | null> = account
+      ? account.refresh
+      : () => Effect.succeed(null);
+    if (!token && connection) {
+      const oauth = this.options.oauth;
+      token = yield* oauth.accessToken(connection.url).pipe(Effect.orElseSucceed(() => null));
+      renew = (rejected) => oauth.refreshAccessToken(connection.url, rejected).pipe(Effect.orElseSucceed(() => null));
+    }
+    if (token) registerSecretValue(token);
+    if (!token) return skipped("no-token", report);
+    const fetcher = this.options.fetch ?? fetch;
+    const unreadable = () => "unreadable" as const;
+    const send = (path: string, query: Record<string, string>, accessToken: string) =>
+      Effect.tryPromise({
+        try: (signal) => {
+          const url = new URL(`https://brain.mcpbox.dev/api/v1${path}`);
+          for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+          return fetcher(url, {
+            method: "GET",
+            redirect: "error",
+            signal,
+            headers: { Authorization: `Bearer ${accessToken}` },
           });
-          return { status: response.status, value };
-        });
-      const context = yield* get("/context", {
-        question,
-        ...(input.cwd ? { cwd: input.cwd.slice(0, 1000) } : {}),
-        // Characters of brain text; the brain's default. The `text` field is the whole block.
-        budget: "6000",
+        },
+        catch: () => "network" as const,
       });
-      if (context.status !== 404) {
-        if (!isSuccess(context.status)) return skipped(`http-${context.status}`, report);
-        const reply = startContextReply.safeParse(context.value);
-        const text = reply.success ? (reply.data.text ?? reply.data.context ?? "") : "";
-        if (!text.trim()) return skipped("empty", report);
-        report?.("ok");
-        return contextText(redactSecrets(text.trim()).slice(0, START_CONTEXT_LIMIT));
-      }
-      // A brain without the `context` route yet: its best claims for the message.
-      const search = yield* get("/search", { query: searchTerms(question), limit: "8" });
-      if (!isSuccess(search.status)) return skipped(`http-${search.status}`, report);
-      const reply = startSearchReply.safeParse(search.value);
-      const claims = reply.success ? (reply.data.claims ?? []) : [];
-      if (claims.length === 0) return skipped("empty", report);
+    const get = (path: string, query: Record<string, string>) =>
+      Effect.gen(function* () {
+        if (!token) return { status: 401, value: null };
+        let response = yield* send(path, query, token);
+        // Retry only authentication, once, as `request` does.
+        if (response.status === 401) {
+          yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
+          token = yield* renew(token);
+          if (!token) return { status: 401, value: null };
+          response = yield* send(path, query, token);
+        }
+        if (!response.ok) {
+          yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
+          return { status: response.status, value: null };
+        }
+        const bytes = yield* readLimitedBody(response, 1024 * 1024, unreadable);
+        const value = yield* Effect.try({
+          try: (): unknown => JSON.parse(bytes.toString("utf8")),
+          catch: unreadable,
+        });
+        return { status: response.status, value };
+      });
+    const context = yield* get("/context", {
+      question,
+      ...(input.cwd ? { cwd: input.cwd.slice(0, 1000) } : {}),
+      // Characters of brain text; the brain's default. The `text` field is the whole block.
+      budget: "6000",
+    });
+    if (context.status !== 404) {
+      if (!isSuccess(context.status)) return skipped(`http-${context.status}`, report);
+      const reply = startContextReply.safeParse(context.value);
+      const text = reply.success ? (reply.data.text ?? reply.data.context ?? "") : "";
+      if (!text.trim()) return skipped("empty", report);
       report?.("ok");
-      return contextText(
-        redactSecrets(
-          claims
-            .map(
-              (claim) => `- ${claim.text} (${claim.page}${claim.verified_at ? `, verified ${claim.verified_at}` : ""})`,
-            )
-            .join("\n"),
-        ).slice(0, START_CONTEXT_LIMIT),
-      );
-    },
-  );
+      return contextText(redactSecrets(text.trim()).slice(0, START_CONTEXT_LIMIT));
+    }
+    // A brain without the `context` route yet: its best claims for the message.
+    const search = yield* get("/search", { query: searchTerms(question), limit: "8" });
+    if (!isSuccess(search.status)) return skipped(`http-${search.status}`, report);
+    const reply = startSearchReply.safeParse(search.value);
+    const claims = reply.success ? (reply.data.claims ?? []) : [];
+    if (claims.length === 0) return skipped("empty", report);
+    report?.("ok");
+    return contextText(
+      redactSecrets(
+        claims
+          .map(
+            (claim) => `- ${claim.text} (${claim.page}${claim.verified_at ? `, verified ${claim.verified_at}` : ""})`,
+          )
+          .join("\n"),
+      ).slice(0, START_CONTEXT_LIMIT),
+    );
+  });
 
   readonly request = Effect.fn("Brain.request")(
     function* (this: BrainService, input: BrainServiceRequest, credential?: IntegrationCredential<"brain">) {

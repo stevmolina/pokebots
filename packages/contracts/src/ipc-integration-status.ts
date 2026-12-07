@@ -46,11 +46,7 @@ function isState(value: unknown): value is IntegrationStatusState {
 }
 
 export function decodeIntegrationStatus(value: unknown): IntegrationStatus {
-  if (
-    !isDynamicRecord(value) ||
-    !Array.isArray(value.integrations) ||
-    value.integrations.length > MAX_INTEGRATIONS
-  )
+  if (!isDynamicRecord(value) || !Array.isArray(value.integrations) || value.integrations.length > MAX_INTEGRATIONS)
     throw new Error("Invalid integration status.");
   return {
     integrations: value.integrations.map((entry) => {
