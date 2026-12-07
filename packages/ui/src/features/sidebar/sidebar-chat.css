@@ -1823,8 +1823,18 @@
   font-size: var(--openbot-text-sm);
 }
 
+/* Hover actions overlay the end of the row, so the row never shifts. The status already says how
+   long ago, so an Active row has no clock time. Mask the row copy instead of painting a fill behind
+   the buttons, so hover, active, light, dark, custom themes and glass stay seamless. */
 .sidebar-shelf-row {
+  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
+  --sidebar-shelf-mask-end: var(--sidebar-shelf-actions-width);
+
   position: relative;
+}
+
+.sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-chat-server) {
+  --sidebar-shelf-mask-end: calc(var(--sidebar-shelf-actions-width) - var(--openbot-icon-md) - 10px);
 }
 
 /* A shelf row is the row of the Folders view: the face spans both lines, then the text, then the time. */
@@ -1878,38 +1888,86 @@
   color: var(--openbot-warning-text);
 }
 
-/* Hover actions overlay the end of the row, so the row never shifts. The status already says how
-   long ago, so an Active row has no clock time. The fade behind the buttons matches the hover fill. */
 .sidebar-thread-actions {
   position: absolute;
   inset-block: 0;
   inset-inline-end: var(--openbot-space-2);
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding-inline-start: var(--openbot-space-4);
-  background: linear-gradient(
-    to right,
-    transparent,
-    color-mix(in srgb, var(--openbot-text-primary) 6%, var(--openbot-bg-sidebar)) var(--openbot-space-4)
-  );
+  gap: var(--openbot-space-0-5);
   opacity: 0;
   pointer-events: none;
 }
 
-.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) > .sidebar-thread-actions {
+/* Keep the full row highlighted when the pointer moves onto the overlaid action buttons or while
+   a row action menu is open. */
+.sidebar-chat
+  .sidebar-shelf-row:is(:hover, :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-chat-row.ui-button:not(.sidebar-chat-active) {
+  background: var(--openbot-hover);
+}
+
+.sidebar-chat
+  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-thread-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) > .sidebar-chat-row > .sidebar-chat-server {
+.sidebar-chat
+  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-chat-row
+  > .sidebar-chat-copy {
+  mask-image: linear-gradient(
+    to right,
+    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
+    transparent calc(100% - var(--sidebar-shelf-mask-end))
+  );
+}
+
+.sidebar-chat
+  .sidebar-shelf-row:dir(rtl):is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-chat-row
+  > .sidebar-chat-copy {
+  mask-image: linear-gradient(
+    to left,
+    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
+    transparent calc(100% - var(--sidebar-shelf-mask-end))
+  );
+}
+
+.sidebar-chat
+  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-chat-row
+  > .sidebar-chat-server {
   visibility: hidden;
+}
+
+.sidebar-chat .sidebar-thread-action.ui-button:is(:hover, [data-expanded], [aria-expanded="true"]):not(:disabled) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
 }
 
 @media (hover: none) {
   .sidebar-thread-actions {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-copy {
+    mask-image: linear-gradient(
+      to right,
+      var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
+      transparent calc(100% - var(--sidebar-shelf-mask-end))
+    );
+  }
+
+  .sidebar-chat .sidebar-shelf-row:dir(rtl) > .sidebar-chat-row > .sidebar-chat-copy {
+    mask-image: linear-gradient(
+      to left,
+      var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
+      transparent calc(100% - var(--sidebar-shelf-mask-end))
+    );
   }
 
   .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-server {
