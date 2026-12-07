@@ -1,5 +1,6 @@
 import { type Href, router, Stack } from "expo-router";
 import { Typography } from "heroui-native";
+import { useThemeColor } from "heroui-native/hooks";
 import type { LucideIcon } from "lucide-react-native";
 import Brain from "lucide-react-native/icons/brain";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
@@ -13,12 +14,13 @@ import Pin from "lucide-react-native/icons/pin";
 import PinOff from "lucide-react-native/icons/pin-off";
 import Plus from "lucide-react-native/icons/plus";
 import Settings2 from "lucide-react-native/icons/settings-2";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import Store from "lucide-react-native/icons/store";
 import UsersRound from "lucide-react-native/icons/users-round";
 import Waypoints from "lucide-react-native/icons/waypoints";
 import X from "lucide-react-native/icons/x";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
@@ -122,18 +124,51 @@ export function AccountMenuScreen() {
   const avatarUrl = session?.user.avatarUrl ? new URL(session.user.avatarUrl, session.apiUrl).toString() : null;
   const editLabel = editing ? t("mobile.server.menu.doneEditing") : t("mobile.server.menu.edit");
   const addLabel = showsPlans ? t("mobile.server.drawer.add") : t("mobile.server.drawer.join");
+  const foreground = String(useThemeColor("foreground"));
+  const androidActions = useRef({ toggleEditing, addMachine });
+  useLayoutEffect(() => {
+    androidActions.current = { toggleEditing, addMachine };
+  });
+  const androidRightOptions = useMemo(
+    () => ({
+      headerRight: () => (
+        <View className="flex-row items-center">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={editLabel}
+            android_ripple={{ borderless: true, radius: 20 }}
+            className="size-12 items-center justify-center rounded-full"
+            onPress={() => androidActions.current.toggleEditing()}
+          >
+            {editing ? (
+              <Check color={foreground} size={22} strokeWidth={2} />
+            ) : (
+              <SlidersHorizontal color={foreground} size={20} strokeWidth={2} />
+            )}
+          </Pressable>
+          {!editing ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={addLabel}
+              android_ripple={{ borderless: true, radius: 20 }}
+              className="size-12 items-center justify-center rounded-full"
+              onPress={() => androidActions.current.addMachine()}
+            >
+              <Plus color={foreground} size={22} strokeWidth={2} />
+            </Pressable>
+          ) : null}
+        </View>
+      ),
+    }),
+    [addLabel, editLabel, editing, foreground],
+  );
 
   return (
     <>
       {isAndroid ? (
         <>
           <AndroidHeaderButton placement="left" icon={X} accessibilityLabel={t("common.close")} onPress={close} />
-          <AndroidHeaderButton
-            placement="right"
-            icon={editing ? Check : Plus}
-            accessibilityLabel={editing ? editLabel : addLabel}
-            onPress={editing ? toggleEditing : addMachine}
-          />
+          <Stack.Screen options={androidRightOptions} />
         </>
       ) : (
         <>

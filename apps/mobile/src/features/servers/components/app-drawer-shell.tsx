@@ -33,7 +33,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   }, [pathname]);
 
   const openDrawer = useCallback(() => {
-    if (opening.current) return;
+    if (opening.current || pathname === MENU_ROUTE) return;
     opening.current = true;
     void haptics.impact();
     router.push(MENU_ROUTE);
@@ -41,7 +41,7 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     setTimeout(() => {
       opening.current = false;
     }, 1000);
-  }, []);
+  }, [pathname]);
   // The sheet closes with every navigation from outside the app, which dismisses the sheets first.
   const closeDrawer = useCallback(() => undefined, []);
 

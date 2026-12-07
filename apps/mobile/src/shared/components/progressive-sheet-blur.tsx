@@ -15,7 +15,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 // Overlapping weak blurs approximate a radius ramp. Each layer is transparent
 // before the physical view edge, so clipping cannot leave a visible seam.
 const OUTER_BLUR_LAYER_END = 0.94;
-export type BlurLayerCount = 2 | 3;
+type BlurLayerCount = 2 | 3;
 /**
  * The number of blur layers. Each layer is a native blur that samples and blurs the content behind it
  * again on each scroll frame, so the GPU cost increases with each layer. More layers make smaller steps

@@ -62,7 +62,7 @@ export function AgentCalmModelScreen() {
 }
 
 function CalmModelList({ agent }: { agent: MobileAgent }) {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
   const workspace = useMobileWorkspace();
   const queryScope = useQueryScope();
@@ -114,6 +114,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
         { agentId: agent.id, provider: option.provider, model: option.id, reasoningEffort: effort },
         agent.serverId,
       );
+      if (option.provider !== agent.provider) setChip(null);
     } catch (cause) {
       setError(errorMessage(cause, t("mobile.agent.edit.failed")));
       void haptics.notification("error");
@@ -207,6 +208,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
                 providers={providers}
                 value={searching ? null : (shownProvider ?? null)}
                 onChange={(provider) => {
+                  setSearch("");
                   setChip(provider);
                   setShowOlder(false);
                 }}
@@ -248,7 +250,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
                     trailing={
                       <View className="flex-row items-center gap-2">
                         <Typography.Paragraph className="text-grouped-secondary">
-                          {rows.older.length}
+                          {format.number(rows.older.length)}
                         </Typography.Paragraph>
                         <ChevronDown
                           size={18}
