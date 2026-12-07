@@ -4,7 +4,7 @@ import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac-apps-limit-v1";
 import { NewInstancePicker } from "@pokebots/ui/components/NewInstancePicker";
 import type { BrowserViewRuntime } from "@pokebots/ui/features/browser/BrowserLiveView";
-import type { BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
+import { BUILT_IN_IDS, type BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { MarketplaceAppsBlock } from "@pokebots/ui/features/marketplace/marketplace-model";
 import type { ComponentProps } from "@solidjs/web";
 import { createMemo, Loading, omit, Show } from "solid-js";
@@ -132,8 +132,10 @@ export function MarketplaceOverlay(props: {
     const pages = props.builtInPages;
     if (!pages) return undefined;
     const result: Partial<Record<BuiltInId, () => void>> = {};
-    for (const [id, go] of Object.entries(pages) as [BuiltInId, (() => void) | undefined][])
+    for (const id of BUILT_IN_IDS) {
+      const go = pages[id];
       if (go) result[id] = leaveFor(go);
+    }
     return result;
   });
   const builtInSignIn = createMemo(() => {
