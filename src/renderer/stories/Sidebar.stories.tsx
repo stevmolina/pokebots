@@ -964,7 +964,7 @@ function FeltBadgeTransitions(props: Parameters<typeof Sidebar>[0]) {
 const unifiedServers = STORY_SERVERS.map((server, index) =>
   index === 0 ? { ...server, name: "Personal VPS" } : index === 1 ? { ...server, name: "Mac Studio" } : server,
 );
-const unifiedPreferences = new Map<string, { snoozed?: { at: number; until: number }; settledAt?: number }>([
+const unifiedPreferences = new Map<string, SidebarThreadPreference>([
   ["chief-board", { snoozed: { at: Date.now(), until: Date.now() + 3 * 3_600_000 } }],
   ["chief-pricing", { settledAt: Date.now() }],
 ]);
