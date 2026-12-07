@@ -750,8 +750,7 @@
    */
   .conversation-header[data-phone-menu]
     .agent-threads-header
-    > .agent-threads-icon-button:not(.agent-threads-menu-button),
-  .conversation-header[data-phone-menu] .side-panel-toggle {
+    > .agent-threads-icon-button:not(.agent-threads-menu-button) {
     display: none;
   }
 

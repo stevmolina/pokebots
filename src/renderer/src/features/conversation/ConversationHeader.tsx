@@ -32,9 +32,7 @@ import { useText } from "@pokebots/ui/text";
 export function ConversationHeader() {
   const { t } = useText();
   const {
-    actingBrowserControl,
     agentActivity,
-    browserControlAgent,
     channel,
     props,
     runningTurnRuntime,
@@ -118,9 +116,6 @@ export function ConversationHeader() {
           },
         }
       : undefined;
-  /** The name of the agent that controls the browser now. */
-  const actingAgentName = () =>
-    actingBrowserControl() ? (browserControlAgent()?.name ?? t("conversation.header.agentFallback")) : undefined;
   /** The header actions in the thread menu: a phone has the pins and the side panel there. */
   const menuActions = (): ThreadPhoneActions | undefined => {
     if (!phoneMenu()) return undefined;
@@ -157,11 +152,6 @@ export function ConversationHeader() {
         </Show>
       }
       pinnedMessages={pinnedMessages()}
-      sidePanel={
-        channel?.readOnly()
-          ? undefined
-          : { open: sidePanelOpen(), actingAgentName: actingAgentName(), onToggle: toggleSidePanel }
-      }
     />
   );
 }

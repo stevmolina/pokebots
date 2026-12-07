@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "استئناف التحكم عن بُعد",
   "conversation.header.openRemote": "فتح التحكم عن بُعد",
   "conversation.header.publish": "نشر الوكيل",
-  "conversation.header.browserActing": "{name} يتحكم في المتصفح",
-  "conversation.header.agentFallback": "وكيل",
   "conversation.header.modelsUnavailable": "تتوفر النماذج بعد اتصال واجهة CLI لوكيل.",
   "conversation.header.modelNextTurn": "بعد هذا الدور",
   "conversation.header.modelNextTurnDetail": "يُنهي {running} هذا الدور. يبدأ {next} مع الدور التالي.",

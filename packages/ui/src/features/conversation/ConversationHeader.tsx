@@ -5,7 +5,6 @@ import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { agentAccessLockLabel } from "@pokebots/ui/features/agents/agent-access";
 import { RemoteDesktopIcon } from "@pokebots/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
-import { SidePanelToggle, type SidePanelToggleProps } from "@pokebots/ui/features/conversation/SidePanel";
 import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import { useText } from "@pokebots/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -22,10 +21,8 @@ export interface ConversationHeaderProps {
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   remoteControl?: ConversationHeaderRemoteControl | undefined;
-  /** Missing when the chat has no side panel, such as a deleted channel. */
   /** The pinned messages of the chat in view. Without it, the header has no pin button. */
   pinnedMessages?: PinnedMessagesProps | undefined;
-  sidePanel?: SidePanelToggleProps | undefined;
   /**
    * The agent's sessions. The header then shows the agent as a pill with the open session. A phone
    * header has a "+" that starts a new session; a desktop one does not, the details pane has it.
@@ -168,7 +165,6 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           )}
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
-        <Show when={props.sidePanel}>{(sidePanel) => <SidePanelToggle {...sidePanel()} />}</Show>
       </div>
     </header>
   );

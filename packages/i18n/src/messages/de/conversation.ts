@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "Fernsteuerung fortsetzen",
   "conversation.header.openRemote": "Fernsteuerung öffnen",
   "conversation.header.publish": "Agenten veröffentlichen",
-  "conversation.header.browserActing": "{name} steuert den Browser",
-  "conversation.header.agentFallback": "Agent",
   "conversation.header.modelsUnavailable": "Modelle sind verfügbar, sobald eine Agenten-CLI verbunden ist.",
   "conversation.header.modelNextTurn": "Nach diesem Durchlauf",
   "conversation.header.modelNextTurnDetail": "{running} beendet diesen Durchlauf. {next} startet mit dem nächsten.",

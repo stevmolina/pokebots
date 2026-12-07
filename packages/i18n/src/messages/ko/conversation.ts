@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "원격 제어 재개",
   "conversation.header.openRemote": "원격 제어 열기",
   "conversation.header.publish": "에이전트 게시",
-  "conversation.header.browserActing": "{name}이(가) 브라우저를 제어하고 있어요",
-  "conversation.header.agentFallback": "에이전트",
   "conversation.header.modelsUnavailable": "에이전트 CLI가 연결되면 모델을 사용할 수 있어요.",
   "conversation.header.modelNextTurn": "이번 턴 이후",
   "conversation.header.modelNextTurnDetail": "{running}이(가) 이번 턴을 마치고, 다음 턴부터 {next}이(가) 시작돼요.",

@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "חידוש השליטה מרחוק",
   "conversation.header.openRemote": "פתיחת השליטה מרחוק",
   "conversation.header.publish": "פרסום הסוכן",
-  "conversation.header.browserActing": "{name} שולט בדפדפן",
-  "conversation.header.agentFallback": "סוכן",
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
   "conversation.header.modelNextTurn": "אחרי התור הזה",
   "conversation.header.modelNextTurnDetail": "{running} מסיים את התור הזה. {next} מתחיל מהתור הבא.",

@@ -52,8 +52,6 @@ export const messages = {
   "conversation.header.resumeRemote": "リモート操作を再開",
   "conversation.header.openRemote": "リモート操作を開く",
   "conversation.header.publish": "エージェントを公開",
-  "conversation.header.browserActing": "{name} がブラウザーを操作しています",
-  "conversation.header.agentFallback": "エージェント",
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",

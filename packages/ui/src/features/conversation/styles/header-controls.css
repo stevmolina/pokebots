@@ -1395,25 +1395,6 @@
   }
 }
 
-.computer-button-agent-active {
-  border-color: var(--openbot-accent);
-  background: var(--openbot-accent-soft);
-  box-shadow: 0 0 10px var(--openbot-accent-strong);
-  color: var(--openbot-accent);
-}
-
-.computer-control-dot {
-  position: absolute;
-  top: 1px;
-  inset-inline-end: 1px;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--openbot-bg-canvas);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-  animation: browser-control-pulse 1.25s ease-in-out infinite;
-}
-
 .browser-toolbar-button:active:not(:disabled) {
   transform: scale(0.92);
   transition-duration: var(--openbot-duration-fast);

@@ -51,8 +51,6 @@ export const messages = defineMessages("conversation", {
   "conversation.header.resumeRemote": "Resume remote control",
   "conversation.header.openRemote": "Open remote control",
   "conversation.header.publish": "Publish agent",
-  "conversation.header.browserActing": "{name} is controlling the browser",
-  "conversation.header.agentFallback": "Agent",
   "conversation.header.modelsUnavailable": "Models are available after an agent CLI connects.",
   "conversation.header.modelNextTurn": "After this turn",
   "conversation.header.modelNextTurnDetail": "{running} finishes this turn. {next} starts with the next one.",

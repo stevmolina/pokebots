@@ -70,7 +70,6 @@ const meta = {
       onChange: fn(),
       onReasoningEffortChange: fn(),
     },
-    sidePanel: { open: false, onToggle: fn() },
   },
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
 } satisfies Meta<typeof ConversationHeader>;
@@ -87,9 +86,6 @@ export const OfflineHost: Story = {
   args: {
     remoteControl: { enabled: false, active: false, visible: false, onOpen: fn() },
   },
-};
-export const AgentUsingBrowser: Story = {
-  args: { sidePanel: { open: true, actingAgentName: STORY_AGENT.name, onToggle: fn() } },
 };
 /** A model chosen during the turn. The picker names it; the badge says that it starts with the next turn. */
 export const ModelAfterThisTurn: Story = {
@@ -130,7 +126,7 @@ export const ManyPinnedMessages: Story = { args: { pinnedMessages: pinnedMessage
 export const NoPinnedMessages: Story = { args: { pinnedMessages: pinnedMessages([]) } };
 /**
  * A desktop chat with a long open session, in a 700px wide chat next to the details pane. The title
- * ends in an ellipsis inside the pill, and the pill keeps clear of the side panel button.
+ * ends in an ellipsis inside the pill.
  */
 export const LongSessionTitle: Story = {
   args: {
