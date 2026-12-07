@@ -430,12 +430,18 @@ function useActiveRecognition(): "system" | ModelRecognition {
   const unifiedReady = useParakeetUnifiedModel((state) => state.phase === "ready");
   const qwenReady = useQwenModel((state) => state.phase === "ready");
   const serverDictates = useVoiceServer((state) => state.server?.routes.dictation === true);
+  const automatic = useDictationLanguage((state) => state.value === AUTOMATIC_DICTATION_LANGUAGE);
   if (!modelCaptureAvailable()) return "system";
   const ready = { parakeet: parakeetReady, "parakeet-unified": unifiedReady, "qwen3-asr": qwenReady };
   if (isLocalRecognition(recognition) && ready[recognition] && localRecognitionSupported(recognition))
     return recognition;
   if (recognition === "elevenlabs" && hasKey) return "elevenlabs";
   if (recognition === "voice-server" && serverDictates) return "voice-server";
+  // The phone's recognizer hears one language, and "Automatic" gives it the first language of the
+  // phone, so Spanish on an English phone comes out as English words. Parakeet v3 finds the spoken
+  // language itself: use it for "Automatic" when it is already on the phone.
+  if (recognition === "system" && automatic && parakeetReady && localRecognitionSupported("parakeet"))
+    return "parakeet";
   return "system";
 }
 
