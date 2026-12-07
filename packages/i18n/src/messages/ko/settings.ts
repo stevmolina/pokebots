@@ -710,9 +710,12 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "답변 소리 내어 읽기",
   "settings.voice.speech.readReplies.description":
     "음성으로 메시지를 입력하면 답변을 소리 내어 읽어줘요. 다시 음성 입력을 하면 멈춰요.",
-  "settings.voice.geminiLive.title": "Gemini 4 Live (실험 기능)",
+  "settings.voice.geminiLive.title": "Gemini 4 Live (권장)",
   "settings.voice.geminiLive.description":
     "이 서버에서 지원하는 경우 Gemini로 음성 대화를 할 수 있습니다. 오디오와 에이전트의 답변은 Google로 전송됩니다. 통화는 5분 후 종료됩니다.",
+  "settings.voice.timings.title": "통화 시간 표시",
+  "settings.voice.timings.description":
+    "음성 알약 아래에 Gemini Live 통화의 각 단계에 걸린 시간과 예상 비용을 표시합니다.",
   "settings.voice.speech.codexLive.title": "Codex 라이브 음성",
   "settings.voice.speech.codexLive.description":
     "모든 에이전트와의 음성 대화는 Codex 로그인으로 OpenAI 라이브 음성을 사용해요. 음성, 요청, 에이전트의 답변은 OpenAI로 전송돼요.",

@@ -51,7 +51,14 @@ import { connectionLogText } from "./connection-log";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
 import { setWebChatBackground, useWebChatBackground } from "./web-chat-background";
-import { setWebGeminiLive, setWebLiveVoice, useWebGeminiLive, useWebLiveVoice } from "./web-live-voice";
+import {
+  setWebGeminiLive,
+  setWebGeminiLiveTimings,
+  setWebLiveVoice,
+  useWebGeminiLive,
+  useWebGeminiLiveTimings,
+  useWebLiveVoice,
+} from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
 import type { WebPush } from "./web-push";
 
@@ -380,12 +387,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           {/* The choice is kept in this browser and holds for each server that serves live voice. */}
           <SettingsSection title={t("settings.voice.live.section")}>
             <ItemGroup class="settings-modal-card">
-              <SwitchField
-                checked={webLiveVoice()}
-                onChange={(checked) => setWebLiveVoice(checked)}
-                label={t("settings.voice.speech.codexLive.title")}
-                description={t("settings.voice.speech.codexLive.serverDescription")}
-              />
+              {/* Gemini 4 Live is the main live voice: it comes first, and it wins over Codex when both are on. */}
               <Show when={props.geminiLiveAvailable}>
                 <SwitchField
                   checked={useWebGeminiLive()}
@@ -393,7 +395,19 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   label={t("settings.voice.geminiLive.title")}
                   description={t("settings.voice.geminiLive.description")}
                 />
+                <SwitchField
+                  checked={useWebGeminiLiveTimings()}
+                  onChange={setWebGeminiLiveTimings}
+                  label={t("settings.voice.timings.title")}
+                  description={t("settings.voice.timings.description")}
+                />
               </Show>
+              <SwitchField
+                checked={webLiveVoice()}
+                onChange={(checked) => setWebLiveVoice(checked)}
+                label={t("settings.voice.speech.codexLive.title")}
+                description={t("settings.voice.speech.codexLive.serverDescription")}
+              />
             </ItemGroup>
           </SettingsSection>
           <SettingsSection title={t("settings.analytics.title")}>

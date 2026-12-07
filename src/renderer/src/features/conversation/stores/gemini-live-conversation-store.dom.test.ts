@@ -15,6 +15,14 @@ it("streams conversation, dispatches one contextual task and reads the result on
   const reply = vi.fn(async () => result);
   const ask = vi.fn(async () => "delivery");
   const ready = Promise.withResolvers<void>();
+  interface PlayedNode {
+    connect(): void;
+    disconnect(): void;
+    stop: typeof stopAudio;
+    start: typeof startAudio;
+    onended?: () => void;
+  }
+  const nodes: PlayedNode[] = [];
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } });
   vi.stubGlobal(
     "AudioWorkletNode",
@@ -37,7 +45,9 @@ it("streams conversation, dispatches one contextual task and reads the result on
         return { duration: 0.1, getChannelData: () => new Float32Array(2) };
       }
       createBufferSource() {
-        return { connect() {}, disconnect() {}, stop: stopAudio, start: startAudio };
+        const node: PlayedNode = { connect() {}, disconnect() {}, stop: stopAudio, start: startAudio };
+        nodes.push(node);
+        return node;
       }
     },
   );
@@ -93,6 +103,8 @@ it("streams conversation, dispatches one contextual task and reads the result on
     receive({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm", data: "AAAAAA==" } }] } } });
     expect(startAudio).toHaveBeenCalledTimes(2);
     receive({ serverContent: { turnComplete: true } });
+    // The reply finishes playing, so a result can go to Gemini.
+    nodes.at(-1)?.onended?.();
     result = "El informe de noviembre está listo.";
     notifyCompletion?.();
     await vi.waitFor(() =>
