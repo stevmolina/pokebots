@@ -32,7 +32,9 @@ export function toolbarReconnectServers<T extends ToolbarReconnectServer>(
   activeWaiting: boolean,
 ): T[] {
   return servers.filter((server) => {
-    if (server.hostedSleep || server.hostedIssue || server.issue) return false;
+    if (server.hostedSleep || server.hostedIssue) return false;
+    // A host that restarts into an update drops the connection on purpose; its transport issue is not news.
+    if (server.issue && server.hostRestart?.state !== "restarting") return false;
     if (server.state === "incompatible") return false;
     if (server.id === activeId) return activeWaiting;
     return server.state === "connecting";

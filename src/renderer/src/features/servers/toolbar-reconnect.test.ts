@@ -45,14 +45,14 @@ describe("toolbarReconnectServers", () => {
     expect(toolbarReconnectServers(updating, "a", false).map((item) => item.id)).toEqual(["b"]);
   });
 
-  it("leaves out an updating server that has an issue", () => {
+  it("keeps a restarting server counted during a transient transport issue, but leaves out hosted or blocking issues", () => {
     const updating = [
       server({
         id: "a",
         name: "Personal VPS",
-        state: "offline",
+        state: "error",
         hostRestart: { state: "restarting" },
-        issue: { code: "update_failed" },
+        issue: { code: "network_unavailable" },
       }),
       server({
         id: "b",
@@ -61,7 +61,19 @@ describe("toolbarReconnectServers", () => {
         hostRestart: { state: "restarting" },
         hostedIssue: "plan_ended",
       }),
+      server({
+        id: "c",
+        name: "Incompatible",
+        state: "incompatible",
+        hostRestart: { state: "restarting" },
+      }),
+      server({
+        id: "d",
+        name: "Offline with issue",
+        state: "connecting",
+        issue: { code: "network_unavailable" },
+      }),
     ];
-    expect(toolbarReconnectServers(updating, "a", true)).toEqual([]);
+    expect(toolbarReconnectServers(updating, "a", true).map((item) => item.id)).toEqual(["a"]);
   });
 });
