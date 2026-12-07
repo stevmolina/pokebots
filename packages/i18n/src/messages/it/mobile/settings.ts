@@ -451,7 +451,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Ascolto",
   "mobile.settings.voice.tab.speaking": "Voce",
-  "mobile.settings.voice.tab.gptLive": "GPT dal vivo",
+  "mobile.settings.voice.tab.live": "Voce dal vivo",
   "mobile.settings.voice.pause.title": "Pausa prima dell’invio",
   "mobile.settings.voice.pause.label": "Attendi nuove parole",
   "mobile.settings.voice.pause.footer":
@@ -461,6 +461,12 @@ export const messages = {
   "mobile.settings.voice.speed.footer":
     "La velocità delle risposte che Pokebots legge ad alta voce, anche in una conversazione vocale.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (consigliato)",
+  "mobile.settings.voice.geminiLive.footer":
+    "In una conversazione vocale con un agente, Gemini 4 Live ascolta e parla quando il server lo offre, anche prima di GPT Live Voice. Il computer del server chiede a Google per ogni chiamata e la sua chiave Gemini resta lì. La tua voce e le risposte dell’agente vanno a Google. Il telefono non ascolta mentre Gemini parla: tocca Interrompi per fermare una risposta. Una chiamata termina dopo cinque minuti. Solo il proprietario di un server può usarlo.",
+  "mobile.settings.voice.geminiLive.timings": "Mostra i tempi della chiamata",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Durante una chiamata Gemini 4 Live, mostra sopra la casella del messaggio quanto dura ogni passaggio del tuo ultimo turno e il costo stimato della chiamata.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "In una conversazione vocale con un agente, GPT Live Voice ascolta e parla al posto di questo telefono. Usa l’accesso Codex (ChatGPT) del computer che esegue il server. La tua voce passa tra questo telefono e OpenAI, e OpenAI pronuncia le risposte dell’agente. Serve un server che lo supporti; gli altri server usano la voce di questo telefono.",

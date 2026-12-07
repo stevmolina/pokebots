@@ -452,7 +452,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Escuchar",
   "mobile.settings.voice.tab.speaking": "Hablar",
-  "mobile.settings.voice.tab.gptLive": "GPT en vivo",
+  "mobile.settings.voice.tab.live": "Voz en vivo",
   "mobile.settings.voice.pause.title": "Pausa antes de enviar",
   "mobile.settings.voice.pause.label": "Esperar palabras nuevas",
   "mobile.settings.voice.pause.footer":
@@ -462,6 +462,12 @@ export const messages = {
   "mobile.settings.voice.speed.footer":
     "La velocidad de las respuestas que Pokebots lee en voz alta, también en una conversación de voz.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (recomendado)",
+  "mobile.settings.voice.geminiLive.footer":
+    "En una conversación de voz con un agente, Gemini 4 Live escucha y habla cuando el servidor lo ofrece, incluso antes que GPT Live Voice. El ordenador del servidor pide a Google cada llamada y su clave de Gemini se queda allí. Tu voz y las respuestas del agente van a Google. El teléfono no escucha mientras Gemini habla: toca Interrumpir para detener una respuesta. Una llamada termina a los cinco minutos. Solo el propietario de un servidor puede usarlo.",
+  "mobile.settings.voice.geminiLive.timings": "Mostrar tiempos de la llamada",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "En una llamada de Gemini 4 Live, muestra sobre el cuadro de mensaje cuánto tarda cada paso de tu último turno y el coste estimado de la llamada.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "En una conversación de voz con un agente, GPT Live Voice escucha y habla en lugar de este teléfono. Usa la sesión de Codex (ChatGPT) del ordenador que ejecuta el servidor. Tu voz va entre este teléfono y OpenAI, y OpenAI dice las respuestas del agente. Necesita un servidor compatible; los demás servidores usan la voz de este teléfono.",

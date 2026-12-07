@@ -17,7 +17,7 @@
 //   reply language, no repeated sentences or agent calls, a quick spoken wait on agent clips, and a clean barge-in.
 //   With GEMINI_API_KEY it also asks Gemini Flash-Lite (free tier), which can only fail a clip, never pass one.
 //   A 429 of that judge keeps the pattern verdict.
-// - Cost: the list price of the Gemini Live tokens that Google reported (src/renderer/.../gemini-live-metrics.ts).
+// - Cost: the list price of the Gemini Live tokens that Google reported (packages/team-client/src/gemini-live-metrics.ts).
 //   The agent's own cost is not in it.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -34,7 +34,7 @@ import {
   estimatedUsd,
   GEMINI_LIVE_PRICE,
   type GeminiLiveUsage,
-} from "../src/renderer/src/features/conversation/stores/gemini-live-metrics";
+} from "../packages/team-client/src/gemini-live-metrics";
 import { argument } from "./channel-e2e-support";
 
 const NAME = "gemini-live-voice";

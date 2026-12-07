@@ -92,6 +92,13 @@ interface VoiceSettings {
   gptLive: boolean;
   /** The GPT live voice; null lets OpenAI choose. */
   gptLiveVoice: CodexLiveVoice | null;
+  /**
+   * A voice conversation in an agent chat uses Gemini 4 Live when the server serves it, before GPT live voice.
+   * On by default, as on desktop and the web: it became the main live voice after it passed the Voice Lab clips.
+   */
+  geminiLive: boolean;
+  /** A Gemini 4 Live call shows the time of each step and its cost above the message box. */
+  geminiLiveTimings: boolean;
 }
 
 const DEFAULT_SETTINGS: VoiceSettings = {
@@ -104,6 +111,8 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   turnPauseMs: 1_500,
   gptLive: false,
   gptLiveVoice: null,
+  geminiLive: true,
+  geminiLiveTimings: false,
 };
 
 const SETTINGS_KEY = "openbot.mobile.voice-settings.v1";
@@ -143,6 +152,9 @@ function decodeSettings(raw: string | null): VoiceSettings {
         : DEFAULT_SETTINGS.turnPauseMs,
     gptLive: value.gptLive === true,
     gptLiveVoice: isCodexLiveVoice(value.gptLiveVoice) ? value.gptLiveVoice : null,
+    // A choice saved before the switch existed is the default.
+    geminiLive: typeof value.geminiLive === "boolean" ? value.geminiLive : DEFAULT_SETTINGS.geminiLive,
+    geminiLiveTimings: value.geminiLiveTimings === true,
   };
 }
 
@@ -173,6 +185,8 @@ export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise
     turnPauseMs,
     gptLive,
     gptLiveVoice,
+    geminiLive,
+    geminiLiveTimings,
   } = {
     ...useVoiceSettings.getState(),
     ...change,
@@ -187,6 +201,8 @@ export async function saveVoiceSettings(change: Partial<VoiceSettings>): Promise
     turnPauseMs,
     gptLive,
     gptLiveVoice,
+    geminiLive,
+    geminiLiveTimings,
   };
   useVoiceSettings.setState(settings);
   await SecureStore.setItemAsync(SETTINGS_KEY, JSON.stringify(settings));

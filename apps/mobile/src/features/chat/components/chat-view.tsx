@@ -105,10 +105,12 @@ import { ChatQueueButton } from "./chat-queue-button";
 import { ChatSelectionBar } from "./chat-selection-bar";
 import { addPastedFiles, ChatDropTarget } from "./composer-paste-target";
 import { type ComposerVoice, liveVoice } from "./composer-voice";
+import { GeminiLiveTimings } from "./gemini-live-timings";
 import { useAgentModelButton } from "./use-agent-model-button";
 import { useBusySend } from "./use-busy-send";
 import type { ChatQueueController } from "./use-chat-queue";
 import { useComposerDictation, useComposerDictationWithSettings } from "./use-composer-dictation";
+import { useGeminiLiveConversation } from "./use-gemini-live-conversation";
 import { useGptLiveConversation } from "./use-gpt-live-conversation";
 import { type LiveChannel, useLiveConversation } from "./use-live-conversation";
 
@@ -753,6 +755,22 @@ export function ChatView({
   // reply is read aloud. In a channel the leader answers, or the member the words name.
   // GPT live voice takes the conversation of an agent chat when the user chose it, the server serves
   // it, and this app binary has WebRTC. A call that runs keeps it, also while the server is away.
+  // Gemini 4 Live goes before both, as on desktop and the web, when the user keeps it on and the server serves it.
+  // Its host lets only the owner start a call.
+  const geminiLiveChosen = useVoiceSettings((state) => state.geminiLive);
+  const geminiLiveTimings = useVoiceSettings((state) => state.geminiLiveTimings);
+  const serverGeminiLive = useMobileWorkspaceSelector((current) => current.canUseGeminiLive(target.serverId));
+  const geminiLive = useGeminiLiveConversation({
+    active: target.kind === "agent" && geminiLiveChosen && serverGeminiLive && server?.role === "owner",
+    enabled: isFocused && writable,
+    online: liveConnection,
+    focused: isFocused,
+    foreground: foregroundVisit,
+    agentId: target.id,
+    serverId: target.serverId,
+    requests: () => workspace().geminiLiveRequests(target.serverId),
+    showTimings: geminiLiveTimings,
+  });
   const gptLiveChosen = useVoiceSettings((state) => state.gptLive);
   const gptLiveVoice = useVoiceSettings((state) => state.gptLiveVoice);
   const serverLiveVoice = useMobileWorkspaceSelector((current) => current.canUseLiveVoice(target.serverId));
@@ -769,7 +787,7 @@ export function ChatView({
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, target.serverId),
   });
   const phoneLive = useLiveConversation({
-    enabled: isFocused && writable && !gptLive.open,
+    enabled: isFocused && writable && !gptLive.open && !geminiLive.open,
     online: liveConnection,
     focused: isFocused,
     foreground: foregroundVisit,
@@ -782,8 +800,11 @@ export function ChatView({
   });
   // A phone conversation that runs keeps the call bar until it ends, also when the server starts to
   // serve GPT live voice during it, such as at its first connection or after a host update.
-  const usesGptLive = gptLive.open || (gptLive.available && !phoneLive.open);
-  const live = usesGptLive ? gptLive : phoneLive;
+  const usesGeminiLive = geminiLive.open || (geminiLive.available && !gptLive.open && !phoneLive.open);
+  const usesGptLive = !usesGeminiLive && (gptLive.open || (gptLive.available && !phoneLive.open));
+  // Gemini and GPT live voice speak themselves, so they need no reply voice of the phone.
+  const usesCloudLive = usesGeminiLive || usesGptLive;
+  const live = usesGeminiLive ? geminiLive : usesGptLive ? gptLive : phoneLive;
   // The agent who speaks in a voice conversation: the agent of the chat, or the channel's leader, who
   // gives out the channel's tasks.
   const voiceAgent =
@@ -842,7 +863,7 @@ export function ChatView({
       return { ...liveVoice(source, voiceName, t), available: true, start: openSettings };
     return {
       ...liveVoice(source, voiceName, t),
-      start: () => (usesGptLive || replyVoiceReady() ? liveStart() : openSettings()),
+      start: () => (usesCloudLive || replyVoiceReady() ? liveStart() : openSettings()),
     };
   }, [
     liveAvailable,
@@ -860,7 +881,7 @@ export function ChatView({
     liveError,
     liveCaption,
     voiceName,
-    usesGptLive,
+    usesCloudLive,
     liveVoiceMissing,
     t,
   ]);
@@ -1584,6 +1605,9 @@ export function ChatView({
                         {note}
                       </Typography.Paragraph>
                     ))}
+                {usesGeminiLive && geminiLive.open && geminiLive.metrics ? (
+                  <GeminiLiveTimings metrics={geminiLive.metrics} />
+                ) : null}
                 {queue && !notice ? (
                   <ChatQueueButton
                     queue={queue}

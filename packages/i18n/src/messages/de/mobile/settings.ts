@@ -457,7 +457,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Zuhören",
   "mobile.settings.voice.tab.speaking": "Sprechen",
-  "mobile.settings.voice.tab.gptLive": "GPT live",
+  "mobile.settings.voice.tab.live": "Live-Stimme",
   "mobile.settings.voice.pause.title": "Pause vor dem Senden",
   "mobile.settings.voice.pause.label": "Auf neue Wörter warten",
   "mobile.settings.voice.pause.footer":
@@ -466,6 +466,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "Antworttempo",
   "mobile.settings.voice.speed.footer": "Das Tempo der Antworten, die Pokebots vorliest, auch in einem Sprachgespräch.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (empfohlen)",
+  "mobile.settings.voice.geminiLive.footer":
+    "In einem Sprachgespräch mit einem Agenten hört und spricht Gemini 4 Live, wenn der Server es bereitstellt, auch vor GPT Live Voice. Der Computer des Servers fragt bei Google für jeden Anruf an, und sein Gemini-Schlüssel bleibt dort. Deine Stimme und die Antworten des Agenten gehen an Google. Das Telefon hört nicht zu, während Gemini spricht: Tippe auf Unterbrechen, um eine Antwort zu stoppen. Ein Anruf endet nach fünf Minuten. Nur der Besitzer eines Servers kann es nutzen.",
+  "mobile.settings.voice.geminiLive.timings": "Anruf-Zeiten anzeigen",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Zeigt bei einem Gemini-4-Live-Anruf über dem Nachrichtenfeld, wie lange jeder Schritt deiner letzten Runde dauert, und die geschätzten Kosten des Anrufs.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "In einem Sprachgespräch mit einem Agenten hört und spricht GPT Live Voice anstelle dieses Telefons. Es verwendet die Codex-Anmeldung (ChatGPT) des Computers, auf dem der Server läuft. Deine Stimme geht zwischen diesem Telefon und OpenAI hin und her, und OpenAI spricht die Antworten des Agenten. Es braucht einen Server, der es unterstützt; andere Server verwenden die Stimme dieses Telefons.",

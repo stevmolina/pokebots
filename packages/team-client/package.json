@@ -49,7 +49,9 @@
     "./stored-files": "./src/stored-files.ts",
     "./workflow-decoding": "./src/workflow-decoding.ts",
     "./crm-decoding": "./src/crm-decoding.ts",
-    "./rooms-client": "./src/rooms-client.ts"
+    "./rooms-client": "./src/rooms-client.ts",
+    "./gemini-live-call": "./src/gemini-live-call.ts",
+    "./gemini-live-metrics": "./src/gemini-live-metrics.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

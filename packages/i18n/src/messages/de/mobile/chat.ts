@@ -249,6 +249,25 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice wurde beendet. Hebe die Stummschaltung auf, um es neu zu starten.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Erlaube Pokebots in den Einstellungen, das Mikrofon zu verwenden. Hebe dann die Stummschaltung auf.",
+  "mobile.chat.liveVoice.geminiUnsupported":
+    "Dieser Server stellt Gemini 4 Live nicht bereit. Aktualisiere Pokebots auf dem Computer, auf dem er läuft.",
+  "mobile.chat.liveVoice.geminiFailed":
+    "Gemini 4 Live konnte nicht starten. Hebe die Stummschaltung auf, um es erneut zu versuchen.",
+  "mobile.chat.liveVoice.geminiEnded":
+    "Gemini 4 Live wurde beendet. Hebe die Stummschaltung auf, um einen neuen Anruf zu starten.",
+  "mobile.chat.liveVoice.timings.title": "Anruf-Zeiten",
+  "mobile.chat.liveVoice.timings.turnDetect": "Zug erkannt",
+  "mobile.chat.liveVoice.timings.firstAudio": "Erstes Audio",
+  "mobile.chat.liveVoice.timings.toolFired": "Agent aufgerufen",
+  "mobile.chat.liveVoice.timings.agentFirstToken": "Erste Ausgabe des Agenten",
+  "mobile.chat.liveVoice.timings.agentDone": "Agent fertig",
+  "mobile.chat.liveVoice.timings.finalAudio": "Antwort-Audio",
+  "mobile.chat.liveVoice.timings.bargeInStop": "Unterbrechung gestoppt",
+  "mobile.chat.liveVoice.timings.ms": "{ms} ms",
+  "mobile.chat.liveVoice.timings.none": "–",
+  "mobile.chat.liveVoice.timings.cost": "Geschätzte Kosten",
+  "mobile.chat.liveVoice.timings.costValue": "{estimated}, im kostenlosen Tarif mit 0 $ berechnet",
+  "mobile.chat.liveVoice.timings.language": "Antwortsprache",
   "mobile.chat.composer.addAttachment": "Anhang hinzufügen",
   "mobile.chat.composer.ask": "{name} fragen",
   "mobile.chat.composer.stopFailed": "Der Agent konnte nicht gestoppt werden. Möglicherweise ist er bereits fertig.",

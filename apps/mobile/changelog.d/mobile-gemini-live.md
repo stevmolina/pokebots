@@ -1,0 +1,3 @@
+### Added
+
+- Voice conversations with an agent use Gemini 4 Live when the server serves it, as on desktop and the web. The phone streams your voice to Google with a one-use token from the server; the Gemini key stays on the server. Gemini answers conversation itself and sends explicit tasks to the agent, speaks the result once you are quiet, says a short "let me check" while the agent works, and keeps your language. The phone does not listen while Gemini speaks: tap Interrupt to stop a reply. Turn it off, or turn on Show call timings, in Settings > Voice > Live voice. Only the owner of a server can use it, and the server must run the version with Gemini Live and have its Gemini key set. Servers without it keep GPT live voice or the phone's voice.

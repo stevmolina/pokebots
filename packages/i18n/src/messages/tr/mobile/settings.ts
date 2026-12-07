@@ -442,7 +442,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Dinleme",
   "mobile.settings.voice.tab.speaking": "Konuşma",
-  "mobile.settings.voice.tab.gptLive": "Canlı GPT",
+  "mobile.settings.voice.tab.live": "Canlı ses",
   "mobile.settings.voice.pause.title": "Göndermeden önce duraklama",
   "mobile.settings.voice.pause.label": "Yeni kelimeleri bekle",
   "mobile.settings.voice.pause.footer":
@@ -451,6 +451,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "Yanıt hızı",
   "mobile.settings.voice.speed.footer": "Pokebots'un sesli okuduğu yanıtların hızı, sesli konuşmada da.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (önerilir)",
+  "mobile.settings.voice.geminiLive.footer":
+    "Bir ajanla sesli konuşmada sunucu sunuyorsa Gemini 4 Live dinler ve konuşur, GPT Live Voice'tan da önce. Sunucunun bilgisayarı her görüşme için Google'a sorar ve Gemini anahtarı orada kalır. Sesiniz ve ajanın yanıtları Google'a gider. Gemini konuşurken telefon dinlemez: bir yanıtı durdurmak için Kes'e dokunun. Bir görüşme beş dakika sonra biter. Yalnızca sunucunun sahibi kullanabilir.",
+  "mobile.settings.voice.geminiLive.timings": "Görüşme sürelerini göster",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Gemini 4 Live görüşmesi sırasında mesaj kutusunun üstünde son turunuzun her adımının ne kadar sürdüğünü ve görüşmenin tahmini maliyetini gösterir.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "Bir ajanla sesli konuşmada GPT Live Voice bu telefonun yerine dinler ve konuşur. Sunucuyu çalıştıran bilgisayarın Codex (ChatGPT) oturumunu kullanır. Sesiniz bu telefon ile OpenAI arasında gider ve OpenAI ajanın yanıtlarını seslendirir. Bunu destekleyen bir sunucu gerekir; diğer sunucular bu telefonun sesini kullanır.",

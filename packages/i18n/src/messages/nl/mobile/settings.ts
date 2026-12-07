@@ -359,6 +359,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Luisteren",
   "mobile.settings.voice.tab.speaking": "Spreken",
+  "mobile.settings.voice.tab.live": "Live stem",
   "mobile.settings.voice.pause.title": "Pauze voor verzenden",
   "mobile.settings.voice.pause.label": "Wachten op nieuwe woorden",
   "mobile.settings.voice.pause.footer":
@@ -367,6 +368,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "Snelheid antwoorden",
   "mobile.settings.voice.speed.footer": "De snelheid van antwoorden die Pokebots voorleest, ook in een spraakgesprek.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (aanbevolen)",
+  "mobile.settings.voice.geminiLive.footer":
+    "In een spraakgesprek met een agent luistert en spreekt Gemini 4 Live als de server het aanbiedt, ook vóór GPT Live Voice. De computer van de server vraagt Google voor elk gesprek, en zijn Gemini-sleutel blijft daar. Jouw stem en de antwoorden van de agent gaan naar Google. De telefoon luistert niet terwijl Gemini spreekt: tik op Onderbreken om een antwoord te stoppen. Een gesprek eindigt na vijf minuten. Alleen de eigenaar van een server kan het gebruiken.",
+  "mobile.settings.voice.geminiLive.timings": "Gesprekstijden tonen",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Toont tijdens een Gemini 4 Live-gesprek boven het berichtvak hoe lang elke stap van je laatste beurt duurt, en de geschatte kosten van het gesprek.",
   "mobile.settings.voice.elevenLabs.recognitionFooter":
     "Pokebots streamt je spraak met een eenmalige token naar ElevenLabs, en ElevenLabs brengt het in rekening op je account. De sleutel blijft op deze telefoon.",
   "mobile.settings.voice.elevenLabs.model.title": "Model",

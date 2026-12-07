@@ -12,6 +12,7 @@ import type {
   TestRoutineInput,
   WithdrawFeedbackResult,
 } from "@pokebots/contracts/ipc";
+import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/AttachmentCards";
 import type { AgentSkillCalls, SkillCatalogCalls } from "../../skills-port";
 import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
@@ -24,8 +25,6 @@ import type { AgentMemoriesApi } from "./memories-port";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import type { AgentRoutinesApi, RoutineResultsCalls } from "./routines-port";
 import type { CodexLivePort } from "./stores/codex-live-conversation-store";
-
-import type { GeminiLivePort } from "./stores/gemini-live-conversation-store";
 
 export interface ConversationRuntime {
   agent: Pick<

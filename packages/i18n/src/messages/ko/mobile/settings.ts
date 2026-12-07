@@ -435,7 +435,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "듣기",
   "mobile.settings.voice.tab.speaking": "말하기",
-  "mobile.settings.voice.tab.gptLive": "GPT 라이브",
+  "mobile.settings.voice.tab.live": "라이브 음성",
   "mobile.settings.voice.pause.title": "보내기 전 멈춤",
   "mobile.settings.voice.pause.label": "새 단어 대기",
   "mobile.settings.voice.pause.footer":
@@ -444,6 +444,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "답장 속도",
   "mobile.settings.voice.speed.footer": "Pokebots이 소리 내어 읽는 답장의 속도입니다. 음성 대화에도 적용됩니다.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live(권장)",
+  "mobile.settings.voice.geminiLive.footer":
+    "에이전트와 음성 대화를 할 때 서버가 제공하면 Gemini 4 Live가 듣고 말하며, GPT Live Voice보다 먼저 사용됩니다. 서버의 컴퓨터가 통화마다 Google에 요청하며, Gemini 키는 그곳에 남습니다. 음성과 에이전트의 답변은 Google로 전송됩니다. Gemini가 말하는 동안 휴대폰은 듣지 않습니다. 답변을 멈추려면 끼어들기를 탭하세요. 통화는 5분 후에 끝납니다. 서버 소유자만 사용할 수 있습니다.",
+  "mobile.settings.voice.geminiLive.timings": "통화 시간 표시",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Gemini 4 Live 통화 중에 메시지 입력란 위에 마지막 턴의 각 단계에 걸린 시간과 통화의 예상 비용을 표시합니다.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "에이전트와 음성 대화를 할 때 이 휴대폰 대신 GPT Live Voice가 듣고 말합니다. 서버를 실행하는 컴퓨터의 Codex(ChatGPT) 로그인을 사용합니다. 음성은 이 휴대폰과 OpenAI 사이를 오가며, OpenAI가 에이전트의 답변을 말합니다. 이를 지원하는 서버가 필요하며, 다른 서버는 이 휴대폰의 음성을 사용합니다.",

@@ -440,7 +440,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "האזנה",
   "mobile.settings.voice.tab.speaking": "דיבור",
-  "mobile.settings.voice.tab.gptLive": "GPT חי",
+  "mobile.settings.voice.tab.live": "קול חי",
   "mobile.settings.voice.pause.title": "השהיה לפני שליחה",
   "mobile.settings.voice.pause.label": "המתנה למילים חדשות",
   "mobile.settings.voice.pause.footer":
@@ -449,6 +449,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "מהירות תשובות",
   "mobile.settings.voice.speed.footer": "מהירות התשובות ש-Pokebots מקריא, גם בשיחה קולית.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (מומלץ)",
+  "mobile.settings.voice.geminiLive.footer":
+    "בשיחה קולית עם סוכן, Gemini 4 Live מאזין ומדבר כשהשרת מספק אותו, גם לפני GPT Live Voice. המחשב של השרת פונה אל Google בכל שיחה, ומפתח Gemini שלו נשאר שם. הקול שלכם ותשובות הסוכן נשלחים אל Google. הטלפון לא מאזין בזמן ש-Gemini מדבר: הקישו על הפרעה כדי לעצור תשובה. שיחה מסתיימת אחרי חמש דקות. רק הבעלים של שרת יכול להשתמש בזה.",
+  "mobile.settings.voice.geminiLive.timings": "הצגת זמני השיחה",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "במהלך שיחת Gemini 4 Live, מציג מעל תיבת ההודעה כמה זמן לוקח כל שלב בתור האחרון שלכם, ואת העלות המשוערת של השיחה.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "בשיחה קולית עם סוכן, GPT Live Voice מאזין ומדבר במקום הטלפון הזה. הוא משתמש בכניסה ל-Codex (ChatGPT) של המחשב שמריץ את השרת. הקול שלכם עובר בין הטלפון הזה ל-OpenAI, ו-OpenAI מקריא את תשובות הסוכן. נדרש שרת שתומך בזה; שרתים אחרים משתמשים בקול של הטלפון הזה.",
