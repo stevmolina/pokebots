@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "연결 오류",
   "mobile.workspace.status.reconnecting": "다시 연결 중",
   "mobile.workspace.status.attempt": "{limit}회 중 {attempt}회째 시도",
-  "mobile.workspace.status.attemptPrefix": "시도 ",
   "mobile.workspace.status.retryIn": "{seconds}초 후 다시 시도",
   "mobile.workspace.section.agents": "에이전트",
   "mobile.workspace.error.directoryUnavailable": "서버 디렉터리를 사용할 수 없어요.",

@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "Verbindingsfout",
   "mobile.workspace.status.reconnecting": "Opnieuw verbinden",
   "mobile.workspace.status.attempt": "Poging {attempt}/{limit}",
-  "mobile.workspace.status.attemptPrefix": "Poging ",
   "mobile.workspace.status.retryIn": "Opnieuw over {seconds} seconden",
   "mobile.workspace.section.agents": "Agents",
   "mobile.workspace.error.directoryUnavailable": "De serverlijst is niet beschikbaar.",

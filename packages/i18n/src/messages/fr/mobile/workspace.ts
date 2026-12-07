@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "Erreur de connexion",
   "mobile.workspace.status.reconnecting": "Reconnexion",
   "mobile.workspace.status.attempt": "Tentative {attempt}/{limit}",
-  "mobile.workspace.status.attemptPrefix": "Tentative ",
   "mobile.workspace.status.retryIn": "Nouvel essai dans {seconds} secondes",
   "mobile.workspace.section.agents": "Agents",
   "mobile.workspace.error.directoryUnavailable": "L’annuaire des serveurs est indisponible.",

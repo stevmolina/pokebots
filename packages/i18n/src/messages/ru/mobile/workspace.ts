@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "Ошибка подключения",
   "mobile.workspace.status.reconnecting": "Переподключение",
   "mobile.workspace.status.attempt": "Попытка {attempt}/{limit}",
-  "mobile.workspace.status.attemptPrefix": "Попытка ",
   "mobile.workspace.status.retryIn": "Повтор через {seconds} с",
   "mobile.workspace.section.agents": "Агенты",
   "mobile.workspace.error.directoryUnavailable": "Каталог сервера недоступен.",

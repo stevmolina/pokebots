@@ -8,7 +8,6 @@ export const messages = {
   "mobile.workspace.status.error": "连接错误",
   "mobile.workspace.status.reconnecting": "正在重新连接",
   "mobile.workspace.status.attempt": "第 {attempt}/{limit} 次尝试",
-  "mobile.workspace.status.attemptPrefix": "尝试 ",
   "mobile.workspace.status.retryIn": "{seconds} 秒后重试",
   "mobile.workspace.section.agents": "助手",
   "mobile.workspace.error.directoryUnavailable": "服务器目录不可用。",
