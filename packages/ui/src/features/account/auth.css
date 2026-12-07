@@ -1179,7 +1179,8 @@
     padding: 40px 20px;
   }
 
-  /* Provider and setup buttons: full-width stacked pills. */
+  /* The sign-in, provider and setup buttons are full-width stacked pills, as in Grok Bot. */
+  .account-login-primary,
   .initial-setup-actions .ui-button,
   .initial-setup-actions button {
     width: 100%;

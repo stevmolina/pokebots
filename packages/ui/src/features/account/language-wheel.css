@@ -177,11 +177,13 @@
   translate: calc(var(--openbot-space-2) * -1) 0;
 }
 
-/* On a phone the arrows would fall outside the screen: tuck them inside the wheel's edge. */
+/*
+ * On a phone the arrows fall outside the screen, or over the chosen row. A swipe and a tap on a row
+ * choose a language there, and the radios keep the arrow keys.
+ */
 @media (max-width: 480px) {
   .language-wheel-arrows {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
+    display: none;
   }
 }
 
