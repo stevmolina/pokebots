@@ -449,7 +449,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Ouvir",
   "mobile.settings.voice.tab.speaking": "Falar",
-  "mobile.settings.voice.tab.gptLive": "GPT ao vivo",
+  "mobile.settings.voice.tab.live": "Voz ao vivo",
   "mobile.settings.voice.pause.title": "Pausa antes de enviar",
   "mobile.settings.voice.pause.label": "Esperar novas palavras",
   "mobile.settings.voice.pause.footer":
@@ -459,6 +459,12 @@ export const messages = {
   "mobile.settings.voice.speed.footer":
     "A velocidade das respostas que o Pokebots lê em voz alta, também em uma conversa por voz.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (recomendado)",
+  "mobile.settings.voice.geminiLive.footer":
+    "Em uma conversa por voz com um agente, o Gemini 4 Live ouve e fala quando o servidor o oferece, também antes do GPT Live Voice. O computador do servidor pede ao Google a cada chamada, e a chave Gemini dele fica lá. Sua voz e as respostas do agente vão para o Google. O telefone não ouve enquanto o Gemini fala: toque em Interromper para parar uma resposta. Uma chamada termina após cinco minutos. Só o dono de um servidor pode usá-lo.",
+  "mobile.settings.voice.geminiLive.timings": "Mostrar tempos da chamada",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Durante uma chamada do Gemini 4 Live, mostra acima da caixa de mensagem quanto tempo cada etapa do seu último turno leva e o custo estimado da chamada.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "Em uma conversa por voz com um agente, o GPT Live Voice ouve e fala no lugar deste telefone. Ele usa o login do Codex (ChatGPT) do computador que executa o servidor. Sua voz vai entre este telefone e a OpenAI, e a OpenAI fala as respostas do agente. Precisa de um servidor compatível; os outros servidores usam a voz deste telefone.",

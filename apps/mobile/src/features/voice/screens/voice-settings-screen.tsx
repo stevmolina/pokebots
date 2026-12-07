@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
+import { geminiLiveAudioAvailable } from "@/features/chat/components/use-gemini-live-conversation";
 import { modelCaptureAvailable } from "@/features/chat/components/use-model-dictation";
 import {
   SettingsContent,
@@ -658,6 +659,48 @@ function ElevenLabsModelSection({ onChange, onError }: { onChange: () => void; o
 }
 
 /**
+ * Gemini 4 Live: its switch, on by default as on desktop and the web, and Show call timings. A server that does not
+ * serve `gemini-live-v1` keeps GPT live voice or the conversation of the phone.
+ */
+function GeminiLiveSection({ onError }: { onError: (message: string) => void }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const ready = useVoiceSettings((state) => state.ready);
+  const enabled = useVoiceSettings((state) => state.geminiLive);
+  const timings = useVoiceSettings((state) => state.geminiLiveTimings);
+  const save = (change: { geminiLive?: boolean; geminiLiveTimings?: boolean }) =>
+    void saveVoiceSettings(change).catch(() => onError(t("mobile.settings.saveFailed")));
+  return (
+    <>
+      <SettingsSection footer={t("mobile.settings.voice.geminiLive.footer")}>
+        <SettingsRow>
+          <SettingsSwitch
+            value={enabled}
+            disabled={!ready}
+            label={t("mobile.settings.voice.geminiLive.title")}
+            dark={theme === "dark"}
+            onValueChange={(geminiLive) => save({ geminiLive })}
+          />
+        </SettingsRow>
+      </SettingsSection>
+      {enabled ? (
+        <SettingsSection footer={t("mobile.settings.voice.geminiLive.timingsFooter")}>
+          <SettingsRow>
+            <SettingsSwitch
+              value={timings}
+              disabled={!ready}
+              label={t("mobile.settings.voice.geminiLive.timings")}
+              dark={theme === "dark"}
+              onValueChange={(geminiLiveTimings) => save({ geminiLiveTimings })}
+            />
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * GPT live voice, in three sections: the switch, its voice, and whether each server can run it. It
  * shows only in an app binary with WebRTC; a server without `live-voice-v1` keeps the conversation
  * of the phone.
@@ -709,8 +752,8 @@ function GptLiveSection({ onError }: { onError: (message: string) => void }) {
  * Settings > Voice, in tabs. Listening: what recognizes the user's speech, the phone's
  * recognizer, Parakeet v3, Parakeet Unified or Qwen3-ASR on the phone, or ElevenLabs Scribe, and the pause that sends the words in a
  * voice conversation. Speaking: the voice that reads replies, Supertonic 3, the default, which runs
- * on the phone as on desktop, or ElevenLabs, and the reply speed. GPT live voice: its switch, its
- * voice and the servers. Each tab lists its choices with a check mark, and the
+ * on the phone as on desktop, or ElevenLabs, and the reply speed. Live voice: Gemini 4 Live, then GPT live
+ * voice with its voice and the servers. Each tab lists its choices with a check mark, and the
  * section below has the settings of the checked choice only.
  */
 export function VoiceSettingsScreen() {
@@ -721,8 +764,8 @@ export function VoiceSettingsScreen() {
   const hasKey = useVoiceSettings((state) => state.hasElevenLabsKey);
   const serverSpeaks = useVoiceServer((state) => state.server?.routes.speech === true);
   const canRecognize = modelCaptureAvailable() || layoutPreview;
-  // What hears the user, what reads the replies, and GPT live voice: one tab each, so the page stays short.
-  const [tab, setTab] = useState<"listening" | "speaking" | "gptLive">("listening");
+  // What hears the user, what reads the replies, and live voice: one tab each, so the page stays short.
+  const [tab, setTab] = useState<"listening" | "speaking" | "live">("listening");
   const [error, setError] = useState<string | null>(null);
   const showError = useRef((message: string) => {
     setError(message);
@@ -770,6 +813,15 @@ export function VoiceSettingsScreen() {
   );
   // GPT live voice needs WebRTC, which only a newer app binary has.
   const gptLive = liveVoiceWebRtc || layoutPreview ? <GptLiveSection onError={showError} /> : null;
+  // Gemini 4 Live needs the speech module's microphone stream and PCM player.
+  const geminiLive = geminiLiveAudioAvailable() || layoutPreview ? <GeminiLiveSection onError={showError} /> : null;
+  const live =
+    geminiLive || gptLive ? (
+      <>
+        {geminiLive}
+        {gptLive}
+      </>
+    ) : null;
   // An app binary without the speech module's microphone has only the phone's recognizer.
   if (!canRecognize)
     return (
@@ -786,7 +838,7 @@ export function VoiceSettingsScreen() {
         options={[
           { value: "listening", label: t("mobile.settings.voice.tab.listening") },
           { value: "speaking", label: t("mobile.settings.voice.tab.speaking") },
-          ...(gptLive ? [{ value: "gptLive" as const, label: t("mobile.settings.voice.tab.gptLive") }] : []),
+          ...(live ? [{ value: "live" as const, label: t("mobile.settings.voice.tab.live") }] : []),
         ]}
         value={tab}
         onChange={(next) => {
@@ -810,7 +862,7 @@ export function VoiceSettingsScreen() {
       ) : tab === "speaking" ? (
         speaking
       ) : (
-        gptLive
+        live
       )}
       {error || preview.error ? (
         <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">

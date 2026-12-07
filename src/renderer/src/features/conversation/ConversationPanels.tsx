@@ -3,6 +3,8 @@ import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-run-command-v1";
+import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
+import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "@pokebots/team-client/gemini-live-metrics";
 import { classifyFailure } from "@pokebots/telemetry";
 import { buttonVariants, DropdownMenu, Folder, Maximize2, Minimize2, Plus } from "@pokebots/ui";
 import { PanelResizer } from "@pokebots/ui/components/PanelResizer";
@@ -47,8 +49,7 @@ import { createPhoneWeb } from "./phone-web";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
-import { createGeminiLiveConversation, type GeminiLivePort } from "./stores/gemini-live-conversation-store";
-import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "./stores/gemini-live-metrics";
+import { createGeminiLiveConversation } from "./stores/gemini-live-conversation-store";
 import { useGeminiLive } from "./stores/gemini-live-preference";
 import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./stores/voice-session-store";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";

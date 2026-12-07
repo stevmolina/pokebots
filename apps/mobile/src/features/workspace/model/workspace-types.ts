@@ -211,6 +211,7 @@ import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokeb
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
+import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import type { IntegrationAudience, IntegrationBearer } from "@pokebots/team-client/integration-authorization";
 import type { PlanLimits } from "@pokebots/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@pokebots/team-client/remote-peer";
@@ -1133,6 +1134,10 @@ export interface MobileWorkspaceContextValue {
   startNewChat: (agentId: string, serverId: string) => Promise<void>;
   /** True when the host advertises `live-voice-v1`: a member can talk with an agent by GPT live voice. */
   canUseLiveVoice: (serverId: string) => boolean;
+  /** The server serves Gemini 4 Live (`gemini-live-v1`): its host has a Gemini key and the switch on. */
+  canUseGeminiLive: (serverId: string) => boolean;
+  /** The token, task and reply requests of a Gemini 4 Live call to one server with `canUseGeminiLive`. */
+  geminiLiveRequests: (serverId: string) => Pick<GeminiLivePort, "token" | "ask" | "reply">;
   /** Starts GPT live voice with the WebRTC offer of the phone's peer. Only a host with `canUseLiveVoice` takes it. */
   startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
   stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
@@ -1406,6 +1411,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
+  | "canUseGeminiLive"
   | "attachmentSupport"
   | "canStartNewChat"
   | "canCompactContext"

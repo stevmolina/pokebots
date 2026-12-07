@@ -1,5 +1,5 @@
 import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
-import type { GeminiLivePort } from "./stores/gemini-live-conversation-store";
+import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import { useGeminiLiveTimings } from "./stores/gemini-live-preference";
 
 type GeminiLiveCalls = Pick<

@@ -241,7 +241,7 @@ import {
   restoreDrawerSnapshot,
   startDrawerSnapshots,
 } from "@/features/workspace/model/drawer-snapshot";
-import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
+import { publishLiveVoiceEvent, publishTeamEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
 import {
@@ -1729,6 +1729,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         publishLiveVoiceEvent(serverId, event);
         return;
       }
+      publishTeamEvent(serverId, event);
       applyLiveActivityEvent(serverId, event);
       liveState.update("approvalRequests", (current) => {
         const previous = current[serverId] ?? [];

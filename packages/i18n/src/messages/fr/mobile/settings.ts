@@ -453,7 +453,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Écoute",
   "mobile.settings.voice.tab.speaking": "Parole",
-  "mobile.settings.voice.tab.gptLive": "GPT en direct",
+  "mobile.settings.voice.tab.live": "Voix en direct",
   "mobile.settings.voice.pause.title": "Pause avant l’envoi",
   "mobile.settings.voice.pause.label": "Attendre de nouveaux mots",
   "mobile.settings.voice.pause.footer":
@@ -463,6 +463,12 @@ export const messages = {
   "mobile.settings.voice.speed.footer":
     "La vitesse des réponses qu’Pokebots lit à voix haute, aussi dans une conversation vocale.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (recommandé)",
+  "mobile.settings.voice.geminiLive.footer":
+    "Dans une conversation vocale avec un agent, Gemini 4 Live écoute et parle quand le serveur le propose, même avant GPT Live Voice. L’ordinateur du serveur demande à Google pour chaque appel, et sa clé Gemini y reste. Votre voix et les réponses de l’agent vont à Google. Le téléphone n’écoute pas pendant que Gemini parle : touchez Interrompre pour arrêter une réponse. Un appel se termine après cinq minutes. Seul le propriétaire d’un serveur peut l’utiliser.",
+  "mobile.settings.voice.geminiLive.timings": "Afficher les durées de l’appel",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Pendant un appel Gemini 4 Live, affiche au-dessus de la zone de message la durée de chaque étape de votre dernier tour, et le coût estimé de l’appel.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "Dans une conversation vocale avec un agent, GPT Live Voice écoute et parle à la place de ce téléphone. Il utilise la connexion Codex (ChatGPT) de l’ordinateur qui exécute le serveur. Votre voix passe entre ce téléphone et OpenAI, et OpenAI dit les réponses de l’agent. Il faut un serveur compatible ; les autres serveurs utilisent la voix de ce téléphone.",

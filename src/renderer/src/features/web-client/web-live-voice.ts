@@ -1,7 +1,6 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import { GEMINI_LIVE_ROUTES, geminiLiveField } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { runTeamEffect } from "@pokebots/team-client";
+import { type GeminiLivePort, geminiLiveHostRequests } from "@pokebots/team-client/gemini-live-call";
 import {
   startLiveVoice,
   startLiveVoiceThread,
@@ -11,7 +10,6 @@ import {
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
-import type { GeminiLivePort } from "../conversation/stores/gemini-live-conversation-store";
 import { useGeminiLiveTimings } from "../conversation/stores/gemini-live-preference";
 
 const WEB_LIVE_VOICE_STORAGE_KEY = "openbot:web-live-voice";
@@ -105,16 +103,7 @@ export function geminiLivePort(
   // Keep the request bound to the host on which the call started.
   const call = request();
   return {
-    token: () =>
-      call(
-        "POST",
-        GEMINI_LIVE_ROUTES.token,
-        (value) => ({
-          token: geminiLiveField(value, "token"),
-          taskSetup: isDynamicRecord(value) && value.taskSetup === true,
-        }),
-        { taskSetup: true },
-      ),
+    ...geminiLiveHostRequests(call),
     ...(onHostEvent
       ? {
           onReplyReady: ({ agentId, taskId }, listener) =>
@@ -141,22 +130,5 @@ export function geminiLivePort(
         }
       : {}),
     showTimings: useGeminiLiveTimings,
-    ask: ({ agentId, taskId }, text) =>
-      call("POST", GEMINI_LIVE_ROUTES.ask, (value) => geminiLiveField(value, "id"), {
-        agentId,
-        text,
-        ...(taskId ? { taskId } : {}),
-      }),
-    reply: (id) =>
-      call(
-        "POST",
-        GEMINI_LIVE_ROUTES.reply,
-        (value) => {
-          if (isDynamicRecord(value) && (value.answer === null || typeof value.answer === "string"))
-            return value.answer;
-          throw new Error("Invalid Gemini Live reply.");
-        },
-        { id },
-      ),
   };
 }

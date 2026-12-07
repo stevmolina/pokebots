@@ -465,7 +465,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Слушание",
   "mobile.settings.voice.tab.speaking": "Озвучивание",
-  "mobile.settings.voice.tab.gptLive": "GPT вживую",
+  "mobile.settings.voice.tab.live": "Живой голос",
   "mobile.settings.voice.pause.title": "Пауза перед отправкой",
   "mobile.settings.voice.pause.label": "Ждать новые слова",
   "mobile.settings.voice.pause.footer":
@@ -474,6 +474,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "Скорость ответов",
   "mobile.settings.voice.speed.footer": "Скорость ответов, которые Pokebots читает вслух, также в голосовом разговоре.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (рекомендуется)",
+  "mobile.settings.voice.geminiLive.footer":
+    "В голосовом разговоре с агентом Gemini 4 Live слушает и говорит, если сервер его предоставляет, в том числе раньше GPT Live Voice. Компьютер сервера запрашивает Google для каждого звонка, а его ключ Gemini остаётся там. Ваш голос и ответы агента идут в Google. Телефон не слушает, пока говорит Gemini: нажмите «Прервать», чтобы остановить ответ. Звонок заканчивается через пять минут. Пользоваться им может только владелец сервера.",
+  "mobile.settings.voice.geminiLive.timings": "Показывать время звонка",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Во время звонка Gemini 4 Live показывает над полем сообщения, сколько длится каждый шаг вашей последней реплики, и ориентировочную стоимость звонка.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "В голосовом разговоре с агентом GPT Live Voice слушает и говорит вместо этого телефона. Он использует вход Codex (ChatGPT) компьютера, на котором работает сервер. Ваш голос идёт между этим телефоном и OpenAI, а OpenAI произносит ответы агента. Нужен сервер с его поддержкой; другие серверы используют голос этого телефона.",

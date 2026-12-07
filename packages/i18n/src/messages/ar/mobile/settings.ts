@@ -467,7 +467,7 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "الاستماع",
   "mobile.settings.voice.tab.speaking": "التحدث",
-  "mobile.settings.voice.tab.gptLive": "GPT المباشر",
+  "mobile.settings.voice.tab.live": "صوت مباشر",
   "mobile.settings.voice.pause.title": "التوقف قبل الإرسال",
   "mobile.settings.voice.pause.label": "انتظار كلمات جديدة",
   "mobile.settings.voice.pause.footer":
@@ -476,6 +476,12 @@ export const messages = {
   "mobile.settings.voice.speed.title": "سرعة الردود",
   "mobile.settings.voice.speed.footer": "سرعة الردود التي يقرؤها Pokebots بصوت عالٍ، وكذلك في المحادثة الصوتية.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (موصى به)",
+  "mobile.settings.voice.geminiLive.footer":
+    "في محادثة صوتية مع وكيل، يستمع Gemini 4 Live ويتحدث عندما يقدّمه الخادم، حتى قبل GPT Live Voice. يطلب كمبيوتر الخادم من Google لكل مكالمة، ويبقى مفتاح Gemini هناك. ينتقل صوتك وردود الوكيل إلى Google. لا يستمع الهاتف أثناء حديث Gemini: اضغط على مقاطعة لإيقاف رد. تنتهي المكالمة بعد خمس دقائق. لا يستخدمه إلا مالك الخادم.",
+  "mobile.settings.voice.geminiLive.timings": "إظهار توقيتات المكالمة",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "أثناء مكالمة Gemini 4 Live، يعرض فوق مربع الرسالة المدة التي تستغرقها كل خطوة من دورك الأخير، والتكلفة التقديرية للمكالمة.",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "في محادثة صوتية مع وكيل، يستمع GPT Live Voice ويتحدث بدلًا من هذا الهاتف. يستخدم تسجيل دخول Codex (ChatGPT) على الكمبيوتر الذي يشغّل الخادم. ينتقل صوتك بين هذا الهاتف وOpenAI، وتنطق OpenAI ردود الوكيل. يحتاج إلى خادم يدعمه؛ الخوادم الأخرى تستخدم صوت هذا الهاتف.",

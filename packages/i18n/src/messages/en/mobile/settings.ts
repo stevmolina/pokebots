@@ -444,7 +444,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
   "mobile.settings.voice.tab.listening": "Listening",
   "mobile.settings.voice.tab.speaking": "Speaking",
-  "mobile.settings.voice.tab.gptLive": "GPT live",
+  "mobile.settings.voice.tab.live": "Live voice",
   "mobile.settings.voice.pause.title": "Pause before sending",
   "mobile.settings.voice.pause.label": "Wait for new words",
   "mobile.settings.voice.pause.footer":
@@ -453,6 +453,12 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.speed.title": "Reply speed",
   "mobile.settings.voice.speed.footer": "The speed of replies that Pokebots reads aloud, also in a voice conversation.",
   "mobile.settings.voice.speed.value": "{speed}×",
+  "mobile.settings.voice.geminiLive.title": "Gemini 4 Live (recommended)",
+  "mobile.settings.voice.geminiLive.footer":
+    "In a voice conversation with an agent, Gemini 4 Live listens and speaks when the server serves it, also before GPT live voice. The server's computer asks Google for each call, and its Gemini key stays there. Your voice and the agent's replies go to Google. The phone does not listen while Gemini speaks: tap Interrupt to stop a reply. A call ends after five minutes. Only the owner of a server can use it.",
+  "mobile.settings.voice.geminiLive.timings": "Show call timings",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "During a Gemini 4 Live call, shows above the message box how long each step of your latest turn takes, and the estimated cost of the call.",
   "mobile.settings.voice.gptLive.title": "GPT live voice",
   "mobile.settings.voice.gptLive.footer":
     "In a voice conversation with an agent, GPT live voice listens and speaks instead of this phone. It uses the Codex (ChatGPT) sign-in of the computer that runs the server. Your voice goes between this phone and OpenAI, and OpenAI speaks the agent's replies. It needs a server that supports it; other servers use the voice of this phone.",
