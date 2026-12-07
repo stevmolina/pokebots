@@ -10,7 +10,7 @@ import {
   recoveryAttempt,
   recoveryCountdown,
   serverStatusLabel,
-  showsOnline,
+  showsConnectionStatus,
 } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
@@ -88,8 +88,7 @@ export function ConnectionStatus({
   usable?: boolean;
 }) {
   const { t } = useText();
-  const shown =
-    server && (usable ? server.state !== "online" : !server.initialConnectionPending && !showsOnline(server));
+  const shown = showsConnectionStatus(server);
   return (
     <ConnectionStatusReveal value={shown ? server : null} collapseOnHide>
       {(displayed) =>

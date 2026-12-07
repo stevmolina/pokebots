@@ -25,6 +25,16 @@ export function showsOnline(server: Pick<MobileServer, "state" | "resuming"> | u
   return server?.state === "online" || server?.resuming === true;
 }
 
+/**
+ * Whether a chat shows the connection line under it. Not while the app opens its first connection, and
+ * not during a quiet resume: those count as online. A usable chat changes only the line's text.
+ */
+export function showsConnectionStatus(
+  server: Pick<MobileServer, "state" | "resuming" | "initialConnectionPending"> | undefined,
+): server is NonNullable<typeof server> {
+  return server !== undefined && !server.initialConnectionPending && !showsOnline(server);
+}
+
 /** Chat actions can wait for an active recovery. A suspended recovery needs user action first. */
 export function canUseChatActions(server: Pick<MobileServer, "state"> | undefined, writable: boolean): boolean {
   return writable && server !== undefined && server.state !== "error";
