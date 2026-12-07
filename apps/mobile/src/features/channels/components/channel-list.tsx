@@ -27,7 +27,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
@@ -301,8 +301,9 @@ export const ChannelListRow = memo(function ChannelListRow({
   const pinBlocked = useMobileWorkspaceSelector(
     ({ pinnedAgentIds, pinnedChannelIds }) => !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, channel.id),
   );
-  const disconnected = useMobileWorkspaceSelector(
-    ({ servers }) => !servers.some((server) => server.id === serverId && showsOnline(server)),
+  // A reconnect in progress keeps full color: only a truly unreachable server mutes its channels.
+  const disconnected = useMobileWorkspaceSelector(({ servers }) =>
+    showsOffline(servers.find((server) => server.id === serverId)),
   );
   // Each long press mounts the Android menu again, so it opens even if an earlier one did not close.
   const [menuKey, setMenuKey] = useState(0);

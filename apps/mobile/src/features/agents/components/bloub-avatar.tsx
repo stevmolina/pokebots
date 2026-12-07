@@ -41,7 +41,7 @@ import {
 } from "@/features/workspace/components/use-connection-appearance";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { showsOffline } from "@/features/workspace/model/server-status";
 import { useMotionPreference } from "@/shared/lib/motion";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { LANDING_PORTRAITS } from "../model/landing-portraits";
@@ -103,8 +103,9 @@ function LiveBloubAvatar({
   const serverId = useMobileWorkspaceSelector(
     (workspace) => hostId ?? workspace.agents.find((agent) => agent.id === agentId)?.serverId,
   );
-  const disconnected = useMobileWorkspaceSelector(
-    (workspace) => !workspace.servers.some((server) => server.id === serverId && showsOnline(server)),
+  // A reconnect in progress keeps full color: only a truly unreachable server mutes its agents.
+  const disconnected = useMobileWorkspaceSelector((workspace) =>
+    showsOffline(workspace.servers.find((server) => server.id === serverId)),
   );
   return (
     <BloubAvatarPreview

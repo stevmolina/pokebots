@@ -4,6 +4,8 @@ import { useState } from "react";
 import { type ColorValue, Pressable, View } from "react-native";
 import Animated, { cubicBezier, Easing, ReduceMotion, withTiming } from "react-native-reanimated";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
+import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { showsOffline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -74,7 +76,6 @@ export interface ChatActivitySpec {
   accessibilityLabel: string;
   agent?: Pick<MobileAgent, "id" | "serverId" | "avatarHue" | "avatarSeed" | "avatarColor">;
   mood: AvatarMood;
-  online: boolean;
   animateAvatar: boolean;
   shimmer: boolean;
   /** Opens every thought of the turn. Absent when the chat cannot show them. */
@@ -94,6 +95,10 @@ export function ChatActivityRow({
   const reducedMotion = useReducedMotion();
   const [pressed, setPressed] = useState(false);
   const { onPress } = spec;
+  // A reconnect in progress keeps full color: only a truly unreachable server mutes the picture.
+  const pictureMuted = useMobileWorkspaceSelector((current) =>
+    showsOffline(current.servers.find((server) => server.id === spec.agent?.serverId)),
+  );
   // The same views with or without `onPress`, so the row does not enter again when its turn starts.
   return (
     <Animated.View entering={activityEntering} exiting={activityExiting}>
@@ -128,7 +133,7 @@ export function ChatActivityRow({
               color={spec.agent.avatarColor}
               seed={spec.agent.avatarSeed}
               size={36}
-              disconnected={!spec.online}
+              disconnected={pictureMuted}
               mood={spec.mood}
               animateIdle={spec.animateAvatar}
             />

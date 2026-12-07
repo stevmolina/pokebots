@@ -8,7 +8,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
-import { showsOnline } from "@/features/workspace/model/server-status";
+import { showsOffline } from "@/features/workspace/model/server-status";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -74,7 +74,7 @@ export function HiddenChatsScreen() {
           agents={members}
           size={46}
           serverId={activeServer.id}
-          disconnected={!showsOnline(activeServer)}
+          disconnected={showsOffline(activeServer)}
         />
       ),
       show: () => {
