@@ -615,7 +615,7 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   font-size: var(--openbot-text-lg);
 }
 
-/* "Connected" is green here, as in the Grok Bot list: it is the state, not a quiet word. */
+/* "Connected" uses the success colour, as in the Grok Bot list: it is the state, not a quiet word. */
 .marketplace-app-row-status > .marketplace-built-in-connected {
   color: var(--openbot-success-text);
 }
