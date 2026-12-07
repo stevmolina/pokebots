@@ -16,7 +16,8 @@
 // OPENBOT_IOS_PERSONAL_NAME (default Pokebots), OPENBOT_BRAND_NAME (default Pokebots), OPENBOT_IOS_TEAM_ID.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,12 +126,59 @@ process.stdout.write(`Building ${bundleId} for ${target.name} with team ${team}.
 
 const require = createRequire(join(mobileRoot, "package.json"));
 const expo = require.resolve("expo/bin/cli");
-if (!argv.includes("--skip-prebuild")) run("node", [expo, "prebuild", "--platform", "ios", "--clean"]);
+// Keep Xcode data outside ios/, which prebuild --clean removes.
+const cacheRoot = join(mobileRoot, ".expo/ios-personal");
+const derivedData = join(cacheRoot, "DerivedData-Release");
+const stamp = join(mobileRoot, "ios/.pokebots-personal-fingerprint");
+const workspace = join(mobileRoot, `ios/${env.OPENBOT_IOS_PERSONAL_NAME}.xcworkspace`);
+const legacyDerivedData = join(mobileRoot, "ios/DerivedData-personal");
+if (existsSync(legacyDerivedData)) {
+  mkdirSync(cacheRoot, { recursive: true });
+  const destination = existsSync(derivedData)
+    ? join(mkdtempSync(join(cacheRoot, "legacy-")), "DerivedData-personal")
+    : derivedData;
+  renameSync(legacyDerivedData, destination);
+  process.stdout.write(`Preserved the old Xcode cache at ${destination}.\n`);
+}
 
-const derivedData = join(mobileRoot, "ios/DerivedData-personal");
+if (argv.includes("--skip-prebuild")) {
+  // The caller takes responsibility for the generated project. Do not certify it for the next run.
+  rmSync(stamp, { force: true });
+} else {
+  // Strict native fingerprints include config, native modules, plugins and configured extra sources.
+  // CNG mode excludes generated ios/ from the inputs.
+  Object.assign(process.env, env);
+  const { createProjectHashAsync } = await import("expo/fingerprint");
+  const nativeHash = await createProjectHashAsync(mobileRoot, {
+    platforms: ["ios"],
+    preset: "strict",
+    concurrentIoLimit: 2,
+    ignorePaths: ["ios/**/*"],
+  });
+  const fingerprint = createHash("sha256")
+    .update("personal-prebuild-v1\0")
+    .update(nativeHash)
+    .update(readFileSync(join(mobileRoot, "../../bun.lock")))
+    .digest("hex");
+  const previous = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
+  const ready =
+    existsSync(join(workspace, "contents.xcworkspacedata")) &&
+    existsSync(join(mobileRoot, "ios/Pods/Manifest.lock")) &&
+    existsSync(join(mobileRoot, "ios/build/generated/autolinking/autolinking.json"));
+  if (previous !== fingerprint || !ready) {
+    // A failed or interrupted prebuild must never be treated as complete.
+    rmSync(stamp, { force: true });
+    run("node", [expo, "prebuild", "--platform", "ios", "--clean"]);
+    mkdirSync(join(mobileRoot, "ios"), { recursive: true });
+    writeFileSync(stamp, `${fingerprint}\n`);
+  } else {
+    process.stdout.write("Native inputs unchanged; reusing the generated iOS project.\n");
+  }
+}
+
 run("xcodebuild", [
   "-workspace",
-  join(mobileRoot, `ios/${env.OPENBOT_IOS_PERSONAL_NAME}.xcworkspace`),
+  workspace,
   "-scheme",
   env.OPENBOT_IOS_PERSONAL_NAME ?? "Pokebots",
   "-configuration",
