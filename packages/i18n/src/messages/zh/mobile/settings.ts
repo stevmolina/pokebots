@@ -431,7 +431,8 @@ export const messages = {
   "mobile.settings.voice.geminiLive.footer":
     "在与智能体的语音对话中，服务器提供 Gemini 4 Live 时，由它聆听和说话，优先于 GPT Live Voice。服务器所在的电脑为每次通话向 Google 请求，其 Gemini 密钥保留在那里。你的声音和智能体的回复会发送给 Google。Gemini 说话时手机不会聆听：点按“打断”可停止回复。通话五分钟后结束。只有服务器的所有者可以使用。",
   "mobile.settings.voice.geminiLive.timings": "显示通话耗时",
-  "mobile.settings.voice.geminiLive.timingsFooter": "在 Gemini 4 Live 通话期间，在消息框上方显示你最近一轮每一步的耗时，以及通话的预估费用。",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "在 Gemini 4 Live 通话期间，在消息框上方显示你最近一轮每一步的耗时，以及通话的预估费用。",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "在与智能体的语音对话中，GPT Live Voice 代替这部手机聆听和说话。它使用运行服务器的电脑上的 Codex（ChatGPT）登录。你的声音在这部手机和 OpenAI 之间传输，由 OpenAI 说出智能体的回复。需要支持它的服务器；其他服务器使用这部手机的语音。",

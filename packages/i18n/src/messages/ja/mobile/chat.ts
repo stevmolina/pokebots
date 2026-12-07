@@ -246,7 +246,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice が停止しました。ミュートを解除すると再開します。",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "設定で Pokebots にマイクの使用を許可してから、ミュートを解除して再試行してください。",
-  "mobile.chat.liveVoice.geminiUnsupported": "このサーバーは Gemini 4 Live を提供していません。サーバーを実行しているコンピューターの Pokebots を更新してください。",
+  "mobile.chat.liveVoice.geminiUnsupported":
+    "このサーバーは Gemini 4 Live を提供していません。サーバーを実行しているコンピューターの Pokebots を更新してください。",
   "mobile.chat.liveVoice.geminiFailed": "Gemini 4 Live を開始できませんでした。ミュートを解除して再試行してください。",
   "mobile.chat.liveVoice.geminiEnded": "Gemini 4 Live が停止しました。ミュートを解除すると新しい通話を始めます。",
   "mobile.chat.liveVoice.timings.title": "通話のタイミング",

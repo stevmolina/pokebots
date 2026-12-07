@@ -242,7 +242,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice가 중지되었습니다. 음소거를 해제하면 다시 시작합니다.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "설정에서 Pokebots이 마이크를 사용하도록 허용하세요. 그런 다음 음소거를 해제하여 다시 시도하세요.",
-  "mobile.chat.liveVoice.geminiUnsupported": "이 서버는 Gemini 4 Live를 제공하지 않습니다. 서버를 실행하는 컴퓨터에서 Pokebots을 업데이트하세요.",
+  "mobile.chat.liveVoice.geminiUnsupported":
+    "이 서버는 Gemini 4 Live를 제공하지 않습니다. 서버를 실행하는 컴퓨터에서 Pokebots을 업데이트하세요.",
   "mobile.chat.liveVoice.geminiFailed": "Gemini 4 Live를 시작할 수 없습니다. 음소거를 해제하여 다시 시도하세요.",
   "mobile.chat.liveVoice.geminiEnded": "Gemini 4 Live가 중지되었습니다. 음소거를 해제하면 새 통화를 시작합니다.",
   "mobile.chat.liveVoice.timings.title": "통화 시간",

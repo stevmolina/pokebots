@@ -321,8 +321,7 @@ export const messages = {
   "mobile.chat.liveVoice.gptEnded": "توقّف GPT Live Voice. ألغِ كتم الميكروفون لبدئه مرة أخرى.",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "اسمح لـ Pokebots باستخدام الميكروفون في الإعدادات. ثم ألغِ الكتم للمحاولة مرة أخرى.",
-  "mobile.chat.liveVoice.geminiUnsupported":
-    "هذا الخادم لا يقدّم Gemini 4 Live. حدّث Pokebots على الكمبيوتر الذي يشغّله.",
+  "mobile.chat.liveVoice.geminiUnsupported": "هذا الخادم لا يقدّم Gemini 4 Live. حدّث Pokebots على الكمبيوتر الذي يشغّله.",
   "mobile.chat.liveVoice.geminiFailed": "تعذّر بدء Gemini 4 Live. ألغِ كتم الميكروفون للمحاولة مرة أخرى.",
   "mobile.chat.liveVoice.geminiEnded": "توقّف Gemini 4 Live. ألغِ كتم الميكروفون لبدء مكالمة جديدة.",
   "mobile.chat.liveVoice.timings.title": "توقيتات المكالمة",

@@ -457,7 +457,8 @@ export const messages = {
   "mobile.settings.voice.geminiLive.footer":
     "エージェントとの音声会話では、サーバーが提供している場合、Gemini 4 Live が聞き取り、話します。GPT Live Voice よりも優先されます。サーバーのコンピューターが通話ごとに Google に要求し、Gemini キーはそこに残ります。あなたの声とエージェントの返信は Google に送られます。Gemini が話している間、スマートフォンは聞き取りません。返信を止めるには「割り込む」をタップします。通話は 5 分で終了します。サーバーの所有者だけが使えます。",
   "mobile.settings.voice.geminiLive.timings": "通話のタイミングを表示",
-  "mobile.settings.voice.geminiLive.timingsFooter": "Gemini 4 Live の通話中、直前のターンの各ステップにかかった時間と、通話の推定費用をメッセージ欄の上に表示します。",
+  "mobile.settings.voice.geminiLive.timingsFooter":
+    "Gemini 4 Live の通話中、直前のターンの各ステップにかかった時間と、通話の推定費用をメッセージ欄の上に表示します。",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
     "エージェントとの音声会話では、このスマートフォンの代わりに GPT Live Voice が聞き取り、話します。サーバーを実行しているコンピューターの Codex（ChatGPT）のサインインを使います。あなたの声はこのスマートフォンと OpenAI の間で送られ、OpenAI がエージェントの返信を話します。対応したサーバーが必要です。ほかのサーバーではこのスマートフォンの音声を使います。",
