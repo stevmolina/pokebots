@@ -33,6 +33,7 @@ import {
 } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
+import { sidebarBotRowClick } from "./sidebar-thread-list";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
 
 /** How a chat shows: a row of the open list, or a face of the collapsed dock. */
@@ -100,8 +101,16 @@ function useWaitText() {
       : t(SIDEBAR_WAIT_TITLE[wait.reason]);
 }
 
-function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
-  const { agentThreadsOpen, props, toggleAgentThreads } = useSidebarScope();
+function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: () => boolean): ChatView {
+  const {
+    agentThreadsOpen,
+    agentTreeThreadsOpen,
+    openAgentThreads,
+    openAgentTreeThreads,
+    props,
+    toggleAgentThreads,
+    toggleAgentTreeThreads,
+  } = useSidebarScope();
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
@@ -179,13 +188,21 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
       const id = agent().id;
       const hasThreads = !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0;
       const current = wait();
-      const lanes = props.threadLanes;
-      if (current && lanes && current.threadId !== MAIN_THREAD_ID) {
-        lanes.onOpenThread(id, current.threadId);
-        if (hasThreads && !agentThreadsOpen(id)) toggleAgentThreads(id);
-      } else {
-        props.onSelectAgent(id);
-        if (hasThreads) toggleAgentThreads(id);
+      const inTree = tree() && !props.compact && !props.largeTitle && props.agentThreads !== undefined;
+      const plan = sidebarBotRowClick({
+        waitThreadId: current?.threadId,
+        hasLanes: props.threadLanes !== undefined,
+        hasThreads,
+        threadsOpen: inTree ? agentTreeThreadsOpen(id) : agentThreadsOpen(id),
+      });
+      if (plan.target === "wait-thread") props.threadLanes?.onOpenThread(id, current?.threadId ?? MAIN_THREAD_ID);
+      else props.onSelectAgent(id);
+      if (plan.threads === "toggle") {
+        if (inTree) toggleAgentTreeThreads(id);
+        else toggleAgentThreads(id);
+      } else if (plan.threads === "open") {
+        if (inTree) openAgentTreeThreads(id);
+        else openAgentThreads(id);
       }
     },
     prefetch: () => {
@@ -267,7 +284,7 @@ export function SidebarChatRow(rowProps: {
       <Match when={agent()}>
         {(profile) => (
           <SidebarChatView
-            view={useAgentView(profile, pinned)}
+            view={useAgentView(profile, pinned, () => rowProps.tree === true)}
             look={rowProps.look}
             note={rowProps.note}
             card={rowProps.card}

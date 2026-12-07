@@ -18,8 +18,8 @@ import {
   type SidebarThreadListMode,
   sidebarThreadList,
   sidebarThreadListMode,
+  sidebarTreeSessions,
   THREAD_CARD_OPEN_DELAY,
-  THREAD_LIST_LIMIT,
   threadIsLive,
 } from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
@@ -118,13 +118,14 @@ function SessionTree(props: {
   agentId: string;
   agentName: string;
   threads: readonly ThreadItem[];
-  expanded: boolean;
+  open: boolean;
 }) {
   const { format, t } = useText();
   // The sidebar clock ticks each minute, so the ages move on.
   const { snoozeClock } = useSidebarScope();
-  const sorted = createMemo(() => props.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-  const shown = () => (props.expanded ? sorted() : sorted().slice(0, THREAD_LIST_LIMIT));
+  const [all, setAll] = createSignal(false);
+  const list = createMemo(() => sidebarTreeSessions({ threads: props.threads, open: props.open, showAll: all() }));
+  const shown = () => list().shown;
   return (
     <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
       <For each={shown()} keyed={(thread) => thread.id}>
@@ -152,6 +153,18 @@ function SessionTree(props: {
           );
         }}
       </For>
+      <Show when={list().pill}>
+        <li>
+          <Button
+            variant="ghost"
+            class="sidebar-thread-more sidebar-tree-more"
+            aria-expanded={all() ? "true" : "false"}
+            onClick={() => setAll(!all())}
+          >
+            <span>{all() ? t("sidebar.threads.less") : t("sidebar.threads.more", { count: list().hidden })}</span>
+          </Button>
+        </li>
+      </Show>
     </ul>
   );
 }
@@ -251,10 +264,11 @@ export function SidebarAgentThreads(threadProps: {
   onCardChange?: ((open: boolean) => void) | undefined;
 }) {
   const { t } = useText();
-  const { agentThreadsOpen, toggleAgentThreads } = useSidebarScope();
+  const { agentThreadsOpen, agentTreeThreadsOpen, toggleAgentThreads, toggleAgentTreeThreads } = useSidebarScope();
   // The list is read once for each change, not again by each part that shows it.
   const threads = createMemo(() => threadProps.model.threads(threadProps.agentId));
-  const expanded = () => agentThreadsOpen(threadProps.agentId);
+  const expanded = () =>
+    threadProps.tree === true ? agentTreeThreadsOpen(threadProps.agentId) : agentThreadsOpen(threadProps.agentId);
   // Live threads open the list by themselves; the chevron opens it for every thread.
   const mode = createMemo(() => sidebarThreadListMode(threads(), expanded()));
   const [card, setCard] = createSignal(false);
@@ -342,7 +356,8 @@ export function SidebarAgentThreads(threadProps: {
         onClick={(event: MouseEvent) => {
           event.stopPropagation();
           close();
-          toggleAgentThreads(threadProps.agentId);
+          if (threadProps.tree === true) toggleAgentTreeThreads(threadProps.agentId);
+          else toggleAgentThreads(threadProps.agentId);
         }}
       >
         <ChevronRight class="sidebar-threads-toggle-icon" aria-hidden="true" />
@@ -369,7 +384,7 @@ export function SidebarAgentThreads(threadProps: {
           agentId={threadProps.agentId}
           agentName={threadProps.agentName}
           threads={threads()}
-          expanded={expanded()}
+          open={expanded()}
         />
       </Show>
       <ThreadCard

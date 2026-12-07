@@ -1,7 +1,9 @@
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import {
+  sidebarBotRowClick,
   sidebarThreadList,
   sidebarThreadListMode,
+  sidebarTreeSessions,
   THREAD_CARD_OPEN_DELAY,
   threadIsLive,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
@@ -46,6 +48,70 @@ describe("sidebarThreadListMode", () => {
 describe("THREAD_CARD_OPEN_DELAY", () => {
   it("opens the hover preview card quickly", () => {
     expect(THREAD_CARD_OPEN_DELAY).toBe(250);
+  });
+});
+
+describe("sidebarBotRowClick", () => {
+  const click = (over: Partial<Parameters<typeof sidebarBotRowClick>[0]> = {}) =>
+    sidebarBotRowClick({ hasLanes: true, hasThreads: true, threadsOpen: true, ...over });
+
+  it("flips the sessions of a bot that shows them, and shows them again", () => {
+    expect(click()).toEqual({ target: "agent", threads: "toggle" });
+    expect(click({ threadsOpen: false })).toEqual({ target: "agent", threads: "toggle" });
+    expect(click({ waitThreadId: "main" })).toEqual({ target: "agent", threads: "toggle" });
+    expect(click({ hasLanes: false })).toEqual({ target: "agent", threads: "toggle" });
+  });
+
+  it("opens a waiting side thread and only shows its sessions", () => {
+    expect(click({ waitThreadId: "side-1" })).toEqual({ target: "wait-thread", threads: "open" });
+    expect(click({ waitThreadId: "side-1", threadsOpen: false })).toEqual({ target: "wait-thread", threads: "open" });
+    expect(click({ waitThreadId: "side-1", hasLanes: false })).toEqual({ target: "agent", threads: "toggle" });
+  });
+
+  it("does nothing with the sessions of a bot that has none", () => {
+    expect(click({ hasThreads: false })).toEqual({ target: "agent", threads: "keep" });
+    expect(click({ hasThreads: false, waitThreadId: "side-1" })).toEqual({ target: "wait-thread", threads: "keep" });
+  });
+
+  it("flips again and again with no stuck state", () => {
+    let open = true;
+    const seen: boolean[] = [];
+    for (let round = 0; round < 4; round += 1) {
+      const plan = click({ threadsOpen: open });
+      if (plan.threads === "toggle") open = !open;
+      seen.push(open);
+    }
+    expect(seen).toEqual([false, true, false, true]);
+  });
+});
+
+describe("sidebarTreeSessions", () => {
+  const five = ["t5", "t1", "t4", "t2", "t3"].map((id, index) => ({
+    ...thread(id, "idle"),
+    updatedAt: `2026-11-2${9 - index}T12:00:00.000Z`,
+  }));
+  const two = five.slice(0, 2);
+
+  it("shows no session of a hidden bot, for a bot with few and a bot with many", () => {
+    expect(sidebarTreeSessions({ threads: two, open: false, showAll: false }).shown).toEqual([]);
+    expect(sidebarTreeSessions({ threads: five, open: false, showAll: false }).shown).toEqual([]);
+    expect(sidebarTreeSessions({ threads: five, open: false, showAll: true }).shown).toEqual([]);
+  });
+
+  it("shows the newest three of an open bot, and all after Show more", () => {
+    const cut = sidebarTreeSessions({ threads: five, open: true, showAll: false });
+    expect(ids(cut.shown)).toEqual(["t5", "t1", "t4"]);
+    expect(cut.hidden).toBe(2);
+    expect(cut.pill).toBe(true);
+    const all = sidebarTreeSessions({ threads: five, open: true, showAll: true });
+    expect(all.shown).toHaveLength(5);
+    expect(all.pill).toBe(true);
+  });
+
+  it("shows all sessions of a bot with few, with no pill", () => {
+    const list = sidebarTreeSessions({ threads: two, open: true, showAll: false });
+    expect(list.shown).toHaveLength(2);
+    expect(list.pill).toBe(false);
   });
 });
 

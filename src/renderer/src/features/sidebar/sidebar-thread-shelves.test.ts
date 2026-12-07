@@ -4,9 +4,18 @@ import {
   retainReconnectingThread,
   type SidebarThreadActivity,
   type SidebarThreadPreference,
+  sidebarLegacySnooze,
   sidebarShelfOrder,
   sidebarShelfSortTime,
+  sidebarStaleThreadPatch,
+  sidebarThreadActivity,
+  sidebarThreadPreference,
+  sidebarThreadSettlePatch,
   sidebarThreadShelf,
+  sidebarThreadShelfGroups,
+  sidebarThreadSnoozePatch,
+  sidebarThreadUnsettlePatch,
+  sidebarThreadWakePatch,
   threadSnoozeUntil,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { describe, expect, it } from "vitest";
@@ -14,10 +23,22 @@ import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-ma
 
 const now = Date.parse("2026-12-06T03:00:00Z");
 const day = 24 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
 
 function activity(phase: SidebarThreadActivity["phase"], eventAt = now - 1000, unread = false): SidebarThreadActivity {
   return { phase, eventAt, unread };
 }
+
+function row(key: string, thread: SidebarThreadActivity, preference: SidebarThreadPreference = {}) {
+  return { key, activity: thread, preference };
+}
+
+const shelvesOf = (
+  rows: readonly { key: string; activity: SidebarThreadActivity; preference: SidebarThreadPreference }[],
+) =>
+  Object.fromEntries(
+    sidebarThreadShelfGroups(rows, now).map((group) => [group.shelf, group.rows.map((item) => item.key)]),
+  );
 
 describe("Active thread shelves", () => {
   it("keeps shelves in the same order and puts questions, failures and limits in Needs you", () => {
@@ -53,13 +74,13 @@ describe("Active thread shelves", () => {
     expect(sidebarThreadShelf(activity("done", now), snoozed, now + day)).toBe("done");
   });
 
-  it("sorts work by start time, snoozes by wake time, and the other shelves by the newest relevant event", () => {
+  it("sorts work by the latest activity, snoozes by wake time, and the other shelves by the newest relevant event", () => {
     const a = { ...activity("working", now), startedAt: now - 10_000 };
     const b = { ...activity("working", now - 1000), startedAt: now - 5000 };
     const settle = { settledAt: now - 500 };
     const snoozeA: SidebarThreadPreference = { snoozed: { at: now, until: now + day } };
     const snoozeB: SidebarThreadPreference = { snoozed: { at: now, until: now + 2 * day } };
-    expect(sidebarShelfSortTime("working", b, {})).toBeGreaterThan(sidebarShelfSortTime("working", a, {}));
+    expect(sidebarShelfSortTime("working", a, {})).toBeGreaterThan(sidebarShelfSortTime("working", b, {}));
     expect(sidebarShelfSortTime("snoozed", b, snoozeB)).toBeLessThan(sidebarShelfSortTime("snoozed", a, snoozeA));
     for (const shelf of ["needs", "done", "settled"] as const) {
       expect(sidebarShelfSortTime(shelf, a, {})).toBeGreaterThan(sidebarShelfSortTime(shelf, b, {}));
@@ -73,6 +94,329 @@ describe("Active thread shelves", () => {
     expect(threadSnoozeUntil("threeHours", monday)).toBe(new Date(2026, 11, 7, 20).getTime());
     expect(threadSnoozeUntil("tomorrow", monday)).toBe(new Date(2026, 11, 8, 9).getTime());
     expect(threadSnoozeUntil("monday", monday)).toBe(new Date(2026, 11, 14, 9).getTime());
+  });
+
+  it("wakes a snooze on the next Monday when today is Sunday", () => {
+    const sunday = new Date(2026, 11, 6, 22).getTime();
+    expect(threadSnoozeUntil("monday", sunday)).toBe(new Date(2026, 11, 7, 9).getTime());
+    expect(threadSnoozeUntil("tomorrow", sunday)).toBe(new Date(2026, 11, 7, 9).getTime());
+  });
+});
+
+describe("A session moves through the shelves", () => {
+  it("goes to Working when it starts, to Done when its turn ends, and to Settled after three idle days", () => {
+    let shown = sidebarThreadActivity(activity("idle", now - day), undefined, now);
+    expect(sidebarThreadShelf(shown, {}, now)).toBe("settled");
+
+    shown = sidebarThreadActivity({ ...activity("working", now - day), startedAt: now }, shown, now);
+    expect(sidebarThreadShelf(shown, {}, now)).toBe("working");
+
+    // The turn ends: the host still reports the old event time, and this client counts the change as an event.
+    shown = sidebarThreadActivity(activity("done", now - day), shown, now);
+    expect(shown.eventAt).toBe(now);
+    expect(sidebarThreadShelf(shown, {}, now)).toBe("done");
+
+    expect(sidebarThreadShelf(shown, {}, now + 72 * hour)).toBe("settled");
+    expect(sidebarThreadShelf(shown, {}, now + 72 * hour - 1)).toBe("done");
+  });
+
+  it("keeps a session that needs the user out of Working and Done", () => {
+    for (const phase of ["waiting", "failed", "limited"] as const) {
+      expect(sidebarThreadShelf(activity(phase, now), {}, now)).toBe("needs");
+      expect(sidebarThreadShelf(activity(phase, now), { reopenedAt: now }, now)).toBe("needs");
+      expect(sidebarThreadShelf({ ...activity(phase, now), startedAt: now }, {}, now)).toBe("needs");
+    }
+  });
+
+  it("lets a pin win over a question, a snooze and a settle", () => {
+    const pinned = { pinned: true, settledAt: now, snoozed: { at: now, until: now + day } };
+    for (const phase of ["waiting", "failed", "limited", "working", "done", "idle"] as const) {
+      expect(sidebarThreadShelf(activity(phase, now), pinned, now)).toBe("pinned");
+    }
+    expect(shelvesOf([row("a", activity("waiting", now), pinned)])).toMatchObject({ pinned: ["a"] });
+  });
+});
+
+describe("Settle and Unsettle", () => {
+  const settledAt = now - 1000;
+
+  it("brings a settled session back for a new event, a new user message or a new turn", () => {
+    expect(sidebarThreadShelf(activity("done", now - 2000), { settledAt }, now)).toBe("settled");
+    expect(sidebarThreadShelf(activity("done", now), { settledAt }, now)).toBe("done");
+    expect(sidebarThreadShelf({ ...activity("done", now - 2000), userAt: now }, { settledAt }, now)).toBe("done");
+    expect(sidebarThreadShelf({ ...activity("done", now - 2000), startedAt: now }, { settledAt }, now)).toBe("done");
+    expect(sidebarThreadShelf(activity("waiting", now), { settledAt }, now)).toBe("needs");
+  });
+
+  it("clears the settle that the activity left behind, and keeps the one that still holds", () => {
+    expect(sidebarStaleThreadPatch({ activity: activity("done", now), settledAt, now })).toEqual({
+      settledAt: undefined,
+    });
+    expect(sidebarStaleThreadPatch({ activity: activity("done", now - 2000), settledAt, now })).toBeUndefined();
+    expect(sidebarStaleThreadPatch({ activity: activity("done", now), now })).toBeUndefined();
+  });
+
+  it("keeps an unsettled session in Done while it is recent, then lets it settle again", () => {
+    const reopened = { reopenedAt: now };
+    expect(sidebarThreadShelf(activity("done", now - 4 * day), reopened, now)).toBe("done");
+    expect(sidebarThreadShelf(activity("idle", now - 4 * day), reopened, now)).toBe("done");
+    expect(sidebarThreadShelf(activity("done", now - 4 * day), reopened, now + 72 * hour)).toBe("settled");
+  });
+
+  it("flips between Settled and Done as the user settles and unsettles the same session", () => {
+    const session = activity("done", now - 2000);
+    let preference: SidebarThreadPreference = {};
+    const expectShelf = (shelf: string) => expect(sidebarThreadShelf(session, preference, now)).toBe(shelf);
+
+    for (let round = 0; round < 3; round += 1) {
+      preference = { ...preference, ...sidebarThreadSettlePatch(session, now) };
+      expectShelf("settled");
+      expect(sidebarStaleThreadPatch({ activity: session, ...preference, now })).toBeUndefined();
+
+      preference = { ...preference, ...sidebarThreadUnsettlePatch(now) };
+      expectShelf("done");
+      expect(sidebarStaleThreadPatch({ activity: session, ...preference, now })).toBeUndefined();
+    }
+  });
+
+  it("settles a session whose host clock runs ahead of this one", () => {
+    // The host stamped its last event a minute into this client's future.
+    const session = activity("done", now + 60_000);
+    const patch = sidebarThreadSettlePatch(session, now);
+    expect(patch.settledAt).toBe(now + 60_000);
+    expect(sidebarThreadShelf(session, patch, now)).toBe("settled");
+    expect(sidebarStaleThreadPatch({ activity: session, ...patch, now })).toBeUndefined();
+  });
+
+  it("settles a session that works, and brings it back when the turn goes on", () => {
+    const working = { ...activity("working", now - 2000), startedAt: now - 2000 };
+    const patch = sidebarThreadSettlePatch(working, now);
+    expect(sidebarThreadShelf(working, patch, now)).toBe("settled");
+    const later = { ...working, eventAt: now + 1 };
+    expect(sidebarThreadShelf(later, patch, now)).toBe("working");
+    expect(sidebarStaleThreadPatch({ activity: later, ...patch, now })).toEqual({ settledAt: undefined });
+  });
+});
+
+describe("Snooze and Wake", () => {
+  const snoozed = { snoozed: { at: now - 1000, until: now + hour } };
+
+  it("keeps a session snoozed until the time comes", () => {
+    expect(sidebarThreadShelf(activity("done", now - 2000), snoozed, now)).toBe("snoozed");
+    expect(sidebarThreadShelf(activity("done", now - 2000), snoozed, now + hour - 1)).toBe("snoozed");
+    expect(sidebarThreadShelf(activity("done", now - 2000), snoozed, now + hour)).toBe("done");
+    expect(sidebarStaleThreadPatch({ activity: activity("done", now - 2000), ...snoozed, now: now + hour })).toEqual({
+      snoozed: undefined,
+    });
+  });
+
+  it("wakes early for a new user message and for a question, a failure or a limit that is newer", () => {
+    expect(sidebarThreadShelf({ ...activity("done", now - 2000), userAt: now }, snoozed, now)).toBe("done");
+    for (const phase of ["waiting", "failed", "limited"] as const) {
+      expect(sidebarThreadShelf(activity(phase, now), snoozed, now)).toBe("needs");
+      expect(sidebarThreadShelf(activity(phase, now - 2000), snoozed, now)).toBe("snoozed");
+      expect(sidebarStaleThreadPatch({ activity: activity(phase, now), ...snoozed, now })).toEqual({
+        snoozed: undefined,
+      });
+    }
+  });
+
+  it("does not wake for a background event, an unread reply or a turn that is still running", () => {
+    for (const phase of ["working", "done", "idle"] as const) {
+      expect(sidebarThreadShelf(activity(phase, now), snoozed, now)).toBe("snoozed");
+      expect(sidebarThreadShelf(activity(phase, now, true), snoozed, now)).toBe("snoozed");
+      expect(sidebarStaleThreadPatch({ activity: activity(phase, now, true), ...snoozed, now })).toBeUndefined();
+    }
+  });
+
+  it("puts a snoozed session back in its own shelf when it wakes", () => {
+    expect(sidebarThreadShelf(activity("done", now - 2000), sidebarThreadWakePatch(), now)).toBe("done");
+    expect(sidebarThreadShelf(activity("waiting", now - 2000), sidebarThreadWakePatch(), now)).toBe("needs");
+  });
+
+  it("snoozes a session whose host clock runs ahead of this one", () => {
+    const session = { ...activity("done", now + 60_000), userAt: now + 60_000 };
+    const patch = sidebarThreadSnoozePatch("hour", session, now);
+    expect(patch.snoozed?.at).toBe(now + 60_000);
+    expect(patch.snoozed?.until).toBe(now + 60_000 + hour);
+    expect(sidebarThreadShelf(session, patch, now)).toBe("snoozed");
+    expect(sidebarStaleThreadPatch({ activity: session, ...patch, now })).toBeUndefined();
+  });
+
+  it("snoozes a settled session, and the snooze ends the settle", () => {
+    const patch = sidebarThreadSnoozePatch("threeHours", activity("done", now - 2000), now);
+    expect(patch).toEqual({ settledAt: undefined, snoozed: { at: now, until: now + 3 * hour } });
+    expect(sidebarThreadShelf(activity("done", now - 2000), patch, now)).toBe("snoozed");
+  });
+
+  it("flips between Snoozed and its own shelf as the user snoozes and wakes the same session", () => {
+    const session = activity("done", now - 2000);
+    let preference: SidebarThreadPreference = {};
+    for (let round = 0; round < 3; round += 1) {
+      preference = { ...preference, ...sidebarThreadSnoozePatch("hour", session, now) };
+      expect(sidebarThreadShelf(session, preference, now)).toBe("snoozed");
+      expect(sidebarStaleThreadPatch({ activity: session, ...preference, now })).toBeUndefined();
+      preference = { ...preference, ...sidebarThreadWakePatch() };
+      expect(sidebarThreadShelf(session, preference, now)).toBe("done");
+    }
+  });
+
+  it("orders Done by the reopen time when it is later than the event", () => {
+    const a = row("a", activity("done", now - 9000), { reopenedAt: now - 500 });
+    const b = row("b", activity("done", now - 1000), { reopenedAt: now - 9000 });
+    expect(sidebarShelfSortTime("done", a.activity, a.preference)).toBe(now - 500);
+    expect(sidebarShelfSortTime("done", b.activity, b.preference)).toBe(now - 1000);
+    const groups = sidebarThreadShelfGroups([b, a], now);
+    expect(groups.find((group) => group.shelf === "done")?.rows.map((item) => item.key)).toEqual(["a", "b"]);
+  });
+});
+
+describe("A legacy snooze of the main chat", () => {
+  it("keeps the time this client first saw the marker, so a new user message wakes it", () => {
+    const quiet = activity("done", now - 2000);
+    const first = sidebarLegacySnooze(undefined, now + hour, quiet);
+    expect(first).toEqual({ at: now - 2000, until: now + hour });
+
+    const afterSend = { ...quiet, userAt: now };
+    const held = sidebarLegacySnooze(first, now + hour, afterSend);
+    expect(held).toEqual(first);
+    const preference = sidebarThreadPreference({ stored: {}, activity: afterSend, legacySnooze: held });
+    expect(sidebarThreadShelf(afterSend, preference, now)).toBe("done");
+  });
+
+  it("starts again when the marker names another time", () => {
+    const quiet = activity("done", now - 2000);
+    const first = sidebarLegacySnooze(undefined, now + hour, quiet);
+    expect(sidebarLegacySnooze(first, now + day, quiet)).toEqual({ at: now - 2000, until: now + day });
+  });
+
+  it("lets the stored preference win over the legacy pin and snooze", () => {
+    const session = activity("done", now - 2000);
+    const legacySnooze = { at: now - 2000, until: now + hour };
+    expect(sidebarThreadPreference({ stored: {}, activity: session, legacyPinned: true, legacySnooze })).toEqual({
+      pinned: true,
+      snoozed: legacySnooze,
+    });
+    expect(
+      sidebarThreadPreference({
+        stored: { pinned: false, snoozed: { at: now, until: now + day } },
+        activity: session,
+        legacyPinned: true,
+        legacySnooze,
+      }),
+    ).toEqual({ pinned: false, snoozed: { at: now, until: now + day } });
+  });
+});
+
+describe("The order inside each shelf", () => {
+  const groups = (rows: Parameters<typeof sidebarThreadShelfGroups>[0]) =>
+    Object.fromEntries(sidebarThreadShelfGroups(rows, now).map((group) => [group.shelf, group.rows.map((r) => r.key)]));
+
+  it("lists the shelves in their order, also the empty ones", () => {
+    expect(sidebarThreadShelfGroups([], now).map((group) => group.shelf)).toEqual([...sidebarShelfOrder]);
+  });
+
+  it("puts the session worked on most recently on top of Working", () => {
+    const long = { ...activity("working", now - 1000), startedAt: now - 3 * hour };
+    const fresh = { ...activity("working", now - 2 * hour), startedAt: now - 60_000 };
+    // The long turn still writes: it is the one worked on most recently, so it comes first.
+    expect(groups([row("fresh", fresh), row("long", long)])).toMatchObject({ working: ["long", "fresh"] });
+    // A turn that starts now, before its first event, sorts by its start.
+    const justStarted = { ...activity("working", now - 2 * hour), startedAt: now };
+    expect(groups([row("long", long), row("just-started", justStarted)])).toMatchObject({
+      working: ["just-started", "long"],
+    });
+  });
+
+  it("puts the latest event first in Needs you, Done, Pinned and Settled", () => {
+    const older = row("older", activity("done", now - 5000));
+    const newer = row("newer", activity("done", now - 1000));
+    expect(groups([older, newer])).toMatchObject({ done: ["newer", "older"] });
+    expect(
+      groups([
+        { ...older, preference: { pinned: true } },
+        { ...newer, preference: { pinned: true } },
+      ]),
+    ).toMatchObject({ pinned: ["newer", "older"] });
+    const waiting = (key: string, eventAt: number) => row(key, activity("waiting", eventAt));
+    expect(groups([waiting("older", now - 5000), waiting("newer", now - 1000)])).toMatchObject({
+      needs: ["newer", "older"],
+    });
+    // Settled by the user: the later settle comes first, whatever the event time of each row.
+    const settled = (key: string, settledAt: number) => row(key, activity("done", now - 9000), { settledAt });
+    expect(groups([settled("a", now - 5000), settled("b", now - 1000)])).toMatchObject({ settled: ["b", "a"] });
+    // Settled by three idle days: the later event comes first.
+    const quiet = (key: string, eventAt: number) => row(key, activity("done", eventAt));
+    expect(groups([quiet("older", now - 4 * day), quiet("newer", now - 3 * day - 1)])).toMatchObject({
+      settled: ["newer", "older"],
+    });
+  });
+
+  it("puts the session that wakes soonest first in Snoozed", () => {
+    const snooze = (key: string, until: number) =>
+      row(key, activity("done", now - 2000), { snoozed: { at: now, until } });
+    expect(
+      groups([snooze("later", now + day), snooze("soonest", now + hour), snooze("later-still", now + 2 * day)]),
+    ).toMatchObject({ snoozed: ["soonest", "later", "later-still"] });
+  });
+
+  it("keeps sessions with the same time in the order of their keys", () => {
+    const same = activity("done", now - 1000);
+    expect(groups([row("b", same), row("a", same), row("c", same)])).toMatchObject({ done: ["a", "b", "c"] });
+  });
+});
+
+describe("Rows stay where they are", () => {
+  it("does not move a session when nothing about it changed", () => {
+    const host = { ...activity("working", now - 5000), startedAt: now - 5000 };
+    const first = sidebarThreadActivity(host, undefined, now);
+    const again = sidebarThreadActivity(host, first, now + 60_000);
+    expect(again).toEqual(first);
+    expect(sidebarThreadShelf(again, {}, now + 60_000)).toBe("working");
+  });
+
+  it("keeps the order of the shelf when another session changes", () => {
+    const rows = [
+      row("a", activity("done", now - 3000)),
+      row("b", activity("done", now - 2000)),
+      row("c", activity("done", now - 1000)),
+    ];
+    const before = shelvesOf(rows);
+    const after = shelvesOf([...rows, row("d", activity("working", now))]);
+    expect(after.done).toEqual(before.done);
+  });
+
+  it("starts the clock of a session that works again, when the host names no work", () => {
+    const first = sidebarThreadActivity(activity("working", now - hour), undefined, now - hour);
+    expect(first.startedAt).toBe(now - hour);
+    const done = sidebarThreadActivity(activity("done", now - hour), first, now - 30 * 60_000);
+    expect(done.startedAt).toBeUndefined();
+    // The same thread works again an hour later. Its turn starts now, not when it first worked.
+    const again = sidebarThreadActivity(activity("working", now - hour), done, now);
+    expect(again.startedAt).toBe(now);
+    expect(sidebarShelfSortTime("working", again, {})).toBe(now);
+  });
+
+  it("keeps the start of a turn that goes on, and takes a new start for a new turn", () => {
+    const first = sidebarThreadActivity(
+      { ...activity("working", now - 5000), workId: "turn-1" },
+      undefined,
+      now - 5000,
+    );
+    expect(first.startedAt).toBe(now - 5000);
+    const same = sidebarThreadActivity({ ...activity("working", now), workId: "turn-1" }, first, now);
+    expect(same.startedAt).toBe(now - 5000);
+    expect(same.eventAt).toBe(now);
+    const next = sidebarThreadActivity({ ...activity("working", now), workId: "turn-2" }, same, now + 1000);
+    expect(next.startedAt).toBe(now + 1000);
+  });
+
+  it("counts a change of phase or of work as an event, and never goes back in time", () => {
+    const first = sidebarThreadActivity(activity("done", now - 5000), undefined, now - 5000);
+    const working = sidebarThreadActivity(activity("working", now - 5000), first, now);
+    expect(working.eventAt).toBe(now);
+    const older = sidebarThreadActivity(activity("working", now - 9000), working, now + 1000);
+    expect(older.eventAt).toBe(now);
   });
 });
 
@@ -92,6 +436,21 @@ it("holds the displayed activity, unread mark and shelf clock until the server r
   const restored = retainReconnectingThread(done, later, now + day);
   expect(restored).toBe(done);
   expect(sidebarThreadShelf(restored.activity, snoozed, now + day)).toBe("done");
+});
+
+it("keeps a reconnecting session in its shelf and leaves its settle and snooze alone", () => {
+  const previous = { activity: activity("working", now, true), title: "Review checklist", reconnectAt: undefined };
+  const next = {
+    activity: { ...activity("done", now + 1), reconnecting: true },
+    title: "Review checklist",
+    reconnectAt: undefined,
+  };
+  const held = retainReconnectingThread(next, previous, now);
+  const rows = [{ key: "a", ...held, preference: { settledAt: now - 5000 } }];
+  expect(sidebarThreadShelfGroups(rows, now + 4 * day)[2]).toMatchObject({ shelf: "working", rows: [{ key: "a" }] });
+  expect(
+    sidebarStaleThreadPatch({ activity: held.activity, settledAt: now - 5000, now: now + 4 * day }),
+  ).toBeUndefined();
 });
 
 it("merges side threads from each machine even when agent and thread IDs match", () => {
