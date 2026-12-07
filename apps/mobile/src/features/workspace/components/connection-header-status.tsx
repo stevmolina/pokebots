@@ -90,9 +90,7 @@ export function ConnectionHeaderStatus({
   return (
     // Keep this native toolbar slot mounted: removing it would cut off the exit animation.
     <View className="justify-center" style={fill ? { flex: 1, minWidth: 0, height: 44 } : { width: 164, height: 44 }}>
-      <ConnectionStatusReveal
-        value={showsConnectionStatus(server) ? server : null}
-      >
+      <ConnectionStatusReveal value={showsConnectionStatus(server) ? server : null}>
         {(displayed) => <StatusText server={displayed} />}
       </ConnectionStatusReveal>
     </View>
