@@ -1037,7 +1037,16 @@ export const UnifiedRows: Story = {
       reconnecting: () => false,
     },
   },
-  decorators: [(Story) => <div style={{ width: "300px", height: "100vh" }}>{Story()}</div>],
+  decorators: [
+    (Story) => (
+      <div
+        data-session-style={new URLSearchParams(window.location.search).get("sessionStyle") ?? "today"}
+        style={{ width: "300px", height: "100vh" }}
+      >
+        {Story()}
+      </div>
+    ),
+  ],
 };
 
 /** Each button sets one state, so the badge lands, rolls its digits, closes, and the X lands. */

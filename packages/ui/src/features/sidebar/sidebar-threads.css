@@ -442,3 +442,142 @@
     transition: transform var(--openbot-duration-slow) var(--openbot-ease-out);
   }
 }
+
+/* --- Prototype: session styles under a bot. The story picks one with data-session-style. --- */
+
+/* The line sits under the centre of the bot face; titles start at the bot name. */
+[data-session-style] .sidebar.sidebar-chat {
+  --tree-line-x: calc(var(--tree-inset) + var(--tree-face) / 2);
+  --tree-text-x: calc(var(--tree-inset) + var(--tree-face) + var(--tree-gap));
+  --tree-line: color-mix(in srgb, var(--openbot-text-primary) 14%, transparent);
+}
+
+[data-session-style]:not([data-session-style="today"]) .sidebar-tree-list > li {
+  position: relative;
+}
+
+[data-session-style]:not([data-session-style="today"], [data-session-style="card"])
+  .sidebar-chat
+  .sidebar-tree-session.ui-button {
+  width: calc(100% - var(--tree-text-x) + var(--tree-inset));
+  margin-inline-start: calc(var(--tree-text-x) - var(--tree-inset));
+}
+
+/* 1. Timeline: one line from the face down, a small ring on each session. */
+[data-session-style="timeline"] .sidebar-tree-list {
+  padding-top: 0;
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--tree-line-x) - 0.75px);
+  width: 1.5px;
+  background: var(--tree-line);
+  content: "";
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li:first-child::before {
+  inset-block-start: -6px;
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li:last-child::before {
+  inset-block-end: 50%;
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li::after {
+  position: absolute;
+  inset-block-start: calc(50% - 4px);
+  inset-inline-start: calc(var(--tree-line-x) - 4px);
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--openbot-text-primary) 28%, transparent);
+  border-radius: 999px;
+  background: var(--openbot-bg-sidebar);
+  content: "";
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li:has([data-unread])::after {
+  border-color: var(--openbot-text-primary);
+  background: var(--openbot-text-primary);
+}
+
+[data-session-style="timeline"] .sidebar-tree-list > li:has([aria-current])::after {
+  border-color: var(--openbot-accent);
+  background: var(--openbot-accent);
+}
+
+/* 2. Branch: the line turns into each session with a soft corner. */
+[data-session-style="branch"] .sidebar-tree-list {
+  padding-top: 0;
+}
+
+[data-session-style="branch"] .sidebar-tree-list > li::before {
+  position: absolute;
+  inset-block: -1px;
+  inset-inline-start: calc(var(--tree-line-x) - 0.75px);
+  width: 1.5px;
+  background: var(--tree-line);
+  content: "";
+}
+
+[data-session-style="branch"] .sidebar-tree-list > li:first-child::before {
+  inset-block-start: -6px;
+}
+
+[data-session-style="branch"] .sidebar-tree-list > li:last-child::before {
+  display: none;
+}
+
+[data-session-style="branch"] .sidebar-tree-list > li::after {
+  position: absolute;
+  inset-block-start: -1px;
+  height: calc(50% + 1px);
+  inset-inline-start: calc(var(--tree-line-x) - 0.75px);
+  width: 14px;
+  box-sizing: border-box;
+  border-block-end: 1.5px solid var(--tree-line);
+  border-inline-start: 1.5px solid var(--tree-line);
+  border-end-start-radius: 8px;
+  content: "";
+}
+
+[data-session-style="branch"] .sidebar-tree-list > li:first-child::after {
+  inset-block-start: -6px;
+  height: calc(50% + 6px);
+}
+
+/* 3. Rail: one quiet line beside the sessions, no marks. */
+[data-session-style="rail"] .sidebar-tree-list {
+  padding-top: 0;
+}
+
+[data-session-style="rail"] .sidebar-tree-list > li::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--tree-line-x) - 0.75px);
+  width: 1.5px;
+  background: var(--tree-line);
+  content: "";
+}
+
+[data-session-style="rail"] .sidebar-tree-list > li:has([aria-current])::before {
+  background: var(--openbot-accent);
+}
+
+[data-session-style="rail"] .sidebar-tree-list > li:has([data-unread]:not([aria-current]))::before {
+  background: var(--openbot-text-primary);
+}
+
+/* 4. Card: the sessions sit in one soft panel under the bot text. */
+[data-session-style="card"] .sidebar-tree-list {
+  margin: 0 var(--tree-inset) 6px calc(var(--tree-text-x) - 4px);
+  border-radius: var(--openbot-radius-lg);
+  background: color-mix(in srgb, var(--openbot-text-primary) 4%, transparent);
+  padding: 3px;
+}
+
+[data-session-style="card"] .sidebar-chat .sidebar-tree-session.ui-button {
+  padding-inline: 6px;
+}
