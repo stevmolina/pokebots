@@ -358,6 +358,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "أقصى",
   "mobile.agent.runtime.effort.ultra": "فائق",
   "mobile.agent.runtime.retryModels": "إعادة محاولة النماذج",
+  "mobile.agent.calmModel.new": "جديد",
+  "mobile.agent.calmModel.olderModels": "نماذج أقدم",
+  "mobile.agent.calmModel.noMatches": "لا توجد نماذج تطابق بحثك.",
   "mobile.agent.runtime.loadingModels": "جارٍ تحميل النماذج…",
   "mobile.agent.runtime.noModels": "لا نماذج متاحة لهذا المزوّد.",
   "mobile.agent.runtime.searchModels": "البحث في النماذج",
@@ -662,7 +665,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "جارٍ إعادة الاتصال بـ {name}.",
   "mobile.agent.machines.empty": "لا يوجد وكلاء على أجهزتك بعد.",
   "mobile.agent.machines.onlineCount": "{count} من {total} متصل",
-  "mobile.agent.machines.switchHint": "يعرض أجهزتك",
   "mobile.agent.list.waiting.label": {
     zero: "يحتاج إليك، لا وكلاء",
     one: "يحتاج إليك، وكيل واحد",

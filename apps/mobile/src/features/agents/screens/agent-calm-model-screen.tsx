@@ -1,4 +1,3 @@
-import { PICKER_PROVIDERS } from "@pokebots/contracts/agent-providers";
 import {
   type AgentModelOption,
   type AgentProviderId,
@@ -9,14 +8,20 @@ import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import Search from "lucide-react-native/icons/search";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { AgentSpeedField } from "@/features/agents/components/agent-host-fields";
 import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { withAccountModels } from "@/features/agents/model/agent-model-picker";
+import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
+import { PreviewGlass, usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import {
   SettingsContent,
@@ -27,14 +32,19 @@ import {
 import { type MobileAgent, useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { APP_FONT } from "@/shared/lib/app-font";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
+/** The height of the search field at the bottom of the sheet. */
+const SEARCH_HEIGHT = 48;
+
 /**
- * The agent's model in the new design, as the design preview shows it: every model of the server in
- * one list, grouped by provider under its logo, then the reasoning and the speed of the chosen model.
- * A tap saves at once, as the Runtime page saves its model. The Runtime page stays under Edit for
- * the provider account and the other settings.
+ * The agent's model in the new design, laid out as the Connect apps sheet of the reference: provider
+ * chips on top (the agent's provider first), the agent's model first with its reasoning and speed
+ * right under it, the server's older models folded under one row, and a search over every provider
+ * at the bottom. A tap saves at once, as the Runtime page saves its model. The Runtime page stays
+ * under "More model settings" for the provider account and the other settings.
  */
 export function AgentCalmModelScreen() {
   const { t } = useText();
@@ -63,6 +73,11 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
   // One save at a time: a second tap before the first answer does nothing.
   const pending = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // The provider chip that is open. Null opens the agent's provider.
+  const [chip, setChip] = useState<AgentProviderId | null>(null);
+  const [search, setSearch] = useState("");
+  const [showOlder, setShowOlder] = useState(false);
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const models = useQuery({
     queryKey: queryKeys.agentModels(queryScope, serverId),
     queryFn: () => workspace.loadAgentModels(serverId),
@@ -81,8 +96,6 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     ...withAccountModels(models.data?.filter((option) => option.provider === agent.provider) ?? [], accountModels),
   ];
   // An agent of a provider that the server names itself, such as a custom agent, keeps the Runtime page.
-  const groups = agent.foreignProvider ? [] : groupByProvider(allModels);
-  const selected = allModels.find((option) => option.provider === agent.provider && option.id === agent.model);
 
   async function choose(option: AgentModelOption): Promise<void> {
     if (saving || !available) return;
@@ -128,102 +141,241 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     }
   }
 
+  const current = agent.provider;
+  const providers = current && !agent.foreignProvider ? modelSheetProviders(allModels, current) : [];
+  const shownProvider = chip && providers.includes(chip) ? chip : current;
+  const searching = search.trim() !== "";
+  const rows =
+    shownProvider && !agent.foreignProvider
+      ? modelSheetRows(allModels, {
+          provider: shownProvider,
+          selection: { provider: current ?? shownProvider, id: agent.model },
+          search,
+        })
+      : null;
+
+  const selectedRow = rows?.selected;
+  const otherRows = rows?.main ?? [];
+  const hasRows = Boolean(selectedRow) || otherRows.length > 0 || (rows?.older.length ?? 0) > 0;
+
+  const modelRow = (option: AgentModelOption, on: boolean) => (
+    <SettingsRow
+      key={`${option.provider}:${option.id}`}
+      checked={on}
+      disclosure={false}
+      disabled={saving}
+      leading={<ProviderMark provider={option.provider} size={22} />}
+      // A search lists every provider, so each row names its own.
+      supportingText={searching ? providerDisplayName(option.provider) : undefined}
+      trailing={
+        on ? (
+          <Check size={18} color={accent} strokeWidth={2} />
+        ) : option.listing === "new" ? (
+          <Typography type="body-xs" className="text-grouped-secondary">
+            {t("mobile.agent.calmModel.new")}
+          </Typography>
+        ) : null
+      }
+      onPress={() => void choose(option)}
+    >
+      <Typography.Paragraph numberOfLines={1}>{shortModelName(option)}</Typography.Paragraph>
+    </SettingsRow>
+  );
+
+  // The bar of this screen is solid (see its layout), so the list starts below it with no blur. The
+  // search field floats over the end of the list.
   return (
-    <SettingsContent>
-      {error ? <SettingsNote>{error}</SettingsNote> : null}
-      {!available ? (
-        <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
-      ) : models.isError ? (
+    <>
+      <SettingsContent headerOverlaysContent={false}>
+        {error ? <SettingsNote>{error}</SettingsNote> : null}
+        {!available ? (
+          <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
+        ) : models.isError ? (
+          <SettingsSection>
+            <SettingsRow disclosure={false} onPress={() => void models.refetch()}>
+              <Typography.Paragraph>{t("mobile.agent.runtime.retryModels")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : models.isPending ? (
+          <SettingsNote>{t("mobile.agent.runtime.loadingModels")}</SettingsNote>
+        ) : providers.length === 0 || !rows ? (
+          <SettingsNote>{t("mobile.agent.runtime.noModels")}</SettingsNote>
+        ) : (
+          <>
+            {providers.length > 1 ? (
+              <ProviderChips
+                providers={providers}
+                value={searching ? null : (shownProvider ?? null)}
+                onChange={(provider) => {
+                  setChip(provider);
+                  setShowOlder(false);
+                }}
+              />
+            ) : null}
+            {selectedRow ? (
+              <SettingsSection>
+                {modelRow(selectedRow, true)}
+                {selectedRow.reasoningEffortConfigurable !== false &&
+                selectedRow.supportedReasoningEfforts.length > 1 ? (
+                  <View className="gap-2 py-3">
+                    <Typography type="body-xs" className="px-4 text-grouped-secondary">
+                      {t("mobile.agent.runtime.reasoning")}
+                    </Typography>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <PreviewChips
+                        options={selectedRow.supportedReasoningEfforts.map((effort) => ({
+                          id: effort,
+                          label: t(EFFORT_LABELS[effort]),
+                        }))}
+                        value={agent.reasoningEffort ?? selectedRow.defaultReasoningEffort}
+                        onChange={(effort) => void chooseEffort(effort)}
+                      />
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </SettingsSection>
+            ) : null}
+            {selectedRow?.fastServiceTier && !searching ? (
+              <AgentSpeedField agent={agent} server={host} available={available} model={selectedRow} />
+            ) : null}
+            {otherRows.length > 0 || rows.older.length > 0 ? (
+              <SettingsSection>
+                {otherRows.map((option) => modelRow(option, false))}
+                {rows.older.length > 0 ? (
+                  <SettingsRow
+                    disclosure={false}
+                    expanded={showOlder}
+                    trailing={
+                      <View className="flex-row items-center gap-2">
+                        <Typography.Paragraph className="text-grouped-secondary">
+                          {rows.older.length}
+                        </Typography.Paragraph>
+                        <ChevronDown
+                          size={18}
+                          color={muted}
+                          strokeWidth={1.5}
+                          style={{ transform: [{ rotate: showOlder ? "180deg" : "0deg" }] }}
+                        />
+                      </View>
+                    }
+                    onPress={() => {
+                      void haptics.selection();
+                      setShowOlder((open) => !open);
+                    }}
+                  >
+                    <Typography.Paragraph className="text-grouped-secondary">
+                      {t("mobile.agent.calmModel.olderModels")}
+                    </Typography.Paragraph>
+                  </SettingsRow>
+                ) : null}
+                {showOlder ? rows.older.map((option) => modelRow(option, false)) : null}
+              </SettingsSection>
+            ) : null}
+            {searching && !hasRows ? <SettingsNote>{t("mobile.agent.calmModel.noMatches")}</SettingsNote> : null}
+          </>
+        )}
         <SettingsSection>
-          <SettingsRow disclosure={false} onPress={() => void models.refetch()}>
-            <Typography.Paragraph>{t("mobile.agent.runtime.retryModels")}</Typography.Paragraph>
+          <SettingsRow
+            onPress={() => {
+              void haptics.impact("soft");
+              router.push({
+                pathname: "/agent-info/[agentId]/runtime",
+                params: { agentId: agent.id, serverId: agent.serverId },
+              });
+            }}
+          >
+            <Typography.Paragraph>{t("mobile.agent.calmModel.moreSettings")}</Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>
-      ) : models.isPending ? (
-        <SettingsNote>{t("mobile.agent.runtime.loadingModels")}</SettingsNote>
-      ) : groups.length === 0 ? (
-        <SettingsNote>{t("mobile.agent.runtime.noModels")}</SettingsNote>
-      ) : (
-        groups.map(({ provider, options }) => (
-          <View key={provider} className="gap-2">
-            <View className="flex-row items-center gap-2 px-4">
-              <ProviderMark provider={provider} size={14} />
-              <Typography type="body-xs" className="text-grouped-secondary">
-                {providerDisplayName(provider)}
-              </Typography>
-            </View>
-            <SettingsSection>
-              {options.map((option) => {
-                const on = option.provider === agent.provider && option.id === agent.model;
-                return (
-                  <SettingsRow
-                    key={option.id}
-                    checked={on}
-                    disclosure={false}
-                    disabled={saving}
-                    leading={<ProviderMark provider={provider} size={22} />}
-                    supportingText={option.description || undefined}
-                    trailing={on ? <Check size={18} color={accent} strokeWidth={2} /> : null}
-                    onPress={() => void choose(option)}
-                  >
-                    <Typography.Paragraph numberOfLines={1}>{option.name}</Typography.Paragraph>
-                  </SettingsRow>
-                );
-              })}
-            </SettingsSection>
-          </View>
-        ))
-      )}
-      {selected && selected.reasoningEffortConfigurable !== false && selected.supportedReasoningEfforts.length > 1 ? (
-        <SettingsSection title={t("mobile.agent.runtime.reasoning")}>
-          <View className="px-4 py-3">
-            <PreviewChips
-              options={selected.supportedReasoningEfforts.map((effort) => ({
-                id: effort,
-                label: t(EFFORT_LABELS[effort]),
-              }))}
-              value={agent.reasoningEffort ?? selected.defaultReasoningEffort}
-              onChange={(effort) => void chooseEffort(effort)}
-            />
-          </View>
-        </SettingsSection>
+        {/* Room for the search field, which floats over the end of the list. */}
+        {providers.length > 0 ? <View style={{ height: SEARCH_HEIGHT }} /> : null}
+      </SettingsContent>
+      {available && providers.length > 0 && !models.isPending ? (
+        <ModelSearchField value={search} onChange={setSearch} />
       ) : null}
-      {selected?.fastServiceTier ? (
-        <AgentSpeedField agent={agent} server={host} available={available} model={selected} />
-      ) : null}
-      <SettingsSection>
-        <SettingsRow
-          onPress={() => {
-            void haptics.impact("soft");
-            router.push({
-              pathname: "/agent-info/[agentId]/runtime",
-              params: { agentId: agent.id, serverId: agent.serverId },
-            });
-          }}
-        >
-          <Typography.Paragraph>{t("mobile.agent.calmModel.moreSettings")}</Typography.Paragraph>
-        </SettingsRow>
-      </SettingsSection>
-    </SettingsContent>
+    </>
   );
 }
 
-/** The server's models by provider, in the picker's provider order; each provider keeps the server's order. */
-function groupByProvider(
-  options: readonly AgentModelOption[],
-): { provider: AgentProviderId; options: AgentModelOption[] }[] {
-  const byProvider = new Map<AgentProviderId, AgentModelOption[]>();
-  for (const option of options) {
-    const list = byProvider.get(option.provider);
-    if (list) list.push(option);
-    else byProvider.set(option.provider, [option]);
-  }
-  const order = [
-    ...PICKER_PROVIDERS,
-    ...[...byProvider.keys()].filter((provider) => !PICKER_PROVIDERS.includes(provider)),
-  ];
-  return order.flatMap((provider) => {
-    const list = byProvider.get(provider);
-    return list ? [{ provider, options: list }] : [];
-  });
+/** The search field at the bottom of the sheet, as in the Connect apps sheet. It rides above the keyboard. */
+function ModelSearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { t } = useText();
+  const colors = usePreviewColors();
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom - 6, 12);
+  return (
+    <KeyboardStickyView style={{ position: "absolute", left: 0, right: 0, bottom }} offset={{ opened: bottom - 8 }}>
+      <View style={{ marginHorizontal: 20 }}>
+        <PreviewGlass height={SEARCH_HEIGHT}>
+          <View className="flex-1 flex-row items-center gap-2.5" style={{ paddingLeft: 15, paddingRight: 8 }}>
+            <Search size={20} color={colors.icon} strokeWidth={2.4} />
+            <TextInput
+              value={value}
+              onChangeText={onChange}
+              placeholder={t("mobile.agent.runtime.searchModels")}
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel={t("mobile.agent.runtime.searchModels")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              returnKeyType="search"
+              style={{ flex: 1, fontFamily: APP_FONT, fontSize: 17, color: colors.title, paddingVertical: 0 }}
+            />
+          </View>
+        </PreviewGlass>
+      </View>
+    </KeyboardStickyView>
+  );
+}
+
+/** The providers as chips, each with its mark; the open one is filled. Off while a search lists them all. */
+function ProviderChips({
+  providers,
+  value,
+  onChange,
+}: {
+  providers: readonly AgentProviderId[];
+  value: AgentProviderId | null;
+  onChange: (provider: AgentProviderId) => void;
+}) {
+  const colors = usePreviewColors();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      className="-mx-4"
+      contentContainerClassName="gap-2 px-4"
+    >
+      {providers.map((provider) => {
+        const active = provider === value;
+        return (
+          <Pressable
+            key={provider}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              if (active) return;
+              void haptics.selection();
+              onChange(provider);
+            }}
+            className="flex-row items-center gap-1.5 rounded-full px-3.5"
+            style={({ pressed }) => ({
+              minHeight: 36,
+              opacity: pressed ? 0.7 : 1,
+              backgroundColor: active ? colors.strongFill : colors.softFill,
+            })}
+          >
+            <ProviderMark provider={provider} size={15} color={active ? colors.pageBackground : undefined} />
+            <Typography
+              type="body-sm"
+              numberOfLines={1}
+              style={{ color: active ? colors.pageBackground : colors.title, fontWeight: "500" }}
+            >
+              {providerDisplayName(provider)}
+            </Typography>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
 }

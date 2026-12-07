@@ -330,6 +330,9 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Massimo",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.retryModels": "Riprova a caricare i modelli",
+  "mobile.agent.calmModel.new": "Nuovo",
+  "mobile.agent.calmModel.olderModels": "Modelli precedenti",
+  "mobile.agent.calmModel.noMatches": "Nessun modello corrisponde alla ricerca.",
   "mobile.agent.runtime.loadingModels": "Caricamento dei modelli…",
   "mobile.agent.runtime.noModels": "Nessun modello disponibile per questo provider.",
   "mobile.agent.runtime.searchModels": "Cerca modelli",
@@ -592,7 +595,6 @@ export const messages = {
   "mobile.agent.machines.reconnecting": "Riconnessione a {name}.",
   "mobile.agent.machines.empty": "Ancora nessun agente sulle tue macchine.",
   "mobile.agent.machines.onlineCount": "{count} di {total} online",
-  "mobile.agent.machines.switchHint": "Mostra le tue macchine",
   "mobile.agent.list.waiting.label": {
     one: "Ha bisogno di te, {count} agente",
     other: "Hanno bisogno di te, {count} agenti",

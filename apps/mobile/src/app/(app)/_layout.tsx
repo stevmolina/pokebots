@@ -916,6 +916,19 @@ function AuthenticatedStack() {
           sheetGrabberVisible: true,
         }}
       />
+      {/* The avatar of the home screen opens this menu, as a sheet like Settings. */}
+      <Stack.Screen
+        name="account-menu"
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+
       <Stack.Screen
         name="settings"
         options={{
