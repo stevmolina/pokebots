@@ -217,23 +217,24 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
   const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock());
   const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, shelfClock()) === "settled";
   /**
-   * The status of the row. The header of Working, Done, Snoozed and Settled already names the state,
-   * so a row there shows only its time. Pinned and Needs you mix states, so a row there names its own.
+   * The state word of the second line. The header of Working, Done, Snoozed and Settled already names
+   * the state, so only a row in Pinned or Needs you, which mix states, names its own.
    */
   const status = () => {
     if (activity().reconnecting) return t("sidebar.thread.reconnecting");
-    const named = rowProps.shelf === "pinned" || rowProps.shelf === "needs";
+    if (rowProps.shelf !== "pinned" && rowProps.shelf !== "needs") return undefined;
+    if (snoozed()) return t(titleKeys.snoozed);
+    return t(settled() ? titleKeys.settled : phaseKeys[activity().phase]);
+  };
+  /** The time at the right edge of the row: the time since the state started, or the snooze time left. */
+  const time = () => {
+    if (activity().reconnecting) return undefined;
     if (snoozed()) {
-      const time = formatDuration((preference().snoozed?.until ?? 0) - snoozeClock() + 59_999, t, format);
-      return named
-        ? t("sidebar.thread.statusTime", { status: t(titleKeys.snoozed), time })
-        : t("sidebar.thread.timeLeft", { time });
+      const left = (preference().snoozed?.until ?? 0) - snoozeClock() + 59_999;
+      return t("sidebar.thread.timeLeft", { time: formatDuration(left, t, format) });
     }
     const at = activity().phase === "working" ? activity().startedAt : activity().eventAt;
-    const time = at ? formatDuration(snoozeClock() - at, t, format) : undefined;
-    if (!named) return time;
-    const label = t(settled() ? titleKeys.settled : phaseKeys[activity().phase]);
-    return time ? t("sidebar.thread.statusTime", { status: label, time }) : label;
+    return at ? formatDuration(snoozeClock() - at, t, format) : undefined;
   };
   const subagents = () => (activity().reconnecting ? undefined : activity().subagents);
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
@@ -261,9 +262,9 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
           <AgentAvatar agent={row().chat.agent} motion="idle" />
         </span>
         <span class="sidebar-chat-copy">
-          <strong class="sidebar-thread-title">{row().title}</strong>
+          <strong class="sidebar-thread-title">{row().chat.agent.name}</strong>
           <span class="sidebar-thread-line">
-            <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
+            <span class="sidebar-thread-agent">{row().title}</span>
             <Show when={status() || subagents()}>
               <span class="sidebar-thread-sep" aria-hidden="true">
                 ·
@@ -285,6 +286,13 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
           </Show>
         </span>
+        <Show when={time()}>
+          {(value) => (
+            <span class="sidebar-thread-time-end" data-phase={activity().phase}>
+              {value()}
+            </span>
+          )}
+        </Show>
         <Show when={machine()}>
           {(server) => (
             <span class="sidebar-chat-server" title={server().name} aria-hidden="true">

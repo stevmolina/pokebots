@@ -241,7 +241,6 @@ export const messages = {
     other: "تمت تسوية {count} دردشة",
   },
   "sidebar.thread.unsettle": "إعادة فتح",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "متبقٍ {time}",
   "sidebar.thread.subagents": { one: "وكيل فرعي واحد ({count})", other: "{count} وكلاء فرعيين" },
   "sidebar.thread.snoozeThreeHours": "لمدة 3 ساعات",

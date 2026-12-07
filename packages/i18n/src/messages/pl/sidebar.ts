@@ -212,7 +212,6 @@ export const messages = {
     other: "Zamknięto {count} czatu",
   },
   "sidebar.thread.unsettle": "Otwórz ponownie",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "jeszcze {time}",
   "sidebar.thread.subagents": { one: "{count} podagent", other: "{count} podagentów" },
   "sidebar.thread.snoozeThreeHours": "Na 3 godziny",

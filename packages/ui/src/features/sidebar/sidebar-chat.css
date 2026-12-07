@@ -1909,13 +1909,36 @@
    the buttons, so hover, active, light, dark, custom themes and glass stay seamless. */
 .sidebar-shelf-row {
   --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
-  --sidebar-shelf-mask-end: var(--sidebar-shelf-actions-width);
+  --sidebar-shelf-server-width: 0px;
+  --sidebar-shelf-time-width: 0px;
+  --sidebar-shelf-mask-end: max(
+    0px,
+    calc(var(--sidebar-shelf-actions-width) - var(--sidebar-shelf-server-width) - var(--sidebar-shelf-time-width))
+  );
 
   position: relative;
 }
 
 .sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-chat-server) {
-  --sidebar-shelf-mask-end: calc(var(--sidebar-shelf-actions-width) - var(--openbot-icon-md) - 10px);
+  --sidebar-shelf-server-width: calc(var(--openbot-icon-md) + 10px);
+}
+
+.sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-thread-time-end) {
+  --sidebar-shelf-time-width: calc(3ch + 10px);
+}
+
+.sidebar-thread-time-end {
+  min-width: 3ch;
+  flex: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.sidebar-chat-active .sidebar-thread-time-end {
+  color: var(--openbot-text-secondary);
 }
 
 /* A shelf row is the row of the Folders view: the face spans both lines, then the text, then the time. */
@@ -1966,11 +1989,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-thread-status[data-phase="working"] {
+:is(.sidebar-thread-status, .sidebar-thread-time-end)[data-phase="working"] {
   color: var(--openbot-accent-text);
 }
 
-.sidebar-thread-status:is([data-phase="waiting"], [data-phase="failed"], [data-phase="limited"]) {
+:is(.sidebar-thread-status, .sidebar-thread-time-end):is(
+  [data-phase="waiting"],
+  [data-phase="failed"],
+  [data-phase="limited"]
+) {
   color: var(--openbot-warning-text);
 }
 
@@ -2025,7 +2052,7 @@
 .sidebar-chat
   .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
   > .sidebar-chat-row
-  > .sidebar-chat-server {
+  > :is(.sidebar-chat-server, .sidebar-thread-time-end) {
   visibility: hidden;
 }
 
@@ -2058,5 +2085,14 @@
 
   .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-server {
     visibility: hidden;
+  }
+
+  /* Touch always shows the actions, so the time stands before them and the text needs no fade. */
+  .sidebar-shelf-row > .sidebar-chat-row > .sidebar-thread-time-end {
+    margin-inline-end: max(0px, calc(var(--sidebar-shelf-actions-width) - var(--sidebar-shelf-server-width)));
+  }
+
+  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row:has(> .sidebar-thread-time-end) > .sidebar-chat-copy {
+    mask-image: none;
   }
 }
