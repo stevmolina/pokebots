@@ -6,7 +6,9 @@ import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { SidebarMachineCard } from "@pokebots/ui/features/sidebar/SidebarMachineCard";
 import { SidebarStorageCard } from "@pokebots/ui/features/sidebar/SidebarStorageCard";
 import { normalizeSidebarPinnedItems, type SidebarPinnedItem } from "@pokebots/ui/features/sidebar/sidebar-pins";
+import type { SidebarThreadPreference } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import {
+  SIDEBAR_DOCK_FOLDERS_VIEW_ID,
   SIDEBAR_HIDDEN_GROUP_OPEN_ID,
   type SidebarAgentState,
   type SidebarAgentThreads,
@@ -19,6 +21,7 @@ import { defaultSidebarLayout } from "../src/features/sidebar/sidebar-sections";
 import { applySidebarLayoutAction } from "../src/preview/mock-sidebar-layout";
 import { requireFixture, STORY_AGENTS, STORY_DIRECT_THREADS, STORY_PRESENCE, STORY_SERVERS } from "./fixtures";
 import { SettledArgs } from "./settled-args";
+import { storySidebarPages } from "./sidebar-pages-story";
 
 const agentStates: Record<string, SidebarAgentState> = {
   chief: { kind: "working" },
@@ -970,6 +973,72 @@ function FeltBadgeTransitions(props: Parameters<typeof Sidebar>[0]) {
     </div>
   );
 }
+
+const unifiedServers = STORY_SERVERS.map((server, index) =>
+  index === 0 ? { ...server, name: "Personal VPS" } : index === 1 ? { ...server, name: "Mac Studio" } : server,
+);
+const unifiedPreferences = new Map<string, { snoozed?: { at: number; until: number }; settledAt?: number }>([
+  ["chief-board", { snoozed: { at: Date.now(), until: Date.now() + 3 * 3_600_000 } }],
+  ["chief-pricing", { settledAt: Date.now() }],
+]);
+
+/**
+ * The unified rows: Folders and Active share one row. Three machines, so each row names its machine.
+ * Sessions sit under their bot. Active holds Needs you, Working, Done, Snoozed and Settled rows.
+ * The view switch at the top moves between the two views.
+ */
+export const UnifiedRows: Story = {
+  args: {
+    agents: sidebarAgents.map((agent, index) => ({
+      ...agent,
+      updatedAt: new Date(Date.now() - (index * 7 + 2) * 60_000).toISOString(),
+    })),
+    pages: storySidebarPages(),
+    pinnedItems: [],
+    collapsedSectionIds: [SIDEBAR_DOCK_FOLDERS_VIEW_ID],
+    chatServer: { id: "local", name: "Personal VPS", logoUrl: null, kind: "local" },
+    serverMenu: {
+      servers: unifiedServers,
+      view: "menu",
+      onViewChange: fn(),
+      onSelect: fn(),
+      onAdd: fn(),
+      onSetMuted: fn(),
+      onOpenNotificationSettings: fn(),
+      onOpenSettings: fn(),
+    },
+    agentThreads: {
+      ...storyAgentThreads(),
+      activity: (agentId: string) =>
+        (storyThreads[agentId] ?? []).map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          activity: {
+            phase:
+              thread.status.kind === "working"
+                ? ("working" as const)
+                : thread.status.kind === "waiting"
+                  ? ("waiting" as const)
+                  : thread.status.kind === "failed"
+                    ? ("failed" as const)
+                    : ("done" as const),
+            eventAt: Date.parse(thread.updatedAt),
+            unread: (thread.unread ?? 0) > 0,
+          },
+        })),
+    },
+    activeThreads: {
+      main: () => undefined,
+      preference: (_serverId: string | undefined, _agentId: string, threadId: string) =>
+        unifiedPreferences.get(threadId) ?? {},
+      update: (_serverId: string | undefined, _agentId: string, threadId: string, patch: SidebarThreadPreference) => {
+        unifiedPreferences.set(threadId, { ...unifiedPreferences.get(threadId), ...patch });
+      },
+      reconnecting: () => false,
+    },
+  },
+  decorators: [(Story) => <div style={{ width: "300px", height: "100vh" }}>{Story()}</div>],
+};
 
 /** Each button sets one state, so the badge lands, rolls its digits, closes, and the X lands. */
 export const FeltBadgeMotion: Story = {

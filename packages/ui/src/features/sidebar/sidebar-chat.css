@@ -264,6 +264,7 @@
  * back. The rows then sit too high in the open group, with an empty band under them.
  */
 .sidebar-chat .sidebar-section-body {
+  min-width: 0;
   overflow: clip;
 }
 
@@ -398,27 +399,62 @@
   background: var(--openbot-accent);
 }
 
-/* The server of the chat: small and faint, so it tells servers apart without a new color in the row. */
+/* The machine of a chat row: a small plain box, so the whole stroke of the icon shows. The box has
+   no radius and no clip. A custom logo keeps its radius and clip. */
 .sidebar-chat-server {
   display: grid;
-  width: 14px;
-  height: 14px;
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
   flex: none;
-  overflow: hidden;
-  border-radius: var(--openbot-radius-sm);
-  opacity: 0.55;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  overflow: visible;
+  place-items: center;
+  color: var(--openbot-text-muted);
 }
 
 .sidebar-chat-server > * {
   width: 100%;
   height: 100%;
-  border-radius: var(--openbot-radius-sm);
+  background: transparent;
+  color: inherit;
   outline: none;
 }
 
-.sidebar-chat-row:is(:hover, :focus-visible, .sidebar-chat-active) .sidebar-chat-server {
-  opacity: 1;
+.sidebar-chat-server > img {
+  overflow: hidden;
+  border-radius: var(--openbot-radius-sm);
+  object-fit: cover;
+}
+
+.sidebar-chat-server > .ui-machine-icon {
+  overflow: visible;
+}
+
+.sidebar-chat-server > .ui-machine-icon > svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sidebar-chat-server > .server-rail-logo.ui-machine-icon {
+  background: transparent;
+}
+
+/* The machine of a row, under its text: the icon and the name, small and quiet. */
+.sidebar-chat-machine {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs, 11px);
+  line-height: 16px;
+}
+
+.sidebar-chat-machine-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* "All machines": a row of chips over the list. "All", then one round chip per machine with its logo;
@@ -1449,6 +1485,29 @@
     --sidebar-chat-face: 42px;
   }
 
+  /* A row of the list shows its time at the end, as a session row does. The time takes only its
+     own width; hover actions overlay it, so the row never shifts. */
+  .sidebar-chat :is(.sidebar-chat-tree, .sidebar-thread-open) > .sidebar-chat-time {
+    display: inline;
+    flex: none;
+    color: var(--openbot-text-muted);
+    font-size: var(--openbot-text-xs, 11px);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* An unread reply is a bold name, unless the row is the open chat. */
+  .sidebar-chat .sidebar-chat-row .sidebar-chat-name,
+  .sidebar-chat .sidebar-chat-row .sidebar-thread-title {
+    font-weight: var(--openbot-weight-regular);
+  }
+
+  .sidebar-chat
+    .sidebar-chat-row[data-unread]:not(.sidebar-chat-active)
+    :is(.sidebar-chat-name, .sidebar-thread-title) {
+    font-weight: var(--openbot-weight-semibold);
+  }
+
   .sidebar-dock-chevron {
     opacity: 0.6;
   }
@@ -1758,32 +1817,23 @@
   position: relative;
 }
 
+/* A shelf row is the row of the Folders view: the face spans both lines, then the text, then the time. */
 .sidebar-chat .sidebar-thread-open.ui-button {
   min-height: 0;
-  flex-direction: column;
-  gap: 0;
-  padding: var(--openbot-space-2);
 }
 
-.sidebar-thread-meta,
-.sidebar-thread-title,
-.sidebar-thread-machine {
-  align-self: stretch;
-}
-
-.sidebar-thread-meta {
+.sidebar-thread-line {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--openbot-space-1);
-}
-
-.sidebar-thread-open .sidebar-thread-avatar {
-  --sidebar-chat-face: var(--openbot-space-4);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: 18px;
 }
 
 .sidebar-thread-title,
 .sidebar-thread-agent,
-.sidebar-thread-machine,
 .sidebar-thread-status {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1793,22 +1843,20 @@
 .sidebar-thread-title {
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: 1.4;
+  font-weight: var(--openbot-weight-regular);
+  line-height: 20px;
 }
 
 .sidebar-thread-agent,
-.sidebar-thread-machine,
 .sidebar-thread-status {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: 1.4;
+  flex: 0 1 auto;
+}
+
+.sidebar-thread-sep {
+  flex: none;
 }
 
 .sidebar-thread-status {
-  max-width: 60%;
-  margin-inline-start: auto;
-  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1820,30 +1868,41 @@
   color: var(--openbot-warning-text);
 }
 
-.sidebar-chat .sidebar-thread-actions.ui-button {
+/* Hover actions overlay the time. The time keeps only its own width, so the row never shifts. The
+   fade behind the buttons matches the hover fill of the row. */
+.sidebar-thread-actions {
   position: absolute;
-  inset-block-start: 0;
+  inset-block: 0;
   inset-inline-end: var(--openbot-space-2);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-start: var(--openbot-space-4);
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--openbot-text-primary) 6%, var(--openbot-bg-sidebar)) var(--openbot-space-4)
+  );
   opacity: 0;
   pointer-events: none;
 }
 
-.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-actions.ui-button {
+.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) > .sidebar-thread-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.sidebar-shelf-row:is(:hover, :focus-within) .sidebar-thread-meta {
-  padding-inline-end: var(--openbot-space-8);
+.sidebar-chat .sidebar-shelf-row:is(:hover, :focus-within) > .sidebar-chat-row > .sidebar-chat-time {
+  visibility: hidden;
 }
 
 @media (hover: none) {
-  .sidebar-chat .sidebar-thread-actions.ui-button {
+  .sidebar-thread-actions {
     opacity: 1;
     pointer-events: auto;
   }
 
-  .sidebar-thread-meta {
-    padding-inline-end: var(--openbot-space-8);
+  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-time {
+    visibility: hidden;
   }
 }
