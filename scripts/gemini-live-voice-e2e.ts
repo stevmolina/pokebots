@@ -443,7 +443,7 @@ async function readMarks(page: Page): Promise<{ name: string; at: number; detail
       .map((entry) => ({
         name: entry.name.slice(prefix.length),
         at: entry.startTime,
-        detail: Number((entry as PerformanceMark).detail),
+        detail: entry instanceof PerformanceMark ? Number(entry.detail) : Number.NaN,
       }));
   }, HOP_MARK);
 }
