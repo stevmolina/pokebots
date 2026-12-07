@@ -212,7 +212,6 @@ export const messages = {
     other: "Завершено {count} чата",
   },
   "sidebar.thread.unsettle": "Открыть снова",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "ещё {time}",
   "sidebar.thread.subagents": { one: "{count} субагент", other: "{count} субагентов" },
   "sidebar.thread.snoozeThreeHours": "На 3 часа",

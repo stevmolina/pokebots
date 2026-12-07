@@ -157,7 +157,6 @@ export const messages = {
   "sidebar.thread.settleAll": "すべて片付ける",
   "sidebar.thread.settledAll": { one: "チャット{count}件を片付けました", other: "チャット{count}件を片付けました" },
   "sidebar.thread.unsettle": "元に戻す",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "残り{time}",
   "sidebar.thread.subagents": { one: "サブエージェント{count}件", other: "サブエージェント{count}件" },
   "sidebar.thread.snoozeThreeHours": "3時間",

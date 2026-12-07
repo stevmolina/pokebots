@@ -157,7 +157,6 @@ export const messages = {
   "sidebar.thread.settleAll": "全部归入已处理",
   "sidebar.thread.settledAll": { one: "已归入 {count} 个聊天", other: "已归入 {count} 个聊天" },
   "sidebar.thread.unsettle": "重新打开",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "剩余 {time}",
   "sidebar.thread.subagents": { one: "{count} 个子代理", other: "{count} 个子代理" },
   "sidebar.thread.snoozeThreeHours": "暂停 3 小时",

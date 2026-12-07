@@ -160,7 +160,6 @@ export const messages = {
   "sidebar.thread.settleAll": "Chiudi tutto",
   "sidebar.thread.settledAll": { one: "{count} chat chiusa", other: "{count} chat chiuse" },
   "sidebar.thread.unsettle": "Riapri",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "ancora {time}",
   "sidebar.thread.subagents": { one: "{count} sottoagente", other: "{count} sottoagenti" },
   "sidebar.thread.snoozeThreeHours": "Per 3 ore",

@@ -160,7 +160,6 @@ export const messages = {
   "sidebar.thread.settleAll": "Tümünü kapat",
   "sidebar.thread.settledAll": { one: "{count} sohbet kapatıldı", other: "{count} sohbet kapatıldı" },
   "sidebar.thread.unsettle": "Yeniden aç",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "{time} kaldı",
   "sidebar.thread.subagents": { one: "{count} alt ajan", other: "{count} alt ajan" },
   "sidebar.thread.snoozeThreeHours": "3 saat boyunca",

@@ -165,7 +165,6 @@ export const messages = defineMessages("sidebar", {
   "sidebar.thread.settleAll": "Settle all",
   "sidebar.thread.settledAll": { one: "Settled {count} chat", other: "Settled {count} chats" },
   "sidebar.thread.unsettle": "Unsettle",
-  "sidebar.thread.statusTime": "{status} {time}",
   "sidebar.thread.timeLeft": "{time} left",
   "sidebar.thread.subagents": { one: "{count} subagent", other: "{count} subagents" },
   "sidebar.thread.snoozeThreeHours": "For 3 hours",
