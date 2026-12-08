@@ -3,7 +3,9 @@
 //
 // 1. `bun run knip:check`. Knip fails on unused files, unused exports and dependency drift, and CI runs it
 //    first in the `Check` job. It takes about 13 s and 0.8 GB.
-// 2. The `types:ratchet` options (`tools/typescript/type-baseline.json`), for the changed TypeScript files
+// 2. The two type-aware Biome rules that `check:paths` leaves off for cost (`biome.agent.json`), on the
+//    changed TypeScript files only. About 4 s and 2.2 GB.
+// 3. The `types:ratchet` options (`tools/typescript/type-baseline.json`), for the changed TypeScript files
 //    only. It runs the type checker once per option and per project that holds a changed file, about 10 s
 //    each, and fails when a changed file has more errors than the baseline allows.
 //
@@ -134,7 +136,7 @@ function changedTypeScriptFiles(base: string): string[] {
   return [...new Set([...changed, ...untracked])].filter((path) => TYPE_FILE.test(path));
 }
 
-function runTypeRatchet(base: string): number {
+function runTypeRatchet(base: string): 0 | 1 {
   const files = changedTypeScriptFiles(base);
   const projects = TYPE_PROJECTS.filter(([, folders]) =>
     files.some((file) => folders.some((folder) => file.startsWith(folder))),
@@ -178,6 +180,29 @@ function runTypeRatchet(base: string): number {
   return 1;
 }
 
+// The rules of `biome.json` that `biome.agent.json` turns off because each loads the whole repository.
+const TYPE_AWARE_RULES = ["nursery/noFloatingPromises", "nursery/noMisleadingReturnType"];
+
+function runTypeAwareLint(base: string): number {
+  const files = changedTypeScriptFiles(base);
+  if (files.length === 0) return 0;
+  process.stdout.write(`check:prepush: running ${TYPE_AWARE_RULES.join(" and ")} on ${files.length} changed files.\n`);
+  const result = spawnSync(
+    process.execPath,
+    [
+      "x",
+      "biome",
+      "lint",
+      ...TYPE_AWARE_RULES.map((rule) => `--only=${rule}`),
+      "--max-diagnostics=50",
+      "--no-errors-on-unmatched",
+      ...files,
+    ],
+    { cwd: ROOT, stdio: "inherit" },
+  );
+  return result.status ?? 1;
+}
+
 function main(): number {
   try {
     git("rev-parse", "--verify", "--quiet", BASE_REF);
@@ -186,9 +211,8 @@ function main(): number {
     return 1;
   }
   const base = git("merge-base", BASE_REF, "HEAD").trim();
-  const knip = runKnip(base);
-  const types = runTypeRatchet(base);
-  return knip === 0 ? types : knip;
+  const results = [runKnip(base), runTypeAwareLint(base), runTypeRatchet(base)];
+  return results.find((status) => status !== 0) ?? 0;
 }
 
 process.exitCode = main();
