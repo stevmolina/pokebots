@@ -6,6 +6,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router
 import { Button, Typography } from "heroui-native";
 import { useCallback, useRef, useState } from "react";
 import { Linking, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { IntegrationProfiles } from "@/shared/components/integration-profiles";
@@ -188,7 +189,11 @@ function BrainAccountScreen({
     }
   }
   function search() {
-    if (!state.busy && state.query.trim()) void run({ operation: "search", ...scope, query: state.query.trim() });
+    const query = state.query.trim();
+    if (state.busy || !query) return;
+    void KeyboardController.dismiss();
+    setPickerOpen(false);
+    void run({ operation: "search", ...scope, query });
   }
   return (
     <>
