@@ -481,6 +481,14 @@ export interface ConversationProps {
 /** `reference`: the failure's support reference, when it has one. */
 export type SendMessageResult = { messageId: string } | { error: string; reference?: string | null };
 
+/**
+ * Outcome of sending a message to a side thread. `messageId` is empty when a new thread started
+ * (`startedTaskId` is set) or an older host returned no delivery id; the thread settles by content.
+ */
+export type ThreadSendResult =
+  | { messageId: string; startedTaskId?: string | undefined }
+  | { error: string | null; reference?: string | null };
+
 export interface ComposerDraft {
   text: string;
   attachments: DraftAttachment[];
@@ -588,6 +596,16 @@ export interface ConversationThreads {
     /** Tab: the message goes into the running turn, as Steer on its queue row does. */
     steer?: boolean,
   ) => Promise<boolean>;
+  /** Sends a message with a caller-owned `clientMessageId` for optimistic pending-send tracking. */
+  onDeliver?: (
+    text: string,
+    attachmentDraftIds: string[],
+    replyToMessageId?: string | null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
+    clientMessageId?: string,
+  ) => Promise<ThreadSendResult>;
   onStop: () => void;
   /** Stops any side thread of the agent by its task id. Missing where the host cannot stop a thread. */
   onStopTask?: ((taskId: string) => void) | undefined;
@@ -700,6 +718,16 @@ export interface SideThread {
     /** Tab: the message goes into the running turn, as Steer on its queue row does. */
     steer?: boolean,
   ) => Promise<boolean>;
+  /** Sends a message with a caller-owned `clientMessageId` for optimistic pending-send tracking. */
+  onDeliver?: (
+    text: string,
+    attachmentDraftIds: string[],
+    replyToMessageId?: string | null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
+    clientMessageId?: string,
+  ) => Promise<ThreadSendResult>;
   onStop: () => void;
   onRead: (messageId: string) => void;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

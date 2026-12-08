@@ -79,8 +79,9 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
     // A failed or waiting message lives only in memory. After a restart its text is back in the
     // composer, before what the user typed later, and nothing sends it again on its own.
     for (const [key, texts] of Object.entries(owner.unsentTexts())) {
-      const draft = agents[key] ?? EMPTY_DRAFT;
-      agents[key] = { ...draft, text: [...texts, draft.text].filter((text) => text.trim()).join("\n\n") };
+      const bucket = key.includes("\0") ? threads : agents;
+      const draft = bucket[key] ?? EMPTY_DRAFT;
+      bucket[key] = { ...draft, text: [...texts, draft.text].filter((text) => text.trim()).join("\n\n") };
     }
     try {
       window.localStorage.setItem(

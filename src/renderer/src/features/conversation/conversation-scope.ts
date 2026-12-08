@@ -1077,6 +1077,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setPastePreviews,
     draftLocked: threadQueue.draftLocked,
     keepsAttachment: threadQueue.keepsAttachment,
+    pendingSends,
+    requestFocus: () => setThreadFocusRequest((current) => current + 1),
   });
   const messagePins = createMessagePinsStore({ props });
   /** Moves the open thread's caret to the end of the dictated text. */
@@ -3083,6 +3085,7 @@ export function createConversationViewScope(props: ConversationProps) {
     openSidebarFileBack,
     awaitingReplies,
     channel,
+    pendingSends,
     pendingSendFor,
     retryPendingSend,
     editPendingSend,

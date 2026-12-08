@@ -13,6 +13,7 @@ import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
+import type { ThreadSendResult } from "../conversation/conversation-types";
 import type { AgentTasksPort } from "./agent-tasks-port";
 import { createBackgroundReads } from "./background-reads";
 
@@ -761,6 +762,31 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return task;
   }
 
+  /** Starts a new thread with a caller-owned `clientMessageId`, returning the task or error details. */
+  async function startTaskResult(
+    agentId: string,
+    text: string,
+    attachmentDraftIds: string[] = [],
+    clientMessageId?: string,
+  ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
+    const id = clientMessageId ?? crypto.randomUUID();
+    try {
+      const task = await port().startTask({
+        agentId,
+        text,
+        ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+        clientMessageId: id,
+      });
+      if (scopeIsCurrent()) rememberTask(task);
+      return { task };
+    } catch (error) {
+      const { t, errorDetails } = currentText();
+      const fallback = t("conversation.threads.error.start");
+      const details = errorDetails(error, fallback);
+      return { error: details.message === fallback ? null : details.message, reference: details.reference };
+    }
+  }
+
   async function runQueuedMessageAsTask(agentId: string, deliveryId: string): Promise<AgentTask | null> {
     const run = port().runQueuedMessageAsTask;
     if (!run) return null;
@@ -842,6 +868,51 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const activeTurnId = lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId)?.activeTurnId;
     if (delivery?.status === "queued" && activeTurnId) steerQueuedMessage(agentId, taskId, delivery.id, activeTurnId);
     return receipt !== null;
+  }
+
+  /**
+   * Sends to a side thread with a caller-owned `clientMessageId` for optimistic pending-send
+   * tracking. Errors return to the pending row (for Retry / Edit / Dismiss) instead of a toast.
+   */
+  async function deliverToTask(
+    agentId: string,
+    taskId: string,
+    text: string,
+    attachmentDraftIds: string[] = [],
+    replyToMessageId: string | null = null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
+    clientMessageId?: string,
+  ): Promise<ThreadSendResult> {
+    void loadLatest(agentId, taskId);
+    const id = clientMessageId ?? crypto.randomUUID();
+    const sendToken = Symbol();
+    if (!queueOnly) setTaskSends((current) => new Map(current).set(taskId, sendToken));
+    try {
+      const receipt = await port().sendToTask({
+        agentId,
+        taskId,
+        text,
+        ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+        ...(replyToMessageId ? { replyToMessageId } : {}),
+        ...(createArtifact ? { createArtifact: true } : {}),
+        ...(queueOnly ? { queueOnly: true } : {}),
+        clientMessageId: id,
+      });
+      const delivery = steer && isQueuedMessageReceipt(receipt) ? receipt.deliveries[0] : undefined;
+      const activeTurnId = lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId)?.activeTurnId;
+      if (delivery?.status === "queued" && activeTurnId) steerQueuedMessage(agentId, taskId, delivery.id, activeTurnId);
+      const messageId = isQueuedMessageReceipt(receipt) ? (receipt.deliveries[0]?.id ?? receipt.messageId) : "";
+      return { messageId };
+    } catch (error) {
+      const { t, errorDetails } = currentText();
+      const fallback = t("conversation.threads.error.send");
+      const details = errorDetails(error, fallback);
+      return { error: details.message === fallback ? null : details.message, reference: details.reference };
+    } finally {
+      finishTaskSend(taskId, sendToken);
+    }
   }
 
   /** Removes a queued message of a thread. */
@@ -1113,10 +1184,12 @@ export function createAgentTasks(options: AgentTasksOptions) {
     openTask,
     showConversations,
     startTask,
+    startTaskResult,
     runQueuedMessageAsTask,
     canBranch,
     branchTask,
     sendToTask,
+    deliverToTask,
     stopTask,
     queueActions: (): boolean => port().queue !== undefined,
     cancelQueuedMessage,

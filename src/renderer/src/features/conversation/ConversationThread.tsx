@@ -37,6 +37,7 @@ import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { withQuestionContext } from "./stores/scroll-store";
+import { createThreadPendingView } from "./stores/thread-pending-sends";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 
@@ -56,6 +57,7 @@ export function ConversationThread() {
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
+    pendingSends,
     threadComposer,
     threadQueue,
     threadFocusRequest,
@@ -117,7 +119,23 @@ export function ConversationThread() {
     { key: "id" },
   );
   /** The rows, with the agent's text above the question that waits, as in the agent's chat (#12544). */
-  const shownMessages = createMemo(() => withQuestionContext(messages, messages, props.prompt?.turnId));
+  const hostShownMessages = createMemo(() => withQuestionContext(messages, messages, props.prompt?.turnId));
+  const pendingView = createThreadPendingView({
+    pendingSends,
+    draftKey: () => threadComposer.openDraftKey(),
+    hostMessages: hostShownMessages,
+    queuedDeliveries: () => props.threads?.open?.queue ?? [],
+    canEdit: () => {
+      const key = threadComposer.openDraftKey();
+      if (!key || threadQueue.editOf(props.threads?.open?.id)) return false;
+      const current = threadComposer.draft(key);
+      return !current.text.trim() && current.attachments.length === 0;
+    },
+    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId),
+    onEdit: (key, clientMessageId) => threadComposer.editPendingSend(key, clientMessageId),
+    onDismiss: (key, clientMessageId) => threadComposer.dismissPendingSend(key, clientMessageId),
+  });
+  const shownMessages = pendingView.messages;
   // The thread gets only the latest progress line of a running turn, so its steps are the thoughts,
   // and after the turn the tool steps of its stored trace.
   const turnSteps = createTurnSteps({
@@ -511,6 +529,7 @@ export function ConversationThread() {
             queue={threadQueue.view(current().threads.open, threadComposer.openDraftKey())}
             awaiting={awaiting()}
             selectionActions={selectionActions(current().threads)}
+            pendingSends={pendingView.pendingSends}
           />
         </>
       )}

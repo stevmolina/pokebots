@@ -70,6 +70,7 @@ import {
   type MessageMenuItemsProps,
 } from "@pokebots/ui/features/conversation/MessageRendering";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
+import { PendingSendStatus } from "@pokebots/ui/features/conversation/PendingSendStatus";
 import { QueuePanel } from "@pokebots/ui/features/conversation/QueuePanel";
 import {
   MessageSelectionActions,
@@ -405,6 +406,29 @@ export interface AgentThreadViewProps {
    * goes to this thread. Without it, selected text has no actions.
    */
   selectionActions?: AgentThreadSelectionActions | undefined;
+  /** Optimistic pending sends for this thread (sending / failed / handoff). */
+  pendingSends?: AgentThreadPendingSends | undefined;
+}
+
+/** Optimistic pending-send state and recovery actions for a side thread. */
+export interface AgentThreadPendingSends {
+  /** Returns the pending status of a pending row, or undefined for host rows and settled rows. */
+  status: (messageId: string) =>
+    | {
+        state: "waiting" | "sending" | "failed";
+        error: string | null;
+        errorReference: string | null;
+        retrySafe: boolean;
+        clientMessageId: string;
+      }
+    | undefined;
+  /** Maps a settled host message back to its pending row key so the DOM row stays mounted. */
+  rowKey?: ((message: AgentMessage) => string) | undefined;
+  /** Edit requires an empty composer and no active queue edit. */
+  canEdit: boolean;
+  onRetry: (clientMessageId: string) => void;
+  onEdit: (clientMessageId: string) => void;
+  onDismiss: (clientMessageId: string) => void;
 }
 
 export interface AgentThreadSelectionActions {
@@ -633,6 +657,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     }
     const text = props.draft.trim();
     if (draftEmpty() || sending() || voiceBusy()) return;
+    atEnd = true;
     setSending(true);
     try {
       await (alternate && props.onSendAlternate ? props.onSendAlternate(text) : props.onSend(text));
@@ -760,6 +785,23 @@ export function AgentThreadView(props: AgentThreadViewProps) {
    * actions, as in the agent's chat.
    */
   function messageActions(message: AgentMessage): JSX.Element | undefined {
+    const pending = props.pendingSends;
+    const pendingStatus = pending?.status(message.id);
+    if (pending && pendingStatus) {
+      return (
+        <PendingSendStatus
+          state={pendingStatus.state}
+          error={pendingStatus.error}
+          errorReference={pendingStatus.errorReference}
+          retrySafe={pendingStatus.retrySafe}
+          canEdit={pending.canEdit}
+          onRetry={() => pending.onRetry(pendingStatus.clientMessageId)}
+          onEdit={() => pending.onEdit(pendingStatus.clientMessageId)}
+          onDismiss={() => pending.onDismiss(pendingStatus.clientMessageId)}
+        />
+      );
+    }
+    if (message.id.startsWith("pending:")) return undefined;
     const onCopy = props.onCopyMessage;
     if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
     const onReact = props.onReact;
@@ -808,6 +850,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   /** The right-click menu of a message, with the items of its More button. */
   function messageMenu(message: AgentMessage): (() => JSX.Element) | undefined {
+    if (message.id.startsWith("pending:")) return undefined;
     const onCopy = props.onCopyMessage;
     if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
     return () => <MessageMenu {...menuItems(message, onCopy)} authorName={author(message).name} />;
@@ -1139,7 +1182,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               {t("conversation.threads.view.startedByAgent", { name: props.agent.name })}
             </p>
           </Show>
-          <For each={shownRows()} keyed={(message) => message.id}>
+          <For each={shownRows()} keyed={(message) => props.pendingSends?.rowKey?.(message) ?? message.id}>
             {(message) => {
               const card = createMemo(() => props.messageCard?.(message(), quoteSelection));
               // As in the agent's chat: the steps of an answer stand beside it and open only the trace.
@@ -1229,6 +1272,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                         <ChatMessageRow
                           message={message()}
                           author={author(message())}
+                          animate={message().animate === true}
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
                           skills={props.skills}

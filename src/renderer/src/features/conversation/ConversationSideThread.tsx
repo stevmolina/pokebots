@@ -29,6 +29,7 @@ import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatC
 import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { createThreadPendingView } from "./stores/thread-pending-sends";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 
@@ -51,6 +52,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     taggableBrowserTabs,
     taggableThreads,
     openTaggedReference,
+    pendingSends,
     threadComposer,
     threadQueue,
     movePanelThreadToChat,
@@ -121,6 +123,22 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     const key = draftKey();
     return key ? threadComposer.draft(key) : undefined;
   };
+  const pendingView = createThreadPendingView({
+    pendingSends,
+    draftKey,
+    hostMessages: () => messages,
+    queuedDeliveries: () => thread()?.task.queue ?? [],
+    canEdit: () => {
+      const key = draftKey();
+      const taskId = thread()?.task.id;
+      if (!key || (taskId && threadQueue.editOf(taskId))) return false;
+      const current = threadComposer.draft(key);
+      return !current.text.trim() && current.attachments.length === 0;
+    },
+    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId),
+    onEdit: (key, clientMessageId) => threadComposer.editPendingSend(key, clientMessageId),
+    onDismiss: (key, clientMessageId) => threadComposer.dismissPendingSend(key, clientMessageId),
+  });
   /** Sends the draft of this thread. Without its key, a send would take the draft of the chat's thread. */
   function sendSide(side: SideThread, text: string, queueOnly?: boolean): Promise<boolean> {
     const key = draftKey();
@@ -217,7 +235,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onStopThread={view.threads?.onStopTask}
             agent={current().agent}
             agents={view.agents}
-            messages={messages}
+            messages={pendingView.messages()}
             skills={installedSkills()}
             skillsLoadFailed={installedSkillsLoadFailed()}
             mcpServers={mcpServers()}
@@ -305,6 +323,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             queue={threadQueue.view(current().thread.task, draftKey())}
             awaiting={awaiting()}
             selectionActions={selectionActions(current().thread)}
+            pendingSends={pendingView.pendingSends}
           />
         )}
       </Show>

@@ -5,6 +5,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import type { ThreadSendResult } from "../conversation/conversation-types";
 import {
   type AgentThreadTabs,
   addPendingThreadDelete,
@@ -342,22 +343,65 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer);
   }
 
-  /** The first message of a new session starts the thread, which takes its place as the main session. */
-  async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {
-    const started = await tasks.startTask(agentId, text, attachmentDraftIds);
-    if (!started) return false;
+  /** Sends a message to a side thread with optimistic pending-send result reporting. */
+  async function deliver(
+    agentId: string,
+    id: string,
+    text: string,
+    attachmentDraftIds: string[],
+    replyToMessageId: string | null = null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
+    clientMessageId?: string,
+  ): Promise<ThreadSendResult> {
+    if (task(agentId, id)?.state === "closed" && !(await tasks.reopenTask(agentId, id))) return { error: null };
+    return tasks.deliverToTask(
+      agentId,
+      id,
+      text,
+      attachmentDraftIds,
+      replyToMessageId,
+      createArtifact,
+      queueOnly,
+      steer,
+      clientMessageId,
+    );
+  }
+
+  function activateStartedDraft(agentId: string, startedId: string): void {
     if (!scopeIsCurrent()) {
       // The user left the server while its files loaded. The thread started there, and is its main session (#9123).
       const stored = readThreadTabs();
       const tabs = stored[ownServerId]?.[agentId] ?? NO_TABS;
-      const active = tabs.active === DRAFT_THREAD_ID ? started.id : tabs.active;
+      const active = tabs.active === DRAFT_THREAD_ID ? startedId : tabs.active;
       writeThreadTabs({ ...stored, [ownServerId]: { ...stored[ownServerId], [agentId]: { ...tabs, active } } });
-      return true;
+      return;
     }
     const stillOpen = activeId(agentId) === DRAFT_THREAD_ID;
     setDraft(agentId, false);
-    writeTabs(agentId, { active: stillOpen ? started.id : storedTabs(agentId).active });
+    writeTabs(agentId, { active: stillOpen ? startedId : storedTabs(agentId).active });
+  }
+
+  /** The first message of a new session starts the thread, which takes its place as the main session. */
+  async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {
+    const started = await tasks.startTask(agentId, text, attachmentDraftIds);
+    if (!started) return false;
+    activateStartedDraft(agentId, started.id);
     return true;
+  }
+
+  /** Starts a new session with optimistic pending-send result reporting. */
+  async function deliverDraft(
+    agentId: string,
+    text: string,
+    attachmentDraftIds: string[],
+    clientMessageId?: string,
+  ): Promise<ThreadSendResult> {
+    const result = await tasks.startTaskResult(agentId, text, attachmentDraftIds, clientMessageId);
+    if ("error" in result) return result;
+    activateStartedDraft(agentId, result.task.id);
+    return { messageId: "", startedTaskId: result.task.id };
   }
 
   /** Runs a queued message of the agent's own chat in a new thread, and opens it. */
@@ -446,7 +490,9 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     rename,
     remove,
     send,
+    deliver,
     sendDraft,
+    deliverDraft,
     runQueuedMessage,
     branch,
     openAt,
