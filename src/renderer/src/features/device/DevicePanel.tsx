@@ -235,7 +235,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
         >
           <Select<string>
             options={state.devices.map((device) => device.id)}
-            value={state.selectedId ?? undefined}
+            value={state.selectedId ?? null}
             onChange={(value) => {
               if (value && value !== state.selectedId) void start(value);
             }}
