@@ -161,7 +161,8 @@ async function startMetro(metroPort) {
   if (pidAliveRunning(metroPort)) throw new Error(`something already answers on :${metroPort}`);
   const pid = spawnDetached("bunx", ["expo", "start", "--port", String(metroPort), "--dev-client"], {
     cwd: path.join(ROOT, "apps/mobile"),
-    env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=8192" },
+    // The tunnel serves Metro directly. Expo account requests can delay its manifest.
+    env: { ...process.env, EXPO_OFFLINE: "1", NODE_OPTIONS: "--max-old-space-size=8192" },
     outFile: METRO_LOG,
   });
   const ms = await waitForMetro(metroPort);
