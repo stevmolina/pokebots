@@ -50,6 +50,8 @@ const PREVIEW_LINK =
  */
 export function designPreviewRoute(path: string): string | null {
   if (!DESIGN_PREVIEW_ALLOWED) return null;
+  const variants = /^(?:[a-z][\w+.-]*:\/\/)?\/?design-preview\/variants(\?[\w=&-]*)?$/.exec(path);
+  if (variants) return `/design-preview/variants${variants[1] ?? ""}`;
   const match = PREVIEW_LINK.exec(path);
   return match ? `/${match[1]}${match[2] ?? ""}` : null;
 }
