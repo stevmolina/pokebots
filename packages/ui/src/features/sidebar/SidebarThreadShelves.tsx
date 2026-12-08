@@ -1,9 +1,11 @@
-import { Button, Check, ChevronRight, Clock3, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
+import { Button, Check, ChevronRight, Clock3, ContextMenu, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark } from "../servers/ServerRail";
+import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChatBody, SidebarChatRows } from "./SidebarChatDock";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
@@ -215,7 +217,8 @@ function useThreadRows(input: { chats: readonly SidebarChatItem[]; model: Sideba
             update(patch);
           },
           togglePin: () => {
-            if (mainChat && !props.allMachines) {
+            // A pin of the agent hides it from "Unpinned" places, so Unpin removes it also in "All machines".
+            if (mainChat && (legacyPinned || !props.allMachines)) {
               const ref = { kind: "agent", id: chat.id } as const;
               if (legacyPinned) props.onUnpin(ref);
               else if (!preference.pinned) props.onPin(ref);
@@ -415,6 +418,39 @@ function useFolderName() {
   return (chatId: string) => customSectionById().get(assignedSectionId(chatId))?.name;
 }
 
+/**
+ * The box of a shelf row. The "Pinned" shelf replaces the pinned tiles, so a row of a pinned agent
+ * opens the agent menu on a right click, as its tile did.
+ */
+function SidebarShelfRowBox(boxProps: {
+  chat: ThreadRow["chat"];
+  class: string;
+  botKey?: string | undefined;
+  children: JSX.Element;
+}) {
+  const { props, resolvedPinnedItems } = useSidebarScope();
+  const pinned = () =>
+    !props.allMachines &&
+    resolvedPinnedItems().some((item) => item.chat.kind === "agent" && item.chat.id === boxProps.chat.id);
+  return (
+    <Show
+      when={pinned()}
+      fallback={
+        <div class={boxProps.class} data-shelf-bot={boxProps.botKey}>
+          {boxProps.children}
+        </div>
+      }
+    >
+      <ContextMenu.Root modal={false}>
+        <ContextMenu.Trigger as="div" class={boxProps.class} data-shelf-bot={boxProps.botKey}>
+          {boxProps.children}
+        </ContextMenu.Trigger>
+        <SidebarAgentContextMenu agent={boxProps.chat.agent} pinned />
+      </ContextMenu.Root>
+    </Show>
+  );
+}
+
 function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
   const { props } = useSidebarScope();
   const { t } = useText();
@@ -424,7 +460,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
   const folderName = useFolderName();
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   return (
-    <div class="sidebar-shelf-row">
+    <SidebarShelfRowBox chat={row().chat} class="sidebar-shelf-row">
       <Button
         ref={setRowElement}
         variant="ghost"
@@ -496,7 +532,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
         )}
       </Show>
       <SidebarShelfActions row={row} meta={meta} />
-    </div>
+    </SidebarShelfRowBox>
   );
 }
 
@@ -573,7 +609,11 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
     }),
   );
   return (
-    <div class="sidebar-chat-item sidebar-shelf-bot-group" data-shelf-bot={groupProps.group.key}>
+    <SidebarShelfRowBox
+      chat={lead().chat}
+      class="sidebar-chat-item sidebar-shelf-bot-group"
+      botKey={groupProps.group.key}
+    >
       <Button
         ref={setRowElement}
         variant="ghost"
@@ -657,7 +697,7 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
           </Show>
         </ul>
       </Show>
-    </div>
+    </SidebarShelfRowBox>
   );
 }
 
