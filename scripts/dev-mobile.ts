@@ -245,6 +245,8 @@ async function pairSimulator(desktop: DevInstanceRecord, simulator: string): Pro
 async function main(): Promise<void> {
   if (process.platform !== "darwin") throw new Error("The iOS simulator requires macOS.");
   const options = parseDevMobileArgs(process.argv.slice(2));
+  // The build and Metro read the app config, so both leave update signing out. See `app.config.js`.
+  process.env.OPENBOT_MOBILE_UNSIGNED_DEV = "1";
 
   if (!options.pairOnly && (await isPortInUse(options.metroPort))) {
     throw new Error(
