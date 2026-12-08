@@ -24,8 +24,8 @@
 // is stopped about 3 minutes later, which breaks the phone's hidden pages and leaves every
 // server on "Reconnecting". Run `start --hold` in the background so the agent holds Metro.
 //
-// Phones cost credits. Name prefix "limrun-ios-" lets a crashed session be
-// found and deleted. Never print ~/.lim/config.yaml or any key.
+// Phones cost credits. Use the displayed phone ID to clean up a failed start.
+// Never print ~/.lim/config.yaml or any key.
 
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -245,17 +245,6 @@ function cleanup(state) {
   } catch {}
 }
 
-function sessionPhones() {
-  try {
-    const list = lim(["ios", "list", "--json"], { step: "stop" });
-    const ids = [...list.matchAll(/"id"\s*:\s*"([^"]+)"/g)].map((m) => m[1]);
-    const names = [...list.matchAll(/"(?:display_name|name)"\s*:\s*"([^"]+)"/g)].map((m) => m[1]);
-    return ids.filter((_, i) => (names[i] ?? "").startsWith(DISPLAY_PREFIX));
-  } catch {
-    return [];
-  }
-}
-
 async function cmdStart(args) {
   const o = {
     runId: null,
@@ -473,24 +462,18 @@ async function cmdReload() {
 async function cmdStop() {
   const s = readState();
   if (!s) {
-    const strays = sessionPhones();
-    for (const id of strays) {
-      try {
-        lim(["ios", "delete", id], { step: "stop" });
-      } catch {}
-    }
-    console.log(strays.length ? `SESSION stop ok (reaped ${strays.length} stray)` : "SESSION stop ok (nothing ran)");
+    console.log("SESSION stop ok (no session in this worktree)");
     return;
   }
   cleanup(s);
   await sleep(2000);
-  const left = sessionPhones().filter((id) => id === s.phoneId);
+  const phoneLeft = lim(["ios", "list", "--json"], { step: "stop" }).includes(s.phoneId);
   const procsLeft = [s.metroPid, s.proxyPid].filter(pidAlive);
-  if (left.length || procsLeft.length) {
-    err(`SESSION stop INCOMPLETE: phones ${left.join(",") || "-"} pids ${procsLeft.join(",") || "-"}`);
+  if (phoneLeft || procsLeft.length) {
+    err(`SESSION stop INCOMPLETE: phones ${phoneLeft ? s.phoneId : "-"} pids ${procsLeft.join(",") || "-"}`);
     process.exit(1);
   }
-  console.log("SESSION stop ok (phone gone, Metro and proxy dead, list clean)");
+  console.log("SESSION stop ok (phone gone, Metro and proxy dead)");
 }
 
 async function main() {

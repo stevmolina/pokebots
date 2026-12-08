@@ -21,6 +21,14 @@ agents do not wait for each other. Use a local simulator only when:
 Say which one applies. A busy local simulator is a reason to use the cloud, not
 to wait.
 
+## Run from a server agent
+
+Run Limrun and Metro in the server worktree. Use the server's own Limrun login.
+For a new server, run `lim login` there and approve the browser session for that
+server. GitHub Actions supplies the iOS dev client, and Limrun runs it on a
+cloud phone. Use a persistent terminal session such as `tmux` for
+`start --hold` if your command tool has a time limit.
+
 ## Before the first start
 
 - Install dependencies in this checkout: `bun install --frozen-lockfile`.
@@ -71,7 +79,9 @@ Select elements by accessibility label (`--ax-label`, as shown by
 
 ## Rules
 
-- Always run `stop` at the end. Phones cost credits.
+- Run `stop` in the worktree where you started the phone. Phones cost credits.
+- If a failed start leaves a phone without local state, use `lim ios list` and
+  delete only the phone you started by its exact ID.
 - Never print, cat, or grep `~/.lim/config.yaml` or any key.
 - The script picks free ports, so sessions in other worktrees do not clash.
 - A native code change needs a new dev-client build from the
