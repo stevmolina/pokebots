@@ -13,7 +13,7 @@ import Plus from "lucide-react-native/icons/plus";
 import Search from "lucide-react-native/icons/search";
 import Settings from "lucide-react-native/icons/settings";
 import X from "lucide-react-native/icons/x";
-import { createContext, type PropsWithChildren, type ReactNode, useContext } from "react";
+import { createContext, type PropsWithChildren, type ReactNode, useContext, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
@@ -687,11 +687,27 @@ function Today({ screen }: { screen: string }) {
 
 /* ----------------------------------------------------------------- Route */
 
+/** Tour order: today (3 screens), then each style (6 screens). One slot is TOUR_MS long. */
+const TOUR: [string, string][] = [
+  ...["rooms", "brain", "computers"].map((s): [string, string] => ["today", s]),
+  ...["a", "b", "c"].flatMap((st) => ["rooms", "room", "brain", "result", "computers", "new"].map((s): [string, string] => [st, s])),
+];
+export const TOUR_MS = 6000;
+export const tourIndex = (now: number) => Math.floor(now / TOUR_MS) % TOUR.length;
+
 export function VariantsScreen() {
-  const params = useLocalSearchParams<{ style?: string; screen?: string }>();
+  const params = useLocalSearchParams<{ style?: string; screen?: string; tour?: string }>();
   const { theme } = useUniwind();
-  const style = params.style ?? "a";
-  const screen = params.screen ?? "rooms";
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!params.tour) return;
+    const id = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(id);
+  }, [params.tour]);
+  // With `tour=1` the screen follows the wall clock, so a script can name each screenshot by its time.
+  const slot = params.tour ? TOUR[tourIndex(Date.now())] : undefined;
+  const style = slot?.[0] ?? params.style ?? "a";
+  const screen = slot?.[1] ?? params.screen ?? "rooms";
   if (style === "today") return <Today screen={screen} />;
   const id: VariantId = style === "b" || style === "c" ? style : "a";
   const tokens = variantTokens(id, theme === "dark");
