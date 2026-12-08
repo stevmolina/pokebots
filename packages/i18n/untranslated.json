@@ -6527,6 +6527,7 @@
     "tr",
     "zh"
   ],
+  "status.agent.chatWatchMatch": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "status.agent.computerLiveViewReady": [
     "ar",
     "de",

@@ -480,6 +480,35 @@ try {
   await connect(relayed.id, relay.id, responder.id);
   await connect(relayed.id, responder.id, finisher.id);
 
+  const chatWatch = agents.createRoutine({
+    agentId: checker.id,
+    name: "Deadline watch",
+    instruction: "watch-chat: due Friday",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  const testChatWatch = () => runCauseEffect(agents.testRoutine({ agentId: checker.id, routineId: chatWatch.id }));
+  const watchReport = sourceText("status.agent.chatWatchMatch", { count: 1, name: chatWatch.name });
+  assert.equal((await testChatWatch()).status, "succeeded");
+  await runCauseEffect(agents.sendMessage({ agentId: checker.id, text: "The review is due Friday." }));
+  await waitFor("chat message in the agent conversation", async () => {
+    const snapshot = await runCauseEffect(agents.readConversation(checker.id));
+    return snapshot.messages.some(
+      (message) => message.text === "The review is due Friday." && message.source === "user",
+    );
+  });
+  const watched = await testChatWatch();
+  assert.equal(watched.deliveryId, null);
+  assert.equal(watched.status, "succeeded");
+  assert.equal((await testChatWatch()).status, "succeeded");
+  pass(
+    "A read-only chat watch reports a matching message once",
+    (await runCauseEffect(agents.readConversation(checker.id))).messages.filter(
+      (message) => message.text === watchReport,
+    ).length === 1,
+  );
+
   // Outside a routine run, the tool fails as `routine_no_update` does.
   const chatReceipt = await runCauseEffect(
     agents.sendMessage({ agentId: checker.id, text: `Hello. ${calls(reportFailure("Not a run."))}` }),
