@@ -117,6 +117,9 @@ export const messages = {
   "conversation.threads.error.archive": "Der Thread konnte nicht archiviert werden.",
   "conversation.threads.error.restore": "Der Thread konnte nicht wiederhergestellt werden.",
   "conversation.threads.error.rename": "Der Thread konnte nicht umbenannt werden.",
+  "conversation.threads.error.runtime": "Das Modell dieses Threads konnte nicht geändert werden.",
+  "conversation.threads.runtimeNote":
+    "Gilt nur für diesen Thread. Der Agent und seine anderen Chats behalten ihr Modell.",
   "conversation.threads.error.delete": "Der Thread konnte nicht gelöscht werden.",
   "conversation.threads.state.queued": "Wartet",
   "conversation.threads.state.failed": "Fehlgeschlagen",

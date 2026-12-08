@@ -12,6 +12,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { agentForThread } from "../agent-tasks/thread-runtime";
 import type { ChannelAssignment } from "../channel-store";
 import { promptMessage } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
@@ -268,7 +269,9 @@ export class QueueControls {
   }, Effect.uninterruptible);
 
   readonly steer = Effect.fn("QueueControls.steer")(function* (this: QueueControls, input: SteerQueuedMessageInput) {
-    const agent = yield* this.#store.existing(input.agentId).pipe(toQueueOperationFailed);
+    const storedAgent = yield* this.#store.existing(input.agentId).pipe(toQueueOperationFailed);
+    // A task message steers through its thread's own provider.
+    const agent = agentForThread(this.#store.database, storedAgent, this.#hooks.taskThreadId(input.deliveryId) ?? null);
     const { client, session, snapshot, context, turnId, routineSession, publicThreadId, turnModel } = yield* queueStep(
       () => {
         const client = this.#providers.requireReadyClientForAgent(agent);

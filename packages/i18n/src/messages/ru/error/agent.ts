@@ -157,6 +157,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Данные длиннее {limit} символов.",
   "error.agent.automationRateLimited":
     "Локальные скрипты запускали регулярные задачи этого агента {limit} раз за последний час. Повторите попытку позже.",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "Ветка агента с доступом «Только рабочая область» не может использовать другого провайдера. Сначала выберите «Полный доступ» в настройках агента.",
   "error.agent.workspaceOnlyMacOnly":
     "Режим «Только рабочее пространство» для этого провайдера доступен только в macOS. Выберите «Полный доступ» в настройках агента.",
   "error.agent.lowMemory":

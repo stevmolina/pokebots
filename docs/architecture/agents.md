@@ -760,6 +760,22 @@ as for the main chat; the agent's prompt and the thread quote the message when t
 does not refuse an id that the thread does not have. The team client and a joined desktop use this route only for
 a reply. Desktop and the web show Reply on a side thread message only on this computer or on a server with the
 capability; the phone does not reply in a thread. The optional
+`agent-thread-runtime-v1` capability (`packages/contracts/src/team-protocol/agent-thread-runtime-v1.ts`, host
+route `routeAgentThreadRuntime` in `src/main/team-api/route-agent-thread-runtime.ts`) lets one side thread run on its
+own provider, model and reasoning effort. The agent's runtime stays the default: the agent's own chat and every
+thread with no choice use it, and the agent keeps its identity, workspace and memories. A choice is three nullable
+columns of `projection_agent_threads` (migration 0066); NULL means "follow the agent". `agentForThread`
+(`src/backend/agent-tasks/thread-runtime.ts`) gives the agent with the thread's choice laid over it, and the
+side-thread turn paths (drain, turn, steer, compaction, boot recovery) use it, so each thread has its own provider
+session. A provider change in a thread keeps the fast mode and account only for the same provider. The busy check
+is per thread: a running thread refuses a change (409), other threads do not block it. Usage-limit and
+provider-error failover stays an agent-level action and does not move a thread that has its own choice; such a
+thread shows the error. `POST /v1/agent-thread-runtime/{list,update,start}` list the threads that have a choice,
+set, edit or clear one (`inherit`), and start a thread with a choice (the frozen `agent-tasks-v1` task answers).
+The `agent-tasks-v1` task and its events stay without the choice, so a joined client reads `list` after the task
+list and keeps the last choice when an event arrives. The model picker of a side thread (and of a new thread, which
+sends the choice with its start) changes only that thread on this computer or on a server with the capability. A
+server without it keeps the agent-wide picker.
 `agent-thread-branches-v1` capability (`packages/contracts/src/team-protocol/agent-thread-branches-v1.ts`, host
 route `routeAgentThreadBranches` in `src/main/team-api/route-agent-threads.ts`) adds
 `POST /v1/agent-threads/{branch,branches}`. `branch` takes `{agentId, taskId|null, messageId, requestId}`, needs

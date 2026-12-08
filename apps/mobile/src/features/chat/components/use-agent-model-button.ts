@@ -10,6 +10,8 @@ import { useText } from "@/shared/lib/text";
 /** The agent whose model the button changes. Null when this chat is not an agent. */
 export function useAgentModelButton(
   agent: { readonly id: string; readonly serverId: string } | null,
+  /** The open side thread, or `DRAFT_THREAD_ID` for a new one: the sheet then changes that thread only. */
+  taskId?: string,
 ): { label: string; logo: ReactNode; onPress: () => void } | undefined {
   const { t } = useText();
   const calm = useCalmLook();
@@ -31,11 +33,11 @@ export function useAgentModelButton(
               // The agent's model sheet: every model of the server by provider; a tap saves it.
               router.push({
                 pathname: "/agent-info/[agentId]/models",
-                params: { agentId: found.id, serverId: found.serverId },
+                params: { agentId: found.id, serverId: found.serverId, ...(taskId ? { taskId } : {}) },
               });
             },
           }
         : undefined,
-    [provider, found, t],
+    [provider, found, t, taskId],
   );
 }

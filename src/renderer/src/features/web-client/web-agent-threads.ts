@@ -22,6 +22,12 @@ import {
   isAgentThreadRequests,
   withAgentThreadRequests,
 } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
+import {
+  AGENT_THREAD_RUNTIME_CAPABILITY,
+  AGENT_THREAD_RUNTIME_ROUTES,
+  isAgentThreadRuntimes,
+  withAgentThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
@@ -45,6 +51,7 @@ import {
   steerQueuedMessage,
   type TeamApiRequest,
   type TeamRequestError,
+  updateAgentThreadRuntime,
 } from "@pokebots/team-client/team-api-requests";
 import { Effect } from "effect";
 import { createEffect, createStore, onCleanup, untrack } from "solid-js";
@@ -75,6 +82,7 @@ export function withoutPreviewUrls(snapshot: ConversationSnapshot): Conversation
 
 const decodeThreadQueues = guardedDecoder(isAgentThreadQueues, "agent thread queue response");
 const decodeThreadRequests = guardedDecoder(isAgentThreadRequests, "agent thread requests response");
+const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "agent thread runtimes response");
 
 /**
  * The side threads of one host: the `agent-tasks-v1` routes, rename and delete through
@@ -90,6 +98,7 @@ function webAgentTasksPort(
   queued: () => boolean,
   requested: () => boolean,
   queueOnlySupported: () => boolean,
+  runtimeSettable: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(call(request()).pipe(Effect.mapError((error) => error.cause)));
@@ -121,7 +130,14 @@ function webAgentTasksPort(
             await request()("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }),
           )
         : snapshot;
-      return untrack(queued) ? withAgentThreadQueues(withRequests, await readQueues(agentId)) : withRequests;
+      // A thread that picked its own model shows it; one that follows its agent shows none.
+      const withRuntimes = untrack(runtimeSettable)
+        ? withAgentThreadRuntimes(
+            withRequests,
+            await request()("POST", AGENT_THREAD_RUNTIME_ROUTES.list, decodeThreadRuntimes, { agentId }),
+          )
+        : withRequests;
+      return untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes;
     },
     // The panel of a thread shows its queue actions only while the host serves `agent-thread-queue-v1`.
     get queue() {
@@ -149,6 +165,7 @@ function webAgentTasksPort(
     closeTask: (input) => run((host) => agentTaskControl(host, "close", input)),
     reopenTask: (input) => run((host) => agentTaskControl(host, "reopen", input)),
     renameTask: (input) => run((host) => renameAgentThread(host, input)),
+    updateTaskRuntime: (input) => run((host) => updateAgentThreadRuntime(host, input)),
     deleteTask: (input) => run((host) => deleteAgentThread(host, input)),
     markTaskRead: (input) => run((host) => markAgentThreadRead(host, input)),
     branchTask: (input) => run((host) => branchAgentThread(host, input)),
@@ -176,7 +193,8 @@ export function createWebAgentThreads(options: {
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
   const queueOnlySupported = () => workspace.state.capabilities.includes(MESSAGE_QUEUE_ONLY_CAPABILITY);
-  const port = webAgentTasksPort(options.request, branchable, queued, requested, queueOnlySupported);
+  const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
+  const port = webAgentTasksPort(options.request, branchable, queued, requested, queueOnlySupported, runtimeSettable);
   const tasks = createAgentTasks({
     port: () => port,
     activeAgentId: () => workspace.state.selectedId ?? undefined,
@@ -190,6 +208,7 @@ export function createWebAgentThreads(options: {
     messageDeletable: () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY),
     pageable: () => workspace.state.capabilities.includes(AGENT_THREAD_PAGES_CAPABILITY),
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
+    runtimeSettable,
     // A reconnect sends a runtime snapshot, which reads the threads again.
     reloadKey: () => null,
   });

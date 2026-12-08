@@ -124,6 +124,8 @@ export const messages = {
   "conversation.threads.error.archive": "Nie udało się zarchiwizować wątku.",
   "conversation.threads.error.restore": "Nie udało się przywrócić wątku.",
   "conversation.threads.error.rename": "Nie udało się zmienić nazwy wątku.",
+  "conversation.threads.error.runtime": "Nie udało się zmienić modelu tego wątku.",
+  "conversation.threads.runtimeNote": "Zmienia tylko ten wątek. Agent i jego pozostałe czaty zachowują swój model.",
   "conversation.threads.error.delete": "Nie udało się usunąć wątku.",
   "conversation.threads.state.queued": "Czeka",
   "conversation.threads.state.failed": "Nie powiodło się",

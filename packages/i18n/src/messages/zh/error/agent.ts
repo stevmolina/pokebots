@@ -136,6 +136,8 @@ export const messages = {
   "error.agent.automationOff": "该助手不允许本地脚本运行它的自动化任务。",
   "error.agent.automationPayloadTooLong": "载荷超过 {limit} 个字符。",
   "error.agent.automationRateLimited": "过去一小时内本地脚本运行了该助手的自动化任务 {limit} 次，请稍后再试。",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "拥有“仅工作区”权限的智能体的线程不能使用其他提供商。请先在智能体设置中选择“完全访问”。",
   "error.agent.workspaceOnlyMacOnly": "该服务商的“仅工作区”仅在 macOS 上可用，请在助手设置中选择完全访问。",
   "error.agent.lowMemory":
     "该服务器内存不足。你的消息会在队列中等待，内存释放后自动开始。更大的套餐可为服务器提供更多内存。",

@@ -329,6 +329,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.calmModel.moreSettings": "More model settings",
   "mobile.agent.calmModel.new": "New",
   "mobile.agent.calmModel.olderModels": "Older models",
+  "mobile.agent.calmModel.threadNote": "Changes this thread only. The agent and its other chats keep their model.",
   "mobile.agent.calmModel.noMatches": "No models match your search.",
   "mobile.agent.runtime.loadingModels": "Loading models…",
   "mobile.agent.runtime.noModels": "No models available for this provider.",

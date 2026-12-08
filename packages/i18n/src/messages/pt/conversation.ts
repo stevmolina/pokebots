@@ -117,6 +117,8 @@ export const messages = {
   "conversation.threads.error.archive": "Não foi possível arquivar o tópico.",
   "conversation.threads.error.restore": "Não foi possível restaurar o tópico.",
   "conversation.threads.error.rename": "Não foi possível renomear o tópico.",
+  "conversation.threads.error.runtime": "Não foi possível alterar o modelo deste tópico.",
+  "conversation.threads.runtimeNote": "Altera só este tópico. O agente e os outros chats mantêm o modelo.",
   "conversation.threads.error.delete": "Não foi possível excluir o tópico.",
   "conversation.threads.state.queued": "Em espera",
   "conversation.threads.state.failed": "Falhou",

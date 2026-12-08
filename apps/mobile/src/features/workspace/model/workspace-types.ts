@@ -35,6 +35,7 @@ import type {
   AgentTaskInput,
   AgentTaskLimitSettings,
   AgentTaskReadState,
+  AgentTaskRuntime,
   AgentTasksSnapshot,
   AgentTemplatePreview,
   AgentTemplatePublication,
@@ -167,6 +168,7 @@ import type {
   UpdateAgentPlanCardInput,
   UpdateAgentSpeedInput,
   UpdateAgentTaskLimitInput,
+  UpdateAgentTaskRuntimeInput,
   UpdateBrowserProfileInput,
   UpdateRestartMode,
   UpdateRoutineInput,
@@ -1219,6 +1221,11 @@ export interface MobileWorkspaceContextValue {
   canAskSideQuestion: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-branches-v1`: a member who can message an agent can branch its chats. */
   canBranchThreads: (serverId: string) => boolean;
+  /**
+   * True when the host advertises `agent-thread-runtime-v1`: a thread can run on its own provider, model
+   * and effort. Without it, the model sheet of a thread changes the whole agent.
+   */
+  canSetThreadRuntime: (serverId: string) => boolean;
   /** True when the host advertises `workflows-v1`. The host shows each member the workflows of their agents. */
   canUseWorkflows: (serverId: string) => boolean;
   listWorkflows: (serverId: string) => Promise<WorkflowSummary[]>;
@@ -1271,6 +1278,8 @@ export interface MobileWorkspaceContextValue {
       text: string;
       attachmentDraftIds?: string[];
       clientMessageId: string;
+      /** The model of the new thread. Send it only with `canSetThreadRuntime`. */
+      runtime?: AgentTaskRuntime;
     },
     serverId: string,
   ) => Promise<AgentTask>;
@@ -1294,6 +1303,8 @@ export interface MobileWorkspaceContextValue {
   controlAgentTask: (action: "stop" | "close" | "reopen", input: AgentTaskInput, serverId: string) => Promise<void>;
   /** Renames a thread. The title then no longer follows its first message. */
   renameAgentThread: (input: AgentTaskInput & { title: string }, serverId: string) => Promise<void>;
+  /** Sets the provider, model and effort of one thread, or returns it to its agent. Needs `canSetThreadRuntime`. */
+  updateAgentTaskRuntime: (input: UpdateAgentTaskRuntimeInput, serverId: string) => Promise<void>;
   /** Deletes a thread, its conversation, its files and its queued messages for good. */
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   /**
@@ -1432,6 +1443,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canPinMessages"
   | "canAskSideQuestion"
   | "canBranchThreads"
+  | "canSetThreadRuntime"
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"

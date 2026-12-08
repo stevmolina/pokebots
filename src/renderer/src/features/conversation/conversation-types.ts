@@ -8,6 +8,7 @@ import type {
   AgentProviderId,
   AgentStatus,
   AgentTask,
+  AgentTaskRuntime,
   AgentWait,
   AttachmentSummary,
   AvatarColor,
@@ -607,6 +608,12 @@ export interface ConversationThreads {
     clientMessageId?: string,
   ) => Promise<ThreadSendResult>;
   onStop: () => void;
+  /**
+   * Present while a side thread or a new thread is open and the host lets a thread run on its own model:
+   * this computer, or `agent-thread-runtime-v1`. The model picker of the thread then changes this thread
+   * only. Missing where the host changes the model of the whole agent only.
+   */
+  runtime?: ThreadRuntimeControl | undefined;
   /** Stops any side thread of the agent by its task id. Missing where the host cannot stop a thread. */
   onStopTask?: ((taskId: string) => void) | undefined;
   /** The person sees the open side thread through this message. */
@@ -663,6 +670,14 @@ export interface ConversationThreads {
    * deleted, or its delete waits for the end of the Undo time.
    */
   onOpenMessage: (taskId: string | null, messageId: string) => Promise<boolean>;
+}
+
+/** The model of the open thread, and the action that changes it. */
+interface ThreadRuntimeControl {
+  /** The thread's own choice, or null while it follows its agent. */
+  current: AgentTaskRuntime | null;
+  /** Changes the open thread, or the new thread before its first message. Resolves false when refused. */
+  onChange: (runtime: AgentTaskRuntime) => Promise<boolean>;
 }
 
 /** The actions of the queue of a side thread, as in the agent's own chat. An edit goes through the message box. */

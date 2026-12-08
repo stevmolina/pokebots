@@ -893,6 +893,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             <AgentSettingsPanel
               sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
               modelPicker={agentModelPicker()}
+              modelNote={props.threads?.runtime ? t("conversation.threads.runtimeNote") : undefined}
               pins={chatPins()}
               cloudComputer={cloudComputer()}
               computer={

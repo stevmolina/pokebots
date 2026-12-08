@@ -1,5 +1,6 @@
-import { type AgentProviderId, agentProviderDescriptor } from "./agent-providers";
+import { type AgentProviderId, agentProviderDescriptor, isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentModelId, type AgentReasoningEffort, isAgentModel, isReasoningEffort } from "./ipc-agent-identity";
 import { integerInRange, isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import {
   type ConversationReadState,
@@ -104,6 +105,39 @@ export interface AgentTaskQueuedMessage {
 }
 
 /**
+ * The provider, model and reasoning effort that one side thread runs on instead of its agent's. The
+ * agent's own chat and every thread with no such choice keep the agent's runtime. The agent keeps its
+ * identity, workspace and memories whatever a thread picks. A joined server sends it through the
+ * optional `agent-thread-runtime-v1` capability.
+ */
+export interface AgentTaskRuntime {
+  provider: AgentProviderId;
+  model: AgentModelId;
+  reasoningEffort: AgentReasoningEffort;
+}
+
+export function isAgentTaskRuntime(value: unknown): value is AgentTaskRuntime {
+  return (
+    isDynamicRecord(value) &&
+    isAgentProvider(value.provider) &&
+    isAgentModel(value.model) &&
+    isReasoningEffort(value.reasoningEffort)
+  );
+}
+
+/**
+ * Changes the runtime of one side thread. `inherit` returns the thread to its agent's runtime and
+ * excludes the other fields. A provider change names the model too. A change of the model or the
+ * effort alone keeps the thread's other choices (or the agent's, for a thread that follows its agent).
+ */
+export interface UpdateAgentTaskRuntimeInput extends AgentTaskInput {
+  provider?: AgentProviderId;
+  model?: AgentModelId;
+  reasoningEffort?: AgentReasoningEffort;
+  inherit?: boolean;
+}
+
+/**
  * A second conversation of one agent. The agent keeps its identity, workspace and memories; the task
  * has its own thread, provider session, progress and stop. A joined server sends its tasks through the
  * optional `agent-tasks-v1` capability, in the frozen bounds of `team-protocol/agent-tasks-v1.ts`.
@@ -150,6 +184,12 @@ export interface AgentTask {
    * never sent on the frozen `agent-tasks-v1` routes.
    */
   routineId?: string | null;
+  /**
+   * The runtime this thread chose for itself. Absent or null means it runs on its agent's provider,
+   * model and effort. Absent from a server that cannot set it, and never sent on the frozen
+   * `agent-tasks-v1` routes.
+   */
+  runtime?: AgentTaskRuntime | null;
 }
 
 /** Where a branch was copied from. */
@@ -180,6 +220,11 @@ export interface StartAgentTaskInput {
   text: string;
   attachmentDraftIds?: string[];
   clientMessageId?: string;
+  /**
+   * The runtime of the new thread, set before its first turn starts. Absent means the thread follows
+   * its agent. A host that cannot set it ignores nothing: the client sends it only with the capability.
+   */
+  runtime?: AgentTaskRuntime;
 }
 
 /** Moves a queued message of the agent's own chat into a new task. */
@@ -305,7 +350,9 @@ export function isAgentTask(value: unknown): value is AgentTask {
     isBoundedString(value.updatedAt, 160) &&
     (value.closedAt === null || isBoundedString(value.closedAt, 160)) &&
     (value.branch === undefined || value.branch === null || isAgentTaskBranch(value.branch)) &&
-    (value.routineId === undefined || value.routineId === null || isIdentifier(value.routineId))
+    (value.routineId === undefined || value.routineId === null || isIdentifier(value.routineId)) &&
+    // Read with `isAgentTaskRuntime`: a provider that this build does not know must not fail the whole list.
+    (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime))
   );
 }
 

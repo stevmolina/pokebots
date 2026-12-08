@@ -128,6 +128,8 @@ export const messages = {
   "conversation.threads.error.archive": "تعذّرت أرشفة السلسلة.",
   "conversation.threads.error.restore": "تعذّرت استعادة السلسلة.",
   "conversation.threads.error.rename": "تعذّرت إعادة تسمية السلسلة.",
+  "conversation.threads.error.runtime": "تعذّر تغيير النموذج لهذه السلسلة.",
+  "conversation.threads.runtimeNote": "يغيّر هذه السلسلة فقط. يحتفظ الوكيل ومحادثاته الأخرى بنموذجها.",
   "conversation.threads.error.delete": "تعذّر حذف السلسلة.",
   "conversation.threads.state.queued": "قيد الانتظار",
   "conversation.threads.state.failed": "فشلت",

@@ -1311,6 +1311,16 @@ export class MailboxStore {
     );
   }
 
+  /** Whether a message of this task has started: its turn starts or runs. A queued message has not. */
+  taskStarted(agentId: string, taskId: string): boolean {
+    return this.#state.deliveries.some(
+      (delivery) =>
+        delivery.recipientAgentId === agentId &&
+        (delivery.status === "starting" || delivery.status === "running") &&
+        this.#taskIdOf(delivery) === taskId,
+    );
+  }
+
   /**
    * Removes the messages of a deleted side thread, with their deliveries, reactions and idempotency keys.
    * Their files leave the Transfers folder through the deletion outbox, as in {@link deleteStoredFile},

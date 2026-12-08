@@ -357,6 +357,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Повторить загрузку моделей",
   "mobile.agent.calmModel.new": "Новая",
   "mobile.agent.calmModel.olderModels": "Старые модели",
+  "mobile.agent.calmModel.threadNote": "Меняет только эту ветку. Агент и его другие чаты сохраняют свою модель.",
   "mobile.agent.calmModel.noMatches": "Моделей по вашему запросу не найдено.",
   "mobile.agent.runtime.loadingModels": "Загрузка моделей…",
   "mobile.agent.runtime.noModels": "Для этого провайдера нет доступных моделей.",

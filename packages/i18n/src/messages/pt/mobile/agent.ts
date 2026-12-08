@@ -336,6 +336,7 @@ export const messages = {
   "mobile.agent.calmModel.moreSettings": "Mais ajustes do modelo",
   "mobile.agent.calmModel.new": "Novo",
   "mobile.agent.calmModel.olderModels": "Modelos anteriores",
+  "mobile.agent.calmModel.threadNote": "Altera só este tópico. O agente e os outros chats mantêm o modelo.",
   "mobile.agent.calmModel.noMatches": "Nenhum modelo corresponde à sua busca.",
   "mobile.agent.runtime.loadingModels": "Carregando modelos…",
   "mobile.agent.runtime.noModels": "Nenhum modelo disponível para este provedor.",

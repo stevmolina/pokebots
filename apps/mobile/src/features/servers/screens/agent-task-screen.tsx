@@ -171,8 +171,8 @@ function AgentTaskChat({
   const { t, errorMessage } = useText();
   const leaveTask = useLeaveChat();
   const { serverId, id: agentId } = target;
-  // The model belongs to the agent, including a draft thread. A change applies to every chat of it.
-  const modelButton = useAgentModelButton({ id: agentId, serverId });
+  // On a host with `agent-thread-runtime-v1` the sheet changes this thread only; else the whole agent.
+  const modelButton = useAgentModelButton({ id: agentId, serverId }, taskId);
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const isDraft = taskId === DRAFT_THREAD_ID;

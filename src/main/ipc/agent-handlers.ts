@@ -135,6 +135,11 @@ import {
   AGENT_THREAD_REQUESTS_ROUTES,
   withAgentThreadRequests,
 } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
+import {
+  AGENT_THREAD_RUNTIME_CAPABILITY,
+  AGENT_THREAD_RUNTIME_ROUTES,
+  withAgentThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -221,6 +226,7 @@ import {
   decodeRemoteAgentThreadBranches,
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
+  decodeRemoteAgentThreadRuntimes,
   decodeRemoteTaskConversation,
   decodeRemoteTaskPage,
   decodeRemoteTaskReadState,
@@ -277,6 +283,7 @@ import {
   parseStartAgentTask,
   parseSteerQueuedMessage,
   parseUpdateAgent,
+  parseUpdateAgentTaskRuntime,
   parseUpdateQueuedMessage,
   parseWithdrawFeedback,
 } from "./agent-inputs";
@@ -1409,6 +1416,7 @@ export function agentIpcHandlers({
           const branched = remoteServers.supportsCapability(serverId, AGENT_THREAD_BRANCHES_CAPABILITY);
           const queued = remoteServers.supportsCapability(serverId, AGENT_THREAD_QUEUE_CAPABILITY);
           const requested = remoteServers.supportsCapability(serverId, AGENT_THREAD_REQUESTS_CAPABILITY);
+          const withRuntime = remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY);
           return runCauseEffect(
             Effect.gen(function* () {
               let snapshot = yield* remoteServers.request(
@@ -1434,6 +1442,16 @@ export function agentIpcHandlers({
                   init,
                 );
                 snapshot = withAgentThreadRequests(snapshot, requests);
+              }
+              // A thread that picked its own model shows it; one that follows its agent shows none.
+              if (withRuntime) {
+                const runtimes = yield* remoteServers.request(
+                  serverId,
+                  AGENT_THREAD_RUNTIME_ROUTES.list,
+                  decodeRemoteAgentThreadRuntimes,
+                  init,
+                );
+                snapshot = withAgentThreadRuntimes(snapshot, runtimes);
               }
               if (!queued) return snapshot;
               const queues = yield* remoteServers.request(
@@ -1490,6 +1508,23 @@ export function agentIpcHandlers({
       startTask: scopedHandler(parseStartAgentTask, {
         local: (input) => runCauseEffect(service.startTask(input, host.conversationSender())),
         remote: (input, serverId) => {
+          // A thread that starts on its own model needs `agent-thread-runtime-v1`. A host without it
+          // starts the thread on the agent's model; the picker is hidden there, so this is a fallback.
+          if (input.runtime && remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY))
+            return runCauseEffect(
+              remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.start, decodeRemoteAgentTask, {
+                method: "POST",
+                body: {
+                  agentId: input.agentId,
+                  text: input.text,
+                  attachmentDraftIds: input.attachmentDraftIds ?? [],
+                  ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
+                  provider: input.runtime.provider,
+                  model: input.runtime.model,
+                  reasoningEffort: input.runtime.reasoningEffort,
+                },
+              }),
+            );
           const files = input.attachmentDraftIds?.length ? { attachmentDraftIds: input.attachmentDraftIds } : null;
           return remoteTaskRequest(
             serverId,
@@ -1559,6 +1594,20 @@ export function agentIpcHandlers({
             taskId: parsed.taskId,
             title: parsed.title,
           }),
+      }),
+      // A joined server changes the model of one thread through `agent-thread-runtime-v1`. The picker
+      // of a thread is hidden on a host without it, so an older host never gets this call.
+      updateTaskRuntime: scopedHandler(parseUpdateAgentTaskRuntime, {
+        local: (parsed) => runCauseEffect(service.updateTaskRuntime(parsed)),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.update, acceptEmpty, {
+              method: "POST",
+              body: parsed,
+            }),
+          );
+        },
       }),
       deleteTask: scopedHandler(parseAgentTask, {
         local: (parsed) => runCauseEffect(service.deleteTask(parsed)),

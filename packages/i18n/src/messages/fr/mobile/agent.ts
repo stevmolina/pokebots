@@ -342,6 +342,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Recharger les modèles",
   "mobile.agent.calmModel.new": "Nouveau",
   "mobile.agent.calmModel.olderModels": "Modèles plus anciens",
+  "mobile.agent.calmModel.threadNote": "Ne change que ce fil. L'agent et ses autres discussions gardent leur modèle.",
   "mobile.agent.calmModel.noMatches": "Aucun modèle ne correspond à votre recherche.",
   "mobile.agent.runtime.loadingModels": "Chargement des modèles…",
   "mobile.agent.runtime.noModels": "Aucun modèle disponible pour ce fournisseur.",

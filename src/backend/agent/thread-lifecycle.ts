@@ -22,6 +22,7 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { type AgentClient, type AgentProvider, ProviderStoppedError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { agentForThread } from "../agent-tasks/thread-runtime";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers } from "../effect-boundary";
 import { readHomeAgentRules } from "../home-agent-rules";
@@ -564,7 +565,13 @@ export class ThreadLifecycle {
       executionThreadId ?? (yield* this.#store.ensureThreadId(agent.id).pipe(toThreadOperationFailed));
     if (executionThreadId) this.#conversation.registerExecutionThread(agent.id, executionThreadId);
     const { currentAgent, session } = yield* threadStep(() => ({
-      currentAgent: this.#store.list().find((candidate) => candidate.id === agent.id) ?? agent,
+      // The agent as this thread runs it: a side thread with its own runtime keeps it when the agent's
+      // settings are read again here.
+      currentAgent: agentForThread(
+        this.#store.database,
+        this.#store.list().find((candidate) => candidate.id === agent.id) ?? agent,
+        publicThreadId,
+      ),
       session: this.#store.database.activeProviderSession(publicThreadId, agent.provider),
     }));
     if (session) {
@@ -1935,7 +1942,8 @@ export class ThreadLifecycle {
     if (!agent) return false;
     const publicThreadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     // A session to reload keeps its thread, so a compaction of it still has use. Its next turn reloads it.
-    if ((yield* this.hasCurrentToolsEffect(agent, client, externalThreadId, publicThreadId)).state === "replace")
+    const threadAgent = agentForThread(this.#store.database, agent, publicThreadId);
+    if ((yield* this.hasCurrentToolsEffect(threadAgent, client, externalThreadId, publicThreadId)).state === "replace")
       return false;
     const resumed = yield* Effect.result(
       Effect.acquireUseRelease(

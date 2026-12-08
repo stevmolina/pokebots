@@ -11,6 +11,7 @@ import {
   type AgentTask,
   type AgentTaskBranch,
   type AgentTaskHold,
+  type AgentTaskRuntime,
   type AgentTasksSnapshot,
   type AttachmentSummary,
   agentAccessRank,
@@ -715,6 +716,15 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
+   * Stores the runtime of one thread, or null to follow the agent again, and sends the thread list.
+   * The caller has checked that the thread runs nothing and that the model is served.
+   */
+  setRuntime(task: AgentThreadRecord, runtime: AgentTaskRuntime | null): void {
+    this.#store.setRuntime(task.threadId, runtime);
+    this.changed(task.agentId);
+  }
+
+  /**
    * Removes the thread with its conversation. The caller stops its turn, cancels its queued messages
    * and releases its provider sessions first.
    */
@@ -1304,6 +1314,7 @@ export class AgentTasks implements TaskLanes {
       closedAt: task.closedAt,
       branch: this.#publicBranch(task),
       routineId: task.routineId,
+      runtime: task.runtime,
     };
   }
 

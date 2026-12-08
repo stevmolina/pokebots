@@ -31,6 +31,7 @@ import type {
   AgentTaskInput,
   AgentTaskPage,
   AgentTaskReadState,
+  AgentTaskRuntime,
   AgentTasksSnapshot,
   AgentTaskWindow,
   AgentWaitsSnapshot,
@@ -124,6 +125,7 @@ import type {
   TestRoutineInput,
   UpdateAgentInput,
   UpdateAgentMemoryInput,
+  UpdateAgentTaskRuntimeInput,
   UpdateChannelMemoryInput,
   UpdateChannelRoutineInput,
   UpdateQueuedMessageInput,
@@ -315,6 +317,7 @@ import {
   taskTitle,
 } from "./agent-tasks/task-title";
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
+import { agentForThread, agentWithThreadRuntime } from "./agent-tasks/thread-runtime";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -1395,6 +1398,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.#compaction = new ContextCompaction({
+      agentForThread: (agent, threadId) =>
+        agentForThread(this.#store.database, agent, this.#conversation.publicThreadId(agent.id, threadId)),
       timeoutMs: options.contextCompactionTimeoutMs,
       changed: () => this.#emitRuntimeSnapshot(),
       store,
@@ -5254,7 +5259,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const externalThreadId = yield* lifecycleStep("compact task context", () => {
       const agent = this.#conversation.requireKnownAgent(input.agentId);
       const task = this.#tasks.requireOpen(input.agentId, input.taskId);
-      const session = this.#store.database.activeProviderSession(task.threadId, agent.provider);
+      const session = this.#store.database.activeProviderSession(
+        task.threadId,
+        agentForThread(this.#store.database, agent, task.threadId).provider,
+      );
       // A compaction that still runs, or a start that the provider refused, holds the session too.
       if (
         this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId ||
@@ -6860,6 +6868,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = yield* this.#tasks
       .create(input.agentId, titleText, "user")
       .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
+    // A thread that starts on its own model gets it before its first message can start a turn.
+    if (input.runtime) {
+      const runtime = input.runtime;
+      yield* this.#applyTaskRuntime(task, runtime, true).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            this.#tasks.discard(task);
+            this.#tasks.changed(task.agentId);
+          }),
+        ),
+      );
+    }
     this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
@@ -7247,6 +7267,123 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   renameTask(input: AgentTaskInput, title: string): void {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
   }
+
+  /**
+   * Sets the provider, model and effort of one side thread, or returns it to its agent with `inherit`.
+   * The agent's own chat and its other threads keep their runtime. A thread with a started turn is
+   * refused: the change applies to the next turn of this thread only, so no other thread blocks it.
+   */
+  readonly updateTaskRuntime = Effect.fn("AgentService.updateTaskRuntime")(function* (
+    this: AgentService,
+    input: UpdateAgentTaskRuntimeInput,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
+    if (input.inherit) {
+      yield* this.#applyTaskRuntime(task, null, false);
+      return;
+    }
+    const agent = yield* lifecycleStep("find agent", () => {
+      const found = this.#store.get(input.agentId);
+      if (!found) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
+      return found;
+    });
+    const current = agentForThread(this.#store.database, agent, task.threadId);
+    const provider = input.provider ?? current.provider;
+    const model = yield* lifecycleStep("validate thread runtime", () => {
+      if (provider !== current.provider && !input.model)
+        throw new AgentSettingsRefused(sourceText("error.agent.modelProviderMismatch"));
+      const id = input.model ?? current.model;
+      const found =
+        this.#endpoints.available().find((option) => option.id === id && option.provider === provider) ??
+        this.#providers.accountModels(provider, current.providerAccountId).find((option) => option.id === id);
+      if (!found)
+        throw new AgentSettingsRefused(
+          modelUnavailableError(id, provider, this.#endpoints.available(), this.#providers.status().providers ?? [])
+            .message,
+        );
+      return found;
+    });
+    const effort = input.reasoningEffort ?? current.reasoningEffort;
+    yield* this.#applyTaskRuntime(
+      task,
+      {
+        provider,
+        model: model.id,
+        // An effort that the model does not support becomes the model's default.
+        reasoningEffort: model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
+      },
+      false,
+    );
+  }).bind(this);
+
+  /**
+   * Stores the runtime of one side thread. `fresh` is a thread that has no turn and no session yet. A
+   * provider change of an existing thread moves its conversation as an agent's provider change does:
+   * the work steps are read, the sessions of the old provider close, and the steps go to the new one.
+   *
+   * Failover: a usage limit or a provider error moves the agent's runtime, not a thread's. A thread with
+   * its own runtime keeps it, and its turn fails and waits as the limit says; the person picks another
+   * model for that thread, or returns it to the agent with `inherit`. A thread that follows its agent
+   * moves with it, as before.
+   */
+  readonly #applyTaskRuntime = Effect.fn("AgentService.applyTaskRuntime")(function* (
+    this: AgentService,
+    task: AgentThreadRecord,
+    runtime: AgentTaskRuntime | null,
+    fresh: boolean,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const agent = yield* lifecycleStep("find agent", () => {
+      const found = this.#store.get(task.agentId);
+      if (!found) throw new Error(sourceText("error.agent.unknown", { id: task.agentId }));
+      return found;
+    });
+    const previous = agentForThread(this.#store.database, agent, task.threadId);
+    const next = agentWithThreadRuntime(agent, runtime);
+    const busy = () =>
+      this.#mailbox.taskStarted(task.agentId, task.taskId) ||
+      this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId != null ||
+      this.#store.database.readActiveTurnId(task.agentId, task.threadId) !== null;
+    yield* lifecycleStep("validate thread runtime", () => {
+      if (!fresh && busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+      if (runtime) {
+        this.#providers.requireProviderOn(runtime.provider);
+        if (runtime.provider !== providerForAgent(agent) && agent.access === "workspace")
+          throw new AgentSettingsRefused(sourceText("error.agent.threadProviderNeedsMoreAccess"));
+        if (runtime.provider !== providerForAgent(agent) && workspaceOnlyUnavailable(runtime.provider))
+          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+      }
+    });
+    const providerChanged = providerForAgent(previous) !== providerForAgent(next);
+    const captures: Array<readonly [ProviderSession, string]> = [];
+    if (providerChanged && !fresh) {
+      yield* this.ensureProvider(providerForAgent(next));
+      const sessions = yield* lifecycleStep("read provider sessions", () =>
+        this.#store.database.listProviderSessions(task.threadId),
+      );
+      for (const session of sessions.filter((one) => one.state === "active")) {
+        const steps = yield* this.#threads.readWorkSteps(session);
+        if (steps !== null) captures.push([session, steps]);
+      }
+      // The reads take time, and a message sent in it can start a turn.
+      yield* lifecycleStep("validate thread runtime", () => {
+        if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+      });
+    }
+    yield* lifecycleStep("store thread runtime", () => {
+      this.#tasks.setRuntime(task, runtime);
+      if (providerChanged) {
+        this.#store.database.deactivateProviderSessions(task.threadId);
+      } else if (!fresh) {
+        const session = this.#store.database
+          .listProviderSessions(task.threadId)
+          .find((one) => one.state === "active" && one.provider === next.provider);
+        if (session)
+          this.#store.database.updateProviderSessionConfig(session.id, task.threadId, next.model, next.reasoningEffort);
+      }
+    });
+    if (providerChanged) for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
+    this.#drain.scheduleDrain(task.agentId);
+  }).bind(this);
 
   /** The member's read mark of each open side thread of the agent, at most `AGENT_THREAD_READS_LIMIT`. */
   listTaskReads(agentId: string, memberId: string, options?: ConversationMarkerExclusions): AgentTaskReadState[] {
@@ -7646,10 +7783,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // input" before the message came, and the message ran as a turn of its own below. An ACP steer
     // by prompt refuses while a question waits, and an ACP steer extension can wait for the tool call
     // to end, so for the other providers the question closes first, as before.
-    const steerFirst = providerForAgent(agent) === "claude";
+    // A side thread with its own provider steers through that provider.
+    const turnAgent = agentForThread(this.#store.database, agent, task?.threadId ?? null);
+    const steerFirst = providerForAgent(turnAgent) === "claude";
     if (!steerFirst) yield* releaseQuestions;
     yield* this.#steerWhenBusy(
-      agent,
+      turnAgent,
       task,
       snapshot,
       delivery.delivery.id,
@@ -8072,7 +8211,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!publicThreadId) return undefined;
     return (
       this.#conversation.routineSession(agent.id, publicThreadId) ??
-      this.#store.database.activeProviderSession(publicThreadId, agent.provider)?.externalSessionId
+      this.#store.database.activeProviderSession(
+        publicThreadId,
+        agentForThread(this.#store.database, agent, publicThreadId).provider,
+      )?.externalSessionId
     );
   }
 

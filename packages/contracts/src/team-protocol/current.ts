@@ -42,6 +42,7 @@ import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "./agent-thread-requests-v1";
+import { AGENT_THREAD_RUNTIME_CAPABILITY } from "./agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "./agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY } from "./agent-update-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "./agent-usage-limit-v1";
@@ -882,6 +883,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [GEMINI_LIVE_CAPABILITY, POKEBOTS],
   [INTEGRATION_STATUS_CAPABILITY, POKEBOTS],
   [VOICE_DICTIONARY_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

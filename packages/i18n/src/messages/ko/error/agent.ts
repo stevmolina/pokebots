@@ -151,6 +151,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "페이로드가 {limit}자를 넘어요.",
   "error.agent.automationRateLimited":
     "지난 1시간 동안 로컬 스크립트가 이 에이전트의 루틴을 {limit}번 실행했어요. 나중에 다시 시도해 주세요.",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "작업 공간 전용 접근 권한을 가진 에이전트의 스레드는 다른 제공자를 사용할 수 없습니다. 먼저 에이전트 설정에서 전체 접근을 선택하세요.",
   "error.agent.workspaceOnlyMacOnly":
     "이 제공자의 워크스페이스 전용 모드는 macOS에서만 사용할 수 있어요. 에이전트 설정에서 전체 접근 권한을 선택하세요.",
   "error.agent.lowMemory":

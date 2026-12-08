@@ -159,6 +159,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "O payload tem mais de {limit} caracteres.",
   "error.agent.automationRateLimited":
     "Scripts locais executaram as rotinas deste agente {limit} vezes na última hora. Tente de novo mais tarde.",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "Uma conversa lateral de um agente com acesso «Somente espaço de trabalho» não pode usar outro provedor. Escolha primeiro «Acesso total» nas configurações do agente.",
   "error.agent.workspaceOnlyMacOnly":
     "Para este provedor, o acesso Somente o espaço de trabalho existe apenas no macOS. Escolha Acesso completo nas configurações do agente.",
   "error.agent.lowMemory":
