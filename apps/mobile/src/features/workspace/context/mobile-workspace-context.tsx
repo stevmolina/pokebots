@@ -2698,6 +2698,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.hidden;
     return byServer;
   }, [visiblePreferences]);
+  const collapsedSectionIdsByServer = useMemo(() => {
+    const byServer: Record<string, readonly string[]> = {};
+    for (const [serverId, current] of Object.entries(visiblePreferences))
+      byServer[serverId] = current.collapsedSections ?? NO_IDS;
+    return byServer;
+  }, [visiblePreferences]);
   const state = useMemo<MobileWorkspaceState>(() => {
     /**
      * The checks of the role and the capabilities of a server. The workspace uses the capabilities of
@@ -2855,6 +2861,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       searchAgents,
       hiddenAgents,
       hiddenAgentIdsByServer,
+      collapsedSectionIdsByServer,
       pinnedAgentIds,
       pinnedChannelIds,
       pinnedWorkflowIds,
@@ -2891,6 +2898,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     searchAgents,
     hiddenAgents,
     hiddenAgentIdsByServer,
+    collapsedSectionIdsByServer,
     pinnedAgentIds,
     pinnedChannelIds,
     pinnedWorkflowIds,

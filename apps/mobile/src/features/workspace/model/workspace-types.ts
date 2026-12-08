@@ -465,6 +465,8 @@ export interface MobileWorkspaceContextValue {
   hiddenAgents: MobileAgent[];
   /** The hidden agents of each server, the phone's own list and the host's, for views of every server. */
   hiddenAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
+  /** The closed folders of each server, for views of every server. */
+  collapsedSectionIdsByServer: Readonly<Record<string, readonly string[]>>;
   pinnedAgentIds: string[];
   pinnedChannelIds: string[];
   hiddenChannelIds: string[];
@@ -1539,6 +1541,7 @@ type MobileWorkspaceStateKey =
   | "searchAgents"
   | "hiddenAgents"
   | "hiddenAgentIdsByServer"
+  | "collapsedSectionIdsByServer"
   | "pinnedAgentIds"
   | "pinnedChannelIds"
   | "pinnedWorkflowIds"

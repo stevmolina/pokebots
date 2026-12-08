@@ -128,6 +128,7 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
+import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const ONBOARDING_EXIT = FadeOut.duration(220).easing(EASE_OUT);
@@ -232,16 +233,6 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
       ) : null}
     </Animated.View>
   );
-}
-
-/** The time now, read again once a minute: a snooze ends by itself, and a working card counts its minutes. */
-function useMinuteClock(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 const TransitioningChatRow = memo(function TransitioningChatRow({
@@ -1476,7 +1467,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             shortPlaceholder={calm}
           />
         ) : null}
-        {calm && searchShows && !search.open && !updateHeader.expanded ? <CalmUnreadPill unread={calmUnread} /> : null}
+        {/* The pill follows the list of one server, which All machines does not draw. */}
+        {calm && !allMachines && searchShows && !search.open && !updateHeader.expanded ? (
+          <CalmUnreadPill unread={calmUnread} />
+        ) : null}
 
         {onboardingReady ? (
           // The flow fades out over the home, which comes in under it with its own reveal.

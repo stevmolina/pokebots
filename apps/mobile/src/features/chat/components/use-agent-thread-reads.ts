@@ -152,6 +152,36 @@ export function useAgentThreadUnreadCounts(serverId: string, agentIds: readonly 
 }
 
 /**
+ * The ids of the agents of any server with unread messages in a side thread, for "Done" in All
+ * machines. It reads the same marks as the list of one server.
+ */
+export function useAllThreadUnreadAgentIds(agents: readonly { id: string; serverId: string }[]): ReadonlySet<string> {
+  const queryScope = useQueryScope();
+  const workspace = useMobileWorkspaceReader();
+  const enabledKey = useMobileWorkspaceSelector((current) =>
+    current.servers
+      .filter((server) => server.state === "online" && current.canReadThreads(server.id))
+      .map((server) => server.id)
+      .join("\n"),
+  );
+  const enabled = useMemo(() => new Set(enabledKey.split("\n")), [enabledKey]);
+  const key = useQueries({
+    queries: agents.map((agent) =>
+      threadReadsQuery(queryScope, workspace, agent.serverId, agent.id, enabled.has(agent.serverId)),
+    ),
+    combine: (results) =>
+      results
+        .flatMap((result, index) => {
+          const agent = agents[index];
+          const unread = (result.data ?? []).some((read) => read.unreadCount > 0);
+          return agent && unread && enabled.has(agent.serverId) ? [agent.id] : [];
+        })
+        .join("\n"),
+  });
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
+}
+
+/**
  * The unread messages of the open threads of one agent, from the marks that the home list reads. It
  * starts no read of its own. Opening the agent's own chat does not change it.
  */

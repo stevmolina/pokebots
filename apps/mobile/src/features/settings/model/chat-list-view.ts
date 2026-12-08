@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
+import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
 
 const key = "openbot.mobile.chatListView.v1";
 
@@ -19,9 +20,7 @@ interface ChatListViewState {
  */
 export const useChatListView = create<ChatListViewState>(() => ({ snoozes: {}, ready: false }));
 
-export function snoozeKey(serverId: string, agentId: string): string {
-  return `${serverId}:${agentId}`;
-}
+export { snoozeKey };
 
 /** The snoozes that have not run out. */
 function liveSnoozes(snoozes: Readonly<Record<string, number>>, now: number): Record<string, number> {
