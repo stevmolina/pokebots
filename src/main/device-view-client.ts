@@ -122,7 +122,11 @@ export class DeviceViewClient {
         }
         return;
       }
-      const image = new Uint8Array(message.data as ArrayBuffer);
+      if (!(message.data instanceof ArrayBuffer)) {
+        socket.close(1000, "Invalid device view frame");
+        return;
+      }
+      const image = new Uint8Array(message.data);
       if (image.byteLength === 0 || image.byteLength > DEVICE_VIEW_MAX_FRAME_BYTES) {
         socket.close(1000, "Invalid device view frame");
         return;

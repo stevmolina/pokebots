@@ -260,7 +260,8 @@ function openSocket(url: string, token: string) {
   const waiters = new Set<() => void>();
   let closed: { code: number; reason: string } | null = null;
   socket.addEventListener("message", (event) => {
-    messages.push(typeof event.data === "string" ? event.data : new Uint8Array(event.data as ArrayBuffer));
+    if (typeof event.data === "string") messages.push(event.data);
+    else if (event.data instanceof ArrayBuffer) messages.push(new Uint8Array(event.data));
     for (const wake of [...waiters]) wake();
   });
   socket.addEventListener("close", (event) => {

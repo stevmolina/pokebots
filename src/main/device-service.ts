@@ -288,8 +288,8 @@ export class DeviceService implements DeviceSource {
     socket.on("message", (data: Buffer, binary: boolean) => {
       if (!binary || data.length < 2 || data[0] !== TAG_CONFIG) return;
       try {
-        const value = JSON.parse(data.subarray(1).toString("utf8")) as Partial<DeviceViewConfig>;
-        if (typeof value.width !== "number" || typeof value.height !== "number") return;
+        const value = JSON.parse(data.subarray(1).toString("utf8"));
+        if (!isDynamicRecord(value) || typeof value.width !== "number" || typeof value.height !== "number") return;
         const config = {
           width: Math.round(value.width),
           height: Math.round(value.height),
