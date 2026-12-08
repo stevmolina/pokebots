@@ -157,16 +157,36 @@ function spawnDetached(cmd, args, { cwd, env, outFile }) {
   return child.pid;
 }
 
-async function startMetro(metroPort) {
+function startMetro(metroPort, app) {
   if (pidAliveRunning(metroPort)) throw new Error(`something already answers on :${metroPort}`);
-  const pid = spawnDetached("bunx", ["expo", "start", "--port", String(metroPort), "--dev-client"], {
+  const fingerprintPath = path.join(app, "EXUpdates.bundle", "fingerprint");
+  const fingerprint = fs.existsSync(fingerprintPath) ? fs.readFileSync(fingerprintPath, "utf8").trim() : "";
+  return spawnDetached("bunx", ["expo", "start", "--port", String(metroPort), "--dev-client"], {
     cwd: path.join(ROOT, "apps/mobile"),
     // The tunnel serves Metro directly. Expo account requests can delay its manifest.
-    env: { ...process.env, EXPO_OFFLINE: "1", NODE_OPTIONS: "--max-old-space-size=8192" },
+    env: {
+      ...process.env,
+      EXPO_OFFLINE: "1",
+      NODE_OPTIONS: "--max-old-space-size=8192",
+      POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION: fingerprint,
+    },
     outFile: METRO_LOG,
   });
-  const ms = await waitForMetro(metroPort);
-  return { pid, ms };
+}
+
+async function warmIosBundle(metroPort) {
+  const metro = new URL(`http://127.0.0.1:${metroPort}`);
+  const manifest = await fetch(metro, {
+    headers: { "expo-platform": "ios", accept: "application/expo+json" },
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!manifest.ok) throw new Error(`Metro iOS manifest returned HTTP ${manifest.status}`);
+  const launchAsset = new URL((await manifest.json()).launchAsset.url, metro);
+  const bundle = await fetch(new URL(launchAsset.pathname + launchAsset.search, metro), {
+    signal: AbortSignal.timeout(600_000),
+  });
+  if (!bundle.ok || !bundle.body) throw new Error(`Metro iOS bundle returned HTTP ${bundle.status}`);
+  await bundle.body.pipeTo(new WritableStream());
 }
 
 function pidAliveRunning(port) {
@@ -313,9 +333,12 @@ async function cmdStart(args) {
   process.on("SIGTERM", onSignal);
   try {
     err(`metro :${metroPort} starting ...`);
-    const metro = await startMetro(metroPort);
-    state.metroPid = metro.pid;
-    timings.metroUpMs = metro.ms;
+    state.metroPid = startMetro(metroPort, app);
+    t0 = Date.now();
+    await waitForMetro(metroPort);
+    err("warming the iOS bundle ...");
+    await warmIosBundle(metroPort);
+    timings.metroUpMs = Date.now() - t0;
 
     state.proxyPid = startProxy({ metroPort, proxyPort, publicHost: "" });
     await sleep(1500);

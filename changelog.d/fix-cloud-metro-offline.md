@@ -1,1 +1,3 @@
-Fix the Expo startup timeout when Pokebots agents load Metro on a cloud iPhone.
+### Fixed
+
+- Fix the startup timeout when a cloud iPhone loads the Pokebots development build.
