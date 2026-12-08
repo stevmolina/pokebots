@@ -851,7 +851,7 @@ export const messages = defineMessages("server", {
   "server.cloudComputers.title": "Cloud computers",
   "server.cloudComputers.accountTitle": "Agent Computer",
   "server.cloudComputers.accountDescription":
-    "The agents of this server start cloud Ubuntu computers with this API key. Runtime minutes are billed on your Agent Computer plan.",
+    "Requests from owners and admins use this API key and its Agent Computer plan. Other members use the daily minutes of their account.",
   "server.cloudComputers.apiKey": "API key",
   "server.cloudComputers.apiKeyPlaceholder": "cmk_…",
   "server.cloudComputers.apiKeyHint": "Make a key at computer.mcpbox.dev/keys. The site shows it once.",
