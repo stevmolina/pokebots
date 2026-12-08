@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_SPEECH_SETTINGS,
+  DEFAULT_VOICE_DICTIONARY,
   type DraftAttachment,
   type SpeechModelStatus,
   type VoiceModelStatus,
@@ -20,6 +21,9 @@ import {
   parseSpeechInput,
   parseSpeechSettings,
   parseVoiceApiKey,
+  parseVoiceDictionary,
+  parseVoiceDictionaryCleanup,
+  parseVoiceDictionaryLearn,
   parseVoiceLiveStart,
   parseVoiceLiveStop,
   parseVoiceModelRequest,
@@ -110,6 +114,22 @@ function registerVoice(
     geminiLiveToken: payloadHandler(agentScope, () => ({ token: "auth_tokens/1", taskSetup: true })),
     geminiLiveAsk: payloadHandler(agentRequest(parseGeminiLiveAsk), () => "ask-1"),
     geminiLiveReply: payloadHandler(agentRequest(parseGeminiLiveReply), () => null),
+    getDictionary: payloadHandler(agentScope, () => ({
+      dictionary: DEFAULT_VOICE_DICTIONARY,
+      workspaceTerms: [],
+      aiCleanupAvailable: false,
+    })),
+    setDictionary: payloadHandler(agentRequest(parseVoiceDictionary), () => ({
+      dictionary: DEFAULT_VOICE_DICTIONARY,
+      workspaceTerms: [],
+      aiCleanupAvailable: false,
+    })),
+    learnDictionaryEdit: payloadHandler(agentRequest(parseVoiceDictionaryLearn), () => ({
+      dictionary: DEFAULT_VOICE_DICTIONARY,
+      workspaceTerms: [],
+      aiCleanupAvailable: false,
+    })),
+    cleanupTranscript: payloadHandler(agentRequest(parseVoiceDictionaryCleanup), () => ({ text: "" })),
   });
 }
 

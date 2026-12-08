@@ -10,6 +10,7 @@ import type {
   VoiceLiveStart,
 } from "@pokebots/contracts/ipc";
 import { speechTextFromMarkdown } from "@pokebots/contracts/speech-text";
+import { formatLiveVoiceVocabularyNote } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
@@ -95,20 +96,24 @@ const VOICE_NAME_LIMIT = 80;
  * each request goes to the chat as a message: so the voice waits for the rest of a sentence that stops in
  * the middle, and does not give the agent the parts as separate requests (#9960).
  */
-const relayVoiceRule = (name: string) =>
-  (name
-    ? `You are the voice of my agent "${name}". When I ask who you are, you are ${name}. ` +
-      "Never say that you are ChatGPT, Codex or another OpenAI assistant. "
-    : "") +
-  "From now on, give every request of mine to the background agent, even simple questions and small talk. " +
-  "When I stop in the middle of a sentence to think, wait silently for the rest, " +
-  "and then give the complete request to the agent in one piece. " +
-  "Never answer from your own knowledge. Wait for the agent's result before you give an answer. " +
-  "Say only what the result says, and add no facts of your own. " +
-  "Always speak the language that I speak, also for your own short words such as greetings and acknowledgments. " +
-  "Keep that language when a short or unclear phrase sounds like a different one. " +
-  "If I ask you to speak a different language, use it. " +
-  "Do not reply to this message.";
+const relayVoiceRule = (name: string, vocabulary?: readonly string[]) => {
+  const vocabNote = vocabulary && vocabulary.length > 0 ? ` ${formatLiveVoiceVocabularyNote(vocabulary)}` : "";
+  return (
+    (name
+      ? `You are the voice of my agent "${name}". When I ask who you are, you are ${name}. ` +
+        "Never say that you are ChatGPT, Codex or another OpenAI assistant. "
+      : "") +
+    "From now on, give every request of mine to the background agent, even simple questions and small talk. " +
+    "When I stop in the middle of a sentence to think, wait silently for the rest, " +
+    "and then give the complete request to the agent in one piece. " +
+    "Never answer from your own knowledge. Wait for the agent's result before you give an answer. " +
+    "Say only what the result says, and add no facts of your own. " +
+    "Always speak the language that I speak, also for your own short words such as greetings and acknowledgments. " +
+    "Keep that language when a short or unclear phrase sounds like a different one. " +
+    `If I ask you to speak a different language, use it.${vocabNote} ` +
+    "Do not reply to this message."
+  );
+};
 /**
  * What the voice says when a spoken request waits behind another turn of the agent, which can take minutes.
  * It goes straight to the voice: as a tool result, the relay model often replaces it with a failure of its own.
@@ -300,6 +305,7 @@ export class LiveVoice {
     input: VoiceLiveStart,
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
+    vocabulary?: readonly string[],
   ) {
     const agent = yield* liveStep(() => this.#hooks.agent(input.agentId));
     const taskId = input.taskId ?? null;
@@ -412,7 +418,11 @@ export class LiveVoice {
       // The voice model answers small questions itself, and ignores Codex's prompt settings on a ChatGPT login.
       // A control message in the conversation makes it give each request to the agent.
       yield* relay.client
-        .request("thread/realtime/appendText", { threadId, text: relayVoiceRule(name) }, decodeRecordResponse)
+        .request(
+          "thread/realtime/appendText",
+          { threadId, text: relayVoiceRule(name, vocabulary) },
+          decodeRecordResponse,
+        )
         .pipe(toLiveVoiceFailed);
       return answer;
     }).pipe(

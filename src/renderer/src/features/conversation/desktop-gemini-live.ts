@@ -1,10 +1,10 @@
-import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import { type OpenBotDesktopApi, rankVoiceVocabulary } from "@pokebots/contracts/ipc";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import { useGeminiLiveTimings } from "./stores/gemini-live-preference";
 
 type GeminiLiveCalls = Pick<
   OpenBotDesktopApi["voice"],
-  "geminiLiveAvailable" | "geminiLiveToken" | "geminiLiveAsk" | "geminiLiveReply"
+  "geminiLiveAvailable" | "geminiLiveToken" | "geminiLiveAsk" | "geminiLiveReply" | "getDictionary"
 >;
 
 /** Read on each call: tests and stories replace `window.openbot` per case. */
@@ -30,6 +30,11 @@ export function desktopGeminiLivePort(serverId: string): GeminiLivePort {
     ask: ({ agentId, taskId }, text) =>
       calls().geminiLiveAsk({ agentId, text, ...(taskId ? { taskId } : {}) }, serverId),
     reply: (id) => calls().geminiLiveReply({ id }, serverId),
+    vocabulary: () =>
+      calls()
+        .getDictionary(serverId)
+        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, snapshot.workspaceTerms))
+        .catch(() => []),
     showTimings: useGeminiLiveTimings,
   };
 }

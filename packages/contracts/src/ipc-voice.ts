@@ -1,6 +1,8 @@
 import { isBoundedString } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 
+export * from "./voice-dictionary";
+
 export const VOICE_AUDIO_LIMITS = {
   sampleRate: 16_000,
   channels: 1,
@@ -13,6 +15,8 @@ export const VOICE_AUDIO_LIMITS = {
 
 export interface VoiceTranscriptionInput {
   audio: Uint8Array;
+  /** True for interim live previews while recording; skips optional AI cleanup. */
+  preview?: boolean;
 }
 
 export interface VoiceTranscriptionResult {

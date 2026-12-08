@@ -4,12 +4,15 @@ import {
   ELEVENLABS_VOICE_MODEL_ID,
   type ElevenLabsSpeechVoice,
   isSpeechLanguage,
+  normalizeVoiceText,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechModelId,
   type SpeechModelStatus,
   type SpeechSettings,
   type SpeechVoice,
+  type VoiceDictionary,
+  type VoiceDictionarySnapshot,
   type VoiceLanguage,
   type VoiceModelId,
   type VoiceModelStatus,
@@ -39,6 +42,8 @@ interface SettingsVoiceState {
   speech: { status: SpeechModelStatus | null; settings: SpeechSettings | null; listening: boolean };
   /** The user's own voice server, or null when none is set up or before main answers. */
   server: VoiceServerSettings | null;
+  /** The personal voice dictionary, workspace terms, and AI cleanup status. */
+  dictionary: VoiceDictionarySnapshot | null;
 }
 
 const EMPTY_STATUSES: SettingsVoiceState["statuses"] = {
@@ -74,6 +79,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
     settings: null,
     speech: { status: null, settings: null, listening: false },
     server: null,
+    dictionary: null,
   });
   const setServer = (server: VoiceServerSettings | null) =>
     setState((draft) => {
@@ -106,14 +112,16 @@ export function createSettingsVoiceStore(active: () => boolean) {
       voice.getSpeechModelStatus(),
       voice.getSpeechSettings(),
       voice.getServer(),
+      voice.getDictionary().catch(() => null),
     ])
-      .then(([statuses, settings, speechStatus, speechSettings, server]) => {
+      .then(([statuses, settings, speechStatus, speechSettings, server, dictionary]) => {
         for (const status of statuses) setStatus(status);
         setState((draft) => {
           draft.settings = settings;
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
           draft.server = server;
+          draft.dictionary = dictionary;
         });
       })
       .catch((error: unknown) => fail(error, "settings.voice.loadFailed"));
@@ -365,6 +373,83 @@ export function createSettingsVoiceStore(active: () => boolean) {
     }
   }
 
+  function saveDictionary(next: VoiceDictionary): void {
+    const previous = state.dictionary;
+    if (previous) {
+      setState((draft) => {
+        if (draft.dictionary) draft.dictionary.dictionary = next;
+      });
+    }
+    void voicePort()
+      .voice.setDictionary(next)
+      .then((saved) => {
+        setState((draft) => {
+          draft.dictionary = saved;
+        });
+      })
+      .catch((error: unknown) => {
+        setState((draft) => {
+          draft.dictionary = previous;
+        });
+        fail(error, "settings.voice.saveFailed");
+      });
+  }
+
+  function setDictionaryAutoLearn(autoLearn: boolean): void {
+    const current = state.dictionary?.dictionary;
+    if (!current || current.autoLearn === autoLearn) return;
+    saveDictionary({ ...current, autoLearn });
+  }
+
+  function setDictionaryAiCleanup(aiCleanup: boolean): void {
+    const current = state.dictionary?.dictionary;
+    if (!current || current.aiCleanup === aiCleanup) return;
+    saveDictionary({ ...current, aiCleanup });
+  }
+
+  function addDictionaryWord(rawTerm: string, rawAlias: string): boolean {
+    const current = state.dictionary?.dictionary;
+    const term = rawTerm.trim();
+    if (!current || !term) return false;
+    const alias = rawAlias.trim();
+    const key = normalizeVoiceText(term);
+    const now = Date.now();
+    const entries = current.entries.map((entry) => ({ ...entry, aliases: [...entry.aliases] }));
+    const existing = entries.find((entry) => normalizeVoiceText(entry.term) === key);
+    if (existing) {
+      existing.term = term;
+      existing.source = "manual";
+      existing.updatedAt = now;
+      if (
+        alias &&
+        normalizeVoiceText(alias) !== key &&
+        !existing.aliases.some((a) => normalizeVoiceText(a) === normalizeVoiceText(alias))
+      ) {
+        existing.aliases.push(alias);
+      }
+    } else {
+      entries.unshift({
+        term,
+        aliases: alias && normalizeVoiceText(alias) !== key ? [alias] : [],
+        source: "manual",
+        count: 1,
+        updatedAt: now,
+      });
+    }
+    saveDictionary({ ...current, entries });
+    return true;
+  }
+
+  function removeDictionaryWord(term: string): void {
+    const current = state.dictionary?.dictionary;
+    if (!current) return;
+    const key = normalizeVoiceText(term);
+    saveDictionary({
+      ...current,
+      entries: current.entries.filter((entry) => normalizeVoiceText(entry.term) !== key),
+    });
+  }
+
   return {
     state,
     download,
@@ -372,6 +457,10 @@ export function createSettingsVoiceStore(active: () => boolean) {
     remove,
     useModel,
     setLanguage: (language: VoiceLanguage) => save({ language }),
+    setDictionaryAutoLearn,
+    setDictionaryAiCleanup,
+    addDictionaryWord,
+    removeDictionaryWord,
     downloadSpeech,
     cancelSpeech,
     removeSpeech,

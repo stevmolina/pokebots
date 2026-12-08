@@ -1,10 +1,14 @@
 import {
+  applyVoiceDictionaryCleanup,
   cloudSpeechModel,
   DEFAULT_SPEECH_SETTINGS,
+  DEFAULT_VOICE_DICTIONARY,
   DEFAULT_VOICE_SETTINGS,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
   isLocalVoiceModelId,
+  learnVoiceDictionaryFromEdit,
+  normalizeVoiceDictionary,
   type OpenBotDesktopApi,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
@@ -12,6 +16,7 @@ import {
   type SpeechSettings,
   VOICE_MODEL_IDS,
   VOICE_MODELS,
+  type VoiceDictionary,
   type VoiceLiveEvent,
   type VoiceModelId,
   type VoiceModelStatus,
@@ -88,6 +93,8 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const speechListeners = new Set<Listener<SpeechModelStatus>>();
   let speechTransfer: { settle: (status: SpeechModelStatus) => void } | null = null;
   let server: VoiceServerSettings | null = clone(options.voiceServer ?? null);
+  let dictionary: VoiceDictionary = clone(DEFAULT_VOICE_DICTIONARY);
+  const workspaceTerms = ["Pokebots", "Resorsi", "OnPaice"];
   const serverListeners = new Set<Listener<VoiceServerSettings | null>>();
   const liveListeners = new Set<Listener<VoiceLiveEvent>>();
   const liveAnswerers = new Map<string, RTCPeerConnection>();
@@ -327,6 +334,31 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       throw new Error("Gemini Live is not available in the preview.");
     },
     geminiLiveReply: async () => null,
+    getDictionary: async () => ({
+      dictionary: clone(dictionary),
+      workspaceTerms: [...workspaceTerms],
+      aiCleanupAvailable: true,
+    }),
+    setDictionary: async (next) => {
+      dictionary = normalizeVoiceDictionary(next);
+      return {
+        dictionary: clone(dictionary),
+        workspaceTerms: [...workspaceTerms],
+        aiCleanupAvailable: true,
+      };
+    },
+    learnDictionaryEdit: async ({ raw, edited }) => {
+      const result = learnVoiceDictionaryFromEdit(raw, edited, dictionary);
+      if (result.learned.length > 0) dictionary = result.dictionary;
+      return {
+        dictionary: clone(dictionary),
+        workspaceTerms: [...workspaceTerms],
+        aiCleanupAvailable: true,
+      };
+    },
+    cleanupTranscript: async ({ text }) => ({
+      text: applyVoiceDictionaryCleanup(text, dictionary.entries, workspaceTerms),
+    }),
   };
   return { voice };
 }

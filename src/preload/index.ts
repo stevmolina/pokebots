@@ -242,6 +242,7 @@ import {
   decodeSpeechSettings,
   decodeUpdatePreference,
   decodeUpdateStatus,
+  decodeVoiceDictionarySnapshot,
   decodeVoiceLiveEvent,
   decodeVoiceLiveSession,
   decodeVoiceModelStatus,
@@ -1061,6 +1062,10 @@ const openbotApi: OpenBotDesktopApi = {
     geminiLiveToken: decodeGeminiLiveToken,
     geminiLiveAsk: decodeGeminiLiveAskId,
     geminiLiveReply: decodeGeminiLiveReply,
+    getDictionary: decodeVoiceDictionarySnapshot,
+    setDictionary: decodeVoiceDictionarySnapshot,
+    learnDictionaryEdit: decodeVoiceDictionarySnapshot,
+    cleanupTranscript: decodeVoiceTranscriptionResult,
   }),
   auth: bridgeGroup(IPC_ENDPOINTS.auth, {
     getState: decodeCentralAuthState,

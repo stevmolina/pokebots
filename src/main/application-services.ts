@@ -150,6 +150,7 @@ import {
 import { decodeRecord, requiredString } from "@pokebots/contracts/ipc-decoding";
 import { isValidSemver } from "@pokebots/contracts/release-version";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
+import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
 import { localeDirection } from "@pokebots/i18n";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@pokebots/logging";
@@ -537,8 +538,10 @@ import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
 import { VideoReader } from "./video-reader";
+import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
 import { openScribeSocket } from "./voice-cloud-stream";
+import { VoiceDictionaryStore } from "./voice-dictionary-store";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
   COHERE_TRANSCRIBE_MODEL_DIRECTORY,
@@ -892,6 +895,7 @@ export interface ApplicationServices {
   brainContext: BrainContextControl;
   roomsListening: RoomsListeningControl;
   integrationStatus: () => IntegrationStatus;
+  voiceDictionary: VoiceDictionaryStore;
   threadAutoArchive: ThreadAutoArchiveControl;
   claudeAiTools: ClaudeAiToolsControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
@@ -3988,6 +3992,7 @@ export async function createApplicationServices({
    * had. A change of the account here, or of the owner's grant on a server, gives every agent a fresh
    * provider session with the new tools at its next turn.
    */
+  const voiceDictionaryHolder: { store?: VoiceDictionaryStore } = {};
   const nativeAvailability = () =>
     [
       nativeIntegrations.available("brain"),
@@ -4079,6 +4084,41 @@ export async function createApplicationServices({
     // Present, so the host advertises `integration-status-v1`: any member reads whether Second Brain,
     // Rooms and Agent Computer work on the host's Pokebots account.
     integrationStatus: () => nativeIntegrations.status(),
+    voiceDictionary: {
+      snapshot: () => {
+        const store = voiceDictionaryHolder.store;
+        const terms = store ? extractWorkspaceTerms(service.listAgents().map((a) => a.name)) : [];
+        return store
+          ? store.snapshot(terms)
+          : {
+              dictionary: { version: 1 as const, autoLearn: true, aiCleanup: false, entries: [] },
+              workspaceTerms: terms,
+              aiCleanupAvailable: voiceAiCleanupAvailable(),
+            };
+      },
+      set: async (dictionary) => {
+        const store = voiceDictionaryHolder.store;
+        if (!store) throw new Error("Voice dictionary is not ready.");
+        await runCauseEffect(store.set(dictionary));
+        return store.snapshot(extractWorkspaceTerms(service.listAgents().map((a) => a.name)));
+      },
+      learn: async (raw, edited) => {
+        const store = voiceDictionaryHolder.store;
+        if (!store) throw new Error("Voice dictionary is not ready.");
+        await runCauseEffect(store.learnFromEdit(raw, edited));
+        return store.snapshot(extractWorkspaceTerms(service.listAgents().map((a) => a.name)));
+      },
+      cleanup: async (text) => {
+        const store = voiceDictionaryHolder.store;
+        if (!store) return { text };
+        const terms = extractWorkspaceTerms(service.listAgents().map((a) => a.name));
+        let out = applyVoiceDictionaryCleanup(text, store.get().entries, terms);
+        const key = process.env.GEMINI_API_KEY?.trim();
+        if (store.get().aiCleanup && key)
+          out = await cleanupTranscriptWithGemini(fetch, key, out, store.vocabulary(terms));
+        return { text: out };
+      },
+    },
     // Rooms uses the host's encrypted MCP account and is restricted to owners and admins.
     rooms,
     // Present, so the host advertises `channel-bridge-v1`: owners and admins link channels to rooms.
@@ -4932,6 +4972,9 @@ export async function createApplicationServices({
   // Until the user chooses a model, dictation follows the app language they chose, or else the language
   // of the computer, as `LanguageService` reads it. A language with no app translation, such as Thai,
   // still counts here.
+  const voiceDictionaryStore = new VoiceDictionaryStore(join(app.getPath("userData"), "voice-dictionary.json"));
+  voiceDictionaryHolder.store = voiceDictionaryStore;
+  await runCauseEffect(voiceDictionaryStore.load());
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
     const chosen = language.preference.language;
     return defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
@@ -4974,6 +5017,8 @@ export async function createApplicationServices({
         : resolve(".openbot-build/voice", COHERE_TRANSCRIBE_MODEL_DIRECTORY),
     },
     preferences: voicePreferences,
+    dictionary: voiceDictionaryStore,
+    workspaceTerms: () => extractWorkspaceTerms(service.listAgents().map((a) => a.name)),
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
     spawnHost: spawnVoiceTranscriptionHost,
     openStreamSocket: openScribeSocket,
@@ -5020,7 +5065,12 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   await runCauseEffect(voiceServerKeys.load());
-  const voiceServer = new VoiceServerService({ preferences: voiceServerPreferences, apiKeys: voiceServerKeys });
+  const voiceServer = new VoiceServerService({
+    preferences: voiceServerPreferences,
+    apiKeys: voiceServerKeys,
+    dictionary: voiceDictionaryStore,
+    workspaceTerms: () => extractWorkspaceTerms(service.listAgents().map((a) => a.name)),
+  });
   voiceServer.on("settings", forwardVoiceServerSettings);
   const currentVersion = app.getVersion();
   // Skip the file check in dev: unpacked runs never enable updates, so avoid touching resourcesPath.
@@ -5507,6 +5557,7 @@ export async function createApplicationServices({
     hermesImport,
     instanceTransfer,
     voice,
+    voiceDictionary: voiceDictionaryStore,
     speech,
     voiceServer,
     dynamicIsland,

@@ -27,9 +27,15 @@ import {
   type VoiceStreamTranscript,
   type VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
+import {
+  applyVoiceDictionaryCleanup,
+  formatElevenLabsKeyterms,
+  formatWhisperPrompt,
+} from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Scope, Semaphore } from "effect";
+import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import {
   type OpenVoiceStreamSocket,
@@ -37,6 +43,7 @@ import {
   scribeRealtimeUrl,
   VoiceStreamFailure,
 } from "./voice-cloud-stream";
+import type { VoiceDictionaryStore } from "./voice-dictionary-store";
 import {
   TRANSCRIPTION_SESSION_CONFIGS,
   transcriptionHostThreads,
@@ -130,6 +137,8 @@ interface VoiceTranscriptionServiceOptions {
   apiKeys: Record<DictationKeyProvider, VoiceApiKeyStore>;
   spawnHost: () => VoiceTranscriptionHostProcess;
   openStreamSocket: OpenVoiceStreamSocket;
+  dictionary?: VoiceDictionaryStore;
+  workspaceTerms?: () => string[];
   fetch?: typeof fetch;
   /** The download of the dictation models. Without it, `fetch`. */
   modelFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -156,6 +165,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #fetch: typeof fetch;
   readonly #spawnHost: () => VoiceTranscriptionHostProcess;
   readonly #openStreamSocket: OpenVoiceStreamSocket;
+  readonly #dictionary: VoiceDictionaryStore | undefined;
+  readonly #workspaceTerms: (() => string[]) | undefined;
   #host: VoiceTranscriptionHostProcess | null = null;
   /** The model the running host loaded. The host holds one model, so another one starts a new host. */
   #hostModelId: LocalVoiceModelId | null = null;
@@ -176,6 +187,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#preferences = options.preferences;
     this.#apiKeys = options.apiKeys;
     this.#fetch = options.fetch ?? fetch;
+    this.#dictionary = options.dictionary;
+    this.#workspaceTerms = options.workspaceTerms;
     const modelFetch = options.modelFetch ?? options.fetch;
     const model = (modelId: LocalVoiceModelId) => {
       const service = new VoiceModelService<LocalVoiceModelId>({
@@ -258,8 +271,29 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return yield* this.#preferences.set(settings);
   }).bind(this);
 
+  #vocabulary(): string[] {
+    return this.#dictionary ? this.#dictionary.vocabulary(this.#workspaceTerms?.() ?? []) : [];
+  }
+
+  #localCleanup(text: string): string {
+    if (!this.#dictionary) return text;
+    return applyVoiceDictionaryCleanup(text, this.#dictionary.get().entries, this.#workspaceTerms?.() ?? []);
+  }
+
+  async #finalCleanup(text: string, preview: boolean): Promise<string> {
+    const local = this.#localCleanup(text);
+    if (preview || !this.#dictionary) return local;
+    const dict = this.#dictionary.get();
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!dict.aiCleanup || !key || !voiceAiCleanupAvailable()) return local;
+    return cleanupTranscriptWithGemini(this.#fetch, key, local, this.#vocabulary());
+  }
+
   readonly transcribe = Effect.fn("VoiceTranscription.transcribe")(
-    (audio: Uint8Array): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> =>
+    (
+      audio: Uint8Array,
+      options?: { preview?: boolean; final?: boolean },
+    ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> =>
       Effect.gen({ self: this }, function* () {
         return yield* this.#queue.withPermit(
           Effect.acquireUseRelease(
@@ -270,8 +304,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
               Effect.gen({ self: this }, function* () {
                 const settings = this.#preferences.get();
                 const { modelId } = settings;
-                if (isGroqVoiceModelId(modelId))
-                  return yield* this.#transcribeAtGroq(audio, modelId, settings.language);
+                if (isGroqVoiceModelId(modelId)) {
+                  const groq = yield* this.#transcribeAtGroq(audio, modelId, settings.language);
+                  const cleaned = yield* Effect.promise(() => this.#finalCleanup(groq.text, options?.preview ?? false));
+                  return { text: cleaned };
+                }
                 // ElevenLabs takes a stream, not a recording.
                 if (!isLocalVoiceModelId(modelId))
                   return yield* new VoiceOperationError({
@@ -287,7 +324,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
                 const pcm = audio.slice(WAV_HEADER_BYTES);
                 const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
                 return yield* Effect.gen({ self: this }, function* () {
-                  const text = yield* this.#request(pcm, modelId, settings.language);
+                  const rawText = yield* this.#request(pcm, modelId, settings.language);
+                  const text = yield* Effect.promise(() => this.#finalCleanup(rawText, options?.preview ?? false));
                   if (text.length > INPUT_LIMITS.messageText)
                     return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
                   logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
@@ -351,12 +389,13 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
         ),
       });
     const id = randomUUID();
+    const keyterms = formatElevenLabsKeyterms(this.#vocabulary());
     const session = new ScribeRealtimeSession({
-      url: scribeRealtimeUrl(language),
+      url: scribeRealtimeUrl(language, keyterms),
       apiKey,
       open: this.#openStreamSocket,
       onText: (text) => {
-        if (this.#stream?.id === id) this.emit("streamTranscript", { streamId: id, text });
+        if (this.#stream?.id === id) this.emit("streamTranscript", { streamId: id, text: this.#localCleanup(text) });
       },
     });
     this.#stream = { id, session, bytes: 0 };
@@ -387,9 +426,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     { streamId }: VoiceStream,
   ) {
     const stream = yield* this.#activeStream(streamId);
-    const text = yield* Effect.tryPromise({ try: () => stream.session.finish(), catch: streamError }).pipe(
+    const rawText = yield* Effect.tryPromise({ try: () => stream.session.finish(), catch: streamError }).pipe(
       Effect.ensuring(Effect.sync(() => this.#endStream(streamId))),
     );
+    const text = yield* Effect.promise(() => this.#finalCleanup(rawText, false));
     if (text.length > INPUT_LIMITS.messageText)
       return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
     return { text } satisfies VoiceTranscriptionResult;
@@ -447,6 +487,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       );
     const startedAt = Date.now();
     const audioSeconds = (Math.max(0, audio.byteLength - WAV_HEADER_BYTES) / BYTES_PER_SECOND).toFixed(1);
+    const prompt = formatWhisperPrompt(this.#vocabulary());
     return transcribeRecording(
       this.#fetch,
       { address: GROQ_API_ADDRESS, apiKey },
@@ -454,6 +495,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       audio,
       language,
       { label: "Groq", refused: groqRefusal },
+      prompt || undefined,
     ).pipe(
       Effect.flatMap((result) =>
         result.text.length > INPUT_LIMITS.messageText

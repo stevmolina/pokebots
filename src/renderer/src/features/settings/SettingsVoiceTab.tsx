@@ -34,6 +34,7 @@ import { shortVoiceServerModel, voiceServerHost } from "@pokebots/contracts/voic
 import type { AppTextKey } from "@pokebots/i18n";
 import {
   Button,
+  Input,
   Item,
   ItemActions,
   ItemContent,
@@ -51,7 +52,7 @@ import {
   SwitchField,
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import {
   setGeminiLive,
   setGeminiLiveTimings,
@@ -407,6 +408,16 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   };
 
   const [editingServer, setEditingServer] = createSignal(false);
+  const [newWord, setNewWord] = createSignal("");
+  const [newAlias, setNewAlias] = createSignal("");
+  const dictionarySnapshot = () => props.store.state.dictionary;
+  const dictionary = () => dictionarySnapshot()?.dictionary ?? null;
+  const submitWord = () => {
+    if (props.store.addDictionaryWord(newWord(), newAlias())) {
+      setNewWord("");
+      setNewAlias("");
+    }
+  };
 
   const liveVoice = (): LiveVoiceChoice => speech().settings?.codexLiveVoice ?? "automatic";
   /** The voices' own names, which stay the same in each language. */
@@ -516,6 +527,103 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               </Select>
             </ItemActions>
           </Item>
+        </ItemGroup>
+      </SettingsSection>
+
+      <SettingsSection
+        data-settings-row="settings.voice.dictionary.section"
+        title={t("settings.voice.dictionary.section")}
+      >
+        <ItemGroup class="settings-modal-card">
+          <SwitchField
+            data-settings-row="settings.voice.dictionary.autoLearn.title"
+            checked={dictionary()?.autoLearn ?? true}
+            disabled={!dictionary()}
+            onChange={(checked) => props.store.setDictionaryAutoLearn(checked)}
+            label={t("settings.voice.dictionary.autoLearn.title")}
+            description={t("settings.voice.dictionary.autoLearn.description")}
+          />
+          <SwitchField
+            data-settings-row="settings.voice.dictionary.aiCleanup.title"
+            checked={dictionary()?.aiCleanup ?? false}
+            disabled={!dictionary() || !(dictionarySnapshot()?.aiCleanupAvailable ?? false)}
+            onChange={(checked) => props.store.setDictionaryAiCleanup(checked)}
+            label={t("settings.voice.dictionary.aiCleanup.title")}
+            description={
+              dictionarySnapshot()?.aiCleanupAvailable
+                ? t("settings.voice.dictionary.aiCleanup.description")
+                : t("settings.voice.dictionary.aiCleanup.unavailable")
+            }
+          />
+          <Item data-settings-row="settings.voice.dictionary.add.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("settings.voice.dictionary.add.title")}</ItemTitle>
+              <ItemDescription>
+                {t("settings.voice.dictionary.add.description")}
+                <Show when={(dictionarySnapshot()?.workspaceTerms.length ?? 0) > 0}>
+                  {" "}
+                  {t("settings.voice.dictionary.workspaceSummary", {
+                    count: String(dictionarySnapshot()?.workspaceTerms.length ?? 0),
+                  })}
+                </Show>
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Input
+                value={newWord()}
+                onInput={(event) => setNewWord(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitWord();
+                }}
+                placeholder={t("settings.voice.dictionary.term.placeholder")}
+                disabled={!dictionary()}
+              />
+              <Input
+                value={newAlias()}
+                onInput={(event) => setNewAlias(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitWord();
+                }}
+                placeholder={t("settings.voice.dictionary.alias.placeholder")}
+                disabled={!dictionary()}
+              />
+              <Button variant="outline" size="sm" disabled={!dictionary() || !newWord().trim()} onClick={submitWord}>
+                {t("settings.voice.dictionary.add.action")}
+              </Button>
+            </ItemActions>
+          </Item>
+          <Show
+            when={(dictionary()?.entries.length ?? 0) > 0}
+            fallback={
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemDescription>{t("settings.voice.dictionary.empty")}</ItemDescription>
+                </ItemContent>
+              </Item>
+            }
+          >
+            <For each={dictionary()?.entries ?? []}>
+              {(entry) => (
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{entry.term}</ItemTitle>
+                    <Show when={entry.aliases.length > 0 || entry.source === "auto"}>
+                      <ItemDescription>
+                        {entry.aliases.length > 0
+                          ? t("settings.voice.dictionary.aliases", { aliases: entry.aliases.join(", ") })
+                          : t("settings.voice.dictionary.autoLearned")}
+                      </ItemDescription>
+                    </Show>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button variant="ghost" size="sm" onClick={() => props.store.removeDictionaryWord(entry.term)}>
+                      {t("settings.voice.dictionary.remove")}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              )}
+            </For>
+          </Show>
         </ItemGroup>
       </SettingsSection>
 

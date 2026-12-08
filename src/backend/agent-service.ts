@@ -6510,9 +6510,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: VoiceLiveStart,
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
+    vocabulary?: readonly string[],
   ): Effect.Effect<VoiceLiveSession, AgentLifecycleFailed> {
     return this.#liveVoice
-      .start(input, voice, owner)
+      .start(input, voice, owner, vocabulary)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "startLiveVoice", cause: failure.cause })),
       );

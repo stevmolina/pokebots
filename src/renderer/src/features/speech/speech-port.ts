@@ -17,6 +17,7 @@ export interface SpeechPort {
     | "keepRecording"
     | "getServer"
     | "onServerSettings"
+    | "learnDictionaryEdit"
   >;
   agent: Pick<OpenBotDesktopApi["agent"], "readConversationPage" | "readTask" | "discardDraftAttachment">;
 }
