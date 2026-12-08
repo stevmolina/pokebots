@@ -6,7 +6,7 @@ import ChevronUp from "lucide-react-native/icons/chevron-up";
 import { type RefObject, useMemo, useRef, useSyncExternalStore } from "react";
 import { type FlatList, type ListViewToken, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
+import { type MobileSidebarItem, mobileSidebarItemKey } from "@/features/workspace/model/sidebar-layout";
 import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -157,12 +157,15 @@ export function useCalmUnread({
   }).current;
   const unreadIndexes = useMemo(() => {
     const unread = new Set(unreadAgentIds);
-    return items.flatMap((item, index) =>
-      !collapsedRowIds.has(item.id) &&
-      ((item.kind === "agent" && unread.has(item.id)) || (item.kind === "channel" && item.channel.unreadCount > 0))
-        ? [index]
-        : [],
-    );
+    // An agent can have a lane row and a folder row: count the chat once, at its first shown row.
+    const counted = new Set<string>();
+    return items.flatMap((item, index) => {
+      const isUnread =
+        (item.kind === "agent" && unread.has(item.id)) || (item.kind === "channel" && item.channel.unreadCount > 0);
+      if (!isUnread || counted.has(item.id) || collapsedRowIds.has(mobileSidebarItemKey(item))) return [];
+      counted.add(item.id);
+      return [index];
+    });
   }, [items, collapsedRowIds, unreadAgentIds]);
   return {
     unreadIndexes,

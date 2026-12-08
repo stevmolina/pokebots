@@ -3,22 +3,21 @@ import { create } from "zustand";
 
 const key = "openbot.mobile.chatListView.v1";
 
-/** "Active" groups the chats by state (Working, Done, Snoozed, then the rest); "Folders" shows every chat in its folder. */
-export type MobileChatListView = "active" | "folders";
-
 interface ChatListViewState {
-  view: MobileChatListView;
   /** Snoozed agents, as `<server id>:<agent id>` to the end of the snooze (ms since epoch). */
   snoozes: Readonly<Record<string, number>>;
   ready: boolean;
 }
 
 /**
- * The view of the chat list and the snoozed agents. As on the desktop and the web client, each device keeps
- * its own choice: it is not synced to the host, so it works the same on this computer's host and on a
- * joined server. A snooze ends by itself when its time passes.
+ * The snoozed agents of the chat list. As on the desktop and the web client, each device keeps its own
+ * choice: it is not synced to the host, so it works the same on this computer's host and on a joined
+ * server. A snooze ends by itself when its time passes.
+ *
+ * The storage key keeps its old name. An earlier version also saved a `view` field there, which is
+ * ignored now.
  */
-export const useChatListView = create<ChatListViewState>(() => ({ view: "active", snoozes: {}, ready: false }));
+export const useChatListView = create<ChatListViewState>(() => ({ snoozes: {}, ready: false }));
 
 export function snoozeKey(serverId: string, agentId: string): string {
   return `${serverId}:${agentId}`;
@@ -48,13 +47,10 @@ export async function loadChatListView(): Promise<void> {
           if (typeof until === "number") snoozes[id] = until;
         }
       }
-      useChatListView.setState({
-        view: fields.get("view") === "folders" ? "folders" : "active",
-        snoozes: liveSnoozes(snoozes, Date.now()),
-      });
+      useChatListView.setState({ snoozes: liveSnoozes(snoozes, Date.now()) });
     }
   } catch {
-    // A broken saved value falls back to the default view with no snoozes.
+    // A broken saved value falls back to no snoozes.
   } finally {
     useChatListView.setState({ ready: true });
   }
@@ -63,26 +59,21 @@ export async function loadChatListView(): Promise<void> {
 /** The writes run one after the other, so the last change is the one that stays. */
 let writes: Promise<void> = Promise.resolve();
 
-function save(next: Partial<Pick<ChatListViewState, "view" | "snoozes">>): void {
-  useChatListView.setState({ ...next, ready: true });
-  const { view, snoozes } = useChatListView.getState();
-  const value = JSON.stringify({ view, snoozes: liveSnoozes(snoozes, Date.now()) });
+function save(snoozes: Readonly<Record<string, number>>): void {
+  useChatListView.setState({ snoozes, ready: true });
+  const value = JSON.stringify({ snoozes: liveSnoozes(snoozes, Date.now()) });
   writes = writes.then(() => SecureStore.setItemAsync(key, value)).catch(() => undefined);
-}
-
-export function setChatListView(view: MobileChatListView): void {
-  if (useChatListView.getState().view !== view) save({ view });
 }
 
 export function snoozeAgent(serverId: string, agentId: string, until: number): void {
   const snoozes = liveSnoozes(useChatListView.getState().snoozes, Date.now());
-  save({ snoozes: { ...snoozes, [snoozeKey(serverId, agentId)]: until } });
+  save({ ...snoozes, [snoozeKey(serverId, agentId)]: until });
 }
 
 export function unsnoozeAgent(serverId: string, agentId: string): void {
   const snoozes = { ...liveSnoozes(useChatListView.getState().snoozes, Date.now()) };
   delete snoozes[snoozeKey(serverId, agentId)];
-  save({ snoozes });
+  save(snoozes);
 }
 
 const HOUR_MS = 60 * 60_000;

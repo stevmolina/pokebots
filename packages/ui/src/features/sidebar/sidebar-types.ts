@@ -53,40 +53,19 @@ export const SIDEBAR_LANE_IDS = {
 } as const;
 
 /**
- * The groups of the chat sidebar dock open and close one by one. Each open group is saved in
- * `collapsedSectionIds` as `dock:open:<group id>`, and `dock:none` records that the user closed all
- * of them. With neither, "Working" is open. A folder group's id is its section id, and "Settled" is
- * the unassigned section. The colon keeps these ids apart from the section ids that the layout makes.
+ * The folders of the chat sidebar dock open and close one by one. Each open folder is saved in
+ * `collapsedSectionIds` as `dock:open:<section id>`, and `dock:none` records that the user closed all
+ * of them. With neither, every folder is open. "No folder" is the unassigned section. The colon keeps
+ * these ids apart from the section ids that the layout makes. Older versions also saved
+ * `dock:view:folders`, `dock:done`, `dock:snoozed` and `dock:open:dock:working`; nothing reads them now.
  */
 export const SIDEBAR_DOCK_OPEN_PREFIX = "dock:open:";
 export const SIDEBAR_DOCK_NONE_ID = "dock:none";
-/** The "Working" group of the dock. */
-export const SIDEBAR_DOCK_WORKING_ID = "dock:working";
-/**
- * The "Done" group of the dock: the agents that finished and have a reply that the user did not read.
- * It is open by default, so it is saved as a plain collapsed id in `collapsedSectionIds` when the user
- * closes it, not as a `dock:open:` marker.
- */
-export const SIDEBAR_DOCK_DONE_ID = "dock:done";
-/**
- * The "Snoozed" group of the dock: the agents that the user put away until a time. Like "Done", it is
- * open by default and saved as a plain collapsed id when the user closes it.
- */
-export const SIDEBAR_DOCK_SNOOZED_ID = "dock:snoozed";
-/**
- * The chat list has two views: "Active" (the groups by state: Working, Done, Snoozed, then the rest)
- * and "Folders" (every chat in its folder). This id in `collapsedSectionIds` records the "Folders"
- * view; without it the list shows "Active".
- */
-export const SIDEBAR_DOCK_FOLDERS_VIEW_ID = "dock:view:folders";
 /**
  * A snoozed agent is saved in `collapsedSectionIds` as `dock:snooze:<agent id>@<until, ms since epoch>`.
  * The snooze ends by itself when the time passes.
  */
 export const SIDEBAR_SNOOZE_PREFIX = "dock:snooze:";
-
-/** The view of the chat list. */
-export type SidebarChatListView = "active" | "folders";
 
 /** The snooze markers of `collapsedSectionIds` that have not run out, as agent id to end time (ms). */
 export function sidebarSnoozes(collapsedSectionIds: readonly string[], now: number): Map<string, number> {

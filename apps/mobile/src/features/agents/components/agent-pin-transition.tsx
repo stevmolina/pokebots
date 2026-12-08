@@ -18,7 +18,14 @@ import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import { showsOffline } from "@/features/workspace/model/server-status";
 import { haptics } from "@/shared/lib/haptics";
 
-export type AgentAvatarLocation = "chat" | "pinned" | "row";
+/** "row" is the folder row of a chat; "lane" is the second row that an agent has above the folders. */
+export type AgentAvatarLocation = "chat" | "lane" | "pinned" | "row";
+
+interface PinToggleOptions {
+  haptic?: boolean;
+  /** The row that the user pinned from, when it is not the folder row. */
+  from?: "lane" | undefined;
+}
 
 interface AvatarRect {
   height: number;
@@ -47,7 +54,7 @@ export interface AgentPinTransitionState {
 interface AgentPinTransitionContextValue {
   registerAvatar: (agentId: string, location: AgentAvatarLocation, node: ViewInstance | null) => void;
   notifyAvatarLayout: (agentId: string, location: AgentAvatarLocation) => void;
-  toggleAgentPinAnimated: (agentId: string, options?: { haptic: boolean }) => void;
+  toggleAgentPinAnimated: (agentId: string, options?: PinToggleOptions) => void;
   toggleChannelPinAnimated: (channel: ChannelSummary, serverId: string, options?: { haptic: boolean }) => void;
   transition: AgentPinTransitionState | null;
 }
@@ -156,11 +163,11 @@ export function AgentPinTransitionProvider({ children }: PropsWithChildren) {
       avatar: AgentPinTransitionState["avatar"],
       isPinned: boolean,
       commit: () => string,
-      options?: { haptic: boolean },
+      options?: PinToggleOptions,
     ) => {
       const { pinnedAgentIds, pinnedChannelIds } = workspace();
       if (transitionRef.current || !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, chatId)) return;
-      const source: AgentAvatarLocation = isPinned ? "pinned" : "row";
+      const source: AgentAvatarLocation = isPinned ? "pinned" : (options?.from ?? "row");
       const target: AgentAvatarLocation = isPinned ? "row" : "pinned";
       const sourceNode = avatarRefs.get(chatId)?.[source];
       const container = containerRef.current;
@@ -206,7 +213,7 @@ export function AgentPinTransitionProvider({ children }: PropsWithChildren) {
   );
 
   const toggleAgentPinAnimated = useCallback(
-    (agentId: string, options?: { haptic: boolean }) => {
+    (agentId: string, options?: PinToggleOptions) => {
       const { agents, pinnedAgentIds } = workspace();
       const agent = agents.find((item) => item.id === agentId);
       if (!agent) return;

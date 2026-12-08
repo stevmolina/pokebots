@@ -1,9 +1,4 @@
-import {
-  parseSidebarSnooze,
-  SIDEBAR_DOCK_FOLDERS_VIEW_ID,
-  sidebarSnoozeMarker,
-  sidebarSnoozes,
-} from "@pokebots/ui/features/sidebar/sidebar-types";
+import { parseSidebarSnooze, sidebarSnoozeMarker, sidebarSnoozes } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { describe, expect, it } from "vitest";
 
 describe("sidebar snoozes", () => {
@@ -15,7 +10,7 @@ describe("sidebar snoozes", () => {
   });
 
   it("ignores ids that are not snooze markers", () => {
-    expect(parseSidebarSnooze(SIDEBAR_DOCK_FOLDERS_VIEW_ID)).toBeUndefined();
+    expect(parseSidebarSnooze("dock:view:folders")).toBeUndefined();
     expect(parseSidebarSnooze("dock:open:dock:working")).toBeUndefined();
     expect(parseSidebarSnooze("dock:snooze:agent-1@soon")).toBeUndefined();
     expect(parseSidebarSnooze("dock:snooze:@123")).toBeUndefined();

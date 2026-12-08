@@ -51,6 +51,7 @@ import {
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
+import type { MobileLane } from "@/features/workspace/model/sidebar-layout";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -124,8 +125,13 @@ interface AgentListRowProps {
   index?: number;
   /** A small mark after the name, such as the server of the agent in All machines. */
   mark?: ReactNode;
-  /** The lane of the "Active" list: a rounded working card, or a faint snoozed row. */
-  lane?: "working" | "snoozed" | undefined;
+  /**
+   * Set on a row of a lane above the folders: "working" is a rounded card, "snoozed" is faint. A lane
+   * row takes no drag, as the agent's folder row does.
+   */
+  lane?: MobileLane | undefined;
+  /** The folder of a lane row, quiet after the name. */
+  folderName?: string | undefined;
   /** The end of the snooze of a snoozed row, in ms since epoch. */
   snoozedUntil?: number | undefined;
   /** The minute clock of the list, for the time a card has worked or a snooze has left. */
@@ -242,6 +248,7 @@ function PlainAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: 
 }
 
 function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: AgentListRowProps) {
+  const from = lane.lane ? "lane" : undefined;
   const pinBlocked = useMobileWorkspaceSelector(
     ({ pinnedAgentIds, pinnedChannelIds }) => !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),
   );
@@ -284,8 +291,9 @@ function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...la
     <AgentPinSwipeRow
       agentName={agent.name}
       pinBlocked={pinBlocked}
-      onPin={(withHaptic) => toggleAgentPinAnimated(agent.id, { haptic: withHaptic })}
-      drag={drag}
+      onPin={(withHaptic) => toggleAgentPinAnimated(agent.id, { haptic: withHaptic, from })}
+      // Two rows of one agent would share one drag frame, so only the folder row drags.
+      drag={lane.lane ? undefined : drag}
     >
       {linked}
     </AgentPinSwipeRow>
@@ -303,6 +311,7 @@ function AgentRowBody({
   measurer,
   mark,
   lane,
+  folderName,
   snoozedUntil,
   now,
 }: AgentListRowProps & {
@@ -354,7 +363,7 @@ function AgentRowBody({
     <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} />
   ) : null;
   const avatar = (
-    <AgentPinAvatar agentId={agent.id} location="row" size={avatarSize}>
+    <AgentPinAvatar agentId={agent.id} location={lane ? "lane" : "row"} size={avatarSize}>
       {bloub}
       {waitBadge}
     </AgentPinAvatar>
@@ -365,9 +374,25 @@ function AgentRowBody({
   const baseLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.open", { name: agent.name });
-  const openLabel = snoozed
-    ? t("mobile.agent.list.withState", { label: baseLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
+  const folderLabel = folderName
+    ? t("mobile.agent.list.withState", { label: baseLabel, state: folderName })
     : baseLabel;
+  const openLabel = snoozed
+    ? t("mobile.agent.list.withState", { label: folderLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
+    : folderLabel;
+  const nameMark = folderName ? (
+    <Typography
+      numberOfLines={1}
+      style={[
+        previewType.rowTime,
+        { flexShrink: 2, lineHeight: previewType.rowTitle.lineHeight, color: calmColors.section },
+      ]}
+    >
+      {folderName}
+    </Typography>
+  ) : (
+    mark
+  );
   const trailing = waitReason ? (
     <AgentWaitChip reason={waitReason} />
   ) : card ? (
@@ -398,7 +423,8 @@ function AgentRowBody({
       accessibilityRole="button"
       accessibilityActions={[{ name: "pin", label: t("mobile.agent.pin.pinNamed", { name: agent.name }) }]}
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "pin") toggleAgentPinAnimated(agent.id);
+        if (event.nativeEvent.actionName === "pin")
+          toggleAgentPinAnimated(agent.id, { from: lane ? "lane" : undefined });
       }}
       className="w-full"
       // Link injects navigation into this component. Every row look must pass it to the pressable:
@@ -425,7 +451,7 @@ function AgentRowBody({
             }}
           >
             {card ? (
-              // "Working" of the "Active" list: each agent is a rounded card, as in the B3 design.
+              // "Working": each agent is a rounded card, as in the B3 design.
               <View
                 pointerEvents="none"
                 style={{
@@ -451,7 +477,7 @@ function AgentRowBody({
                 >
                   {agent.name}
                 </Typography>
-                {mark}
+                {nameMark}
                 <View style={{ flex: 1 }} />
                 {trailing}
               </View>
@@ -486,15 +512,15 @@ function AgentRowBody({
               <View className="min-w-0 flex-1 gap-0.5">
                 <View className="flex-row items-center gap-2">
                   <Typography.Paragraph
-                    className={mark ? "font-semibold min-w-0 shrink" : "font-semibold min-w-0 flex-1"}
+                    className={nameMark ? "font-semibold min-w-0 shrink" : "font-semibold min-w-0 flex-1"}
                     numberOfLines={1}
                     style={typeScale.rowTitle}
                   >
                     {agent.name}
                   </Typography.Paragraph>
-                  {mark ? (
+                  {nameMark ? (
                     <>
-                      {mark}
+                      {nameMark}
                       <View className="flex-1" />
                     </>
                   ) : null}

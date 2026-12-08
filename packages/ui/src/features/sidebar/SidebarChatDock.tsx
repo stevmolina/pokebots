@@ -1,19 +1,14 @@
 /**
- * The groups of the open chat list.
+ * The folders of the open chat list.
  *
- * The list is one scroll: the pinned chats and "Needs you" come first, then the groups, each with a
- * quiet heading in line with the rows: "Working", "Done", each folder at the top of the layout in the
- * layout order, then "Settled", the chats in no folder. Each chat is in one group: a chat that waits is
- * in "Needs you" (an agent whose wait is only in a side thread too), one that works (or a channel with
- * a running task) is in "Working", an agent that finished with a reply that the user did not read is in
- * "Done", and the others are in their folder or in "Settled". People, the hidden agents and the deleted
- * channels follow the chats of "Settled".
+ * Under the session shelves (`SidebarThreadShelves`), the list shows each folder at the top of the
+ * layout in the layout order, then "No folder". Every chat stays in its folder whatever its state, so
+ * this part does not reorder when an agent starts or finishes work. A pinned chat is not here: it is in
+ * "Pinned". People, the hidden agents and the deleted channels follow the chats of "No folder".
  *
- * "Done" is the inbox of finished work. When the user opens the chat, the reply is read, so the agent
- * goes back to its folder or to "Settled". "Done" is open by default, also for a user who saved the
- * open state of the other groups.
+ * A list without session shelves shows "Needs you" over the folders instead.
  *
- * Each group opens and closes by itself. The open groups are saved with the collapsed sections
+ * Each folder opens and closes by itself. The open folders are saved with the collapsed sections
  * (`dockOpenGroups` in the scope), so they stay open after a restart. A folder group keeps the menu,
  * the drag and the drop of its section. A floating "unread" button under the list shows how many
  * unread chats are out of view, below the list or in a closed group, and goes to the next one.
@@ -32,35 +27,22 @@ import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarSectionResolver } from "./sidebar-agent-order";
+import { SIDEBAR_CHAT_ATTRIBUTE } from "./sidebar-chat-step";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
-import {
-  SIDEBAR_DOCK_DONE_ID,
-  SIDEBAR_DOCK_SNOOZED_ID,
-  SIDEBAR_DOCK_WORKING_ID,
-  type SidebarChatItem,
-} from "./sidebar-types";
+import type { SidebarChatItem } from "./sidebar-types";
 
-/**
- * Rows of the open list, in the order given. `compact` rows show the name alone, without the last
- * message, and `note` replaces the time at the end of a row, such as how long a snooze lasts.
- */
+/** Rows of the open list, in the order given. */
 export function SidebarChatRows(rowsProps: {
   chats: readonly SidebarChatItem[];
-  compact?: boolean | undefined;
-  card?: boolean | undefined;
   pinned?: boolean | undefined;
-  note?: ((chat: SidebarChatItem) => string | undefined) | undefined;
-  /** False in a list that has no session tree under its rows, such as the "Active" shelves. */
+  /** The folder of a row that shows away from it, such as in a session shelf. */
+  folder?: ((chat: SidebarChatItem) => string | undefined) | undefined;
+  /** False in a list that has no session tree under its rows, such as the session shelves. */
   tree?: boolean | undefined;
 }) {
   return (
-    <div
-      class={[
-        "sidebar-chat-rows",
-        { "sidebar-chat-rows-compact": rowsProps.compact === true, "sidebar-chat-rows-cards": rowsProps.card === true },
-      ]}
-    >
+    <div class="sidebar-chat-rows">
       {/* Keyed by chat, so a new order after a message keeps each row, its focus and its menu. */}
       <For each={rowsProps.chats} keyed={(chat) => `${chat.kind}:${chat.id}`}>
         {(chat) => (
@@ -68,9 +50,8 @@ export function SidebarChatRows(rowsProps: {
             chat={chat()}
             look="row"
             pinned={rowsProps.pinned === true}
-            note={rowsProps.note?.(chat())}
-            card={rowsProps.card}
-            tree={rowsProps.tree !== false && !rowsProps.compact && !rowsProps.card}
+            folder={rowsProps.folder?.(chat())}
+            tree={rowsProps.tree !== false}
           />
         )}
       </For>
@@ -78,54 +59,25 @@ export function SidebarChatRows(rowsProps: {
   );
 }
 
-/** How long is left of a snooze, short: minutes, hours, or days. */
-function useSnoozeLeft() {
-  const { snoozeClock, snoozedAgents } = useSidebarScope();
-  const { t, format } = useText();
-  return (chat: SidebarChatItem) => {
-    const until = chat.kind === "agent" ? snoozedAgents().get(chat.id) : undefined;
-    if (until === undefined) return undefined;
-    const minutes = Math.max(1, Math.ceil((until - snoozeClock()) / 60_000));
-    if (minutes < 60) return t("sidebar.lanes.minutes", { value: format.number(minutes) });
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return t("sidebar.lanes.hours", { value: format.number(hours) });
-    return t("sidebar.dock.days", { value: format.number(Math.round(hours / 24)) });
-  };
-}
-
-/**
- * The chats that wait, the chats that work, the snoozed agents, the agents that finished with an
- * unread reply, and the other chats by the folder that the layout puts them in. `allBySection` holds
- * every chat but the waiting ones by folder, for the "Folders" view, where a working, done or snoozed
- * chat stays in its folder.
- */
+/** The chats that wait, and every chat by the folder that the layout puts it in. */
 interface SidebarChatDockGroups {
   waiting: SidebarChatItem[];
-  working: SidebarChatItem[];
-  snoozed: SidebarChatItem[];
-  done: SidebarChatItem[];
-  /** The chats in no state group, newest first, from every folder: "Settled" of the "Active" view. */
-  rest: SidebarChatItem[];
   bySection: ReadonlyMap<string, SidebarChatItem[]>;
-  allBySection: ReadonlyMap<string, SidebarChatItem[]>;
 }
 
 /**
- * The agents whose wait is only in a side thread, and the agents with a running side thread. Each set
- * holds still during a drag, as the store's `waitingChats` does, so no row moves between groups under
- * the pointer.
+ * The agents whose wait is only in a side thread. The set holds still during a drag, as the store's
+ * `waitingChats` does, so no row moves between groups under the pointer.
  */
-function useThreadStates() {
+function useThreadWaits() {
   const { draggingKind, props } = useSidebarScope();
-  let held = { waits: new Set<string>(), works: new Set<string>() };
+  let held = new Set<string>();
   return createMemo(() => {
-    const threads = props.threadLanes?.threads ?? [];
-    const next = {
-      waits: new Set(
-        threads.flatMap((entry) => (sidebarAgentWait(entry.agentId, undefined, [entry]) ? [entry.agentId] : [])),
+    const next = new Set(
+      (props.threadLanes?.threads ?? []).flatMap((entry) =>
+        sidebarAgentWait(entry.agentId, undefined, [entry]) ? [entry.agentId] : [],
       ),
-      works: new Set(threads.flatMap((entry) => (entry.state.kind === "working" ? [entry.agentId] : []))),
-    };
+    );
     if (!draggingKind()) held = next;
     return held;
   });
@@ -133,65 +85,20 @@ function useThreadStates() {
 
 /** The groups of the list. `chats` is newest first, and each group keeps that order. */
 export function useSidebarChatDockGroups(chats: () => readonly SidebarChatItem[]) {
-  const { draggingKind, props, snoozedAgents, waitingChats } = useSidebarScope();
-  const threadStates = useThreadStates();
-  const unread = useChatUnread();
-  let heldWorking = new Set<string>();
-  /** The agents that work and the channels with a running task, as `kind:id` keys. */
-  const workingIds = createMemo(() => {
-    const next = new Set([
-      ...Object.keys(props.agentStates).flatMap((agentId) =>
-        props.agentStates[agentId]?.kind === "working" ? [`agent:${agentId}`] : [],
-      ),
-      ...(props.channels ?? []).flatMap((channel) => (channel.activeTasks > 0 ? [`channel:${channel.id}`] : [])),
-    ]);
-    if (!draggingKind()) heldWorking = next;
-    return heldWorking;
-  });
-  let heldDone = new Set<string>();
-  /** The agents with a reply that the user did not read. Like the others, it holds still during a drag. */
-  const unreadAgentIds = createMemo(() => {
-    const next = new Set(chats().flatMap((chat) => (chat.kind === "agent" && unread(chat) ? [chat.id] : [])));
-    if (!draggingKind()) heldDone = next;
-    return heldDone;
-  });
+  const { props, waitingChats } = useSidebarScope();
+  const threadWaits = useThreadWaits();
   return createMemo<SidebarChatDockGroups>(() => {
     const sectionOf = sidebarSectionResolver(props.layout);
     const waitingIds = new Set(waitingChats().map((chat) => chat.id));
-    const states = threadStates();
-    const snoozes = snoozedAgents();
+    const waits = threadWaits();
     const waiting: SidebarChatItem[] = [];
-    const working: SidebarChatItem[] = [];
-    const snoozed: SidebarChatItem[] = [];
-    const done: SidebarChatItem[] = [];
-    const rest: SidebarChatItem[] = [];
     const bySection = new Map<string, SidebarChatItem[]>();
-    const allBySection = new Map<string, SidebarChatItem[]>();
-    const file = (map: Map<string, SidebarChatItem[]>, chat: SidebarChatItem) => {
-      const sectionId = sectionOf(chat.id);
-      map.set(sectionId, [...(map.get(sectionId) ?? []), chat]);
-    };
     for (const chat of chats()) {
-      const agent = chat.kind === "agent";
-      if (waitingIds.has(chat.id) || (agent && states.waits.has(chat.id))) {
-        waiting.push(chat);
-        continue;
-      }
-      file(allBySection, chat);
-      if (workingIds().has(`${chat.kind}:${chat.id}`) || (agent && states.works.has(chat.id))) {
-        working.push(chat);
-      } else if (agent && snoozes.has(chat.id)) {
-        snoozed.push(chat);
-      } else if (agent && unreadAgentIds().has(chat.id)) {
-        done.push(chat);
-      } else {
-        file(bySection, chat);
-        rest.push(chat);
-      }
+      if (waitingIds.has(chat.id) || (chat.kind === "agent" && waits.has(chat.id))) waiting.push(chat);
+      const sectionId = sectionOf(chat.id);
+      bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), chat]);
     }
-    // The agent that wakes up first comes first.
-    snoozed.sort((a, b) => (snoozes.get(a.id) ?? 0) - (snoozes.get(b.id) ?? 0));
-    return { waiting, working, snoozed, done, rest, bySection, allBySection };
+    return { waiting, bySection };
   });
 }
 
@@ -241,37 +148,24 @@ export function SidebarChatBody(bodyProps: { id: string; open: boolean; children
   );
 }
 
-/**
- * "Working", "Done" and "Settled": a group with a plain heading. "Settled" is the unassigned section, so
- * a chat dropped on it leaves its folder.
- */
-function SidebarDockGroup(groupProps: {
-  id: string;
-  name: string;
+/** "No folder": the unassigned section, so a chat dropped on it leaves its folder. */
+function SidebarDockUnassigned(groupProps: {
   chats: readonly SidebarChatItem[];
   open: boolean;
   onToggle: () => void;
-  compact?: boolean;
-  card?: boolean;
-  note?: (chat: SidebarChatItem) => string | undefined;
-  children?: JSX.Element;
+  children: JSX.Element;
 }) {
-  const { chatListView, dragOffset, sectionDragClasses } = useSidebarScope();
+  const { dragOffset, sectionDragClasses } = useSidebarScope();
+  const { t } = useText();
   const unread = useChatUnread();
   const open = () => groupProps.open;
-  // "Settled" of the "Active" view holds chats of every folder, so a drop on it must not take a chat out of its folder.
-  const section = () => groupProps.id === SIDEBAR_UNASSIGNED_SECTION_ID && chatListView() === "folders";
   return (
     <section
-      class={[
-        "sidebar-dock-group",
-        { "sidebar-section": section() },
-        section() ? sectionDragClasses(groupProps.id) : "",
-      ]}
-      style={section() ? `--sidebar-drag-y: ${dragOffset(groupProps.id).y}px;` : undefined}
-      aria-label={groupProps.name}
-      data-section-id={section() ? groupProps.id : undefined}
-      data-dock-group={groupProps.id}
+      class={["sidebar-dock-group sidebar-section", sectionDragClasses(SIDEBAR_UNASSIGNED_SECTION_ID)]}
+      style={`--sidebar-drag-y: ${dragOffset(SIDEBAR_UNASSIGNED_SECTION_ID).y}px;`}
+      aria-label={t("sidebar.dock.noFolder")}
+      data-section-id={SIDEBAR_UNASSIGNED_SECTION_ID}
+      data-dock-group={SIDEBAR_UNASSIGNED_SECTION_ID}
     >
       <header>
         <Button
@@ -279,27 +173,22 @@ function SidebarDockGroup(groupProps: {
           type="button"
           class="sidebar-section-toggle sidebar-dock-head"
           aria-expanded={open() ? "true" : "false"}
-          aria-controls={`sidebar-section-body-${groupProps.id}`}
+          aria-controls={`sidebar-section-body-${SIDEBAR_UNASSIGNED_SECTION_ID}`}
           data-cuelume-open={open() ? undefined : ""}
           data-cuelume-close={open() ? "" : undefined}
           data-cuelume-emphasis="subtle"
           onClick={() => groupProps.onToggle()}
         >
           <SidebarDockHeadContent
-            name={groupProps.name}
+            name={t("sidebar.dock.noFolder")}
             count={groupProps.chats.length}
             open={open()}
             unread={groupProps.chats.some(unread)}
           />
         </Button>
       </header>
-      <SidebarChatBody id={groupProps.id} open={open()}>
-        <SidebarChatRows
-          chats={groupProps.chats}
-          compact={groupProps.compact}
-          card={groupProps.card}
-          note={groupProps.note}
-        />
+      <SidebarChatBody id={SIDEBAR_UNASSIGNED_SECTION_ID} open={open()}>
+        <SidebarChatRows chats={groupProps.chats} />
         {groupProps.children}
       </SidebarChatBody>
     </section>
@@ -415,9 +304,9 @@ export interface SidebarDockOpenState {
   /** The folders at the top of the layout, in its order. */
   folderIds: () => readonly string[];
   /** The chats in no folder. */
-  settled: () => readonly SidebarChatItem[];
-  /** Whether "Settled" shows: it has chats, People, hidden agents or deleted channels. */
-  settledShown: () => boolean;
+  unassigned: () => readonly SidebarChatItem[];
+  /** Whether "No folder" shows: it has chats, People, hidden agents or deleted channels. */
+  unassignedShown: () => boolean;
   isOpen: (groupId: string) => boolean;
   /** Opens or closes one group. The other groups keep their state. */
   toggle: (groupId: string) => void;
@@ -426,7 +315,6 @@ export interface SidebarDockOpenState {
 /** The groups on screen and their open state. The list and its unread button share it. */
 export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): SidebarDockOpenState {
   const {
-    chatListView,
     customSectionById,
     dockOpenGroups,
     orderedPeople,
@@ -435,22 +323,12 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
     setDockOpenGroups,
     userHiddenAgentList,
   } = useSidebarScope();
-  const foldersView = () => chatListView() === "folders";
   const folderIds = createMemo(() =>
-    foldersView()
-      ? props.layout.order.filter(
-          (sectionId) => customSectionById().has(sectionId) && sectionParent(sectionId) === null,
-        )
-      : [],
+    props.layout.order.filter((sectionId) => customSectionById().has(sectionId) && sectionParent(sectionId) === null),
   );
-  /**
-   * "Active" puts every chat that is not in a state group here, from every folder, newest first.
-   * "Folders" puts here the chats in no folder; a chat whose folder is not in the layout any more counts
-   * as in none.
-   */
-  const settled = createMemo(() => {
-    if (!foldersView()) return groups().rest;
-    const map = groups().allBySection;
+  /** A chat whose folder is not in the layout any more counts as in none. */
+  const unassigned = createMemo(() => {
+    const map = groups().bySection;
     return [
       ...(map.get(SIDEBAR_UNASSIGNED_SECTION_ID) ?? []),
       ...[...map].flatMap(([sectionId, chats]) =>
@@ -459,17 +337,13 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
     ];
   });
   const people = () => props.showPeople !== false && orderedPeople().length > 0;
-  const settledShown = () =>
-    settled().length > 0 || people() || userHiddenAgentList().length > 0 || props.showingArchivedChannels === true;
+  const unassignedShown = () =>
+    unassigned().length > 0 || people() || userHiddenAgentList().length > 0 || props.showingArchivedChannels === true;
   /** The groups on screen, in their order. */
-  const shownIds = createMemo(() => [
-    ...(!foldersView() && groups().working.length > 0 ? [SIDEBAR_DOCK_WORKING_ID] : []),
-    ...folderIds(),
-    ...(settledShown() ? [SIDEBAR_UNASSIGNED_SECTION_ID] : []),
-  ]);
+  const shownIds = createMemo(() => [...folderIds(), ...(unassignedShown() ? [SIDEBAR_UNASSIGNED_SECTION_ID] : [])]);
   /**
-   * The open groups on screen. When the user left groups open but none of them is on screen, such as
-   * "Working" while no chat works, the list opens "Settled", or else its first group.
+   * The open groups on screen. When the user left groups open but none of them is on screen, such as a
+   * folder that is gone, the list opens "No folder", or else its first group.
    */
   const openIds = createMemo<readonly string[]>(() => {
     const saved = dockOpenGroups();
@@ -481,90 +355,35 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
   const isOpen = (groupId: string) => openIds().includes(groupId);
   const toggle = (groupId: string) =>
     setDockOpenGroups(isOpen(groupId) ? openIds().filter((id) => id !== groupId) : [...openIds(), groupId]);
-  return { folderIds, settled, settledShown, isOpen, toggle };
+  return { folderIds, unassigned, unassignedShown, isOpen, toggle };
 }
 
-/** The groups of the list, under "Needs you". They scroll with the rows. It hides while it has no group. */
+/** The folders of the list, under the session shelves. They scroll with the rows. It hides while it has no group. */
 export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open: SidebarDockOpenState }) {
-  const { chatListView, pending, props, sectionIsCollapsed, toggleSection } = useSidebarScope();
+  const { pending, props } = useSidebarScope();
   const { t } = useText();
-  const snoozeLeft = useSnoozeLeft();
   const open = () => dockProps.open;
-  const foldersView = () => chatListView() === "folders";
-  const workingShown = () => !foldersView() && dockProps.groups.working.length > 0;
-  const doneShown = () => !foldersView() && dockProps.groups.done.length > 0;
-  const snoozedShown = () => !foldersView() && dockProps.groups.snoozed.length > 0;
-  /** The folders read every chat but the waiting ones in "Folders", so a busy chat stays in its folder. */
-  const folderGroups = createMemo<SidebarChatDockGroups>(() => ({
-    ...dockProps.groups,
-    bySection: dockProps.groups.allBySection,
-  }));
   const draftShown = () => {
     const target = pending.sectionEditor?.target;
     return target?.kind === "create" && (target.parentId ?? null) === null;
   };
   return (
-    <Show
-      when={
-        workingShown() ||
-        doneShown() ||
-        snoozedShown() ||
-        open().folderIds().length > 0 ||
-        open().settledShown() ||
-        draftShown()
-      }
-    >
-      <div class="sidebar-dock" data-view={chatListView()}>
-        <Show when={workingShown()}>
-          <SidebarDockGroup
-            id={SIDEBAR_DOCK_WORKING_ID}
-            name={t("sidebar.lanes.working")}
-            chats={dockProps.groups.working}
-            open={open().isOpen(SIDEBAR_DOCK_WORKING_ID)}
-            onToggle={() => open().toggle(SIDEBAR_DOCK_WORKING_ID)}
-            card
-          />
-        </Show>
-        <Show when={doneShown()}>
-          <SidebarDockGroup
-            id={SIDEBAR_DOCK_DONE_ID}
-            name={t("sidebar.dock.done")}
-            chats={dockProps.groups.done}
-            open={!sectionIsCollapsed(SIDEBAR_DOCK_DONE_ID)}
-            onToggle={() => toggleSection(SIDEBAR_DOCK_DONE_ID)}
-            compact
-          />
-        </Show>
-        <Show when={snoozedShown()}>
-          <SidebarDockGroup
-            id={SIDEBAR_DOCK_SNOOZED_ID}
-            name={t("sidebar.dock.snoozed")}
-            chats={dockProps.groups.snoozed}
-            open={!sectionIsCollapsed(SIDEBAR_DOCK_SNOOZED_ID)}
-            onToggle={() => toggleSection(SIDEBAR_DOCK_SNOOZED_ID)}
-            compact
-            note={snoozeLeft}
-          />
-        </Show>
+    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown()}>
+      <div class="sidebar-dock">
         <For each={open().folderIds()}>
           {(sectionId) => (
             <SidebarDockFolder
               sectionId={sectionId}
-              groups={folderGroups()}
+              groups={dockProps.groups}
               open={open().isOpen(sectionId)}
               onToggle={() => open().toggle(sectionId)}
             />
           )}
         </For>
-        <Show when={foldersView()}>
-          <SidebarSectionDraft parentId={null} />
-        </Show>
-        <Show when={open().settledShown()}>
-          <SidebarDockGroup
-            id={SIDEBAR_UNASSIGNED_SECTION_ID}
-            name={foldersView() ? t("sidebar.dock.noFolder") : t("sidebar.dock.settled")}
-            chats={open().settled()}
-            compact={!foldersView()}
+        <SidebarSectionDraft parentId={null} />
+        <Show when={open().unassignedShown()}>
+          <SidebarDockUnassigned
+            chats={open().unassigned()}
             open={open().isOpen(SIDEBAR_UNASSIGNED_SECTION_ID)}
             onToggle={() => open().toggle(SIDEBAR_UNASSIGNED_SECTION_ID)}
           >
@@ -578,7 +397,7 @@ export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open
                 </For>
               </section>
             </Show>
-          </SidebarDockGroup>
+          </SidebarDockUnassigned>
         </Show>
       </div>
     </Show>
@@ -587,10 +406,11 @@ export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open
 
 const BODY_PREFIX = "sidebar-section-body-";
 
-/** The unread rows of the groups that the user cannot see: in a closed group, or under the visible list. */
+/**
+ * One unread row for each unread chat that the user cannot see: each of its rows is in a closed group
+ * or under the visible list. A chat can show twice, in a session shelf and in its folder, and counts once.
+ */
 function hiddenUnreadRows(list: HTMLElement): HTMLElement[] {
-  const dock = list.querySelector(".sidebar-dock");
-  if (!dock) return [];
   const scroller = list.querySelector(".sidebar-chat-scroll");
   // On a phone the whole list scrolls; on a larger screen only the scroll zone in it does.
   const bottom = Math.min(
@@ -598,11 +418,21 @@ function hiddenUnreadRows(list: HTMLElement): HTMLElement[] {
     scroller?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
     window.innerHeight,
   );
-  return [...dock.querySelectorAll<HTMLElement>(".sidebar-chat-row[data-unread]")].filter((row) => {
-    if (row.closest("[data-collapsed]")) return true;
+  const inView = new Set<string | HTMLElement>();
+  const hidden = new Map<string | HTMLElement, HTMLElement>();
+  for (const row of list.querySelectorAll<HTMLElement>(".sidebar-dock .sidebar-chat-row[data-unread]")) {
+    const chat = row.getAttribute(SIDEBAR_CHAT_ATTRIBUTE) ?? row.dataset.shelfChat ?? row;
+    const closed = row.closest("[data-collapsed]") !== null;
     const rect = row.getBoundingClientRect();
-    return rect.top + rect.height / 2 > bottom;
-  });
+    if (!closed && rect.top + rect.height / 2 <= bottom) {
+      inView.add(chat);
+      continue;
+    }
+    // The jump goes to a row in an open group before one that needs its group opened.
+    const held = hidden.get(chat);
+    if (!held || (!closed && held.closest("[data-collapsed]"))) hidden.set(chat, row);
+  }
+  return [...hidden].flatMap(([chat, row]) => (inView.has(chat) ? [] : [row]));
 }
 
 /** The groups that hold a row and are closed, outermost first. */
@@ -670,11 +500,7 @@ export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefin
     for (const groupId of opened) {
       if (groupId.startsWith("thread-shelf:")) {
         props.onToggleSection(groupId);
-      } else if (
-        jumpProps.open.folderIds().includes(groupId) ||
-        groupId === SIDEBAR_DOCK_WORKING_ID ||
-        groupId === SIDEBAR_UNASSIGNED_SECTION_ID
-      ) {
+      } else if (jumpProps.open.folderIds().includes(groupId) || groupId === SIDEBAR_UNASSIGNED_SECTION_ID) {
         if (!jumpProps.open.isOpen(groupId)) jumpProps.open.toggle(groupId);
       } else if (sectionIsCollapsed(groupId)) {
         toggleSection(groupId);

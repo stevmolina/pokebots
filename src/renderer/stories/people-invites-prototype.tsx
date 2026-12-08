@@ -639,7 +639,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
           target={shell.dom.sidebarList}
           class="pi-slot-sidebar-friends"
           position="prepend"
-          beforeSelector=".sidebar-list-view-switch, .sidebar-dock-group"
+          beforeSelector=".sidebar-dock-group"
         >
           <div class="pi-section-bar">
             <span class="pi-section-title">
@@ -1411,7 +1411,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
             target={shell.dom.sidebarList}
             class="pi-slot-c-inbox-card"
             position="prepend"
-            beforeSelector=".sidebar-list-view-switch, .sidebar-dock-group"
+            beforeSelector=".sidebar-dock-group"
           >
             <section class="pi-c-invite-card" aria-label="Conversation invite">
               <div class="pi-c-invite-kicker">
@@ -1715,7 +1715,7 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
             target={shell.dom.sidebarList}
             class="pi-slot-c-inbox-card"
             position="prepend"
-            beforeSelector=".sidebar-list-view-switch, .sidebar-dock-group"
+            beforeSelector=".sidebar-dock-group"
           >
             <section class="pi-c-invite-card" aria-label="Conversation invite">
               <div class="pi-c-invite-kicker">
