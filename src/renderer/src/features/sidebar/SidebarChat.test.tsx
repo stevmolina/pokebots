@@ -251,6 +251,16 @@ describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
     expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy();
     expect(screen.getByText("Sidebar compact toggle")).toBeTruthy();
   });
+
+  it("opens the hover preview card while the sessions show under the bot", async () => {
+    renderChatSidebar();
+    fireEvent.click(screen.getByRole("button", { name: /Builder/i, expanded: false }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy());
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    fireEvent.pointerEnter(builderRow);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Hover card timing");
+  });
 });
 
 describe("SidebarChat session tree in the bot list", () => {
@@ -331,18 +341,19 @@ describe("SidebarChat session tree in the bot list", () => {
     expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
   });
 
-  it("opens the card on hover only while the bot sessions are hidden", async () => {
+  it("opens the card on hover while the bot sessions show, and while they are hidden", async () => {
     await renderFolders();
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
     fireEvent.pointerEnter(builderRow);
-    await new Promise((resolve) => setTimeout(resolve, THREAD_CARD_OPEN_DELAY + 100));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Rooms naming pass");
     fireEvent.pointerLeave(builderRow);
     fireEvent.click(builderRow);
     await waitFor(() => expect(sessions()).toEqual([]));
     fireEvent.pointerEnter(builderRow);
     await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
-    expect(screen.getByText("Sidebar tree")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Sidebar tree");
   });
 
   it("has no chevron on a bot without sessions, which keeps the same row", async () => {
@@ -372,6 +383,19 @@ describe("SidebarChat Active shelf headers", () => {
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("true"));
     fireEvent.click(header);
     await waitFor(() => expect(header.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("opens the sessions card on hover of a shelf row", async () => {
+    renderChatSidebar(builderThreads, true);
+    const shelfRow = await waitFor(() => {
+      const found = document.querySelector<HTMLButtonElement>(".sidebar-shelf-row .sidebar-thread-open");
+      if (!found?.textContent?.includes("Builder")) throw new Error("Builder shelf row is missing");
+      return found;
+    });
+    fireEvent.pointerEnter(shelfRow);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Sidebar compact toggle");
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Hover card timing");
   });
 
   it("shows Settle all only on Done, settles all Done rows in one batch, and keeps header collapse working", async () => {

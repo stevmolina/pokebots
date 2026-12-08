@@ -6,6 +6,7 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark } from "../servers/ServerRail";
+import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatBody, SidebarChatRows } from "./SidebarChatDock";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
@@ -370,13 +371,16 @@ function SidebarShelfActions(actionProps: { row: () => ThreadRow; meta: ReturnTy
 }
 
 function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
+  const { props } = useSidebarScope();
   const { t } = useText();
   const row = () => rowProps.row;
   const meta = useShelfRowMeta(row, () => rowProps.shelf);
   const { activity, status, time, subagents, machine } = meta;
+  const [rowElement, setRowElement] = createSignal<HTMLElement>();
   return (
     <div class="sidebar-shelf-row">
       <Button
+        ref={setRowElement}
         variant="ghost"
         type="button"
         class={["sidebar-chat-row sidebar-thread-open", { "sidebar-chat-active": row().current }]}
@@ -427,6 +431,18 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
           )}
         </Show>
       </Button>
+      <Show when={props.agentThreads}>
+        {(model) => (
+          <SidebarAgentThreads
+            cardOnly
+            model={model()}
+            agentId={row().chat.id}
+            agentName={row().chat.agent.name}
+            row={rowElement()}
+            menuOpen={false}
+          />
+        )}
+      </Show>
       <SidebarShelfActions row={row} meta={meta} />
     </div>
   );
@@ -486,9 +502,11 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
  * same branch line used in Folders. Clicking the bot row collapses or expands its sessions.
  */
 function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lead: ThreadRow; shelf: SidebarShelf }) {
+  const { props } = useSidebarScope();
   const { t } = useText();
   const [open, setOpen] = createSignal(true);
   const [showAll, setShowAll] = createSignal(false);
+  const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const lead = () => groupProps.lead;
   const leadMeta = useShelfRowMeta(lead, () => groupProps.shelf);
   const anyUnread = () => groupProps.group.rows.some((row) => row.activity.unread && !row.current);
@@ -504,6 +522,7 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
   return (
     <div class="sidebar-chat-item sidebar-shelf-bot-group" data-shelf-bot={groupProps.group.key}>
       <Button
+        ref={setRowElement}
         variant="ghost"
         type="button"
         class="sidebar-chat-row sidebar-chat-tree sidebar-thread-open sidebar-shelf-bot-head"
@@ -542,6 +561,18 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
           )}
         </Show>
       </Button>
+      <Show when={!open() && props.agentThreads}>
+        {(model) => (
+          <SidebarAgentThreads
+            cardOnly
+            model={model()}
+            agentId={lead().chat.id}
+            agentName={lead().chat.agent.name}
+            row={rowElement()}
+            menuOpen={false}
+          />
+        )}
+      </Show>
       <Show when={open()}>
         <ul
           class="sidebar-tree-list sidebar-shelf-tree-list"
