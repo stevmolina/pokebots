@@ -377,7 +377,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
         text: before,
         attachments: keptAttachments,
         replyToMessageId,
-        createArtifact,
+        ...(createArtifact !== undefined ? { createArtifact } : {}),
       };
       const deliverFn = threads.onDeliver;
       const sendFn = threads.onSend;
@@ -406,7 +406,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
             : { error: t("conversation.threads.error.send") };
         if ("error" in result) {
           playActionSound("error");
-          return { error: result.error ?? "", reference: result.reference };
+          return {
+            error: result.error ?? "",
+            ...(result.reference != null ? { reference: result.reference } : {}),
+          };
         }
         if (result.startedTaskId) {
           pendingSends.move(key, threadDraftKey(target, result.startedTaskId), pending.clientMessageId);
