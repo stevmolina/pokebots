@@ -112,6 +112,9 @@ module.exports = ({ config }) => {
     ? { ...config, android: { ...config.android, googleServicesFile: GOOGLE_SERVICES_FILE } }
     : config;
   if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
-  const branded = pokebotsConfig({ ...withFirebase, extra: { ...withFirebase.extra, personalBuild: false } });
+  const runtimeVersion = process.env.POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION;
+  // Match the installed iOS dev client without calculating a fingerprint for each manifest request.
+  const ios = runtimeVersion ? { ...withFirebase.ios, runtimeVersion } : withFirebase.ios;
+  const branded = pokebotsConfig({ ...withFirebase, ios, extra: { ...withFirebase.extra, personalBuild: false } });
   return process.env[UNSIGNED_DEV_ENV] === "1" ? unsignedDevConfig(branded) : branded;
 };

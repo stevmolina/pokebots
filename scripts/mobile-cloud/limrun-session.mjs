@@ -157,12 +157,19 @@ function spawnDetached(cmd, args, { cwd, env, outFile }) {
   return child.pid;
 }
 
-async function startMetro(metroPort) {
+async function startMetro(metroPort, app) {
   if (pidAliveRunning(metroPort)) throw new Error(`something already answers on :${metroPort}`);
+  const fingerprintPath = path.join(app, "EXUpdates.bundle", "fingerprint");
+  const fingerprint = fs.existsSync(fingerprintPath) ? fs.readFileSync(fingerprintPath, "utf8").trim() : "";
   const pid = spawnDetached("bunx", ["expo", "start", "--port", String(metroPort), "--dev-client"], {
     cwd: path.join(ROOT, "apps/mobile"),
     // The tunnel serves Metro directly. Expo account requests can delay its manifest.
-    env: { ...process.env, EXPO_OFFLINE: "1", NODE_OPTIONS: "--max-old-space-size=8192" },
+    env: {
+      ...process.env,
+      EXPO_OFFLINE: "1",
+      NODE_OPTIONS: "--max-old-space-size=8192",
+      POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION: fingerprint,
+    },
     outFile: METRO_LOG,
   });
   const ms = await waitForMetro(metroPort);
@@ -313,7 +320,7 @@ async function cmdStart(args) {
   process.on("SIGTERM", onSignal);
   try {
     err(`metro :${metroPort} starting ...`);
-    const metro = await startMetro(metroPort);
+    const metro = await startMetro(metroPort, app);
     state.metroPid = metro.pid;
     timings.metroUpMs = metro.ms;
 
