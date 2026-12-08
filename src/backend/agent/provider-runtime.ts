@@ -3072,13 +3072,19 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.provider.registryRemoveBusy")) });
     yield* checkAgentFolders(agent);
     const own = this.#ownProcessFor(agent);
+    // The agent's own process of another provider: the agent changed provider, or a side thread runs on
+    // another provider than its agent. While a turn of the agent still runs, that process is in use, and
+    // the thread's provider needs more access than Workspace only gives; a thread on the shared process
+    // leaves it running. An idle one is stopped, as before side threads had their own provider.
+    const stale = this.#confined.get(agent.id);
     const current = this.#confinedFor(agent);
-    if (!current && own && this.#confined.has(agent.id)) {
-      // A side thread on another provider needs a process of its own, which the agent's own process
-      // holds the place of. Its provider needs more access than Workspace only gives.
-      return yield* new ProviderOperationFailed({
-        cause: new Error(sourceText("error.agent.threadProviderNeedsMoreAccess")),
-      });
+    if (!current && stale) {
+      const inUse = this.#conversation.anyWorkingSnapshot(agent.id) !== undefined;
+      if (inUse && own)
+        return yield* new ProviderOperationFailed({
+          cause: new Error(sourceText("error.agent.threadProviderNeedsMoreAccess")),
+        });
+      if (!inUse) yield* this.#stopConfined(agent.id, stale);
     }
     const key = own ? this.#confinedKey(provider, own) : null;
     if (current && current.key === key && !(yield* this.#mustReplace(current.client))) {

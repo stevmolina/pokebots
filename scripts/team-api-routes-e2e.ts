@@ -14638,7 +14638,7 @@ async function runRouteChecks() {
       "a thread starts on its own model: the host gets the choice with the first message, and answers the frozen task",
       started.status === 200 &&
         field(started.body, "id") === "task-on-own-model" &&
-        isDeepStrictEqual(field(startCall as Json, "runtime"), {
+        isDeepStrictEqual(isDynamicRecord(startCall) ? startCall.runtime : undefined, {
           provider: "claude",
           model: "claude-sonnet-5-5",
           reasoningEffort: "medium",

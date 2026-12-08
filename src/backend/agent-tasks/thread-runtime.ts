@@ -32,27 +32,19 @@ export function agentWithThreadRuntime<Agent extends AgentSummary>(
   runtime: AgentTaskRuntime | null,
 ): Agent {
   if (runtime === null) return agent;
-  const sameProvider = runtime.provider === agent.provider;
-  const {
-    fastMode: _fastMode,
-    ultrafast: _ultrafast,
-    providerAccountId: _account,
-    pendingRuntime: _pending,
-    ...kept
-  } = agent;
+  // The dropped fields are optional and read `undefined` as absent, so they are set to `undefined`.
+  const dropped =
+    runtime.provider === agent.provider
+      ? {}
+      : { fastMode: undefined, ultrafast: undefined, providerAccountId: undefined };
   return {
-    ...kept,
+    ...agent,
     provider: runtime.provider,
     model: runtime.model,
     reasoningEffort: runtime.reasoningEffort,
-    ...(sameProvider
-      ? {
-          ...(agent.fastMode === undefined ? {} : { fastMode: agent.fastMode }),
-          ...(agent.ultrafast === undefined ? {} : { ultrafast: agent.ultrafast }),
-          ...(agent.providerAccountId === undefined ? {} : { providerAccountId: agent.providerAccountId }),
-        }
-      : {}),
-  } as Agent;
+    pendingRuntime: undefined,
+    ...dropped,
+  };
 }
 
 /** The agent as the side thread `threadId` runs it. The agent itself for its own chat and a thread that follows it. */
