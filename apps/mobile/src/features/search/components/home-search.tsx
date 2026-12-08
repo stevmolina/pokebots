@@ -64,7 +64,7 @@ import { setHomeSearchOpener } from "@/features/search/model/home-search-request
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { taskStartId } from "@/features/servers/model/task-start-id";
-import { useServerTasks } from "@/features/servers/model/use-server-tasks";
+import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import {
   type MobileAgent,
   useMobileWorkspaceReader,
@@ -534,7 +534,10 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
   const text = search.query.trim();
   const { target, targetMatches } = search;
   const agents = useMobileWorkspaceSelector((current) => current.activeAgents);
-  const idle = <HomeSearchIdle onLeave={search.leave} canUseTasks={search.canUseTasks} />;
+  const showThreads = useMobileWorkspaceSelector((current) =>
+    current.servers.some((server) => current.canUseTasks(server.id)),
+  );
+  const idle = <HomeSearchIdle onLeave={search.leave} showThreads={showThreads} />;
   return (
     <BlurSwap swapKey={targetMatches ? "targets" : "search"} mode={motion}>
       {targetMatches ? (
@@ -570,7 +573,7 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
               </ScrollView>
             </>
           ) : null}
-          {!target && text && search.canUseTasks ? <SearchTasks query={text} onLeave={search.leave} /> : null}
+          {!target && text && showThreads ? <SearchTasks query={text} onLeave={search.leave} /> : null}
           {/* Text to an agent is a task, not a search. */}
           {target ? null : (
             <MobileSearchResults query={search.query} active={search.open} idle={idle} onLeave={search.leave} />
@@ -1032,7 +1035,7 @@ interface Shortcut {
 }
 
 /** Before the user types: the pages to go to, and the agents of the server. */
-function HomeSearchIdle({ onLeave, canUseTasks }: { onLeave: () => void; canUseTasks: boolean }) {
+function HomeSearchIdle({ onLeave, showThreads }: { onLeave: () => void; showThreads: boolean }) {
   const { t } = useText();
   const pane = useChatListPane();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
@@ -1043,13 +1046,13 @@ function HomeSearchIdle({ onLeave, canUseTasks }: { onLeave: () => void; canUseT
   const hasHiddenChats = useMobileWorkspaceSelector((current) => current.hiddenAgents.length > 0);
   const shortcuts = useMemo<Shortcut[]>(
     () => [
-      ...(hasServer && canUseTasks
+      ...(showThreads
         ? [
             {
               id: "tasks",
               label: t("mobile.app.route.threads"),
               icon: ListChecks,
-              href: { pathname: "/server-tasks", params: { serverId } } as const,
+              href: { pathname: "/server-tasks" } as const,
             },
           ]
         : []),
@@ -1087,7 +1090,7 @@ function HomeSearchIdle({ onLeave, canUseTasks }: { onLeave: () => void; canUseT
         : []),
       { id: "settings", label: t("mobile.app.route.settings"), icon: Settings, href: "/settings" as const },
     ],
-    [t, hasServer, hasHiddenChats, serverId, canUseTasks],
+    [t, hasServer, hasHiddenChats, serverId, showThreads],
   );
   const openChat = (agent: MobileAgent) => {
     onLeave();
@@ -1095,7 +1098,7 @@ function HomeSearchIdle({ onLeave, canUseTasks }: { onLeave: () => void; canUseT
   };
   return (
     <View className="pb-2">
-      {canUseTasks ? <SearchTasks onLeave={onLeave} /> : null}
+      {showThreads ? <SearchTasks onLeave={onLeave} /> : null}
       <SearchCaption label={t("mobile.search.goTo")} />
       <View className="flex-row flex-wrap gap-2 px-4 pt-1.5">
         {shortcuts.map((shortcut) => (
@@ -1252,8 +1255,10 @@ const SEARCH_TASK_LIMIT = 5;
  */
 function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }) {
   const { t } = useText();
-  const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
-  const { agents, tasks } = useServerTasks(serverId);
+  const { agents, tasks, serverOf, servers } = useAllServerTasks();
+  const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
+  const many = servers.length > 1;
+  const agentById = useMemo(() => new Map(agents.map((agent) => [`${agent.serverId}:${agent.id}`, agent])), [agents]);
   const needle = query?.toLocaleLowerCase();
   const shown = tasks
     .filter((task) =>
@@ -1265,21 +1270,25 @@ function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }
   return (
     <View>
       <SearchCaption label={t(needle ? "mobile.app.route.threads" : "mobile.server.threads.section.needsYou")} />
-      {shown.map((task) => (
-        <TaskListRow
-          key={task.id}
-          task={task}
-          agent={agents.find((agent) => agent.id === task.agentId)}
-          dimmed={!isAgentTaskOpen(task)}
-          onPress={() => {
-            onLeave();
-            router.push({
-              pathname: "/task/[taskId]",
-              params: { serverId, agentId: task.agentId, taskId: task.id },
-            });
-          }}
-        />
-      ))}
+      {shown.map((task) => {
+        const serverId = serverOf(task);
+        return (
+          <TaskListRow
+            key={`${serverId}:${task.id}`}
+            task={task}
+            agent={agentById.get(`${serverId}:${task.agentId}`)}
+            serverName={many ? names.get(serverId) : undefined}
+            dimmed={!isAgentTaskOpen(task)}
+            onPress={() => {
+              onLeave();
+              router.push({
+                pathname: "/task/[taskId]",
+                params: { serverId, agentId: task.agentId, taskId: task.id },
+              });
+            }}
+          />
+        );
+      })}
     </View>
   );
 }

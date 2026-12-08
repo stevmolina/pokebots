@@ -19,9 +19,34 @@ const AVATAR_SIZE = 36;
 /** Marks the place of the status in the translated line, so the status can have its own color. */
 const STATUS_MARK = "⁣";
 
+function rowMetaLine(
+  t: ReturnType<typeof useText>["t"],
+  quiet: boolean,
+  agent: MobileAgent | undefined,
+  serverName: string | undefined,
+  when: string,
+): string {
+  if (!agent) {
+    return quiet
+      ? t("mobile.server.threads.rowMetaQuietOnly", { when })
+      : t("mobile.server.threads.rowMetaTimeOnly", { status: STATUS_MARK, when });
+  }
+  const name = agent.name;
+  if (quiet) {
+    return serverName
+      ? t("mobile.server.threads.rowMetaQuietServer", { agent: name, server: serverName, when })
+      : t("mobile.server.threads.rowMetaQuiet", { agent: name, when });
+  }
+  return serverName
+    ? t("mobile.server.threads.rowMetaTimeServer", { agent: name, server: serverName, status: STATUS_MARK, when })
+    : t("mobile.server.threads.rowMetaTime", { agent: name, status: STATUS_MARK, when });
+}
+
 interface TaskListRowProps {
   task: AgentTask;
   agent?: MobileAgent;
+  /** The server name, when the list shows threads of more than one server. */
+  serverName?: string;
   /** A closed task. */
   dimmed?: boolean;
   /** The person has not read the latest answer. Only an answered thread shows it. */
@@ -52,6 +77,7 @@ export const TaskListRow = memo(
   (previous, next) =>
     previous.task === next.task &&
     previous.agent === next.agent &&
+    previous.serverName === next.serverName &&
     previous.dimmed === next.dimmed &&
     previous.unread === next.unread &&
     previous.onPress === next.onPress &&
@@ -62,6 +88,7 @@ export const TaskListRow = memo(
 function TaskListRowContent({
   task,
   agent,
+  serverName,
   dimmed = false,
   unread = false,
   onPress,
@@ -80,13 +107,7 @@ function TaskListRowContent({
   // `taskTone` says "attention" for an answer and "danger" for a failure or a stop. An answer says
   // nothing new: the group already says whether the person read it.
   const quiet = tone === "attention";
-  const line = quiet
-    ? agent
-      ? t("mobile.server.threads.rowMetaQuiet", { agent: agent.name, when })
-      : t("mobile.server.threads.rowMetaQuietOnly", { when })
-    : agent
-      ? t("mobile.server.threads.rowMetaTime", { agent: agent.name, status: STATUS_MARK, when })
-      : t("mobile.server.threads.rowMetaTimeOnly", { status: STATUS_MARK, when });
+  const line = rowMetaLine(t, quiet, agent, serverName, when);
   const [before = "", after = ""] = line.split(STATUS_MARK);
   const [danger, accent] = useCSSVariable(["--openbot-danger-text", "--openbot-accent"]);
   // Only a failure or a stop colors its state. An answer stays quiet; see `quiet` above.

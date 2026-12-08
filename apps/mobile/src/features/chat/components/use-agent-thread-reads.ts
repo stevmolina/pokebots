@@ -129,6 +129,65 @@ function threadReadsQuery(
 }
 
 /**
+ * The person's read mark of each open thread in `tasks`, for every server. The key is
+ * `${serverId}:${taskId}`, because the same task id can exist on two servers. Null only when no
+ * server in `tasks` keeps read marks. A thread on a server without read marks is absent, and the
+ * list counts it as read. One read per agent that has an open thread on an online server that keeps
+ * the marks.
+ */
+export function useAllThreadReads(
+  tasks: readonly AgentTask[],
+  serverOf: (task: AgentTask) => string,
+): ReadonlyMap<string, AgentTaskReadState> | null {
+  const queryScope = useQueryScope();
+  const workspace = useMobileWorkspaceReader();
+  const canReadThreads = useMobileWorkspaceSelector((current) => current.canReadThreads);
+  const onlineKey = useMobileWorkspaceSelector((current) =>
+    current.servers
+      .filter((server) => server.state === "online")
+      .map((server) => server.id)
+      .join("\n"),
+  );
+  const online = useMemo(() => new Set(onlineKey ? onlineKey.split("\n") : []), [onlineKey]);
+  const pairs = useMemo(() => {
+    const seen = new Set<string>();
+    const next: { serverId: string; agentId: string }[] = [];
+    for (const task of tasks) {
+      if (task.state === "closed") continue;
+      const serverId = serverOf(task);
+      if (!serverId || !online.has(serverId) || !canReadThreads(serverId)) continue;
+      const key = `${serverId}\n${task.agentId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      next.push({ serverId, agentId: task.agentId });
+    }
+    next.sort((a, b) => a.serverId.localeCompare(b.serverId) || a.agentId.localeCompare(b.agentId));
+    return next;
+  }, [tasks, serverOf, online, canReadThreads]);
+  const keepsMarks = useMemo(() => {
+    for (const task of tasks) {
+      const serverId = serverOf(task);
+      if (serverId && canReadThreads(serverId)) return true;
+    }
+    return false;
+  }, [tasks, serverOf, canReadThreads]);
+  return useQueries({
+    queries: pairs.map((pair) => threadReadsQuery(queryScope, workspace, pair.serverId, pair.agentId, true)),
+    combine: (results): ReadonlyMap<string, AgentTaskReadState> | null => {
+      if (!keepsMarks) return null;
+      const reads = new Map<string, AgentTaskReadState>();
+      for (let index = 0; index < results.length; index += 1) {
+        const pair = pairs[index];
+        const data = results[index]?.data;
+        if (!pair || !data) continue;
+        for (const read of data) reads.set(`${pair.serverId}:${read.taskId}`, read);
+      }
+      return reads;
+    },
+  });
+}
+
+/**
  * Reads the marks of the open threads of each agent in `agentIds`, for the home list, and gives the
  * unread messages of each agent's threads. Agents without any are left out. The task events and
  * `useMarkThreadRead` keep the counts current.
