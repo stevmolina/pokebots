@@ -1,4 +1,10 @@
-import { decodeHostReleaseStatus, type HomeAgentRulesSetting, type HostReleaseStatus } from "@pokebots/contracts/ipc";
+import {
+  type DeviceListResult,
+  decodeHostReleaseStatus,
+  type HomeAgentRulesSetting,
+  type HostReleaseStatus,
+} from "@pokebots/contracts/ipc";
+import { decodeDeviceList } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { decodeHomeAgentRulesResponse } from "@pokebots/contracts/team-protocol/home-agent-rules-v1";
 // What the Team API client will accept from a remote host. `packages/contracts/src/ipc-decoding.ts`
 // supplies the primitives; this family says which shapes survive them.
@@ -34,6 +40,11 @@ export const decodeComputerActivityReply = (value: unknown): boolean => isDynami
 /** The web client uses the same remote boundary; the preload has its own decoder. */
 export function decodeHostReleaseStatusFromHost(value: unknown): HostReleaseStatus {
   return decodeHostReleaseStatus(value);
+}
+
+/** A host's devices (`device-view-v1`). A host that answers serves devices, so it is available. */
+export function decodeDeviceListFromHost(value: unknown): DeviceListResult {
+  return { available: true, devices: decodeDeviceList(value).devices };
 }
 
 export function decodeHomeAgentRulesFromHost(value: unknown): HomeAgentRulesSetting {
