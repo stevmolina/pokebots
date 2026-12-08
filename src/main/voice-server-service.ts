@@ -99,8 +99,8 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
   readonly #preferences: PreferenceStore<StoredVoiceServer>;
   readonly #apiKeys: VoiceApiKeyStore;
   readonly #fetch: typeof fetch;
-  readonly #dictionary?: VoiceDictionaryStore;
-  readonly #workspaceTerms?: () => string[];
+  readonly #dictionary: VoiceDictionaryStore | undefined;
+  readonly #workspaceTerms: (() => string[]) | undefined;
 
   constructor(options: VoiceServerServiceOptions) {
     super();

@@ -1,6 +1,8 @@
 // Optional Gemini Flash Lite cleanup of a final transcript. It never breaks dictation:
 // each failure gives the input text back unchanged. The key goes only in a header.
 
+import { Option, Schema } from "effect";
+
 export function voiceAiCleanupAvailable(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
@@ -48,13 +50,21 @@ export async function cleanupTranscriptWithGemini(
   }
 }
 
+const GeminiPart = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
+const GeminiReply = Schema.Struct({
+  candidates: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        content: Schema.optionalKey(Schema.Struct({ parts: Schema.optionalKey(Schema.Array(GeminiPart)) })),
+      }),
+    ),
+  ),
+});
+const decodeGeminiReply = Schema.decodeUnknownOption(GeminiReply);
+
+/** The text of the first candidate, or "" when the reply has another shape. */
 function extractText(body: unknown): string {
-  if (typeof body !== "object" || body === null) return "";
-  const candidates = (body as { candidates?: unknown }).candidates;
-  if (!Array.isArray(candidates) || !candidates.length) return "";
-  const content = (candidates[0] as { content?: { parts?: unknown } }).content;
-  if (!content || !Array.isArray(content.parts)) return "";
-  return content.parts
-    .map((p) => (typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : ""))
-    .join("");
+  const reply = Option.getOrUndefined(decodeGeminiReply(body));
+  const parts = reply?.candidates?.[0]?.content?.parts ?? [];
+  return parts.map((part) => part.text ?? "").join("");
 }

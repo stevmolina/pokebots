@@ -654,11 +654,10 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   return {
     /** Asks the host for a token and opens the call. The platform opened its microphone first. */
     async connect(): Promise<void> {
+      const noTerms: readonly string[] = [];
       const [auth, terms] = await Promise.all([
         port.token(),
-        port.vocabulary
-          ? port.vocabulary().catch(() => [] as readonly string[])
-          : Promise.resolve([] as readonly string[]),
+        port.vocabulary ? port.vocabulary().catch(() => noTerms) : Promise.resolve(noTerms),
       ]);
       taskSetup = auth.taskSetup === true;
       vocabularyNote = formatLiveVoiceVocabularyNote(terms);

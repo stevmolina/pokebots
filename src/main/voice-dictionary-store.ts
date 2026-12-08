@@ -76,7 +76,10 @@ export class VoiceDictionaryStore {
     edited: string,
   ) {
     const current = this.get();
-    if (!current.autoLearn) return { dictionary: current, learned: [] as string[] };
+    if (!current.autoLearn) {
+      const learned: string[] = [];
+      return { dictionary: current, learned };
+    }
     const result = learnVoiceDictionaryFromEdit(raw, edited, current);
     if (result.learned.length) yield* this.set(result.dictionary);
     return result;

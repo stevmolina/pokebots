@@ -165,8 +165,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #fetch: typeof fetch;
   readonly #spawnHost: () => VoiceTranscriptionHostProcess;
   readonly #openStreamSocket: OpenVoiceStreamSocket;
-  readonly #dictionary?: VoiceDictionaryStore;
-  readonly #workspaceTerms?: () => string[];
+  readonly #dictionary: VoiceDictionaryStore | undefined;
+  readonly #workspaceTerms: (() => string[]) | undefined;
   #host: VoiceTranscriptionHostProcess | null = null;
   /** The model the running host loaded. The host holds one model, so another one starts a new host. */
   #hostModelId: LocalVoiceModelId | null = null;
