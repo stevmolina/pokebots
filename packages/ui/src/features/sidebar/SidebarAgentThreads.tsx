@@ -251,6 +251,8 @@ function ThreadCard(props: {
 export function SidebarAgentThreads(threadProps: {
   /** The row is in the bot list: its latest sessions show under it, and a click on the row shows them all. */
   tree?: boolean | undefined;
+  /** Only the hover card: no toggle and no list under the row. A shelf row of one session uses this. */
+  cardOnly?: boolean | undefined;
   model: SidebarAgentThreadsModel;
   agentId: string;
   agentName: string;
@@ -279,13 +281,12 @@ export function SidebarAgentThreads(threadProps: {
     clear();
     setCard(false);
   };
-  // The list under the row already shows the threads, so the card does not open over it.
+  // The card shows every session, also while the newest few show under the row.
   const arm = () => {
     clear();
     threadProps.model.load(threadProps.agentId);
-    if (expanded()) return;
     openTimer = setTimeout(() => {
-      if (!expanded() && !threadProps.menuOpen && threads().length > 0) setCard(true);
+      if (!threadProps.menuOpen && threads().length > 0) setCard(true);
     }, THREAD_CARD_OPEN_DELAY);
   };
   const leave = () => {
@@ -342,7 +343,7 @@ export function SidebarAgentThreads(threadProps: {
   return (
     <Show when={threads().length > 0}>
       {/* The bot list has no toggle: a click on the bot row opens and closes its sessions. */}
-      <Show when={!threadProps.tree}>
+      <Show when={!threadProps.cardOnly && !threadProps.tree}>
         <Button
           variant="ghost"
           class="sidebar-threads-toggle"
@@ -365,15 +366,17 @@ export function SidebarAgentThreads(threadProps: {
         </Button>
       </Show>
       <Show
-        when={threadProps.tree}
+        when={!threadProps.cardOnly && threadProps.tree}
         fallback={
-          <InlineThreads
-            model={threadProps.model}
-            agentId={threadProps.agentId}
-            agentName={threadProps.agentName}
-            threads={threads()}
-            mode={mode()}
-          />
+          <Show when={!threadProps.cardOnly}>
+            <InlineThreads
+              model={threadProps.model}
+              agentId={threadProps.agentId}
+              agentName={threadProps.agentName}
+              threads={threads()}
+              mode={mode()}
+            />
+          </Show>
         }
       >
         <SessionTree

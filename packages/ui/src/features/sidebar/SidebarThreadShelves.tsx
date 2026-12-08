@@ -1,11 +1,12 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@pokebots/contracts/ipc";
 import { Button, Check, ChevronRight, Clock3, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark } from "../servers/ServerRail";
+import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatBody, SidebarChatRows } from "./SidebarChatDock";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
@@ -248,9 +249,11 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
   };
   /** The machine of the row. The row marks it only while the list shows more than one machine. */
   const machine = () => props.serverMenu?.servers.find((server) => server.name === row().server);
+  const [rowElement, setRowElement] = createSignal<HTMLElement>();
   return (
     <div class="sidebar-shelf-row">
       <Button
+        ref={setRowElement}
         variant="ghost"
         type="button"
         class={["sidebar-chat-row sidebar-thread-open", { "sidebar-chat-active": row().current }]}
@@ -301,6 +304,18 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
           )}
         </Show>
       </Button>
+      <Show when={props.agentThreads}>
+        {(model) => (
+          <SidebarAgentThreads
+            cardOnly
+            model={model()}
+            agentId={row().chat.id}
+            agentName={row().chat.agent.name}
+            row={rowElement()}
+            menuOpen={false}
+          />
+        )}
+      </Show>
       <div class="sidebar-thread-actions">
         <DropdownMenu.Root placement="bottom-end" gutter={4}>
           <DropdownMenu.Trigger
