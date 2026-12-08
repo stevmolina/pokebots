@@ -120,6 +120,8 @@ const config: KnipConfig = {
         "p-queue",
         "pino",
         "protobufjs",
+        // The Device pane runs serve-sim's script by path in a utility process (`device-service.ts`).
+        "serve-sim",
       ],
       // Scripts start other scripts by path (`bun scripts/<name>.ts`), relative to the repository
       // root. Every file in scripts/ is already an entry.

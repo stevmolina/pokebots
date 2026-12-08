@@ -43,7 +43,7 @@ export interface DeviceHelperProcess {
   recentOutput(): string;
 }
 
-export type SpawnDeviceHelper = (script: string, args: string[], env: Record<string, string>) => DeviceHelperProcess;
+type SpawnDeviceHelper = (script: string, args: string[], env: Record<string, string>) => DeviceHelperProcess;
 
 export interface DeviceServiceOptions {
   /** The helper's own state folder. It must not be shared with another tool's serve-sim. */
@@ -114,7 +114,7 @@ export function devicesSupportedOn(platform: NodeJS.Platform, arch: string): boo
 }
 
 /** `serve-sim`'s CLI, outside `app.asar` in a packaged app: a utility process cannot load its native addon from the archive. */
-export function serveSimScriptPath(): string {
+function serveSimScriptPath(): string {
   const script = join(dirname(requireModule.resolve("serve-sim/middleware")), "serve-sim.js");
   return script.replace(`${sep}app.asar${sep}`, `${sep}app.asar.unpacked${sep}`);
 }
@@ -370,7 +370,7 @@ export class DeviceService implements DeviceSource {
  * Reads `multipart/x-mixed-replace` parts by their `Content-Length`. Returns false when the stream is
  * not one: a part without a length, or one larger than a frame can be.
  */
-export function createMjpegParser(onFrame: (jpeg: Uint8Array) => void): (chunk: Uint8Array) => boolean {
+function createMjpegParser(onFrame: (jpeg: Uint8Array) => void): (chunk: Uint8Array) => boolean {
   let buffer = Buffer.alloc(0);
   let expected: number | null = null;
   return (chunk) => {
@@ -418,7 +418,7 @@ async function freeLoopbackPort(): Promise<number> {
 }
 
 /** Booted simulators, from `xcrun simctl`. A runtime key such as `...SimRuntime.iOS-27-2` names the OS. */
-export async function listBootedSimulators(): Promise<DeviceSummary[]> {
+async function listBootedSimulators(): Promise<DeviceSummary[]> {
   const output = await new Promise<string>((resolve, reject) => {
     execFile(
       "/usr/bin/xcrun",
@@ -469,7 +469,7 @@ const SHIFTED = '!@#$%^&*()_+{}|:"<>?~';
 const PUNCTUATION_USAGES = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 47, 48, 49, 51, 52, 54, 55, 56, 53];
 
 /** The keys that type `text` on a US keyboard. A character with no key is skipped. */
-export function textKeys(text: string): { usage: number; shift: boolean }[] {
+function textKeys(text: string): { usage: number; shift: boolean }[] {
   const keys: { usage: number; shift: boolean }[] = [];
   for (const character of text) {
     const lower = character.toLowerCase();
