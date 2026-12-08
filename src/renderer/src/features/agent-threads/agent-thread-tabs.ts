@@ -1,4 +1,4 @@
-import type { AgentTask } from "@pokebots/contracts/ipc";
+import type { AgentTask, AgentTaskRuntime } from "@pokebots/contracts/ipc";
 import { TOAST_DURATION, toast } from "@pokebots/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
@@ -45,6 +45,17 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const [tabsByServer, setTabsByServer] = createFreshSignal<ThreadTabsByServer>(readThreadTabs());
   /** Agents with a new session. A new session that has no message is not kept after a restart. */
   const [drafts, setDrafts] = createFreshSignal<ReadonlySet<string>>(new Set());
+  /** The model that the new session of an agent starts on, when the person picked one before the first message. */
+  const [draftRuntimes, setDraftRuntimes] = createSignal<ReadonlyMap<string, AgentTaskRuntime>>(new Map());
+  const draftRuntime = (agentId: string): AgentTaskRuntime | null => draftRuntimes().get(agentId) ?? null;
+  function setDraftRuntime(agentId: string, runtime: AgentTaskRuntime | null): void {
+    setDraftRuntimes((current) => {
+      const next = new Map(current);
+      if (runtime) next.set(agentId, runtime);
+      else next.delete(agentId);
+      return next;
+    });
+  }
   /** Threads that wait for the end of their Undo time before the delete. */
   const [hidden, setHidden] = createFreshSignal<ReadonlySet<string>>(new Set());
   /** The message that a side thread scrolls to when it shows, after a click on "Branched from". */
@@ -379,13 +390,14 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       return;
     }
     const stillOpen = activeId(agentId) === DRAFT_THREAD_ID;
+    setDraftRuntime(agentId, null);
     setDraft(agentId, false);
     writeTabs(agentId, { active: stillOpen ? startedId : storedTabs(agentId).active });
   }
 
   /** The first message of a new session starts the thread, which takes its place as the main session. */
   async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {
-    const started = await tasks.startTask(agentId, text, attachmentDraftIds);
+    const started = await tasks.startTask(agentId, text, attachmentDraftIds, draftRuntime(agentId) ?? undefined);
     if (!started) return false;
     activateStartedDraft(agentId, started.id);
     return true;
@@ -398,7 +410,13 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     attachmentDraftIds: string[],
     clientMessageId?: string,
   ): Promise<ThreadSendResult> {
-    const result = await tasks.startTaskResult(agentId, text, attachmentDraftIds, clientMessageId);
+    const result = await tasks.startTaskResult(
+      agentId,
+      text,
+      attachmentDraftIds,
+      clientMessageId,
+      draftRuntime(agentId) ?? undefined,
+    );
     if ("error" in result) return result;
     activateStartedDraft(agentId, result.task.id);
     return { messageId: "", startedTaskId: result.task.id };
@@ -493,6 +511,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     deliver,
     sendDraft,
     deliverDraft,
+    draftRuntime,
+    setDraftRuntime,
     runQueuedMessage,
     branch,
     openAt,

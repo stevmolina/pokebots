@@ -116,6 +116,8 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.error.archive": "Could not archive the thread.",
   "conversation.threads.error.restore": "Could not restore the thread.",
   "conversation.threads.error.rename": "Could not rename the thread.",
+  "conversation.threads.error.runtime": "Could not change the model of this thread.",
+  "conversation.threads.runtimeNote": "Changes this thread only. The agent and its other chats keep their model.",
   "conversation.threads.error.delete": "Could not delete the thread.",
   "conversation.threads.state.queued": "Waiting",
   "conversation.threads.state.failed": "Failed",

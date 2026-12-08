@@ -3585,6 +3585,27 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         Object.assign(task, { title: input.title, updatedAt: new Date().toISOString() });
         emitTasks(input.agentId);
       },
+      updateTaskRuntime: async (input) => {
+        const task = findTask(input.agentId, input.taskId);
+        if (task.activeTurnId) throw new Error(sourceText("error.backend.threadStillRunning"));
+        const agent = agents.find((candidate) => candidate.id === input.agentId);
+        const base =
+          task.runtime ??
+          (agent
+            ? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort }
+            : undefined);
+        const runtime =
+          input.inherit || !base
+            ? null
+            : {
+                ...base,
+                ...(input.provider ? { provider: input.provider } : {}),
+                ...(input.model ? { model: input.model } : {}),
+                ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
+              };
+        Object.assign(task, { runtime, updatedAt: new Date().toISOString() });
+        emitTasks(input.agentId);
+      },
       deleteTask: async (input) => {
         const task = findTask(input.agentId, input.taskId);
         if (task.activeTurnId) throw new Error(sourceText("error.backend.threadStillRunning"));

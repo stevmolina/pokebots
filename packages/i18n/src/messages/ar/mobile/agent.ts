@@ -360,6 +360,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "إعادة محاولة النماذج",
   "mobile.agent.calmModel.new": "جديد",
   "mobile.agent.calmModel.olderModels": "نماذج أقدم",
+  "mobile.agent.calmModel.threadNote": "يغيّر هذه السلسلة فقط. يحتفظ الوكيل ومحادثاته الأخرى بنموذجها.",
   "mobile.agent.calmModel.noMatches": "لا توجد نماذج تطابق بحثك.",
   "mobile.agent.runtime.loadingModels": "جارٍ تحميل النماذج…",
   "mobile.agent.runtime.noModels": "لا نماذج متاحة لهذا المزوّد.",

@@ -115,6 +115,9 @@ export const messages = {
   "conversation.threads.error.archive": "スレッドをアーカイブできませんでした。",
   "conversation.threads.error.restore": "スレッドを復元できませんでした。",
   "conversation.threads.error.rename": "スレッドの名前を変更できませんでした。",
+  "conversation.threads.error.runtime": "このスレッドのモデルを変更できませんでした。",
+  "conversation.threads.runtimeNote":
+    "このスレッドだけを変更します。エージェントと他のチャットのモデルはそのままです。",
   "conversation.threads.error.delete": "スレッドを削除できませんでした。",
   "conversation.threads.state.queued": "待機中",
   "conversation.threads.state.failed": "失敗",

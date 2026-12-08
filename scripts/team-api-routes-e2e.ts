@@ -192,6 +192,10 @@ import {
   AGENT_THREAD_REQUESTS_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import {
+  AGENT_THREAD_RUNTIME_CAPABILITY,
+  AGENT_THREAD_RUNTIME_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
+import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
@@ -505,6 +509,7 @@ import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
+import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import { SteerUnsupportedError } from "../src/backend/agent/queue-controls";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
@@ -1791,6 +1796,8 @@ const fakeAgents: TeamApiAgents = {
 // With `longThreadQueue`, the waiting thread holds 20 messages of 100,000 characters: more than one
 // WebRTC frame.
 let longThreadQueue = false;
+/** The thread "task-queued" has picked its own model for `agent-thread-runtime-v1`. */
+let runtimeThread = false;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1889,7 +1896,17 @@ const fakeAgentTasks: TeamApiAgentTasks = {
       ...task("task-idle", []),
       awaitedReplies: [{ messageId: "message-asked", recipientAgentId: "agent-grace", status: "running" }],
     };
-    return { agentId, tasks: [task("task-queued", queue), asking], limit: 10 };
+    const queued = task("task-queued", queue);
+    return {
+      agentId,
+      tasks: [
+        runtimeThread
+          ? { ...queued, runtime: { provider: "codex", model: "gpt-5.4", reasoningEffort: "high" } }
+          : queued,
+        asking,
+      ],
+      limit: 10,
+    };
   },
   readTask: (agentId, taskId) => {
     record("readTask", agentId, taskId);
@@ -1953,6 +1970,27 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     };
   },
   startTask: (input, sender) => {
+    if (input.runtime) {
+      record("startTask", input, sender);
+      return Effect.succeed({
+        id: "task-on-own-model",
+        agentId: input.agentId,
+        threadId: "thread-task-on-own-model",
+        origin: "user",
+        title: input.text,
+        state: "queued",
+        outcome: null,
+        hold: null,
+        activeTurnId: null,
+        progress: null,
+        error: null,
+        queuedMessages: [],
+        runtime: input.runtime,
+        createdAt: "2026-11-05T07:00:00.000Z",
+        updatedAt: "2026-11-05T07:00:00.000Z",
+        closedAt: null,
+      });
+    }
     if (input.text !== THREAD_LIMIT_START_TEXT) return unused("startTask")();
     record("startTask", input, sender);
     return Effect.fail(new AgentLifecycleFailed({ operation: "start task", cause: new AgentThreadLimitError() }));
@@ -2002,6 +2040,24 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
+  updateTaskRuntime: (input) => {
+    record("updateTaskRuntime", input);
+    if (input.taskId === "task-running")
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "validate thread runtime",
+          cause: new AgentSettingsRefused(sourceText("error.backend.threadStillRunning")),
+        }),
+      );
+    if (input.model === "model-gone")
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "validate thread runtime",
+          cause: new AgentSettingsRefused("That model is not available."),
+        }),
+      );
+    return Effect.void;
+  },
   deleteTask: unused("deleteTask"),
   listTaskReads: unused("listTaskReads"),
   markTaskRead: unused("markTaskRead"),
@@ -14459,6 +14515,135 @@ async function runRouteChecks() {
         callsOf("reopenTask").length === 1 &&
         logged.slice(loggedBeforeLimit).every((line) => !line.includes("Team API request failed")),
       [summary(fullMove), summary(fullStart), summary(fullFilesStart), summary(fullRestore)],
+    );
+  }
+
+  // ---- The model of one side thread (agent-thread-runtime-v1) ----
+  {
+    const capabilities = [AGENT_THREAD_RUNTIME_CAPABILITY];
+    const v9 = { capabilities, protocol: TEAM_PROTOCOL_V9 };
+    const choice = { agentId: "agent-ada", taskId: "task-queued", provider: "codex", model: "gpt-5.4" };
+    const updatesBefore = callsOf("updateTaskRuntime").length;
+    const unsupported = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, { token: bobToken, json: choice });
+    const extraField = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { ...choice, fastMode: true },
+    });
+    const providerWithoutModel = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { agentId: "agent-ada", taskId: "task-queued", provider: "codex" },
+    });
+    const inheritWithChoice = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { ...choice, inherit: true },
+    });
+    const hiddenAgent = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      capabilities,
+      protocol: 6,
+      json: { ...choice, agentId: "agent-pi" },
+    });
+    accessLevels = { revision: 26, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewer = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, { token: bobToken, ...v9, json: choice });
+    accessLevels = { revision: 27, everyone: {}, roles: [] };
+    check(
+      "a thread model change without the capability, with an unknown field, a provider with no model, an inherit with a choice, of a hidden agent, or by a member who can only view is refused",
+      errorIs(unsupported, 400, sourceText("error.backend.threadRemoteUnsupported")) &&
+        extraField.status === 400 &&
+        providerWithoutModel.status === 400 &&
+        inheritWithChoice.status === 400 &&
+        errorIs(hiddenAgent, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(viewer, 403, sourceText("error.team.agentViewOnly")) &&
+        callsOf("updateTaskRuntime").length === updatesBefore,
+      [
+        summary(unsupported),
+        summary(extraField),
+        summary(providerWithoutModel),
+        summary(inheritWithChoice),
+        summary(hiddenAgent),
+        summary(viewer),
+      ],
+    );
+    const changed = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, { token: bobToken, ...v9, json: choice });
+    const cleared = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { agentId: "agent-ada", taskId: "task-queued", inherit: true },
+    });
+    check(
+      "a member sets the model of one side thread, and returns it to its agent, with no other thread named",
+      changed.status === 200 &&
+        cleared.status === 200 &&
+        isDeepStrictEqual(callsOf("updateTaskRuntime").slice(updatesBefore), [
+          [choice],
+          [{ agentId: "agent-ada", taskId: "task-queued", inherit: true }],
+        ]),
+      [summary(changed), summary(cleared)],
+    );
+    const running = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { ...choice, taskId: "task-running" },
+    });
+    const gone = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.update, {
+      token: bobToken,
+      ...v9,
+      json: { ...choice, model: "model-gone" },
+    });
+    check(
+      "a thread with a running turn, and a model that the host cannot offer, answer 409 with the host's text",
+      errorIs(running, 409, sourceText("error.backend.threadStillRunning")) &&
+        errorIs(gone, 409, "That model is not available."),
+      [summary(running), summary(gone)],
+    );
+    const listBody = { agentId: "agent-ada" };
+    const noChoices = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.list, { token: bobToken, ...v9, json: listBody });
+    runtimeThread = true;
+    const listed = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.list, { token: bobToken, ...v9, json: listBody });
+    runtimeThread = false;
+    const threads = field(listed.body, "threads");
+    check(
+      "the list names only the threads that picked their own model, and none while every thread follows its agent",
+      noChoices.status === 200 &&
+        isDeepStrictEqual(field(noChoices.body, "threads"), []) &&
+        listed.status === 200 &&
+        Array.isArray(threads) &&
+        threads.length === 1 &&
+        isDeepStrictEqual(threads[0], {
+          taskId: "task-queued",
+          provider: "codex",
+          model: "gpt-5.4",
+          reasoningEffort: "high",
+        }),
+      [summary(noChoices), summary(listed)],
+    );
+    const startsBefore = callsOf("startTask").length;
+    const started = await call("POST", AGENT_THREAD_RUNTIME_ROUTES.start, {
+      token: bobToken,
+      ...v9,
+      json: {
+        agentId: "agent-ada",
+        text: "Review the plan",
+        attachmentDraftIds: [],
+        provider: "claude",
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "medium",
+      },
+    });
+    const startCall = callsOf("startTask").slice(startsBefore)[0]?.[0];
+    check(
+      "a thread starts on its own model: the host gets the choice with the first message, and answers the frozen task",
+      started.status === 200 &&
+        field(started.body, "id") === "task-on-own-model" &&
+        isDeepStrictEqual(field(startCall as Json, "runtime"), {
+          provider: "claude",
+          model: "claude-sonnet-5-5",
+          reasoningEffort: "medium",
+        }),
+      [summary(started)],
     );
   }
 

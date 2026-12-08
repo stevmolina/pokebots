@@ -344,6 +344,8 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Modelleri tekrar dene",
   "mobile.agent.calmModel.new": "Yeni",
   "mobile.agent.calmModel.olderModels": "Eski modeller",
+  "mobile.agent.calmModel.threadNote":
+    "Yalnızca bu mesaj dizisini değiştirir. Ajan ve diğer sohbetleri kendi modelini korur.",
   "mobile.agent.calmModel.noMatches": "Aramanızla eşleşen model yok.",
   "mobile.agent.runtime.loadingModels": "Modeller yükleniyor…",
   "mobile.agent.runtime.noModels": "Bu sağlayıcı için kullanılabilir model yok.",

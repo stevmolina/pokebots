@@ -336,6 +336,8 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "モデルを再読み込み",
   "mobile.agent.calmModel.new": "新着",
   "mobile.agent.calmModel.olderModels": "以前のモデル",
+  "mobile.agent.calmModel.threadNote":
+    "このスレッドだけを変更します。エージェントと他のチャットのモデルはそのままです。",
   "mobile.agent.calmModel.noMatches": "検索に一致するモデルはありません。",
   "mobile.agent.runtime.loadingModels": "モデルを読み込んでいます…",
   "mobile.agent.runtime.noModels": "このプロバイダーで利用できるモデルはありません。",

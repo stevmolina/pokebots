@@ -19,6 +19,7 @@ import {
   ProviderTurnActiveError,
 } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
@@ -497,6 +498,11 @@ export class DrainScheduler {
     // The agent's own process restarts when its access or account changed. A turn of another lane
     // runs on it, so this lane waits for that turn to end.
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    // The runtime that this lane's turn would use: its thread's own provider, or the agent's.
+    const laneAgent =
+      agent && ownTaskId !== null
+        ? agentForThread(this.#store.database, agent, this.#tasks.threadId(ownTaskId))
+        : agent;
     if (
       agent &&
       !this.#providers.agentClientCurrent(agent) &&
@@ -506,11 +512,11 @@ export class DrainScheduler {
     // A routine run whose provider did not start waits for its next start, and the routine runs
     // behind it wait with it. A message that comes in the meantime, or a move of the agent to another
     // provider, ends the wait: the lane starts again, as it did before the run waited.
-    if (agent && this.#startRetry.agentWaits(agentId)) {
+    if (laneAgent && this.#startRetry.agentWaits(agentId)) {
       const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
       if (
         head &&
-        this.#startRetry.waiting(head.id, providerForAgent(agent)) &&
+        this.#startRetry.waiting(head.id, providerForAgent(laneAgent)) &&
         this.#onlyRoutineRunsQueued(agentId, taskId)
       )
         return "provider-start";
@@ -518,8 +524,8 @@ export class DrainScheduler {
     // No turn starts on a provider that waits for a sign-in, so its messages wait for the sign-in
     // rather than fail (#4326). The provider runtime schedules the drain again when it is signed in.
     if (
-      agent &&
-      this.#providers.signInRequired(providerForAgent(agent)) &&
+      laneAgent &&
+      this.#providers.signInRequired(providerForAgent(laneAgent)) &&
       this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery)
     )
       return "sign-in";
@@ -576,7 +582,7 @@ export class DrainScheduler {
     if (!this.#mailbox.nextQueued(agentId, taskId)) return null;
     // In the order of the drain. `#heldByMachine` is not called here: it records the lane as waiting.
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
-    return this.#heldBy(lane) ?? this.#providerHold(agentId) ?? (heldByMachine ? "machine" : null);
+    return this.#heldBy(lane) ?? this.#providerHold(agentId, taskId) ?? (heldByMachine ? "machine" : null);
   }
 
   /**
@@ -584,9 +590,9 @@ export class DrainScheduler {
    * deliveries is replaced. The drain and `taskHold` both read this, so a thread names the hold
    * that keeps it from starting (#8915).
    */
-  #providerHold(agentId: string): "providers-not-ready" | "provider-cli-replaced" | null {
+  #providerHold(agentId: string, taskId: string | null = null): "providers-not-ready" | "provider-cli-replaced" | null {
     if (!this.#providers.isReady()) return "providers-not-ready";
-    if (this.#deliveryProviders(agentId).some((provider) => this.#providers.isReplacingCli(provider)))
+    if (this.#deliveryProviders(agentId, taskId).some((provider) => this.#providers.isReplacingCli(provider)))
       return "provider-cli-replaced";
     return null;
   }
@@ -803,7 +809,7 @@ export class DrainScheduler {
     return (
       !this.#hooks.isStopping() &&
       !this.#drainingLanes.has(laneKey(lane)) &&
-      this.#providerHold(lane.agentId) === null &&
+      this.#providerHold(lane.agentId, laneTaskId(lane)) === null &&
       this.#heldBy(lane) === null
     );
   }
@@ -822,7 +828,7 @@ export class DrainScheduler {
       this.#heldBy(lane) ||
       // Before the try, so the delivery is not rescheduled in a loop while the CLI is replaced.
       // ProviderRuntime schedules this agent again once the new client is ready.
-      this.#providerHold(agentId) ||
+      this.#providerHold(agentId, laneTaskId(lane)) ||
       // Last, because it records the lane as waiting. Another drain can take the last slot
       // between the schedule and this start.
       (this.#heldByMachine(lane) && "machine");
@@ -982,9 +988,12 @@ export class DrainScheduler {
     let batch =
       planNote !== undefined || delivery.sender.kind === "user" ? [context, ...laterMessages] : [context, ...replies];
     let confirmedTurnId: string | null = null;
+    // A thread with its own runtime does not move its agent to a backup model or hold the agent at a
+    // usage limit: its message fails with the provider's text (see `TurnLifecycle`).
+    const ownRuntime = taskId !== null && threadRuntime(this.#store.database, this.#tasks.threadId(taskId)) !== null;
     // The session of a routine run in its own session. Closed here when no turn starts on it.
     let routineThreadId: string | null = null;
-    const claimed = this.#deliveryProviders(delivery.recipientAgentId);
+    const claimed = this.#deliveryProviders(delivery.recipientAgentId, taskId);
     for (const provider of claimed) this.#startingDeliveries.set(provider, this.#starting(provider) + 1);
     // Held from the refresh below until this start ends, because everything between them awaits the
     // provider: the session is resumed or started, and then the turn is sent on it. A refresh that
@@ -1022,7 +1031,13 @@ export class DrainScheduler {
         batch = batch.filter((item) => !failedCompanions.has(item.delivery.id));
         this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       }
-      const agent = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
+      const agentOwn = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
+      // A side thread with its own provider, model or effort runs on those; everything else is the agent's.
+      const agent = agentForThread(
+        this.#store.database,
+        agentOwn,
+        taskId === null ? null : this.#tasks.threadId(taskId),
+      );
       // Once for the turn: its process, its session and its sandbox roots read the result.
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
@@ -1034,7 +1049,7 @@ export class DrainScheduler {
         if (!this.#hooks.servesModel(agent.model, providerForAgent(agent))) throw new Error(REMOVED_ENDPOINT_MESSAGE);
       };
       yield* drainStep(requireServedModel);
-      yield* this.#threads.applyPendingRuntimeRefresh(agent, new Set(batch.map((item) => item.delivery.id)));
+      yield* this.#threads.applyPendingRuntimeRefresh(agentOwn, new Set(batch.map((item) => item.delivery.id)));
       // External conversation work holds a refresh of the own chat as it did in the own chat's lane.
       releaseRuntimeRefresh = this.#threads.holdRuntimeRefresh(agent.id, laneId !== null && laneId !== MESSAGING_LANE);
       const providerRunning = this.#providers.agentClientRunning(agent);
@@ -1288,7 +1303,11 @@ export class DrainScheduler {
                 requireLaunchNotStopped();
                 if (context.agentTaskRequest && !this.#hooks.mayRunAgentTask(context))
                   throw new Error(sourceText("error.team.agentNotFound"));
-                const currentAgent = this.#store.list().find((current) => current.id === agent.id) ?? agent;
+                const currentAgent = agentForThread(
+                  this.#store.database,
+                  this.#store.list().find((current) => current.id === agent.id) ?? agent,
+                  taskThreadId,
+                );
                 return {
                   threadId: providerThreadId,
                   model: agent.model,
@@ -1314,7 +1333,7 @@ export class DrainScheduler {
                   approvalsReviewer: "user",
                   sandboxPolicy: codexSandboxPolicy(currentAgent, this.#store.sharedRoot),
                   ...(client.provider === "codex" || client.provider === "claude"
-                    ? this.#serviceTier(agent, client.provider)
+                    ? this.#serviceTier(agent, client.provider, taskThreadId)
                     : {}),
                 };
               },
@@ -1483,6 +1502,7 @@ export class DrainScheduler {
             error instanceof ProviderModelNotOfferedError &&
             !channelDelivery &&
             !messagingDelivery &&
+            !ownRuntime &&
             this.#hooks.mayFailOver(delivery.recipientAgentId)
           ) {
             logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
@@ -1566,7 +1586,7 @@ export class DrainScheduler {
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
           // A spent plan window refused the start, so nothing ran. The messages wait for the reset, and
           // a channel task goes back to its channel, so that its assignment does not reserve the host.
-          if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
+          if (!messagingDelivery && !ownRuntime && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1855,14 +1875,25 @@ export class DrainScheduler {
    * The providers a delivery to this agent can reach. One for an agent that exists; an agent
    * startDelivery has still to create can land on any of them, so all of them are claimed.
    */
-  #deliveryProviders(agentId: string): AgentProvider[] {
+  #deliveryProviders(agentId: string, taskId: string | null = null): AgentProvider[] {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    return agent ? [providerForAgent(agent)] : [...AGENT_PROVIDERS];
+    if (!agent) return [...AGENT_PROVIDERS];
+    // A side thread with its own provider claims that provider's slot.
+    const threadId = taskId === null ? null : this.#tasks.threadId(taskId);
+    return [providerForAgent(agentForThread(this.#store.database, agent, threadId))];
   }
 
   /** The agent's account lists a model that only it serves, with its fast tier, before the catalogue (#5217). */
-  #serviceTier(agent: AgentSummary, provider: "codex" | "claude"): { serviceTier?: string | null } {
-    const current = this.#store.list().find((candidate) => candidate.id === agent.id) ?? agent;
+  #serviceTier(
+    agent: AgentSummary,
+    provider: "codex" | "claude",
+    threadId: string | null,
+  ): { serviceTier?: string | null } {
+    const current = agentForThread(
+      this.#store.database,
+      this.#store.list().find((candidate) => candidate.id === agent.id) ?? agent,
+      threadId,
+    );
     return serviceTier(current, provider, [
       ...this.#providers.accountModels(provider, current.providerAccountId),
       ...this.#providers.listModels(),

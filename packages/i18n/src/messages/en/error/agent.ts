@@ -154,6 +154,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.automationPayloadTooLong": "The payload is longer than {limit} characters.",
   "error.agent.automationRateLimited":
     "Local scripts ran this agent's routines {limit} times in the last hour. Try again later.",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "A thread of an agent with Workspace only access cannot use another provider. Choose Full access in the agent settings first.",
   "error.agent.workspaceOnlyMacOnly":
     "Workspace only is available for this provider on macOS only. Choose Full access in the agent settings.",
   "error.agent.lowMemory":

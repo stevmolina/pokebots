@@ -118,6 +118,9 @@ export const messages = {
   "conversation.threads.error.archive": "Mesaj dizisi arşivlenemedi.",
   "conversation.threads.error.restore": "Mesaj dizisi geri yüklenemedi.",
   "conversation.threads.error.rename": "Mesaj dizisi yeniden adlandırılamadı.",
+  "conversation.threads.error.runtime": "Bu mesaj dizisinin modeli değiştirilemedi.",
+  "conversation.threads.runtimeNote":
+    "Yalnızca bu mesaj dizisini değiştirir. Ajan ve diğer sohbetleri kendi modelini korur.",
   "conversation.threads.error.delete": "Mesaj dizisi silinemedi.",
   "conversation.threads.state.queued": "Bekliyor",
   "conversation.threads.state.failed": "Başarısız",

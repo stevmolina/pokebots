@@ -227,6 +227,17 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       if (open) tasks.stopTask(agentId, open.id);
     },
     onStopTask: (taskId) => tasks.stopTask(agentId, taskId),
+    runtime:
+      open !== undefined && tasks.runtimeSettable()
+        ? {
+            current: open ? (open.runtime ?? null) : tabs.draftRuntime(agentId),
+            onChange: async (runtime) => {
+              if (open) return tasks.updateTaskRuntime({ agentId, taskId: open.id, ...runtime });
+              tabs.setDraftRuntime(agentId, runtime);
+              return true;
+            },
+          }
+        : undefined,
     onRead: (messageId) => {
       if (open) tasks.markTaskRead(agentId, open.id, messageId);
     },

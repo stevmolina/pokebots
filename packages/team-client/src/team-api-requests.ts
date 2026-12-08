@@ -84,6 +84,7 @@ import {
   type SetMessagePinnedInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
+  type UpdateAgentTaskRuntimeInput,
   type UpdateQueuedMessageInput,
 } from "@pokebots/contracts/ipc";
 import { guardedDecoder, guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
@@ -112,6 +113,11 @@ import { AGENT_THREAD_FILES_ROUTES } from "@pokebots/contracts/team-protocol/age
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
+import {
+  AGENT_THREAD_RUNTIME_ROUTES,
+  type AgentThreadRuntimes,
+  isAgentThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { BROWSER_SECRET_VAULT_ROUTES } from "@pokebots/contracts/team-protocol/browser-secret-vault-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
@@ -367,25 +373,36 @@ export const setMessagePinned = Effect.fn("TeamClient.setMessagePinned")(functio
 
 /**
  * Starts a task. With files it uses `agent-thread-files-v1`, so send files only to a host that serves
- * it; `agent-tasks-v1` carries text only.
+ * it; `agent-tasks-v1` carries text only. With a `runtime` it uses `agent-thread-runtime-v1`, which
+ * carries the files too, so send a `runtime` only to a host that serves it.
  */
 export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   request: TeamApiRequest,
-  { agentId, text, attachmentDraftIds, clientMessageId }: StartAgentTaskInput,
+  { agentId, text, attachmentDraftIds, clientMessageId, runtime }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
   return yield* teamCall(() =>
-    attachmentDraftIds?.length
-      ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
+    runtime
+      ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
           agentId,
           text,
-          attachmentDraftIds,
+          attachmentDraftIds: attachmentDraftIds ?? [],
           ...(clientMessageId === undefined ? {} : { clientMessageId }),
+          provider: runtime.provider,
+          model: runtime.model,
+          reasoningEffort: runtime.reasoningEffort,
         })
-      : request("POST", AGENT_TASKS_ROUTES.start, decodeAgentTask, {
-          agentId,
-          text,
-          ...(clientMessageId === undefined ? {} : { clientMessageId }),
-        }),
+      : attachmentDraftIds?.length
+        ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
+            agentId,
+            text,
+            attachmentDraftIds,
+            ...(clientMessageId === undefined ? {} : { clientMessageId }),
+          })
+        : request("POST", AGENT_TASKS_ROUTES.start, decodeAgentTask, {
+            agentId,
+            text,
+            ...(clientMessageId === undefined ? {} : { clientMessageId }),
+          }),
   );
 });
 
@@ -544,6 +561,30 @@ export const listAgentThreadBranches = Effect.fn("TeamClient.listAgentThreadBran
     request("POST", AGENT_THREAD_BRANCHES_ROUTES.list, decodeThreadBranches, { agentId }),
   );
   return answer.branches;
+});
+
+const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "thread runtimes");
+
+/**
+ * The provider, model and effort of each thread that picked its own. Send it only to a host that
+ * serves `agent-thread-runtime-v1`.
+ */
+export const listAgentThreadRuntimes = Effect.fn("TeamClient.listAgentThreadRuntimes")(function* (
+  request: TeamApiRequest,
+  agentId: string,
+): Effect.fn.Return<AgentThreadRuntimes, TeamRequestError> {
+  return yield* teamCall(() => request("POST", AGENT_THREAD_RUNTIME_ROUTES.list, decodeThreadRuntimes, { agentId }));
+});
+
+/**
+ * Sets the provider, model and effort of one side thread, or returns the thread to its agent with
+ * `inherit`. Send it only to a host that serves `agent-thread-runtime-v1`.
+ */
+export const updateAgentThreadRuntime = Effect.fn("TeamClient.updateAgentThreadRuntime")(function* (
+  request: TeamApiRequest,
+  input: UpdateAgentTaskRuntimeInput,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() => request("POST", AGENT_THREAD_RUNTIME_ROUTES.update, ignoreResponse, { ...input }));
 });
 
 /** Sends a Grok Bot export to the host. Send it only to a host that serves `agent-import-v1`. */

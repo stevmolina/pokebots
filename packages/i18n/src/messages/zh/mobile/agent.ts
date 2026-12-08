@@ -320,6 +320,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "重试加载模型",
   "mobile.agent.calmModel.new": "新",
   "mobile.agent.calmModel.olderModels": "旧版模型",
+  "mobile.agent.calmModel.threadNote": "仅更改此话题。智能体及其他聊天保持原有模型。",
   "mobile.agent.calmModel.noMatches": "没有匹配的模型。",
   "mobile.agent.runtime.loadingModels": "正在加载模型…",
   "mobile.agent.runtime.noModels": "该服务商没有可用模型。",

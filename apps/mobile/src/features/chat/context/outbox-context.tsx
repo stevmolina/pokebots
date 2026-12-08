@@ -24,6 +24,7 @@ import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
+import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
 import type { OutboxMessage } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
 import {
@@ -227,7 +228,10 @@ async function deliverTaskMessage(
         await delivery.beforeStore(repeatSafe);
         const input = { agentId, text: message.text, attachmentDraftIds, clientMessageId: message.clientMessageId };
         if (taskId === null) {
-          const task = await workspace.startAgentTask(input, serverId);
+          // A model picked for this new thread goes with its start, on a host that keeps it.
+          const runtime = workspace.canSetThreadRuntime(serverId) ? draftThreadRuntime(serverId, agentId) : undefined;
+          const task = await workspace.startAgentTask(runtime ? { ...input, runtime } : input, serverId);
+          if (runtime) setDraftThreadRuntime(serverId, agentId, null);
           addStartedTask(queryClient, scope, serverId, task);
           return { messageId: task.id };
         }

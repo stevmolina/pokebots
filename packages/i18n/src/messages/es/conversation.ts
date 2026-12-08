@@ -117,6 +117,8 @@ export const messages = {
   "conversation.threads.error.archive": "No se pudo archivar el hilo.",
   "conversation.threads.error.restore": "No se pudo restaurar el hilo.",
   "conversation.threads.error.rename": "No se pudo cambiar el nombre del hilo.",
+  "conversation.threads.error.runtime": "No se pudo cambiar el modelo de este hilo.",
+  "conversation.threads.runtimeNote": "Cambia solo este hilo. El agente y sus otros chats mantienen su modelo.",
   "conversation.threads.error.delete": "No se pudo eliminar el hilo.",
   "conversation.threads.state.queued": "En espera",
   "conversation.threads.state.failed": "Fallida",

@@ -332,6 +332,8 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Riprova a caricare i modelli",
   "mobile.agent.calmModel.new": "Nuovo",
   "mobile.agent.calmModel.olderModels": "Modelli precedenti",
+  "mobile.agent.calmModel.threadNote":
+    "Cambia solo questo thread. L'agente e le sue altre chat mantengono il loro modello.",
   "mobile.agent.calmModel.noMatches": "Nessun modello corrisponde alla ricerca.",
   "mobile.agent.runtime.loadingModels": "Caricamento dei modelli…",
   "mobile.agent.runtime.noModels": "Nessun modello disponibile per questo provider.",

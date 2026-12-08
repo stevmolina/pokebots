@@ -77,17 +77,19 @@ function queueTaskDelta(queryClient: QueryClient, scope: QueryScope, serverId: s
 }
 
 /**
- * The list of an event, with the branch link of each task that the stored list has. The
- * `agent-tasks-v1` events carry no link, and a link does not change.
+ * The list of an event, with the branch link and the own model of each task that the stored list has.
+ * The `agent-tasks-v1` events carry neither. A link does not change; a model change reads the list again.
  */
 function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnapshot | undefined): AgentTasksSnapshot {
-  if (!stored?.tasks.some((task) => task.branch)) return snapshot;
-  const links = new Map(stored.tasks.flatMap((task) => (task.branch ? [[task.id, task.branch] as const] : [])));
+  if (!stored?.tasks.some((task) => task.branch || task.runtime)) return snapshot;
+  const held = new Map(stored.tasks.map((task) => [task.id, task] as const));
   return {
     ...snapshot,
     tasks: snapshot.tasks.map((task) => {
-      const branch = task.branch === undefined ? links.get(task.id) : undefined;
-      return branch ? { ...task, branch } : task;
+      const before = held.get(task.id);
+      const branch = task.branch === undefined ? before?.branch : undefined;
+      const runtime = task.runtime === undefined ? before?.runtime : undefined;
+      return branch || runtime ? { ...task, ...(branch ? { branch } : {}), ...(runtime ? { runtime } : {}) } : task;
     }),
   };
 }

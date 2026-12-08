@@ -334,6 +334,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Modellen opnieuw laden",
   "mobile.agent.calmModel.new": "Nieuw",
   "mobile.agent.calmModel.olderModels": "Oudere modellen",
+  "mobile.agent.calmModel.threadNote": "Wijzigt alleen deze thread. De agent en zijn andere chats houden hun model.",
   "mobile.agent.calmModel.noMatches": "Geen modellen gevonden.",
   "mobile.agent.runtime.loadingModels": "Modellen laden…",
   "mobile.agent.runtime.noModels": "Geen modellen beschikbaar voor deze aanbieder.",

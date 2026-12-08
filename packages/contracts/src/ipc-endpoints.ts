@@ -165,6 +165,7 @@ import type {
   RenameAgentTaskInput,
   RunQueuedMessageAsTaskInput,
   StartAgentTaskInput,
+  UpdateAgentTaskRuntimeInput,
 } from "./ipc-agent-tasks";
 import type {
   AgentTemplateDetail,
@@ -2041,6 +2042,7 @@ export const IPC_ENDPOINTS = {
     reopenTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:reopen"),
     // A joined server takes these through `agent-threads-v1`.
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
+    updateTaskRuntime: scopedRequest<UpdateAgentTaskRuntimeInput, void>()("agent:tasks:update-runtime"),
     deleteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:delete"),
     // A joined server takes these through `agent-thread-reads-v1`.
     listTaskReads: scopedRequest<string, AgentTaskReadState[]>()("agent:tasks:reads"),

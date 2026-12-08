@@ -33,6 +33,7 @@ import { userErrorMessage } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { threadRuntime } from "../agent-tasks/thread-runtime";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
@@ -1269,15 +1270,36 @@ export class TurnLifecycle {
   }
 
   /**
+   * A side thread with its own provider, model or effort does not move its agent to a backup model, and
+   * a usage limit on its model does not hold the agent: the limit gate and the backup order are the
+   * agent's, and they key on the agent's provider and model. The turn of such a thread fails with the
+   * provider's text, and the person picks another model for that thread or returns it to the agent.
+   */
+  #threadOwnsRuntime(agentId: string, threadId: string | null | undefined): boolean {
+    return (
+      threadId != null &&
+      threadRuntime(this.#store.database, this.#conversation.publicThreadId(agentId, threadId)) !== null
+    );
+  }
+
+  #mayFailOver(agentId: string, threadId: string | null | undefined): boolean {
+    return !this.#threadOwnsRuntime(agentId, threadId) && this.#hooks.mayFailOver(agentId);
+  }
+
+  #mayContinueOnBackup(agentId: string, threadId: string | null | undefined): boolean {
+    return !this.#threadOwnsRuntime(agentId, threadId) && this.#hooks.mayContinueOnBackup(agentId);
+  }
+
+  /**
    * Whether a provider error waits for the end of its turn, which can move the turn to a backup
    * model. A spent quota after work started waits also when the agent is set to ask.
    */
-  #mayHoldError(agentId: string, turnId: string, causeCode: CauseCode): boolean {
+  #mayHoldError(agentId: string, turnId: string, causeCode: CauseCode, threadId: string | null | undefined): boolean {
     return (
-      this.#hooks.mayFailOver(agentId) ||
+      this.#mayFailOver(agentId, threadId) ||
       (causeCode === "usage_limit" &&
         this.#carriesWork(agentId, turnId, this.#runningTurns.get(turnId)) &&
-        this.#hooks.mayContinueOnBackup(agentId))
+        this.#mayContinueOnBackup(agentId, threadId))
     );
   }
 
@@ -1759,7 +1781,8 @@ export class TurnLifecycle {
       case USAGE_LIMIT_METHOD: {
         const turnId = getString(params, "turnId");
         const resetsAt = isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null;
-        if (turnId && this.#runningTurns.has(turnId)) this.#limitedTurns.set(turnId, resetsAt);
+        if (turnId && this.#runningTurns.has(turnId) && !this.#threadOwnsRuntime(agentId ?? "", threadId))
+          this.#limitedTurns.set(turnId, resetsAt);
         return;
       }
       case "error":
@@ -1846,7 +1869,14 @@ export class TurnLifecycle {
           const planLimit =
             isPlanLimitDiagnostic(message) ||
             (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message));
-          if (planLimit && notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
+          const ownRuntime = agentId !== undefined && this.#threadOwnsRuntime(agentId, threadId);
+          if (
+            planLimit &&
+            !ownRuntime &&
+            notification.method === "error" &&
+            errorTurnId &&
+            this.#runningTurns.has(errorTurnId)
+          ) {
             // Cline has no usage reading and names the wait only in its text: "The limit resets in 8h
             // 30m" (#10674). With no reset, the hold lets one turn try again each 15 minutes. A provider
             // with a reading gets the exact reset from it. The text rounds down to the minute.
@@ -1873,7 +1903,7 @@ export class TurnLifecycle {
             errorTurnId !== null &&
             this.#runningTurns.has(errorTurnId) &&
             !this.#limitedTurns.has(errorTurnId) &&
-            this.#mayHoldError(agentId, errorTurnId, causeCode)
+            this.#mayHoldError(agentId, errorTurnId, causeCode, threadId)
           ) {
             this.#failoverTurns.set(errorTurnId, { message, context, quiet: true });
             return;
@@ -1881,7 +1911,7 @@ export class TurnLifecycle {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
           // A thread shows no usage notice, so its failed turn keeps the provider's text (#5220). A turn
           // that a plan limit holds waits in the queue for the reset, so it has not failed.
-          const held = planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId));
+          const held = !ownRuntime && (planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId)));
           const taskId =
             !held && notification.method === "error" && agentId && threadId
               ? this.#taskForThread(agentId, threadId)
@@ -1908,7 +1938,7 @@ export class TurnLifecycle {
           this.#observedCompactions.get(threadId) === errorTurnId &&
           COMPACTION_RETRY_CAUSES.has(context.causeCode) &&
           // A turn that did no work yet runs again on a backup model, as before.
-          !(this.#runningTurns.get(errorTurnId)?.acted === false && this.#hooks.mayFailOver(agentId))
+          !(this.#runningTurns.get(errorTurnId)?.acted === false && this.#mayFailOver(agentId, threadId))
         ) {
           logger.warn("A provider compaction failed.", {
             provider: source.provider,
@@ -1964,7 +1994,7 @@ export class TurnLifecycle {
           ((context.causeCode === "empty_answer" &&
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))) ||
             isRefusedGeminiToken(source.provider, message) ||
-            this.#mayHoldError(agentId, errorTurnId, context.causeCode))
+            this.#mayHoldError(agentId, errorTurnId, context.causeCode, threadId))
         ) {
           this.#failoverTurns.set(errorTurnId, { message, context, ...(link ? { link } : {}) });
           return;
@@ -2429,7 +2459,7 @@ export class TurnLifecycle {
       const carriesWork = this.#carriesWork(agentId, turnId, running);
       const waitsHere = !channelTurn && deliveries.every(({ channelId }) => channelId === undefined);
       let continuing =
-        limited && carriesWork && deliveries.length > 0 && (waitsHere || this.#hooks.mayContinueOnBackup(agentId));
+        limited && carriesWork && deliveries.length > 0 && (waitsHere || this.#mayContinueOnBackup(agentId, threadId));
       if (continuing) {
         for (const { delivery, channelId } of deliveries) {
           if (channelId && !(yield* this.#hooks.requeueChannelDelivery(delivery.id, true))) {
@@ -2463,8 +2493,8 @@ export class TurnLifecycle {
         deliveries.some(({ channelId }) => channelId !== undefined);
       // Whether a backup model takes this turn, in the agent's own chat and for a channel task alike.
       const backupTakes = () =>
-        ((mayRunAgain || failedAfterWork) && this.#hooks.mayFailOver(agentId)) ||
-        (spentAfterWork && this.#hooks.mayContinueOnBackup(agentId));
+        ((mayRunAgain || failedAfterWork) && this.#mayFailOver(agentId, threadId)) ||
+        (spentAfterWork && this.#mayContinueOnBackup(agentId, threadId));
       const failedOver =
         (mayRunAgain || mayContinue) &&
         failedKey !== null &&
@@ -2611,7 +2641,7 @@ export class TurnLifecycle {
       if (
         failover &&
         failedKey !== null &&
-        ((mayRunAgain && taskTurn && this.#hooks.mayFailOver(agentId)) || (channelTask && backupTakes()))
+        ((mayRunAgain && taskTurn && this.#mayFailOver(agentId, threadId)) || (channelTask && backupTakes()))
       )
         this.#markFailed(agentId, model, failover);
       // The turn did work that no backup continues, or nothing waits to run again: the error shows as

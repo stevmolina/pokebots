@@ -118,6 +118,8 @@ export const messages = {
   "conversation.threads.error.archive": "Impossible d’archiver le fil.",
   "conversation.threads.error.restore": "Impossible de restaurer le fil.",
   "conversation.threads.error.rename": "Impossible de renommer le fil.",
+  "conversation.threads.error.runtime": "Impossible de changer le modèle de ce fil.",
+  "conversation.threads.runtimeNote": "Ne change que ce fil. L'agent et ses autres discussions gardent leur modèle.",
   "conversation.threads.error.delete": "Impossible de supprimer le fil.",
   "conversation.threads.state.queued": "En attente",
   "conversation.threads.state.failed": "Échouée",

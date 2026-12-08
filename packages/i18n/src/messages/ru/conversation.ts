@@ -124,6 +124,8 @@ export const messages = {
   "conversation.threads.error.archive": "Не удалось архивировать ветку.",
   "conversation.threads.error.restore": "Не удалось восстановить ветку.",
   "conversation.threads.error.rename": "Не удалось переименовать ветку.",
+  "conversation.threads.error.runtime": "Не удалось сменить модель этой ветки.",
+  "conversation.threads.runtimeNote": "Меняет только эту ветку. Агент и его другие чаты сохраняют свою модель.",
   "conversation.threads.error.delete": "Не удалось удалить ветку.",
   "conversation.threads.state.queued": "Ожидает",
   "conversation.threads.state.failed": "Не удалась",

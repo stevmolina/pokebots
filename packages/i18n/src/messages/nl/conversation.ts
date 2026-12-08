@@ -117,6 +117,8 @@ export const messages = {
   "conversation.threads.error.archive": "Kan de thread niet archiveren.",
   "conversation.threads.error.restore": "Kan de thread niet herstellen.",
   "conversation.threads.error.rename": "Kan de thread niet hernoemen.",
+  "conversation.threads.error.runtime": "Kan het model van deze thread niet wijzigen.",
+  "conversation.threads.runtimeNote": "Wijzigt alleen deze thread. De agent en zijn andere chats houden hun model.",
   "conversation.threads.error.delete": "Kan de thread niet verwijderen.",
   "conversation.threads.state.queued": "Wachten",
   "conversation.threads.state.failed": "Mislukt",

@@ -325,6 +325,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "ניסיון חוזר לטעינת מודלים",
   "mobile.agent.calmModel.new": "חדש",
   "mobile.agent.calmModel.olderModels": "מודלים ישנים",
+  "mobile.agent.calmModel.threadNote": "משנה רק את השרשור הזה. הסוכן והצ'אטים האחרים שלו שומרים על המודל שלהם.",
   "mobile.agent.calmModel.noMatches": "אין מודלים שתואמים לחיפוש.",
   "mobile.agent.runtime.loadingModels": "טוען מודלים…",
   "mobile.agent.runtime.noModels": "אין מודלים זמינים לספק הזה.",

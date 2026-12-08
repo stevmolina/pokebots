@@ -14,6 +14,7 @@ export interface AgentTasksPort
     | "reopenTask"
     | "startTask"
     | "stopTask"
+    | "updateTaskRuntime"
   > {
   /**
    * The person's read mark of each open thread of an agent. Missing where the client does not read the
@@ -79,6 +80,7 @@ export function agentTasksPort(server: string): AgentTasksPort {
     closeTask: (input, serverId) => agent.closeTask(input, serverId ?? server),
     reopenTask: (input, serverId) => agent.reopenTask(input, serverId ?? server),
     renameTask: (input) => agent.renameTask(input, server),
+    updateTaskRuntime: (input) => agent.updateTaskRuntime(input, server),
     deleteTask: (input, serverId) => agent.deleteTask(input, serverId ?? server),
     deleteTaskMessage: (input) => agent.deleteConversationMessage(input, server),
     listTaskReads: (agentId) => agent.listTaskReads(agentId, server),

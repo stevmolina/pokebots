@@ -329,6 +329,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "모델 다시 시도",
   "mobile.agent.calmModel.new": "새 모델",
   "mobile.agent.calmModel.olderModels": "이전 모델",
+  "mobile.agent.calmModel.threadNote": "이 스레드만 바뀌어요. 에이전트와 다른 채팅은 기존 모델을 유지해요.",
   "mobile.agent.calmModel.noMatches": "검색과 일치하는 모델이 없어요.",
   "mobile.agent.runtime.loadingModels": "모델 불러오는 중…",
   "mobile.agent.runtime.noModels": "이 제공자에서 사용할 수 있는 모델이 없어요.",

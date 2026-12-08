@@ -2943,12 +2943,22 @@ export class ProviderRuntime implements ProviderPort {
    * that runs on it must still be steered and interrupted there. `ensureAgentClient` replaces it.
    */
   clientForAgent(agent: AgentSummary): AgentClient | null {
-    const confined = this.#confined.get(agent.id);
+    const confined = this.#confinedFor(agent);
     if (confined) {
       confined.lastUsed = Date.now();
       return confined.client;
     }
     return this.#ownProcessFor(agent) ? null : this.clientFor(providerForAgent(agent));
+  }
+
+  /**
+   * The agent's own process, when it runs the agent's provider. A side thread can run on another provider
+   * than its agent (`agentForThread`); it does not use, stop or replace the agent's own process, which a
+   * turn of the agent's own chat may still use.
+   */
+  #confinedFor(agent: AgentSummary): ConfinedClient | undefined {
+    const confined = this.#confined.get(agent.id);
+    return confined && confined.client.provider === providerForAgent(agent) ? confined : undefined;
   }
 
   /**
@@ -3009,7 +3019,7 @@ export class ProviderRuntime implements ProviderPort {
     const provider = providerForAgent(agent);
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
-    if (!this.#confined.has(agent.id) && !this.#ownProcessFor(agent)) return this.requireReadyClient(provider);
+    if (!this.#confinedFor(agent) && !this.#ownProcessFor(agent)) return this.requireReadyClient(provider);
     const client = this.clientForAgent(agent);
     if (!client) throw new Error(sourceText("error.provider.noAgentProcess", { provider: providerLabel(provider) }));
     return client;
@@ -3020,7 +3030,7 @@ export class ProviderRuntime implements ProviderPort {
    * of the agent waits then while another of its turns runs on that process.
    */
   agentClientCurrent(agent: AgentSummary): boolean {
-    const current = this.#confined.get(agent.id);
+    const current = this.#confinedFor(agent);
     if (!current) return true;
     const own = this.#ownProcessFor(agent);
     return own !== null && current.key === this.#confinedKey(providerForAgent(agent), own);
@@ -3062,7 +3072,14 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.provider.registryRemoveBusy")) });
     yield* checkAgentFolders(agent);
     const own = this.#ownProcessFor(agent);
-    const current = this.#confined.get(agent.id);
+    const current = this.#confinedFor(agent);
+    if (!current && own && this.#confined.has(agent.id)) {
+      // A side thread on another provider needs a process of its own, which the agent's own process
+      // holds the place of. Its provider needs more access than Workspace only gives.
+      return yield* new ProviderOperationFailed({
+        cause: new Error(sourceText("error.agent.threadProviderNeedsMoreAccess")),
+      });
+    }
     const key = own ? this.#confinedKey(provider, own) : null;
     if (current && current.key === key && !(yield* this.#mustReplace(current.client))) {
       current.lastUsed = Date.now();

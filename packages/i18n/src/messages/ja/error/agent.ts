@@ -168,6 +168,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "ペイロードが {limit} 文字を超えています。",
   "error.agent.automationRateLimited":
     "過去 1 時間に、ローカルスクリプトがこのエージェントのルーティンを {limit} 回実行しました。後でもう一度お試しください。",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "「ワークスペースのみ」のアクセスのエージェントのスレッドは、別のプロバイダーを使えません。先にエージェント設定で「フルアクセス」を選んでください。",
   "error.agent.workspaceOnlyMacOnly":
     "このプロバイダーの「ワークスペースのみ」は macOS でのみ利用できます。エージェントの設定で「フルアクセス」を選んでください。",
   "error.agent.lowMemory":

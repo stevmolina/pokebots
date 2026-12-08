@@ -114,6 +114,8 @@ export const messages = {
   "conversation.threads.error.archive": "无法归档话题。",
   "conversation.threads.error.restore": "无法恢复话题。",
   "conversation.threads.error.rename": "无法重命名话题。",
+  "conversation.threads.error.runtime": "无法更改此话题的模型。",
+  "conversation.threads.runtimeNote": "仅更改此话题。智能体及其他聊天保持原有模型。",
   "conversation.threads.error.delete": "无法删除话题。",
   "conversation.threads.state.queued": "等待中",
   "conversation.threads.state.failed": "失败",

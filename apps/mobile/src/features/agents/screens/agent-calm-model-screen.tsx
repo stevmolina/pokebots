@@ -2,9 +2,10 @@ import {
   type AgentModelOption,
   type AgentProviderId,
   type AgentReasoningEffort,
+  type AgentTaskRuntime,
   providerDisplayName,
 } from "@pokebots/contracts/ipc";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
@@ -20,6 +21,8 @@ import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components
 import { withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
 import { PreviewGlass, usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -48,7 +51,12 @@ const SEARCH_HEIGHT = 48;
  */
 export function AgentCalmModelScreen() {
   const { t } = useText();
-  const { agentId, serverId: serverParam } = useLocalSearchParams<{ agentId: string; serverId?: string }>();
+  // `taskId` opens the sheet from inside a thread (or `DRAFT_THREAD_ID`): it then changes that thread only.
+  const {
+    agentId,
+    serverId: serverParam,
+    taskId,
+  } = useLocalSearchParams<{ agentId: string; serverId?: string; taskId?: string }>();
   const workspace = useMobileWorkspace();
   const serverId = serverParam ?? workspace.activeServer.id;
   const agent = workspace.agents.find((candidate) => candidate.id === agentId && candidate.serverId === serverId);
@@ -58,17 +66,36 @@ export function AgentCalmModelScreen() {
         <Typography.Paragraph>{t("mobile.agent.edit.gone")}</Typography.Paragraph>
       </SettingsContent>
     );
-  return <CalmModelList agent={agent} />;
+  return <CalmModelList agent={agent} taskId={taskId} />;
 }
 
-function CalmModelList({ agent }: { agent: MobileAgent }) {
+function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string | undefined }) {
   const { t, format, errorMessage } = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
   const workspace = useMobileWorkspace();
   const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
   const serverId = agent.serverId;
   const host = workspace.servers.find((candidate) => candidate.id === serverId);
   const available = showsOnline(host);
+  // A host with `agent-thread-runtime-v1` lets this thread run on its own model. Without it, or from the
+  // agent's own chat, a pick changes the whole agent, as before.
+  const threadScope = taskId !== undefined && taskId !== "" && workspace.canSetThreadRuntime(serverId);
+  const isDraft = taskId === DRAFT_THREAD_ID;
+  const draftPick = useDraftThreadRuntime(serverId, agent.id);
+  const taskList = useQuery({
+    queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id),
+    queryFn: () => workspace.loadAgentTasks(agent.id, serverId),
+    enabled: available && threadScope && !isDraft,
+    retry: false,
+  });
+  const ownRuntime = !threadScope
+    ? null
+    : isDraft
+      ? (draftPick ?? null)
+      : (taskList.data?.tasks.find((task) => task.id === taskId)?.runtime ?? null);
+  // What the sheet shows as chosen: the thread's own model, else the agent's.
+  const run = ownRuntime ?? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
   const [saving, setSaving] = useState(false);
   // One save at a time: a second tap before the first answer does nothing.
   const pending = useRef(false);
@@ -99,7 +126,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
 
   async function choose(option: AgentModelOption): Promise<void> {
     if (saving || !available) return;
-    if (option.provider === agent.provider && option.id === agent.model) return;
+    if (option.provider === run.provider && option.id === run.model) return;
     if (pending.current) return;
     pending.current = true;
     void haptics.selection();
@@ -107,14 +134,17 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     setError(null);
     try {
       const effort =
-        agent.reasoningEffort && option.supportedReasoningEfforts.includes(agent.reasoningEffort)
-          ? agent.reasoningEffort
+        run.reasoningEffort && option.supportedReasoningEfforts.includes(run.reasoningEffort)
+          ? run.reasoningEffort
           : option.defaultReasoningEffort;
-      await workspace.updateAgent(
-        { agentId: agent.id, provider: option.provider, model: option.id, reasoningEffort: effort },
-        agent.serverId,
-      );
-      if (option.provider !== agent.provider) setChip(null);
+      if (threadScope)
+        await saveThreadRuntime({ provider: option.provider, model: option.id, reasoningEffort: effort });
+      else
+        await workspace.updateAgent(
+          { agentId: agent.id, provider: option.provider, model: option.id, reasoningEffort: effort },
+          agent.serverId,
+        );
+      if (option.provider !== run.provider) setChip(null);
     } catch (cause) {
       setError(errorMessage(cause, t("mobile.agent.edit.failed")));
       void haptics.notification("error");
@@ -124,15 +154,27 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     }
   }
 
+  /** Saves the model of this thread; a new thread keeps it until its first message. */
+  async function saveThreadRuntime(runtime: AgentTaskRuntime): Promise<void> {
+    if (isDraft) {
+      setDraftThreadRuntime(serverId, agent.id, runtime);
+      return;
+    }
+    await workspace.updateAgentTaskRuntime({ agentId: agent.id, taskId: taskId ?? "", ...runtime }, serverId);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id) });
+  }
+
   async function chooseEffort(effort: AgentReasoningEffort): Promise<void> {
-    if (saving || !available || effort === agent.reasoningEffort) return;
+    if (saving || !available || effort === run.reasoningEffort) return;
     if (pending.current) return;
     pending.current = true;
     void haptics.selection();
     setSaving(true);
     setError(null);
     try {
-      await workspace.updateAgent({ agentId: agent.id, reasoningEffort: effort }, agent.serverId);
+      if (threadScope && run.provider && run.model)
+        await saveThreadRuntime({ provider: run.provider, model: run.model, reasoningEffort: effort });
+      else await workspace.updateAgent({ agentId: agent.id, reasoningEffort: effort }, agent.serverId);
     } catch (cause) {
       setError(errorMessage(cause, t("mobile.agent.edit.failed")));
       void haptics.notification("error");
@@ -142,7 +184,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     }
   }
 
-  const current = agent.provider;
+  const current = run.provider;
   const providers = current && !agent.foreignProvider ? modelSheetProviders(allModels, current) : [];
   const shownProvider = chip && providers.includes(chip) ? chip : current;
   const searching = search.trim() !== "";
@@ -150,7 +192,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
     shownProvider && !agent.foreignProvider
       ? modelSheetRows(allModels, {
           provider: shownProvider,
-          selection: { provider: current ?? shownProvider, id: agent.model },
+          selection: { provider: current ?? shownProvider, id: run.model },
           search,
         })
       : null;
@@ -188,6 +230,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
   return (
     <>
       <SettingsContent headerOverlaysContent={false}>
+        {threadScope ? <SettingsNote>{t("mobile.agent.calmModel.threadNote")}</SettingsNote> : null}
         {error ? <SettingsNote>{error}</SettingsNote> : null}
         {!available ? (
           <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
@@ -229,7 +272,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
                           id: effort,
                           label: t(EFFORT_LABELS[effort]),
                         }))}
-                        value={agent.reasoningEffort ?? selectedRow.defaultReasoningEffort}
+                        value={run.reasoningEffort ?? selectedRow.defaultReasoningEffort}
                         onChange={(effort) => void chooseEffort(effort)}
                       />
                     </ScrollView>
@@ -237,7 +280,7 @@ function CalmModelList({ agent }: { agent: MobileAgent }) {
                 ) : null}
               </SettingsSection>
             ) : null}
-            {selectedRow?.fastServiceTier && !searching ? (
+            {selectedRow?.fastServiceTier && !searching && !threadScope ? (
               <AgentSpeedField agent={agent} server={host} available={available} model={selectedRow} />
             ) : null}
             {otherRows.length > 0 || rows.older.length > 0 ? (

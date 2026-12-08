@@ -118,6 +118,8 @@ export const messages = {
   "conversation.threads.error.archive": "לא ניתן להעביר את השרשור לארכיון.",
   "conversation.threads.error.restore": "לא ניתן לשחזר את השרשור.",
   "conversation.threads.error.rename": "לא ניתן לשנות את שם השרשור.",
+  "conversation.threads.error.runtime": "לא ניתן לשנות את המודל של השרשור הזה.",
+  "conversation.threads.runtimeNote": "משנה רק את השרשור הזה. הסוכן והצ'אטים האחרים שלו שומרים על המודל שלהם.",
   "conversation.threads.error.delete": "לא ניתן למחוק את השרשור.",
   "conversation.threads.state.queued": "ממתין",
   "conversation.threads.state.failed": "נכשל",

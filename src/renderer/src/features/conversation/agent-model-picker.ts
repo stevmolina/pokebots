@@ -1,6 +1,11 @@
 import { foreignProvider } from "@pokebots/contracts/agent-providers";
-import { agentNextProviderAccountId, workspaceAccessEnforced } from "@pokebots/contracts/ipc";
+import {
+  type AgentReasoningEffort,
+  agentNextProviderAccountId,
+  workspaceAccessEnforced,
+} from "@pokebots/contracts/ipc";
 import type { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
+import { findModelOption } from "@pokebots/ui/components/provider-accounts";
 import { useText } from "@pokebots/ui/text";
 import type { ComponentProps } from "@solidjs/web";
 import { usePlatform } from "../../platform";
@@ -32,7 +37,57 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
    * browser's guess counts there.
    */
   const keyboard = () => shortcutPlatform(platform.appInfoLoadedFromHost() ? platform.appInfo()?.platform : undefined);
+  /**
+   * While a side thread (or a new one) is open and the host lets a thread pick its own model, the
+   * picker shows that thread's runtime and changes only it. The agent and its other chats keep theirs.
+   */
+  const threadRuntime = () => {
+    const control = props.threads?.runtime;
+    if (!control) return undefined;
+    return {
+      control,
+      current: control.current ?? {
+        provider: settingsProvider(),
+        model: settingsModel(),
+        reasoningEffort: settingsReasoning(),
+      },
+    };
+  };
   return () => {
+    const thread = threadRuntime();
+    if (thread) {
+      const { control, current } = thread;
+      const choose = (model: string, provider: typeof current.provider, preferred?: AgentReasoningEffort) => {
+        const option = findModelOption(props.modelOptions, props.agentStatus.providers, provider, model);
+        if (!option) return;
+        const wanted = preferred ?? current.reasoningEffort;
+        const reasoningEffort = option.supportedReasoningEfforts.includes(wanted)
+          ? wanted
+          : option.defaultReasoningEffort;
+        void control.onChange({ provider, model, reasoningEffort });
+      };
+      return {
+        variant: "field",
+        provider: current.provider,
+        value: current.model,
+        reasoningEffort: current.reasoningEffort,
+        modelOptions: props.modelOptions,
+        agentStatus: props.agentStatus,
+        runtimeStatuses: props.providerRuntimeStatuses,
+        customProviders: props.customProviders,
+        customAgents: props.customAgents,
+        onDownloadProvider: props.onDownloadProvider,
+        onCancelProviderDownload: props.onCancelProviderDownload,
+        onConnectProvider: props.onConnectProvider,
+        canConnectProvider: props.canConnectProvider,
+        onManageProviders: props.onManageProviders,
+        disabledReason: t("conversation.header.modelsUnavailable"),
+        // Speed and accounts belong to the agent: a thread picks only provider, model and effort.
+        onChange: (model, provider, _accountId, effort) => choose(model, provider, effort),
+        onReasoningEffortChange: (effort) => choose(current.model, current.provider, effort),
+        shortcutPlatform: keyboard(),
+      };
+    }
     return {
       variant: "field",
       provider: settingsProvider(),

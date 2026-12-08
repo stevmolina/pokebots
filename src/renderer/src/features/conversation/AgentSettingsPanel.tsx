@@ -116,6 +116,8 @@ interface AgentSettingsPanelProps
   sessions?: AgentSessionsProps | undefined;
   /** The agent's model, as a row under the sessions. The message box has no model chip. */
   modelPicker?: ComponentProps<typeof ProviderModelPicker> | undefined;
+  /** Says that the model above changes only the open thread, not the agent. Present with a thread's own picker. */
+  modelNote?: string | undefined;
   /** The pinned messages of the chat in view, as a row under the model. Missing on a host without pins. */
   pins?: Omit<PinnedMessagesProps, "variant" | "openRequest" | "quiet"> | undefined;
   /** The agent's computer: the remote desktop of a joined server. Missing where the agent has none. */
@@ -673,7 +675,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           <>
             <Show when={props.modelPicker}>
               {(picker) => (
-                <ProviderModelPicker {...picker()} variant="pill" ariaLabel={t("agentSettings.runtime.model")} />
+                <span class="agent-settings-hero-model" title={props.modelNote}>
+                  <ProviderModelPicker {...picker()} variant="pill" ariaLabel={t("agentSettings.runtime.model")} />
+                  <Show when={props.modelNote}>{(note) => <span class="sr-only">{note()}</span>}</Show>
+                </span>
               )}
             </Show>
             <Show when={props.modelPicker && props.computer}>

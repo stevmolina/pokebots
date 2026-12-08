@@ -8,6 +8,7 @@ import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Cause, Effect, Schema } from "effect";
 import { type AgentProvider, RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { agentForThread } from "../agent-tasks/thread-runtime";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
@@ -227,9 +228,11 @@ export class BootRecovery {
     };
     const recovered = yield* Effect.gen({ self: this }, function* () {
       const { agent, client, session } = yield* recoveryStep(() => {
-        const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+        const stored = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? stored?.threadId;
+        // A side thread with its own provider is read through that provider.
+        const agent = stored ? agentForThread(this.#store.database, stored, threadId ?? null) : undefined;
         const client = agent ? this.#providers.clientForAgent(agent) : null;
-        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? agent?.threadId;
         const session = agent && threadId ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         return { agent, client, session };
       });

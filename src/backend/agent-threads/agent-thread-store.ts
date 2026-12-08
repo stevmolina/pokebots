@@ -3,9 +3,11 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_TASK_OUTCOMES,
   type AgentTaskOutcome,
+  type AgentTaskRuntime,
   type AttachmentSummary,
   CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
+  isAgentTaskRuntime,
   parseConversationPlanText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
@@ -41,6 +43,10 @@ import type { OpenBotDatabase } from "../openbot-database";
 // `routine_id` (migration 54) names the routine of the agent whose runs go to this thread. Each routine has one thread
 // at most, open or archived. It has no foreign key: routines are not in this database. It is null for every other
 // thread.
+//
+// `provider`, `model` and `reasoning_effort` (migration 66) are the runtime that the thread picked for itself. All
+// three are null for a thread that follows its agent, or all three are set; this store keeps that rule. The agent's
+// own chat has no row, so it always runs on the agent's runtime.
 const AGENT_THREAD_ORIGINS = ["user", "agent"] as const;
 export type AgentThreadOrigin = (typeof AGENT_THREAD_ORIGINS)[number];
 
@@ -79,6 +85,8 @@ export interface AgentThreadRecord {
   branch: AgentThreadBranch | null;
   /** The routine whose runs this thread takes. Null for every other thread. */
   routineId: string | null;
+  /** The runtime this thread chose. Null when it follows its agent. */
+  runtime: AgentTaskRuntime | null;
 }
 
 /** The `branch_*` columns: all three are set, or the thread is not a branch. */
@@ -544,6 +552,13 @@ export class AgentThreadStore {
     );
   }
 
+  /** The runtime of this thread, or null to follow the agent again. A change leaves `updated_at` as it was. */
+  setRuntime(threadId: string, runtime: AgentTaskRuntime | null): void {
+    this.#database.connection
+      .prepare(`UPDATE projection_agent_threads SET provider = ?, model = ?, reasoning_effort = ? WHERE thread_id = ?`)
+      .run(runtime?.provider ?? null, runtime?.model ?? null, runtime?.reasoningEffort ?? null, threadId);
+  }
+
   /** Records the end of the thread's last turn. */
   setOutcome(taskId: string, outcome: AgentTaskOutcome): void {
     this.#database.connection
@@ -714,5 +729,16 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
         ? { sourceThreadId, sourceMessageId, throughMessageId }
         : null,
     routineId: optionalStringColumn(row, "routine_id"),
+    runtime: decodeRuntime(row),
   };
+}
+
+/** The thread's own runtime. A row with a missing part, or a part that no longer decodes, follows the agent. */
+function decodeRuntime(row: DynamicRecord): AgentTaskRuntime | null {
+  const runtime = {
+    provider: optionalStringColumn(row, "provider"),
+    model: optionalStringColumn(row, "model"),
+    reasoningEffort: optionalStringColumn(row, "reasoning_effort"),
+  };
+  return isAgentTaskRuntime(runtime) ? runtime : null;
 }

@@ -355,6 +355,7 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Wczytaj modele",
   "mobile.agent.calmModel.new": "Nowy",
   "mobile.agent.calmModel.olderModels": "Starsze modele",
+  "mobile.agent.calmModel.threadNote": "Zmienia tylko ten wątek. Agent i jego pozostałe czaty zachowują swój model.",
   "mobile.agent.calmModel.noMatches": "Żaden model nie pasuje do wyszukiwania.",
   "mobile.agent.runtime.loadingModels": "Wczytywanie modeli…",
   "mobile.agent.runtime.noModels": "Brak dostępnych modeli dla tego dostawcy.",

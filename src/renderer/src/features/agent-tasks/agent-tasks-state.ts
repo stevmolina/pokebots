@@ -1,9 +1,11 @@
 import {
   type AgentEvent,
   type AgentTask,
+  type AgentTaskRuntime,
   type AgentTasksSnapshot,
   type ConversationSnapshot,
   isQueuedMessageReceipt,
+  type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
@@ -51,6 +53,8 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
     if (!held) return task;
     const next = { ...task };
     if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
+    // A remote event carries no own model: keep the one that the last list gave.
+    if (task.runtime === undefined && held.runtime) next.runtime = { ...held.runtime };
     if (task.queue === undefined && held.queue) {
       const waiting = new Set(task.queuedMessages.map((message) => message.deliveryId));
       next.queue = held.queue.filter((delivery) => waiting.has(delivery.id)).map((delivery) => ({ ...delivery }));
@@ -156,6 +160,11 @@ export interface AgentTasksOptions {
   /** The server reads the part of a side thread around one message: this computer, or the `message-pins-v1` route. */
   aroundReadable: () => boolean;
   /**
+   * The server lets one side thread run on its own provider, model and effort: this computer, or the
+   * `agent-thread-runtime-v1` routes. A server without it changes the model of the whole agent only.
+   */
+  runtimeSettable: () => boolean;
+  /**
    * A change of this value reads the lists of the active agent and of each agent with a running thread
    * again, for example when the agent starts again.
    */
@@ -183,6 +192,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     messageDeletable,
     pageable,
     aroundReadable,
+    runtimeSettable,
   } = options;
   const scopeIsCurrent = createScopeGuard();
   const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
@@ -745,6 +755,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     agentId: string,
     text: string,
     attachmentDraftIds: string[] = [],
+    runtime?: AgentTaskRuntime,
   ): Promise<AgentTask | null> {
     const start = startIds([agentId, text, attachmentDraftIds]);
     const task = await runAction(
@@ -753,6 +764,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
           agentId,
           text,
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+          // Only a server that can keep it gets it: the picker is hidden on any other.
+          ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
@@ -768,6 +781,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     text: string,
     attachmentDraftIds: string[] = [],
     clientMessageId?: string,
+    runtime?: AgentTaskRuntime,
   ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
     const id = clientMessageId ?? crypto.randomUUID();
     try {
@@ -775,6 +789,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         agentId,
         text,
         ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+        ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
         clientMessageId: id,
       });
       if (scopeIsCurrent()) rememberTask(task);
@@ -977,6 +992,20 @@ export function createAgentTasks(options: AgentTasksOptions) {
       "conversation.threads.error.rename",
     );
     return done !== null;
+  }
+
+  /**
+   * Sets the provider, model and effort of one side thread, or returns it to its agent with `inherit`.
+   * The agent and its other threads keep their runtime. Gives `false` when the server refused (for
+   * example while the thread runs); the toast says why.
+   */
+  async function updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean> {
+    if (!untrack(runtimeSettable)) return false;
+    const done = await runAction(() => port().updateTaskRuntime(input), "conversation.threads.error.runtime");
+    if (done === null) return false;
+    // The list carries the thread's runtime; read it again so the picker shows the new choice.
+    if (scopeIsCurrent()) void loadTasks(input.agentId);
+    return true;
   }
 
   async function deleteTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
@@ -1198,6 +1227,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     closeTask,
     reopenTask,
     renameTask,
+    runtimeSettable,
+    updateTaskRuntime,
     deleteTask,
     canDeleteMessage,
     deleteTaskMessage,

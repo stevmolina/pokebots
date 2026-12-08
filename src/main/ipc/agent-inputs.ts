@@ -5,6 +5,7 @@ import {
   type AgentIpcRequest,
   type AgentMemorySelectionChange,
   type AgentTaskInput,
+  type AgentTaskRuntime,
   agentThreadTitle,
   type BranchAgentTaskInput,
   type CancelAgentWaitInput,
@@ -85,6 +86,7 @@ import {
   type TestRoutineInput,
   type UpdateAgentInput,
   type UpdateAgentMemoryInput,
+  type UpdateAgentTaskRuntimeInput,
   type UpdateChannelMemoryInput,
   type UpdateChannelRoutineInput,
   type UpdateQueuedMessageInput,
@@ -626,12 +628,53 @@ export function parseSendMessage(value: unknown): SendMessageInput {
 
 export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
+  const runtime = isObject(value) && value.runtime !== undefined ? parseAgentTaskRuntime(value.runtime) : undefined;
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
+    ...(runtime ? { runtime } : {}),
   };
+}
+
+/** The provider, model and effort that a side thread picked. All three are named. */
+export function parseAgentTaskRuntime(value: unknown): AgentTaskRuntime {
+  if (!isObject(value)) throw new Error("Invalid thread runtime.");
+  if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
+  if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");
+  if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
+  return { provider: value.provider, model: value.model, reasoningEffort: value.reasoningEffort };
+}
+
+/**
+ * A change of one side thread's runtime. `inherit` returns the thread to its agent and names no choice.
+ * A provider change names its model.
+ */
+export function parseUpdateAgentTaskRuntime(value: unknown): UpdateAgentTaskRuntimeInput {
+  const task = parseAgentTask(value);
+  if (!isObject(value)) throw new Error("Invalid task request.");
+  const result: UpdateAgentTaskRuntimeInput = { ...task };
+  if (value.provider !== undefined) {
+    if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
+    result.provider = value.provider;
+  }
+  if (value.model !== undefined) {
+    if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");
+    result.model = value.model;
+  }
+  if (value.reasoningEffort !== undefined) {
+    if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
+    result.reasoningEffort = value.reasoningEffort;
+  }
+  if (value.inherit !== undefined) {
+    if (typeof value.inherit !== "boolean") throw new Error("Invalid thread runtime request.");
+    result.inherit = value.inherit;
+  }
+  const choices = result.provider !== undefined || result.model !== undefined || result.reasoningEffort !== undefined;
+  if (result.inherit === true ? choices : !choices || (result.provider !== undefined && result.model === undefined))
+    throw new Error("Invalid thread runtime request.");
+  return result;
 }
 
 export function parseRunQueuedMessageAsTask(value: unknown): RunQueuedMessageAsTaskInput {

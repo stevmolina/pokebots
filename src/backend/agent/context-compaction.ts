@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { AgentContextCategoryUsage, AgentContextState } from "@pokebots/contracts/ipc";
+import type { AgentContextCategoryUsage, AgentContextState, AgentSummary } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
@@ -132,6 +132,11 @@ export interface ContextCompactionOptions {
    * See `ThreadLifecycle.loadSessionForCompaction`.
    */
   loadSession(agentId: string, client: AgentClient, threadId: string): Effect.Effect<boolean, ThreadOperationFailed>;
+  /**
+   * The agent as the thread runs it: a side thread with its own provider, model or effort over its agent.
+   * `threadId` is the provider's id of a session or the public id of a thread.
+   */
+  agentForThread(agent: AgentSummary, threadId: string): AgentSummary;
   /** Whether `rotateSession` can replace this session. See `ThreadLifecycle.rotatesSession`. */
   rotatesSession(agentId: string, threadId: string): boolean;
   /** The service stops: its database can close before a provider stops reporting usage. */
@@ -204,6 +209,7 @@ export class ContextCompaction {
   readonly #estimating = new Set<string>();
   readonly #durations = new Map<string, number>();
   readonly #changed: () => void;
+  readonly #agentForThread: ContextCompactionOptions["agentForThread"];
   readonly #compacted: (threadId: string) => void;
   readonly #timers = new Map<string, NodeJS.Timeout>();
   #usageTimer: NodeJS.Timeout | null = null;
@@ -221,6 +227,7 @@ export class ContextCompaction {
     this.#rotateSession = options.rotateSession;
     this.#loadSession = options.loadSession;
     this.#rotatesSession = options.rotatesSession;
+    this.#agentForThread = options.agentForThread;
     this.#isStopping = options.isStopping;
   }
 
@@ -246,7 +253,8 @@ export class ContextCompaction {
     const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
     return threads
       .flatMap(({ id: agentId, threadId }) => {
-        const agent = agents.get(agentId);
+        const base = agents.get(agentId);
+        const agent = base ? this.#agentForThread(base, threadId) : undefined;
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         const display = session ? this.#display.get(session.externalSessionId) : null;
         if (!agent || !display) return [];
@@ -535,12 +543,18 @@ export class ContextCompaction {
     return budget && budget.contextWindow > 1 ? Math.min(120_000, Math.floor(budget.contextWindow * 2)) : 120_000;
   }
 
+  /** The agent as the thread of this session runs it. */
+  #agentOfThread(agentId: string, threadId: string): AgentSummary | undefined {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    return agent ? this.#agentForThread(agent, threadId) : undefined;
+  }
+
   /**
    * `manual`: the user asked, so the thread compacts below the threshold too.
    * `turnId`: the turn whose end reserves, so that only that turn can drop the hold.
    */
   reserve(agentId: string, threadId: string, manual = false, turnId: string | null = null): boolean {
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const agent = this.#agentOfThread(agentId, threadId);
     const mode = agent ? this.#providers.clientForAgent(agent)?.contextCompaction : undefined;
     if (!agent || !compactsOnRequest(mode)) return false;
     if (mode === "handoff" && !this.#rotatesSession(agentId, threadId)) return false;
@@ -574,7 +588,7 @@ export class ContextCompaction {
     const reservation = this.#compacting.get(threadId);
     if (reservation) reservation.turnId = null;
     const budget = this.#budgets.get(threadId);
-    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const agent = this.#agentOfThread(agentId, threadId);
     const client = agent ? this.#providers.clientForAgent(agent) : null;
     if (
       budget?.phase !== "requested" ||

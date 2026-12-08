@@ -116,6 +116,8 @@ export const messages = {
   "conversation.threads.error.archive": "스레드를 보관할 수 없어요.",
   "conversation.threads.error.restore": "스레드를 복원할 수 없어요.",
   "conversation.threads.error.rename": "스레드 이름을 바꿀 수 없어요.",
+  "conversation.threads.error.runtime": "이 스레드의 모델을 바꿀 수 없어요.",
+  "conversation.threads.runtimeNote": "이 스레드만 바뀌어요. 에이전트와 다른 채팅은 기존 모델을 유지해요.",
   "conversation.threads.error.delete": "스레드를 삭제할 수 없어요.",
   "conversation.threads.state.queued": "대기 중",
   "conversation.threads.state.failed": "실패",

@@ -105,6 +105,10 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
+import {
+  AGENT_THREAD_RUNTIME_CAPABILITY,
+  withAgentThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-update-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
@@ -400,6 +404,7 @@ import {
   listAgentTasks,
   listAgentThreadBranches,
   listAgentThreadReads,
+  listAgentThreadRuntimes,
   listMessagePins,
   loadInstanceTransferSummary,
   markAgentThreadRead,
@@ -419,6 +424,7 @@ import {
   stopLiveVoice,
   type TeamApiRequest,
   TeamRequestError,
+  updateAgentThreadRuntime,
 } from "@pokebots/team-client/team-api-requests";
 import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
@@ -499,6 +505,7 @@ type HostRequestActions = Pick<
   | "sendAgentTaskMessage"
   | "controlAgentTask"
   | "renameAgentThread"
+  | "updateAgentTaskRuntime"
   | "deleteAgentThread"
   | "branchAgentThread"
   | "loadAgentThreadReads"
@@ -779,6 +786,7 @@ export function createHostRequestChecks(
     canPinMessages: (serverId) => has(serverId, MESSAGE_PINS_CAPABILITY),
     canAskSideQuestion: (serverId) => has(serverId, SIDE_QUESTION_CAPABILITY),
     canBranchThreads: (serverId) => has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY),
+    canSetThreadRuntime: (serverId) => has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY),
     canUseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY),
     canUseWorkflowGitHub: (serverId) =>
       has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_GITHUB_CAPABILITY),
@@ -895,6 +903,9 @@ export function createHostRequestActions({
   /** The branches of a chat are an optional route set beside the tasks. */
   const threadBranchesApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREAD_BRANCHES_CAPABILITY, "mobile.chat.threads.unsupported");
+  /** The model of one thread is an optional route set beside the tasks. */
+  const threadRuntimeApi = (serverId: string) =>
+    capabilityApi(serverId, AGENT_THREAD_RUNTIME_CAPABILITY, "mobile.chat.threads.unsupported");
   /** A self-hosted server restarts itself through an optional admin route. */
   const restartAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_RESTART_CAPABILITY, "mobile.server.settings.restartUnsupported");
@@ -1497,13 +1508,28 @@ export function createHostRequestActions({
     // each listed branch has its link, as on desktop.
     loadAgentTasks: async (agentId, serverId) => {
       const snapshot = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
-      if (!has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)) return snapshot;
-      const links = await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId));
-      return withAgentThreadBranches(snapshot, links);
+      const branched = has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
+        ? withAgentThreadBranches(
+            snapshot,
+            await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId)),
+          )
+        : snapshot;
+      // A thread that picked its own model shows it; one that follows its agent shows none.
+      if (!has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) return branched;
+      return withAgentThreadRuntimes(
+        branched,
+        await runTeamRequest(listAgentThreadRuntimes(threadRuntimeApi(serverId), agentId)),
+      );
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
     startAgentTask: async (input, serverId) =>
-      runTeamRequest(startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input)),
+      runTeamRequest(
+        input.runtime
+          ? startAgentTask(threadRuntimeApi(serverId), input)
+          : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
+      ),
+    updateAgentTaskRuntime: async (input, serverId) =>
+      runTeamRequest(updateAgentThreadRuntime(threadRuntimeApi(serverId), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>

@@ -179,6 +179,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Die Nutzdaten sind länger als {limit} Zeichen.",
   "error.agent.automationRateLimited":
     "Lokale Skripte haben die Routinen dieses Agenten in der letzten Stunde {limit}-mal ausgeführt. Versuche es später erneut.",
+  "error.agent.threadProviderNeedsMoreAccess":
+    "Ein Thread eines Agenten mit dem Zugriff „Nur Arbeitsbereich“ kann keinen anderen Anbieter nutzen. Wähle zuerst „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.workspaceOnlyMacOnly":
     "„Nur Arbeitsbereich“ ist für diesen Anbieter nur unter macOS verfügbar. Wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.lowMemory":
