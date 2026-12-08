@@ -262,7 +262,7 @@ function ServerToolSections({
   const serverId = server.id;
   const routes: Record<DrawerToolId | "settings", Href> = {
     rooms: { pathname: "/server-rooms", params: { serverId } },
-    tasks: { pathname: "/server-tasks", params: { serverId } },
+    tasks: { pathname: "/server-tasks" },
     routines: { pathname: "/server-routines", params: { serverId } },
     workflows: { pathname: "/server-workflows", params: { serverId } },
     marketplace: { pathname: "/server-marketplace", params: { serverId } },

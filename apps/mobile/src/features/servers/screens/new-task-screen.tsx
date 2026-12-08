@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { matchNewThreadAgents } from "@/features/servers/model/thread-agent-picker";
-import { useServerTasks } from "@/features/servers/model/use-server-tasks";
+import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import {
   SettingsContent,
   SettingsNote,
@@ -27,14 +27,51 @@ const AVATAR_SIZE = 26;
 const TASK_ROUTE = "task/[taskId]";
 
 /**
- * Starts a thread: the agents of the server, with a search. A tap opens the normal chat of a new
- * thread with that agent, with the full composer; its first message starts the thread. Leaving
- * without sending starts nothing.
+ * Starts a thread: the agents the person can start one with, and a search. With a server in the
+ * link, the list is that server. Without one, the list is every joined server. A tap opens the
+ * normal chat of a new thread with that agent, with the full composer; its first message starts
+ * the thread. Leaving without sending starts nothing.
  */
 export function NewTaskScreen() {
-  const { t } = useText();
-  const { serverId } = useLocalSearchParams<{ serverId: string }>();
+  const { serverId } = useLocalSearchParams<{ serverId?: string }>();
+  if (typeof serverId === "string" && serverId) return <OneServerNewTask serverId={serverId} />;
+  return <AllServersNewTask />;
+}
+
+/** The agents of one server, for an old link that names that server. */
+function OneServerNewTask({ serverId }: { serverId: string }) {
   const { agents, supported } = useServerTasks(serverId, { enabled: false });
+  return <NewTaskPicker agents={agents} supported={supported} serverOf={() => serverId} />;
+}
+
+/** The agents of every online server that serves tasks, active server first. */
+function AllServersNewTask() {
+  const { agents, supported, servers } = useAllServerTasks({ enabled: false });
+  const many = servers.length > 1;
+  const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
+  return (
+    <NewTaskPicker
+      agents={agents}
+      supported={supported}
+      serverOf={(agent) => agent.serverId}
+      serverName={many ? (agent) => names.get(agent.serverId) : undefined}
+    />
+  );
+}
+
+function NewTaskPicker({
+  agents,
+  supported,
+  serverOf,
+  serverName,
+}: {
+  agents: readonly MobileAgent[];
+  supported: boolean;
+  serverOf: (agent: MobileAgent) => string;
+  /** Set when more than one server is in the list. */
+  serverName?: (agent: MobileAgent) => string | undefined;
+}) {
+  const { t } = useText();
   const [search, setSearch] = useState("");
   const matches = useMemo(() => matchNewThreadAgents(agents, search), [agents, search]);
   // The stack that presents this sheet. The sheet has its own stack inside, so the new chat
@@ -43,7 +80,9 @@ export function NewTaskScreen() {
   const openDraft = (agent: MobileAgent) => {
     if (!supported || !sheetStack) return;
     void haptics.selection();
-    sheetStack.dispatch(StackActions.replace(TASK_ROUTE, { serverId, agentId: agent.id, taskId: DRAFT_THREAD_ID }));
+    sheetStack.dispatch(
+      StackActions.replace(TASK_ROUTE, { serverId: serverOf(agent), agentId: agent.id, taskId: DRAFT_THREAD_ID }),
+    );
   };
   const close = () => {
     void haptics.impact("soft");
@@ -92,23 +131,36 @@ export function NewTaskScreen() {
         <SettingsNote>{t("mobile.server.threads.noMatches")}</SettingsNote>
       ) : (
         <SettingsSection title={t("mobile.server.threads.chooseAgent")}>
-          {matches.map((agent) => (
-            <SettingsRow
-              key={agent.id}
-              accessibilityLabel={t("mobile.server.threads.agentLabel", { name: agent.name })}
-              disabled={!supported}
-              leading={<TaskAgentAvatar agent={agent} />}
-              supportingText={agent.title.trim() || undefined}
-              onPress={() => openDraft(agent)}
-            >
-              <Typography.Paragraph numberOfLines={1}>{agent.name}</Typography.Paragraph>
-            </SettingsRow>
-          ))}
+          {matches.map((agent) => {
+            const title = agent.title.trim();
+            const name = serverName?.(agent);
+            return (
+              <SettingsRow
+                key={`${agent.serverId}:${agent.id}`}
+                accessibilityLabel={t("mobile.server.threads.agentLabel", { name: agent.name })}
+                disabled={!supported}
+                leading={<TaskAgentAvatar agent={agent} />}
+                supportingText={supportingLine(t, title, name)}
+                onPress={() => openDraft(agent)}
+              >
+                <Typography.Paragraph numberOfLines={1}>{agent.name}</Typography.Paragraph>
+              </SettingsRow>
+            );
+          })}
         </SettingsSection>
       )}
       {supported ? null : <SettingsNote>{t("mobile.server.threads.unsupported")}</SettingsNote>}
     </SettingsContent>
   );
+}
+
+function supportingLine(
+  t: ReturnType<typeof useText>["t"],
+  title: string,
+  server: string | undefined,
+): string | undefined {
+  if (!server) return title || undefined;
+  return title ? t("mobile.server.threads.pickerTitleServer", { title, server }) : server;
 }
 
 function TaskAgentAvatar({ agent }: { agent: MobileAgent }) {

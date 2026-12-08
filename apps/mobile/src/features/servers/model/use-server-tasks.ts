@@ -1,13 +1,13 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import { useQueries } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 
 export interface ServerTasks {
   /** The agents whose tasks the host shows to this member. */
@@ -68,5 +68,85 @@ export function useServerTasks(serverId: string, options: { agentId?: string; en
             for (const list of failed) void list.refetch();
           }
         : null,
+  };
+}
+
+export interface AllServerTasks {
+  /** The agents of the servers in scope, active server first. */
+  agents: MobileAgent[];
+  tasks: AgentTask[];
+  /**
+   * The server of a task, from the list that returned that task object. A task has no server id, and
+   * the same task id can exist on two servers, so the caller keeps this with the object.
+   */
+  serverOf: (task: AgentTask) => string;
+  /** At least one joined server is online. */
+  online: boolean;
+  /** At least one joined server is online and serves `agent-tasks-v1`. */
+  supported: boolean;
+  /** Each list loaded or failed. */
+  ready: boolean;
+  /** Reads the failed lists again; `null` when none failed. */
+  retry: (() => void) | null;
+  /** The online servers that serve `agent-tasks-v1`. */
+  servers: MobileServer[];
+}
+
+/**
+ * The tasks of every joined server that is online and serves `agent-tasks-v1`. Each agent has its own
+ * read, the same one as `useServerTasks`, so every screen shares the lists. `enabled: false` reads
+ * nothing and still returns the agents, for the new-thread picker.
+ */
+export function useAllServerTasks(options: { enabled?: boolean } = {}): AllServerTasks {
+  const { enabled = true } = options;
+  const queryScope = useQueryScope();
+  const { loadAgentTasks } = useMobileWorkspaceActions();
+  const joined = useMobileWorkspaceSelector((current) => current.servers);
+  const canUseTasks = useMobileWorkspaceSelector((current) => current.canUseTasks);
+  const searchAgents = useMobileWorkspaceSelector((current) => current.searchAgents);
+  const online = joined.some((server) => server.state === "online");
+  const servers = useMemo(
+    () => joined.filter((server) => server.state === "online" && canUseTasks(server.id)),
+    [joined, canUseTasks],
+  );
+  const scopeIds = useMemo(() => new Set(servers.map((server) => server.id)), [servers]);
+  const agents = useMemo(() => searchAgents.filter((agent) => scopeIds.has(agent.serverId)), [searchAgents, scopeIds]);
+  const lists = useQueries({
+    queries: agents.map((agent) => ({
+      queryKey: queryKeys.agentTasks(queryScope, agent.serverId, agent.id),
+      enabled,
+      retry: false,
+      queryFn: () => loadAgentTasks(agent.id, agent.serverId),
+    })),
+  });
+  // One map for the life of the screen. A later render adds the tasks it shows and leaves the
+  // previous task objects in place, so a list that still holds them can ask for their server.
+  const owners = useRef(new WeakMap<AgentTask, string>());
+  const serverOf = useCallback((task: AgentTask) => owners.current.get(task) ?? "", []);
+  const tasks: AgentTask[] = [];
+  for (let index = 0; index < agents.length; index += 1) {
+    const agent = agents[index];
+    if (!agent) continue;
+    for (const task of lists[index]?.data?.tasks ?? []) {
+      if (task.agentId !== agent.id) continue;
+      owners.current.set(task, agent.serverId);
+      tasks.push(task);
+    }
+  }
+  const failed = lists.filter((list) => list.isError);
+  return {
+    agents,
+    tasks,
+    serverOf,
+    online,
+    supported: servers.length > 0,
+    ready: lists.every((list) => list.data !== undefined || list.isError),
+    retry:
+      failed.length > 0
+        ? () => {
+            for (const list of failed) void list.refetch();
+          }
+        : null,
+    servers,
   };
 }

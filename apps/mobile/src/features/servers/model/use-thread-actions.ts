@@ -45,55 +45,70 @@ const isThreadAction = (id: string): id is ThreadAction =>
  * and rename and delete on a host with `agent-threads-v1`. A delete asks first, because it removes
  * the thread for good. `onDeleted` runs after the host deleted the thread.
  */
-export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask) => void) {
+export function useThreadActions(
+  serverId: string | ((task: AgentTask) => string),
+  onDeleted?: (task: AgentTask) => void,
+) {
   const { t } = useText();
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   // Only what the menu needs, so a change elsewhere in the workspace does not render the thread list again.
   const { controlAgentTask, deleteAgentThread } = useMobileWorkspaceActions();
   const [acting, setActing] = useState<ReadonlySet<string>>(() => new Set());
-  const editable = useMobileWorkspaceSelector((workspace) => workspace.canEditThreads(serverId));
+  const canEditThreads = useMobileWorkspaceSelector((workspace) => workspace.canEditThreads);
+  const resolveServer = useCallback(
+    (task: AgentTask) => (typeof serverId === "function" ? serverId(task) : serverId),
+    [serverId],
+  );
+  // The same task id can exist on two servers, so a request in flight is keyed by both.
+  const requestKey = useCallback((task: AgentTask) => `${resolveServer(task)}:${task.id}`, [resolveServer]);
 
   // The threads with a request on the way. The ref answers at once; the state draws the menu.
   const pending = useRef(new Set<string>());
-  const track = useCallback(async (task: AgentTask, error: MobileTextKey, run: () => Promise<void>) => {
-    if (pending.current.has(task.id)) return false;
-    pending.current.add(task.id);
-    setActing(new Set(pending.current));
-    try {
-      await run();
-      return true;
-    } catch (cause) {
-      void haptics.notification("error");
-      const text = currentText();
-      const title = text.t(error);
-      showFailureAlert(cause, "team", title, text.errorMessage(cause, title));
-      return false;
-    } finally {
-      pending.current.delete(task.id);
+  const track = useCallback(
+    async (task: AgentTask, error: MobileTextKey, run: () => Promise<void>) => {
+      const key = requestKey(task);
+      if (pending.current.has(key)) return false;
+      pending.current.add(key);
       setActing(new Set(pending.current));
-    }
-  }, []);
+      try {
+        await run();
+        return true;
+      } catch (cause) {
+        void haptics.notification("error");
+        const text = currentText();
+        const title = text.t(error);
+        showFailureAlert(cause, "team", title, text.errorMessage(cause, title));
+        return false;
+      } finally {
+        pending.current.delete(key);
+        setActing(new Set(pending.current));
+      }
+    },
+    [requestKey],
+  );
 
   const remove = useCallback(
     async (task: AgentTask) => {
+      const taskServer = resolveServer(task);
       const deleted = await track(task, "mobile.chat.threads.error.delete", () =>
-        deleteAgentThread({ agentId: task.agentId, taskId: task.id }, serverId),
+        deleteAgentThread({ agentId: task.agentId, taskId: task.id }, taskServer),
       );
       if (!deleted) return;
       queryClient.setQueryData<AgentTasksSnapshot>(
-        queryKeys.agentTasks(queryScope, serverId, task.agentId),
+        queryKeys.agentTasks(queryScope, taskServer, task.agentId),
         (stored) => (stored ? { ...stored, tasks: stored.tasks.filter((entry) => entry.id !== task.id) } : stored),
       );
       void haptics.notification("success");
       onDeleted?.(task);
     },
-    [track, deleteAgentThread, serverId, queryClient, queryScope, onDeleted],
+    [track, deleteAgentThread, resolveServer, queryClient, queryScope, onDeleted],
   );
 
   function menu(task: AgentTask): MenuAction[] {
     const control = controlAction(task);
-    const busy = acting.has(task.id);
+    const busy = acting.has(requestKey(task));
+    const editable = canEditThreads(resolveServer(task));
     return [
       {
         id: control,
@@ -129,8 +144,12 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask)
 
   function run(task: AgentTask, id: string) {
     if (!isThreadAction(id)) return;
+    const taskServer = resolveServer(task);
     if (id === "rename") {
-      router.push({ pathname: "/thread-rename", params: { serverId, agentId: task.agentId, taskId: task.id } });
+      router.push({
+        pathname: "/thread-rename",
+        params: { serverId: taskServer, agentId: task.agentId, taskId: task.id },
+      });
       return;
     }
     void haptics.impact("light");
@@ -142,9 +161,9 @@ export function useThreadActions(serverId: string, onDeleted?: (task: AgentTask)
       return;
     }
     void track(task, CONTROL_TEXT[id].error, () =>
-      controlAgentTask(id, { agentId: task.agentId, taskId: task.id }, serverId),
+      controlAgentTask(id, { agentId: task.agentId, taskId: task.id }, taskServer),
     );
   }
 
-  return { menu, run, acting: (task: AgentTask) => acting.has(task.id) };
+  return { menu, run, acting: (task: AgentTask) => acting.has(requestKey(task)) };
 }

@@ -1,4 +1,4 @@
-import type { AgentTask } from "@pokebots/contracts/ipc";
+import type { AgentTask, AgentTaskReadState } from "@pokebots/contracts/ipc";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 import {
   TASKS_CLOSED_SHOWN,
@@ -14,11 +14,12 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
-import { useServerThreadReads } from "@/features/chat/components/use-agent-thread-reads";
+import { useAllThreadReads, useServerThreadReads } from "@/features/chat/components/use-agent-thread-reads";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
-import { useServerTasks } from "@/features/servers/model/use-server-tasks";
+import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
@@ -50,6 +51,7 @@ const itemKey = (item: ThreadListItem) => item.key;
 function listItems(
   sections: readonly TasksSection[],
   showAllClosed: boolean,
+  taskKey: (task: AgentTask) => string,
   isUnread?: (task: AgentTask) => boolean,
 ): ThreadListItem[] {
   const items: ThreadListItem[] = [];
@@ -58,7 +60,7 @@ function listItems(
     for (const task of section.tasks) {
       items.push({
         kind: "task",
-        key: task.id,
+        key: taskKey(task),
         task,
         dimmed: section.id === "closed",
         unread: isUnread?.(task) ?? false,
@@ -71,66 +73,43 @@ function listItems(
   return items;
 }
 
-/** The same threads in the same order. `useServerTasks` gives a new array on each render. */
+/** The same threads in the same order. The task hooks give a new array on each render. */
 function sameTasks(previous: readonly AgentTask[], next: readonly AgentTask[]): boolean {
   return previous.length === next.length && previous.every((task, index) => task === next[index]);
 }
 
+const taskIdentity = (serverOf: (task: AgentTask) => string, task: AgentTask) => `${serverOf(task)}:${task.id}`;
+
 /**
- * The threads of all agents of a server, or of one agent with `agentId`: working, unread, read, then
- * the newest archived threads. The host keeps the read marks; a host without them shows the open threads by what
- * they need: needs you, working, waiting. The bar's plus opens the new thread sheet, where
- * the person chooses the agent, or on one agent's page a new thread with that agent.
+ * The threads of all agents of one server, or of one agent. An old link that names a server and no
+ * agent opens the threads of every joined server.
  */
 export function ServerTasksScreen() {
+  const { serverId, agentId } = useLocalSearchParams<{ serverId?: string; agentId?: string }>();
+  if (typeof serverId === "string" && serverId && typeof agentId === "string" && agentId) {
+    return <OneAgentTasks serverId={serverId} agentId={agentId} />;
+  }
+  return <AllServerTasks />;
+}
+
+/** The threads of one agent. The route names that agent and its server. */
+function OneAgentTasks({ serverId, agentId }: { serverId: string; agentId: string }) {
   const { t } = useText();
-  const { serverId, agentId } = useLocalSearchParams<{ serverId: string; agentId?: string }>();
-  // A primitive, so the screen does not render again for a change elsewhere in the workspace.
   const serverName = useMobileWorkspaceSelector(
     (workspace) => workspace.servers.find((item) => item.id === serverId)?.name,
   );
   const hasServer = serverName !== undefined;
   const { agents, tasks, online, supported, ready, retry } = useServerTasks(serverId, { agentId });
-  const [showAllClosed, setShowAllClosed] = useState(false);
-  const threadActions = useThreadActions(serverId);
-  const threadReads = useServerThreadReads(serverId, tasks).reads;
-  const agentById = useMemo(() => new Map(agents.map((item) => [item.id, item])), [agents]);
-  const agent = agentId ? agentById.get(agentId) : undefined;
-  const title = agent ? t("mobile.server.threads.agentTitle", { name: agent.name }) : t("mobile.app.route.threads");
-  const canStart = hasServer && online && supported && agents.length > 0;
-  // The rows fill the width of the list, so they take it from here and do not measure themselves.
-  const [listWidth, setListWidth] = useState<number>();
-
-  // One agent's page that opened on top of that agent's chat, from its thread menu or its swipe: a
-  // thread from it takes the place of the page, so Back from the thread returns to the chat, as a
-  // thread from the menu does. Elsewhere, such as over a thread, the page stays under the thread.
-  const route = useRoute();
-  const overAgentChat = useNavigationState((state) => {
-    const below = state.routes[state.routes.findIndex((candidate) => candidate.key === route.key) - 1];
-    const params = below?.params;
-    return (
-      below?.name === "chat/[agentId]" && params !== undefined && "agentId" in params && params.agentId === agentId
-    );
-  });
-  const show = agentId && overAgentChat ? router.replace : router.push;
-  // One agent's page starts a thread with that agent, as its thread menu does: its first message
-  // starts it. The page of all agents asks which agent starts it.
-  const newTask = () => {
-    void haptics.impact("soft");
-    if (agentId) show({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId: DRAFT_THREAD_ID } });
-    else router.push({ pathname: "/new-task", params: { serverId } });
-  };
-  const open = (task: AgentTask) =>
-    show({ pathname: "/task/[taskId]", params: { serverId, agentId: task.agentId, taskId: task.id } });
-  // The rows get handlers that do not change, so a memoized row does not render again. The handlers
-  // read the current navigation and actions when the person touches the row.
-  const latest = useRef({ open, run: threadActions.run });
-  useLayoutEffect(() => {
-    latest.current = { open, run: threadActions.run };
-  });
-  const openTask = useCallback((task: AgentTask) => latest.current.open(task), []);
-  const runAction = useCallback((task: AgentTask, id: string) => latest.current.run(task, id), []);
-
+  const serverOf = useCallback((_task: AgentTask) => serverId, [serverId]);
+  const actions = useThreadActions(serverId);
+  const rawReads = useServerThreadReads(serverId, tasks).reads;
+  const reads = useMemo(() => {
+    if (!rawReads) return null;
+    const mapped = new Map<string, AgentTaskReadState>();
+    for (const [taskId, read] of rawReads) mapped.set(`${serverId}:${taskId}`, read);
+    return mapped;
+  }, [rawReads, serverId]);
+  const agent = agents.find((item) => item.id === agentId);
   const note = !hasServer
     ? t("mobile.server.unavailable")
     : !supported
@@ -142,23 +121,159 @@ export function ServerTasksScreen() {
           : !ready && tasks.length === 0
             ? t("mobile.server.threads.loading")
             : null;
+  return (
+    <ThreadList
+      title={agent ? t("mobile.server.threads.agentTitle", { name: agent.name }) : t("mobile.app.route.threads")}
+      caption={serverName}
+      agents={agents}
+      singleAgentId={agentId}
+      tasks={tasks}
+      serverOf={serverOf}
+      serverName={() => undefined}
+      reads={reads}
+      note={note}
+      canStart={hasServer && online && supported && agents.length > 0}
+      retry={retry}
+      draft={{ serverId, agentId }}
+      actions={actions}
+    />
+  );
+}
+
+/** The threads of every joined server that is online and serves tasks. */
+function AllServerTasks() {
+  const { t } = useText();
+  const hasJoined = useMobileWorkspaceSelector((current) => current.servers.length > 0);
+  const { agents, tasks, serverOf, online, supported, ready, retry, servers } = useAllServerTasks();
+  const reads = useAllThreadReads(tasks, serverOf);
+  const actions = useThreadActions(serverOf);
+  const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
+  const many = servers.length > 1;
+  const serverName = useCallback(
+    (task: AgentTask) => (many ? names.get(serverOf(task)) : undefined),
+    [many, names, serverOf],
+  );
+  const note = !hasJoined
+    ? t("mobile.server.unavailable")
+    : !supported
+      ? t(online ? "mobile.server.threads.unsupported" : "mobile.server.threads.offline")
+      : agents.length === 0
+        ? t("mobile.server.threads.noAgents")
+        : !online && tasks.length === 0
+          ? t("mobile.server.threads.offline")
+          : !ready && tasks.length === 0
+            ? t("mobile.server.threads.loading")
+            : null;
+  return (
+    <ThreadList
+      title={t("mobile.app.route.threads")}
+      agents={agents}
+      tasks={tasks}
+      serverOf={serverOf}
+      serverName={serverName}
+      reads={reads}
+      note={note}
+      canStart={agents.length > 0}
+      retry={retry}
+      draft={null}
+      actions={actions}
+    />
+  );
+}
+
+interface ThreadListProps {
+  title: string;
+  caption?: string;
+  agents: readonly MobileAgent[];
+  /** Set on one agent's page, so each row leaves out the agent. */
+  singleAgentId?: string;
+  tasks: readonly AgentTask[];
+  serverOf: (task: AgentTask) => string;
+  /** The server name for a row, or undefined when the list has one server. */
+  serverName: (task: AgentTask) => string | undefined;
+  reads: ReadonlyMap<string, AgentTaskReadState> | null;
+  note: string | null;
+  canStart: boolean;
+  retry: (() => void) | null;
+  /** Set on one agent's page: plus starts a thread with that agent. */
+  draft: { serverId: string; agentId: string } | null;
+  actions: ReturnType<typeof useThreadActions>;
+}
+
+/** The shared list of a thread screen: the sections, the rows, and the plus button. */
+function ThreadList({
+  title,
+  caption,
+  agents,
+  singleAgentId,
+  tasks,
+  serverOf,
+  serverName,
+  reads,
+  note,
+  canStart,
+  retry,
+  draft,
+  actions,
+}: ThreadListProps) {
+  const { t } = useText();
+  const [showAllClosed, setShowAllClosed] = useState(false);
+  const agentById = useMemo(() => new Map(agents.map((item) => [`${item.serverId}:${item.id}`, item])), [agents]);
+  const [listWidth, setListWidth] = useState<number>();
+  const taskKey = useCallback((task: AgentTask) => taskIdentity(serverOf, task), [serverOf]);
+
+  // One agent's page that opened on top of that agent's chat, from its thread menu or its swipe: a
+  // thread from it takes the place of the page, so Back from the thread returns to the chat, as a
+  // thread from the menu does. Elsewhere, such as over a thread, the page stays under the thread.
+  const route = useRoute();
+  const overAgentChat = useNavigationState((state) => {
+    if (!singleAgentId) return false;
+    const below = state.routes[state.routes.findIndex((candidate) => candidate.key === route.key) - 1];
+    const params = below?.params;
+    return (
+      below?.name === "chat/[agentId]" &&
+      params !== undefined &&
+      "agentId" in params &&
+      params.agentId === singleAgentId
+    );
+  });
+  const show = singleAgentId && overAgentChat ? router.replace : router.push;
+  const newTask = () => {
+    void haptics.impact("soft");
+    if (draft) show({ pathname: "/task/[taskId]", params: { ...draft, taskId: DRAFT_THREAD_ID } });
+    else router.push({ pathname: "/new-task" });
+  };
+  const open = (task: AgentTask) =>
+    show({
+      pathname: "/task/[taskId]",
+      params: { serverId: serverOf(task), agentId: task.agentId, taskId: task.id },
+    });
+  // The rows get handlers that do not change, so a memoized row does not render again. The handlers
+  // read the current navigation and actions when the person touches the row.
+  const latest = useRef({ open, run: actions.run });
+  useLayoutEffect(() => {
+    latest.current = { open, run: actions.run };
+  });
+  const openTask = useCallback((task: AgentTask) => latest.current.open(task), []);
+  const runAction = useCallback((task: AgentTask, id: string) => latest.current.run(task, id), []);
+
   // Keeps the previous array while the threads are the same, so the sections are not made again.
   const [shownTasks, setShownTasks] = useState(tasks);
   if (shownTasks !== tasks && !sameTasks(shownTasks, tasks)) setShownTasks(tasks);
   // The unread threads as a string, because the read marks are a new map on each render.
-  const unreadKey = threadReads
+  const unreadKey = reads
     ? shownTasks
-        .filter((task) => (threadReads.get(task.id)?.unreadCount ?? 0) > 0)
-        .map((task) => task.id)
+        .filter((task) => (reads.get(taskKey(task))?.unreadCount ?? 0) > 0)
+        .map((task) => taskKey(task))
         .join("\n")
     : null;
   const items = useMemo(() => {
     if (note) return [];
-    const unread = unreadKey === null ? null : new Set(unreadKey.split("\n"));
-    const isUnread = unread ? (task: AgentTask) => unread.has(task.id) : undefined;
+    const unread = unreadKey === null ? null : new Set(unreadKey ? unreadKey.split("\n") : []);
+    const isUnread = unread ? (task: AgentTask) => unread.has(taskKey(task)) : undefined;
     const sections = taskSections(shownTasks, showAllClosed, isUnread).filter((section) => section.tasks.length > 0);
-    return listItems(sections, showAllClosed, isUnread);
-  }, [note, shownTasks, showAllClosed, unreadKey]);
+    return listItems(sections, showAllClosed, taskKey, isUnread);
+  }, [note, shownTasks, showAllClosed, unreadKey, taskKey]);
 
   const renderItem = ({ item }: { item: ThreadListItem }) =>
     item.kind === "header" ? (
@@ -173,11 +288,12 @@ export function ServerTasksScreen() {
     ) : item.kind === "task" ? (
       <TaskListRow
         task={item.task}
-        agent={agent ? undefined : agentById.get(item.task.agentId)}
+        agent={singleAgentId ? undefined : agentById.get(`${serverOf(item.task)}:${item.task.agentId}`)}
+        serverName={serverName(item.task)}
         dimmed={item.dimmed}
         unread={item.unread}
         onPress={openTask}
-        menu={{ actions: threadActions.menu(item.task), onAction: runAction }}
+        menu={{ actions: actions.menu(item.task), onAction: runAction }}
         slotWidth={listWidth}
       />
     ) : (
@@ -220,7 +336,7 @@ export function ServerTasksScreen() {
       {/* A virtualized list in place of the scroll view, so a long list of threads does not mount at once. */}
       <LargeTitleScrollView
         title={title}
-        caption={serverName}
+        caption={caption}
         renderScroll={(scrollProps, largeTitle) => (
           <Animated.FlatList
             {...scrollProps}
