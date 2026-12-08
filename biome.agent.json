@@ -6,9 +6,7 @@
     "rules": {
       "nursery": {
         "noFloatingPromises": "off",
-        "noMisleadingReturnType": "off",
-        "noUnsafeTypeAssertion": "off",
-        "useReduceTypeParameter": "off"
+        "noMisleadingReturnType": "off"
       },
       "suspicious": {
         "noImportCycles": "off"
