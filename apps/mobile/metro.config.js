@@ -56,6 +56,14 @@ const uniwindConfig = withUniwindConfig(config, {
   dtsFile: "./src/uniwind-types.d.ts",
 });
 
+// Uniwind replaces the cache stores with its own store in the shared system temporary directory, so
+// every worktree and build wrote one `metro-cache` folder again. A release build clears its cache
+// with `--reset-cache` and failed with ENOTEMPTY while a Metro server of another worktree wrote to
+// that folder. Keep Uniwind's store class, which skips the CSS output it must not cache, and give it
+// this worktree's folder.
+const UniwindCacheStore = uniwindConfig.cacheStores[0].constructor;
+uniwindConfig.cacheStores = [new UniwindCacheStore({ root: process.env.EXPO_METRO_CACHE_OUTPUT_DIR })];
+
 // The Uniwind component wrappers get `react-native` from `src/shims/uniwind-react-native.js`, so
 // `Text` and `TextInput` take the text size of the app. Metro caches a resolution from
 // `node_modules` per folder, not per file, so the whole wrapper folder gets the shim. The shims read
