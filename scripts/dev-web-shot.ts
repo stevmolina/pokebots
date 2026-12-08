@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { resolve } from "node:path";
 import { translateFor } from "@pokebots/i18n";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { type BrowserContext, chromium, type Page } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { isSameWorktree, readDevStackRecords } from "./dev-automation/stack-registry";
 import { signInToWebClient } from "./web-client-sign-in";
@@ -25,8 +25,6 @@ const READY_MS = 60_000;
 const english = translateFor("en");
 const READY_MARKS = ["openbot:remote-workspace-ready", "openbot:remote-panels-ready"];
 const SETTLE_MS = 15_000;
-
-type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 function apiUrl(): string {
   const given = argument("api");
@@ -44,10 +42,12 @@ function numberOption(name: string, fallback: number): number {
   return value;
 }
 
-function readSession(path: string): StorageState | null {
+/** The saved session file, when it holds JSON. Playwright reads the file itself. */
+function readSession(path: string): string | null {
   if (!existsSync(path)) return null;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as StorageState;
+    JSON.parse(readFileSync(path, "utf8"));
+    return path;
   } catch {
     return null;
   }
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
 
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const open = async (storageState: StorageState | undefined) => {
+    const open = async (storageState: string | undefined) => {
       const context = await browser.newContext({
         viewport: { width, height },
         ...(storageState ? { storageState } : {}),
