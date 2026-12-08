@@ -73,10 +73,15 @@ main() {
     return 1
   fi
 
-  # Keep the offered build stable across checks and a concurrent approval.
-  if [[ "$force" == 0 && "$staged" =~ ^[0-9a-f]{40}$ ]]; then return 0; fi
-
   fetch_main
+  # Keep the offered build while it is still the newest app change. An offer that main has passed
+  # is replaced, so an unapproved build never hides newer work.
+  if [[ "$force" == 0 && "$staged" =~ ^[0-9a-f]{40}$ ]]; then
+    if ! app_changed "$staged" "$(git -C "$source_repo" rev-parse origin/main)"; then return 0; fi
+    say "Main moved past the offered build $(short "$staged"). Building the newest commit."
+    rm -f "$state/staged-commit" "$state/approved-commit"
+  fi
+
   local newest installed failed
   newest="$(git -C "$source_repo" rev-parse origin/main)"
   installed="$(cat "$state/installed-commit" 2>/dev/null || true)"
