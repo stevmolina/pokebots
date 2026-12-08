@@ -434,12 +434,22 @@ const codingMachineId = "coding-fixture";
 const codingContext = "original-coding-context";
 const codingRequests: string[] = [];
 let codingMemberId: string | undefined;
+let codingMemberAdministers = false;
+const listedWith: (string | null)[] = [];
 const codingComputer = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   async fetch(request) {
-    assert.equal(request.headers.get("authorization"), "Bearer scoped-fixture");
     const path = new URL(request.url).pathname;
+    const authorization = request.headers.get("authorization");
+    if (path === "/machines") {
+      listedWith.push(authorization);
+      return Response.json({ machines: [] });
+    }
+    assert.equal(authorization, "Bearer scoped-fixture");
+    if (path === "/allowance") {
+      return Response.json({ seconds_remaining: 1800, minutes_remaining: 30, resets_at: null });
+    }
     codingRequests.push(path);
     if (path === "/machines/start") {
       assert.deepEqual(await request.json(), { context: codingContext });
@@ -491,6 +501,7 @@ const agents = new AgentService({
     return person && !person.disabled ? server.agentLevel(person, agentId) : "none";
   },
   channelRemotePerson: () => true,
+  personCanAdminister: (personId) => personId !== codingMemberId || codingMemberAdministers,
 });
 const server = new TeamApiServer({
   store: team,
@@ -1210,6 +1221,15 @@ try {
   assert.match(deniedTool?.contentItems[0]?.text ?? "", /could not resume this coding job/);
   assert.deepEqual(codingRequests, ["/machines/start", `/machines/${codingMachineId}/bash`]);
   report.checks.scopedCodingToolsNeverUseHostKey = true;
+  codingMemberId = memberId;
+  const keyAgent = await create("ComputerKey");
+  await send(keyAgent.id, command("member-computer-list", "computer_list", {}));
+  assert.equal((await fixtureLog("member-computer-list")).result?.success, true);
+  codingMemberAdministers = true;
+  await send(keyAgent.id, command("admin-computer-list", "computer_list", {}));
+  assert.equal((await fixtureLog("admin-computer-list")).result?.success, true);
+  assert.deepEqual(listedWith, ["Bearer scoped-fixture", "Bearer host-fixture-key"]);
+  report.checks.computerKeyForAdminsAccountForMembers = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

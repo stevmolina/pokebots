@@ -82,7 +82,7 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           </SettingsSection>
         )}
       </Show>
-      <Show when={props.allowance}>
+      <Show when={!connected() && props.allowance}>
         {(allowance) => (
           <SettingsSection
             title={t("server.cloudComputers.title")}
@@ -99,84 +99,82 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           />
         )}
       </Show>
-      <Show when={!props.allowance || connected()}>
-        <SettingsSection
-          title={t("server.cloudComputers.accountTitle")}
-          description={t("server.cloudComputers.accountDescription")}
-        >
-          <ItemGroup class="settings-modal-card">
-            <Show when={props.statusError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-            <Show
-              when={connected()}
-              fallback={
-                <form
-                  class="agent-computer-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const value = key().trim();
-                    if (!value || props.busy) return;
-                    setKey("");
-                    props.onConnect(value);
-                  }}
+      <SettingsSection
+        title={t("server.cloudComputers.accountTitle")}
+        description={t("server.cloudComputers.accountDescription")}
+      >
+        <ItemGroup class="settings-modal-card">
+          <Show when={props.statusError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+          <Show
+            when={connected()}
+            fallback={
+              <form
+                class="agent-computer-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const value = key().trim();
+                  if (!value || props.busy) return;
+                  setKey("");
+                  props.onConnect(value);
+                }}
+              >
+                <Field label={t("server.cloudComputers.apiKey")} description={t("server.cloudComputers.apiKeyHint")}>
+                  <Input
+                    type="password"
+                    size="sm"
+                    autocomplete="off"
+                    spellcheck={false}
+                    placeholder={t("server.cloudComputers.apiKeyPlaceholder")}
+                    value={key()}
+                    onInput={(event) => setKey(event.currentTarget.value)}
+                  />
+                </Field>
+                <div class="agent-computer-actions">
+                  <Button type="submit" size="sm" loading={props.busy === "connect"} disabled={!key().trim()}>
+                    {t("server.cloudComputers.connect")}
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => props.onGetKey()}>
+                    <ExternalLink aria-hidden="true" />
+                    {t("server.cloudComputers.getKey")}
+                  </Button>
+                </div>
+              </form>
+            }
+          >
+            <Item>
+              <ItemContent>
+                <ItemTitle>{t("server.cloudComputers.connected")}</ItemTitle>
+                <ItemDescription>
+                  {t("server.cloudComputers.keyHint", { hint: props.status?.keyHint ?? "" })}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={props.busy === "test"}
+                  disabled={Boolean(props.busy)}
+                  onClick={() => props.onTest()}
                 >
-                  <Field label={t("server.cloudComputers.apiKey")} description={t("server.cloudComputers.apiKeyHint")}>
-                    <Input
-                      type="password"
-                      size="sm"
-                      autocomplete="off"
-                      spellcheck={false}
-                      placeholder={t("server.cloudComputers.apiKeyPlaceholder")}
-                      value={key()}
-                      onInput={(event) => setKey(event.currentTarget.value)}
-                    />
-                  </Field>
-                  <div class="agent-computer-actions">
-                    <Button type="submit" size="sm" loading={props.busy === "connect"} disabled={!key().trim()}>
-                      {t("server.cloudComputers.connect")}
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => props.onGetKey()}>
-                      <ExternalLink aria-hidden="true" />
-                      {t("server.cloudComputers.getKey")}
-                    </Button>
-                  </div>
-                </form>
-              }
-            >
-              <Item>
-                <ItemContent>
-                  <ItemTitle>{t("server.cloudComputers.connected")}</ItemTitle>
-                  <ItemDescription>
-                    {t("server.cloudComputers.keyHint", { hint: props.status?.keyHint ?? "" })}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    loading={props.busy === "test"}
-                    disabled={Boolean(props.busy)}
-                    onClick={() => props.onTest()}
-                  >
-                    {t("server.cloudComputers.test")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    loading={props.busy === "disconnect"}
-                    disabled={Boolean(props.busy)}
-                    onClick={() => props.onDisconnect()}
-                  >
-                    {t("server.cloudComputers.disconnect")}
-                  </Button>
-                </ItemActions>
-              </Item>
-            </Show>
-            <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-          </ItemGroup>
-        </SettingsSection>
-      </Show>
+                  {t("server.cloudComputers.test")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  loading={props.busy === "disconnect"}
+                  disabled={Boolean(props.busy)}
+                  onClick={() => props.onDisconnect()}
+                >
+                  {t("server.cloudComputers.disconnect")}
+                </Button>
+              </ItemActions>
+            </Item>
+          </Show>
+          <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+        </ItemGroup>
+      </SettingsSection>
       <Show when={connected()}>
         <SettingsSection
           title={t("server.cloudComputers.title")}

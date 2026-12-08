@@ -3423,10 +3423,15 @@ export class OpenBotToolRouter {
     if (!this.#agentComputer) return undefined;
     // A turn that no person asked for (a routine, a workflow, a Rooms turn) on a computer with no key
     // uses the allowance of the person signed in here, or of the server owner. A turn that a person
-    // asked for, an external chat included, keeps that person's own allowance or the key.
+    // asked for, an external chat included, uses the key for an owner or admin, and that person's own
+    // allowance for a member or on a computer with no key.
     const memberId =
       requester ?? (creator === undefined && !this.#agentComputer.connected() ? this.#agentComputerOwnerId() : null);
     if (!memberId || another || (creator !== undefined && memberId !== creator)) return undefined;
+    // A key saved here is the plan of the people who run this server, so their new requests use it and
+    // not their daily account allowance. A coding job stays on the account that started it.
+    if (creator === undefined && this.#agentComputer.connected() && this.#personCanAdminister(memberId))
+      return undefined;
     const credential = this.#agentComputerCredential(memberId);
     return credential ? { api: this.#agentComputer.forAccount(credential), memberId } : undefined;
   }
