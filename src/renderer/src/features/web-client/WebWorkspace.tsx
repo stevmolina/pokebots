@@ -3139,6 +3139,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           hasHistory: Boolean(agent.preview),
           workId: activity.activeTurns[agent.id] ?? undefined,
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
+          lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
           messages: workspace.state.conversations[agent.id]?.page?.messages ?? [],
           queue: activity.queues[agent.id]?.deliveries ?? [],
           userAuthor: "user",

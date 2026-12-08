@@ -18,6 +18,7 @@ import {
 } from "./dynamic-island-presentation";
 
 type ServerRuntime = DynamicIslandPresentationInput & {
+  mainQueues: Record<string, QueueSnapshot>;
   turnProgress: Record<string, { turnId: string; detail: string; running?: boolean; activity?: string } | undefined>;
   incomingMessageAnchors: Map<string, string>;
   completedAgents: Set<string>;
@@ -47,7 +48,8 @@ export class DynamicIslandCoordinator {
     | (Pick<
         DynamicIslandPresentationInput,
         "activeTurns" | "queues" | "pendingPrompts" | "pendingApprovals" | "failedTurns"
-      > & { turnProgress: ServerRuntime["turnProgress"] })
+      > &
+        Pick<ServerRuntime, "mainQueues" | "turnProgress"> & { lastMainMessageAt: Record<string, string | undefined> })
     | null {
     const runtime = this.#servers.get(serverId);
     if (!runtime) return null;
@@ -55,6 +57,10 @@ export class DynamicIslandCoordinator {
       activeTurns: runtime.activeTurns,
       turnProgress: runtime.turnProgress,
       queues: runtime.queues,
+      mainQueues: runtime.mainQueues,
+      lastMainMessageAt: Object.fromEntries(
+        Object.entries(runtime.liveMessages).map(([id, messages]) => [id, messages.at(-1)?.createdAt]),
+      ),
       pendingPrompts: runtime.pendingPrompts,
       pendingApprovals: runtime.pendingApprovals,
       failedTurns: runtime.failedTurns,
@@ -62,6 +68,28 @@ export class DynamicIslandCoordinator {
   }
 
   replaceServer(input: DynamicIslandPresentationInput): void {
+    // The current workspace supplies the main queues from the host's queue reads and events.
+    // The island also needs the side work the host reported in its last runtime snapshot.
+    const previous = this.#servers.get(input.serverId);
+    const queues = { ...input.queues };
+    if (previous) {
+      for (const { id } of input.agents) {
+        const main = input.queues[id];
+        const knownMainIds = new Set(
+          [...(previous.mainQueues[id]?.deliveries ?? []), ...(main?.deliveries ?? [])].map((delivery) => delivery.id),
+        );
+        const sideWork = (previous.queues[id]?.deliveries ?? []).filter(
+          (delivery) =>
+            (delivery.status === "starting" || delivery.status === "running") && !knownMainIds.has(delivery.id),
+        );
+        if (sideWork.length > 0)
+          queues[id] = { ...main, agentId: id, deliveries: [...sideWork, ...(main?.deliveries ?? [])] };
+      }
+    }
+    this.#replaceServer({ ...input, queues }, input.queues);
+  }
+
+  #replaceServer(input: DynamicIslandPresentationInput, mainQueues: Record<string, QueueSnapshot>): void {
     const previous = this.#servers.get(input.serverId);
     const turnProgress = { ...previous?.turnProgress };
     for (const [agentId, progress] of Object.entries(turnProgress)) {
@@ -112,6 +140,7 @@ export class DynamicIslandCoordinator {
       ...input,
       activeTurns: { ...input.activeTurns },
       queues: { ...input.queues },
+      mainQueues: { ...mainQueues },
       unreadReplies: { ...input.unreadReplies },
       failedTurns: { ...input.failedTurns },
       ...(input.unreadMessageIds ? { unreadMessageIds: { ...input.unreadMessageIds } } : {}),
@@ -216,6 +245,7 @@ export class DynamicIslandCoordinator {
       }
       case "queue-changed":
         runtime.queues[event.snapshot.agentId] = event.snapshot;
+        runtime.mainQueues[event.snapshot.agentId] = event.snapshot;
         return;
       case "turn-started":
         runtime.completedAgents.delete(event.agentId);
@@ -248,7 +278,8 @@ export class DynamicIslandCoordinator {
         // A host sends a phone `queue-invalidated` instead of the queue, and no snapshot after the turn.
         // The queue of the last runtime snapshot can still list the finished turn as running, which
         // kept the Live Activity on "Working" after the reply. The end of the turn ends its delivery.
-        this.#endTurnDeliveries(runtime, event.agentId, event.turnId);
+        this.#endTurnDeliveries(runtime.queues, event.agentId, event.turnId);
+        this.#endTurnDeliveries(runtime.mainQueues, event.agentId, event.turnId);
         if (runtime.turnProgress[event.agentId]?.turnId === event.turnId) delete runtime.turnProgress[event.agentId];
         runtime.pendingPrompts[event.agentId] = undefined;
         runtime.pendingApprovals[event.agentId] = undefined;
@@ -382,6 +413,7 @@ export class DynamicIslandCoordinator {
       activeTurns: {},
       turnProgress: {},
       queues: {},
+      mainQueues: {},
       unreadReplies: {},
       unreadMessageIds: {},
       liveMessages: {},
@@ -433,14 +465,14 @@ export class DynamicIslandCoordinator {
    * Removes the started or running deliveries of a finished turn. A starting delivery without a turn
    * is also stale: its turn either is this one or has not started, and a new turn sends its own event.
    */
-  #endTurnDeliveries(runtime: ServerRuntime, agentId: string, turnId: string): void {
-    const queue = runtime.queues[agentId];
+  #endTurnDeliveries(queues: Record<string, QueueSnapshot>, agentId: string, turnId: string): void {
+    const queue = queues[agentId];
     if (!queue) return;
     const ended = (delivery: QueueSnapshot["deliveries"][number]) =>
       (delivery.status === "starting" || delivery.status === "running") &&
       (delivery.turnId === null || delivery.turnId === turnId);
     if (!queue.deliveries.some(ended)) return;
-    runtime.queues[agentId] = { ...queue, deliveries: queue.deliveries.filter((delivery) => !ended(delivery)) };
+    queues[agentId] = { ...queue, deliveries: queue.deliveries.filter((delivery) => !ended(delivery)) };
   }
 
   #retainAgentMessages(runtime: ServerRuntime, agentIds: ReadonlySet<string>): void {
@@ -457,6 +489,9 @@ export class DynamicIslandCoordinator {
     }
     for (const agentId of Object.keys(runtime.liveMessages)) {
       if (!agentIds.has(agentId)) delete runtime.liveMessages[agentId];
+    }
+    for (const agentId of Object.keys(runtime.mainQueues)) {
+      if (!agentIds.has(agentId)) delete runtime.mainQueues[agentId];
     }
     for (const key of runtime.rawMessageBodies.keys()) {
       if (!agentIds.has(key.slice(0, key.indexOf("\0")))) runtime.rawMessageBodies.delete(key);
@@ -501,21 +536,25 @@ export class DynamicIslandCoordinator {
     for (const request of snapshot.pendingBrowserTakeovers) {
       pendingPrompts[request.agentId] = { type: "browser-takeover-requested", request };
     }
-    this.replaceServer({
-      serverId,
-      agents: snapshot.agents,
-      activeTurns: Object.fromEntries(snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId])),
-      queues: queueSnapshotsFromRuntimeWork(snapshot.work),
-      unreadReplies: { ...runtime.unreadReplies },
-      unreadMessageIds: { ...runtime.unreadMessageIds },
-      liveMessages,
-      pendingPrompts,
-      pendingApprovals: {
-        ...(snapshot.attentionComplete ? {} : runtime.pendingApprovals),
-        ...Object.fromEntries(snapshot.pendingApprovals.map((approval) => [approval.agentId, approval])),
+    const activeTurns = new Map(snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId]));
+    this.#replaceServer(
+      {
+        serverId,
+        agents: snapshot.agents,
+        activeTurns: Object.fromEntries(activeTurns),
+        queues: queueSnapshotsFromRuntimeWork(snapshot.work),
+        unreadReplies: { ...runtime.unreadReplies },
+        unreadMessageIds: { ...runtime.unreadMessageIds },
+        liveMessages,
+        pendingPrompts,
+        pendingApprovals: {
+          ...(snapshot.attentionComplete ? {} : runtime.pendingApprovals),
+          ...Object.fromEntries(snapshot.pendingApprovals.map((approval) => [approval.agentId, approval])),
+        },
+        failedTurns: Object.fromEntries(snapshot.failedTurns.map((turn) => [turn.agentId, turn.turnId])),
       },
-      failedTurns: Object.fromEntries(snapshot.failedTurns.map((turn) => [turn.agentId, turn.turnId])),
-    });
+      reconcileQueuesWithRuntimeWork(runtime.mainQueues, snapshot.work, activeTurns),
+    );
     const nextRuntime = this.#runtime(serverId);
     nextRuntime.incomingMessageAnchors = incomingMessageAnchors;
     nextRuntime.receivedRuntimeSnapshot = true;
@@ -604,11 +643,17 @@ export function reconcileQueuesWithRuntimeWork(
   const runtime = queueSnapshotsFromRuntimeWork(work);
   const queues: Record<string, QueueSnapshot> = {};
   for (const agentId of new Set([...Object.keys(current), ...Object.keys(runtime)])) {
-    const existing = current[agentId] ?? runtime[agentId];
-    if (!existing) continue;
-    const active = runtime[agentId]?.deliveries ?? [];
-    const activeIds = new Set(active.map((delivery) => delivery.id));
+    const existing = current[agentId] ?? { agentId, deliveries: [] };
+    // The host's main queue identifies deliveries before it assigns a turn. Agent-wide
+    // runtime work identifies the chat only when its turn matches the main turn.
     const previous = new Map(existing.deliveries.map((delivery) => [delivery.id, delivery]));
+    const activeTurn = activeTurns.get(agentId);
+    const active = (runtime[agentId]?.deliveries ?? []).filter(
+      (delivery) =>
+        delivery.turnId === activeTurn ||
+        ((delivery.turnId === null || delivery.status === "failed") && previous.has(delivery.id)),
+    );
+    const activeIds = new Set(active.map((delivery) => delivery.id));
     queues[agentId] = {
       ...existing,
       deliveries: [
@@ -621,8 +666,7 @@ export function reconcileQueuesWithRuntimeWork(
         }),
         ...existing.deliveries.filter(
           (delivery) =>
-            ((delivery.status !== "starting" && delivery.status !== "running") ||
-              (delivery.turnId === activeTurns.get(agentId) && !runtime[agentId])) &&
+            ((delivery.status !== "starting" && delivery.status !== "running") || delivery.turnId === activeTurn) &&
             !activeIds.has(delivery.id),
         ),
       ],

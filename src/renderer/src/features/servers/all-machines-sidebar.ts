@@ -106,8 +106,10 @@ export function machineAgentActivity(input: {
     pendingApprovals: activity?.pendingApprovals ?? {},
     recentReplies: {},
   };
+  const mainQueues = activity?.mainQueues ?? {};
   const mainStates = computeSidebarAgentStates({
     ...common,
+    queues: mainQueues,
     activeTurns: activity?.activeTurns ?? {},
     pendingPrompts: Object.fromEntries(
       Object.entries(common.pendingPrompts).filter(([, event]) =>
@@ -130,9 +132,10 @@ export function machineAgentActivity(input: {
         hasHistory: Boolean(agent.preview),
         workId: activity?.activeTurns[agent.id] ?? undefined,
         failed: Boolean(activity?.failedTurns[agent.id]),
+        lastMessageAt: activity?.lastMainMessageAt[agent.id],
         messages: [],
         userAuthor: "user",
-        queue: activity?.queues[agent.id]?.deliveries ?? [],
+        queue: mainQueues[agent.id]?.deliveries ?? [],
         unread: (input.unreadReplies[agent.id] ?? 0) > 0,
       }),
     ]),

@@ -199,6 +199,8 @@ interface WebWorkspaceState {
   frameChannels: ChannelSummary[];
   selectedId: string | null;
   conversations: Record<string, WebConversation>;
+  /** The latest main reply of each agent, including chats the browser has not opened. */
+  lastMainMessageAt: Record<string, string>;
   /** The queues read from the host, by agent. Each agent's queue is read on connect and on each change. */
   queues: Record<string, QueueSnapshot>;
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
@@ -317,6 +319,7 @@ export function createWebWorkspace(
     frameChannels: [],
     selectedId: null,
     conversations: {},
+    lastMainMessageAt: {},
     queues: {},
     approvals: [],
     prompts: [],
@@ -692,6 +695,9 @@ export function createWebWorkspace(
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
+            draft.lastMainMessageAt = Object.fromEntries(
+              event.snapshot.latestMessages.map((message) => [message.agentId, message.createdAt]),
+            );
             // The snapshot cuts long texts. A whole copy from an `approval` event or a read stays in its place.
             draft.approvals = reconcilePendingRequests(
               draft.approvals,
@@ -1200,6 +1206,7 @@ export function createWebWorkspace(
             draft.agents = [];
             draft.agentsLoaded = false;
             draft.conversations = {};
+            draft.lastMainMessageAt = {};
             draft.queues = {};
             draft.approvals = [];
             draft.contextStates = {};
@@ -1338,6 +1345,7 @@ export function createWebWorkspace(
       draft.agents = [];
       draft.agentsLoaded = false;
       draft.conversations = {};
+      draft.lastMainMessageAt = {};
       draft.queues = {};
       draft.selectedId = null;
       draft.approvals = [];
@@ -1589,6 +1597,7 @@ export function createWebWorkspace(
           draft.presence = null;
         }
       }
+      if (!sameHost) draft.lastMainMessageAt = {};
       draft.hostRestart = null;
       draft.approvals = [];
       draft.contextStates = {};

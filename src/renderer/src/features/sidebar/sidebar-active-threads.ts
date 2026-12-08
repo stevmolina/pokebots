@@ -118,6 +118,7 @@ export function sidebarMainThreadActivity(input: {
   failed?: boolean | undefined;
   limited?: boolean | undefined;
   workId?: string | undefined;
+  lastMessageAt?: string | undefined;
   messages: readonly ShelfMessage[];
   userAuthor: "you" | "user";
   queue: readonly QueueDelivery[];
@@ -139,11 +140,22 @@ export function sidebarMainThreadActivity(input: {
     if (messageActivity.completed || input.hasHistory || input.unread || state?.kind === "responded") return "done";
     return "idle";
   })();
+  // The time of the chat itself: its messages and its own queue. The agent's `updatedAt`
+  // also moves for its side threads and its settings, so it names the chat only when the
+  // chat gives no time of its own.
+  const threadAt = Math.max(
+    messageActivity.finishedAt,
+    messageActivity.userAt,
+    sidebarEventTime(input.lastMessageAt),
+    ...input.messages.map((message) => sidebarEventTime(message.createdAt)),
+    ...queue.map((item) => sidebarEventTime(item.createdAt)),
+  );
   return {
     ...messageActivity,
     phase,
     title: messageActivity.userText,
-    eventAt: Math.max(sidebarEventTime(input.updatedAt), messageActivity.finishedAt),
+    eventAt: threadAt || sidebarEventTime(input.updatedAt),
+    eventAtIsFallback: threadAt === 0,
     workId,
     startedAt: messageActivity.startedAt ?? (sidebarEventTime(delivery?.createdAt) || undefined),
     unread: input.unread,
