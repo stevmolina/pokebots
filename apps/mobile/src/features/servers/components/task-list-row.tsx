@@ -24,6 +24,8 @@ interface TaskListRowProps {
   agent?: MobileAgent;
   /** A closed task. */
   dimmed?: boolean;
+  /** The person has not read the latest answer. Only an answered thread shows it. */
+  unread?: boolean;
   onPress: (task: AgentTask) => void;
   /** The thread's actions, which a long press on the row opens. */
   menu?: { actions: MenuAction[]; onAction: (task: AgentTask, id: string) => void };
@@ -37,8 +39,10 @@ interface TaskListRowProps {
 /**
  * One task as the Tasks screen and the search show it: the agent, the title, and a line with the
  * agent, the state in its color and the time. Without `agent`, the screen of one agent, the row
- * leaves out the avatar and the name. A task that needs the person shows its state in bold, green
- * for an answer and red for a failure or a stop, with a dot in the same color.
+ * leaves out the avatar and the name. A running task shows what it does now, a waiting one that it
+ * waits, and a failed or stopped one its state in bold red with a dot in the same color. An
+ * answered thread stays quiet, as a home row: the agent and the time, with an unread dot only while
+ * the person has not read it. The group says the rest.
  *
  * The row renders again only when its data changes. The menu actions are new arrays on each render
  * of the screen, so the row compares their content.
@@ -49,12 +53,21 @@ export const TaskListRow = memo(
     previous.task === next.task &&
     previous.agent === next.agent &&
     previous.dimmed === next.dimmed &&
+    previous.unread === next.unread &&
     previous.onPress === next.onPress &&
     previous.slotWidth === next.slotWidth &&
     sameMenu(previous.menu, next.menu),
 );
 
-function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWidth }: TaskListRowProps) {
+function TaskListRowContent({
+  task,
+  agent,
+  dimmed = false,
+  unread = false,
+  onPress,
+  menu,
+  slotWidth,
+}: TaskListRowProps) {
   const { t, format } = useText();
   const { theme } = useUniwind();
   const menuRef = useRef<MenuComponentRef | null>(null);
@@ -63,14 +76,21 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWi
   const width = slotWidth ?? measuredWidth;
   const status = agentTaskStatus(task, t);
   const when = formatUpdatedAt(task.closedAt ?? task.updatedAt, format);
-  const line = agent
-    ? t("mobile.server.threads.rowMetaTime", { agent: agent.name, status: STATUS_MARK, when })
-    : t("mobile.server.threads.rowMetaTimeOnly", { status: STATUS_MARK, when });
-  const [before = "", after = ""] = line.split(STATUS_MARK);
   const tone = taskTone(task);
-  const [success, danger] = useCSSVariable(["--openbot-success-text", "--openbot-danger-text"]);
-  // `taskTone` says "attention" for an answer and "danger" for a failure or a stop.
-  const mark = tone === "attention" ? String(success) : tone === "danger" ? String(danger) : null;
+  // `taskTone` says "attention" for an answer and "danger" for a failure or a stop. An answer says
+  // nothing new: the group already says whether the person read it.
+  const quiet = tone === "attention";
+  const line = quiet
+    ? agent
+      ? t("mobile.server.threads.rowMetaQuiet", { agent: agent.name, when })
+      : t("mobile.server.threads.rowMetaQuietOnly", { when })
+    : agent
+      ? t("mobile.server.threads.rowMetaTime", { agent: agent.name, status: STATUS_MARK, when })
+      : t("mobile.server.threads.rowMetaTimeOnly", { status: STATUS_MARK, when });
+  const [before = "", after = ""] = line.split(STATUS_MARK);
+  const [danger, accent] = useCSSVariable(["--openbot-danger-text", "--openbot-accent"]);
+  // Only a failure or a stop colors its state. An answer stays quiet; see `quiet` above.
+  const mark = tone === "danger" ? String(danger) : null;
   const menuItems = menu ? leafActions(menu.actions) : [];
   const row = (
     <Pressable
@@ -118,23 +138,40 @@ function TaskListRowContent({ task, agent, dimmed = false, onPress, menu, slotWi
           {task.title}
         </Typography.Paragraph>
         <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
-          {before}
-          <Typography.Paragraph
-            className={mark ? "font-semibold" : "text-muted"}
-            style={[typeScale.caption, mark ? { color: mark } : null]}
-          >
-            {status}
-          </Typography.Paragraph>
-          {/* As the design: the time after the state has the color of the state too. */}
-          {mark ? (
-            <Typography.Paragraph style={[typeScale.caption, { color: mark }]}>{after}</Typography.Paragraph>
+          {quiet ? (
+            line
           ) : (
-            after
+            <>
+              {before}
+              <Typography.Paragraph
+                className={mark ? "font-semibold" : "text-muted"}
+                style={[typeScale.caption, mark ? { color: mark } : null]}
+              >
+                {status}
+              </Typography.Paragraph>
+              {/* As the design: the time after the state has the color of the state too. */}
+              {mark ? (
+                <Typography.Paragraph style={[typeScale.caption, { color: mark }]}>{after}</Typography.Paragraph>
+              ) : (
+                after
+              )}
+            </>
           )}
         </Typography.Paragraph>
       </View>
-      {mark ? (
-        // A task that needs the person: a dot in the color of its state.
+      {quiet ? (
+        // An answered thread: an unread dot only, as a home row. The group says the rest.
+        unread ? (
+          <View
+            className="size-4 items-center justify-center"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View className="size-2 rounded-full" style={{ backgroundColor: String(accent) }} />
+          </View>
+        ) : null
+      ) : mark ? (
+        // A failed or stopped task: a dot in the color of its state.
         <View
           className="size-4 items-center justify-center"
           accessibilityElementsHidden
