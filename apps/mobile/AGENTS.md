@@ -8,6 +8,9 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
   them. Use one test worker where supported and report what remains unverified.
 - Builds, packaging, signing, deployment, EAS commands, simulator or emulator runs, and native
   development clients require an explicit user request. Do not start them as routine checks.
+- For a requested iOS check, use a Limrun cloud iPhone
+  ([`limrun-ios`](../../.agents/skills/limrun-ios/SKILL.md)), not a local simulator. That skill
+  lists the exceptions.
 
 ## Design system and native chrome
 
