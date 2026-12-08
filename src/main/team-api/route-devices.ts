@@ -1,3 +1,4 @@
+import { type RemoteControlAccess, remoteControlAllowsRole } from "@pokebots/contracts/ipc";
 import { DEVICE_VIEW_CAPABILITY, DEVICE_VIEW_ROUTES } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Result } from "effect";
@@ -7,13 +8,15 @@ import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, stringField } from "./request-helpers";
 
 /**
- * `device-view-v1`: the devices of this host and a session to watch one. Any member may use them; the
- * frames and the input go on the socket that `device-view-gateway.ts` serves. A host without devices
+ * `device-view-v1`: the devices of this host and a session to watch one. Any member may list them; opening
+ * a session drives the simulator, so it follows the owner's remote-control role policy, as the remote
+ * screen does. The frames and the input go on the socket that `device-view-gateway.ts` serves. A host without devices
  * does not advertise the capability and answers 400.
  */
 export async function routeDevices(
   context: TeamApiRequestContext,
   deviceView: TeamApiDeviceView | undefined,
+  remoteControlAccess?: (() => RemoteControlAccess) | undefined,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json, sessionId } = context;
   if (method !== "POST") return "unmatched";
@@ -33,6 +36,8 @@ export async function routeDevices(
     return json(200, list.success);
   }
   if (url.pathname === DEVICE_VIEW_ROUTES.open) {
+    if (remoteControlAccess && !remoteControlAllowsRole(remoteControlAccess(), member.role))
+      throw new HttpError(403, sourceText("error.remote.controlNotAllowed"));
     const deviceId = stringField(body, "deviceId", false, 128);
     try {
       return json(200, deviceView.createSession({ memberId: member.id, teamSessionId: sessionId, deviceId }));

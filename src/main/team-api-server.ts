@@ -1352,7 +1352,8 @@ export class TeamApiServer {
       if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
       if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
-      if ((await routeDevices(context, this.#options.deviceView)) === "handled") return;
+      if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
+        return;
       if (
         (await routeAgentComputer(context, this.#options.agentComputer, this.#options.computerLiveView)) === "handled"
       )

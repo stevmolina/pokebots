@@ -11,6 +11,7 @@
 // ends, when the device shuts down, and when the app stops.
 
 import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readlinkSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -110,7 +111,35 @@ interface Helper {
 }
 
 export function devicesSupportedOn(platform: NodeJS.Platform, arch: string): boolean {
-  return platform === "darwin" && arch === "arm64";
+  return platform === "darwin" && arch === "arm64" && simulatorToolsInstalled();
+}
+
+/**
+ * Whether the selected developer folder has `simctl`, read from the file system. `/usr/bin/xcrun` on a Mac
+ * without Xcode is a stub that opens the "install developer tools" dialog, so it never runs to find out.
+ */
+function simulatorToolsInstalled(): boolean {
+  const candidates = [process.env.DEVELOPER_DIR, selectedDeveloperDir(), ...installedXcodeDeveloperDirs()];
+  return candidates.some((dir) => dir !== undefined && existsSync(join(dir, "usr", "bin", "simctl")));
+}
+
+/** Every `Xcode*.app` in /Applications, such as a beta, since `simctl` works from any of them. */
+function installedXcodeDeveloperDirs(): string[] {
+  try {
+    return readdirSync("/Applications")
+      .filter((name) => name.startsWith("Xcode") && name.endsWith(".app"))
+      .map((name) => join("/Applications", name, "Contents", "Developer"));
+  } catch {
+    return [];
+  }
+}
+
+function selectedDeveloperDir(): string | undefined {
+  try {
+    return readlinkSync("/var/db/xcode_select_link");
+  } catch {
+    return undefined;
+  }
 }
 
 /** `serve-sim`'s CLI, outside `app.asar` in a packaged app: a utility process cannot load its native addon from the archive. */
