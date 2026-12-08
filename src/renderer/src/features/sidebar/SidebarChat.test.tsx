@@ -177,66 +177,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
-  it("renders the compact Active/Folders icon toggle outside the chat nav and switches views", async () => {
-    renderChatSidebar();
-
-    const activeTab = screen.getByRole("tab", { name: "Active" });
-    const foldersTab = screen.getByRole("tab", { name: "Folders" });
-    const chatNav = screen.getByRole("navigation");
-    expect(chatNav.contains(activeTab)).toBe(false);
-    expect(activeTab.getAttribute("data-sidebar-list-view")).toBe("active");
-    expect(foldersTab.getAttribute("data-sidebar-list-view")).toBe("folders");
-    expect(activeTab.getAttribute("aria-selected")).toBe("true");
-
-    fireEvent.pointerDown(foldersTab, { button: 0 });
-    fireEvent.click(foldersTab);
-    await waitFor(() => {
-      expect(foldersTab.getAttribute("aria-selected")).toBe("true");
-      expect(screen.getByText("Projects")).toBeTruthy();
-    });
-
-    fireEvent.pointerDown(activeTab, { button: 0 });
-    fireEvent.click(activeTab);
-    await waitFor(() => {
-      expect(activeTab.getAttribute("aria-selected")).toBe("true");
-    });
-  });
-
-  it("keeps live bot sessions collapsed by default and toggles them on bot click and indicator click", async () => {
-    const { onSelectAgent } = renderChatSidebar();
-
-    const toggle = screen.getByRole("button", { name: /Builder/i, expanded: false });
-    expect(toggle.getAttribute("data-thread-count")).toBe("2");
-    expect(screen.queryByRole("button", { name: /Sidebar compact toggle/i })).toBeNull();
-
-    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
-
-    // Clicking the bot selects it and expands its sessions.
-    fireEvent.click(builderRow);
-    expect(onSelectAgent).toHaveBeenCalledWith("builder");
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy();
-    });
-
-    // Clicking the bot again collapses its sessions.
-    fireEvent.click(builderRow);
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(screen.queryByRole("button", { name: /Sidebar compact toggle/i })).toBeNull();
-    });
-
-    // Clicking the indicator pill toggles sessions without calling onSelectAgent again.
-    const callsBeforePill = onSelectAgent.mock.calls.length;
-    fireEvent.click(toggle);
-    expect(onSelectAgent).toHaveBeenCalledTimes(callsBeforePill);
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy();
-    });
-  });
-
+describe("SidebarChat bot session preview card", () => {
   it("opens the hover preview card after THREAD_CARD_OPEN_DELAY (250ms)", async () => {
     vi.useFakeTimers();
     renderChatSidebar();
@@ -249,12 +190,11 @@ describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
 
     await vi.advanceTimersByTimeAsync(50);
     expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy();
-    expect(screen.getByText("Sidebar compact toggle")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Sidebar compact toggle");
   });
 
   it("opens the hover preview card while the sessions show under the bot", async () => {
     renderChatSidebar();
-    fireEvent.click(screen.getByRole("button", { name: /Builder/i, expanded: false }));
     await waitFor(() => expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy());
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
     fireEvent.pointerEnter(builderRow);
@@ -264,11 +204,9 @@ describe("SidebarChat compact header toggle and collapsed bot sessions", () => {
 });
 
 describe("SidebarChat session tree in the bot list", () => {
-  async function renderFolders() {
-    const calls = renderChatSidebar(treeThreads);
-    fireEvent.click(screen.getByRole("tab", { name: "Folders" }));
-    // Builder is in a folder, which is closed at first.
-    fireEvent.click(await screen.findByRole("button", { name: /Projects/, expanded: false }));
+  async function renderFolders(threads: readonly ThreadItem[] = treeThreads) {
+    const calls = renderChatSidebar(threads);
+    // Builder is in a folder, which is open at first.
     await screen.findByRole("list", { name: /Builder/i });
     return calls;
   }
@@ -301,10 +239,7 @@ describe("SidebarChat session tree in the bot list", () => {
   });
 
   it("hides and shows the sessions of a bot with two sessions when its row is clicked", async () => {
-    const calls = renderChatSidebar(builderThreads);
-    fireEvent.click(screen.getByRole("tab", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Projects/, expanded: false }));
-    await screen.findByRole("list", { name: /Builder/i });
+    const calls = await renderFolders(builderThreads);
     const titles = () =>
       [...screen.getByRole("list", { name: /Builder/i }).querySelectorAll(".sidebar-tree-title")].map(
         (title) => title.textContent,
@@ -368,7 +303,7 @@ describe("SidebarChat session tree in the bot list", () => {
   });
 });
 
-describe("SidebarChat Active shelf headers", () => {
+describe("SidebarChat session shelf headers", () => {
   it("closes and opens a shelf on its header click and keeps the state", async () => {
     renderChatSidebar(builderThreads, true);
     const header = await waitFor(() => {
@@ -524,7 +459,7 @@ describe("SidebarChat Active shelf headers", () => {
     });
   });
 
-  it("groups multiple sessions of the same bot under one branch tree in Active shelves", async () => {
+  it("groups multiple sessions of the same bot under one branch tree in a shelf", async () => {
     const now = Date.now();
     const onOpen = vi.fn();
     const [firstAgent, secondAgent] = sampleAgents;

@@ -14,11 +14,8 @@ import { createSidebarDragEngine } from "./createSidebarDragEngine";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
 import {
   parseSidebarSnooze,
-  SIDEBAR_DOCK_FOLDERS_VIEW_ID,
   SIDEBAR_DOCK_NONE_ID,
   SIDEBAR_DOCK_OPEN_PREFIX,
-  SIDEBAR_DOCK_WORKING_ID,
-  type SidebarChatListView,
   type SidebarProps,
   sidebarChatOrderSortsSections,
   sidebarSnoozeMarker,
@@ -142,28 +139,28 @@ export function createSidebarScope(props: SidebarProps) {
    */
   const startCreateSection = (agentId?: string, parentId?: string) => {
     setListFilter(SIDEBAR_NO_LIST_FILTER);
-    // Only the "Folders" view of the chat list shows folders, so the new folder's name editor shows there.
-    if (props.pages !== undefined) setChatListView("folders");
     startCreateSectionEditor(agentId, parentId);
   };
   let agentList: HTMLElement | undefined;
 
   /**
-   * The dock of the chat sidebar: "Working", each folder at the top of the layout, and "Settled" (the
-   * chats in no folder). Each group opens and closes by itself. The other sections keep their own collapse.
+   * The dock of the chat sidebar: each folder at the top of the layout, and "No folder". Each group
+   * opens and closes by itself. The other sections keep their own collapse.
    */
   const dockActive = () => props.pages !== undefined;
   const dockHolds = (sectionId: string) =>
     dockActive() &&
-    (sectionId === SIDEBAR_DOCK_WORKING_ID ||
-      sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ||
+    (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ||
       (customSectionById().has(sectionId) && sectionParent(sectionId) === null));
+  /** A marker of an older version for its "Working" group, which says nothing about the folders. */
+  const oldWorkingMarker = `${SIDEBAR_DOCK_OPEN_PREFIX}dock:working`;
   const dockMarker = (sectionId: string) =>
     sectionId === SIDEBAR_DOCK_NONE_ID || sectionId.startsWith(SIDEBAR_DOCK_OPEN_PREFIX);
-  /** The open groups of the dock, empty when the user closed all of them. "Working" by default. */
+  /** The open groups of the dock, empty when the user closed all of them. All of them by default. */
   const dockOpenGroups = createMemo<readonly string[]>(() => {
-    const markers = props.collapsedSectionIds.filter(dockMarker);
-    if (markers.length === 0) return [SIDEBAR_DOCK_WORKING_ID];
+    const markers = props.collapsedSectionIds.filter((id) => dockMarker(id) && id !== oldWorkingMarker);
+    if (markers.length === 0)
+      return [...[...customSectionById().keys()].filter(dockHolds), SIDEBAR_UNASSIGNED_SECTION_ID];
     return markers
       .filter((marker) => marker !== SIDEBAR_DOCK_NONE_ID)
       .map((marker) => marker.slice(SIDEBAR_DOCK_OPEN_PREFIX.length));
@@ -189,12 +186,6 @@ export function createSidebarScope(props: SidebarProps) {
   const sectionIsCollapsed = (sectionId: string) =>
     dockHolds(sectionId) ? !dockOpenGroups().includes(sectionId) : layoutSectionIsCollapsed(sectionId);
 
-  /** The view of the chat list: "Active" by state, or "Folders". It is saved with the collapsed sections. */
-  const chatListView = (): SidebarChatListView =>
-    props.collapsedSectionIds.includes(SIDEBAR_DOCK_FOLDERS_VIEW_ID) ? "folders" : "active";
-  const setChatListView = (view: SidebarChatListView) => {
-    if (chatListView() !== view) props.onToggleSection(SIDEBAR_DOCK_FOLDERS_VIEW_ID);
-  };
   /** A clock for the snoozes: a snooze ends by itself, so the list reads the time again once a minute. */
   const [snoozeClock, setSnoozeClock] = createSignal(Date.now());
   const snoozeTimer = setInterval(() => setSnoozeClock(Date.now()), 60_000);
@@ -355,6 +346,7 @@ export function createSidebarScope(props: SidebarProps) {
     openAgentTreeThreads,
     toggleAgentTreeThreads,
     assignChatSection,
+    assignedSectionId,
     cancelSectionEditor,
     closeDelete,
     confirmDelete,
@@ -365,10 +357,8 @@ export function createSidebarScope(props: SidebarProps) {
     channelDeleteTarget,
     deleting,
     chatIsUnread,
-    chatListView,
     chatPinnedItems,
     chatsDraggable,
-    setChatListView,
     snoozeAgent,
     snoozedAgents,
     snoozeClock,

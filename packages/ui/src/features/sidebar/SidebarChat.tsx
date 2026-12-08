@@ -6,10 +6,11 @@
  * pill. Collapsed, it is a dock: the same buttons, the faces of the chats, the usage rings and the
  * pill in a column.
  *
- * The open chat list is one scroll (see `SidebarChatDock`): the pinned chats and "Needs you", then the
- * groups with quiet headings in line with the rows: "Working", each folder, "Settled". A floating
- * button under the list counts the unread chats out of view and goes to the next one. The "All
- * machines" view keeps the same list for the chats of every server, with machine chips on top.
+ * The open chat list is one scroll: the session shelves by state (`SidebarThreadShelves`: Pinned,
+ * Needs you, Working, Done, Snoozed), then each folder with its chats and "No folder"
+ * (`SidebarChatDock`). A floating button under the list counts the unread chats out of view and goes
+ * to the next one. The "All machines" view keeps the same list for the chats of every server, with
+ * machine chips on top.
  */
 
 import {
@@ -18,18 +19,15 @@ import {
   CheckCheck,
   ChevronDown,
   CircleFadingArrowUp,
-  Clock3,
   Cloud,
   ContextMenu,
   DropdownMenu,
-  Folder,
   FolderPlus,
   Globe2,
   Hash,
   MotionTooltip,
   Plus,
   Search,
-  SlidingTabs,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -292,11 +290,10 @@ function MergedNoticesButton() {
 }
 
 /**
- * The top row. It also moves the window. On the desktop the Active/Folders switch sits at the
- * inline-start edge (clear of the macOS traffic lights), while Update, Reconnect, Search and New
- * share one quiet 26px scale at the inline-end edge. The sidebar toggle is in the header of the
- * chat or page (`SidebarToggle`), so it stays in one place when the sidebar closes. A phone keeps
- * the large title and leaves the switch in the row.
+ * The top row. It also moves the window. On the desktop Update, Reconnect, Search and New share one
+ * quiet 26px scale at the inline-end edge, clear of the macOS traffic lights. The sidebar toggle is in
+ * the header of the chat or page (`SidebarToggle`), so it stays in one place when the sidebar closes.
+ * A phone keeps the large title.
  */
 function SidebarChatTopbar(topProps: {
   pages: SidebarPages;
@@ -307,7 +304,7 @@ function SidebarChatTopbar(topProps: {
   const { props } = useSidebarScope();
   const { t } = useText();
   const platform = () => topProps.pages.shortcutPlatform;
-  /** Desktop open row: switch on the left, actions on the right. A phone keeps the large-title row. */
+  /** Desktop open row: the actions on the right. A phone keeps the large-title row. */
   const desktop = () => topProps.title === undefined;
   const bothNotices = () => Boolean(props.serverUpdate && props.reconnect);
   return (
@@ -336,7 +333,6 @@ function SidebarChatTopbar(topProps: {
                 </span>
               )}
             </Show>
-            <SidebarListViewSwitch />
             <UpdateButton />
             <RoundButton
               label={t("sidebar.chat.search")}
@@ -351,7 +347,6 @@ function SidebarChatTopbar(topProps: {
           </>
         }
       >
-        <SidebarListViewSwitch />
         <div class="sidebar-chat-top-end">
           <Show when={props.serverUpdate || props.reconnect}>
             <div class="sidebar-chat-status-split">
@@ -517,47 +512,8 @@ function SidebarSearchField(fieldProps: { onOpen: () => void }) {
   );
 }
 
-/**
- * Compact segmented icon toggle in the sidebar top toolbar: Clock for "Active" (grouped by state:
- * Working, Done, Snoozed, Settled) and Folder for "Folders" (grouped by folder).
- */
-function SidebarListViewSwitch() {
-  const { chatListView, setChatListView } = useSidebarScope();
-  const { t } = useText();
-  return (
-    <div class="sidebar-list-view-switch no-drag">
-      <SlidingTabs.Root
-        value={chatListView()}
-        onChange={(value: string) => setChatListView(value === "folders" ? "folders" : "active")}
-      >
-        <SlidingTabs.List class="sidebar-list-view-tabs" aria-label={t("sidebar.listView.label")}>
-          <SlidingTabs.Trigger
-            value="active"
-            class="sidebar-list-view-tab"
-            data-sidebar-list-view="active"
-            aria-label={t("sidebar.listView.active")}
-            title={t("sidebar.listView.active")}
-          >
-            <Clock3 aria-hidden="true" />
-          </SlidingTabs.Trigger>
-          <SlidingTabs.Trigger
-            value="folders"
-            class="sidebar-list-view-tab"
-            data-sidebar-list-view="folders"
-            aria-label={t("sidebar.listView.folders")}
-            title={t("sidebar.listView.folders")}
-          >
-            <Folder aria-hidden="true" />
-          </SlidingTabs.Trigger>
-        </SlidingTabs.List>
-      </SlidingTabs.Root>
-    </div>
-  );
-}
-
 function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => void }) {
   const {
-    chatListView,
     dropSidebarNativeDrag,
     draggingKind,
     handleListDragLeave,
@@ -575,7 +531,6 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
   const recent = useRecentChats();
   const groups = useSidebarChatDockGroups(recent);
   const dockOpen = useSidebarDockOpenState(groups);
-  const activeThreads = () => (chatListView() === "active" ? props.activeThreads : undefined);
   const [listElement, setListElement] = createSignal<HTMLElement>();
   return (
     <nav
@@ -607,7 +562,8 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             />
             <SidebarSearchField onOpen={props.onOpenSearch} />
           </Show>
-          <Show when={!activeThreads()}>
+          {/* The "Pinned" shelf holds the pinned chats, so the tile and the pinned group show only without shelves. */}
+          <Show when={!props.activeThreads}>
             <SidebarFeaturedAgent />
           </Show>
           <Show
@@ -625,7 +581,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
                 >
                   <SidebarEmptyState />
                 </Show>
-                <Show when={!activeThreads()}>
+                <Show when={!props.activeThreads}>
                   <SidebarPinnedGroup />
                 </Show>
               </>
@@ -633,17 +589,10 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
           >
             {(view) => <SidebarMachineNotices view={view()} />}
           </Show>
-          <Show
-            when={activeThreads()}
-            fallback={
-              <>
-                <SidebarChatNeedsYou chats={groups().waiting} />
-                <SidebarChatDock groups={groups()} open={dockOpen} />
-              </>
-            }
-          >
+          <Show when={props.activeThreads} fallback={<SidebarChatNeedsYou chats={groups().waiting} />}>
             {(model) => <SidebarThreadShelves chats={recent()} model={model()} />}
           </Show>
+          <SidebarChatDock groups={groups()} open={dockOpen} />
         </div>
       </div>
       {/* The free area takes the room under a short list. */}

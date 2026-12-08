@@ -85,19 +85,6 @@ function FullTreeApp() {
   onSettled(() => {
     document.documentElement.dataset.openbotColorScheme = "light";
     void window.openbot?.setAppAppearancePreference({ appearance: "light" });
-    // The tree lives on the Folders list (the full bot rows), so open that view as the user would.
-    let opened = false;
-    const observer = new MutationObserver(() => {
-      if (opened) return;
-      const tab = document.querySelector<HTMLElement>('[data-sidebar-list-view="folders"]');
-      if (tab) {
-        opened = true;
-        tab.click();
-        observer.disconnect();
-      }
-    });
-    observer.observe(document.body, { subtree: true, childList: true });
-    return () => observer.disconnect();
   });
   return (
     <div style={{ height: "100vh" }}>

@@ -73,7 +73,7 @@
   visibility: hidden;
 }
 
-/* In the open chat list (Active/Folders), reserve space at the trailing edge of rows that have
+/* In the open chat list, reserve space at the trailing edge of rows that have
    sessions so the indicator pill never collides with the unread dot, spinner, or server mark. */
 .sidebar-chat-item {
   position: relative;
@@ -84,24 +84,12 @@
   inset-inline-end: 8px;
 }
 
-.sidebar-chat-item:has(> .sidebar-chat-card) > .sidebar-threads-toggle {
-  top: 19px;
-}
-
 /* Keep the pill in one column, including on rows that have no session toggle. */
 .sidebar-chat
 .sidebar-chat-row.ui-button:not(.sidebar-chat-tree):is(
   .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row
 ) {
   padding-inline-end: 46px;
-}
-
-.sidebar-chat
-  .sidebar-chat-row.sidebar-chat-card.ui-button:is(
-    .sidebar-chat-item:has(> .sidebar-threads-toggle) > .sidebar-chat-row
-  ) {
-  /* The working card border occupies one pixel of the trailing space. */
-  padding-inline-end: 45px;
 }
 
 /* The threads sit under the name, past the face. */

@@ -112,7 +112,7 @@ function useAgentMenuActions(agent: MobileAgent) {
         );
       });
   };
-  // A snooze puts the agent in "Snoozed" of the "Active" list until the time; it wakes up by itself.
+  // A snooze puts the agent in the "Snoozed" lane until the time; it wakes up by itself.
   const isSnoozed = useChatListView((state) => (state.snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0) > Date.now());
   const handleSnooze = (choice: "hour" | "tomorrow" | "week") => {
     snoozeAgent(agent.serverId, agent.id, snoozeUntil(choice));

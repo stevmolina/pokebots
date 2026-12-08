@@ -17,7 +17,7 @@ import {
 } from "@/features/workspace/components/use-agent-activity";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
-import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
+import { type MobileSidebarItem, mobileSidebarItemKey } from "@/features/workspace/model/sidebar-layout";
 import { useBarTop } from "@/shared/lib/native-bar";
 import { useText } from "@/shared/lib/text";
 
@@ -44,7 +44,7 @@ function railEntries(
     ...pinnedChannels.map((channel): RailEntry => ({ kind: "channel", key: `pin:${channel.id}`, channel })),
   ];
   for (const item of items) {
-    if (item.kind === "agent") entries.push({ kind: "agent", key: `agent:${item.id}`, agent: item.agent });
+    if (item.kind === "agent") entries.push({ kind: "agent", key: mobileSidebarItemKey(item), agent: item.agent });
     else if (item.kind === "channel")
       entries.push({ kind: "channel", key: `channel:${item.id}`, channel: item.channel });
     else if (entries.length > 0) entries.push({ kind: "divider", key: `${item.kind}:${item.id}` });

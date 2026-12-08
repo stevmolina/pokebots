@@ -41,7 +41,6 @@ import {
   useChatDropTarget,
 } from "@/features/agents/components/chat-drag";
 import { ChatListRail } from "@/features/agents/components/chat-list-rail";
-import { ChatListViewSwitch } from "@/features/agents/components/chat-list-view-switch";
 import { EmptyAgentsScene, type WelcomeHandOff } from "@/features/agents/components/empty-agents-scene";
 import {
   HOME_CARD_RADIUS,
@@ -107,9 +106,11 @@ import {
   isMobileGroupHeading,
   MOBILE_CHAT_ORDERS,
   type MobileChatOrder,
+  type MobileLane,
   type MobileSidebarItem,
   mobileChatOrderSortsSections,
   mobileLaneItems,
+  mobileSidebarItemKey,
   mobileSidebarItems,
   mobileUnreadItems,
   mobileWaitingItems,
@@ -254,11 +255,14 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
   scrolling,
   holdOpen,
   lane,
+  folderName,
   snoozedUntil,
   now,
 }: ChatRowTarget & {
-  /** The lane of an agent row: a working card, or a faint snoozed row with the time left. */
-  lane?: "working" | "snoozed" | undefined;
+  /** The lane of an agent row above the folders. Unset for a folder row. */
+  lane?: MobileLane | undefined;
+  /** The folder of a lane row. */
+  folderName?: string | undefined;
   snoozedUntil?: number | undefined;
   /** The minute clock, for the time a card has worked or a snooze has left. */
   now?: number | undefined;
@@ -284,6 +288,7 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
               scrolling={scrolling}
               index={index}
               lane={lane}
+              folderName={folderName}
               snoozedUntil={snoozedUntil}
               now={now}
               liveThreads
@@ -347,10 +352,6 @@ function changeChatOrder(order: MobileChatOrder): void {
 }
 
 const NO_CHAT_IDS: ReadonlySet<string> = new Set();
-
-function listItemKey(item: MobileSidebarItem) {
-  return `${item.kind}:${item.id}`;
-}
 
 const HEADER_RIPPLE = { borderless: true, radius: 20 } as const;
 /**
@@ -582,10 +583,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return activeAgents.filter((agent) => !pinned.has(agent.id) && agent.id !== heroAgent?.id);
   }, [activeAgents, pinnedAgentIds, heroAgent]);
   const sidebar = sidebarByServer[activeServer.id];
-  // A waiting agent leaves its section for "Needs you". A pinned agent stays in its tile, which shows the same badge.
+  // A waiting agent shows in "Needs you" and in its section. A pinned agent stays in its tile, which shows the same badge.
   const waitingAgentIds = useWaitingAgentIds();
-  // As on the desktop, an agent at work leaves its folder for "Working", and an agent that finished with
-  // a reply the user did not read goes to "Done". Both go back to their folder after that.
+  // As on the desktop, an agent at work also shows in "Working", and an agent that finished with a reply
+  // the user did not read also shows in "Done".
   const workingAgentIds = useWorkingAgentIds();
   // Loads the read marks of the agents' side threads for their badges. As on the desktop, an unread
   // reply in a side thread also puts its agent in "Done", but adds no number to the count of a folder.
@@ -596,7 +597,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [unreadAgentIds, threadUnread],
   );
   // This phone's own choice. "Recent activity" sorts each section by last activity with unread chats
-  // on top. "Unread in a group" takes the unread chats out of their sections, under "Needs you";
+  // on top. "Unread in a group" takes the unread channels out of their sections, under the lanes;
   // "Unread first in folders" puts them first in each section. None of them changes the layout.
   const chatOrder = useChatOrderPreference((state) => state.order);
   // The manual order does not read the unread state, so a read does not build the list again.
@@ -610,8 +611,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           ]),
     [chatOrder, unreadAgentIds, openChannels],
   );
-  // "Active" | "Folders" over the list, and the snoozed agents: this phone's own choice, as on the desktop.
-  const chatListView = useChatListView((state) => state.view);
+  // The snoozed agents: this phone's own choice, as on the desktop.
   const snoozes = useChatListView((state) => state.snoozes);
   const snoozeNow = useMinuteClock();
   const [dragging, setDragging] = useState(false);
@@ -621,29 +621,24 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
+    // The lanes on top are a view of the agents by state. The folders below always hold every chat, so
+    // they do not move when an agent starts, waits or finishes.
     const laneAgents = unpinnedAgents.filter((agent) => !waitingAgentIds.has(agent.id));
-    // "Folders" shows every chat in its folder; only "Needs you" stays on top.
-    const lanes = chatListView === "active";
     const snoozeEnd = (agent: MobileAgent) => snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0;
-    const workingAgents = lanes ? laneAgents.filter((agent) => workingAgentIds.has(agent.id)) : [];
+    const workingAgents = laneAgents.filter((agent) => workingAgentIds.has(agent.id));
     // As on the desktop, a working agent stays in "Working"; the snooze that ends first is first.
-    const snoozedAgents = lanes
-      ? laneAgents
-          .filter((agent) => !workingAgentIds.has(agent.id) && snoozeEnd(agent) > snoozeNow)
-          .sort((a, b) => snoozeEnd(a) - snoozeEnd(b))
-      : [];
+    const snoozedAgents = laneAgents
+      .filter((agent) => !workingAgentIds.has(agent.id) && snoozeEnd(agent) > snoozeNow)
+      .sort((a, b) => snoozeEnd(a) - snoozeEnd(b));
     const snoozedIds = new Set(snoozedAgents.map((agent) => agent.id));
-    const doneAgents = lanes
-      ? laneAgents.filter(
-          (agent) => !workingAgentIds.has(agent.id) && !snoozedIds.has(agent.id) && unreadAgentIdSet.has(agent.id),
-        )
-      : [];
-    const laned = new Set([...workingAgents, ...snoozedAgents, ...doneAgents].map((agent) => agent.id));
-    const listedAgents = laneAgents.filter((agent) => !laned.has(agent.id));
+    const doneAgents = laneAgents.filter(
+      (agent) => !workingAgentIds.has(agent.id) && !snoozedIds.has(agent.id) && unreadAgentIdSet.has(agent.id),
+    );
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
-    const unread = unreadChatIds;
-    const grouped = chatOrder === "unread-group";
-    const next = [
+    // Only channels go to "Unread": an unread agent is in a lane already.
+    const groupedChannels =
+      chatOrder === "unread-group" ? listedChannels.filter((channel) => unreadChatIds.has(channel.id)) : [];
+    const groups = [
       ...mobileWaitingItems(
         layout,
         unpinnedAgents.filter((agent) => waitingAgentIds.has(agent.id)),
@@ -651,18 +646,20 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ...mobileLaneItems("working", layout, workingAgents),
       ...mobileLaneItems("snoozed", layout, snoozedAgents),
       ...mobileLaneItems("done", layout, doneAgents),
-      ...(grouped
-        ? mobileUnreadItems(
-            layout,
-            listedAgents.filter((agent) => unread.has(agent.id)),
-            listedChannels.filter((channel) => unread.has(channel.id)),
-          )
+      ...mobileUnreadItems(layout, groupedChannels),
+    ];
+    const folders = mobileSidebarItems(layout, unpinnedAgents, listedChannels, undefined, t, {
+      recent: chatOrder === "recent",
+      unreadFirst: chatOrder === "recent" || chatOrder === "unread-first" ? unreadChatIds : null,
+      aside: new Set(groupedChannels.map((channel) => channel.id)),
+    });
+    const next: MobileSidebarItem[] = [
+      ...groups,
+      // With no layout, no folder header separates the chats from the last group above them.
+      ...(!layout && groups.length > 0 && folders.length > 0
+        ? [{ kind: "chats" as const, id: "chats", count: folders.length }]
         : []),
-      ...mobileSidebarItems(layout, listedAgents, listedChannels, undefined, t, {
-        recent: chatOrder === "recent",
-        unreadFirst: chatOrder === "recent" || chatOrder === "unread-first" ? unread : null,
-        aside: grouped ? unread : null,
-      }),
+      ...folders,
     ];
     heldItems.current = next;
     return next;
@@ -677,7 +674,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     chatOrder,
     unreadChatIds,
     dragging,
-    chatListView,
     snoozes,
     snoozeNow,
     t,
@@ -796,7 +792,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // Collapse keeps stable list cells and changes their heights on the UI thread.
   // Enable cell reflow again when a host layout update moves agents or sections.
   const [collapseLayout, setCollapseLayout] = useState<SidebarLayoutSnapshot | null>(null);
-  // The rows that a closed folder hides: its chats, and the folders in it with their chats.
+  // The keys of the rows that a closed folder hides: its chats, and the folders in it with their chats.
+  // A lane row of the same agent has another key, so it stays.
   const collapsedRowIds = useMemo(() => {
     const ids = new Set<string>();
     let sectionCollapsed = false;
@@ -804,9 +801,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       if (isMobileGroupHeading(item)) sectionCollapsed = false;
       else if (item.kind === "section") {
         const hidden = item.ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId));
-        if (hidden) ids.add(item.id);
+        if (hidden) ids.add(mobileSidebarItemKey(item));
         sectionCollapsed = hidden || collapsedSectionIds.has(item.id);
-      } else if (sectionCollapsed) ids.add(item.id);
+      } else if (sectionCollapsed) ids.add(mobileSidebarItemKey(item));
     }
     return ids;
   }, [items, collapsedSectionIds]);
@@ -899,6 +896,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             count={item.count}
           />
         </AgentListRowReveal>
+      ) : item.kind === "chats" ? (
+        <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
+          <CalmGroupLabel title={t("mobile.workspace.section.agents")} count={item.count} />
+        </AgentListRowReveal>
       ) : item.kind === "unread" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
           {calm ? (
@@ -908,7 +909,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           )}
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
-        <CollapsingRow collapsed={collapsedRowIds.has(item.id)}>
+        <CollapsingRow collapsed={collapsedRowIds.has(mobileSidebarItemKey(item))}>
           <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
             <SectionDropTarget sectionId={item.id}>
               <SidebarSectionHeader
@@ -935,7 +936,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           channelAgents={channelAgents}
           index={index + rowOffset}
           reveal={listReveal}
-          collapsed={collapsedRowIds.has(item.id)}
+          collapsed={collapsedRowIds.has(mobileSidebarItemKey(item))}
           scrolling={scrolling}
           holdOpen={holdOpen}
         />
@@ -943,11 +944,12 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         <TransitioningChatRow
           agent={item.agent}
           lane={item.lane}
+          folderName={item.folder}
           snoozedUntil={item.lane === "snoozed" ? snoozes[snoozeKey(item.agent.serverId, item.agent.id)] : undefined}
-          now={item.lane ? snoozeNow : undefined}
+          now={item.lane === "working" || item.lane === "snoozed" ? snoozeNow : undefined}
           index={index + rowOffset}
           reveal={listReveal}
-          collapsed={collapsedRowIds.has(item.id)}
+          collapsed={collapsedRowIds.has(mobileSidebarItemKey(item))}
           scrolling={scrolling}
           holdOpen={holdOpen}
         />
@@ -1279,7 +1281,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   // Keep the native header inset even when short content cannot scroll or bounce.
                   contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
                   data={items}
-                  keyExtractor={listItemKey}
+                  keyExtractor={mobileSidebarItemKey}
                   renderItem={renderItem}
                   initialNumToRender={LIST_BATCH}
                   maxToRenderPerBatch={scrolling ? LIST_SCROLL_BATCH : LIST_BATCH}
@@ -1354,7 +1356,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                             ))
                           : null}
                       </PinnedAgentsGrid>
-                      {hasSelectedServer && !sidebar?.error && activeAgents.length > 0 ? <ChatListViewSwitch /> : null}
                       <HomeCardTop
                         card={homeCard}
                         background={cardBackground}

@@ -8,7 +8,6 @@ import { SidebarStorageCard } from "@pokebots/ui/features/sidebar/SidebarStorage
 import { normalizeSidebarPinnedItems, type SidebarPinnedItem } from "@pokebots/ui/features/sidebar/sidebar-pins";
 import type { SidebarThreadPreference } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import {
-  SIDEBAR_DOCK_FOLDERS_VIEW_ID,
   SIDEBAR_HIDDEN_GROUP_OPEN_ID,
   type SidebarAgentState,
   type SidebarAgentThreads,
@@ -970,9 +969,8 @@ const unifiedPreferences = new Map<string, SidebarThreadPreference>([
 ]);
 
 /**
- * The unified rows: Folders and Active share one row. Three machines, so each row marks its machine.
- * Sessions sit under their bot. Active holds Needs you, Working, Done, Snoozed and Settled rows.
- * The view switch at the top moves between the two views.
+ * The unified list: the session shelves, then the folders. Three machines, so each row marks its
+ * machine. Sessions sit under their bot, the settled one only there.
  */
 export const UnifiedRows: Story = {
   args: {
@@ -982,7 +980,6 @@ export const UnifiedRows: Story = {
     })),
     pages: storySidebarPages(),
     pinnedItems: [],
-    collapsedSectionIds: [SIDEBAR_DOCK_FOLDERS_VIEW_ID],
     chatServer: { id: "local", name: "Personal VPS", logoUrl: null, kind: "local" },
     serverMenu: {
       servers: unifiedServers,

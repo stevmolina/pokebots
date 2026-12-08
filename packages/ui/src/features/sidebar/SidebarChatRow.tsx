@@ -25,12 +25,7 @@ import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { useSidebarMachineMarks } from "./SidebarMachineFilter";
-import {
-  SIDEBAR_WAIT_ACTION,
-  SIDEBAR_WAIT_TITLE,
-  sidebarAgentStateLabel,
-  sidebarElapsedTime,
-} from "./sidebar-filtering";
+import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
 import { sidebarBotRowClick } from "./sidebar-thread-list";
@@ -68,8 +63,6 @@ interface ChatView {
   extraLabel: string;
   /** When the last message came, as the phone list shows it at the end of the row. */
   time: string;
-  /** When the chat last changed, for the elapsed time of a working card. */
-  since: string | null | undefined;
   /** The agent works now: the phone list marks its face with a dot. */
   present: boolean;
   avatar: () => JSX.Element;
@@ -163,9 +156,6 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: ()
     get time() {
       return sidebarChatTime(agent().updatedAt, format);
     },
-    get since() {
-      return agent().updatedAt;
-    },
     get present() {
       return state()?.kind === "working";
     },
@@ -248,9 +238,6 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     get time() {
       return sidebarChatTime(channel().lastMessage?.at, format);
     },
-    get since() {
-      return channel().lastMessage?.at;
-    },
     get present() {
       return channel().activeTasks > 0;
     },
@@ -269,10 +256,8 @@ export function SidebarChatRow(rowProps: {
   chat: SidebarChatItem;
   look: SidebarChatLook;
   pinned?: boolean;
-  /** Text in place of the time at the end of a row, such as how long a snooze lasts. */
-  note?: string | undefined;
-  /** A working card: a rounded card with a spinner and the time since the chat last changed. */
-  card?: boolean | undefined;
+  /** The folder of the chat, quiet after its name, where the row shows away from its folder. */
+  folder?: string | undefined;
   /** A full row of the bot list, which can show the sessions of a bot under it. */
   tree?: boolean | undefined;
 }) {
@@ -286,8 +271,7 @@ export function SidebarChatRow(rowProps: {
           <SidebarChatView
             view={useAgentView(profile, pinned, () => rowProps.tree === true)}
             look={rowProps.look}
-            note={rowProps.note}
-            card={rowProps.card}
+            folder={rowProps.folder}
             tree={rowProps.tree}
           />
         )}
@@ -297,8 +281,7 @@ export function SidebarChatRow(rowProps: {
           <SidebarChatView
             view={useChannelView(summary, pinned)}
             look={rowProps.look}
-            note={rowProps.note}
-            card={rowProps.card}
+            folder={rowProps.folder}
             tree={rowProps.tree}
           />
         )}
@@ -310,12 +293,11 @@ export function SidebarChatRow(rowProps: {
 function SidebarChatView(viewProps: {
   view: ChatView;
   look: SidebarChatLook;
-  note?: string | undefined;
-  card?: boolean | undefined;
+  folder?: string | undefined;
   tree?: boolean | undefined;
 }) {
-  const { t, format } = useText();
-  const { snoozeClock, props: sidebarProps } = useSidebarScope();
+  const { t } = useText();
+  const { props: sidebarProps } = useSidebarScope();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
@@ -344,10 +326,10 @@ function SidebarChatView(viewProps: {
   const label = () =>
     [
       view.name,
+      viewProps.folder ?? "",
       view.preview.replace(/[.!?…]\s*$/u, ""),
       view.extraLabel || (view.unread ? t("sidebar.chat.unread") : ""),
       view.server ? t("sidebar.chat.server", { name: view.server.name }) : "",
-      viewProps.note ? t("sidebar.dock.snoozedUntil", { time: viewProps.note }) : "",
     ]
       .filter(Boolean)
       .join(". ");
@@ -362,7 +344,6 @@ function SidebarChatView(viewProps: {
           viewProps.look === "row" ? "sidebar-chat-row" : "sidebar-chat-face",
           {
             "sidebar-chat-active": view.active,
-            "sidebar-chat-card": viewProps.card === true,
             "sidebar-chat-tree": tree(),
           },
         ]}
@@ -388,19 +369,14 @@ function SidebarChatView(viewProps: {
             <strong class="sidebar-chat-name">
               {view.name}
               {view.nameMark?.()}
+              <Show when={viewProps.folder}>{(folder) => <span class="sidebar-folder-label">{folder()}</span>}</Show>
             </strong>
             <span class={["sidebar-chat-preview", { "sidebar-chat-preview-wait": view.waiting }]}>{view.preview}</span>
           </span>
         </Show>
-        <Show when={viewProps.card}>
-          <span class="sidebar-chat-card-status" aria-hidden="true">
-            <span class="sidebar-chat-spinner" />
-            <span class="sidebar-chat-elapsed">{sidebarElapsedTime(view.since, snoozeClock(), t, format)}</span>
-          </span>
-        </Show>
-        <Show when={viewProps.look === "row" && !viewProps.card && (viewProps.note ?? view.time)}>
-          <span class={["sidebar-chat-time", { "sidebar-chat-note": viewProps.note !== undefined }]} aria-hidden="true">
-            {viewProps.note ?? view.time}
+        <Show when={viewProps.look === "row" && view.time}>
+          <span class="sidebar-chat-time" aria-hidden="true">
+            {view.time}
           </span>
         </Show>
         {/* A row shows an unread reply in a bold name. Only the face of the dock keeps the dot. */}

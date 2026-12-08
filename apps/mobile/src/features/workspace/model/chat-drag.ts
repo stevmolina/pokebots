@@ -41,7 +41,7 @@ export interface PinnedTileFrame {
   rect: DragRect;
 }
 
-/** An entry of the list, in list order. A chat of "Needs you" has no section and takes no drop. */
+/** An entry of the list, in list order. A chat of "Unread" has no section and takes no drop. */
 export type ListFrame =
   | { kind: "section"; id: string; rect: DragRect; open: boolean }
   | { kind: "chat"; chat: SidebarPin; sectionId: string | null; rect: DragRect };

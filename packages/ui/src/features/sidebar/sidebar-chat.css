@@ -145,6 +145,20 @@
   flex-direction: column;
 }
 
+/* A line parts the session shelves from the folders under them. */
+.sidebar-dock:has(> .sidebar-dock-group) + .sidebar-dock {
+  margin-top: var(--openbot-space-3);
+  border-top: 1px solid var(--openbot-border);
+}
+
+/* The folder of a row in a session shelf, quiet after the name. A long name cuts it off first. */
+.sidebar-folder-label {
+  margin-inline-start: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-regular);
+}
+
 .sidebar-chat .sidebar-dock-head.ui-button {
   display: flex;
   width: 100%;
@@ -1592,64 +1606,9 @@
   }
 }
 
-/* Compact "Active" | "Folders" segmented icon toggle in the sidebar top toolbar (Option B). */
-.sidebar-list-view-switch {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  padding: 0;
-}
-
-.sidebar-list-view-tabs.ui-sliding-tabs {
-  display: inline-grid;
-  width: auto;
-  height: var(--sidebar-chat-control);
-  box-sizing: border-box;
-  grid-template-columns: repeat(2, 30px);
-  align-items: center;
-  gap: 0;
-  border-radius: var(--openbot-radius-pill);
-  padding: 3px;
-  background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
-  box-shadow: none;
-}
-
-.sidebar-list-view-tab.ui-sliding-tabs-trigger {
-  display: grid;
-  width: 30px;
-  min-width: 0;
-  height: 28px;
-  place-items: center;
-  overflow: hidden;
-  border-radius: var(--openbot-radius-pill);
-  padding: 0;
-  color: var(--openbot-text-secondary);
-  white-space: nowrap;
-}
-
-.sidebar-list-view-tab.ui-sliding-tabs-trigger[data-selected],
-.sidebar-list-view-tab.ui-sliding-tabs-trigger[aria-selected="true"] {
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
-  width: 15px;
-  height: 15px;
-}
-
-.sidebar-list-view-tabs .ui-sliding-tabs-pill {
-  top: 3px;
-  height: 28px;
-  box-sizing: border-box;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-card);
-}
-
-/* Desktop open row: the Active/Folders switch sits at inline-start (clear of macOS traffic lights),
- * while Update, Reconnect, Search and New share one quiet 26px scale at inline-end. At narrow
- * widths, dual notices collapse into one menu trigger and controls tighten slightly so nothing clips. */
+/* Desktop open row: Update, Reconnect, Search and New share one quiet 26px scale at inline-end, so the
+ * inline-start edge stays clear for the macOS traffic lights. At narrow widths, dual notices collapse
+ * into one menu trigger and controls tighten slightly so nothing clips. */
 .sidebar-chat-top[data-layout="desktop"] {
   container-name: sidebar-chat-top;
   container-type: inline-size;
@@ -1681,33 +1640,12 @@
   align-items: center;
 }
 
-.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs.ui-sliding-tabs {
-  height: 28px;
-  grid-template-columns: repeat(2, 26px);
-  padding: 3px;
-}
-
-.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
-  width: 26px;
-  height: 22px;
-}
-
-.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs .ui-sliding-tabs-pill {
-  top: 3px;
-  height: 22px;
-}
-
 .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round svg {
   width: 15px;
   height: 15px;
 }
 
 .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-reconnect svg {
-  width: 14px;
-  height: 14px;
-}
-
-.sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger svg {
   width: 14px;
   height: 14px;
 }
@@ -1788,14 +1726,6 @@
 
 /* Near LEFT_PANEL_MIN (240px on macOS -> 148px content-box), trim 2px per control so reconnect fits cleanly. */
 @container sidebar-chat-top (max-width: 160px) {
-  .sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tabs.ui-sliding-tabs {
-    grid-template-columns: repeat(2, 24px);
-  }
-
-  .sidebar-chat-top[data-layout="desktop"] .sidebar-list-view-tab.ui-sliding-tabs-trigger {
-    width: 24px;
-  }
-
   .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-round {
     width: 24px;
     height: 24px;
@@ -1805,103 +1735,6 @@
   .sidebar-chat-top[data-layout="desktop"] .sidebar-chat-status-trigger {
     padding: 0 5px;
   }
-}
-
-/* "Working" of the "Active" view: each bot is a rounded card with a spinner and the time it has run. */
-.sidebar-chat-rows-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-block: 2px 4px;
-}
-
-.sidebar-chat .sidebar-chat-row.sidebar-chat-card.ui-button {
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface-raised);
-  padding: 9px 12px 9px 10px;
-}
-
-.sidebar-chat .sidebar-chat-row.sidebar-chat-card.ui-button:hover {
-  background: var(--openbot-bg-control-hover);
-}
-
-.sidebar-chat .sidebar-chat-card.sidebar-chat-active.ui-button,
-.sidebar-chat .sidebar-chat-card.sidebar-chat-active.ui-button:hover {
-  border-color: var(--openbot-border-strong);
-  background: var(--openbot-bg-control-active);
-}
-
-.sidebar-chat-card-status {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  align-self: stretch;
-  justify-content: space-between;
-  gap: 4px;
-  padding-block: 2px;
-}
-
-.sidebar-chat-spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid color-mix(in srgb, var(--openbot-accent) 22%, transparent);
-  border-top-color: var(--openbot-accent);
-  border-radius: var(--openbot-radius-pill);
-  animation: sidebar-chat-spin 0.9s linear infinite;
-}
-
-@keyframes sidebar-chat-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-chat-spinner {
-    animation-duration: 3s;
-  }
-}
-
-.sidebar-chat-elapsed {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: 18px;
-}
-
-/* A card carries its own state, so the working dot on the face is not needed. */
-.sidebar-chat-card .sidebar-chat-presence {
-  display: none;
-}
-
-/* "Settled" of the "Active" view is the quiet rest of the list: its heading is faint. */
-.sidebar-dock[data-view="active"] [data-dock-group="unassigned"] .sidebar-dock-head {
-  opacity: 0.6;
-}
-
-/* Compact rows ("Done", "Snoozed", "Settled" of the "Active" view): the face and the name on one line. */
-.sidebar-chat .sidebar-chat-rows-compact .sidebar-chat-row.ui-button {
-  --sidebar-chat-face: 36px;
-
-  min-height: 46px;
-  padding-block: 5px;
-}
-
-.sidebar-chat-rows-compact .sidebar-chat-preview {
-  display: none;
-}
-
-/* A snoozed agent is faint, and its time left shows at the end of the row on every screen. */
-.sidebar-chat-rows-compact .sidebar-chat-row:has(.sidebar-chat-note) {
-  opacity: 0.6;
-}
-
-.sidebar-chat-time.sidebar-chat-note {
-  display: inline;
-  flex: none;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
 }
 
 /* Hover actions overlay the end of the row, so the row never shifts. The status already says how

@@ -11,7 +11,7 @@ import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import type { SidebarThreadPhase } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import {
-  SIDEBAR_DOCK_FOLDERS_VIEW_ID,
+  type SidebarActiveThreads,
   type SidebarAgentState,
   type SidebarAgentThreads,
   sidebarSnoozeMarker,
@@ -116,6 +116,17 @@ const channels: ChannelSummary[] = [
   },
 ];
 
+/** The agents whose own chat is settled, so they show only in their folder. */
+const settledAgentIds = new Set(["halo-pm", "writer", "designer"]);
+
+/** The session shelves, as the app has them: each main chat takes its shelf from the state of its agent. */
+const shelves: SidebarActiveThreads = {
+  main: () => undefined,
+  preference: (_serverId, agentId) => (settledAgentIds.has(agentId) ? { settledAt: Date.now() } : {}),
+  update: fn(),
+  reconnecting: () => false,
+};
+
 const nowSeconds = Math.floor(Date.now() / 1_000);
 const usageRows = accountUsageProviderRows({
   limits: [
@@ -184,6 +195,7 @@ const args: Parameters<typeof Sidebar>[0] = {
   onExpand: fn(),
   onOpenSearch: fn(),
   onOpenMarketplace: fn(),
+  activeThreads: shelves,
   pages: storySidebarPages({ usageRows }),
 };
 
@@ -235,7 +247,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** "Needs you" on top; "Working", the folders and "Settled" in the dock, with "Working" open. */
+/** The session shelves on top, then each folder with its bots and "No folder". Every folder is open at first. */
 export const Open: Story = {};
 
 /** Servers reconnecting on their own: a cloud and a count in the top bar. The list has no banner. */
@@ -246,8 +258,8 @@ export const ReconnectCount: Story = {
 };
 
 /**
- * "Working" with the agent that works, then "Done" with the agents that finished and have a reply that
- * the user did not read. Opening one of them reads the reply and moves it back to "Settled".
+ * "Working" with the agent that works, then "Done" with the agents that finished. Each of them stays in
+ * its folder too.
  */
 export const WorkingAndDone: Story = {
   args: {
@@ -269,15 +281,12 @@ export const MainAgentTile: Story = {
   args: { pinnedItems: [{ kind: "agent", id: firstId }] },
 };
 
-/** A folder open in the dock, with the folder in it. */
+/** One folder open, with the folder in it. The others are closed. */
 export const FolderOpen: Story = {
-  args: { collapsedSectionIds: [SIDEBAR_DOCK_FOLDERS_VIEW_ID, `dock:open:${haloRxId}`] },
+  args: { collapsedSectionIds: [`dock:open:${haloRxId}`] },
 };
 
-/**
- * "Active": the chats by state. "Working" as rows with the last message; "Done", "Snoozed" and
- * "Settled" as compact rows. A snoozed agent is faint and shows how long is left.
- */
+/** A snoozed agent is in "Snoozed" with the time left, and it stays in its folder. */
 export const ActiveWithSnoozed: Story = {
   args: {
     agentStates: {
@@ -292,22 +301,6 @@ export const ActiveWithSnoozed: Story = {
     collapsedSectionIds: [
       sidebarSnoozeMarker("writer", Date.now() + 3 * 24 * 60 * 60_000),
       sidebarSnoozeMarker("designer", Date.now() + 2 * 60 * 60_000),
-    ],
-  },
-};
-
-/**
- * "Folders": every chat in its folder, also the ones that work, are done or are snoozed. Only
- * "Needs you" stays on top.
- */
-export const FoldersView: Story = {
-  args: {
-    ...ActiveWithSnoozed.args,
-    collapsedSectionIds: [
-      SIDEBAR_DOCK_FOLDERS_VIEW_ID,
-      `dock:open:${haloRxId}`,
-      `dock:open:${empiricalId}`,
-      `dock:open:${SIDEBAR_UNASSIGNED_SECTION_ID}`,
     ],
   },
 };
@@ -371,7 +364,8 @@ const threadShelves = {
   ...LiveThreads.args,
   activeThreads: {
     main: () => undefined,
-    preference: (_serverId: string | undefined, _agentId: string, threadId: string) => {
+    preference: (_serverId: string | undefined, agentId: string, threadId: string) => {
+      if (threadId === "main" && settledAgentIds.has(agentId)) return { settledAt: Date.now() };
       if (threadId === "b-mobile") return { pinned: true };
       if (threadId === "b-logs") return { snoozed: { at: Date.now(), until: Date.now() + 3_600_000 } };
       if (threadId === "r-tiers") return { settledAt: Date.now() };
@@ -399,7 +393,21 @@ const threadShelves = {
 export const ThreadShelves: Story = { args: threadShelves };
 export const ThreadShelvesOnPhone: Story = { args: { ...threadShelves, largeTitle: true } };
 
-/** No folders: the dock holds "Working" and "Settled". */
+/**
+ * The whole list: Pinned, Needs you, Working, Done and Snoozed with the folder of each row, then the
+ * folders. The settled sessions show only under their bot.
+ */
+export const UnifiedList: Story = {
+  args: {
+    ...threadShelves,
+    agentStates,
+    agentMoods,
+    channels,
+    collapsedSectionIds: [sidebarSnoozeMarker("empiq", Date.now() + 2 * 60 * 60_000)],
+  },
+};
+
+/** No folders: the shelves, then "No folder". */
 export const NoFolders: Story = {
   args: { layout: defaultSidebarLayout() },
 };
@@ -571,7 +579,7 @@ function AllMachinesSidebar(props: {
   );
 }
 
-/** Every machine: "Needs you" on top, then "Working", the folders of each machine and "Settled". */
+/** Every machine: the session shelves on top, then the folders of each machine and "No folder". */
 export const AllMachines: Story = {
   render: () => <SettledArgs>{() => <AllMachinesSidebar />}</SettledArgs>,
 };
@@ -663,7 +671,9 @@ const bigFolderArgs = {
   agentMoods: {},
   channels: [],
   layout: bigFolderLayout,
-  collapsedSectionIds: [SIDEBAR_DOCK_FOLDERS_VIEW_ID, `dock:open:${developmentId}`],
+  collapsedSectionIds: [`dock:open:${developmentId}`],
+  // Every chat is settled, so only the folders show.
+  activeThreads: { ...shelves, preference: () => ({ settledAt: Date.now() }) },
 };
 
 /** The open folder holds seven agents and shows them all, with the other folders under it. */
