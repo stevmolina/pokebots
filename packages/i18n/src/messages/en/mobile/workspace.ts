@@ -1,6 +1,9 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("mobile.workspace", {
+  "mobile.workspace.rooms.details": "Room details",
+  "mobile.workspace.rooms.inviteCopied": "Invite link copied.",
+  "mobile.workspace.rooms.replying": "Replying in thread",
   "mobile.workspace.status.notConnected": "Not connected",
   "mobile.workspace.status.online": "Online",
   "mobile.workspace.status.offline": "Offline",

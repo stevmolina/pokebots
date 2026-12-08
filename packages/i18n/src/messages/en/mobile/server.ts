@@ -1,6 +1,13 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("mobile.server", {
+  "mobile.server.computers.liveView": "Open live view",
+  "mobile.server.computers.running": "Running",
+  "mobile.server.computers.paused": "Paused",
+  "mobile.server.computers.resume": "Resume",
+  "mobile.server.computers.actions": "Computer actions",
+  "mobile.server.computers.new": "New computer",
+  "mobile.server.computers.connection": "Connection settings",
   "mobile.server.computers.context": "Computer name",
   "mobile.server.computers.standard": "Standard \u00b7 2 vCPU",
   "mobile.server.computers.large": "Large \u00b7 8 vCPU",

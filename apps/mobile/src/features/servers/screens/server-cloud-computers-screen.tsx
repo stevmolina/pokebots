@@ -5,9 +5,9 @@ import type {
   ComputerManagementInput,
 } from "@pokebots/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
-import { Typography } from "heroui-native";
+import { Button, Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Image, Linking } from "react-native";
+import { Alert, Image, Linking, View } from "react-native";
 import {
   SettingsContent,
   SettingsNote,
@@ -85,7 +85,10 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
   const { canControlComputers, canUsePokebotsIntegrations } = useMobileWorkspace();
   const [context, setContext] = useState("");
   const [size, setSize] = useState<"standard" | "large">("standard");
-  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const [screenshots, setScreenshots] = useState<Record<string, string>>({});
+  const [machineDetails, setMachineDetails] = useState<string | null>(null);
+  const [showNew, setShowNew] = useState(false);
+  const [showConnection, setShowConnection] = useState(false);
   const [state, setState] = useState<{
     status: AgentComputerStatus | null;
     machines: AgentComputerMachine[];
@@ -116,11 +119,17 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
     if (locked.current) return;
     locked.current = true;
     const current = ++generation.current;
-    setState((value) => ({ ...value, busy: true, error: null, machines: [] }));
+    setState((value) => ({ ...value, busy: true, error: null }));
     try {
       const status = await operation();
       if (current !== generation.current) return;
-      setState({ status, machines: [], error: status.error, busy: true });
+      setState((value) => ({
+        ...value,
+        status,
+        machines: status.connected ? value.machines : [],
+        error: status.error,
+      }));
+      if (!status.connected) setScreenshots({});
       const machines = status.connected ? (await api.machines(serverId)).machines : [];
       if (current === generation.current) setState({ status, machines, error: status.error, busy: false });
     } catch (error) {
@@ -134,11 +143,14 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
       locked.current = false;
     }
   }
-  async function manage(input: ComputerManagementInput) {
-    setScreenshot(null);
+  async function manage(input: ComputerManagementInput, creating = false) {
     await act(async () => {
       const result = await api.manage(input, serverId);
-      if (input.operation === "screenshot") setScreenshot(result.screenshot);
+      if (input.operation === "screenshot" && result.screenshot) {
+        const image = result.screenshot;
+        setScreenshots((previous) => ({ ...previous, [input.target]: image }));
+      }
+      if (creating) setShowNew(false);
       return api.status(serverId);
     });
   }
@@ -150,70 +162,20 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
   }
   return (
     <SettingsContent>
-      <ComputerAllowanceNote serverId={serverId} />
-      {!canUsePokebotsIntegrations(serverId) || state.status?.connected ? (
-        <SettingsNote>{t("mobile.server.cloudComputers.description")}</SettingsNote>
-      ) : null}
-      {state.error ? <SettingsNote>{state.error}</SettingsNote> : null}
-      {!state.status ? (
-        <SettingsSection>
-          <SettingsRow disabled={state.busy} disclosure={false} onPress={() => void act(() => api.status(serverId))}>
-            <Typography.Paragraph>{t("mobile.server.cloudComputers.refresh")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : state.status.connected ? (
-        <SettingsSection footer={state.status.error}>
-          <SettingsRow disclosure={false}>
-            <Typography.Paragraph>{t("mobile.server.cloudComputers.connected")}</Typography.Paragraph>
-          </SettingsRow>
-          <SettingsRow disabled={state.busy} disclosure={false} onPress={() => void act(() => api.test(serverId))}>
-            <Typography.Paragraph>{t("mobile.server.cloudComputers.test")}</Typography.Paragraph>
-          </SettingsRow>
-          <SettingsRow
-            disabled={state.busy}
-            disclosure={false}
-            onPress={() => void act(() => api.disconnect(serverId))}
-          >
-            <Typography.Paragraph>{t("mobile.server.cloudComputers.disconnect")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : !canUsePokebotsIntegrations(serverId) ? (
-        <>
-          <SheetFormField
-            label={t("mobile.server.cloudComputers.apiKey")}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={4096}
-            value={key}
-            editable={!state.busy}
-            onChangeText={setKey}
-          />
-          <SettingsSection>
-            <SettingsRow
-              disabled={state.busy || !key.trim()}
-              disclosure={false}
-              onPress={() => {
-                const input = key.trim();
-                setKey("");
-                void act(() => api.connect(input, serverId));
-              }}
-            >
-              <Typography.Paragraph>{t("mobile.server.cloudComputers.connect")}</Typography.Paragraph>
-            </SettingsRow>
-            <SettingsRow onPress={() => open("https://computer.mcpbox.dev/keys")}>
-              <Typography.Paragraph>{t("mobile.server.cloudComputers.getKey")}</Typography.Paragraph>
-            </SettingsRow>
-          </SettingsSection>
-        </>
-      ) : null}
       {state.status?.connected ? (
-        <SettingsSection title={t("mobile.server.cloudComputers.title")}>
-          <SettingsRow disabled={state.busy} disclosure={false} onPress={() => void act(() => api.status(serverId))}>
-            <Typography.Paragraph>{t("mobile.server.cloudComputers.refresh")}</Typography.Paragraph>
-          </SettingsRow>
-          {canControlComputers(serverId) ? (
-            <>
+        <>
+          <View className="flex-row flex-wrap gap-2">
+            {canControlComputers(serverId) ? (
+              <Button variant="secondary" onPress={() => setShowNew(!showNew)}>
+                {showNew ? t("common.cancel") : t("mobile.server.computers.new")}
+              </Button>
+            ) : null}
+            <Button variant="ghost" isDisabled={state.busy} onPress={() => void act(() => api.status(serverId))}>
+              {t("mobile.server.cloudComputers.refresh")}
+            </Button>
+          </View>
+          {showNew && canControlComputers(serverId) ? (
+            <View className="gap-3 rounded-2xl bg-grouped p-3">
               <SheetFormField
                 label={t("mobile.server.computers.context")}
                 value={context}
@@ -222,62 +184,97 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
                 maxLength={32}
                 editable={!state.busy}
               />
-              <SettingsRow
-                disabled={state.busy}
-                disclosure={false}
-                onPress={() => setSize(size === "standard" ? "large" : "standard")}
-              >
-                <Typography.Paragraph>
-                  {size === "standard" ? t("mobile.server.computers.standard") : t("mobile.server.computers.large")}
-                </Typography.Paragraph>
-              </SettingsRow>
+              <View className="flex-row flex-wrap gap-2">
+                {(["standard", "large"] as const).map((option) => (
+                  <Button
+                    key={option}
+                    variant={size === option ? "secondary" : "ghost"}
+                    accessibilityState={{ selected: size === option }}
+                    isDisabled={state.busy}
+                    onPress={() => setSize(option)}
+                  >
+                    {t(option === "standard" ? "mobile.server.computers.standard" : "mobile.server.computers.large")}
+                  </Button>
+                ))}
+              </View>
               <SettingsRow
                 disabled={state.busy || !/^[a-z0-9-]{1,32}$/u.test(context)}
                 disclosure={false}
-                onPress={() => void manage({ operation: "start", target: context, size, confirm: "no" })}
+                onPress={() => void manage({ operation: "start", target: context, size, confirm: "no" }, true)}
               >
                 <Typography.Paragraph>{t("mobile.server.computers.start")}</Typography.Paragraph>
               </SettingsRow>
-            </>
-          ) : null}
-          {screenshot ? (
-            <Image
-              source={{ uri: screenshot }}
-              style={{ width: "100%", aspectRatio: 16 / 9 }}
-              resizeMode="contain"
-              accessibilityLabel={t("mobile.server.computers.screenshot")}
-            />
+            </View>
           ) : null}
           {state.machines.length ? (
             state.machines.map((machine) => (
               <SettingsSection key={machine.id}>
-                <SettingsRow
-                  disclosure={Boolean(machine.liveViewUrl)}
-                  onPress={machine.liveViewUrl ? () => open(machine.liveViewUrl ?? "") : undefined}
-                >
-                  <Typography.Paragraph>{machine.context}</Typography.Paragraph>
-                  <Typography.Paragraph className="text-grouped-secondary">{machine.status}</Typography.Paragraph>
-                </SettingsRow>
+                <View className="gap-1 px-4 pt-3 pb-2">
+                  <Typography className="font-semibold">{machine.context}</Typography>
+                  <Typography type="body-xs" className="text-grouped-secondary">
+                    {machine.status === "running"
+                      ? t("mobile.server.computers.running")
+                      : machine.status === "paused"
+                        ? t("mobile.server.computers.paused")
+                        : machine.status}
+                  </Typography>
+                </View>
+                {machine.liveViewUrl ? (
+                  <SettingsRow onPress={() => open(machine.liveViewUrl ?? "")}>
+                    <Typography>{t("mobile.server.computers.liveView")}</Typography>
+                  </SettingsRow>
+                ) : null}
+                {machine.status !== "running" && canControlComputers(serverId) ? (
+                  <SettingsRow
+                    disabled={state.busy}
+                    disclosure={false}
+                    onPress={() =>
+                      void manage({ operation: "start", target: machine.context, size: "standard", confirm: "no" })
+                    }
+                  >
+                    <Typography>
+                      {t(
+                        machine.status === "paused"
+                          ? "mobile.server.computers.resume"
+                          : "mobile.server.computers.start",
+                      )}
+                    </Typography>
+                  </SettingsRow>
+                ) : null}
+                {screenshots[machine.id] ? (
+                  <Image
+                    source={{ uri: screenshots[machine.id] }}
+                    style={{ width: "100%", aspectRatio: 16 / 9 }}
+                    resizeMode="contain"
+                    accessibilityLabel={t("mobile.server.computers.screenshot")}
+                  />
+                ) : null}
                 {canControlComputers(serverId) ? (
+                  <SettingsRow
+                    expanded={machineDetails === machine.id}
+                    onPress={() => setMachineDetails(machineDetails === machine.id ? null : machine.id)}
+                  >
+                    <Typography>{t("mobile.server.computers.actions")}</Typography>
+                  </SettingsRow>
+                ) : null}
+                {canControlComputers(serverId) && machineDetails === machine.id ? (
                   <>
-                    <SettingsRow
-                      disabled={state.busy}
-                      disclosure={false}
-                      onPress={() =>
-                        void manage({
-                          operation: machine.status === "running" ? "stop" : "start",
-                          target: machine.status === "running" ? machine.id : machine.context,
-                          size: "standard",
-                          confirm: "no",
-                        })
-                      }
-                    >
-                      <Typography.Paragraph>
-                        {machine.status === "running"
-                          ? t("mobile.server.computers.stop")
-                          : t("mobile.server.computers.start")}
-                      </Typography.Paragraph>
-                    </SettingsRow>
+                    {machine.status === "running" ? (
+                      <SettingsRow
+                        disabled={state.busy}
+                        disclosure={false}
+                        onPress={() =>
+                          void manage({
+                            operation: "stop",
+                            target: machine.id,
+                            size: "standard",
+                            confirm: "no",
+                          })
+                        }
+                      >
+                        <Typography.Paragraph>{t("mobile.server.computers.stop")}</Typography.Paragraph>
+                      </SettingsRow>
+                    ) : null}
                     {machine.status === "running" ? (
                       <SettingsRow
                         disabled={state.busy}
@@ -322,8 +319,69 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
           ) : (
             <SettingsNote>{t("mobile.server.cloudComputers.empty")}</SettingsNote>
           )}
-        </SettingsSection>
+        </>
       ) : null}
+      {state.error ? <SettingsNote>{state.error}</SettingsNote> : null}
+      {state.status?.connected ? (
+        <SettingsRow expanded={showConnection} onPress={() => setShowConnection(!showConnection)}>
+          <Typography>{t("mobile.server.computers.connection")}</Typography>
+        </SettingsRow>
+      ) : null}
+      {!state.status ? (
+        <SettingsSection>
+          <SettingsRow disabled={state.busy} disclosure={false} onPress={() => void act(() => api.status(serverId))}>
+            <Typography.Paragraph>{t("mobile.server.cloudComputers.refresh")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : state.status.connected ? (
+        showConnection ? (
+          <SettingsSection footer={state.status.error || t("mobile.server.cloudComputers.description")}>
+            <SettingsRow disclosure={false}>
+              <Typography.Paragraph>{t("mobile.server.cloudComputers.connected")}</Typography.Paragraph>
+            </SettingsRow>
+            <SettingsRow disabled={state.busy} disclosure={false} onPress={() => void act(() => api.test(serverId))}>
+              <Typography.Paragraph>{t("mobile.server.cloudComputers.test")}</Typography.Paragraph>
+            </SettingsRow>
+            <SettingsRow
+              disabled={state.busy}
+              disclosure={false}
+              onPress={() => void act(() => api.disconnect(serverId))}
+            >
+              <Typography.Paragraph>{t("mobile.server.cloudComputers.disconnect")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null
+      ) : !canUsePokebotsIntegrations(serverId) ? (
+        <>
+          <SheetFormField
+            label={t("mobile.server.cloudComputers.apiKey")}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={4096}
+            value={key}
+            editable={!state.busy}
+            onChangeText={setKey}
+          />
+          <SettingsSection>
+            <SettingsRow
+              disabled={state.busy || !key.trim()}
+              disclosure={false}
+              onPress={() => {
+                const input = key.trim();
+                setKey("");
+                void act(() => api.connect(input, serverId));
+              }}
+            >
+              <Typography.Paragraph>{t("mobile.server.cloudComputers.connect")}</Typography.Paragraph>
+            </SettingsRow>
+            <SettingsRow onPress={() => open("https://computer.mcpbox.dev/keys")}>
+              <Typography.Paragraph>{t("mobile.server.cloudComputers.getKey")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        </>
+      ) : null}
+      <ComputerAllowanceNote serverId={serverId} />
     </SettingsContent>
   );
 }
