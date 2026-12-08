@@ -8,6 +8,11 @@ import {
   geminiLiveField,
 } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import {
+  decodeVoiceDictionarySnapshotResponse,
+  VOICE_DICTIONARY_ROUTES,
+} from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
+import { formatLiveVoiceVocabularyNote, rankVoiceVocabulary } from "@pokebots/contracts/voice-dictionary";
+import {
   addGeminiUsage,
   emptyHops,
   emptyUsage,
@@ -33,10 +38,14 @@ export interface GeminiLivePort {
   onAgentText?(target: GeminiLiveTarget, listener: () => void): () => void;
   /** True while the user wants the timings and cost of the call during the call. */
   showTimings?(): boolean;
+  /** Optional frequent names and custom words from the user's voice dictionary. */
+  vocabulary?(): Promise<readonly string[]>;
 }
 
 /** The `gemini-live-v1` requests of a call, to the host that served the capability. */
-export function geminiLiveHostRequests(call: TeamApiRequest): Pick<GeminiLivePort, "token" | "ask" | "reply"> {
+export function geminiLiveHostRequests(
+  call: TeamApiRequest,
+): Pick<GeminiLivePort, "token" | "ask" | "reply" | "vocabulary"> {
   return {
     token: () =>
       call(
@@ -65,6 +74,10 @@ export function geminiLiveHostRequests(call: TeamApiRequest): Pick<GeminiLivePor
         },
         { id },
       ),
+    vocabulary: () =>
+      call("POST", VOICE_DICTIONARY_ROUTES.get, decodeVoiceDictionarySnapshotResponse, {})
+        .then((snapshot) => rankVoiceVocabulary(snapshot.dictionary, snapshot.workspaceTerms))
+        .catch(() => []),
   };
 }
 
@@ -168,6 +181,7 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   });
   let spokeThisTurn = false;
   let taskSetup = false;
+  let vocabularyNote = "";
   let socket: WebSocket | undefined;
   let closed = false;
   let ready = false;
@@ -510,6 +524,10 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
     if (value.setupComplete) {
       ready = true;
       clearTimeout(setupTimeout);
+      if (vocabularyNote) {
+        sendNote(`${vocabularyNote} Do not reply to this note.`);
+        vocabularyNote = "";
+      }
       options.onPhase("listening");
     }
     if (value.goAway) {
@@ -636,8 +654,14 @@ export function createGeminiLiveCall(options: GeminiLiveCallOptions) {
   return {
     /** Asks the host for a token and opens the call. The platform opened its microphone first. */
     async connect(): Promise<void> {
-      const auth = await port.token();
+      const [auth, terms] = await Promise.all([
+        port.token(),
+        port.vocabulary
+          ? port.vocabulary().catch(() => [] as readonly string[])
+          : Promise.resolve([] as readonly string[]),
+      ]);
       taskSetup = auth.taskSetup === true;
+      vocabularyNote = formatLiveVoiceVocabularyNote(terms);
       if (closed) return;
       const opened = new WebSocket(`${SOCKET_URL}?access_token=${encodeURIComponent(auth.token)}`);
       socket = opened;

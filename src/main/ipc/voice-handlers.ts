@@ -9,6 +9,7 @@ import type {
   SpeechAudio,
   SpeechModelStatus,
   SpeechSettings,
+  VoiceDictionarySnapshot,
   VoiceLiveEvent,
   VoiceLiveSession,
   VoiceModelStatus,
@@ -35,6 +36,13 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_ROUTES,
 } from "@pokebots/contracts/team-protocol/live-voice-v1";
+import {
+  decodeVoiceDictionaryCleanupResponse,
+  decodeVoiceDictionarySnapshotResponse,
+  VOICE_DICTIONARY_CAPABILITY,
+  VOICE_DICTIONARY_ROUTES,
+} from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
+import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
 import { sourceText } from "@pokebots/i18n/source";
 import type { WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
@@ -43,6 +51,8 @@ import { acceptEmpty } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { geminiLiveEnabled, mintGeminiLiveToken } from "../team-api/route-gemini-live";
 import { voiceLiveEventFromWire } from "../team-api/route-live-voice";
+import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "../voice-ai-cleanup";
+import type { VoiceDictionaryStore } from "../voice-dictionary-store";
 import type { VoiceServerService } from "../voice-server-service";
 import type { VoiceSpeechService } from "../voice-speech-service";
 import type { VoiceTranscriptionService } from "../voice-transcription-service";
@@ -57,6 +67,9 @@ import {
   parseSpeechInput,
   parseSpeechSettings,
   parseVoiceApiKey,
+  parseVoiceDictionary,
+  parseVoiceDictionaryCleanup,
+  parseVoiceDictionaryLearn,
   parseVoiceLiveStart,
   parseVoiceLiveStop,
   parseVoiceModelRequest,
@@ -71,13 +84,19 @@ import {
 
 export interface VoiceIpcDependencies {
   voice: VoiceTranscriptionService;
+  dictionary: VoiceDictionaryStore;
   speech: VoiceSpeechService;
   /** The user's own server. While one of its routes is on, it replaces the model on this computer. */
   server: VoiceServerService;
   /** Keeps a voice turn's recording as an attachment draft. Voice turns go to this computer's host only. */
   service: Pick<
     AgentService,
-    "prepareVoiceRecording" | "startLiveVoice" | "stopLiveVoice" | "sendGeminiVoiceRequest" | "geminiVoiceReply"
+    | "listAgents"
+    | "prepareVoiceRecording"
+    | "startLiveVoice"
+    | "stopLiveVoice"
+    | "sendGeminiVoiceRequest"
+    | "geminiVoiceReply"
   >;
   /** A joined server answers the WebRTC offer of an agent there with its own Codex sign-in (`live-voice-v1`). */
   remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability" | "on" | "list">;
@@ -105,12 +124,24 @@ const REMOTE_LIVE_START_TIMEOUT_MS = 60_000;
 
 export function voiceIpcHandlers({
   voice,
+  dictionary,
   speech,
   server,
   service,
   remoteServers,
   forwardLiveEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
+  const localWorkspaceTerms = () => extractWorkspaceTerms(service.listAgents().map((agent) => agent.name));
+  const localCleanup = async (text: string): Promise<VoiceTranscriptionResult> => {
+    const terms = localWorkspaceTerms();
+    const current = dictionary.get();
+    const cleaned = applyVoiceDictionaryCleanup(text, current.entries, terms);
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!current.aiCleanup || !key || !voiceAiCleanupAvailable()) return { text: cleaned };
+    return { text: await cleanupTranscriptWithGemini(fetch, key, cleaned, dictionary.vocabulary(terms)) };
+  };
+  const hasRemoteDictionary = (serverId: string) =>
+    remoteServers.supportsCapability(serverId, VOICE_DICTIONARY_CAPABILITY);
   // Gemini 4 Live of the agents on this computer. The host route of a joined server keeps the same records.
   const geminiAsks = new Map<string, { agentId: string; deliveryId: string }>();
   let nextGeminiTokenAt = 0;
@@ -207,9 +238,11 @@ export function voiceIpcHandlers({
       ),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        ({ audio }): Promise<VoiceTranscriptionResult> =>
+        ({ audio, preview }): Promise<VoiceTranscriptionResult> =>
           runCauseEffect(
-            server.dictates() ? server.transcribe(audio, voice.getSettings().language) : voice.transcribe(audio),
+            server.dictates()
+              ? server.transcribe(audio, voice.getSettings().language)
+              : voice.transcribe(audio, { preview: preview === true }),
           ),
       ),
       setApiKey: payloadHandler(parseVoiceApiKey, async ({ provider, key }): Promise<VoiceModelStatus> => {
@@ -275,7 +308,10 @@ export function voiceIpcHandlers({
           const { codexLive, codexLiveVoice } = speech.getSettings();
           if (!codexLive) throw new Error(sourceText("error.voice.live.off"));
           const session = await routeToServer(serverId, {
-            local: () => runCauseEffect(service.startLiveVoice(input, codexLiveVoice)),
+            local: () =>
+              runCauseEffect(
+                service.startLiveVoice(input, codexLiveVoice, null, dictionary.vocabulary(localWorkspaceTerms())),
+              ),
             remote: async (target) => {
               // A thread voice needs `live-voice-thread-v1`: an older host would send the speech to the
               // agent's own chat, so it gets no start.
@@ -379,6 +415,63 @@ export function voiceIpcHandlers({
             remoteServers.request(serverId, GEMINI_LIVE_ROUTES.reply, decodeGeminiLiveReplyResponse, {
               method: "POST",
               body: { id },
+            }),
+          );
+        },
+      }),
+      getDictionary: scopedQueryHandler({
+        local: (): VoiceDictionarySnapshot => dictionary.snapshot(localWorkspaceTerms()),
+        remote: (serverId): Promise<VoiceDictionarySnapshot> => {
+          if (!hasRemoteDictionary(serverId)) return Promise.resolve(dictionary.snapshot(localWorkspaceTerms()));
+          return runCauseEffect(
+            remoteServers.request(serverId, VOICE_DICTIONARY_ROUTES.get, decodeVoiceDictionarySnapshotResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      setDictionary: scopedHandler(parseVoiceDictionary, {
+        local: async (next): Promise<VoiceDictionarySnapshot> => {
+          await runCauseEffect(dictionary.set(next));
+          return dictionary.snapshot(localWorkspaceTerms());
+        },
+        remote: async (next, serverId): Promise<VoiceDictionarySnapshot> => {
+          // Keep local dictionary in sync too so local Parakeet dictation has the latest words offline.
+          await runCauseEffect(dictionary.set(next));
+          if (!hasRemoteDictionary(serverId)) return dictionary.snapshot(localWorkspaceTerms());
+          return runCauseEffect(
+            remoteServers.request(serverId, VOICE_DICTIONARY_ROUTES.set, decodeVoiceDictionarySnapshotResponse, {
+              method: "POST",
+              body: { dictionary: next },
+            }),
+          );
+        },
+      }),
+      learnDictionaryEdit: scopedHandler(parseVoiceDictionaryLearn, {
+        local: async ({ raw, edited }): Promise<VoiceDictionarySnapshot> => {
+          await runCauseEffect(dictionary.learnFromEdit(raw, edited));
+          return dictionary.snapshot(localWorkspaceTerms());
+        },
+        remote: async ({ raw, edited }, serverId): Promise<VoiceDictionarySnapshot> => {
+          await runCauseEffect(dictionary.learnFromEdit(raw, edited));
+          if (!hasRemoteDictionary(serverId)) return dictionary.snapshot(localWorkspaceTerms());
+          return runCauseEffect(
+            remoteServers.request(serverId, VOICE_DICTIONARY_ROUTES.learn, decodeVoiceDictionarySnapshotResponse, {
+              method: "POST",
+              body: { raw, edited },
+            }),
+          );
+        },
+      }),
+      cleanupTranscript: scopedHandler(parseVoiceDictionaryCleanup, {
+        local: ({ text }): Promise<VoiceTranscriptionResult> => localCleanup(text),
+        remote: ({ text }, serverId): Promise<VoiceTranscriptionResult> => {
+          if (!hasRemoteDictionary(serverId)) return localCleanup(text);
+          return runCauseEffect(
+            remoteServers.request(serverId, VOICE_DICTIONARY_ROUTES.cleanup, decodeVoiceDictionaryCleanupResponse, {
+              method: "POST",
+              body: { text },
             }),
           );
         },

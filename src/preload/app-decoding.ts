@@ -114,6 +114,7 @@ import {
   type MobileConnectTicket,
   type NotificationOpenedEvent,
   type NotificationPreference,
+  normalizeVoiceDictionarySnapshot,
   type OnePasswordConnectorStatus,
   type OnePasswordMachines,
   type ProviderDetectionSettings,
@@ -134,6 +135,7 @@ import {
   UPDATE_PHASES,
   type UpdatePreference,
   type UpdateStatus,
+  type VoiceDictionarySnapshot,
   type VoiceLiveEvent,
   type VoiceLiveSession,
   type VoiceModelStatus,
@@ -690,6 +692,11 @@ export function decodeGeminiLiveAskId(value: unknown): string {
 export function decodeGeminiLiveReply(value: unknown): string | null {
   if (value !== null && typeof value !== "string") throw new Error("Invalid Gemini Live reply.");
   return value;
+}
+
+export function decodeVoiceDictionarySnapshot(value: unknown): VoiceDictionarySnapshot {
+  decodeRecord(value, "voice dictionary snapshot");
+  return normalizeVoiceDictionarySnapshot(value);
 }
 
 export function decodeVoiceLiveEvent(value: unknown): VoiceLiveEvent {

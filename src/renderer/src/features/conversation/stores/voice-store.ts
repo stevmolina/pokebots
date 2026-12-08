@@ -437,7 +437,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   ): Promise<void> {
     try {
       const audio = await recordingToWav(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
-      const result = await conversationRuntime(deps.props).voice.transcribe({ audio });
+      const result = await conversationRuntime(deps.props).voice.transcribe({ audio, preview: true });
       if (resources.voiceRecorder === recorder && !resources.voiceDisposed)
         deps.setVoiceLiveTranscript({ ...destination, text: result.text.trim() });
     } catch {

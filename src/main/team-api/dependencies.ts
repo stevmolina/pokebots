@@ -46,6 +46,7 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { PokebotsIntegrationRoutes } from "./route-pokebots-integrations";
+import type { TeamApiVoiceDictionary } from "./route-voice-dictionary";
 // What `TeamApiServer` needs from the rest of the main process, and nothing else.
 //
 // Every service arrives as a `Pick<>` of the real class. The point is not brevity: the Team API is
@@ -835,6 +836,7 @@ export interface TeamApiOptions {
   pokebotsIntegrations?: PokebotsIntegrationRoutes;
   /** `integration-status-v1`: whether the Pokebots account integrations of this host work now. */
   integrationStatus?: () => IntegrationStatus;
+  voiceDictionary?: TeamApiVoiceDictionary;
   agentComputer?: TeamApiAgentComputer | undefined;
   /** `computer-live-view-v1`: the live view link of one machine that this member may open, or null. */
   computerLiveView?: TeamApiComputerLiveView | undefined;

@@ -993,6 +993,7 @@ function registerIpcHandlers({
   hermesImport,
   instanceTransfer,
   voice,
+  voiceDictionary,
   speech,
   voiceServer,
   dynamicIsland,
@@ -1093,6 +1094,7 @@ function registerIpcHandlers({
     }),
     ...voiceIpcHandlers({
       voice,
+      dictionary: voiceDictionary,
       speech,
       server: voiceServer,
       service,

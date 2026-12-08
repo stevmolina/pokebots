@@ -22,6 +22,7 @@ import {
   type VoiceTranscriptionResult,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { applyVoiceDictionaryCleanup, formatWhisperPrompt } from "@pokebots/contracts/voice-dictionary";
 import {
   decodeVoiceServerWav,
   OPENAI_VOICES,
@@ -35,7 +36,9 @@ import { createOpenBotLogger, registerSecretValue } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import { PreferenceStore } from "./preference-file";
+import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import type { VoiceApiKeyStore } from "./voice-api-key-store";
+import type { VoiceDictionaryStore } from "./voice-dictionary-store";
 import { VoiceOperationError } from "./voice-model-service";
 
 const logger = createOpenBotLogger("voice-server-service");
@@ -88,18 +91,39 @@ interface VoiceServerServiceOptions {
   preferences: PreferenceStore<StoredVoiceServer>;
   apiKeys: VoiceApiKeyStore;
   fetch?: typeof fetch;
+  dictionary?: VoiceDictionaryStore;
+  workspaceTerms?: () => string[];
 }
 
 export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
   readonly #preferences: PreferenceStore<StoredVoiceServer>;
   readonly #apiKeys: VoiceApiKeyStore;
   readonly #fetch: typeof fetch;
+  readonly #dictionary?: VoiceDictionaryStore;
+  readonly #workspaceTerms?: () => string[];
 
   constructor(options: VoiceServerServiceOptions) {
     super();
     this.#preferences = options.preferences;
     this.#apiKeys = options.apiKeys;
     this.#fetch = options.fetch ?? fetch;
+    this.#dictionary = options.dictionary;
+    this.#workspaceTerms = options.workspaceTerms;
+  }
+
+  #vocabulary(): string[] {
+    return this.#dictionary ? this.#dictionary.vocabulary(this.#workspaceTerms?.() ?? []) : [];
+  }
+
+  async #finalCleanup(text: string): Promise<string> {
+    if (!this.#dictionary) return text;
+    const dict = this.#dictionary.get();
+    const ws = this.#workspaceTerms?.() ?? [];
+    let out = applyVoiceDictionaryCleanup(text, dict.entries, ws);
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (dict.aiCleanup && key && voiceAiCleanupAvailable())
+      out = await cleanupTranscriptWithGemini(this.#fetch, key, out, this.#vocabulary());
+    return out;
   }
 
   get(): VoiceServerSettings | null {
@@ -161,14 +185,21 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     const { server } = this.#preferences.get();
     const model = server?.routes.dictation ? server.routes.transcriptionModel : null;
     if (!server || !model) return yield* routeOff();
-    return yield* transcribeRecording(
+    const prompt = formatWhisperPrompt(this.#vocabulary());
+    const result = yield* transcribeRecording(
       this.#fetch,
       { address: server.address, apiKey: this.#apiKeys.get() },
       model,
       wav,
       language,
       { label: "Voice server" },
+      prompt || undefined,
     );
+    const cleaned = yield* Effect.tryPromise({
+      try: () => this.#finalCleanup(result.text),
+      catch: () => new VoiceOperationError({ cause: new Error("Voice cleanup failed.") }),
+    }).pipe(Effect.catch(() => Effect.succeed(result.text)));
+    return { text: cleaned };
   }).bind(this);
 
   /** Reads one part of a reply with the server's speech route, as 16-bit mono PCM. */
@@ -236,11 +267,13 @@ export function transcribeRecording(
   wav: Uint8Array,
   language: VoiceLanguage,
   caller: TranscriptionCaller,
+  prompt?: string,
 ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> {
   const form = new FormData();
   form.set("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "audio.wav");
   form.set("model", model);
   form.set("response_format", "json");
+  if (prompt) form.set("prompt", prompt);
   if (language !== AUTOMATIC_VOICE_LANGUAGE) form.set("language", language);
   const startedAt = Date.now();
   return exchange(

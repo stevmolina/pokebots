@@ -307,6 +307,7 @@ import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { encodeTeamProtocolV8BaseCurrentEvent } from "@pokebots/contracts/team-protocol/v8-base-adapter";
 import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@pokebots/contracts/team-protocol/v9";
 import { TEAM_PROTOCOL_V10, type TeamProtocolSupportV10 } from "@pokebots/contracts/team-protocol/v10";
+import { VOICE_DICTIONARY_CAPABILITY } from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { isFixedSourceText, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
@@ -498,6 +499,7 @@ import { routeThreadMessageSearch } from "./team-api/route-thread-message-search
 import { routeUsageCredits } from "./team-api/route-usage-credits";
 import { routeVault } from "./team-api/route-vault";
 import { routeVaultImport } from "./team-api/route-vault-import";
+import { routeVoiceDictionary } from "./team-api/route-voice-dictionary";
 import { routeWhatsAppConnector } from "./team-api/route-whatsapp-connector";
 import { routeWhatsAppStatusReactions } from "./team-api/route-whatsapp-status-reactions";
 import { routeWhatsAppWorkingMessage } from "./team-api/route-whatsapp-working-message";
@@ -1337,6 +1339,7 @@ export class TeamApiServer {
       if ((await routeBitwardenConnector(context, this.#options.bitwardenConnector)) === "handled") return;
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
       if ((await routeIntegrationStatus(context, this.#options.integrationStatus)) === "handled") return;
+      if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
       if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
       if (
@@ -2987,6 +2990,7 @@ export class TeamApiServer {
           return integration !== undefined && integration.available?.() !== false;
         }
         if (capability === INTEGRATION_STATUS_CAPABILITY) return this.#options.integrationStatus !== undefined;
+        if (capability === VOICE_DICTIONARY_CAPABILITY) return this.#options.voiceDictionary !== undefined;
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
         if (capability === CHANNEL_BRIDGE_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;

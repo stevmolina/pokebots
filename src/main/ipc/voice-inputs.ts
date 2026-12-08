@@ -14,6 +14,7 @@ import {
   isVoiceServerRoutes,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  normalizeVoiceDictionary,
   SPEECH_LIMITS,
   type SpeechApiKeyInput,
   type SpeechInput,
@@ -24,6 +25,9 @@ import {
   VOICE_SERVER_LIMITS,
   VOICE_STREAM_LIMITS,
   type VoiceApiKeyInput,
+  type VoiceDictionary,
+  type VoiceDictionaryCleanupInput,
+  type VoiceDictionaryLearnInput,
   type VoiceLiveStart,
   type VoiceLiveStop,
   type VoiceModelRequest,
@@ -62,7 +66,7 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio };
+  return { audio, ...(input.preview === true ? { preview: true } : {}) };
 }
 
 /** The first bytes of an EBML file, such as WebM. */
@@ -80,7 +84,7 @@ export function parseVoiceRecording(input: unknown): VoiceTranscriptionInput {
   if (EBML_MAGIC.some((byte, index) => audio[index] !== byte)) {
     throw new Error("Voice audio must be a WebM file.");
   }
-  return { audio };
+  return { audio, ...(input.preview === true ? { preview: true } : {}) };
 }
 
 function ascii(value: Uint8Array, start: number, end: number): string {
@@ -241,4 +245,25 @@ export function parseVoiceServerSave(input: unknown): VoiceServerSave {
       },
     },
   };
+}
+
+export function parseVoiceDictionary(input: unknown): VoiceDictionary {
+  if (!isObject(input) || input.version !== 1 || !Array.isArray(input.entries)) {
+    throw new Error("A valid voice dictionary is required.");
+  }
+  return normalizeVoiceDictionary(input);
+}
+
+export function parseVoiceDictionaryLearn(input: unknown): VoiceDictionaryLearnInput {
+  if (!isObject(input) || !isString(input.raw) || !isString(input.edited)) {
+    throw new Error("Both raw and edited text are required.");
+  }
+  return { raw: input.raw.slice(0, 100_000), edited: input.edited.slice(0, 100_000) };
+}
+
+export function parseVoiceDictionaryCleanup(input: unknown): VoiceDictionaryCleanupInput {
+  if (!isObject(input) || !isString(input.text)) {
+    throw new Error("Transcript text is required.");
+  }
+  return { text: input.text.slice(0, 100_000) };
 }

@@ -653,6 +653,10 @@ import type {
   SpeechModelStatus,
   SpeechSettings,
   VoiceApiKeyInput,
+  VoiceDictionary,
+  VoiceDictionaryCleanupInput,
+  VoiceDictionaryLearnInput,
+  VoiceDictionarySnapshot,
   VoiceLiveEvent,
   VoiceLiveSession,
   VoiceLiveStart,
@@ -1100,6 +1104,18 @@ export const IPC_ENDPOINTS = {
     geminiLiveAsk: scopedRequest<GeminiLiveAsk, string>()("voice:gemini-live-ask"),
     /** The agent's answer to an ask, or null while the agent still works. */
     geminiLiveReply: scopedRequest<GeminiLiveReplyRequest, string | null>()("voice:gemini-live-reply"),
+    /** The personal voice dictionary, workspace terms, and AI cleanup availability. */
+    getDictionary: scopedQuery<VoiceDictionarySnapshot>()("voice:get-dictionary"),
+    /** Saves the personal voice dictionary on this computer or the joined host. */
+    setDictionary: scopedRequest<VoiceDictionary, VoiceDictionarySnapshot>()("voice:set-dictionary"),
+    /** Learns rare words or misheard aliases when the user edits a dictated message before sending. */
+    learnDictionaryEdit: scopedRequest<VoiceDictionaryLearnInput, VoiceDictionarySnapshot>()(
+      "voice:learn-dictionary-edit",
+    ),
+    /** Runs local dictionary cleanup (and optional Gemini cleanup) on a transcript. */
+    cleanupTranscript: scopedRequest<VoiceDictionaryCleanupInput, VoiceTranscriptionResult>()(
+      "voice:cleanup-transcript",
+    ),
   },
   dynamicIsland: {
     getPreference: request<undefined, DynamicIslandPreference>()("dynamic-island:get-preference"),

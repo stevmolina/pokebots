@@ -719,6 +719,25 @@ export const messages = {
   "settings.voice.pause.description":
     "En una conversación de voz, Pokebots envía tus palabras cuando dejas de hablar durante este tiempo. Elige una pausa más larga si hablas despacio o te detienes a pensar. La voz en directo de Codex detecta el final por sí misma.",
   "settings.voice.pause.seconds": "{seconds} s",
+  "settings.voice.dictionary.section": "Diccionario",
+  "settings.voice.dictionary.autoLearn.title": "Aprender palabras automáticamente",
+  "settings.voice.dictionary.autoLearn.description":
+    "Usa nombres de agentes y correcciones antes de enviar para aprender palabras poco comunes.",
+  "settings.voice.dictionary.aiCleanup.title": "Limpieza inteligente con IA (Gemini)",
+  "settings.voice.dictionary.aiCleanup.description":
+    "Usa Gemini Flash Lite tras el dictado para corregir palabras mal entendidas de tu diccionario.",
+  "settings.voice.dictionary.aiCleanup.unavailable": "Requiere una clave de API de Gemini en el host.",
+  "settings.voice.dictionary.add.title": "Palabras personalizadas",
+  "settings.voice.dictionary.add.description":
+    "Agrega marcas o palabras poco comunes y, si quieres, cómo suelen escucharse.",
+  "settings.voice.dictionary.term.placeholder": "Palabra (ej. Pokebots)",
+  "settings.voice.dictionary.alias.placeholder": "Se escucha como (opcional)",
+  "settings.voice.dictionary.add.action": "Agregar",
+  "settings.voice.dictionary.remove": "Quitar",
+  "settings.voice.dictionary.empty": "Todavía no hay palabras personalizadas.",
+  "settings.voice.dictionary.aliases": "Reemplaza: {aliases}",
+  "settings.voice.dictionary.autoLearned": "Aprendida automáticamente",
+  "settings.voice.dictionary.workspaceSummary": "También incluye {count} nombres del espacio de trabajo.",
   "settings.voice.loadFailed": "No se pudieron leer los modelos de voz.",
   "settings.voice.saveFailed": "No se pudo guardar el ajuste de voz. Inténtalo de nuevo.",
   "settings.voice.downloadFailed": "No se pudo iniciar la descarga. Inténtalo de nuevo.",

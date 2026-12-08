@@ -38,6 +38,8 @@ const ANSWER_LOOKUP_LIMIT = 50;
 
 interface DictatedMessage {
   dictatedAt: number;
+  /** The text that dictation produced before any manual edit. */
+  rawTranscript: string;
   /** The language of the dictation, for a reply whose own words do not show one. */
   language: SpeechLanguage;
   /** The user turn that delivers the message, once it starts or the message steers a running one. */
@@ -158,6 +160,7 @@ export function noteDictatedMessage(
   const key = agentKey(agent);
   dictated.set(key, {
     dictatedAt: Date.now(),
+    rawTranscript: transcript,
     language: speechLanguageOf(transcript, "en") ?? "en",
     turnId: undefined,
     sending: false,
@@ -186,10 +189,15 @@ async function warmSpeech(always: boolean): Promise<void> {
  * Call when a send to this agent starts. When it carries the dictated message, returns the call that
  * takes the id the host gave the message, so a message that steers the running turn finds its turn.
  */
-export function claimDictatedSend(agent: SpeechAgent): ((messageId: string) => void) | undefined {
+export function claimDictatedSend(agent: SpeechAgent, sentText?: string): ((messageId: string) => void) | undefined {
   const message = dictated.get(agentKey(agent));
   if (!message || message.sending) return undefined;
   message.sending = true;
+  if (sentText && message.rawTranscript && sentText.trim() !== message.rawTranscript.trim()) {
+    void speechPort()
+      .voice.learnDictionaryEdit({ raw: message.rawTranscript, edited: sentText }, agent.serverId)
+      .catch(() => undefined);
+  }
   return (messageId) => {
     message.messageId = messageId;
     takeDeliveryTurn(message);

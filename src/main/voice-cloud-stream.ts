@@ -58,13 +58,14 @@ export const openScribeSocket: OpenVoiceStreamSocket = (url, apiKey, events) => 
 };
 
 /** The socket URL for one dictation. Automatic leaves the language to ElevenLabs. */
-export function scribeRealtimeUrl(language: VoiceLanguage): string {
+export function scribeRealtimeUrl(language: VoiceLanguage, keyterms: readonly string[] = []): string {
   const url = new URL(SCRIBE_REALTIME_URL);
   url.searchParams.set("model_id", "scribe_v2_realtime");
   url.searchParams.set("audio_format", "pcm_16000");
   // Silence ends a segment, so the text before it stays fixed while the user speaks on.
   url.searchParams.set("commit_strategy", "vad");
   if (language !== AUTOMATIC_VOICE_LANGUAGE) url.searchParams.set("language_code", language === "jw" ? "jv" : language);
+  for (const term of keyterms) url.searchParams.append("keyterms", term);
   return url.toString();
 }
 
