@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/workspace";
 
 export const messages = {
+  "mobile.workspace.rooms.details": "Detalles de la sala",
+  "mobile.workspace.rooms.inviteCopied": "Enlace copiado.",
+  "mobile.workspace.rooms.replying": "Respondiendo en el hilo",
   "mobile.workspace.status.notConnected": "Sin conexión",
   "mobile.workspace.status.online": "En línea",
   "mobile.workspace.status.offline": "Desconectado",

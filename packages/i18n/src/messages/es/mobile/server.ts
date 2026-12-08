@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.computers.liveView": "Abrir vista en vivo",
+  "mobile.server.computers.running": "En marcha",
+  "mobile.server.computers.paused": "En pausa",
+  "mobile.server.computers.resume": "Reanudar",
+  "mobile.server.computers.actions": "Acciones",
+  "mobile.server.computers.new": "Nueva computadora",
+  "mobile.server.computers.connection": "Ajustes de conexión",
   "mobile.server.drawer.local": "Local",
   "mobile.server.drawer.remote": "Remoto",
   "mobile.server.drawer.usage": "Uso",

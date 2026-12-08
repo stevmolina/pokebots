@@ -1,9 +1,10 @@
 import type { RoomMemory, RoomMessage, RoomSummary, RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
-import { Button, Typography } from "heroui-native";
+import { Button, TextArea, Typography } from "heroui-native";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { IntegrationProfiles } from "@/shared/components/integration-profiles";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -43,11 +44,13 @@ function RoomsServerScreen({
     (input: RoomsRequest, id: string) => request(input, id, native ? "native" : undefined),
     [request, native],
   );
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const focused = useIsFocused();
   const foreground = useAppForeground();
   const visible = focused && foreground;
   const [state, setState] = useState<{
+    showDetails?: boolean;
+    copiedInvite?: boolean;
     form: "create" | "join" | null;
     rooms: readonly RoomSummary[];
     room: RoomSummary | null;
@@ -108,6 +111,10 @@ function RoomsServerScreen({
       detail,
       connected: detail.connected,
       messages: [],
+      tab: "messages",
+      showDetails: false,
+      copiedInvite: false,
+      body: "",
       thread: undefined,
       memory: detail.memory ?? { version: 0, about: "", decided: "", open: "" },
     });
@@ -212,16 +219,18 @@ function RoomsServerScreen({
   );
   const room = state.room;
   return (
-    <>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Stack.Screen options={{ title: room?.name ?? t("rooms.title") }} />
       <FlatList
         data={room && state.tab === "messages" ? state.messages : []}
         keyExtractor={(message) => String(message.id)}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="px-5 pb-10 gap-5"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerClassName="px-5 pb-4 gap-3"
         ListHeaderComponent={
           <View className="gap-4">
-            {builtIn ? (
+            {room ? null : builtIn ? (
               <IntegrationProfiles native={native} onSelect={onSelect} />
             ) : (
               <Typography.Paragraph className="text-muted">{t("rooms.hostAccount")}</Typography.Paragraph>
@@ -238,10 +247,39 @@ function RoomsServerScreen({
               </>
             ) : !room ? (
               <>
-                {state.rooms.length === 0 ? <Typography.Paragraph>{t("rooms.empty")}</Typography.Paragraph> : null}
-                {state.rooms.map((room) => (
-                  <View key={room.id}>{button(`${room.name} ${room.unread || ""}`, () => open(room))}</View>
-                ))}
+                {state.loaded && state.rooms.length === 0 ? (
+                  <Typography.Paragraph>{t("rooms.empty")}</Typography.Paragraph>
+                ) : null}
+                <View>
+                  {state.rooms.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      disabled={state.busy}
+                      className="min-h-16 flex-row items-center gap-3 border-b border-grouped-border py-3"
+                      onPress={() => void act(() => open(item))}
+                    >
+                      <View className="size-10 items-center justify-center rounded-full bg-grouped" accessible={false}>
+                        <Typography className="font-semibold">
+                          {Array.from(item.name.trim())[0]?.toUpperCase()}
+                        </Typography>
+                      </View>
+                      <View className="min-w-0 flex-1 gap-1">
+                        <Typography className="font-semibold">{item.name}</Typography>
+                        {item.paused || item.notice ? (
+                          <Typography type="body-xs" className="text-grouped-secondary" numberOfLines={1}>
+                            {item.paused ? t("rooms.paused") : item.notice}
+                          </Typography>
+                        ) : null}
+                      </View>
+                      {item.unread ? (
+                        <Typography type="body-xs" className="rounded-full bg-grouped px-2 py-1">
+                          {format.number(item.unread)}
+                        </Typography>
+                      ) : null}
+                    </Pressable>
+                  ))}
+                </View>
                 <View className="flex-row">
                   {button(t("rooms.create"), () => patch({ form: "create" }))}
                   {button(t("rooms.join"), () => patch({ form: "join" }))}
@@ -270,11 +308,26 @@ function RoomsServerScreen({
               </>
             ) : (
               <>
-                {button(t("rooms.back"), () => {
-                  patch({ room: null });
-                  return load();
-                })}
-                <Typography.Paragraph>{room.notice}</Typography.Paragraph>
+                <View className="flex-row flex-wrap justify-between">
+                  {button(t("rooms.back"), () => {
+                    patch({ room: null });
+                    return load();
+                  })}
+                  {button(t("mobile.workspace.rooms.details"), () => patch({ showDetails: !state.showDetails }))}
+                </View>
+                <View className="flex-row flex-wrap gap-1 rounded-2xl bg-grouped p-1">
+                  {(["messages", "memory", "tasks"] as const).map((tab) => (
+                    <Button
+                      key={tab}
+                      size="sm"
+                      variant={state.tab === tab ? "secondary" : "ghost"}
+                      accessibilityState={{ selected: state.tab === tab }}
+                      onPress={() => patch({ tab })}
+                    >
+                      {t(tab === "messages" ? "rooms.messages" : tab === "memory" ? "rooms.memory" : "rooms.tasks")}
+                    </Button>
+                  ))}
+                </View>
                 {room.paused ? (
                   <>
                     <Typography.Paragraph>{t("rooms.paused")}</Typography.Paragraph>
@@ -283,36 +336,32 @@ function RoomsServerScreen({
                       : null}
                   </>
                 ) : null}
-                <View className="flex-row flex-wrap">
-                  {(["messages", "memory", "tasks"] as const).map((tab) => (
-                    <View key={tab}>
-                      {button(
-                        t(tab === "messages" ? "rooms.messages" : tab === "memory" ? "rooms.memory" : "rooms.tasks"),
-                        () => patch({ tab }),
-                      )}
-                    </View>
-                  ))}
-                </View>
-                {room.role === "owner"
-                  ? button(t("rooms.invite"), async () => {
-                      const result = await roomsRequest({ kind: "invite", roomId: room.id }, serverId);
-                      if (result.invite) await Clipboard.setStringAsync(result.invite);
-                    })
-                  : null}
-                {state.detail.agents?.map((agent) => (
-                  <Typography.Paragraph key={agent.label}>
-                    {agent.label}{" "}
-                    {agent.status === "working"
-                      ? t("rooms.working")
-                      : agent.status === "needs_you"
-                        ? t("rooms.needsYou")
-                        : agent.status === "done"
-                          ? t("rooms.done")
-                          : ""}{" "}
-                    {agent.status_note}
-                  </Typography.Paragraph>
-                ))}
-                {state.thread !== undefined ? button(t("rooms.all"), () => patch({ thread: undefined })) : null}
+                {state.showDetails ? (
+                  <View className="gap-2 rounded-2xl bg-grouped p-4">
+                    {room.notice ? <Typography.Paragraph>{room.notice}</Typography.Paragraph> : null}
+                    {room.role === "owner"
+                      ? button(t("rooms.invite"), async () => {
+                          const result = await roomsRequest({ kind: "invite", roomId: room.id }, serverId);
+                          if (result.invite && (await Clipboard.setStringAsync(result.invite)))
+                            patch({ copiedInvite: true });
+                        })
+                      : null}
+                    {state.detail.agents?.map((agent) => (
+                      <Typography.Paragraph key={agent.label}>
+                        {agent.label}{" "}
+                        {agent.status === "working"
+                          ? t("rooms.working")
+                          : agent.status === "needs_you"
+                            ? t("rooms.needsYou")
+                            : agent.status === "done"
+                              ? t("rooms.done")
+                              : ""}{" "}
+                        {agent.status_note}
+                      </Typography.Paragraph>
+                    ))}
+                    {state.copiedInvite ? <Typography>{t("mobile.workspace.rooms.inviteCopied")}</Typography> : null}
+                  </View>
+                ) : null}
                 {state.tab === "memory" ? (
                   <>
                     {(["about", "decided", "open"] as const).map((part) => (
@@ -394,29 +443,53 @@ function RoomsServerScreen({
           </View>
         }
         renderItem={({ item }) => (
-          <View className="gap-2">
+          <View className="items-start gap-2 rounded-2xl bg-grouped px-4 py-3">
             <Typography.Paragraph className="font-semibold">{item.author}</Typography.Paragraph>
             <Typography.Paragraph>{item.body}</Typography.Paragraph>
             {button(t("rooms.reply"), () => patch({ thread: item.thread ?? item.id }))}
           </View>
         )}
-        ListFooterComponent={
-          room && state.tab === "messages" ? (
-            <View className="gap-3">
-              {field(t("rooms.message"), state.body, (body) => patch({ body }), 10000, true)}
-              {button(t("rooms.send"), async () => {
-                await mutate({
-                  kind: "send",
-                  roomId: room.id,
-                  body: state.body,
-                  ...(state.thread === undefined ? {} : { thread: state.thread }),
-                });
-                patch({ body: "" });
-              })}
-            </View>
-          ) : undefined
-        }
       />
-    </>
+      {room && state.connected && state.tab === "messages" ? (
+        <View className="gap-2 border-t border-grouped-border bg-background px-4 pt-2 pb-safe-offset-2">
+          {state.thread === undefined ? null : (
+            <View className="flex-row flex-wrap items-center justify-between">
+              <Typography type="body-xs">{t("mobile.workspace.rooms.replying")}</Typography>
+              {button(t("common.cancel"), () => patch({ thread: undefined }))}
+            </View>
+          )}
+          <View className="flex-row items-center gap-2 rounded-2xl bg-grouped p-2">
+            <TextArea
+              accessibilityLabel={t("rooms.message")}
+              placeholder={t("rooms.message")}
+              value={state.body}
+              onChangeText={(body) => patch({ body })}
+              maxLength={10000}
+              multiline
+              style={{ height: 56 }}
+              className="min-w-0 flex-1 border-0 bg-transparent shadow-none"
+              editable={!state.busy}
+            />
+            <Button
+              size="sm"
+              isDisabled={state.busy || !state.body.trim()}
+              onPress={() =>
+                void act(async () => {
+                  await mutate({
+                    kind: "send",
+                    roomId: room.id,
+                    body: state.body,
+                    ...(state.thread === undefined ? {} : { thread: state.thread }),
+                  });
+                  patch({ body: "" });
+                })
+              }
+            >
+              {t("rooms.send")}
+            </Button>
+          </View>
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
   );
 }

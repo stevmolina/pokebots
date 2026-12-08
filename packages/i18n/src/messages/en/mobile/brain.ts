@@ -1,5 +1,10 @@
 import { defineMessages } from "../../../message";
 export const messages = defineMessages("mobile.brain", {
+  "mobile.brain.scope": "Search in",
+  "mobile.brain.add": "Add",
+  "mobile.brain.noResults": "No matching results.",
+  "mobile.brain.back": "Back to results",
+  "mobile.brain.manageFact": "Manage fact",
   "mobile.brain.title": "Brain",
   "mobile.brain.connect": "Connect Second Brain",
   "mobile.brain.search": "Search",
