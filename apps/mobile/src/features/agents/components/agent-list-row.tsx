@@ -8,12 +8,13 @@ import {
   memo,
   type PropsWithChildren,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
   useState,
 } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   interpolate,
@@ -39,6 +40,7 @@ import { AgentDragPreview, useChatDrag, useHoldMenu } from "@/features/agents/co
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground, useChatRowSelected } from "@/features/agents/components/chat-list-pane-context";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
+import { rowTitleLayout } from "@/features/agents/model/row-title-layout";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
 import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
@@ -124,10 +126,8 @@ interface AgentListRowProps {
   scrolling?: boolean;
   /** The row's place in the list. Rows that mount together add their menus a few at a time. */
   index?: number;
-  /** A small mark after the name, such as the server of the agent in All machines. */
-  mark?: ReactNode;
   /**
-   * Set on a row of a lane above the folders: "working" is a rounded card, "snoozed" is faint. A lane
+   * Set on a row of a lane above the folders: "working" shows a spinner, "snoozed" is faint. A lane
    * row takes no drag, as the agent's folder row does.
    */
   lane?: MobileLane | undefined;
@@ -135,7 +135,7 @@ interface AgentListRowProps {
   folderName?: string | undefined;
   /** The end of the snooze of a snoozed row, in ms since epoch. */
   snoozedUntil?: number | undefined;
-  /** The minute clock of the list, for the time a card has worked or a snooze has left. */
+  /** The minute clock of the list, for the time a turn has run or a snooze has left. */
   now?: number | undefined;
   /** Shows the agent's live side threads under the row, as the desktop chat list does. */
   liveThreads?: boolean;
@@ -154,7 +154,7 @@ function shortSpan(ms: number, t: ListTranslate, format: ListFormat): string {
   return t("mobile.agent.list.elapsed.days", { value: format.number(Math.floor(hours / 24)) });
 }
 
-/** What a lane row shows in place of the time: how long a card has worked, or how long a snooze has left. */
+/** What a lane row shows in place of the time: how long a turn has run, or how long a snooze has left. */
 function laneNote(
   props: Pick<AgentListRowProps, "agent" | "lane" | "snoozedUntil" | "now">,
   t: ListTranslate,
@@ -173,15 +173,59 @@ function laneNote(
 }
 
 /**
- * A chat of All machines: the row of the home list with the mark of its server and the same
- * long-press menu. A tap makes the agent's server the open one, so the server-scoped screens of the
- * chat read the right server, and then opens the chat. All machines stays on, so back returns to the
- * merged list.
+ * The title line of a lane row with a folder: the name keeps its full width, the folder label
+ * takes what is left, and the time never shrinks. Measures the line, the full name (in a hidden
+ * copy with the same style) and the time, then caps the name and the label from that. Until the
+ * measures arrive, the label shows with a high shrink so it still gives way first.
+ */
+function useRowTitleLayout(
+  folderName: string | undefined,
+  gaps: { gap: number; gapsWithLabel: number; gapsWithoutLabel: number },
+  resetKey: string,
+) {
+  const [widths, setWidths] = useState<{ row: number | null; name: number | null; trailing: number | null }>({
+    row: null,
+    name: null,
+    trailing: null,
+  });
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) {
+    setKey(resetKey);
+    setWidths({ row: null, name: null, trailing: null });
+  }
+  const onLayout = useCallback(
+    (field: "row" | "name" | "trailing") => (event: LayoutChangeEvent) => {
+      const value = event.nativeEvent.layout.width;
+      setWidths((prev) => (prev[field] === value ? prev : { ...prev, [field]: value }));
+    },
+    [],
+  );
+  const onRowLayout = useMemo(() => onLayout("row"), [onLayout]);
+  const onNameLayout = useMemo(() => onLayout("name"), [onLayout]);
+  const onTrailingLayout = useMemo(() => onLayout("trailing"), [onLayout]);
+  const layout =
+    folderName !== undefined && widths.row !== null && widths.name !== null && widths.trailing !== null
+      ? rowTitleLayout({ row: widths.row, name: widths.name, trailing: widths.trailing }, gaps)
+      : null;
+  return {
+    showLabel: layout?.showLabel ?? true,
+    nameMaxWidth: layout?.nameMaxWidth ?? null,
+    labelMaxWidth: layout?.labelMaxWidth ?? null,
+    onRowLayout,
+    onNameLayout,
+    onTrailingLayout,
+  };
+}
+
+/**
+ * A chat of All machines: the row of the home list with the same long-press menu. A tap makes the
+ * agent's server the open one, so the server-scoped screens of the chat read the right server, and
+ * then opens the chat. All machines stays on, so back returns to the merged list.
  */
 export const AgentMachineRow = memo(function AgentMachineRow({
   onOpen,
   ...props
-}: Pick<AgentListRowProps, "agent" | "mark" | "lane" | "folderName" | "snoozedUntil" | "now"> & {
+}: Pick<AgentListRowProps, "agent" | "lane" | "folderName" | "snoozedUntil" | "now"> & {
   /** Runs before the chat opens. */
   onOpen: (agent: MobileAgent) => void;
 }) {
@@ -335,7 +379,6 @@ function AgentRowBody({
   onPressOut,
   measurer,
   beforeOpen,
-  mark,
   lane,
   folderName,
   snoozedUntil,
@@ -397,7 +440,7 @@ function AgentRowBody({
     </AgentPinAvatar>
   );
   const note = laneNote({ agent, lane, snoozedUntil, now }, t, format);
-  const card = lane === "working";
+  const working = lane === "working";
   const snoozed = lane === "snoozed" && note !== null;
   const baseLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
@@ -408,30 +451,32 @@ function AgentRowBody({
   const openLabel = snoozed
     ? t("mobile.agent.list.withState", { label: folderLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
     : folderLabel;
-  const folderNote = folderName ? (
-    <Typography
-      numberOfLines={1}
-      style={[
-        previewType.rowTime,
-        { flexShrink: 2, lineHeight: previewType.rowTitle.lineHeight, color: calmColors.section },
-      ]}
-    >
-      {folderName}
-    </Typography>
-  ) : null;
-  // A lane row of All machines has both: the mark of its server and the name of its folder.
-  const nameMark =
-    folderNote && mark ? (
-      <>
-        {mark}
-        {folderNote}
-      </>
-    ) : (
-      (folderNote ?? mark)
-    );
+  const folderNote = (maxWidth: number | null) =>
+    folderName ? (
+      <Typography
+        numberOfLines={1}
+        style={[
+          previewType.rowTime,
+          { flexShrink: 100, lineHeight: previewType.rowTitle.lineHeight, color: calmColors.section },
+          maxWidth === null ? null : { maxWidth },
+        ]}
+      >
+        {folderName}
+      </Typography>
+    ) : null;
+  const titleResetKey = `${agent.id}:${agent.name}:${folderName ?? ""}`;
+  const calmTitle = useRowTitleLayout(
+    folderName,
+    { gap: previewSize.rowTrailingGap, gapsWithLabel: 3, gapsWithoutLabel: 2 },
+    titleResetKey,
+  );
+  // The classic line uses gap-2 (8 pt) and adds its spacer with the label.
+  const classicTitle = useRowTitleLayout(folderName, { gap: 8, gapsWithLabel: 3, gapsWithoutLabel: 1 }, titleResetKey);
+  const showCalmFolder = folderName !== undefined && calmTitle.showLabel;
+  const showClassicFolder = folderName !== undefined && classicTitle.showLabel;
   const trailing = waitReason ? (
     <AgentWaitChip reason={waitReason} />
-  ) : card ? (
+  ) : working ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <ActivityIndicator size="small" color={calmColors.accent} />
       {note ? <Typography style={[previewType.rowTime, { color: calmColors.preview }]}>{note}</Typography> : null}
@@ -496,36 +541,40 @@ function AgentRowBody({
               paddingRight: previewSize.rowTrailingInset,
             }}
           >
-            {card ? (
-              // "Working": each agent is a rounded card, as in the B3 design.
-              <View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  top: 4,
-                  bottom: 4,
-                  left: previewSize.rowAvatarInset - 10,
-                  right: previewSize.rowTrailingInset - 10,
-                  borderRadius: 16,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: calmColors.groupSeparator,
-                  backgroundColor: calmColors.groupBackground,
-                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)",
-                }}
-              />
-            ) : null}
             {avatar}
             <View style={{ flex: 1, minWidth: 0, marginLeft: previewSize.rowTextGap }}>
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}
+                onLayout={folderName ? calmTitle.onRowLayout : undefined}
+              >
                 <Typography
                   numberOfLines={1}
-                  style={[previewType.rowTitle, { flexShrink: 1, color: calmColors.title }]}
+                  style={[
+                    previewType.rowTitle,
+                    { flexShrink: 1, color: calmColors.title },
+                    calmTitle.nameMaxWidth === null ? null : { maxWidth: calmTitle.nameMaxWidth },
+                  ]}
                 >
                   {agent.name}
                 </Typography>
-                {nameMark}
+                {showCalmFolder ? folderNote(calmTitle.labelMaxWidth) : null}
                 <View style={{ flex: 1 }} />
-                {trailing}
+                <View onLayout={folderName ? calmTitle.onTrailingLayout : undefined} style={{ flexShrink: 0 }}>
+                  {trailing}
+                </View>
+                {folderName ? (
+                  <View
+                    style={{ position: "absolute", opacity: 0 }}
+                    pointerEvents="none"
+                    accessible={false}
+                    aria-hidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    <Typography onLayout={calmTitle.onNameLayout} style={previewType.rowTitle}>
+                      {agent.name}
+                    </Typography>
+                  </View>
+                ) : null}
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
                 <Typography
@@ -557,27 +606,52 @@ function AgentRowBody({
             {avatar}
             <AgentRowTextReveal active={isUnpinTarget}>
               <View className="min-w-0 flex-1 gap-0.5">
-                <View className="flex-row items-center gap-2">
+                <View
+                  className="flex-row items-center gap-2"
+                  onLayout={folderName ? classicTitle.onRowLayout : undefined}
+                >
                   <Typography.Paragraph
-                    className={nameMark ? "font-semibold min-w-0 shrink" : "font-semibold min-w-0 flex-1"}
+                    className={showClassicFolder ? "font-semibold min-w-0 shrink" : "font-semibold min-w-0 flex-1"}
                     numberOfLines={1}
-                    style={typeScale.rowTitle}
+                    style={[
+                      typeScale.rowTitle,
+                      classicTitle.nameMaxWidth === null ? null : { maxWidth: classicTitle.nameMaxWidth },
+                    ]}
                   >
                     {agent.name}
                   </Typography.Paragraph>
-                  {nameMark ? (
+                  {showClassicFolder ? (
                     <>
-                      {nameMark}
+                      {folderNote(classicTitle.labelMaxWidth)}
                       <View className="flex-1" />
                     </>
                   ) : null}
-                  {waitReason ? (
-                    <AgentWaitChip reason={waitReason} />
-                  ) : (
-                    <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-                      {note ?? agent.updatedLabel}
-                    </Typography.Paragraph>
-                  )}
+                  <View onLayout={folderName ? classicTitle.onTrailingLayout : undefined} style={{ flexShrink: 0 }}>
+                    {waitReason ? (
+                      <AgentWaitChip reason={waitReason} />
+                    ) : (
+                      <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+                        {note ?? agent.updatedLabel}
+                      </Typography.Paragraph>
+                    )}
+                  </View>
+                  {folderName ? (
+                    <View
+                      style={{ position: "absolute", opacity: 0 }}
+                      pointerEvents="none"
+                      accessible={false}
+                      aria-hidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <Typography.Paragraph
+                        className="font-semibold"
+                        style={typeScale.rowTitle}
+                        onLayout={classicTitle.onNameLayout}
+                      >
+                        {agent.name}
+                      </Typography.Paragraph>
+                    </View>
+                  ) : null}
                 </View>
                 {agent.title.trim() ? (
                   <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>

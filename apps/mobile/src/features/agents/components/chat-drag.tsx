@@ -188,6 +188,7 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
       }
       // A lane row takes no drag and no drop. The row of the same agent in its folder does.
       if (item.kind === "agent" && item.lane) continue;
+      if (item.kind === "divider") continue;
       const chat: SidebarPin = { kind: item.kind, id: item.id };
       const rect = measure(views.current.get(chatDragKey("row", chat)));
       if (rect) list.push({ kind: "chat", chat, sectionId, rect });
