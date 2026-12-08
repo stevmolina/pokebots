@@ -43,6 +43,8 @@ for theme in ("light", "dark"):
         while f'"{expected}"' not in device("snapshot", "-i"):
             if monotonic() > deadline:
                 parser.exit(1, f"Preview did not show {expected}: {style}/{screen} ({theme}).\n")
+        if style == "today":
+            device("scroll", "top", "--settle")
         shot = args.output / f"{style}-{screen}-{theme}.png"
         device("screenshot", str(shot))
         with shot.open("rb") as file:
