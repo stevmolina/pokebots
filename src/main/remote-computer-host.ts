@@ -472,7 +472,9 @@ export class RemoteComputerHost {
           "the person who owns this agent, and not on the server that runs the agent. They see and control " +
           "that computer's screen. Some computers also offer `openbot_run_command`, which runs a shell command " +
           "as the user on that computer, and `openbot_fetch_file`, which copies one file from that computer to a " +
-          "folder on this server and gives its path here.",
+          "folder on this server and gives its path here. Use these tools yourself for any step on that " +
+          "computer: a dialog, a permission prompt, an app window, or an iOS Simulator prompt such as " +
+          '"Open in …?". Do not ask the person to click or tap something that these tools can do.',
       },
     );
     mcp.setRequestHandler(ListToolsRequestSchema, (_request, extra) =>

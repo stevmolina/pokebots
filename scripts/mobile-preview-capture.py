@@ -23,7 +23,11 @@ def device(*command: str) -> str:
 
 
 # Confirm the device session can read the app before changing its appearance.
-device("snapshot", "-i")
+# The Expo developer menu opens on the first launch and covers every screenshot: close it.
+for line in device("snapshot", "-i").splitlines():
+    if line.endswith('[button] "Close"') and "Fast refresh" in device("snapshot", "-i"):
+        device("press", line.split()[0], "--settle")
+        break
 args.output.mkdir(parents=True, exist_ok=False)
 
 screens = ("rooms", "room", "brain", "result", "computers", "new")
@@ -33,6 +37,8 @@ for theme in ("light", "dark"):
     device("settings", "appearance", theme)
     for style, screen in cases:
         device("open", "run.openbot.mobile", f"openbot://design-preview/variants?style={style}&screen={screen}")
+        # iOS can ask "Open in Pokebots?" for the link. Accept it; no prompt is fine too.
+        subprocess.run([args.device_command, "alert", "accept"], capture_output=True, timeout=60)
         expected = {
             "rooms": "Rooms", "room": "Launch week", "brain": "Brain",
             "result": "Claim", "computers": "Computers", "new": "New computer",
