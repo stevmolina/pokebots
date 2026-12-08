@@ -567,6 +567,7 @@
     "protobufjs": "catalog:",
     "qrcode": "catalog:",
     "quickjs-emscripten-core": "0.32.0",
+    "serve-sim": "0.1.49",
     "smol-toml": "catalog:",
     "solid-js": "2.0.0",
     "tldts": "7.4.19",

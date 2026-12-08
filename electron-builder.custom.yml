@@ -67,6 +67,8 @@ asarUnpack:
   - out/main/voice-speech-host.js
   - node_modules/effect/**/*
   - node_modules/@koromix/koffi-*/**/*
+  - node_modules/serve-sim/**/*
+  - node_modules/ws/**/*
 extraResources:
   - from: resources/managed-skills
     to: managed-skills

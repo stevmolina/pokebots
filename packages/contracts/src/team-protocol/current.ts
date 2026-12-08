@@ -106,6 +106,7 @@ import { CUSTOM_AGENTS_CAPABILITY } from "./custom-agents-v1";
 import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "./custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "./custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "./custom-provider-harness-v1";
+import { DEVICE_VIEW_CAPABILITY } from "./device-view-v1";
 import { DISCORD_ACCESS_CAPABILITY } from "./discord-access-v1";
 import { EVENTS_CAPABILITY } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "./feedback-withdraw-v1";
@@ -884,6 +885,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [INTEGRATION_STATUS_CAPABILITY, POKEBOTS],
   [VOICE_DICTIONARY_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
+  [DEVICE_VIEW_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

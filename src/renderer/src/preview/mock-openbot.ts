@@ -5,6 +5,7 @@ import type {
   AgentProviderRef,
   AgentSessionSettings,
   CreateAgentInput,
+  DeviceViewEvent,
   HiddenAgentsSnapshot,
   McpSignInApp,
   McpSignInAppState,
@@ -1546,6 +1547,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
+    device: previewDevice(),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {
@@ -4201,6 +4203,73 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       messageSentListeners.clear();
       promptResponseListeners.clear();
       void appInfo;
+    },
+  };
+}
+
+/**
+ * The Device pane in the preview: one booted simulator whose screen is drawn here, with a dot where
+ * the last touch landed, so a story shows the stream and the input together.
+ */
+function previewDevice(): OpenBotDesktopApi["device"] {
+  const device = {
+    id: "PREVIEW-IPHONE",
+    name: "iPhone 18 Pro",
+    source: "simulator",
+    platform: "ios",
+    osVersion: "iOS 27.2",
+  };
+  const listeners = new Set<(event: DeviceViewEvent) => void>();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let touch: { x: number; y: number } | null = null;
+  const emit = (event: DeviceViewEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const width = 393;
+  const height = 852;
+  const draw = async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.fillStyle = "#1c2433";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#ffffff";
+    context.font = "600 64px sans-serif";
+    context.textAlign = "center";
+    context.fillText(new Date().toTimeString().slice(0, 5), width / 2, 200);
+    if (touch) {
+      context.beginPath();
+      context.arc(touch.x * width, touch.y * height, 24, 0, Math.PI * 2);
+      context.fillStyle = "rgba(255, 255, 255, 0.6)";
+      context.fill();
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    if (blob) emit({ type: "frame", deviceId: device.id, image: new Uint8Array(await blob.arrayBuffer()) });
+  };
+  return {
+    list: async () => ({ available: true, devices: [device] }),
+    startView: async () => {
+      clearInterval(timer);
+      emit({ type: "config", deviceId: device.id, width, height, orientation: "portrait" });
+      void draw();
+      timer = setInterval(() => void draw(), 1_000);
+    },
+    stopView: async () => {
+      clearInterval(timer);
+      timer = undefined;
+    },
+    sendInput: async (input) => {
+      if (input.type === "touch") touch = { x: input.x, y: input.y };
+      if (input.type === "button") touch = null;
+      void draw();
+    },
+    onViewEvent: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

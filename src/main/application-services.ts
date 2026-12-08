@@ -305,6 +305,9 @@ import {
   readDevelopmentHostEmail,
   startDevelopmentRemoteRole,
 } from "./development-remote-bootstrap";
+import { scaleDeviceFrame, spawnDeviceHelper } from "./device-helper-process";
+import { DeviceService, devicesSupportedOn } from "./device-service";
+import { DeviceViewClient } from "./device-view-client";
 import { performDynamicIslandCriticalAction } from "./dynamic-island-actions";
 import { DynamicIslandFailed, DynamicIslandWindowController, toDynamicIslandFailed } from "./dynamic-island-window";
 import {
@@ -685,6 +688,7 @@ const TEARDOWN_ORDER = {
   localSignIn: 41,
   browserDock: 42,
   browserView: 45,
+  deviceView: 45.5,
   providerDetection: 48,
   providerRuntimes: 50,
   /** Before the driver and the remote servers: it tells the hosts the computer is gone, then closes its driver child. */
@@ -707,6 +711,8 @@ const TEARDOWN_ORDER = {
   // After the connections that hold it.
   signalIngress: 86,
   host: 90,
+  /** After the host and the device view: their sockets close before the helpers stop. */
+  devices: 90.5,
   /** Before the team WebRTC bridge: the computer proxy streams stop before their channels. */
   browserEgress: 99,
   teamWebRtcBridge: 100,
@@ -845,6 +851,9 @@ export interface ApplicationServices {
   localSignIn: LocalSignInWindows;
   browserDock: BrowserDockOverlay;
   browserView: BrowserViewClient;
+  /** This computer's devices, or null when it cannot show any (not a Mac with Apple silicon). */
+  devices: DeviceService | null;
+  deviceView: DeviceViewClient;
   updater: UpdateService;
   /** Point-in-time restart safety for host-managed updates. Nothing holds the instance when empty. */
   describeRestartReadiness: () => RestartReadiness;
@@ -4035,8 +4044,19 @@ export async function createApplicationServices({
   }
   // Small copies of image attachments, for the cards of the Workflows canvas here and on joined clients.
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
+  // The Device pane's iOS simulators. Its own state folder keeps serve-sim from joining a helper that
+  // another app started for the same simulator.
+  const devices = devicesSupportedOn(process.platform, process.arch)
+    ? new DeviceService({
+        stateDirectory: join(app.getPath("userData"), "device-helper"),
+        spawnHelper: spawnDeviceHelper,
+      })
+    : null;
+  if (devices) teardown.push(TEARDOWN_ORDER.devices, "the device view helpers", () => runCauseEffect(devices.stop()));
   const host = new HostService({
     appVersion: app.getVersion(),
+    // Present on a Mac with Apple silicon, so the host advertises `device-view-v1`.
+    ...(devices ? { devices, scaleDeviceFrame } : {}),
     store: teamStore,
     agents: service,
     // Defined below with the startup it waits for; a request runs only after this returns.
@@ -4953,6 +4973,15 @@ export async function createApplicationServices({
     writeClipboard: (text) => clipboard.writeText(text),
   });
   teardown.push(TEARDOWN_ORDER.browserView, "the live browser view", () => runCauseEffect(browserView.stop()));
+  const deviceView = new DeviceViewClient({
+    devices,
+    servers: remoteServers,
+    onEvent: (event, owner) => {
+      const contents = webContents.fromId(owner);
+      sendToRenderer(contents && BrowserWindow.fromWebContents(contents), IPC_ENDPOINTS.device.viewEvent, event);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.deviceView, "the device view", () => runCauseEffect(deviceView.stop()));
   const remoteDesktop = new RemoteDesktopManager({
     createRemoteDesktopSession: (serverId) =>
       serverId === "local"
@@ -5473,6 +5502,8 @@ export async function createApplicationServices({
     localSignIn,
     browserDock,
     browserView,
+    devices,
+    deviceView,
     updater,
     setupFile,
     analyticsPreferences,

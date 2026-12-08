@@ -183,6 +183,7 @@ import {
   TEAM_BROWSER_NAVIGATION_CAPABILITY,
   TEAM_WEB_CLIENT_PROTOCOL,
 } from "@pokebots/contracts/team-protocol/current";
+import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import {
@@ -306,7 +307,9 @@ import { currentText } from "@pokebots/ui/text";
 import { toast } from "@pokebots/ui/toast";
 import { referenceFrom } from "@pokebots/user-errors";
 import { Effect } from "effect";
+import type { DeviceCalls } from "../device/device-port";
 import type { ServerAdminPort } from "../servers/servers-port";
+import { createWebDeviceView } from "./web-device-view";
 import { createFirstScreenHold } from "./web-first-screen";
 import { readWebHostCompatibility } from "./web-host-compatibility";
 import {
@@ -372,6 +375,8 @@ export interface WebWorkspaceRuntime {
   /** The status connections of the hosts that this tab has not opened. */
   hosts?: WebHostConnections;
   browser: BrowserViewRuntime;
+  /** The Device pane's calls, while the opened host serves `device-view-v1`. */
+  readonly device?: DeviceCalls | undefined;
   browserTabs(): Promise<BrowserTab[]>;
   browserPreview?: (tabId: string) => Promise<BrowserPreview>;
   openBrowserTab(input: BrowserOpenInput): Promise<BrowserTab>;
@@ -849,6 +854,7 @@ export function createWebWorkspaceRuntime(
       else if (update.state !== "connecting") waitingHostId = null;
       if (update.state !== "online") {
         browserView.disconnect(update.message ?? undefined);
+        deviceView.disconnect(update.message ?? undefined);
         const releaseGeneration = liveViewGeneration + 1;
         void releaseLiveView().finally(() => {
           if (liveViewGeneration === releaseGeneration) browserView.disconnect();
@@ -856,7 +862,10 @@ export function createWebWorkspaceRuntime(
       }
       events.connection(update);
     },
-    onHostStreamData: (data) => browserView.receive(data),
+    onHostStreamData: (data) => {
+      browserView.receive(data);
+      deviceView.receive(data);
+    },
     onTeamEvent: async (id, event) => events.event(id, event),
     onAccountProfileChanged: events.accountChanged,
   };
@@ -1303,6 +1312,7 @@ export function createWebWorkspaceRuntime(
       pageCopy: capabilities.includes(TEAM_BROWSER_VIEW_PAGE_COPY_CAPABILITY),
     }),
   );
+  const deviceView = createWebDeviceView((data) => peer.sendHostStreamData(data), request);
   let liveView: RemoteBrowserView | null = null;
   let liveViewGeneration = 0;
   async function releaseLiveView(): Promise<void> {
@@ -1314,6 +1324,7 @@ export function createWebWorkspaceRuntime(
     } else {
       // Also cancel an open request that has not installed its session yet.
       browserView.disconnect();
+      deviceView.disconnect();
     }
   }
   const viewListeners = new Set<(event: BrowserLiveViewEvent) => void>();
@@ -1331,6 +1342,7 @@ export function createWebWorkspaceRuntime(
       firstScreen.clear();
       await releaseLiveView();
       browserView.disconnect();
+      deviceView.disconnect();
       await peer.execute({ id: crypto.randomUUID(), type: "disconnect" });
     } finally {
       releaseHostLock?.();
@@ -1360,6 +1372,7 @@ export function createWebWorkspaceRuntime(
       if (switchingHost) await discardCompletedDrafts();
       await releaseLiveView();
       browserView.disconnect();
+      deviceView.disconnect();
       let warmHandoverCapabilities: readonly string[] | null = null;
       if (switchingHost) {
         const previousHostId = lockedHostId;
@@ -1477,6 +1490,10 @@ export function createWebWorkspaceRuntime(
   return {
     admin,
     ...(hosts ? { hosts } : {}),
+    // Read when the pane opens: a host without `device-view-v1` has no device calls.
+    get device() {
+      return capabilities.includes(DEVICE_VIEW_CAPABILITY) ? deviceView : undefined;
+    },
     browser: {
       async startLiveView(tabId) {
         const currentGeneration = ++liveViewGeneration;
@@ -2302,6 +2319,7 @@ export function createWebWorkspaceRuntime(
       await discardCompletedDrafts();
       await releaseLiveView();
       browserView.disconnect();
+      deviceView.disconnect();
       viewListeners.clear();
       disposed = true;
       generation += 1;

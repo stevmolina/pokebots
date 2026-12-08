@@ -94,6 +94,7 @@ import {
   COMPUTER_ACTIVITY_ROUTES,
 } from "@pokebots/contracts/team-protocol/computer-activity-v1";
 import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@pokebots/contracts/team-protocol/current";
+import { DEVICE_VIEW_ROUTES, decodeDeviceViewSession } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@pokebots/contracts/team-protocol/host-update-v1";
@@ -2310,6 +2311,58 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     },
     (operation) => this.#owned(operation),
   ).bind(this);
+
+  /**
+   * Asks a host for a live view of one device (`device-view-v1`) and answers where its socket is, the
+   * same way as `openBrowserViewStream`: through the local viewer proxy for a WebRTC host, and
+   * directly with the member's token for a host on the network.
+   */
+  readonly openDeviceViewStream = Effect.fn("RemoteManager.openDeviceViewStream")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      deviceId: string,
+    ): Effect.fn.Return<{ sessionId: string; url: string; protocols: string[] }, RemoteWorkflowError, RemoteRequest> {
+      const viewerProxy = this.#remoteViewerProxy;
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const session = yield* this.request(serverId, DEVICE_VIEW_ROUTES.open, decodeDeviceViewSession, {
+        method: "POST",
+        body: { deviceId },
+      });
+      if (server.transport === "webrtc-v2") {
+        const proxied = yield* Effect.gen({ self: this }, function* () {
+          if (!viewerProxy)
+            return yield* new RemoteWorkflowError({
+              cause: new Error(sourceText("error.remote.viewerProxyUnavailable")),
+            });
+          const url = new URL(yield* viewerProxy.viewerUrl(serverId, session.streamPath));
+          url.protocol = "ws:";
+          return { sessionId: session.id, url: url.toString(), protocols: [] };
+        }).pipe(Effect.result);
+        if (Result.isFailure(proxied)) {
+          // The host counts this session against its limit until it is closed.
+          yield* this.closeDeviceViewSession(serverId, session.id).pipe(Effect.catch(() => Effect.void));
+          return yield* new RemoteWorkflowError({ cause: proxied.failure.cause });
+        }
+        return proxied.success;
+      }
+      const url = new URL(session.streamPath, server.apiUrl);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return {
+        sessionId: session.id,
+        url: url.toString(),
+        protocols: [`openbot-token.${this.#store.token(server)}`],
+      };
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  closeDeviceViewSession(serverId: string, sessionId: string): Effect.Effect<void, RemoteWorkflowError> {
+    return this.request(serverId, DEVICE_VIEW_ROUTES.close, decodeVoid, {
+      method: "POST",
+      body: { sessionId },
+    });
+  }
 
   closeBrowserViewSession(serverId: string, sessionId: string): Effect.Effect<void, RemoteWorkflowError> {
     return this.request(serverId, TEAM_API_ROUTES.browser.viewSession(sessionId), decodeVoid, { method: "DELETE" });

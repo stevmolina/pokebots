@@ -319,6 +319,7 @@ import {
   decodeCrmPaymentPage,
   decodeCrmSettings,
 } from "./crm-decoding";
+import { decodeDeviceListFromMain, decodeDeviceViewEvent } from "./device-decoding";
 import {
   decodeDynamicIslandAction,
   decodeDynamicIslandGeometry,
@@ -953,6 +954,13 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
+  }),
+  device: bridgeGroup(IPC_ENDPOINTS.device, {
+    list: decodeDeviceListFromMain,
+    startView: decodeVoid,
+    stopView: decodeVoid,
+    sendInput: decodeVoid,
+    viewEvent: decodeDeviceViewEvent,
   }),
   backgroundProcesses: bridgeGroup(IPC_ENDPOINTS.backgroundProcesses, {
     list: decodeBackgroundProcesses,

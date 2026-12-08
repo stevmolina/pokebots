@@ -67,6 +67,8 @@ import {
   type RemoteHostTicketHome,
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
+import type { DeviceSource } from "./device-service";
+import { DeviceViewGateway } from "./device-view-gateway";
 import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
 import type { PushNotificationStore } from "./push-notification-store";
 import {
@@ -126,6 +128,10 @@ type ForwardedApiOptions = ConstructorParameters<typeof TeamApiServer>[0];
 
 interface HostServiceOptions {
   channels?: ChannelService;
+  /** The devices of this computer for `device-view-v1`. Without it, or when it has none, the host does not advertise them. */
+  devices?: DeviceSource | undefined;
+  /** Scales a device frame for a remote member. */
+  scaleDeviceFrame?: ((jpeg: Uint8Array, maxWidth: number) => Uint8Array) | undefined;
   brain?: ForwardedApiOptions["brain"];
   mcpServers?: ForwardedApiOptions["mcpServers"];
   mcpServerOwners?: ForwardedApiOptions["mcpServerOwners"];
@@ -335,6 +341,7 @@ export class HostService extends EventEmitter<HostEvents> {
   #shutdown: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #remoteScreen: RemoteScreenGateway;
   readonly #browserView: BrowserViewGateway;
+  readonly #deviceView: DeviceViewGateway | null;
   #lastBrowserViewInputAt: number | null = null;
   readonly #webrtcGateway: TeamWebRtcHostGateway | null;
   readonly #liveActivityPush: LiveActivityPushService | undefined;
@@ -432,6 +439,17 @@ export class HostService extends EventEmitter<HostEvents> {
         this.#lastBrowserViewInputAt = Date.now();
       },
     });
+    const devices = options.devices;
+    this.#deviceView = devices?.available
+      ? new DeviceViewGateway({
+          devices,
+          authenticate: (token) => options.store.authenticate(token),
+          ...(options.scaleDeviceFrame ? { scaleFrame: options.scaleDeviceFrame } : {}),
+          onInput: () => {
+            this.#lastBrowserViewInputAt = Date.now();
+          },
+        })
+      : null;
     const sendLiveActivityPush = options.sendLiveActivityPush;
     this.#liveActivityPush = sendLiveActivityPush
       ? new LiveActivityPushService({
@@ -573,6 +591,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.attachmentPreviews === undefined ? {} : { attachmentPreviews: options.attachmentPreviews }),
       browser: options.browser,
       browserView: this.#browserView,
+      ...(this.#deviceView ? { deviceView: this.#deviceView } : {}),
       remoteScreen: this.#remoteScreen,
       remoteControlAccess: () => this.remoteControlAccess(),
       redeemCentralTicket: options.redeemCentralTicket,
@@ -635,6 +654,7 @@ export class HostService extends EventEmitter<HostEvents> {
               this.#pushNotifications?.remove(sessionId);
               yield* this.#remoteScreen.revokeTeamSession(sessionId);
               yield* this.#browserView.revokeTeamSession(sessionId);
+              this.#deviceView?.revokeTeamSession(sessionId);
               this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
             }),
           // iOS suspends the phone app before Signal reports the lost connection, about 150 s later.
@@ -1863,6 +1883,7 @@ export class HostService extends EventEmitter<HostEvents> {
       yield* this.#options.store.revokeSession(sessionId);
       yield* this.#remoteScreen.revokeTeamSession(sessionId);
       yield* this.#browserView.revokeTeamSession(sessionId);
+      this.#deviceView?.revokeTeamSession(sessionId);
       this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
       this.#api.refreshPresence();
     },
@@ -1991,6 +2012,7 @@ export class HostService extends EventEmitter<HostEvents> {
     if (this.#webrtcGateway) yield* this.#webrtcGateway.revokeSession(sessionId);
     yield* this.#remoteScreen.revokeTeamSession(sessionId);
     yield* this.#browserView.revokeTeamSession(sessionId);
+    this.#deviceView?.revokeTeamSession(sessionId);
     this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
   });
 

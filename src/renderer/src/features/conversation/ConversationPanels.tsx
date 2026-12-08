@@ -2,11 +2,12 @@ import { LOCAL_SERVER_ID, type ServerSummary } from "@pokebots/contracts/ipc";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
+import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-run-command-v1";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "@pokebots/team-client/gemini-live-metrics";
 import { classifyFailure } from "@pokebots/telemetry";
-import { buttonVariants, DropdownMenu, Folder, Maximize2, Minimize2, Plus } from "@pokebots/ui";
+import { buttonVariants, DropdownMenu, Folder, Maximize2, Minimize2, Plus, Smartphone } from "@pokebots/ui";
 import { PanelResizer } from "@pokebots/ui/components/PanelResizer";
 import { SettingsLinkGroup, SettingsLinkRow, settingsPanelMaxWidth } from "@pokebots/ui/components/SettingsPanel";
 import { BROWSER_NEW_TAB_URL } from "@pokebots/ui/features/browser/browser-suggestions";
@@ -30,6 +31,7 @@ import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { type AgentTemplatePublishCalls, agentTemplatesPort } from "../agent-templates/agent-templates-port";
 import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
+import { type DeviceCalls, desktopDeviceCalls, localDevicesAvailable } from "../device/device-port";
 import type { AgentFilesOptions } from "../files/AgentFilesSettings";
 import type { ChatFilesSource } from "../files/ChatFilesPanel";
 import { canManageStorage, serverHasChannelStorage, serverHasStorage } from "../files/storage-usage";
@@ -540,6 +542,22 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     if (channel) return serverHasChannelStorage(server) ? server : undefined;
     return serverHasStorage(server) ? server : undefined;
   };
+  /**
+   * The server whose devices the Device pane shows, and the calls that reach them. This computer has
+   * devices on a Mac with Apple silicon; a joined server has them when it serves `device-view-v1`.
+   * The web client gets the calls from its runtime only when its host serves them.
+   */
+  const deviceTarget = (): { serverId: string; calls: DeviceCalls } | undefined => {
+    const server = props.server;
+    if (!server) return undefined;
+    if (props.runtime) {
+      const calls = props.runtime.deviceCalls;
+      return calls ? { serverId: server.id, calls } : undefined;
+    }
+    const available =
+      server.kind === "local" ? localDevicesAvailable() : serverSupportsCapability(server, DEVICE_VIEW_CAPABILITY);
+    return available ? { serverId: server.id, calls: desktopDeviceCalls() } : undefined;
+  };
   const filesTitle = () => channel?.name() ?? props.agent?.name ?? "this chat";
   /** A channel message shows in this view. An agent chat opens it as a search result does. */
   function showFileMessage(messageId: string) {
@@ -558,6 +576,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const sidePanelPanes = createMemo((): SidePanelPane[] => [
     ...(props.browserEnabled !== false && channelBrowserPane() ? (["browser"] as const) : []),
     ...(filesServer() && filesSource() ? (["files"] as const) : []),
+    ...(deviceTarget() ? (["device"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
   /** The subagent in the Subagent pane, from the newest turn that has it. */
@@ -668,8 +687,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const toolsTitleId = createUniqueId();
   const browserOpenable = () => sidePanelPanes().includes("browser");
   const filesOpenable = () => sidePanelPanes().includes("files");
+  const deviceOpenable = () => sidePanelPanes().includes("device");
   const closedToolPanes = () =>
-    (["browser", "files"] as const).filter(
+    (["browser", "files", "device"] as const).filter(
       (pane) => sidePanelPanes().includes(pane) && !sidePanel().panes.includes(pane),
     );
   const openNewBrowserTab = () => {
@@ -797,6 +817,19 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               </Loading>
             )}
           </Show>
+        )}
+      </Show>
+
+      {/* Keyed by the server, so another server gets its own view. */}
+      <Show when={activeRightPanel() === "device" && deviceTarget()?.serverId} keyed>
+        {(serverId) => (
+          <Loading>
+            <DevicePanel
+              serverId={serverId}
+              calls={deviceTarget()?.calls ?? desktopDeviceCalls()}
+              onClose={() => closeSidePanelPane("device")}
+            />
+          </Loading>
         )}
       </Show>
 
@@ -1054,7 +1087,16 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                                   class="side-panel-menu-item"
                                   onSelectAfterClose={() => openSidePanelPane(pane)}
                                 >
-                                  <Show when={pane === "browser"} fallback={<Folder aria-hidden="true" />}>
+                                  <Show
+                                    when={pane === "browser"}
+                                    fallback={
+                                      pane === "device" ? (
+                                        <Smartphone aria-hidden="true" />
+                                      ) : (
+                                        <Folder aria-hidden="true" />
+                                      )
+                                    }
+                                  >
                                     <ComputerIcon />
                                   </Show>
                                   {t(`conversation.sidePanel.pane.${pane}`)}
@@ -1079,6 +1121,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                         icon={<Folder aria-hidden="true" />}
                         label={t("conversation.sidePanel.pane.files")}
                         onClick={() => openSidePanelPane("files")}
+                      />
+                    </Show>
+                    <Show when={deviceOpenable()}>
+                      <SettingsLinkRow
+                        icon={<Smartphone aria-hidden="true" />}
+                        label={t("conversation.sidePanel.pane.device")}
+                        onClick={() => openSidePanelPane("device")}
                       />
                     </Show>
                     <SettingsLinkRow
@@ -1138,5 +1187,6 @@ const AgentSettingsPanel = lazy(loadAgentSettingsPanel);
 const BrowserFullViewAdapter = lazy(() => import("./BrowserFullViewAdapter"));
 const FilePreviewPanel = lazy(() => import("./FilePreviewPanel"));
 const ChatFilesPanel = lazy(() => import("../files/ChatFilesPanel"));
+const DevicePanel = lazy(() => import("../device/DevicePanel"));
 
 const BrowserPreviewSidebar = lazy(() => import("./BrowserPreviewSidebar"));

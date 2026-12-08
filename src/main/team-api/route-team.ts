@@ -15,7 +15,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { memberAuditName } from "../server-audit-store";
 import type { TeamStore } from "../team-store";
-import type { TeamApiBrowser, TeamApiBrowserView, TeamApiRemoteScreen } from "./dependencies";
+import type { TeamApiBrowser, TeamApiBrowserView, TeamApiDeviceView, TeamApiRemoteScreen } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { nullableString, pathIdentifier, readJson, requireAdmin, stringField } from "./request-helpers";
@@ -38,6 +38,7 @@ export interface TeamRouteDependencies {
   /** A session or a member that ends gives back the browser tabs it controls. */
   browser?: Pick<TeamApiBrowser, "releaseUserControlHeldBy">;
   browserView?: Pick<TeamApiBrowserView, "revokeTeamSession">;
+  deviceView?: Pick<TeamApiDeviceView, "revokeTeamSession">;
   createInvite?: TeamApiOptions["createInvite"];
   updateMember?: TeamApiOptions["updateMember"];
   removeMember?: TeamApiOptions["removeMember"];
@@ -53,6 +54,7 @@ export async function routeTeam(
     remoteScreen,
     browser,
     browserView,
+    deviceView,
     createInvite,
     updateMember,
     removeMember: removeHostMember,
@@ -91,6 +93,7 @@ export async function routeTeam(
     await (remoteScreen ? runCauseEffect(remoteScreen.revokeTeamSession(sessionId)) : undefined);
     browser?.releaseUserControlHeldBy({ kind: "session", sessionId });
     await (browserView ? runCauseEffect(browserView.revokeTeamSession(sessionId)) : undefined);
+    deviceView?.revokeTeamSession(sessionId);
     refreshPresence();
     return empty(204);
   }
@@ -224,6 +227,7 @@ export async function routeTeam(
     await (remoteScreen ? runCauseEffect(remoteScreen.revokeTeamSession(revokedSessionId)) : undefined);
     browser?.releaseUserControlHeldBy({ kind: "session", sessionId: revokedSessionId });
     await (browserView ? runCauseEffect(browserView.revokeTeamSession(revokedSessionId)) : undefined);
+    deviceView?.revokeTeamSession(revokedSessionId);
     refreshPresence();
     return empty(204);
   }

@@ -97,6 +97,7 @@ import type { AgentImportService } from "../agent-import-service";
 import type { BitwardenConnectorService } from "../bitwarden-connector-service";
 import type { BrainContextControl } from "../brain-context-preference-store";
 import type { BrowserViewGateway } from "../browser-view-gateway";
+import type { DeviceViewGateway } from "../device-view-gateway";
 import type { GitHubConnectorService } from "../github-connector-service";
 import type { HermesImportService } from "../hermes-import-service";
 import type { HomeAgentRulesControl } from "../home-agent-rules-preference-store";
@@ -749,6 +750,11 @@ export type TeamApiBrowserView = Pick<
   | "revokeTeamSession"
   | "closeRefusedSessions"
 >;
+/** `device-view-v1`: the devices of this host, and the sockets that show them. */
+export type TeamApiDeviceView = Pick<
+  DeviceViewGateway,
+  "handlesUpgrade" | "handleUpgrade" | "stop" | "list" | "createSession" | "closeMemberSession" | "revokeTeamSession"
+>;
 export type TeamApiRemoteScreen = Pick<
   RemoteScreenGateway,
   | "handlesUpgrade"
@@ -890,6 +896,8 @@ export interface TeamApiOptions {
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
   browser: TeamApiBrowser;
   browserView?: TeamApiBrowserView | undefined;
+  /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */
+  deviceView?: TeamApiDeviceView | undefined;
   remoteScreen?: TeamApiRemoteScreen | undefined;
   /** The roles that may control this computer through remote desktop. Every member when not set. */
   remoteControlAccess?: (() => RemoteControlAccess) | undefined;

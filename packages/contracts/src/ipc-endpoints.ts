@@ -365,6 +365,7 @@ import type {
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
 } from "./ipc-custom-providers";
+import type { DeviceListResult, DeviceViewEvent, DeviceViewInput, DeviceViewStartInput } from "./ipc-device";
 import type {
   BrowserTakeoverPage,
   DynamicIslandAction,
@@ -1690,6 +1691,15 @@ export const IPC_ENDPOINTS = {
     /** The https live view link of one machine (the payload is its id) that this person may open, or null. */
     liveView: scopedRequest<string, string | null, "required">()("agent-computer:live-view"),
   },
+  // The Device pane (`device-view-v1` on a joined server). The window that starts a view gets its
+  // frames as `viewEvent`; starting another view replaces it.
+  device: {
+    list: scopedQuery<DeviceListResult, "required">()("device:list"),
+    startView: scopedRequest<DeviceViewStartInput, void, "required">()("device:start-view"),
+    stopView: request<undefined, void>()("device:stop-view"),
+    sendInput: request<DeviceViewInput, void>()("device:send-input"),
+    viewEvent: event<DeviceViewEvent>()("device:view-event"),
+  },
   bitwardenConnector: {
     status: request<undefined, BitwardenConnectorStatus>()("bitwarden-connector:status"),
     connect: request<string, BitwardenConnectorStatus>()("bitwarden-connector:connect"),
@@ -2674,6 +2684,7 @@ export const IPC_GROUP_PATHS = {
   rooms: "rooms",
   channelBridge: "channelBridge",
   agentComputer: "agentComputer",
+  device: "device",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",

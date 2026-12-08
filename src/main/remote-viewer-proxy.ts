@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { browserViewStreamSessionId } from "@pokebots/contracts/team-protocol/browser-view-v1";
+import { deviceViewStreamSessionId } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect, Semaphore } from "effect";
 import type * as Ws from "ws";
@@ -160,7 +161,8 @@ export class RemoteViewerProxy {
         const tunneled =
           route &&
           (/^\/v1\/remote-screen\/sessions\/[A-Za-z0-9-]+\/stream$/u.test(route.upstreamPath) ||
-            browserViewStreamSessionId(route.upstreamPath) !== null);
+            browserViewStreamSessionId(route.upstreamPath) !== null ||
+            deviceViewStreamSessionId(route.upstreamPath) !== null);
         if (!route || !tunneled) {
           socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
           socket.destroy();

@@ -44,6 +44,7 @@ import {
   TEAM_VIDEO_GENERATION_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
 import { toWireAgentKeysObjectForPath } from "@pokebots/contracts/team-protocol/current-agent-keys";
+import { deviceViewStreamSessionId } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-many-servers-v1";
 import { optionalTeamEvent } from "@pokebots/contracts/team-protocol/optional-events";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-whatsapp-v1";
@@ -1168,7 +1169,8 @@ export class TeamWebRtcHostPeer {
     const allowed =
       url.origin === `ws://127.0.0.1:${this.#localApiPort}` &&
       (/^\/v1\/remote-screen\/sessions\/[A-Za-z0-9-]+\/stream$/u.test(url.pathname) ||
-        browserViewStreamSessionId(url.pathname) !== null);
+        browserViewStreamSessionId(url.pathname) !== null ||
+        deviceViewStreamSessionId(url.pathname) !== null);
     if (!allowed || this.#desktopSockets.size >= MAXIMUM_DESKTOP_STREAMS) {
       yield* HostPeerTransport.use((transport) =>
         transport.send(

@@ -501,6 +501,10 @@ export function createWebConversationRuntime(
     get agentMemoryLimit() {
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
+    // The web runtime has the calls only while its host serves `device-view-v1`.
+    get deviceCalls() {
+      return remote.device;
+    },
     // Every member reads the files; the host lets only an owner or admin delete them.
     get storageCalls() {
       return hasCapability?.(STORAGE_CAPABILITY) === true ? storageCalls?.() : undefined;

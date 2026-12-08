@@ -206,6 +206,7 @@ import { CUSTOM_AGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/cust
 import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
+import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
@@ -418,6 +419,7 @@ import { routeConversationFiles } from "./team-api/route-conversation-files";
 import { routeConversationUnreadFrom } from "./team-api/route-conversation-unread-from";
 import { routeCrm } from "./team-api/route-crm";
 import { routeCustomAgents } from "./team-api/route-custom-agents";
+import { routeDevices } from "./team-api/route-devices";
 import { routeDirect } from "./team-api/route-direct";
 import { routeDiscordAccess } from "./team-api/route-discord-access";
 import { routeEvents } from "./team-api/route-events";
@@ -672,6 +674,11 @@ export class TeamApiServer {
         this.#options.browserView.handleUpgrade(request, socket, head, url);
         return;
       }
+      // The same for a device view socket: a tunneled one carries the WebRTC session, not a token.
+      if (this.#options.deviceView?.handlesUpgrade(url)) {
+        this.#options.deviceView.handleUpgrade(request, socket, head, url);
+        return;
+      }
       const protocols = (request.headers["sec-websocket-protocol"] ?? "").split(",").map((value) => value.trim());
       if (
         this.#options.appVersion &&
@@ -782,10 +789,11 @@ export class TeamApiServer {
     this.#eventClients.clear();
     this.#pendingLegacyConversationReads.clear();
     this.#localTypingAgentId = null;
-    const { remoteScreen, browserView } = this.#options;
+    const { remoteScreen, browserView, deviceView } = this.#options;
     yield* Effect.gen(function* () {
       if (remoteScreen) yield* remoteScreen.stop();
       if (browserView) yield* browserView.stop();
+      if (deviceView) yield* deviceView.stop();
     }).pipe(
       toRemoteWorkflowError,
       Effect.ensuring(
@@ -1344,6 +1352,8 @@ export class TeamApiServer {
       if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
       if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
+      if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
+        return;
       if (
         (await routeAgentComputer(context, this.#options.agentComputer, this.#options.computerLiveView)) === "handled"
       )
@@ -1606,12 +1616,14 @@ export class TeamApiServer {
   // One method per module, so the dispatcher above reads as a list of domains and the wiring of
   // each narrow `*RouteDependencies` sits next to nothing else.
   #routeTeam(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    const { remoteScreen, browserView, createInvite, updateMember, removeMember, onSessionRevoked } = this.#options;
+    const { remoteScreen, browserView, deviceView, createInvite, updateMember, removeMember, onSessionRevoked } =
+      this.#options;
     return routeTeam(context, {
       store: this.#options.store,
       browser: this.#options.browser,
       ...(remoteScreen === undefined ? {} : { remoteScreen }),
       ...(browserView === undefined ? {} : { browserView }),
+      ...(deviceView === undefined ? {} : { deviceView }),
       ...(createInvite === undefined ? {} : { createInvite }),
       ...(updateMember === undefined ? {} : { updateMember }),
       ...(removeMember === undefined ? {} : { removeMember }),
@@ -3000,6 +3012,7 @@ export class TeamApiServer {
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
+        if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === BROWSER_SECRET_VAULT_CAPABILITY) return this.#options.vault !== undefined;
