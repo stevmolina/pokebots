@@ -492,7 +492,59 @@ async function runCase(name: string, work: () => Promise<void>): Promise<void> {
   process.stdout.write(`${row.passed ? "PASS" : "FAIL"} ${name}${row.error ? `: ${row.error}` : ""}\n`);
 }
 
+async function scheduledChatWatch(): Promise<void> {
+  const root = await newRoot();
+  let fixture = await openFixture(root);
+  try {
+    const routine = fixture.scheduler.create({
+      agentId: fixture.agentId,
+      name: "Scheduled chat watch",
+      instruction: "watch-chat: due Friday",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+    fixture.conversation.withConversationTransaction(fixture.agentId, ({ threadId, snapshot }) => {
+      const message = {
+        id: "source-message",
+        source: "user",
+        author: "user",
+        text: "This is due Friday.",
+        createdAt: new Date().toISOString(),
+        status: "completed",
+      } as const;
+      snapshot.messages.push(message);
+      snapshot.revision = fixture.database.appendConversationMessage({
+        agentId: fixture.agentId,
+        threadId,
+        activeTurnId: snapshot.activeTurnId,
+        message,
+        eventType: "conversation.message-added",
+        detail: { messageId: message.id },
+      });
+      return { result: undefined, snapshot };
+    });
+    await runCauseEffect(fixture.scheduler.processDue(new Date(routine.trigger.nextRunAt)));
+    const reportCount = () =>
+      fixture.conversation
+        .snapshot(fixture.agentId)
+        ?.messages.filter((message) => message.source === "assistant" && message.text.includes(routine.name)).length;
+    assert.equal(reportCount(), 1);
+    assert.equal(fixture.mailbox.queuedDeliveryIds(fixture.agentId).length, 0);
+    const next = fixture.runs.get(fixture.agentId, routine.id)?.trigger.nextRunAt;
+    assert.ok(next);
+    fixture.close();
+    fixture = await openFixture(root);
+    await runCauseEffect(fixture.scheduler.processDue(new Date(next)));
+    assert.equal(reportCount(), 1);
+    assert.deepEqual(fixture.errors, []);
+  } finally {
+    fixture.close();
+  }
+}
+
 try {
+  await runCase("scheduled chat watch survives restart without a duplicate report", scheduledChatWatch);
   for (const entry of CASES)
     await runCase(entry.name, async () => {
       const fixture = await openFixture(await newRoot());
@@ -507,7 +559,7 @@ try {
 } finally {
   for (const child of children) child.kill("SIGKILL");
   for (const root of ownedRoots) await rm(root, { recursive: true, force: true });
-  const passed = cases.length === CASES.length + 2 && cases.every((row) => row.passed);
+  const passed = cases.length === CASES.length + 3 && cases.every((row) => row.passed);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${safe(JSON.stringify({ passed, cases }, null, 2))}\n`);
   process.stdout.write(`${passed ? "PASS" : "FAIL"}: report in ${join(OUT, "report.json")}\n`);

@@ -530,7 +530,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "create_routine",
-    description: `Create a scheduled routine, one agent's instruction, for this agent or for another local agent when agentId is provided. For several steps in one graph, use edit_workflow. It is active by default. Without a timezone, it uses the timezone of the person this turn answers, else the server's. For a one-time reminder or task, use a once schedule. To check in proactively when asked, create Heartbeat: every 2 hours, it lists what to check, reports only what needs the user, and else calls ${ROUTINE_NO_UPDATE_TOOL}.`,
+    description: `Create a scheduled routine, one agent's instruction, for this agent or for another local agent when agentId is provided. For several steps in one graph, use edit_workflow. It is active by default. Without a timezone, it uses the timezone of the person this turn answers, else the server's. For a one-time reminder or task, use a once schedule. To check in proactively when asked, create Heartbeat: every 2 hours, it lists what to check, reports only what needs the user, and else calls ${ROUTINE_NO_UPDATE_TOOL}. For a read-only phrase watch in this agent’s main chat, use the one-line instruction watch-chat: followed by the phrase. The host reports new matching user messages in that chat. The watch runs without a provider or tools.`,
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),

@@ -30,6 +30,7 @@ import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { causeHelpers } from "../effect-boundary";
+import { HeartbeatSourceStore } from "../heartbeat-source-store";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { recordRestartActivity } from "../restart-activity";
@@ -177,6 +178,8 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #timer: RoutineTimer;
   readonly #timezone: () => string;
   readonly #webhookRoutines: (() => WebhookRoutineWriter) | undefined;
+  readonly #heartbeatSources: HeartbeatSourceStore;
+
   /**
    * The timezone a member's client sent with a message, by delivery. A routine the agent creates in
    * the turn that runs the message runs on that clock, not on the host's, and a later message from
@@ -192,6 +195,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#hooks = options.hooks;
     this.#timer = options.timer;
     this.#routines = new AgentRoutineStore(options.store.database);
+    this.#heartbeatSources = new HeartbeatSourceStore(options.store.database);
     this.#workflowRuns = new WorkflowRunStore({ database: options.store.database });
     this.#waits = options.waits;
     this.#timezone = options.timezone ?? localTimezone;
@@ -1128,6 +1132,17 @@ export class RoutineScheduler implements RoutineDueSource {
     // A test or a script run that arrives while a spent plan holds the agent would wait for the
     // reset, and a routine set to skip has no use for a late result.
     const record = yield* routineStep(() => this.#routines.getRecord(run.agentId, run.routineId));
+    const phrase = /^watch-chat:[ \t]*(\S[^\r\n]*)$/i.exec(run.instruction.trim())?.[1]?.trim();
+    if (phrase && record) {
+      return yield* routineStep(() => this.#runChatWatch(run, phrase, record.createdAt)).pipe(
+        Effect.tapError(() =>
+          routineStep(() => {
+            this.#transitionRunWithConversation(run, "failed");
+            this.stateChanged(run.agentId);
+          }),
+        ),
+      );
+    }
     const skipped = yield* routineStep(() => {
       if (record?.limitPolicy !== "skip" || !this.#hooks.usageLimited(run.agentId)) return null;
       const cancelled = this.#transitionRunWithConversation(run, "cancelled");
@@ -1224,6 +1239,53 @@ export class RoutineScheduler implements RoutineDueSource {
       ),
     );
   }, Effect.uninterruptible);
+
+  /** A chat watch runs on the host and writes only to the same conversation. */
+  #runChatWatch(run: RoutineRun, phrase: string, createdAt: string): RoutineRun {
+    const match = phrase.toLowerCase();
+    const sourceId = `chat:${match}`;
+    const result = this.#conversation.withConversationTransaction(run.agentId, ({ threadId, snapshot }) => {
+      const expectedCheckpoint = this.#heartbeatSources.checkpoint(run.routineId, sourceId);
+      const since = expectedCheckpoint ?? createdAt;
+      const recent = snapshot.messages.filter((message) => message.source === "user" && message.createdAt >= since);
+      const checkpoint = recent.reduce(
+        (latest, message) => (message.createdAt > latest ? message.createdAt : latest),
+        since,
+      );
+      const page = this.#heartbeatSources.commitPage({
+        routineId: run.routineId,
+        sourceId,
+        expectedCheckpoint,
+        checkpoint,
+        itemIds: recent.filter((message) => message.text.toLowerCase().includes(match)).map((message) => message.id),
+        admit: (_db, _itemId, key) => this.#heartbeatSources.acknowledge(key),
+      });
+      const finished = this.#routines.updateRunStatus(run.id, "succeeded");
+      if (page.admitted > 0) {
+        const message: ConversationMessage = {
+          id: randomUUID(),
+          author: "assistant",
+          source: "assistant",
+          text: sourceText("status.agent.chatWatchMatch", { count: page.admitted, name: run.routineName }),
+          createdAt: finished.updatedAt,
+          status: "completed",
+        };
+        snapshot.messages.push(message);
+        sortConversationMessages(snapshot.messages);
+        snapshot.revision = this.#store.database.appendConversationMessage({
+          agentId: run.agentId,
+          threadId,
+          activeTurnId: snapshot.activeTurnId,
+          message,
+          eventType: "routine.run-succeeded",
+          detail: { routineId: run.routineId, runId: run.id, status: "succeeded" },
+        });
+      }
+      return { result: finished, snapshot };
+    });
+    this.stateChanged(run.agentId);
+    return result;
+  }
 
   /**
    * Waiting for an interrupt yields, so another run of the routine can attach its delivery in the
