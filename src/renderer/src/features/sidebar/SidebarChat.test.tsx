@@ -523,6 +523,110 @@ describe("SidebarChat Active shelf headers", () => {
       expect(document.querySelector('[data-dock-group="thread-shelf:working"]')).toBeTruthy();
     });
   });
+
+  it("groups multiple sessions of the same bot under one branch tree in Active shelves", async () => {
+    const now = Date.now();
+    const onOpen = vi.fn();
+    const [firstAgent, secondAgent] = sampleAgents;
+    if (!firstAgent || !secondAgent) throw new Error("Expected at least two test agents");
+    const groupedAgents = [
+      { ...firstAgent, id: "builder", name: "Builder", preview: "Latest build summary" },
+      { ...secondAgent, id: "writer", name: "Writer", preview: "Drafting release notes" },
+    ];
+
+    render(() => (
+      <StaticI18nProvider locale="en">
+        <Sidebar
+          serverName="Personal"
+          onOpenServerSettings={vi.fn()}
+          agents={groupedAgents}
+          activeAgentId="writer"
+          people={[]}
+          directThreads={[]}
+          activeDirectMemberId={null}
+          agentStates={{}}
+          agentMoods={{}}
+          channels={[]}
+          layout={sampleLayout}
+          collapsedSectionIds={[]}
+          onMutateLayout={vi.fn(async () => undefined)}
+          onToggleSection={vi.fn()}
+          pinnedItems={[]}
+          peopleOrder={[]}
+          onPin={vi.fn()}
+          onUnpin={vi.fn()}
+          onReorderPinned={vi.fn()}
+          onReorderPeople={vi.fn()}
+          onSelectAgent={vi.fn()}
+          onSelectPerson={vi.fn()}
+          onCreateAgent={vi.fn()}
+          onEditAgent={vi.fn()}
+          onDeleteAgent={vi.fn(async () => undefined)}
+          compact={false}
+          onExpand={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onOpenMarketplace={vi.fn()}
+          activeThreads={{
+            main: () => ({ phase: "done", eventAt: now - 5_000, unread: false }),
+            preference: () => ({}),
+            update: vi.fn(),
+            reconnecting: () => false,
+          }}
+          agentThreads={{
+            threads: () => [],
+            openId: (agentId) => (agentId === "writer" ? "side-1" : undefined),
+            load: vi.fn(),
+            onOpen,
+            activity: (agentId) =>
+              agentId === "writer"
+                ? [
+                    {
+                      id: "side-1",
+                      title: "Release notes draft",
+                      activity: { phase: "done", eventAt: now - 2_000, unread: true },
+                    },
+                    {
+                      id: "side-2",
+                      title: "Changelog polish",
+                      activity: { phase: "done", eventAt: now - 8_000, unread: false },
+                    },
+                  ]
+                : [],
+          }}
+          pages={storySidebarPages()}
+        />
+      </StaticI18nProvider>
+    ));
+
+    const doneSection = document.querySelector<HTMLElement>('[data-dock-group="thread-shelf:done"]');
+    expect(doneSection).toBeTruthy();
+
+    // Writer has 3 Done sessions (main + 2 side threads), so it renders as one grouped bot with a branch tree.
+    const groupedBots = doneSection?.querySelectorAll(".sidebar-shelf-bot-group") ?? [];
+    expect(groupedBots).toHaveLength(1);
+    const botHeader = groupedBots[0]?.querySelector<HTMLButtonElement>(".sidebar-shelf-bot-head");
+    expect(botHeader?.getAttribute("aria-expanded")).toBe("true");
+    const treeSessions = groupedBots[0]?.querySelectorAll(".sidebar-tree-session") ?? [];
+    expect(treeSessions).toHaveLength(3);
+
+    // Builder has only 1 Done session, so it stays a single flat shelf row.
+    expect(doneSection?.querySelectorAll(".sidebar-shelf-row")).toHaveLength(1);
+
+    // Clicking a grouped session opens that session.
+    const releaseButton = await screen.findByRole("button", { name: /^Release notes draft/i });
+    fireEvent.click(releaseButton);
+    expect(onOpen).toHaveBeenCalledWith("writer", "side-1");
+
+    // Clicking the bot header collapses and re-expands its sessions.
+    if (!botHeader) throw new Error("Bot header missing");
+    fireEvent.click(botHeader);
+    await waitFor(() => expect(botHeader.getAttribute("aria-expanded")).toBe("false"));
+    expect(groupedBots[0]?.querySelector(".sidebar-tree-list")).toBeNull();
+
+    fireEvent.click(botHeader);
+    await waitFor(() => expect(botHeader.getAttribute("aria-expanded")).toBe("true"));
+    expect(groupedBots[0]?.querySelectorAll(".sidebar-tree-session")).toHaveLength(3);
+  });
 });
 
 describe("SidebarChat desktop topbar notices", () => {

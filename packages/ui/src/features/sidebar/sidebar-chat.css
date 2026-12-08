@@ -2012,6 +2012,10 @@
   pointer-events: none;
 }
 
+.sidebar-shelf-tree-row > .sidebar-thread-actions {
+  inset-inline-end: var(--openbot-space-1);
+}
+
 /* Keep the full row highlighted when the pointer moves onto the overlaid action buttons or while
    a row action menu is open. */
 .sidebar-chat
@@ -2061,6 +2065,65 @@
   color: var(--openbot-text-primary);
 }
 
+/* Keep an expanded bot group header transparent at rest; primitives.css tints ghost[aria-expanded="true"]. */
+.sidebar-chat .sidebar-shelf-bot-head.ui-button[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+/* Grouped shelf sessions reuse the Folders branch tree and overlay the same row actions on hover. */
+.sidebar-shelf-tree-row {
+  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
+}
+
+.sidebar-shelf-tree-status {
+  flex: none;
+  font-size: var(--openbot-text-xs, 11px);
+  color: var(--openbot-text-muted);
+}
+
+.sidebar-chat
+  .sidebar-shelf-tree-row:is(:hover, :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-tree-session.ui-button:not([aria-current]) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat
+  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-thread-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar-chat
+  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-tree-session
+  > :is(.sidebar-tree-age, .sidebar-shelf-tree-status) {
+  visibility: hidden;
+}
+
+.sidebar-chat
+  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-tree-session
+  > .sidebar-tree-title {
+  mask-image: linear-gradient(
+    to right,
+    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
+    transparent calc(100% - var(--sidebar-shelf-actions-width) + var(--openbot-space-2))
+  );
+}
+
+.sidebar-chat
+  .sidebar-shelf-tree-row:dir(rtl):is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
+  > .sidebar-tree-session
+  > .sidebar-tree-title {
+  mask-image: linear-gradient(
+    to left,
+    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
+    transparent calc(100% - var(--sidebar-shelf-actions-width) + var(--openbot-space-2))
+  );
+}
+
 @media (hover: none) {
   .sidebar-thread-actions {
     opacity: 1;
@@ -2094,5 +2157,9 @@
 
   .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row:has(> .sidebar-thread-time-end) > .sidebar-chat-copy {
     mask-image: none;
+  }
+
+  .sidebar-shelf-tree-row > .sidebar-tree-session > .sidebar-tree-age {
+    margin-inline-end: var(--sidebar-shelf-actions-width);
   }
 }

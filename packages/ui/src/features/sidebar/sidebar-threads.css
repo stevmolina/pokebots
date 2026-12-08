@@ -444,7 +444,11 @@
   color: var(--openbot-text-primary);
 }
 
-.sidebar-tree-list > li:has([aria-current], .sidebar-tree-session:hover)::after {
+.sidebar-tree-list
+  > li:is(
+    .sidebar-shelf-tree-row:hover,
+    :has([aria-current], .sidebar-tree-session:hover, .sidebar-thread-action[data-expanded])
+  )::after {
   border-color: color-mix(in srgb, var(--openbot-text-primary) 32%, var(--openbot-bg-sidebar));
 }
 
