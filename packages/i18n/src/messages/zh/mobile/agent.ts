@@ -547,7 +547,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "需要你",
   "mobile.agent.list.working.title": "进行中",
   "mobile.agent.list.done.title": "已完成",
-  "mobile.agent.list.settled.title": "已处理",
   "mobile.agent.list.settleAll": "全部处理",
   "mobile.agent.list.settleNamed": "处理 {name}",
   "mobile.agent.list.settleFailed": "无法处理",

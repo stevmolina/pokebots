@@ -635,7 +635,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "يحتاج إليك",
   "mobile.agent.list.working.title": "قيد العمل",
   "mobile.agent.list.done.title": "مكتمل",
-  "mobile.agent.list.settled.title": "تمت تسويتها",
   "mobile.agent.list.settleAll": "تسوية الكل",
   "mobile.agent.list.settleNamed": "تسوية {name}",
   "mobile.agent.list.settleFailed": "تعذرت التسوية",

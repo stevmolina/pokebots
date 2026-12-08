@@ -623,7 +623,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Czeka na ciebie",
   "mobile.agent.list.working.title": "Pracują",
   "mobile.agent.list.done.title": "Gotowe",
-  "mobile.agent.list.settled.title": "Załatwione",
   "mobile.agent.list.settleAll": "Załatw wszystkie",
   "mobile.agent.list.settleNamed": "Załatw: {name}",
   "mobile.agent.list.settleFailed": "Nie udało się załatwić",

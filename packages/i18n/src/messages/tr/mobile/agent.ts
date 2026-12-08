@@ -587,7 +587,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Size ihtiyacı var",
   "mobile.agent.list.working.title": "Çalışıyor",
   "mobile.agent.list.done.title": "Bitti",
-  "mobile.agent.list.settled.title": "Kapatılanlar",
   "mobile.agent.list.settleAll": "Tümünü kapat",
   "mobile.agent.list.settleNamed": "{name} kapat",
   "mobile.agent.list.settleFailed": "Kapatılamadı",

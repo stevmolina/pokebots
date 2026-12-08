@@ -584,7 +584,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Besoin de vous",
   "mobile.agent.list.working.title": "En cours",
   "mobile.agent.list.done.title": "Terminé",
-  "mobile.agent.list.settled.title": "Classés",
   "mobile.agent.list.settleAll": "Tout classer",
   "mobile.agent.list.settleNamed": "Classer {name}",
   "mobile.agent.list.settleFailed": "Impossible de classer",

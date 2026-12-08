@@ -576,7 +576,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "対応が必要",
   "mobile.agent.list.working.title": "作業中",
   "mobile.agent.list.done.title": "完了",
-  "mobile.agent.list.settled.title": "処理済み",
   "mobile.agent.list.settleAll": "すべて処理済みにする",
   "mobile.agent.list.settleNamed": "{name}を処理済みにする",
   "mobile.agent.list.settleFailed": "処理済みにできませんでした",

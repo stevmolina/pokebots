@@ -574,7 +574,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "דורש את תשומת לבך",
   "mobile.agent.list.working.title": "בעבודה",
   "mobile.agent.list.done.title": "הושלם",
-  "mobile.agent.list.settled.title": "טופלו",
   "mobile.agent.list.settleAll": "סימון הכול כטופל",
   "mobile.agent.list.settleNamed": "סימון {name} כטופל",
   "mobile.agent.list.settleFailed": "לא ניתן לסמן כטופל",

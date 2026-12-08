@@ -625,7 +625,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Нужны вы",
   "mobile.agent.list.working.title": "В работе",
   "mobile.agent.list.done.title": "Готово",
-  "mobile.agent.list.settled.title": "Разобранные",
   "mobile.agent.list.settleAll": "Разобрать все",
   "mobile.agent.list.settleNamed": "Разобрать: {name}",
   "mobile.agent.list.settleFailed": "Не удалось разобрать",

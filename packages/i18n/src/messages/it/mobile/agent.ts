@@ -573,7 +573,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Ha bisogno di te",
   "mobile.agent.list.working.title": "Al lavoro",
   "mobile.agent.list.done.title": "Fatto",
-  "mobile.agent.list.settled.title": "Archiviati",
   "mobile.agent.list.settleAll": "Archivia tutto",
   "mobile.agent.list.settleNamed": "Archivia {name}",
   "mobile.agent.list.settleFailed": "Impossibile archiviare",

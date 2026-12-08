@@ -583,7 +583,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Braucht dich",
   "mobile.agent.list.working.title": "In Arbeit",
   "mobile.agent.list.done.title": "Fertig",
-  "mobile.agent.list.settled.title": "Erledigt abgelegt",
   "mobile.agent.list.settleAll": "Alle ablegen",
   "mobile.agent.list.settleNamed": "{name} ablegen",
   "mobile.agent.list.settleFailed": "Ablegen nicht möglich",
