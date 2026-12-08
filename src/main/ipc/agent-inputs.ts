@@ -639,7 +639,7 @@ export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
 }
 
 /** The provider, model and effort that a side thread picked. All three are named. */
-export function parseAgentTaskRuntime(value: unknown): AgentTaskRuntime {
+function parseAgentTaskRuntime(value: unknown): AgentTaskRuntime {
   if (!isObject(value)) throw new Error("Invalid thread runtime.");
   if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
   if (!isAgentModel(value.model)) throw new Error("Invalid agent model.");

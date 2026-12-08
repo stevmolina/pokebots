@@ -673,7 +673,7 @@ export interface ConversationThreads {
 }
 
 /** The model of the open thread, and the action that changes it. */
-export interface ThreadRuntimeControl {
+interface ThreadRuntimeControl {
   /** The thread's own choice, or null while it follows its agent. */
   current: AgentTaskRuntime | null;
   /** Changes the open thread, or the new thread before its first message. Resolves false when refused. */
