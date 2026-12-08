@@ -46,7 +46,7 @@ export class DynamicIslandCoordinator {
   ):
     | (Pick<
         DynamicIslandPresentationInput,
-        "activeTurns" | "queues" | "pendingPrompts" | "pendingApprovals" | "failedTurns"
+        "activeTurns" | "queues" | "pendingPrompts" | "pendingApprovals" | "failedTurns" | "liveMessages"
       > & { turnProgress: ServerRuntime["turnProgress"] })
     | null {
     const runtime = this.#servers.get(serverId);
@@ -54,7 +54,11 @@ export class DynamicIslandCoordinator {
     return structuredClone({
       activeTurns: runtime.activeTurns,
       turnProgress: runtime.turnProgress,
-      queues: runtime.queues,
+      // The held queues are agent-wide for the island. A reader that seeds an agent's own chat
+      // gets only the work of that chat: a starting or running delivery of another turn is a
+      // side thread's, and the chat reads its full queue from the host in any case.
+      queues: mainThreadQueues(runtime.queues, runtime.activeTurns),
+      liveMessages: runtime.liveMessages,
       pendingPrompts: runtime.pendingPrompts,
       pendingApprovals: runtime.pendingApprovals,
       failedTurns: runtime.failedTurns,
@@ -596,6 +600,32 @@ function queueSnapshotsFromRuntimeWork(work: readonly AgentRuntimeWorkItem[]): R
   return queues;
 }
 
+/**
+ * The deliveries of `queues` that can be work of an agent's own chat. Runtime work is
+ * agent-wide: it also holds the work of the agent's side threads, whose turns are not the
+ * chat's active turn. A starting or running delivery of another named turn is such work.
+ * Queued and failed deliveries keep their place: the chat's own read of its queue decides
+ * them, and a failed turn has no active turn left to match.
+ */
+function mainThreadQueues(
+  queues: Record<string, QueueSnapshot>,
+  activeTurns: Readonly<Record<string, string | null>>,
+): Record<string, QueueSnapshot> {
+  return Object.fromEntries(
+    Object.entries(queues).map(([agentId, queue]) => [
+      agentId,
+      {
+        ...queue,
+        deliveries: queue.deliveries.filter((delivery) =>
+          delivery.status !== "starting" && delivery.status !== "running"
+            ? true
+            : delivery.turnId === null || delivery.turnId === activeTurns[agentId],
+        ),
+      },
+    ]),
+  );
+}
+
 export function reconcileQueuesWithRuntimeWork(
   current: Record<string, QueueSnapshot>,
   work: readonly AgentRuntimeWorkItem[],
@@ -606,7 +636,18 @@ export function reconcileQueuesWithRuntimeWork(
   for (const agentId of new Set([...Object.keys(current), ...Object.keys(runtime)])) {
     const existing = current[agentId] ?? runtime[agentId];
     if (!existing) continue;
-    const active = runtime[agentId]?.deliveries ?? [];
+    // Only the runtime work of the chat itself joins its queue. The work of a side thread
+    // stays out, however the snapshot repeats it: its turn is not the chat's active turn,
+    // and it is not a delivery the chat's queue already holds. The chat's full queue,
+    // read from the host, is already scoped to the chat.
+    const held = new Map((current[agentId]?.deliveries ?? []).map((delivery) => [delivery.id, delivery]));
+    const active = (runtime[agentId]?.deliveries ?? []).filter(
+      (delivery) =>
+        held.has(delivery.id) ||
+        (delivery.status !== "starting" && delivery.status !== "running") ||
+        delivery.turnId === null ||
+        delivery.turnId === activeTurns.get(agentId),
+    );
     const activeIds = new Set(active.map((delivery) => delivery.id));
     const previous = new Map(existing.deliveries.map((delivery) => [delivery.id, delivery]));
     queues[agentId] = {
