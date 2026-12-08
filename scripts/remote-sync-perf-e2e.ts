@@ -40,7 +40,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { translateFor } from "@pokebots/i18n";
 import { createOpenBotLogger } from "@pokebots/logging";
 import type { RemoteRequestRecord } from "@pokebots/team-client/sync-profile";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
@@ -49,16 +48,15 @@ import { type Spread, spread } from "./dev-automation/bench-stats";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
+import { signInToWebClient } from "./web-client-sign-in";
 
 const NAME = "remote-sync-perf";
 const ROOT = resolve(import.meta.dirname, "..");
-const DEV_HOST_EMAIL = "openbot-dev-host@example.com";
 const MARK_PREFIX = "openbot:remote-";
 const SYNC_FILE = "dev-sync-profile.ndjson";
 const SETTLE_GAP_MS = 500;
 const POLL_MS = 250;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const english = translateFor("en");
 const logger = createOpenBotLogger(NAME);
 
 const runs = Number(argument("runs") ?? "5");
@@ -161,7 +159,6 @@ declare global {
 
 // ---------------------------------------------------------------- shared
 
-const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const bytes = (record: RemoteRequestRecord) => record.requestBytes + record.responseBytes;
 const routeKey = (record: RemoteRequestRecord) => `${record.method} ${record.route}`;
 
@@ -318,32 +315,6 @@ function isRequestRecord(value: unknown): value is RemoteRequestRecord {
 }
 
 // ---------------------------------------------------------------- web
-
-/** Signs in to the web client with the code that the development account service shows. */
-async function signIn(page: Page): Promise<void> {
-  await page.goto(`${api}/app`);
-  await page.getByRole("textbox", { name: english("account.login.email"), exact: true }).fill(DEV_HOST_EMAIL);
-  const send = page.getByRole("button", { name: english("account.login.sendCode"), exact: true });
-  const prefix = english("account.login.developmentCode", { code: "" });
-  const notice = page.getByText(new RegExp(`^${literal(prefix)}`));
-  // A test client that signs in as the host user (`OPENBOT_DEV_CLIENT_TRANSPORT=webrtc`) can start
-  // the account service's wait between codes. Send again until the code shows.
-  const deadline = Date.now() + WAIT_MS;
-  await send.click();
-  while (!(await notice.isVisible()) && Date.now() < deadline) {
-    await notice.waitFor({ timeout: 5_000 }).catch(() => undefined);
-    if (!(await notice.isVisible()) && (await send.isEnabled())) await send.click();
-  }
-  await notice.waitFor({ timeout: 1_000 }).catch(async (error: unknown) => {
-    mkdirSync(OUT, { recursive: true });
-    await page.screenshot({ path: resolve(OUT, "web-failure.png") }).catch(() => undefined);
-    throw new Error("The account service showed no development code.", { cause: error });
-  });
-  const code = (await notice.innerText()).slice(prefix.length).replaceAll("-", "").trim();
-  assert.ok(code.length > 0, "The account service showed no development code.");
-  // The code field takes the focus when it shows.
-  await page.keyboard.type(code);
-}
 
 const SELECTED_SERVER_PREFIX = "openbot.web.selected-server:";
 
@@ -644,7 +615,7 @@ async function webRuns(): Promise<Run[]> {
   try {
     const first = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await first.newPage();
-    await signIn(page);
+    await signInToWebClient(page, api, OUT);
     if (hostId) await selectHost(page, hostId);
     // The frame is saved when the panels answer, so the warm state waits for `panels-ready`.
     await page
