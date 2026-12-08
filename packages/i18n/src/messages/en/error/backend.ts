@@ -18,6 +18,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserViewLimit": "Too many browser views are open on this host.",
   "error.backend.browserViewEnded": "The live view of this page ended.",
   "error.backend.browserViewFailed": "The live view of this page failed.",
+  "error.backend.deviceLimrunEnded": "This cloud iPhone stopped.",
   "error.backend.deviceListFailed": "Could not list the devices of this computer.",
   "error.backend.deviceUnavailable": "This computer cannot show devices. It needs a Mac with Apple silicon.",
   "error.backend.deviceUnsupported": "This server cannot show devices.",

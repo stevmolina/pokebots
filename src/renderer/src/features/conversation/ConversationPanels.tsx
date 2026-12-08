@@ -544,7 +544,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   };
   /**
    * The server whose devices the Device pane shows, and the calls that reach them. This computer has
-   * devices on a Mac with Apple silicon; a joined server has them when it serves `device-view-v1`.
+   * devices when it can run a simulator or it is signed in to Limrun. A joined server has them when
+   * it serves `device-view-v1`.
    * The web client gets the calls from its runtime only when its host serves them.
    */
   const deviceTarget = (): { serverId: string; calls: DeviceCalls } | undefined => {

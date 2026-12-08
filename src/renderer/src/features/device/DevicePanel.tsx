@@ -41,12 +41,13 @@ function isNamedKey(key: string): key is DeviceViewKey {
 }
 
 /**
- * Chat > Device: the live screen of a device that the server runs, such as a booted iOS simulator.
+ * Chat > Device: the live screen of a device that the server runs, such as a booted iOS simulator
+ * or a Limrun cloud iPhone.
  * A press, a drag and a release on the screen are touches; typed text and the named keys go to the
  * device. Only one view is open at a time, and closing the pane stops it.
  */
 export default function DevicePanel(props: { serverId: string; calls: DeviceCalls; onClose: () => void }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const [state, setState] = createStore<DeviceState>({
     phase: "loading",
     devices: [],
@@ -67,6 +68,8 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
   let disposed = false;
 
   const selected = () => state.devices.find((device) => device.id === state.selectedId);
+  /** A cloud phone name is English from the host. A simulator name is already the name the user sees. */
+  const deviceName = (name: string | undefined) => (name ? sourceText(name) : t("conversation.sidePanel.pane.device"));
 
   // The page policy has no `blob:` image source, so a frame is decoded and drawn on a canvas.
   const showFrame = async (image: Uint8Array) => {
@@ -229,9 +232,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
         <Smartphone class="file-preview-file-icon side-panel-pane-title" aria-hidden="true" />
         <Show
           when={state.devices.length > 1}
-          fallback={
-            <h2 class="side-panel-pane-title">{selected()?.name ?? t("conversation.sidePanel.pane.device")}</h2>
-          }
+          fallback={<h2 class="side-panel-pane-title">{deviceName(selected()?.name)}</h2>}
         >
           <Select<string>
             options={state.devices.map((device) => device.id)}
@@ -241,13 +242,15 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
             }}
             itemComponent={(itemProps) => (
               <SelectItem item={itemProps.item}>
-                {state.devices.find((device) => device.id === itemProps.item.rawValue)?.name}
+                {deviceName(state.devices.find((device) => device.id === itemProps.item.rawValue)?.name)}
               </SelectItem>
             )}
           >
             <SelectTrigger size="sm" class="device-panel-picker" aria-label={t("conversation.device.picker")}>
               <SelectValue<string>>
-                {(selection) => state.devices.find((device) => device.id === selection.selectedOption())?.name}
+                {(selection) =>
+                  deviceName(state.devices.find((device) => device.id === selection.selectedOption())?.name)
+                }
               </SelectValue>
             </SelectTrigger>
             <SelectContent />
@@ -291,7 +294,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
         <Show when={state.phase === "failed"}>
           <div class="device-panel-message" role="alert">
             <p class="device-panel-message-title">{t("conversation.device.failedTitle")}</p>
-            <p class="device-panel-message-body">{state.error}</p>
+            <p class="device-panel-message-body">{state.error ? sourceText(state.error) : ""}</p>
             <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>
               {t("conversation.device.retry")}
             </Button>
@@ -314,7 +317,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
                 <Show when={state.error && !state.connecting}>
                   <div class="device-panel-message" role="alert">
                     <p class="device-panel-message-title">{t("conversation.device.failedTitle")}</p>
-                    <p class="device-panel-message-body">{state.error}</p>
+                    <p class="device-panel-message-body">{state.error ? sourceText(state.error) : ""}</p>
                     <Button type="button" size="sm" variant="secondary" onClick={() => void start(device().id)}>
                       {t("conversation.device.retry")}
                     </Button>
@@ -324,7 +327,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
                   <div class="device-panel-message" role="status">
                     <Spinner />
                     <p class="device-panel-message-body">
-                      {t("conversation.device.connecting", { name: device().name })}
+                      {t("conversation.device.connecting", { name: deviceName(device().name) })}
                     </p>
                   </div>
                 </Show>
@@ -333,7 +336,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
                   ref={screen}
                   class="device-panel-screen"
                   role="img"
-                  aria-label={t("conversation.device.screen", { name: device().name })}
+                  aria-label={t("conversation.device.screen", { name: deviceName(device().name) })}
                   hidden={!state.showing || Boolean(state.error)}
                   tabindex={0}
                   onPointerDown={onPointerDown}

@@ -72,7 +72,7 @@ export const messages = defineMessages("conversation", {
   "conversation.device.loading": "Loading devices…",
   "conversation.device.connecting": "Connecting to {name}…",
   "conversation.device.emptyTitle": "No device is running",
-  "conversation.device.emptyBody": "Start an iOS simulator on this server, then refresh.",
+  "conversation.device.emptyBody": "No simulator or cloud iPhone is ready. Start one, then refresh.",
   "conversation.device.unavailableTitle": "Devices are not available",
   "conversation.device.unavailableBody":
     "This server cannot show devices. It needs a Mac with Apple silicon and Xcode.",

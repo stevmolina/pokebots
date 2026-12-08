@@ -34,8 +34,8 @@ const [localDevices, setLocalDevices] = createSignal(false);
 let localDevicesAsked = false;
 
 /**
- * Whether this computer can show devices. Main knows (a Mac with Apple silicon), so the first read
- * asks it once; the pane stays hidden until the answer comes.
+ * Whether this computer can show devices. Main knows (a simulator, or a Limrun sign-in), so the
+ * first read asks it once; the pane stays hidden until the answer comes.
  */
 export function localDevicesAvailable(): boolean {
   if (!localDevicesAsked) {

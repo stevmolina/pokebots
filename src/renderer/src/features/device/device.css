@@ -1,12 +1,29 @@
 /* Chat > Device: the live screen of a device in the side panel. */
 
 .device-panel-header {
+  flex-wrap: wrap;
   gap: var(--openbot-space-2);
+}
+
+.device-panel-header h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .device-panel-picker {
   min-width: 0;
   max-width: 220px;
+}
+
+@media (max-width: 720px) {
+  .device-panel-picker {
+    max-width: 100%;
+  }
+
+  .device-panel-message-body {
+    max-width: 100%;
+  }
 }
 
 .device-panel-os {

@@ -6,8 +6,10 @@
 // A real `TeamApiServer` on loopback serves the routes with a real `DeviceViewGateway`, wired as
 // `HostService` wires it. The device source is synthetic: it answers one simulator, sends a
 // synthetic frame for each input, and records the input it gets. No simulator and no serve-sim
-// helper starts. The socket is a direct socket with the member's token, as a desktop on the same
-// network opens it; a tunneled socket goes through the same gateway after the tunnel allowlist.
+// helper starts. The same source also answers one cloud phone, so the list, the input and the end
+// of that phone are checked without a Limrun account. The socket is a direct socket with the
+// member's token, as a desktop on the same network opens it; a tunneled socket goes through the
+// same gateway after the tunnel allowlist.
 // Run it with `bun scripts/device-view-e2e.ts`.
 // Writes .openbot-build/device-view-e2e.json.
 import assert from "node:assert/strict";
@@ -56,6 +58,14 @@ const DEVICE: DeviceSummary = {
   platform: "ios",
   osVersion: "iOS 27.2",
 };
+const CLOUD: DeviceSummary = {
+  id: "limrun:e2e-phone",
+  name: "Cloud iPhone",
+  source: "limrun",
+  platform: "ios",
+  osVersion: "",
+};
+const CLOUD_ENDED = "This cloud iPhone stopped.";
 const CONFIG = { width: 1206, height: 2622, orientation: "portrait" };
 
 // The main process imports Electron. No check here opens a window.
@@ -111,6 +121,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   passed: false,
   unverified: [
     "A real simulator and the serve-sim helper. The device source is synthetic; the Device pane proof screenshots cover the real helper.",
+    "A real Limrun account. The cloud phone in this check is synthetic.",
     "A socket over the WebRTC tunnel. The check opens a direct socket; both reach the same gateway.",
     "Frame scaling with nativeImage. The check passes no scaler, so frames go at their own size.",
   ],
@@ -142,35 +153,50 @@ function frame(index: number): Uint8Array {
   return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, index & 0xff, 0xff, 0xd9]);
 }
 
-/** The synthetic device source: one simulator, a frame at once and one more for each input. */
+/** The synthetic device source: one simulator and one cloud phone. Each sends a frame, then one more for each input. */
 function syntheticDevices() {
   const inputs: DeviceViewInput[] = [];
+  const cloudInputs: DeviceViewInput[] = [];
   const watchers = new Set<DeviceWatcher>();
+  const cloudWatchers = new Set<DeviceWatcher>();
   let frames = 0;
   let stops = 0;
   const source: DeviceSource = {
     available: true,
-    list: () => Effect.succeed([DEVICE]),
+    list: () => Effect.succeed([DEVICE, CLOUD]),
     watch: (deviceId, watcher) =>
       Effect.sync(() => {
-        assert.equal(deviceId, DEVICE.id);
-        watchers.add(watcher);
+        const cloud = deviceId === CLOUD.id;
+        assert.ok(deviceId === DEVICE.id || cloud, deviceId);
+        const group = cloud ? cloudWatchers : watchers;
+        const recorded = cloud ? cloudInputs : inputs;
+        group.add(watcher);
         watcher.config(CONFIG);
         watcher.frame(frame(++frames));
         return {
           input: (input) => {
-            inputs.push(input);
-            for (const each of watchers) each.frame(frame(++frames));
+            recorded.push(input);
+            for (const each of group) each.frame(frame(++frames));
           },
           stop: () =>
             Effect.sync(() => {
               stops += 1;
-              watchers.delete(watcher);
+              group.delete(watcher);
             }),
         };
       }),
   };
-  return { source, inputs, watchers, stops: () => stops };
+  return {
+    source,
+    inputs,
+    cloudInputs,
+    watchers,
+    stops: () => stops,
+    endCloud: (reason: string) => {
+      for (const watcher of cloudWatchers) watcher.ended(reason);
+      cloudWatchers.clear();
+    },
+  };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-device-view-"));
@@ -345,7 +371,7 @@ try {
     const response = await wire(port, { method: "POST", path: DEVICE_VIEW_ROUTES.list, body: {}, token });
     assert.equal(response.status, 200, JSON.stringify(response.body));
     const list = decodeDeviceList(response.body);
-    assert.deepEqual(list.devices, [DEVICE]);
+    assert.deepEqual(list.devices, [DEVICE, CLOUD]);
     return list;
   });
 
@@ -455,6 +481,34 @@ try {
     assert.equal(result, "refused", "A socket without a token opened.");
     await wire(port, { method: "POST", path: DEVICE_VIEW_ROUTES.close, body: { sessionId: next.id }, token });
     return { result };
+  });
+
+  await step("A cloud phone takes input, then ends the view when the phone stops", async () => {
+    const opened = await wire(port, {
+      method: "POST",
+      path: DEVICE_VIEW_ROUTES.open,
+      body: { deviceId: CLOUD.id },
+      token,
+    });
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    const cloudSession = decodeDeviceViewSession(opened.body);
+    const url = new URL(cloudSession.streamPath, `ws://127.0.0.1:${port}`);
+    url.searchParams.set(DEVICE_VIEW_ACK_QUERY, "1");
+    const cloudSocket = openSocket(url.toString(), token);
+    await cloudSocket.opened();
+    await cloudSocket.nextBinary(1);
+    const touch: DeviceViewInput = { type: "touch", phase: "begin", x: 0.5, y: 0.5 };
+    cloudSocket.socket.send(encodeDeviceViewInput(touch));
+    await new Promise<void>((resolveInputs) => {
+      const check = () => (devices.cloudInputs.length >= 1 ? resolveInputs() : setTimeout(check, 10));
+      check();
+    });
+    assert.deepEqual(devices.cloudInputs, [touch]);
+    devices.endCloud(CLOUD_ENDED);
+    const closed = await cloudSocket.closed();
+    assert.equal(closed.code, 1000, `The socket closed with ${closed.code}.`);
+    assert.equal(closed.reason, CLOUD_ENDED);
+    return { code: closed.code, reason: closed.reason };
   });
 
   await step("A host without devices does not advertise the capability and refuses the routes", async () => {

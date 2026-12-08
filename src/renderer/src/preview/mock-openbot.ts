@@ -4208,17 +4208,26 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
 }
 
 /**
- * The Device pane in the preview: one booted simulator whose screen is drawn here, with a dot where
- * the last touch landed, so a story shows the stream and the input together.
+ * The Device pane in the preview: a simulator and a cloud iPhone, with a dot where the last touch
+ * landed, so a story shows the picker, the stream and the input together.
  */
 function previewDevice(): OpenBotDesktopApi["device"] {
-  const device = {
+  const simulator = {
     id: "PREVIEW-IPHONE",
     name: "iPhone 18 Pro",
     source: "simulator",
     platform: "ios",
     osVersion: "iOS 27.2",
   };
+  const cloud = {
+    id: "limrun:preview-phone",
+    name: "Cloud iPhone",
+    source: "limrun",
+    platform: "ios",
+    osVersion: "",
+  };
+  const devices = [simulator, cloud];
+  let current = simulator;
   const listeners = new Set<(event: DeviceViewEvent) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
   let touch: { x: number; y: number } | null = null;
@@ -4233,7 +4242,7 @@ function previewDevice(): OpenBotDesktopApi["device"] {
     canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) return;
-    context.fillStyle = "#1c2433";
+    context.fillStyle = current.source === "limrun" ? "#10243a" : "#1c2433";
     context.fillRect(0, 0, width, height);
     context.fillStyle = "#ffffff";
     context.font = "600 64px sans-serif";
@@ -4246,13 +4255,14 @@ function previewDevice(): OpenBotDesktopApi["device"] {
       context.fill();
     }
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
-    if (blob) emit({ type: "frame", deviceId: device.id, image: new Uint8Array(await blob.arrayBuffer()) });
+    if (blob) emit({ type: "frame", deviceId: current.id, image: new Uint8Array(await blob.arrayBuffer()) });
   };
   return {
-    list: async () => ({ available: true, devices: [device] }),
-    startView: async () => {
+    list: async () => ({ available: true, devices }),
+    startView: async (request) => {
+      current = devices.find((device) => device.id === request.deviceId) ?? simulator;
       clearInterval(timer);
-      emit({ type: "config", deviceId: device.id, width, height, orientation: "portrait" });
+      emit({ type: "config", deviceId: current.id, width, height, orientation: "portrait" });
       void draw();
       timer = setInterval(() => void draw(), 1_000);
     },

@@ -4,7 +4,8 @@
 // What it grants: any member who can reach the host can list its devices, watch one, and tap and
 // type on it. The host shows only devices that it already runs; a member cannot boot, create, erase
 // or shut down a device, install an app or run a command. A host advertises the capability only
-// when it can serve devices (today a Mac with Apple silicon). Widening any of this needs a second
+// when it can serve devices (a Mac with Apple silicon, or a server that is signed in to Limrun).
+// Widening any of this needs a second
 // capability string.
 //
 // ## Flow
