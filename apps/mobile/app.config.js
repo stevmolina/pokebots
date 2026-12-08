@@ -96,11 +96,22 @@ function personalIosConfig(config) {
   });
 }
 
+// Metro signs the manifest for an app that has the update certificate, with a private key that only the
+// release workflow has. So `scripts/dev-mobile.ts` leaves update signing out of a development build.
+const UNSIGNED_DEV_ENV = "OPENBOT_MOBILE_UNSIGNED_DEV";
+
+/** @param {import('expo/config').ExpoConfig} config */
+function unsignedDevConfig(config) {
+  const { codeSigningCertificate: _certificate, codeSigningMetadata: _metadata, ...updates } = config.updates ?? {};
+  return { ...config, updates: { ...updates, enabled: false } };
+}
+
 /** @param {{ config: import('expo/config').ExpoConfig }} context */
 module.exports = ({ config }) => {
   const withFirebase = existsSync(join(__dirname, GOOGLE_SERVICES_FILE))
     ? { ...config, android: { ...config.android, googleServicesFile: GOOGLE_SERVICES_FILE } }
     : config;
   if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
-  return pokebotsConfig({ ...withFirebase, extra: { ...withFirebase.extra, personalBuild: false } });
+  const branded = pokebotsConfig({ ...withFirebase, extra: { ...withFirebase.extra, personalBuild: false } });
+  return process.env[UNSIGNED_DEV_ENV] === "1" ? unsignedDevConfig(branded) : branded;
 };
