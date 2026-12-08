@@ -5,6 +5,8 @@ import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
   sidebarLegacySnooze,
+  sidebarShelfBotGroups,
+  sidebarShelfGroupSessions,
   sidebarShelfOrder,
   sidebarShelfSortTime,
   sidebarStaleThreadPatch,
@@ -548,4 +550,44 @@ it("merges side threads from each machine even when agent and thread IDs match",
   expect(all.agentServers.get("machine:team:builder")).toMatchObject({ reconnecting: true });
   const filtered = mergeAllMachinesSidebar({ sources, activeServerId: "local", filter: "team" });
   expect([...filtered.sideThreads.keys()]).toEqual(["machine:team:builder"]);
+});
+
+test("sidebarShelfBotGroups groups rows by bot and server while preserving first-seen and within-bot order", () => {
+  const rows = [
+    { serverId: "vps", agentId: "pokebot", id: "t1" },
+    { serverId: "vps", agentId: "chief", id: "c1" },
+    { serverId: "vps", agentId: "pokebot", id: "t2" },
+    { serverId: "mac", agentId: "pokebot", id: "m1" },
+    { serverId: "vps", agentId: "chief", id: "c2" },
+  ];
+  const groups = sidebarShelfBotGroups(rows);
+  expect(groups.map((g) => g.rows.map((r) => `${r.serverId}:${r.agentId}:${r.id}`))).toEqual([
+    ["vps:pokebot:t1", "vps:pokebot:t2"],
+    ["vps:chief:c1", "vps:chief:c2"],
+    ["mac:pokebot:m1"],
+  ]);
+});
+
+test("sidebarShelfGroupSessions respects collapse, limit, active session retention, and showAll", () => {
+  const rows = [
+    { id: "s1", current: false },
+    { id: "s2", current: false },
+    { id: "s3", current: false },
+    { id: "s4", current: true },
+    { id: "s5", current: false },
+  ];
+  expect(sidebarShelfGroupSessions({ rows, open: false, showAll: false, limit: 3 })).toEqual({
+    shown: [],
+    hidden: 0,
+    pill: false,
+  });
+  const limited = sidebarShelfGroupSessions({ rows, open: true, showAll: false, limit: 3 });
+  expect(limited.shown.map((r) => r.id)).toEqual(["s1", "s2", "s4"]);
+  expect(limited.hidden).toBe(2);
+  expect(limited.pill).toBe(true);
+
+  const expanded = sidebarShelfGroupSessions({ rows, open: true, showAll: true, limit: 3 });
+  expect(expanded.shown.map((r) => r.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
+  expect(expanded.hidden).toBe(0);
+  expect(expanded.pill).toBe(true);
 });

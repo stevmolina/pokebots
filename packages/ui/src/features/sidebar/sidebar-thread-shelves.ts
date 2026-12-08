@@ -197,6 +197,53 @@ export function sidebarThreadShelfGroups<T extends SidebarShelfRow>(
   return [...byShelf].map(([shelf, group]) => ({ shelf, rows: group }));
 }
 
+export interface SidebarShelfBotGroup<T> {
+  key: string;
+  rows: T[];
+}
+
+/**
+ * Groups a shelf's already-sorted rows by bot, keeping the order of the first row seen for each bot
+ * and preserving the sorted order of sessions within each bot.
+ */
+export function sidebarShelfBotGroups<T extends { serverId?: string | undefined; agentId: string }>(
+  rows: readonly T[],
+): SidebarShelfBotGroup<T>[] {
+  const groups: SidebarShelfBotGroup<T>[] = [];
+  const byBot = new Map<string, SidebarShelfBotGroup<T>>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.serverId ?? null, row.agentId]);
+    let group = byBot.get(key);
+    if (!group) {
+      group = { key, rows: [] };
+      byBot.set(key, group);
+      groups.push(group);
+    }
+    group.rows.push(row);
+  }
+  return groups;
+}
+
+/**
+ * Which sessions of a grouped bot show under its shelf row: none when collapsed, all when expanded
+ * with "Show more", or up to `limit` (keeping the currently open session visible when further down).
+ */
+export function sidebarShelfGroupSessions<T extends { current?: boolean | undefined }>(input: {
+  rows: readonly T[];
+  open: boolean;
+  showAll: boolean;
+  limit: number;
+}): { shown: T[]; hidden: number; pill: boolean } {
+  if (!input.open) return { shown: [], hidden: 0, pill: false };
+  if (input.showAll || input.rows.length <= input.limit) {
+    return { shown: [...input.rows], hidden: 0, pill: input.rows.length > input.limit };
+  }
+  const first = input.rows.slice(0, input.limit);
+  const active = input.rows.find((row) => row.current);
+  const shown = active && !first.includes(active) ? [...first.slice(0, input.limit - 1), active] : first;
+  return { shown, hidden: input.rows.length - shown.length, pill: true };
+}
+
 /**
  * The patch that clears a settle or a snooze the activity has left behind, or undefined when both
  * still hold. A row whose server reconnects keeps both: its activity is the one this client held.
