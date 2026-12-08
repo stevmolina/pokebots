@@ -106,37 +106,7 @@ export function machineAgentActivity(input: {
     pendingApprovals: activity?.pendingApprovals ?? {},
     recentReplies: {},
   };
-  // The queues of a runtime snapshot are agent-wide. The chat of an agent keeps only its
-  // own work: a delivery of a side thread, named by the thread list of that agent, or a
-  // running delivery of a turn that is not the chat's active turn, is not its work.
-  const mainQueues = Object.fromEntries(
-    input.agents.map((agent) => {
-      const tasks = input.lists?.snapshots[agent.id]?.tasks ?? [];
-      const sideTurnIds = new Set(tasks.flatMap((task) => (task.activeTurnId ? [task.activeTurnId] : [])));
-      const sideDeliveryIds = new Set([
-        ...tasks.flatMap((task) => task.queuedMessages.map((message) => message.deliveryId)),
-        ...tasks.flatMap((task) => (task.queue ?? []).map((delivery) => delivery.id)),
-      ]);
-      const mainTurnId = activity?.activeTurns[agent.id];
-      return [
-        agent.id,
-        {
-          agentId: agent.id,
-          deliveries: (activity?.queues[agent.id]?.deliveries ?? []).filter(
-            (delivery) =>
-              !sideDeliveryIds.has(delivery.id) &&
-              !(delivery.turnId && sideTurnIds.has(delivery.turnId)) &&
-              !(
-                (delivery.status === "starting" || delivery.status === "running") &&
-                mainTurnId &&
-                delivery.turnId &&
-                delivery.turnId !== mainTurnId
-              ),
-          ),
-        },
-      ] as const;
-    }),
-  );
+  const mainQueues = activity?.mainQueues ?? {};
   const mainStates = computeSidebarAgentStates({
     ...common,
     queues: mainQueues,
@@ -162,12 +132,8 @@ export function machineAgentActivity(input: {
         hasHistory: Boolean(agent.preview),
         workId: activity?.activeTurns[agent.id] ?? undefined,
         failed: Boolean(activity?.failedTurns[agent.id]),
-        // The newest message of the chat itself, as the snapshot reported it. It gives
-        // the chat its own time, which the agent's `updatedAt` does not.
-        messages: (activity?.liveMessages?.[agent.id] ?? []).map((message) => ({
-          author: message.author,
-          createdAt: message.createdAt ?? message.time,
-        })),
+        lastMessageAt: activity?.lastMainMessageAt[agent.id],
+        messages: [],
         userAuthor: "user",
         queue: mainQueues[agent.id]?.deliveries ?? [],
         unread: (input.unreadReplies[agent.id] ?? 0) > 0,

@@ -118,6 +118,7 @@ export function sidebarMainThreadActivity(input: {
   failed?: boolean | undefined;
   limited?: boolean | undefined;
   workId?: string | undefined;
+  lastMessageAt?: string | undefined;
   messages: readonly ShelfMessage[];
   userAuthor: "you" | "user";
   queue: readonly QueueDelivery[];
@@ -145,6 +146,7 @@ export function sidebarMainThreadActivity(input: {
   const threadAt = Math.max(
     messageActivity.finishedAt,
     messageActivity.userAt,
+    sidebarEventTime(input.lastMessageAt),
     ...input.messages.map((message) => sidebarEventTime(message.createdAt)),
     ...queue.map((item) => sidebarEventTime(item.createdAt)),
   );
@@ -153,6 +155,7 @@ export function sidebarMainThreadActivity(input: {
     phase,
     title: messageActivity.userText,
     eventAt: threadAt || sidebarEventTime(input.updatedAt),
+    eventAtIsFallback: threadAt === 0,
     workId,
     startedAt: messageActivity.startedAt ?? (sidebarEventTime(delivery?.createdAt) || undefined),
     unread: input.unread,

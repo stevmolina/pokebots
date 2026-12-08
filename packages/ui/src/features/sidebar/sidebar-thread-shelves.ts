@@ -6,6 +6,8 @@ export interface SidebarThreadActivity {
   phase: SidebarThreadPhase;
   title?: string | undefined;
   eventAt: number;
+  /** The thread has not reported its own activity time yet. */
+  eventAtIsFallback?: boolean | undefined;
   unread: boolean;
   userAt?: number | undefined;
   startedAt?: number | undefined;
@@ -59,8 +61,8 @@ function latestThreadTime(activity: SidebarThreadActivity, now: number): number 
 }
 
 /**
- * The activity a row shows. It is the host's, with the times this client fills in: a change of phase
- * or of work counts as an event now, the time never goes back, and a turn starts when it starts.
+ * The activity a row shows. A change of phase or work counts as an event now. A time from the thread
+ * can replace an estimate from its agent profile. After that the time never goes back.
  *
  * A turn that starts again starts now, also when the host names no work. Keeping the start of an
  * earlier turn would order the row by a turn that ended.
@@ -76,10 +78,15 @@ export function sidebarThreadActivity(
   const phaseChanged = previous.phase !== next.phase;
   const hasNewWork = previous.workId !== next.workId;
   const sameWork = previous.phase === "working" && next.phase === "working" && !hasNewWork;
+  const receivedThreadTime = previous.eventAtIsFallback && !next.eventAtIsFallback;
+  const holdingThreadTime = !previous.eventAtIsFallback && next.eventAtIsFallback;
   return {
     ...next,
     title: next.title ?? previous.title,
-    eventAt: Math.max(next.eventAt, previous.eventAt, phaseChanged || hasNewWork ? now : 0),
+    eventAt: receivedThreadTime
+      ? next.eventAt
+      : Math.max(holdingThreadTime ? 0 : next.eventAt, previous.eventAt, phaseChanged || hasNewWork ? now : 0),
+    eventAtIsFallback: holdingThreadTime ? false : next.eventAtIsFallback,
     startedAt: next.startedAt ?? (next.phase !== "working" ? undefined : sameWork ? (previous.startedAt ?? now) : now),
   };
 }

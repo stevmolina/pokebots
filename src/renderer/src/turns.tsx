@@ -126,7 +126,7 @@ const Turns = createSimpleContext({
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
     // The holds whose ask card the user closed with "Wait", by agent, with the reset of that hold.
     const [waitedUsageLimits, setWaitedUsageLimits] = createSignal<Record<string, number | null>>({});
-    const [queues, setQueues] = createSignal<Record<string, QueueSnapshot>>(seed?.queues ?? {});
+    const [queues, setQueues] = createSignal<Record<string, QueueSnapshot>>(seed?.mainQueues ?? {});
     // Only the active agent's open waits load; a `waits-changed` event updates any agent.
     const [waits, setWaits] = createSignal<Record<string, AgentWaitsSnapshot>>({});
     const [routinesByConversation, setRoutinesByConversation] = createSignal<
