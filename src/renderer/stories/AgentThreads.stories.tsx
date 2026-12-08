@@ -184,3 +184,27 @@ export const NoTabs: Story = { render: () => <AgentThreadsApp open={[]} active={
 export const NewThread: Story = {
   render: () => <AgentThreadsApp open={["pricing"]} active={null} startNew />,
 };
+
+/**
+ * A side thread whose host echoes the user's message 2.5 seconds after Send: the optimistic bubble
+ * appears immediately and hands off to the host message with no flicker or duplication.
+ */
+export const DelayedSend: Story = {
+  render: () => (
+    <AgentThreadsApp open={["pricing"]} active="pricing" options={{ ...THREAD_OPTIONS, taskSendDelayMs: 2500 }} />
+  ),
+};
+
+/**
+ * A side thread whose send fails: the optimistic bubble stays in the timeline with Retry, Edit, and
+ * Dismiss actions matching the main chat.
+ */
+export const FailedSend: Story = {
+  render: () => (
+    <AgentThreadsApp
+      open={["pricing"]}
+      active="pricing"
+      options={{ ...THREAD_OPTIONS, taskSendError: "Host unreachable" }}
+    />
+  ),
+};

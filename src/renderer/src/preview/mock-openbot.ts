@@ -301,6 +301,10 @@ export interface MockOpenBotOptions
   tasks?: Record<string, AgentTask[]>;
   /** The conversation of each task, keyed by task id. */
   taskConversations?: Record<string, ConversationSnapshot>;
+  /** Delays emitting `agent-task-conversation` after a side-thread send, to demonstrate optimistic sends. */
+  taskSendDelayMs?: number;
+  /** When set, side-thread sends reject with this message, to demonstrate failed-send recovery. */
+  taskSendError?: string;
   /**
    * Pinned messages, newest pin first, keyed by agent id for its own chat or by task id for a side
    * thread. An id alone is a pin by the user of this computer.
@@ -1147,33 +1151,39 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
 
   /** Runs one mock turn in a task: the user message, a progress line, then a short answer. */
   function runTaskTurn(task: AgentTask, text: string, replyToMessageId: string | null = null): QueuedMessageReceipt {
+    if (options.taskSendError) throw new Error(options.taskSendError);
     if (task.closedAt) throw new Error(sourceText("error.backend.threadArchived"));
     const deliveryId = `mock-delivery-${messageCounter++}`;
     const turnId = `mock-turn-${messageCounter++}`;
     const conversation = taskConversation(task);
-    conversation.messages = [
-      ...conversation.messages,
-      {
-        id: deliveryId,
-        turnId,
-        author: "user",
-        source: "user",
-        text,
-        replyToMessageId,
-        createdAt: new Date().toISOString(),
-        status: "completed",
-      },
-    ];
-    conversation.activeTurnId = turnId;
-    conversation.revision += 1;
-    Object.assign(task, {
-      state: "running",
-      activeTurnId: turnId,
-      progress: "Reviewing the task…",
-      updatedAt: new Date().toISOString(),
-    });
-    emitAgentEvent({ type: "agent-task-conversation", taskId: task.id, snapshot: clone(conversation) });
-    emitTasks(task.agentId);
+    const echoDelay = options.taskSendDelayMs ?? 0;
+    const applyUserMessage = () => {
+      conversation.messages = [
+        ...conversation.messages,
+        {
+          id: deliveryId,
+          turnId,
+          author: "user",
+          source: "user",
+          text,
+          replyToMessageId,
+          createdAt: new Date().toISOString(),
+          status: "completed",
+        },
+      ];
+      conversation.activeTurnId = turnId;
+      conversation.revision += 1;
+      Object.assign(task, {
+        state: "running",
+        activeTurnId: turnId,
+        progress: "Reviewing the task…",
+        updatedAt: new Date().toISOString(),
+      });
+      emitAgentEvent({ type: "agent-task-conversation", taskId: task.id, snapshot: clone(conversation) });
+      emitTasks(task.agentId);
+    };
+    if (echoDelay > 0) schedule(applyUserMessage, echoDelay);
+    else applyUserMessage();
     schedule(() => {
       if (task.activeTurnId !== turnId) return;
       conversation.messages = [

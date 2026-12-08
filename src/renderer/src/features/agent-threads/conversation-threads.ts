@@ -122,6 +122,18 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       approval: sideApproval,
       onSend: (text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer) =>
         tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer),
+      onDeliver: (text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer, clientMessageId) =>
+        tabs.deliver(
+          agentId,
+          task.id,
+          text,
+          attachmentDraftIds,
+          replyToMessageId,
+          createArtifact,
+          queueOnly,
+          steer,
+          clientMessageId,
+        ),
       onStop: () => tasks.stopTask(agentId, task.id),
       onRead: (messageId) => tasks.markTaskRead(agentId, task.id, messageId),
       onRespondApproval: (decision, options) =>
@@ -197,6 +209,20 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       open
         ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
+    onDeliver: (text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer, clientMessageId) =>
+      open
+        ? tabs.deliver(
+            agentId,
+            open.id,
+            text,
+            attachmentDraftIds,
+            replyToMessageId,
+            createArtifact,
+            queueOnly,
+            steer,
+            clientMessageId,
+          )
+        : tabs.deliverDraft(agentId, text, attachmentDraftIds, clientMessageId),
     onStop: () => {
       if (open) tasks.stopTask(agentId, open.id);
     },

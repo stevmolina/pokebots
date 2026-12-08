@@ -51,6 +51,17 @@ export interface PendingSend {
 export type DeliverPendingSend = (send: PendingSend) => Promise<SendMessageResult>;
 
 /**
+ * A chat or side thread that owns a pending-send queue. Main chat passes a `ConversationTarget`
+ * (keyed by `composerDraftKey`); a side thread passes its `threadDraftKey` (which contains a NUL
+ * separator and cannot collide with main chat or another side thread).
+ */
+export type PendingSendTarget = ConversationTarget | string;
+
+function pendingSendKey(target: PendingSendTarget): string {
+  return typeof target === "string" ? target : composerDraftKey(target);
+}
+
+/**
  * How long Retry stays safe. The host answers a repeated `clientMessageId` for a day after it stored
  * the message; half of that leaves room for a client clock that differs from the host's.
  */
@@ -92,6 +103,14 @@ export function createPendingSendStore() {
   const find = (key: string, clientMessageId: string) =>
     queues.get(key)?.find((send) => send.clientMessageId === clientMessageId);
 
+  const locate = (clientMessageId: string): { key: string; send: PendingSend } | undefined => {
+    for (const [key, queue] of queues) {
+      const send = queue.find((item) => item.clientMessageId === clientMessageId);
+      if (send) return { key, send };
+    }
+    return undefined;
+  };
+
   /** Starts the oldest waiting send of a chat, unless one is in flight or a failure stands before it. */
   function pump(key: string): void {
     const queue = queues.get(key) ?? [];
@@ -113,7 +132,9 @@ export function createPendingSendStore() {
       })
       .then((result) => {
         // Dismissed while in flight: nothing is left to update.
-        if (find(key, next.clientMessageId) !== next) return;
+        const current = locate(next.clientMessageId);
+        if (!current || current.send !== next) return;
+        const currentKey = current.key;
         if ("messageId" in result) {
           deliverers.delete(next.clientMessageId);
           next.state = "sent";
@@ -121,27 +142,29 @@ export function createPendingSendStore() {
           next.starting = !next.queued;
           if (next.starting)
             window.setTimeout(() => {
-              if (find(key, next.clientMessageId) !== next) return;
+              const live = locate(next.clientMessageId);
+              if (!live || live.send !== next) return;
               next.starting = false;
-              publish(key);
+              publish(live.key);
             }, START_GRACE_MS);
         } else {
           next.state = "failed";
           next.error = result.error;
           next.errorReference = result.reference ?? null;
         }
-        publish(key);
-        pump(key);
+        publish(currentKey);
+        pump(currentKey);
+        if (currentKey !== key) pump(key);
       });
   }
 
   function add(
-    target: ConversationTarget,
+    target: PendingSendTarget,
     input: Pick<PendingSend, "draft" | "text" | "retrySafe"> &
       Partial<Pick<PendingSend, "voiceRecordingDraftId" | "queued">>,
     deliver: DeliverPendingSend,
   ): void {
-    const key = composerDraftKey(target);
+    const key = pendingSendKey(target);
     const send: PendingSend = {
       voiceRecordingDraftId: null,
       queued: false,
@@ -159,16 +182,17 @@ export function createPendingSendStore() {
     queues.set(key, [...(queues.get(key) ?? []), send]);
     if (send.queued)
       window.setTimeout(() => {
-        if (find(key, send.clientMessageId) !== send || send.state === "sent") return;
+        const live = locate(send.clientMessageId);
+        if (!live || live.send !== send || send.state === "sent") return;
         send.late = true;
-        publish(key);
+        publish(live.key);
       }, QUEUED_REVEAL_MS);
     publish(key);
     pump(key);
   }
 
-  function retry(target: ConversationTarget, clientMessageId: string): void {
-    const key = composerDraftKey(target);
+  function retry(target: PendingSendTarget, clientMessageId: string): void {
+    const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
     if (send?.state !== "failed" || !send.retrySafe) return;
     if (!pendingSendRetrySafe(send)) {
@@ -185,8 +209,8 @@ export function createPendingSendStore() {
   }
 
   /** Drops a failed send, for Edit or Dismiss, and lets the sends behind it go. */
-  function remove(target: ConversationTarget, clientMessageId: string): PendingSend | undefined {
-    const key = composerDraftKey(target);
+  function remove(target: PendingSendTarget, clientMessageId: string): PendingSend | undefined {
+    const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
     if (send?.state !== "failed") return undefined;
     deliverers.delete(clientMessageId);
@@ -199,12 +223,38 @@ export function createPendingSendStore() {
     return send;
   }
 
+  /**
+   * Moves a pending send from one key to another, such as when the first message of a new side
+   * thread creates its thread id and the tab switches to that thread.
+   */
+  function move(from: PendingSendTarget, to: PendingSendTarget, clientMessageId: string): void {
+    const fromKey = pendingSendKey(from);
+    const toKey = pendingSendKey(to);
+    if (fromKey === toKey) return;
+    const queue = queues.get(fromKey) ?? [];
+    const send = queue.find((item) => item.clientMessageId === clientMessageId);
+    if (!send) return;
+    queues.set(
+      fromKey,
+      queue.filter((item) => item !== send),
+    );
+    queues.set(toKey, [...(queues.get(toKey) ?? []), send]);
+    publish(fromKey);
+    publish(toKey);
+  }
+
   /** Drops the sent rows whose host message is now drawn, in the transcript or the queue panel. */
-  function settle(target: ConversationTarget, drawnIds: ReadonlySet<string>): void {
-    const key = composerDraftKey(target);
+  function settle(
+    target: PendingSendTarget,
+    drawnIds: ReadonlySet<string>,
+    matchedClientMessageIds?: ReadonlySet<string>,
+  ): void {
+    const key = pendingSendKey(target);
     const queue = queues.get(key) ?? [];
     const drawn = (send: PendingSend) =>
-      send.state === "sent" && send.messageId !== null && drawnIds.has(send.messageId);
+      send.state === "sent" &&
+      ((send.messageId !== null && drawnIds.has(send.messageId)) ||
+        (matchedClientMessageIds?.has(send.clientMessageId) ?? false));
     if (!queue.some(drawn)) return;
     queues.set(
       key,
@@ -224,12 +274,13 @@ export function createPendingSendStore() {
   }
 
   return {
-    list: (target: ConversationTarget | undefined): readonly PendingSend[] =>
-      target ? (sends[composerDraftKey(target)] ?? []) : [],
+    list: (target: PendingSendTarget | undefined): readonly PendingSend[] =>
+      target ? (sends[pendingSendKey(target)] ?? []) : [],
     unsentTexts,
     add,
     retry,
     remove,
+    move,
     settle,
   };
 }

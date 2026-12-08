@@ -6,27 +6,41 @@ import {
   serializeAttachmentReference,
 } from "@pokebots/contracts/attachment-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import { type AgentTask, type DraftAttachment, LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
+import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import type { ComposerPasteResult, ComposerSelection } from "@pokebots/ui/features/conversation/ComposerEditor";
 import { DRAFT_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
 import { createSignal } from "solid-js";
+import { playActionSound } from "../../../action-sounds";
 import { actionToast } from "../../../action-toast";
 import type { PastedComposerCopy } from "../composer-clipboard";
 import { EMPTY_DRAFT, insertAtSelection, insertPastedText } from "../composer-draft";
 import { threadDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps, ConversationThreads } from "../conversation-types";
+import type { ComposerDraft, ConversationProps, ConversationThreads, ThreadSendResult } from "../conversation-types";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
+import type { PendingSendStore } from "./pending-send-store";
 
 // Each member reads the interface language when it is called.
 const { t, errorMessage } = currentText();
 
 type Drafts = Record<string, ComposerDraft>;
 
+export interface ThreadComposerProps {
+  agent?: Pick<NonNullable<ConversationProps["agent"]>, "id" | "busyMessageMode"> | undefined;
+  channel?: { id: string } | undefined;
+  server?: Pick<NonNullable<ConversationProps["server"]>, "id" | "kind" | "compatibility"> | undefined;
+  defaultBusyMessageMode?: ConversationProps["defaultBusyMessageMode"];
+  threads?: Pick<ConversationThreads, "open" | "acceptsFiles" | "acceptsReplies"> | undefined;
+  runtime?: ConversationProps["runtime"];
+}
+
 export interface ThreadComposerActionsDeps {
-  props: ConversationProps;
+  props: ThreadComposerProps;
+  /** Optional override for discarding draft attachments (defaults to conversationRuntime). */
+  discardAttachment?: ((id: string, serverId: string) => Promise<void>) | undefined;
   threadDrafts: () => Drafts;
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   pastePreviews: () => readonly PastePreview[];
@@ -35,6 +49,10 @@ export interface ThreadComposerActionsDeps {
   draftLocked?: ((key: string) => boolean) | undefined;
   /** A file that a queue edit still needs, such as one of the queued message. It is not deleted. */
   keepsAttachment?: ((id: string) => boolean) | undefined;
+  /** Shared optimistic pending-send store, keyed by `threadDraftKey`. */
+  pendingSends?: PendingSendStore | undefined;
+  /** Focuses the open thread composer, such as after Edit restores a failed send. */
+  requestFocus?: (() => void) | undefined;
 }
 
 /**
@@ -112,9 +130,11 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   function discard(attachments: readonly DraftAttachment[], serverId: string): void {
+    const drop =
+      deps.discardAttachment ??
+      ((id: string, server: string) => conversationRuntime(deps.props).agent.discardDraftAttachment(id, server));
     for (const attachment of attachments)
-      if (!deps.keepsAttachment?.(attachment.id))
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+      if (!deps.keepsAttachment?.(attachment.id)) void drop(attachment.id, serverId);
   }
 
   // Each file of a drop is its own import, and all of them start in one task: one toast is enough.
@@ -292,7 +312,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
    * reference the user deleted is discarded. A file that came during the send stays.
    */
   async function send(
-    threads: Pick<ConversationThreads, "onSend">,
+    threads: Pick<ConversationThreads, "onSend" | "onDeliver"> & {
+      open?: AgentTask | null | undefined;
+      task?: AgentTask | undefined;
+    },
     typed: string,
     // The first message of a new thread starts the thread and opens it, so the key is read before the send.
     key = openDraftKey(),
@@ -312,33 +335,121 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const attachments = key ? draft(key).attachments : [];
     // A server that lost the reply route takes the message without its reply.
     const replyToMessageId = key && deps.props.threads?.acceptsReplies ? draft(key).replyToMessageId : null;
+    const createArtifact = key ? draft(key).createArtifact : false;
     const referenced = attachmentReferenceIds(text);
     for (const image of images) referenced.add(image.id);
+    const keptAttachments = attachments.filter((attachment) => referenced.has(attachment.id));
+    const droppedAttachments = attachments.filter((attachment) => !referenced.has(attachment.id));
+
+    const clearSentDraft = () => {
+      if (!key) return;
+      const known = new Set(attachments.map((attachment) => attachment.id));
+      updateDraft(key, (current) => ({
+        ...current,
+        createArtifact: false,
+        // A file that came during the send put its reference after the sent text.
+        text: current.text.startsWith(before) ? current.text.slice(before.length).trimStart() : "",
+        attachments: current.attachments.filter((attachment) => !known.has(attachment.id)),
+        // A reply that the user chose during the send stays for the next message.
+        replyToMessageId: current.replyToMessageId === replyToMessageId ? null : current.replyToMessageId,
+      }));
+      if (target && droppedAttachments.length) discard(droppedAttachments, target.serverId);
+    };
+
+    const pendingSends = deps.pendingSends;
+    if (pendingSends && key && target) {
+      const task = threads.task ?? threads.open ?? null;
+      const hostSteers = (deps.props.agent?.busyMessageMode ?? deps.props.defaultBusyMessageMode) === "steer";
+      const queued =
+        Boolean(task) &&
+        (!hostSteers || queueOnly === true) &&
+        !steer &&
+        (Boolean(task?.activeTurnId) ||
+          (task?.queue?.length ?? 0) > 0 ||
+          pendingSends.list(key).some((item) => item.state !== "failed"));
+      const server = deps.props.server;
+      const retrySafe =
+        target.serverId === LOCAL_SERVER_ID ||
+        (server?.id === target.serverId &&
+          (server.kind !== "remote" ||
+            Boolean(server.compatibility?.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY))));
+      const sentDraft: ComposerDraft = {
+        text: before,
+        attachments: keptAttachments,
+        replyToMessageId,
+        createArtifact,
+      };
+      const deliverFn = threads.onDeliver;
+      const sendFn = threads.onSend;
+      clearSentDraft();
+      pendingSends.add(key, { draft: sentDraft, text, retrySafe, queued }, async (pending) => {
+        const attachmentIds = pending.draft.attachments.map((attachment) => attachment.id);
+        const result: ThreadSendResult = deliverFn
+          ? await deliverFn(
+              pending.text,
+              attachmentIds,
+              pending.draft.replyToMessageId,
+              pending.draft.createArtifact,
+              queueOnly,
+              steer,
+              pending.clientMessageId,
+            )
+          : (await sendFn(
+                pending.text,
+                attachmentIds,
+                pending.draft.replyToMessageId,
+                pending.draft.createArtifact,
+                queueOnly,
+                steer,
+              ))
+            ? { messageId: "" }
+            : { error: t("conversation.threads.error.send") };
+        if ("error" in result) {
+          playActionSound("error");
+          return { error: result.error ?? "", reference: result.reference };
+        }
+        if (result.startedTaskId) {
+          pendingSends.move(key, threadDraftKey(target, result.startedTaskId), pending.clientMessageId);
+        }
+        return { messageId: result.messageId };
+      });
+      return true;
+    }
+
     const sent = await threads.onSend(
       text,
-      attachments.filter((attachment) => referenced.has(attachment.id)).map((attachment) => attachment.id),
+      keptAttachments.map((attachment) => attachment.id),
       replyToMessageId,
-      key ? draft(key).createArtifact : false,
+      createArtifact,
       queueOnly,
       steer,
     );
     if (!sent || !key) return sent;
-    const known = new Set(attachments.map((attachment) => attachment.id));
-    updateDraft(key, (current) => ({
-      ...current,
-      createArtifact: false,
-      // A file that came during the send put its reference after the sent text.
-      text: current.text.startsWith(before) ? current.text.slice(before.length).trimStart() : "",
-      attachments: current.attachments.filter((attachment) => !known.has(attachment.id)),
-      // A reply that the user chose during the send stays for the next message.
-      replyToMessageId: current.replyToMessageId === replyToMessageId ? null : current.replyToMessageId,
-    }));
-    if (target)
-      discard(
-        attachments.filter((attachment) => !referenced.has(attachment.id)),
-        target.serverId,
-      );
+    clearSentDraft();
     return sent;
+  }
+
+  function retryPendingSend(key: string, clientMessageId: string): void {
+    deps.pendingSends?.retry(key, clientMessageId);
+  }
+
+  /** Puts a failed side-thread send back in its composer. The composer must be empty, so nothing is lost. */
+  function editPendingSend(key: string, clientMessageId: string): void {
+    if (!deps.pendingSends || deps.draftLocked?.(key)) return;
+    const current = draft(key);
+    if (current.text.trim() || current.attachments.length > 0) return;
+    const removed = deps.pendingSends.remove(key, clientMessageId);
+    if (!removed) return;
+    updateDraft(key, () => removed.draft);
+    if (key === openDraftKey()) deps.requestFocus?.();
+  }
+
+  function dismissPendingSend(key: string, clientMessageId: string): void {
+    const removed = deps.pendingSends?.remove(key, clientMessageId);
+    const target = currentConversationTarget(deps.props);
+    if (removed && target && removed.draft.attachments.length) {
+      discard(removed.draft.attachments, target.serverId);
+    }
   }
 
   /**
@@ -498,5 +609,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     setCreateArtifact,
     setReply,
     send,
+    retryPendingSend,
+    editPendingSend,
+    dismissPendingSend,
   };
 }

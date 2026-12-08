@@ -23,11 +23,18 @@ export interface ComposerStoreDeps {
 }
 
 /** The agent, or for a channel the channel, that owns the drafts, errors and panels of the view. */
-export function conversationOwnerId(props: ConversationProps): string | undefined {
+export function conversationOwnerId(props: {
+  channel?: { id: string } | undefined;
+  agent?: { id: string } | undefined;
+}): string | undefined {
   return props.channel?.id ?? props.agent?.id;
 }
 
-export function currentConversationTarget(props: ConversationProps): ConversationTarget | undefined {
+export function currentConversationTarget(props: {
+  channel?: { id: string } | undefined;
+  agent?: { id: string } | undefined;
+  server?: { id: string } | undefined;
+}): ConversationTarget | undefined {
   const agentId = conversationOwnerId(props);
   return agentId ? { agentId, serverId: props.server?.id ?? "local" } : undefined;
 }
