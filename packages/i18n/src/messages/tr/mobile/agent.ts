@@ -611,10 +611,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} çevrimdışı. Ajanları bağlandığında görünür.",
   "mobile.agent.machines.empty": "Makinelerinde henüz ajan yok.",
   "mobile.agent.machines.onlineCount": "{total} makineden {count} tanesi çevrimiçi",
-  "mobile.agent.list.waiting.label": {
-    one: "Size ihtiyacı var, {count} ajan",
-    other: "Size ihtiyacı var, {count} ajan",
-  },
   "mobile.agent.list.unreadGroup.title": "Okunmamış",
   "mobile.agent.list.unreadGroup.label": { one: "Okunmamış, {count} sohbet", other: "Okunmamış, {count} sohbet" },
   "mobile.agent.list.waiting.action.question": "Yanıtla",

@@ -666,14 +666,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} غير متصل. يظهر وكلاؤه عند الاتصال.",
   "mobile.agent.machines.empty": "لا يوجد وكلاء على أجهزتك بعد.",
   "mobile.agent.machines.onlineCount": "{count} من {total} متصل",
-  "mobile.agent.list.waiting.label": {
-    zero: "يحتاج إليك، لا وكلاء",
-    one: "يحتاج إليك، وكيل واحد",
-    two: "يحتاج إليك، وكيلان",
-    few: "يحتاج إليك، {count} وكلاء",
-    many: "يحتاج إليك، {count} وكيلًا",
-    other: "يحتاج إليك، {count} وكيل",
-  },
   "mobile.agent.list.unreadGroup.title": "غير مقروءة",
   "mobile.agent.list.unreadGroup.label": {
     zero: "غير مقروءة، لا دردشات",

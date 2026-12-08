@@ -606,10 +606,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} está offline. Os agentes aparecem quando ela se conectar.",
   "mobile.agent.machines.empty": "Ainda não há agentes nas suas máquinas.",
   "mobile.agent.machines.onlineCount": "{count} de {total} online",
-  "mobile.agent.list.waiting.label": {
-    one: "Precisa de você, {count} agente",
-    other: "Precisam de você, {count} agentes",
-  },
   "mobile.agent.list.unreadGroup.title": "Não lidas",
   "mobile.agent.list.unreadGroup.label": { one: "Não lidas, {count} conversa", other: "Não lidas, {count} conversas" },
   "mobile.agent.list.waiting.action.question": "Responder",

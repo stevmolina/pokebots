@@ -10,7 +10,7 @@ export interface AllMachinesMachine {
 }
 
 /** A group of All machines: a lane, or the agents with nothing to do. */
-export type AllMachinesGroup = MobileLane | "settled";
+type AllMachinesGroup = MobileLane | "settled";
 
 export type AllMachinesItem =
   | { kind: "group"; key: string; group: AllMachinesGroup; count: number; agents: MobileAgent[] }

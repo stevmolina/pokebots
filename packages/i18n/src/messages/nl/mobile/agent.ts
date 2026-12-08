@@ -598,10 +598,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} is offline. De agents verschijnen zodra het verbindt.",
   "mobile.agent.machines.empty": "Nog geen agents op je machines.",
   "mobile.agent.machines.onlineCount": "{count} van {total} online",
-  "mobile.agent.list.waiting.label": {
-    one: "Wacht op jou, {count} agent",
-    other: "Wacht op jou, {count} agents",
-  },
   "mobile.agent.list.unreadGroup.title": "Ongelezen",
   "mobile.agent.list.unreadGroup.label": { one: "Ongelezen, {count} chat", other: "Ongelezen, {count} chats" },
   "mobile.agent.list.waiting.action.question": "Beantwoorden",

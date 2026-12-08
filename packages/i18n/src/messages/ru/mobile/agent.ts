@@ -654,12 +654,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} не в сети. Его агенты появятся после подключения.",
   "mobile.agent.machines.empty": "На ваших машинах пока нет агентов.",
   "mobile.agent.machines.onlineCount": "В сети: {count} из {total}",
-  "mobile.agent.list.waiting.label": {
-    one: "Нужны вы: {count} агент",
-    few: "Нужны вы: {count} агента",
-    many: "Нужны вы: {count} агентов",
-    other: "Нужны вы: {count} агента",
-  },
   "mobile.agent.list.unreadGroup.title": "Непрочитанные",
   "mobile.agent.list.unreadGroup.label": {
     one: "Непрочитанные: {count} чат",
