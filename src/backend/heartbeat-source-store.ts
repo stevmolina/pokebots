@@ -4,7 +4,7 @@ import { withTransaction } from "./database/sqlite-transaction";
 import type { OpenBotDatabase } from "./openbot-database";
 
 /** Stable, unambiguous identity for one item from one source of one routine. */
-export function heartbeatSourceItemKey(routineId: string, sourceId: string, itemId: string): string {
+function heartbeatSourceItemKey(routineId: string, sourceId: string, itemId: string): string {
   return `heartbeat-item:${createHash("sha256")
     .update(JSON.stringify([routineId, sourceId, itemId]))
     .digest("hex")}`;
@@ -23,6 +23,35 @@ export class HeartbeatSourceStore {
     if (!row || typeof row.payload_json !== "string") return null;
     const payload: { checkpoint: string | null } = JSON.parse(row.payload_json);
     return payload.checkpoint;
+  }
+
+  /** Returns unacknowledged work in source order. Use each key for idempotent queue delivery. */
+  pending(routineId: string, sourceId: string): { itemId: string; key: string }[] {
+    const rows = this.database.connection
+      .prepare(`SELECT event.command_id, json_extract(event.payload_json, '$.itemId') AS item_id
+        FROM orchestration_events AS event
+        WHERE event.aggregate_type = 'heartbeat-source' AND event.aggregate_id = ?
+          AND event.event_type = 'heartbeat.item-admitted'
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_events AS receipt
+            WHERE receipt.aggregate_type = 'heartbeat-item' AND receipt.aggregate_id = event.command_id
+              AND receipt.event_type = 'heartbeat.item-delivered'
+          )
+        ORDER BY event.sequence`)
+      .all(JSON.stringify([routineId, sourceId]));
+    return rows.flatMap((row) =>
+      typeof row.item_id === "string" && typeof row.command_id === "string"
+        ? [{ itemId: row.item_id, key: row.command_id }]
+        : [],
+    );
+  }
+
+  acknowledge(key: string): void {
+    this.database.dispatch(
+      `heartbeat-delivered:${key}`,
+      [{ aggregateType: "heartbeat-item", aggregateId: key, eventType: "heartbeat.item-delivered", payload: {} }],
+      () => true,
+    );
   }
 
   /** Atomically admit each new item, write its work, and advance the cursor. A stale page is rejected. */
@@ -46,10 +75,10 @@ export class HeartbeatSourceStore {
           key,
           [
             {
-              aggregateType: "heartbeat-item",
-              aggregateId: key,
+              aggregateType: "heartbeat-source",
+              aggregateId: JSON.stringify([input.routineId, input.sourceId]),
               eventType: "heartbeat.item-admitted",
-              payload: {},
+              payload: { itemId },
             },
           ],
           (db) => {
