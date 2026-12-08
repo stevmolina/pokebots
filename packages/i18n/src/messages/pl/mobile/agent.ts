@@ -623,6 +623,10 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Czeka na ciebie",
   "mobile.agent.list.working.title": "Pracują",
   "mobile.agent.list.done.title": "Gotowe",
+  "mobile.agent.list.settled.title": "Załatwione",
+  "mobile.agent.list.settleAll": "Załatw wszystkie",
+  "mobile.agent.list.settleNamed": "Załatw: {name}",
+  "mobile.agent.list.settleFailed": "Nie udało się załatwić",
   "mobile.agent.list.snoozed.title": "Odłożone",
   "mobile.agent.list.snoozedFor": "Odłożone na {time}",
   "mobile.agent.snooze.menu": "Odłóż",
@@ -648,12 +652,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} jest offline. Jego agenci pojawią się po połączeniu.",
   "mobile.agent.machines.empty": "Na twoich maszynach nie ma jeszcze agentów.",
   "mobile.agent.machines.onlineCount": "Online: {count} z {total}",
-  "mobile.agent.list.waiting.label": {
-    one: "Czeka na ciebie: {count} agent",
-    few: "Czeka na ciebie: {count} agentów",
-    many: "Czeka na ciebie: {count} agentów",
-    other: "Czeka na ciebie: {count} agenta",
-  },
   "mobile.agent.list.unreadGroup.title": "Nieprzeczytane",
   "mobile.agent.list.unreadGroup.label": {
     one: "Nieprzeczytane, {count} czat",

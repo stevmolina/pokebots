@@ -83,37 +83,6 @@ export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
 }
 
 /**
- * The heading of the "Needs you" group. The group is not a layout section, so it has no collapse
- * and no menu, the same as on the desktop.
- */
-export function AgentWaitingGroupHeader({ count }: { count: number }) {
-  const { t, format } = useText();
-  const [background] = useThemeColor(["background"]);
-  // HeroUI keeps its own dark warning, a yellow. The OpenBot token is the amber of the chip and the desktop.
-  const [warning] = useCSSVariable(["--openbot-warning"]);
-  return (
-    <View
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={t("mobile.agent.list.waiting.label", { count })}
-      className="flex-row items-center gap-1.5 px-5 pt-5 pb-1.5"
-    >
-      <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {t("mobile.agent.list.waiting.title")}
-      </Typography.Paragraph>
-      <View
-        className="h-5 min-w-5 items-center justify-center rounded-full px-1.5"
-        style={{ backgroundColor: String(warning) }}
-      >
-        <Typography.Paragraph className="font-semibold" style={[typeScale.small, { color: String(background) }]}>
-          {format.number(count)}
-        </Typography.Paragraph>
-      </View>
-    </View>
-  );
-}
-
-/**
  * The heading of the "Unread" group of the `unread-group` order. As on the desktop, the count is
  * neutral: the warning colour stays for "Needs you".
  */

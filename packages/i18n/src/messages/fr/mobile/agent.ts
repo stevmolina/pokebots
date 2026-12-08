@@ -584,6 +584,10 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Besoin de vous",
   "mobile.agent.list.working.title": "En cours",
   "mobile.agent.list.done.title": "Terminé",
+  "mobile.agent.list.settled.title": "Classés",
+  "mobile.agent.list.settleAll": "Tout classer",
+  "mobile.agent.list.settleNamed": "Classer {name}",
+  "mobile.agent.list.settleFailed": "Impossible de classer",
   "mobile.agent.list.snoozed.title": "En pause",
   "mobile.agent.list.snoozedFor": "En pause pour {time}",
   "mobile.agent.snooze.menu": "Mettre en pause",
@@ -604,7 +608,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} est hors ligne. Ses agents s'affichent à la connexion.",
   "mobile.agent.machines.empty": "Aucun agent sur vos machines pour l'instant.",
   "mobile.agent.machines.onlineCount": "{count} sur {total} en ligne",
-  "mobile.agent.list.waiting.label": { one: "Besoin de vous, {count} agent", other: "Besoin de vous, {count} agents" },
   "mobile.agent.list.unreadGroup.title": "Non lues",
   "mobile.agent.list.unreadGroup.label": {
     one: "Non lues, {count} discussion",

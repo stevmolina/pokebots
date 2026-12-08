@@ -625,6 +625,10 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Нужны вы",
   "mobile.agent.list.working.title": "В работе",
   "mobile.agent.list.done.title": "Готово",
+  "mobile.agent.list.settled.title": "Разобранные",
+  "mobile.agent.list.settleAll": "Разобрать все",
+  "mobile.agent.list.settleNamed": "Разобрать: {name}",
+  "mobile.agent.list.settleFailed": "Не удалось разобрать",
   "mobile.agent.list.snoozed.title": "Отложенные",
   "mobile.agent.list.snoozedFor": "Отложено на {time}",
   "mobile.agent.snooze.menu": "Отложить",
@@ -650,12 +654,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} не в сети. Его агенты появятся после подключения.",
   "mobile.agent.machines.empty": "На ваших машинах пока нет агентов.",
   "mobile.agent.machines.onlineCount": "В сети: {count} из {total}",
-  "mobile.agent.list.waiting.label": {
-    one: "Нужны вы: {count} агент",
-    few: "Нужны вы: {count} агента",
-    many: "Нужны вы: {count} агентов",
-    other: "Нужны вы: {count} агента",
-  },
   "mobile.agent.list.unreadGroup.title": "Непрочитанные",
   "mobile.agent.list.unreadGroup.label": {
     one: "Непрочитанные: {count} чат",

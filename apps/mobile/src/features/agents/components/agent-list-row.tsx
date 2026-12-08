@@ -31,6 +31,7 @@ import { AgentLiveThreads } from "@/features/agents/components/agent-live-thread
 import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
+import { AgentSettleButton, useSettle } from "@/features/agents/components/agent-settle";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
 import { AGENT_WAIT_STATE, AgentWaitBadge, AgentWaitChip } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
@@ -172,17 +173,44 @@ function laneNote(
 }
 
 /**
- * A chat of All machines: the row of the home list with the mark of its server. A tap makes the
- * agent's server the open one, so the server-scoped screens of the chat read the right server, and
- * then opens the chat. All machines stays on, so back returns to the merged list.
+ * A chat of All machines: the row of the home list with the mark of its server and the same
+ * long-press menu. A tap makes the agent's server the open one, so the server-scoped screens of the
+ * chat read the right server, and then opens the chat. All machines stays on, so back returns to the
+ * merged list.
  */
 export const AgentMachineRow = memo(function AgentMachineRow({
   onOpen,
   ...props
 }: Pick<AgentListRowProps, "agent" | "mark" | "lane" | "folderName" | "snoozedUntil" | "now"> & {
+  /** Runs before the chat opens. */
   onOpen: (agent: MobileAgent) => void;
 }) {
-  return <AgentRowBody {...props} leftInset={20} rightInset={20} onPress={() => onOpen(props.agent)} />;
+  const { agent } = props;
+  const [menuKey, setMenuKey] = useState(0);
+  const preview = useAgentChatPreview(agent);
+  const row = (
+    <AgentRowBody
+      {...props}
+      leftInset={20}
+      rightInset={20}
+      beforeOpen={() => onOpen(agent)}
+      onPressIn={preview.onPressIn}
+      onLongPress={isAndroid ? () => setMenuKey((key) => key + 1) : undefined}
+      measurer={preview.measurer}
+    />
+  );
+  return isAndroid ? (
+    <View>
+      <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
+        <Link.Trigger>{row}</Link.Trigger>
+      </Link>
+      {menuKey > 0 ? <AgentAndroidMenu key={menuKey} agent={agent} onClose={() => setMenuKey(0)} /> : null}
+    </View>
+  ) : (
+    <AgentContextMenuLink agent={agent} preview={preview.preview}>
+      {row}
+    </AgentContextMenuLink>
+  );
 });
 
 /**
@@ -306,6 +334,7 @@ function AgentRowBody({
   onLongPress,
   onPressOut,
   measurer,
+  beforeOpen,
   mark,
   lane,
   folderName,
@@ -317,11 +346,13 @@ function AgentRowBody({
   onLongPress?: () => void;
   onPressOut?: () => void;
   measurer?: ReactNode;
+  beforeOpen?: () => void;
 }) {
   const { t, format } = useText();
   const background = useChatRowBackground(agent.id);
   const selected = useChatRowSelected(agent.id);
   const { toggleAgentPinAnimated, transition } = useAgentPinTransition();
+  const settle = useSettle();
   // The row reads the activity once and gives it to the avatar, the badge and the channel line.
   const activity = useAgentListActivity(agent.id, agent.serverId);
   // An agent that waits in a channel says so, as its last message in its own chat is not the wait.
@@ -426,15 +457,25 @@ function AgentRowBody({
             : openLabel
       }
       accessibilityRole="button"
-      accessibilityActions={[{ name: "pin", label: t("mobile.agent.pin.pinNamed", { name: agent.name }) }]}
+      accessibilityActions={[
+        { name: "pin", label: t("mobile.agent.pin.pinNamed", { name: agent.name }) },
+        // The settle button sits inside the row, so a screen reader reaches it as an action of the row.
+        ...(lane === "done"
+          ? [{ name: "settle", label: t("mobile.agent.list.settleNamed", { name: agent.name }) }]
+          : []),
+      ]}
       onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "settle") settle([agent]);
         if (event.nativeEvent.actionName === "pin")
           toggleAgentPinAnimated(agent.id, { from: lane ? "lane" : undefined });
       }}
       className="w-full"
       // Link injects navigation into this component. Every row look must pass it to the pressable:
       // the pane of a wide window draws the current rows, and they open the chat the same way.
-      onPress={onPress}
+      onPress={(event) => {
+        beforeOpen?.();
+        onPress?.(event);
+      }}
       onPressIn={onPressIn}
       delayLongPress={longPressDelay}
       onLongPress={onLongPress}
@@ -497,9 +538,10 @@ function AgentRowBody({
                 >
                   {previewLine}
                 </Typography>
-                <UnreadDot shown={unreadCount > 0 || unreadThreads} />
+                <UnreadDot shown={lane !== "done" && (unreadCount > 0 || unreadThreads)} />
               </View>
             </View>
+            {lane === "done" ? <AgentSettleButton agent={agent} /> : null}
             {measurer}
           </View>
         ) : (
@@ -551,6 +593,7 @@ function AgentRowBody({
                 </Typography.Paragraph>
               </View>
             </AgentRowTextReveal>
+            {lane === "done" ? <AgentSettleButton agent={agent} /> : null}
             {measurer}
           </View>
         )

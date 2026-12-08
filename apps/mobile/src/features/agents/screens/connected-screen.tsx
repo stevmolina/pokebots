@@ -33,7 +33,8 @@ import {
 } from "@/features/agents/components/agent-list-reveal";
 import { AgentListRow } from "@/features/agents/components/agent-list-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
-import { AgentUnreadGroupHeader, AgentWaitingGroupHeader } from "@/features/agents/components/agent-wait-badge";
+import { useSettle } from "@/features/agents/components/agent-settle";
+import { AgentUnreadGroupHeader } from "@/features/agents/components/agent-wait-badge";
 import {
   ChatDragProvider,
   type ChatDragScreen,
@@ -87,7 +88,7 @@ import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { PlanLimitsHeaderButton } from "@/features/servers/components/plan-limits-header-button";
 import { loadAllMachines, useAllMachines } from "@/features/servers/model/all-machines";
 import { usePlanLimits } from "@/features/servers/model/plan-limits";
-import { snoozeKey, useChatListView } from "@/features/settings/model/chat-list-view";
+import { snoozeKey, toggleChatGroup, useChatListView } from "@/features/settings/model/chat-list-view";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
 import { useWaitingAgentIds, useWorkingAgentIds } from "@/features/workspace/components/use-agent-activity";
@@ -156,6 +157,13 @@ interface ChatRowTarget {
  * A list row that a closed folder folds to no height. The list keeps the cell, and the height changes
  * on the UI thread.
  */
+const LANE_TITLES = {
+  waiting: "mobile.agent.list.waiting.title",
+  working: "mobile.agent.list.working.title",
+  snoozed: "mobile.agent.list.snoozed.title",
+  done: "mobile.agent.list.done.title",
+} as const;
+
 function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
   const [initiallyExpanded] = useState(!collapsed);
   const [contentMounted, setContentMounted] = useState(!collapsed);
@@ -604,12 +612,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   );
   // The snoozed agents: this phone's own choice, as on the desktop.
   const snoozes = useChatListView((state) => state.snoozes);
+  const collapsedGroups = useChatListView((state) => state.collapsedGroups);
+  const settle = useSettle();
   const snoozeNow = useMinuteClock();
   const [dragging, setDragging] = useState(false);
   // As on the desktop, an order other than manual holds still during a drag: a reply then does not move the rows
   // under the finger. The list takes the new order when the drag ends.
   const heldItems = useRef<MobileSidebarItem[] | null>(null);
-  const items = useMemo(() => {
+  const allItems = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
     // The lanes on top are a view of the agents by state. The folders below always hold every chat, so
@@ -669,6 +679,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     snoozeNow,
     t,
   ]);
+  // A closed group keeps its heading and its count, and gives up its rows.
+  const items = useMemo(
+    () => allItems.filter((item) => !(item.kind === "agent" && item.lane && collapsedGroups.includes(item.lane))),
+    [allItems, collapsedGroups],
+  );
   // The calm look shows the number of chats beside each folder name: the chats right under it.
   const sectionChatCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -866,25 +881,25 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const holdOpen = scrolling || openedByScroll;
   const renderRow = useCallback(
     ({ item, index }: { item: MobileSidebarItem; index: number }) =>
-      item.kind === "waiting" ? (
-        <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
-          {calm ? (
-            <CalmGroupLabel title={t("mobile.agent.list.waiting.title")} count={item.count} />
-          ) : (
-            <AgentWaitingGroupHeader count={item.count} />
-          )}
-        </AgentListRowReveal>
-      ) : item.kind === "working" || item.kind === "done" || item.kind === "snoozed" ? (
+      item.kind === "waiting" || item.kind === "working" || item.kind === "done" || item.kind === "snoozed" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
           <CalmGroupLabel
-            title={t(
-              item.kind === "working"
-                ? "mobile.agent.list.working.title"
-                : item.kind === "snoozed"
-                  ? "mobile.agent.list.snoozed.title"
-                  : "mobile.agent.list.done.title",
-            )}
+            title={t(LANE_TITLES[item.kind])}
             count={item.count}
+            collapsed={collapsedGroups.includes(item.kind)}
+            onToggle={() => toggleChatGroup(item.kind)}
+            action={
+              item.kind === "done"
+                ? {
+                    label: t("mobile.agent.list.settleAll"),
+                    // The rows of a closed group are not in `items`, so this reads all of them.
+                    onPress: () =>
+                      settle(
+                        allItems.flatMap((row) => (row.kind === "agent" && row.lane === "done" ? [row.agent] : [])),
+                      ),
+                  }
+                : undefined
+            }
           />
         </AgentListRowReveal>
       ) : item.kind === "chats" ? (
@@ -946,6 +961,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         />
       ),
     [
+      allItems,
+      collapsedGroups,
+      settle,
       activeServer.id,
       calm,
       channelAgents,

@@ -574,6 +574,10 @@ export const messages = {
   "mobile.agent.list.waiting.title": "דורש את תשומת לבך",
   "mobile.agent.list.working.title": "בעבודה",
   "mobile.agent.list.done.title": "הושלם",
+  "mobile.agent.list.settled.title": "טופלו",
+  "mobile.agent.list.settleAll": "סימון הכול כטופל",
+  "mobile.agent.list.settleNamed": "סימון {name} כטופל",
+  "mobile.agent.list.settleFailed": "לא ניתן לסמן כטופל",
   "mobile.agent.list.snoozed.title": "נדחו",
   "mobile.agent.list.snoozedFor": "נדחה ל־{time}",
   "mobile.agent.snooze.menu": "דחייה",
@@ -594,11 +598,6 @@ export const messages = {
   "mobile.agent.machines.offline": "{name} לא מחובר. הסוכנים שלו יופיעו כשיתחבר.",
   "mobile.agent.machines.empty": "עדיין אין סוכנים במכונות שלך.",
   "mobile.agent.machines.onlineCount": "{count} מתוך {total} מחוברים",
-  "mobile.agent.list.waiting.label": {
-    one: "דורש אותך, סוכן אחד",
-    two: "דורשים אותך, שני סוכנים",
-    other: "דורשים אותך, {count} סוכנים",
-  },
   "mobile.agent.list.unreadGroup.title": "לא נקראו",
   "mobile.agent.list.unreadGroup.label": {
     one: "לא נקראו, צ'אט אחד",

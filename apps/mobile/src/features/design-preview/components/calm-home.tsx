@@ -19,27 +19,76 @@ import { usePreviewColors } from "./preview-parts";
  * keeps its data, its rows and their actions; these draw the parts that the calm look adds or changes.
  */
 
-/** A group heading of the list, such as "Needs you", in the quiet style of a folder label. */
-export function CalmGroupLabel({ title, count }: { title: string; count: number }) {
-  const { format } = useText();
+/**
+ * The heading of a group of chats. With `onToggle` a tap opens or closes the group. `action` is one
+ * text button at the end of the line, such as "Settle all".
+ */
+export function CalmGroupLabel({
+  title,
+  count,
+  collapsed = false,
+  onToggle,
+  action,
+}: {
+  title: string;
+  count: number;
+  collapsed?: boolean;
+  onToggle?: () => void;
+  action?: { label: string; onPress: () => void };
+}) {
+  const { t, format } = useText();
   const colors = usePreviewColors();
+  const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
     <View
-      accessible
-      accessibilityRole="header"
       style={{
         minHeight: size.sectionPitch,
         paddingLeft: size.sectionInset,
+        paddingRight: size.rowTrailingInset,
         flexDirection: "row",
         alignItems: "center",
-        gap: 7,
+        gap: 12,
         backgroundColor: colors.background,
       }}
     >
-      <Typography numberOfLines={1} style={[type.section, { color: colors.section, flexShrink: 1 }]}>
-        {title}
-      </Typography>
-      <Typography style={[type.section, { color: colors.sectionCount }]}>{format.number(count)}</Typography>
+      <Pressable
+        disabled={!onToggle}
+        accessibilityRole={onToggle ? "button" : "header"}
+        accessibilityState={onToggle ? { expanded: !collapsed } : undefined}
+        accessibilityLabel={
+          onToggle
+            ? t(collapsed ? "mobile.agent.section.expand" : "mobile.agent.section.collapse", { name: title })
+            : undefined
+        }
+        onPress={() => {
+          void haptics.selection();
+          onToggle?.();
+        }}
+        style={({ pressed }) => ({
+          flex: 1,
+          minHeight: size.sectionPitch,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          opacity: pressed ? 0.5 : 1,
+        })}
+      >
+        <Typography numberOfLines={1} style={[type.section, { color: colors.section, flexShrink: 1 }]}>
+          {title}
+        </Typography>
+        <Typography style={[type.section, { color: colors.sectionCount }]}>{format.number(count)}</Typography>
+        {onToggle ? <Chevron size={14} color={colors.sectionCount} /> : null}
+      </Pressable>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={action.onPress}
+          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+        >
+          <Typography style={[type.section, { color: colors.accent }]}>{action.label}</Typography>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
