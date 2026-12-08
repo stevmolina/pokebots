@@ -510,7 +510,7 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
   const lead = () => groupProps.lead;
   const leadMeta = useShelfRowMeta(lead, () => groupProps.shelf);
   const anyUnread = () => groupProps.group.rows.some((row) => row.activity.unread && !row.current);
-  const subtitle = () => lead().chat.agent.preview.trim() || (!open() ? lead().title : "");
+  const subtitle = () => (open() ? undefined : lead().title);
   const list = createMemo(() =>
     sidebarShelfGroupSessions({
       rows: groupProps.group.rows,
@@ -546,7 +546,7 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
           </Show>
         </span>
-        <Show when={leadMeta.time()}>
+        <Show when={!open() && leadMeta.time()}>
           {(value) => (
             <span class="sidebar-thread-time-end" data-phase={lead().activity.phase}>
               {value()}
