@@ -45,6 +45,9 @@ asarUnpack:
   - node_modules/effect/**/*
   # The FFI addon that stops the Dynamic Island panel from activating the app on macOS.
   - node_modules/@koromix/koffi-*/**/*
+  # The Device pane's simulator helper runs by path in a utility process, with its one dependency.
+  - node_modules/serve-sim/**/*
+  - node_modules/ws/**/*
 extraResources:
   - from: resources/managed-skills
     to: managed-skills
