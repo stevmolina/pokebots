@@ -176,8 +176,10 @@ as a routine completion or PR step.
    `biome check` on paths: it loads the whole repository first and takes about 2 GB per run.
 5. Exception to the no-broad-checks rule: run `bun run check:prepush` before each push. It runs knip
    (about 13 s and 0.8 GB) only when the change adds, deletes or renames a file, changes package.json
-   dependencies or scripts, or adds or removes an `export`. Otherwise it skips knip and exits 0. Knip
-   is the top failing CI step, and each miss costs a whole CI run. Do not run `types:ratchet` locally.
+   dependencies or scripts, or adds or removes an `export`. It also runs the `types:ratchet` options
+   (about 10 s per project) only on the projects that hold a changed TypeScript file, and fails when a
+   changed file has more errors than the baseline. Knip and the ratchet are the top failing CI steps,
+   and each miss costs a whole CI run. Do not run the whole `types:ratchet` locally.
 6. Git commits and pushes run without repository hooks. GitHub runs PR checks in the background.
    A PR run is cancelled when `Check` or `Catalogs and ratchets` fails.
 
