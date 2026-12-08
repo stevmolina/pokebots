@@ -114,7 +114,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.processesChecking": "Checking running processes…",
   "status.agent.gitChecking": "Checking the Git repository…",
   "status.agent.commandRunning": "Running the {program} command…",
-  // Second Brain and Rooms steps. The chat draws these lines as chips, so keep the words in step with
+  // Second Brain, Rooms and Agent Computer steps. The chat draws these lines as chips, so keep the words in step with
   // `packages/ui/src/features/conversation/integration-steps.ts`.
   "status.agent.brainSearching": "Searching the brain for “{query}”…",
   "status.agent.brainSearchingUnnamed": "Searching the brain…",
@@ -125,6 +125,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.roomPosting": "Posting in the room {room}…",
   "status.agent.roomListening": "Listening in the room {room}…",
   "status.agent.roomsWorking": "Working in Rooms…",
+  "status.agent.roomReadingUnnamed": "Reading a room…",
+  "status.agent.roomPostingUnnamed": "Posting in a room…",
+  "status.agent.computersChecking": "Checking the computers…",
+  "status.agent.computerStarting": "Starting the computer…",
   "status.agent.memoryChanges": "Memory: {saved} saved, {updated} updated, {forgotten} forgotten.",
   "status.agent.memoryChangesWithConflicts":
     "Memory: {saved} saved, {updated} updated, {forgotten} forgotten, {notChanged} not changed because another thread changed it first.",

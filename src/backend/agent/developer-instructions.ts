@@ -33,13 +33,14 @@ const ROUTINE_SIGN_IN_RULE =
 const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in instead of a takeover.";
 
 /**
- * "Cloud agent" and the like name the user's cloud computer. Talk does not start it; a request to open it or
+ * "Agent Computer", "cloud agent" and the like name the user's cloud computer. A model next to the local
+ * Computer Use text said that it had no Agent Computer tools, so the rule names the product and its tools. Talk does not start it; a request to open it or
  * work on it does. The agent never has the live view link. The `live_view` of the `computer_start` result
  * says where the user opens it: the chat card, or Machines in a channel or a Slack, Discord, Telegram or
  * WhatsApp thread, which get no card.
  */
 export const CLOUD_AGENT_RULE =
-  "Cloud agent, cloud machine and cloud computer mean the user's cloud computer. Talk about it starts nothing. When asked to open it or to work on it, call openbot.computer_start at once with its context from computer_list; do not offer it. Say where the live view is, as its live_view says, then work there.";
+  "You have Agent Computer, the user's cloud computer (also: cloud agent, cloud machine, cloud computer), through openbot.computer_list and computer_start. It is not local Computer Use. Talk about it starts nothing. When asked to open it or to work on it, call openbot.computer_start at once with its context from computer_list; do not offer it. Say where the live view is, as its live_view says, then work there.";
 
 /**
  * The driver refuses a background click or key that the app cannot take, such as a click in WeChat

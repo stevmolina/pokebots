@@ -359,3 +359,24 @@
   height: var(--openbot-icon-xs);
   flex: 0 0 auto;
 }
+
+/* The chips of a turn above its answer, when the steps row stands with the message actions. */
+.ui-message-content > .integration-chips {
+  padding-block: 0 var(--openbot-space-1-5);
+}
+
+/* A row with the author's face is a grid: the chips take the line under the name, and the bubble,
+   the face and the actions go one line down. */
+.message-entry-with-author .ui-message-content > .integration-chips {
+  grid-column: 2;
+  grid-row: 2;
+  padding-inline: var(--openbot-space-1);
+}
+
+.message-entry-with-author:has(.ui-message-content > .integration-chips) :is(.message-shell, .message-author-avatar) {
+  grid-row: 3;
+}
+
+.message-entry-with-author:has(.ui-message-content > .integration-chips) .message-action-row {
+  grid-row: 4;
+}

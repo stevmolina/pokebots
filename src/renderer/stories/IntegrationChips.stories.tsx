@@ -1,14 +1,14 @@
 import { sourceText } from "@pokebots/i18n/source-english";
 import { AgentActivityIndicator } from "@pokebots/ui/features/conversation/AgentActivity";
 import { AgentComputerCard } from "@pokebots/ui/features/conversation/AgentComputerCard";
-import { type AgentStep, AgentStepsDisclosure } from "@pokebots/ui/features/conversation/AgentSteps";
+import { type AgentStep, AgentStepChips, AgentStepsDisclosure } from "@pokebots/ui/features/conversation/AgentSteps";
 import { IntegrationChip } from "@pokebots/ui/features/conversation/IntegrationChips";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENTS } from "./fixtures";
 
 /*
- * Second Brain and Rooms steps as small chips, and the agent's cloud computer in the details pane,
+ * Second Brain, Rooms and Agent Computer steps as small chips, and the agent's cloud computer in the details pane,
  * as Grok Bot draws them. The host writes each step as a progress line; the chat reads the line back
  * and draws a chip. A line from an older host stays plain text.
  */
@@ -19,11 +19,13 @@ const TURN: AgentStep[] = [
   { id: "t1", kind: "thinking", text: "Check what we decided about pricing, then tell the room." },
   progress("p1", sourceText("status.agent.brainSearching", { query: "pricing decision" })),
   progress("p2", sourceText("status.agent.brainReading")),
-  progress("p3", sourceText("status.agent.roomReading", { room: "r_71zrs7cv5b" })),
-  progress("p4", sourceText("status.agent.roomPosting", { room: "r_71zrs7cv5b" })),
+  progress("p3", sourceText("status.agent.roomReading", { room: "launch" })),
+  progress("p4", sourceText("status.agent.roomPostingUnnamed")),
   progress("p5", sourceText("status.agent.brainSaving")),
   progress("p6", sourceText("status.agent.brainSaving")),
-  progress("p7", sourceText("status.agent.roomListening", { room: "r_71zrs7cv5b" })),
+  progress("p7", sourceText("status.agent.roomListening", { room: "launch" })),
+  progress("p9", sourceText("status.agent.computersChecking")),
+  progress("p10", sourceText("status.agent.computerStarting")),
   progress("p8", "Reading the file pricing.md…"),
 ];
 
@@ -46,10 +48,13 @@ function Gallery(props: { width: string }) {
           <IntegrationChip step={{ app: "brain", action: "search", query: "pricing decision" }} />
           <IntegrationChip step={{ app: "brain", action: "read" }} />
           <IntegrationChip step={{ app: "brain", action: "save" }} />
-          <IntegrationChip step={{ app: "rooms", action: "read", room: "r_71zrs7cv5b" }} />
-          <IntegrationChip step={{ app: "rooms", action: "post", room: "r_71zrs7cv5b" }} />
-          <IntegrationChip step={{ app: "rooms", action: "listen", room: "r_71zrs7cv5b" }} running />
-          <IntegrationChip step={{ app: "rooms", action: "read" }} />
+          <IntegrationChip step={{ app: "rooms", action: "read", room: "launch" }} />
+          <IntegrationChip step={{ app: "rooms", action: "post", room: "launch" }} />
+          <IntegrationChip step={{ app: "rooms", action: "post" }} />
+          <IntegrationChip step={{ app: "rooms", action: "listen", room: "launch" }} running />
+          <IntegrationChip step={{ app: "rooms", action: "list" }} />
+          <IntegrationChip step={{ app: "computer", action: "list" }} />
+          <IntegrationChip step={{ app: "computer", action: "start" }} running />
           <IntegrationChip
             step={{
               app: "brain",
@@ -58,6 +63,9 @@ function Gallery(props: { width: string }) {
             }}
           />
         </div>
+      </section>
+      <section aria-label="Finished turn, steps beside the answer">
+        <AgentStepChips steps={TURN} />
       </section>
       <section aria-label="Finished turn">
         <AgentStepsDisclosure steps={TURN} defaultOpen={false} facts={{ durationMs: 41_000, failed: 0 }} />
@@ -69,7 +77,7 @@ function Gallery(props: { width: string }) {
         <AgentActivityIndicator
           agent={STORY_AGENTS[0]}
           label="Working on it…"
-          detail={sourceText("status.agent.roomListening", { room: "r_71zrs7cv5b" })}
+          detail={sourceText("status.agent.roomListening", { room: "launch" })}
           steps={TURN.slice(0, 5)}
           stepsOpenByDefault
         />

@@ -2784,6 +2784,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // A bridged call names the OpenBot tool and holds its own arguments in `arguments`.
     const bridged = name === "mcp__openbot__tool_call" && isRecord(input) && input.name === "openbot.send_message";
     const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
+    // The tool that a running `tool_call` runs, such as `openbot.computer_list`, for its step label.
+    // Only the name: its arguments can hold content.
+    const toolCallName =
+      !completed && name === "mcp__openbot__tool_call" && isRecord(input) && typeof input.name === "string"
+        ? input.name.slice(0, INPUT_LIMITS.identifier)
+        : null;
     const recipients =
       isRecord(message) && Array.isArray(message.recipientAgentIds)
         ? { recipientAgentIds: message.recipientAgentIds }
@@ -2827,7 +2833,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ? { command: input.command.slice(0, INPUT_LIMITS.messageText) }
             : {}),
           ...(recipients === null
-            ? {}
+            ? toolCallName === null
+              ? {}
+              : { arguments: { name: toolCallName } }
             : { arguments: bridged ? { name: "openbot.send_message", arguments: recipients } : recipients }),
         },
       },
@@ -4124,13 +4132,16 @@ function claudeStepTarget(name: string, input: unknown): Record<string, string> 
   // Second Brain searches and Rooms calls, for labels such as "Searching the brain for “pricing”…".
   const brain = /^mcp__second[-_]brain__/u.test(name);
   const brainQuery = brain ? (text("query") ?? text("question")) : null;
-  const room = name.startsWith("mcp__rooms__") ? (text("room") ?? text("room_id")) : null;
+  const rooms = name.startsWith("mcp__rooms__");
+  const roomName = rooms ? text("room_name") : null;
+  const room = rooms ? (text("room") ?? text("room_id")) : null;
   return {
     ...(path ? { path } : {}),
     ...(pattern ? { pattern } : {}),
     ...(query ? { query } : {}),
     ...(brainQuery ? { query: brainQuery } : {}),
     ...(room ? { room } : {}),
+    ...(roomName ? { room_name: roomName } : {}),
     ...(url ? { url } : {}),
   };
 }

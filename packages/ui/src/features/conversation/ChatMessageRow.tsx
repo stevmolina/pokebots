@@ -91,6 +91,8 @@ export interface ChatMessageRowProps {
    * with the actions, so a channel reads name, answer.
    */
   steps?: JSX.Element;
+  /** Content above the bubble that stays in sight, such as the Brain and Rooms chips of the turn. */
+  before?: JSX.Element;
   /** True when the actions and steps stand beside the bubble, as a channel shows an agent's answer. They go under it when the line has no room. */
   actionsBeside?: boolean | undefined;
   /**
@@ -386,6 +388,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </Show>
           </MessageHeader>
         </Show>
+        {props.before}
         <div class="message-shell">
           {/* A person's images stand above the bubble, outside it. A message of images only has no bubble. */}
           <Show when={person()} fallback={bubble(messageBody())}>

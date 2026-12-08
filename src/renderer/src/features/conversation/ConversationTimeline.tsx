@@ -12,6 +12,7 @@ import { AgentActivityIndicator, nextAgentActivityLabel } from "@pokebots/ui/fea
 import { AgentChatEmptyState } from "@pokebots/ui/features/conversation/AgentChatEmptyState";
 import {
   type AgentStep,
+  AgentStepChips,
   AgentStepsDisclosure,
   type AgentStepsTrace,
 } from "@pokebots/ui/features/conversation/AgentSteps";
@@ -1632,6 +1633,13 @@ export function ConversationTimeline() {
                     )}
                   </Show>
                 );
+                // The row's steps hide with the actions until hover, so the Brain, Rooms and Computer chips
+                // of the turn stand above the answer, in sight.
+                const stepChips = () => (
+                  <Show when={turnSteps.stepsAbove(message()?.id)}>
+                    {(steps) => <AgentStepChips steps={steps()} />}
+                  </Show>
+                );
                 const messageReadAloud = () =>
                   spokenReplyIds().has((message() ?? initialMessage).id)
                     ? undefined
@@ -1716,6 +1724,7 @@ export function ConversationTimeline() {
                             actionRow={!turnStep()}
                             actionTime={rowActionTime()}
                             steps={stepsInRow() ? stepsDisclosure() : undefined}
+                            before={stepsInRow() ? stepChips() : undefined}
                             actionsBeside={actionsBeside()}
                             animate={animateEntrance}
                             // Natural shows a message once it is complete, in an agent chat and in a channel.
