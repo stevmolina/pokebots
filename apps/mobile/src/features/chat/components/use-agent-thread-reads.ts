@@ -1,6 +1,6 @@
 import type { AgentTask, AgentTaskReadState } from "@pokebots/contracts/ipc";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   useMobileWorkspaceReader,
@@ -221,4 +221,46 @@ export function useThreadOpeningUnread(
   // A paused read, such as while the phone is offline, gives no marks for this visit.
   if (reads.fetchStatus === "fetching") return { firstUnread: undefined, keptUnread };
   return { firstUnread: read?.firstUnreadMessageId ?? null, keptUnread };
+}
+
+/**
+ * "Settle": reads an agent's chat and its side threads through the newest message, so the agent
+ * leaves "Done". The agents can be of different servers.
+ */
+export function useSettleAgents(): (agents: readonly { id: string; serverId: string }[]) => Promise<void> {
+  const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
+  const workspace = useMobileWorkspaceReader();
+  return useCallback(
+    async (agents) => {
+      const settleThreads = async ({ id: agentId, serverId }: { id: string; serverId: string }) => {
+        if (!workspace().canReadThreads(serverId)) return;
+        const reads = await workspace().loadAgentThreadReads(agentId, serverId);
+        await Promise.all(
+          reads
+            .filter((read) => read.unreadCount > 0)
+            .map(async ({ taskId }) => {
+              const thread = await workspace().loadAgentTaskConversation({ agentId, taskId }, serverId);
+              const throughMessageId = thread.messages.at(-1)?.id;
+              if (throughMessageId)
+                await workspace().markAgentThreadRead({ agentId, taskId, throughMessageId }, serverId);
+            }),
+        );
+        await queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId) });
+      };
+      const serverIds = [...new Set(agents.map((agent) => agent.serverId))];
+      const results = await Promise.allSettled([
+        ...serverIds.map((serverId) =>
+          workspace().settleAgentChats(
+            serverId,
+            agents.filter((agent) => agent.serverId === serverId).map((agent) => agent.id),
+          ),
+        ),
+        ...agents.map(settleThreads),
+      ]);
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+    },
+    [queryScope, queryClient, workspace],
+  );
 }

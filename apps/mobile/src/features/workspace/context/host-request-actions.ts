@@ -1884,10 +1884,14 @@ export function createHostRequestActions({
       };
     },
     loadAgentAvatar: (agentId, avatarUrl, serverId) => requestAgentAvatar(request, agentId, avatarUrl, serverId),
-    duplicateAgent: async (agentId) => {
-      await request("POST", TEAM_API_ROUTES.agent.duplicate(agentId), ignoreResponse, {
-        operationId: Crypto.randomUUID(),
-      });
+    duplicateAgent: async (agentId, serverId) => {
+      await request(
+        "POST",
+        TEAM_API_ROUTES.agent.duplicate(agentId),
+        ignoreResponse,
+        { operationId: Crypto.randomUUID() },
+        serverId,
+      );
     },
     loadQueue: (agentId, serverId) =>
       request(

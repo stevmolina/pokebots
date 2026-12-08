@@ -22,8 +22,10 @@ export function trackWorkspaceActions(
       ),
     deleteAgent: (id, serverId) =>
       run("agent_action", { action: "delete", ...agentProperties(id) }, () => workspace.deleteAgent(id, serverId)),
-    duplicateAgent: (id) =>
-      run("agent_action", { action: "duplicate", ...agentProperties(id) }, () => workspace.duplicateAgent(id)),
+    duplicateAgent: (id, serverId) =>
+      run("agent_action", { action: "duplicate", ...agentProperties(id) }, () =>
+        workspace.duplicateAgent(id, serverId),
+      ),
     // Every argument goes on: the wrapper once dropped "Create an artifact", which then sent a plain message.
     sendMessage: (id, text, attachments = [], reply = null, server, clientMessageId, createArtifact, busy) =>
       run(

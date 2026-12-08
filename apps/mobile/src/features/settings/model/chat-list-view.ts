@@ -7,6 +7,8 @@ const key = "openbot.mobile.chatListView.v1";
 interface ChatListViewState {
   /** Snoozed agents, as `<server id>:<agent id>` to the end of the snooze (ms since epoch). */
   snoozes: Readonly<Record<string, number>>;
+  /** The groups of the chat list that the user closed, such as "done". */
+  collapsedGroups: readonly string[];
   ready: boolean;
 }
 
@@ -18,7 +20,11 @@ interface ChatListViewState {
  * The storage key keeps its old name. An earlier version also saved a `view` field there, which is
  * ignored now.
  */
-export const useChatListView = create<ChatListViewState>(() => ({ snoozes: {}, ready: false }));
+export const useChatListView = create<ChatListViewState>(() => ({
+  snoozes: {},
+  collapsedGroups: [],
+  ready: false,
+}));
 
 export { snoozeKey };
 
@@ -46,7 +52,11 @@ export async function loadChatListView(): Promise<void> {
           if (typeof until === "number") snoozes[id] = until;
         }
       }
-      useChatListView.setState({ snoozes: liveSnoozes(snoozes, Date.now()) });
+      const savedGroups = fields.get("collapsedGroups");
+      useChatListView.setState({
+        snoozes: liveSnoozes(snoozes, Date.now()),
+        collapsedGroups: Array.isArray(savedGroups) ? savedGroups.filter((group) => typeof group === "string") : [],
+      });
     }
   } catch {
     // A broken saved value falls back to no snoozes.
@@ -58,21 +68,27 @@ export async function loadChatListView(): Promise<void> {
 /** The writes run one after the other, so the last change is the one that stays. */
 let writes: Promise<void> = Promise.resolve();
 
-function save(snoozes: Readonly<Record<string, number>>): void {
-  useChatListView.setState({ snoozes, ready: true });
-  const value = JSON.stringify({ snoozes: liveSnoozes(snoozes, Date.now()) });
+function save(change: Partial<Pick<ChatListViewState, "snoozes" | "collapsedGroups">>): void {
+  useChatListView.setState({ ...change, ready: true });
+  const { snoozes, collapsedGroups } = useChatListView.getState();
+  const value = JSON.stringify({ snoozes: liveSnoozes(snoozes, Date.now()), collapsedGroups });
   writes = writes.then(() => SecureStore.setItemAsync(key, value)).catch(() => undefined);
 }
 
 export function snoozeAgent(serverId: string, agentId: string, until: number): void {
   const snoozes = liveSnoozes(useChatListView.getState().snoozes, Date.now());
-  save({ ...snoozes, [snoozeKey(serverId, agentId)]: until });
+  save({ snoozes: { ...snoozes, [snoozeKey(serverId, agentId)]: until } });
 }
 
 export function unsnoozeAgent(serverId: string, agentId: string): void {
   const snoozes = { ...liveSnoozes(useChatListView.getState().snoozes, Date.now()) };
   delete snoozes[snoozeKey(serverId, agentId)];
-  save(snoozes);
+  save({ snoozes });
+}
+
+export function toggleChatGroup(group: string): void {
+  const closed = useChatListView.getState().collapsedGroups;
+  save({ collapsedGroups: closed.includes(group) ? closed.filter((id) => id !== group) : [...closed, group] });
 }
 
 const HOUR_MS = 60 * 60_000;

@@ -1288,19 +1288,25 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [request, conversationStore],
   );
 
-  const { applyConversationReads, refreshConversationReads, markAgentRead, markAgentUnreadFrom, markAllRead } =
-    useConversationReads({
-      liveState,
-      readRefresh,
-      request,
-      loadConversation,
-      conversationStore,
-      loadGeneration,
-      removedServers,
-      capabilities: serverCapabilities.current,
-      activeServerId: activeServerIdRef,
-      agents: agentsRef,
-    });
+  const {
+    applyConversationReads,
+    refreshConversationReads,
+    markAgentRead,
+    markAgentUnreadFrom,
+    markAllRead,
+    markAgentsRead,
+  } = useConversationReads({
+    liveState,
+    readRefresh,
+    request,
+    loadConversation,
+    conversationStore,
+    loadGeneration,
+    removedServers,
+    capabilities: serverCapabilities.current,
+    activeServerId: activeServerIdRef,
+    agents: agentsRef,
+  });
 
   /**
    * Reads the latest page of each open chat of `agentIds`, one at a time, then saves the server's copy.
@@ -2498,8 +2504,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         // The answer is committed even if a subsequent refresh loses connection.
         void loadConversation(agentId).catch(() => undefined);
       },
-      hideAgent: (agentId) => {
-        const server = currentActiveServer();
+      hideAgent: (agentId, targetServerId) => {
+        const server = serversRef.current.find((candidate) => candidate.id === targetServerId) ?? currentActiveServer();
         const serverId = server.id;
         if (hostOwnsHide(serverCapabilities.current.get(serverId), server.role)) {
           // The host owns the hide. The phone removes the pin, as for a local hide.
@@ -2545,9 +2551,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const failure = results.find((result) => result.status === "rejected");
         if (failure) throw failure.reason;
       },
-      markAgentUnread: (agentId) => {
-        markAgentRead(agentId, null);
+      markAgentUnread: (agentId, serverId) => {
+        markAgentRead(agentId, null, serverId);
       },
+      settleAgentChats: markAgentsRead,
       markAgentUnreadFrom,
       hideChannel: (id, serverId) =>
         Boolean(updatePreferences(serverId, (current) => setChannelHidden(current, id, true))),
@@ -2605,9 +2612,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           };
         });
       },
-      toggleAgentPin: (agentId) => {
-        const pinned = currentPinnedAgentIds();
-        const serverId = currentActiveServer().id;
+      toggleAgentPin: (agentId, targetServerId) => {
+        const serverId = targetServerId ?? currentActiveServer().id;
+        const pinned = preferencesRef.current[serverId]?.pinned ?? NO_IDS;
         const pinnedChannels = preferencesRef.current[serverId]?.pinnedChannels ?? NO_IDS;
         if (!canToggleChatPin(pinned, pinnedChannels, agentId)) return "error";
         if (pinned.includes(agentId)) {
@@ -2659,6 +2666,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     markAgentRead,
     markAgentUnreadFrom,
     markAllRead,
+    markAgentsRead,
     updatePreferences,
     changeHostHidden,
     applyHostColors,
@@ -2698,10 +2706,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.hidden;
     return byServer;
   }, [visiblePreferences]);
-  const collapsedSectionIdsByServer = useMemo(() => {
+  const pinnedAgentIdsByServer = useMemo(() => {
     const byServer: Record<string, readonly string[]> = {};
-    for (const [serverId, current] of Object.entries(visiblePreferences))
-      byServer[serverId] = current.collapsedSections ?? NO_IDS;
+    for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.pinned;
     return byServer;
   }, [visiblePreferences]);
   const state = useMemo<MobileWorkspaceState>(() => {
@@ -2861,7 +2868,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       searchAgents,
       hiddenAgents,
       hiddenAgentIdsByServer,
-      collapsedSectionIdsByServer,
+      pinnedAgentIdsByServer,
       pinnedAgentIds,
       pinnedChannelIds,
       pinnedWorkflowIds,
@@ -2898,7 +2905,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     searchAgents,
     hiddenAgents,
     hiddenAgentIdsByServer,
-    collapsedSectionIdsByServer,
+    pinnedAgentIdsByServer,
     pinnedAgentIds,
     pinnedChannelIds,
     pinnedWorkflowIds,

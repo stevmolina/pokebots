@@ -33,9 +33,14 @@ function useAgentMenuActions(agent: MobileAgent) {
   const workspace = useMobileWorkspaceReader();
   const { toggleAgentPinAnimated } = useAgentPinTransition();
   const sectionMenu = useChatSectionMenu(agent.serverId, agent.id);
-  const isPinned = useMobileWorkspaceSelector(({ pinnedAgentIds }) => pinnedAgentIds.includes(agent.id));
-  const canPin = useMobileWorkspaceSelector(({ pinnedAgentIds, pinnedChannelIds }) =>
-    canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),
+  // All machines opens this menu for agents of other servers, so each action names the agent's server.
+  const isActiveServer = useMobileWorkspaceSelector(({ activeServer }) => activeServer.id === agent.serverId);
+  const isPinned = useMobileWorkspaceSelector(
+    ({ pinnedAgentIdsByServer }) => pinnedAgentIdsByServer[agent.serverId]?.includes(agent.id) ?? false,
+  );
+  const canPin = useMobileWorkspaceSelector(
+    ({ activeServer, pinnedAgentIds, pinnedChannelIds }) =>
+      activeServer.id !== agent.serverId || canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),
   );
   const isUnread = useAgentUnread(agent.id);
   // The user's own level of the agent, on a host that keeps the levels. "nothing" is a muted agent.
@@ -53,7 +58,7 @@ function useAgentMenuActions(agent: MobileAgent) {
     actionPending.current = true;
     try {
       if (action === "delete") await workspace().deleteAgent(agent.id, agent.serverId);
-      else await workspace().duplicateAgent(agent.id);
+      else await workspace().duplicateAgent(agent.id, agent.serverId);
       void haptics.notification();
     } catch (error) {
       void haptics.notification("error");
@@ -69,7 +74,11 @@ function useAgentMenuActions(agent: MobileAgent) {
     }
   }
 
-  const handlePin = () => toggleAgentPinAnimated(agent.id);
+  const handlePin = () => {
+    // The pin animation draws on the open server's list only.
+    if (isActiveServer) toggleAgentPinAnimated(agent.id);
+    else workspace().toggleAgentPin(agent.id, agent.serverId);
+  };
 
   const handleCopyId = () => {
     void Clipboard.setStringAsync(agent.id).then(() => {
@@ -91,8 +100,8 @@ function useAgentMenuActions(agent: MobileAgent) {
   };
 
   const handleRead = () => {
-    if (isUnread) workspace().markAgentRead(agent.id);
-    else workspace().markAgentUnread(agent.id);
+    if (isUnread) workspace().markAgentRead(agent.id, undefined, agent.serverId);
+    else workspace().markAgentUnread(agent.id, agent.serverId);
     void haptics.selection();
   };
   /** Mutes the agent for the user on all of their devices, or gives it the server level again. */
@@ -123,7 +132,7 @@ function useAgentMenuActions(agent: MobileAgent) {
     void haptics.selection();
   };
   const handleHide = () => {
-    workspace().hideAgent(agent.id);
+    workspace().hideAgent(agent.id, agent.serverId);
     void haptics.impact();
   };
   const handleInfo = () =>

@@ -465,8 +465,8 @@ export interface MobileWorkspaceContextValue {
   hiddenAgents: MobileAgent[];
   /** The hidden agents of each server, the phone's own list and the host's, for views of every server. */
   hiddenAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
-  /** The closed folders of each server, for views of every server. */
-  collapsedSectionIdsByServer: Readonly<Record<string, readonly string[]>>;
+  /** The pinned agents of each server, for views of every server. */
+  pinnedAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
   pinnedAgentIds: string[];
   pinnedChannelIds: string[];
   hiddenChannelIds: string[];
@@ -903,7 +903,7 @@ export interface MobileWorkspaceContextValue {
   loadAgentAvatar: (agentId: string, avatarUrl: string, serverId: string) => Promise<string>;
   /** Deletes an agent on `serverId`, or on the active server. */
   deleteAgent: (agentId: string, serverId?: string) => Promise<void>;
-  duplicateAgent: (agentId: string) => Promise<void>;
+  duplicateAgent: (agentId: string, serverId?: string) => Promise<void>;
   saveAgentMemory: (agentId: string, text: string, serverId: string, memoryId?: string) => Promise<void>;
   deleteAgentMemory: (agentId: string, memoryId: string, serverId: string) => Promise<void>;
   createAgentRoutine: (input: CreateRoutineInput, serverId: string) => Promise<void>;
@@ -1385,11 +1385,13 @@ export interface MobileWorkspaceContextValue {
    */
   canUnhideAgent: (agentId: string) => boolean;
   /** Hides an agent of the active server: on the host when it owns the list, else on this phone only. */
-  hideAgent: (agentId: string) => void;
+  hideAgent: (agentId: string, serverId?: string) => void;
   /** Shows a hidden agent of the active server again, on this phone and on the host. */
   unhideAgent: (agentId: string) => void;
   markAgentRead: (agentId: string, throughMessageId?: string, serverId?: string) => void;
-  markAgentUnread: (agentId: string) => void;
+  /** Marks the unread chats of these agents of one server read through their newest message. */
+  settleAgentChats: (serverId: string, agentIds: readonly string[]) => Promise<void>;
+  markAgentUnread: (agentId: string, serverId?: string) => void;
   /**
    * Marks a message of an agent chat and the messages after it unread. It rejects when the host
    * refuses it. Only a host with `canMarkUnreadFrom` takes it.
@@ -1397,7 +1399,7 @@ export interface MobileWorkspaceContextValue {
   markAgentUnreadFrom: (agentId: string, fromMessageId: string, serverId: string) => Promise<void>;
   /** Marks every unread chat of the active server read. It rejects when a chat stays unread. */
   markAllRead: () => Promise<void>;
-  toggleAgentPin: (agentId: string) => ToggleAgentPinResult;
+  toggleAgentPin: (agentId: string, serverId?: string) => ToggleAgentPinResult;
 }
 
 /**
@@ -1541,7 +1543,7 @@ type MobileWorkspaceStateKey =
   | "searchAgents"
   | "hiddenAgents"
   | "hiddenAgentIdsByServer"
-  | "collapsedSectionIdsByServer"
+  | "pinnedAgentIdsByServer"
   | "pinnedAgentIds"
   | "pinnedChannelIds"
   | "pinnedWorkflowIds"

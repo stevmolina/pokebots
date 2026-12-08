@@ -1,5 +1,4 @@
 import type { SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
-import { mobileTranslateFor } from "@pokebots/i18n/mobile";
 import { describe, expect, it, vi } from "vitest";
 import { snoozeKey } from "../../workspace/model/sidebar-layout";
 import type { MobileAgent } from "../../workspace/model/workspace-types";
@@ -7,8 +6,6 @@ import { allMachinesItems } from "./all-machines-list";
 
 // The app's text store reads native modules; the list gets its `t` as an argument.
 vi.mock("@/shared/lib/text", () => ({ currentText: () => ({ t: (key: string) => key }) }));
-
-const t = mobileTranslateFor("en");
 
 const agent = (serverId: string, id: string): MobileAgent => ({
   id,
@@ -38,23 +35,19 @@ const state = {
   unread: new Set(["builder"]),
   snoozes: {},
   now: 0,
-  order: "manual" as const,
+  collapsed: new Set<string>(),
 };
 
-const machines = (collapsed: string[] = []) => [
-  {
-    serverId: "a",
-    layout,
-    agents: [agent("a", "asker"), agent("a", "builder")],
-    collapsedSectionIds: new Set(collapsed),
-  },
-  { serverId: "b", layout: null, agents: [agent("b", "runner")], collapsedSectionIds: new Set<string>() },
+const machines = [
+  { serverId: "a", layout, agents: [agent("a", "asker"), agent("a", "builder"), agent("a", "idle")] },
+  { serverId: "b", layout: null, agents: [agent("b", "runner")] },
 ];
 
-const keys = (collapsed?: string[]) => allMachinesItems(machines(collapsed), state, t).map((item) => item.key);
+const keys = (collapsed: string[] = []) =>
+  allMachinesItems(machines, { ...state, collapsed: new Set(collapsed) }).map((item) => item.key);
 
 describe("allMachinesItems", () => {
-  it("puts the groups of all servers above each server's folders", () => {
+  it("puts each agent of every server in one group, with no server headings", () => {
     expect(keys()).toEqual([
       "heading:waiting",
       `lane:${snoozeKey("a", "asker")}`,
@@ -62,19 +55,14 @@ describe("allMachinesItems", () => {
       `lane:${snoozeKey("b", "runner")}`,
       "heading:done",
       `lane:${snoozeKey("a", "builder")}`,
-      "machine:a",
-      "folder:a:work",
-      `agent:${snoozeKey("a", "builder")}`,
-      "folder:a:unassigned",
-      `agent:${snoozeKey("a", "asker")}`,
-      "machine:b",
-      `agent:${snoozeKey("b", "runner")}`,
+      "heading:settled",
+      `agent:${snoozeKey("a", "idle")}`,
     ]);
   });
 
-  it("hides the chats of a closed folder and counts its unread chats", () => {
-    expect(keys(["work"])).not.toContain(`agent:${snoozeKey("a", "builder")}`);
-    const folder = allMachinesItems(machines(["work"]), state, t).find((item) => item.key === "folder:a:work");
-    expect(folder).toMatchObject({ count: 1, collapsed: true, unread: 1 });
+  it("keeps the heading and the count of a closed group", () => {
+    expect(keys(["done"])).not.toContain(`lane:${snoozeKey("a", "builder")}`);
+    const items = allMachinesItems(machines, { ...state, collapsed: new Set(["done"]) });
+    expect(items.find((item) => item.key === "heading:done")).toMatchObject({ count: 1 });
   });
 });

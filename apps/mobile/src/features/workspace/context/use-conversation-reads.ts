@@ -256,33 +256,41 @@ export function useConversationReads({
     [activeServerId, capabilities, writeAgentRead],
   );
 
+  /** Marks the unread chats of `agentIds` on `serverId` read through their newest message. */
+  const markAgentsRead = useCallback(
+    async (serverId: string, agentIds: readonly string[]) => {
+      const wanted = new Set(agentIds);
+      // Only listed agents: a read of an id the host no longer knows creates that agent again.
+      const listed = new Set(agents.current.filter((agent) => agent.serverId === serverId).map((agent) => agent.id));
+      const unread = liveState.get().unreadAgentIds.filter((agentId) => listed.has(agentId) && wanted.has(agentId));
+      // A cached chat can be older than the read state, so each receipt uses the host's newest message.
+      const results = await Promise.allSettled(
+        unread.map(async (agentId) => {
+          const page = await request(
+            "GET",
+            `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=1`,
+            decodeConversationPage,
+            undefined,
+            serverId,
+          );
+          const latestId = page.messages.at(-1)?.id;
+          if (latestId) await writeAgentRead(agentId, { kind: "read", throughMessageId: latestId }, serverId);
+        }),
+      );
+      const failure = results.find((result) => result.status === "rejected");
+      if (!failure) return;
+      // A later successful write discards the refresh of a refused one, so read the host state once more.
+      await readConversationReadsNow(serverId).catch(() => undefined);
+      throw failure.reason;
+    },
+    [agents, liveState, request, writeAgentRead, readConversationReadsNow],
+  );
+
   /** Marks every unread agent of the active server read through its newest message. */
   const markAllRead = useCallback(async () => {
     const serverId = activeServerId.current;
-    if (!serverId) return;
-    // Only listed agents: a read of an id the host no longer knows creates that agent again.
-    const listed = new Set(agents.current.filter((agent) => agent.serverId === serverId).map((agent) => agent.id));
-    const unread = liveState.get().unreadAgentIds.filter((agentId) => listed.has(agentId));
-    // A cached chat can be older than the read state, so each receipt uses the host's newest message.
-    const results = await Promise.allSettled(
-      unread.map(async (agentId) => {
-        const page = await request(
-          "GET",
-          `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=1`,
-          decodeConversationPage,
-          undefined,
-          serverId,
-        );
-        const latestId = page.messages.at(-1)?.id;
-        if (latestId) await writeAgentRead(agentId, { kind: "read", throughMessageId: latestId }, serverId);
-      }),
-    );
-    const failure = results.find((result) => result.status === "rejected");
-    if (!failure) return;
-    // A later successful write discards the refresh of a refused one, so read the host state once more.
-    await readConversationReadsNow(serverId).catch(() => undefined);
-    throw failure.reason;
-  }, [activeServerId, agents, liveState, request, writeAgentRead, readConversationReadsNow]);
+    if (serverId) await markAgentsRead(serverId, liveState.get().unreadAgentIds);
+  }, [activeServerId, liveState, markAgentsRead]);
 
   /**
    * Marks `fromMessageId` and the messages after it unread, through `conversation-unread-from-v1`.
@@ -294,5 +302,12 @@ export function useConversationReads({
     [writeAgentRead],
   );
 
-  return { applyConversationReads, refreshConversationReads, markAgentRead, markAgentUnreadFrom, markAllRead };
+  return {
+    applyConversationReads,
+    refreshConversationReads,
+    markAgentRead,
+    markAgentUnreadFrom,
+    markAllRead,
+    markAgentsRead,
+  };
 }
