@@ -183,6 +183,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
       });
     }
+    case "turn/steer": {
+      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      appendFileSync(${JSON.stringify(promptLog)}, JSON.stringify({ provider: "codex", text, at: Date.now() }) + "\\n");
+      return respond({ turnId: params.expectedTurnId || "turn-steered" });
+    }
     default:
       if (message.id !== undefined) respond({});
   }
