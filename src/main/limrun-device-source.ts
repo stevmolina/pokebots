@@ -30,7 +30,7 @@ const LimrunConfigFile = Schema.Struct({
 const decodeLimrunConfig = Schema.decodeUnknownOption(LimrunConfigFile);
 
 /** Prefix of a cloud iPhone id, so it cannot collide with a simulator UDID. */
-export const LIMRUN_DEVICE_PREFIX = "limrun:";
+const LIMRUN_DEVICE_PREFIX = "limrun:";
 const POLL_MS = 200;
 const IDLE_STOP_MS = 20_000;
 const MAX_FRAME_MISSES = 5;
