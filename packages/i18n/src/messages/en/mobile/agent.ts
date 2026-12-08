@@ -565,7 +565,6 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.list.waiting.title": "Needs you",
   "mobile.agent.list.working.title": "Working",
   "mobile.agent.list.done.title": "Done",
-  "mobile.agent.list.settled.title": "Settled",
   "mobile.agent.list.settleAll": "Settle all",
   "mobile.agent.list.settleNamed": "Settle {name}",
   "mobile.agent.list.settleFailed": "Could not settle",

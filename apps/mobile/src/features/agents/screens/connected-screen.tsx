@@ -41,6 +41,7 @@ import {
   sectionDragKey,
   useChatDropTarget,
 } from "@/features/agents/components/chat-drag";
+import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
 import { ChatListRail } from "@/features/agents/components/chat-list-rail";
 import { EmptyAgentsScene, type WelcomeHandOff } from "@/features/agents/components/empty-agents-scene";
 import {
@@ -654,13 +655,17 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       unreadFirst: chatOrder === "recent" || chatOrder === "unread-first" ? unreadChatIds : null,
       aside: new Set(groupedChannels.map((channel) => channel.id)),
     });
-    const next: MobileSidebarItem[] = [
-      ...groups,
+    const below: MobileSidebarItem[] = [
       // With no layout, no folder header separates the chats from the last group above them.
       ...(!layout && groups.length > 0 && folders.length > 0
         ? [{ kind: "chats" as const, id: "chats", count: folders.length }]
         : []),
       ...folders,
+    ];
+    const next: MobileSidebarItem[] = [
+      ...groups,
+      ...(groups.length > 0 && below.length > 0 ? [{ kind: "divider" as const, id: "lanes-folders" }] : []),
+      ...below,
     ];
     heldItems.current = next;
     return next;
@@ -691,7 +696,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     for (const item of items) {
       if (item.kind === "section") current = item.id;
       else if (isMobileGroupHeading(item)) current = null;
-      else if (current) counts.set(current, (counts.get(current) ?? 0) + 1);
+      else if (item.kind !== "divider" && current) counts.set(current, (counts.get(current) ?? 0) + 1);
     }
     return counts;
   }, [items]);
@@ -913,6 +918,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           ) : (
             <AgentUnreadGroupHeader count={item.count} />
           )}
+        </AgentListRowReveal>
+      ) : item.kind === "divider" ? (
+        <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
+          <ChatListDivider />
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
         <CollapsingRow collapsed={collapsedRowIds.has(mobileSidebarItemKey(item))}>

@@ -1,20 +1,27 @@
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { type ReactElement, useCallback, useMemo } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentMachineRow } from "@/features/agents/components/agent-list-row";
 import { useSettle } from "@/features/agents/components/agent-settle";
+import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
 import { useAllThreadUnreadAgentIds } from "@/features/chat/components/use-agent-thread-reads";
 import { CalmGroupLabel } from "@/features/design-preview/components/calm-home";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
-import { previewType } from "@/features/design-preview/model/preview-tokens";
+import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import { AllMachinesMark } from "@/features/servers/components/server-mascot";
 import { setAllMachines, useAllMachines } from "@/features/servers/model/all-machines";
-import { allMachinesItems } from "@/features/servers/model/all-machines-list";
+import {
+  type AllMachinesItem,
+  allMachinesFolderKey,
+  allMachinesItems,
+} from "@/features/servers/model/all-machines-list";
 import { snoozeKey, toggleChatGroup, useChatListView } from "@/features/settings/model/chat-list-view";
 import { useAllMachinesActivity } from "@/features/workspace/components/use-agent-activity";
 import { useUnreadAgentIds } from "@/features/workspace/components/use-live-workspace";
@@ -74,12 +81,55 @@ const GROUP_TITLES = {
   working: "mobile.agent.list.working.title",
   snoozed: "mobile.agent.list.snoozed.title",
   done: "mobile.agent.list.done.title",
-  settled: "mobile.agent.list.settled.title",
 } as const;
 
+/** A merged folder: its path and count. A tap opens or closes it, as on one server's home. */
+function MachineFolderRow({
+  item,
+  onToggle,
+}: {
+  item: Extract<AllMachinesItem, { kind: "folder" }>;
+  onToggle: (path: string) => void;
+}) {
+  const { t, format } = useText();
+  const colors = usePreviewColors();
+  const Chevron = item.collapsed ? ChevronRight : ChevronDown;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: !item.collapsed }}
+      accessibilityLabel={t(item.collapsed ? "mobile.agent.section.expand" : "mobile.agent.section.collapse", {
+        name: item.name,
+      })}
+      onPress={() => {
+        void haptics.selection();
+        onToggle(item.path);
+      }}
+      style={({ pressed }) => ({
+        minHeight: previewSize.sectionPitch,
+        paddingLeft: previewSize.sectionInset,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 7,
+        opacity: pressed ? 0.5 : 1,
+      })}
+    >
+      <Typography numberOfLines={1} style={[previewType.section, { color: colors.section, flexShrink: 1 }]}>
+        {item.title}
+      </Typography>
+      <Typography style={[previewType.section, { color: colors.sectionCount }]}>{format.number(item.count)}</Typography>
+      <Chevron size={14} color={colors.sectionCount} />
+      {item.unread > 0 ? (
+        <Typography style={[previewType.section, { color: colors.accent }]}>{format.number(item.unread)}</Typography>
+      ) : null}
+    </Pressable>
+  );
+}
+
 /**
- * Home in All machines: "Needs you", "Working", "Snoozed", "Done" and "Settled" over every server.
- * A row opens that server's agent. Channels and the add actions stay per server.
+ * Home in All machines: "Needs you", "Working", "Snoozed" and "Done" over every server, one
+ * divider, then the merged folders with the chats that are in no lane. A row opens that
+ * server's agent. Channels and the add actions stay per server.
  */
 export function AllMachinesList({
   header,
@@ -102,7 +152,6 @@ export function AllMachinesList({
   const sidebars = useMobileWorkspaceSelector((current) => current.sidebarByServer);
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
   const settle = useSettle();
-  const byId = useMemo(() => new Map(servers.map((server) => [server.id, server])), [servers]);
   const { waiting, working } = useAllMachinesActivity();
   const unreadChats = useUnreadAgentIds();
   const unreadThreads = useAllThreadUnreadAgentIds(agents);
@@ -124,9 +173,11 @@ export function AllMachinesList({
           now,
           collapsed: new Set(collapsedGroups),
         },
+        t,
       ),
-    [servers, sidebars, agents, waiting, working, unreadChats, unreadThreads, snoozes, now, collapsedGroups],
+    [servers, sidebars, agents, waiting, working, unreadChats, unreadThreads, snoozes, now, collapsedGroups, t],
   );
+  const toggleFolder = useCallback((path: string) => toggleChatGroup(allMachinesFolderKey(path)), []);
   // Only a truly unreachable server names its state here. A reconnect in progress stays quiet;
   // the chat line carries it after a real drop. This is the same rule as the sidebar header.
   const offline = servers.filter((server) => showsHeaderConnectionStatus(server));
@@ -181,7 +232,8 @@ export function AllMachinesList({
             />
           );
         }
-        const server = byId.get(item.agent.serverId);
+        if (item.kind === "divider") return <ChatListDivider />;
+        if (item.kind === "folder") return <MachineFolderRow item={item} onToggle={toggleFolder} />;
         return (
           <AgentMachineRow
             agent={item.agent}
@@ -190,7 +242,6 @@ export function AllMachinesList({
             folderName={item.folder}
             snoozedUntil={item.lane === "snoozed" ? snoozes[snoozeKey(item.agent.serverId, item.agent.id)] : undefined}
             now={item.lane === "working" || item.lane === "snoozed" ? now : undefined}
-            mark={server ? <ServerAvatar server={server} size={16} showStatus={false} /> : undefined}
           />
         );
       }}

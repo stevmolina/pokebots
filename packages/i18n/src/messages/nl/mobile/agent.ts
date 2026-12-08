@@ -574,7 +574,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Wacht op jou",
   "mobile.agent.list.working.title": "Bezig",
   "mobile.agent.list.done.title": "Klaar",
-  "mobile.agent.list.settled.title": "Afgehandeld",
   "mobile.agent.list.settleAll": "Alles afhandelen",
   "mobile.agent.list.settleNamed": "{name} afhandelen",
   "mobile.agent.list.settleFailed": "Afhandelen mislukt",

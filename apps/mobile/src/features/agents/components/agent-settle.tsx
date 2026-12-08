@@ -44,15 +44,12 @@ export function AgentSettleButton({ agent }: { agent: MobileAgent }) {
         width: 34,
         height: 34,
         marginLeft: 10,
-        borderRadius: 17,
-        borderWidth: 1.5,
-        borderColor: colors.accent,
         alignItems: "center",
         justifyContent: "center",
         opacity: pressed ? 0.4 : 1,
       })}
     >
-      <Check size={18} color={colors.accent} />
+      <Check size={16} color={colors.preview} />
     </Pressable>
   );
 }

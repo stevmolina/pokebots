@@ -28,6 +28,8 @@ export type MobileSidebarItem =
   | { kind: "unread"; id: string; count: number }
   /** The heading over the chats of a host with no layout, when a lane is above them. */
   | { kind: "chats"; id: string; count: number }
+  /** The one thin line between the lanes and the folders. */
+  | { kind: "divider"; id: string }
   | {
       kind: "section";
       id: string;

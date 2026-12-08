@@ -582,7 +582,6 @@ export const messages = {
   "mobile.agent.list.waiting.title": "Precisa de você",
   "mobile.agent.list.working.title": "Trabalhando",
   "mobile.agent.list.done.title": "Concluído",
-  "mobile.agent.list.settled.title": "Arquivados",
   "mobile.agent.list.settleAll": "Arquivar tudo",
   "mobile.agent.list.settleNamed": "Arquivar {name}",
   "mobile.agent.list.settleFailed": "Não foi possível arquivar",
