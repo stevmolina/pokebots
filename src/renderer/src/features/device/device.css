@@ -34,7 +34,7 @@
   justify-content: center;
 }
 
-/* The image keeps its aspect, so its box is the screen and a point maps to the same fraction. */
+/* The canvas keeps its aspect, so its box is the screen and a point maps to the same fraction. */
 .device-panel-screen {
   display: block;
   width: auto;
@@ -45,6 +45,10 @@
   cursor: pointer;
   touch-action: none;
   user-select: none;
+}
+
+.device-panel-screen[hidden] {
+  display: none;
 }
 
 .device-panel-screen:focus-visible {

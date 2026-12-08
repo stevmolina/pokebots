@@ -26,7 +26,8 @@ interface DeviceState {
   connecting: boolean;
   /** Why the list or the view failed or stopped. */
   error: string | null;
-  frameUrl: string | null;
+  /** True once a frame is on the canvas. */
+  showing: boolean;
   width: number;
   height: number;
 }
@@ -52,11 +53,14 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
     selectedId: null,
     connecting: false,
     error: null,
-    frameUrl: null,
+    showing: false,
     width: 0,
     height: 0,
   });
-  let screen: HTMLImageElement | undefined;
+  let screen: HTMLCanvasElement | undefined;
+  /** A frame is decoding. Frames that come meanwhile are dropped, except the newest. */
+  let decoding = false;
+  let waiting: Uint8Array | null = null;
   let pressed = false;
   let pendingMove: { x: number; y: number } | null = null;
   let moveFrame = 0;
@@ -64,20 +68,40 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
 
   const selected = () => state.devices.find((device) => device.id === state.selectedId);
 
-  const showFrame = (image: Uint8Array) => {
-    const copy = new Uint8Array(image);
-    const url = URL.createObjectURL(new Blob([copy.buffer], { type: "image/jpeg" }));
-    const previous = state.frameUrl;
-    setState((draft) => {
-      draft.frameUrl = url;
-      draft.connecting = false;
-    });
-    if (previous) URL.revokeObjectURL(previous);
+  // The page policy has no `blob:` image source, so a frame is decoded and drawn on a canvas.
+  const showFrame = async (image: Uint8Array) => {
+    if (decoding) {
+      waiting = image;
+      return;
+    }
+    decoding = true;
+    try {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(image)], { type: "image/jpeg" }));
+      const canvas = screen;
+      if (!disposed && canvas) {
+        if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+        if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+        canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+        if (!state.showing || state.connecting)
+          setState((draft) => {
+            draft.showing = true;
+            draft.connecting = false;
+          });
+      }
+      bitmap.close();
+    } catch {
+      // A frame that does not decode is skipped: the next one replaces it.
+    } finally {
+      decoding = false;
+      const next = waiting;
+      waiting = null;
+      if (next && !disposed) void showFrame(next);
+    }
   };
 
   const onEvent = (event: DeviceViewEvent) => {
     if (disposed || event.deviceId !== state.selectedId) return;
-    if (event.type === "frame") showFrame(event.image);
+    if (event.type === "frame") void showFrame(event.image);
     else if (event.type === "config")
       setState((draft) => {
         draft.width = event.width;
@@ -139,7 +163,6 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
       unsubscribe();
       cancelAnimationFrame(moveFrame);
       void props.calls.stopView().catch(() => undefined);
-      if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
     };
   });
 
@@ -297,7 +320,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
                     </Button>
                   </div>
                 </Show>
-                <Show when={state.connecting && !state.frameUrl}>
+                <Show when={state.connecting && !state.showing}>
                   <div class="device-panel-message" role="status">
                     <Spinner />
                     <p class="device-panel-message-body">
@@ -305,33 +328,28 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
                     </p>
                   </div>
                 </Show>
-                <Show when={state.error ? null : state.frameUrl}>
-                  {(url) => (
-                    <img
-                      ref={screen}
-                      class="device-panel-screen"
-                      src={url()}
-                      alt={t("conversation.device.screen", { name: device().name })}
-                      width={state.width || undefined}
-                      height={state.height || undefined}
-                      tabindex={0}
-                      draggable={false}
-                      onPointerDown={onPointerDown}
-                      onPointerMove={onPointerMove}
-                      onPointerUp={onPointerUp}
-                      onPointerCancel={onPointerUp}
-                      onKeyDown={onKeyDown}
-                      onPaste={onPaste}
-                    />
-                  )}
-                </Show>
+                {/* Always mounted while a device is selected, so the first frame has a canvas to land on. */}
+                <canvas
+                  ref={screen}
+                  class="device-panel-screen"
+                  role="img"
+                  aria-label={t("conversation.device.screen", { name: device().name })}
+                  hidden={!state.showing || Boolean(state.error)}
+                  tabindex={0}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  onKeyDown={onKeyDown}
+                  onPaste={onPaste}
+                />
               </div>
               <div class="device-panel-actions">
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={!state.frameUrl || Boolean(state.error)}
+                  disabled={!state.showing || Boolean(state.error)}
                   onClick={() => send({ type: "button", button: "home" })}
                 >
                   {t("conversation.device.home")}
