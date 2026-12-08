@@ -17,6 +17,7 @@ import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/A
 import type { AgentSkillCalls, SkillCatalogCalls } from "../../skills-port";
 import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
+import type { DeviceCalls } from "../device/device-port";
 import type { FilesPort } from "../files/files-port";
 import type { AgentFoldersApi, AgentInstructionsApi } from "./agent-folders-port";
 import type { SharedTableCalls } from "./conversation-port";
@@ -134,6 +135,8 @@ export interface ConversationRuntime {
   agentMemoryLimit?: (() => Promise<number>) | undefined;
   /** The stored files of a host that serves `storage-v1`, for the Files pane and Agent settings > Files. */
   storageCalls?: FilesPort | undefined;
+  /** The Device pane's calls, for a host that serves `device-view-v1`. Absent, the pane is hidden. */
+  deviceCalls?: DeviceCalls | undefined;
   /**
    * The user's own notification level of each agent, for a client without the desktop port. Any member
    * can call it. The caller asks only a server that serves `agent-notification-levels-v1`.

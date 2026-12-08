@@ -73,6 +73,7 @@
 @import "./features/window/window.css";
 @import "./features/window/settings-page.css";
 @import "./features/files/library.css";
+@import "./features/device/device.css";
 @import "./features/crm/crm-page.css";
 @import "@pokebots/ui/features/settings/opencode-key-dialog.css";
 @import "./features/settings/settings-mobile-connect.css";
