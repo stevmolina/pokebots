@@ -14,14 +14,26 @@ import type {
 } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
 import { agentThreadWaitReason } from "@/features/workspace/model/thread-waits";
 import type { TurnStepLines } from "@/features/workspace/model/turn-step-lines";
 import { selectLiveState, useAgentUnread, useAgentUnreadCount } from "./use-live-workspace";
 
-export function useAgentActivity(agentId: string) {
+/** The server that holds an agent: `serverId`, or else the active one, and whether it is online. */
+function useAgentServer(serverId?: string) {
+  const activeId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
+  const id = serverId ?? activeId;
+  const online = useMobileWorkspaceSelector((workspace) => {
+    const server =
+      id === workspace.activeServer.id ? workspace.activeServer : workspace.servers.find((entry) => entry.id === id);
+    return server ? showsOnline(server) : false;
+  });
+  return { serverId: id, online };
+}
+
+export function useAgentActivity(agentId: string, agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
-  const online = useMobileWorkspaceSelector((workspace) => showsOnline(workspace.activeServer));
-  const serverId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
+  const { serverId, online } = useAgentServer(agentServerId);
   const select = useCallback(
     () => (online ? liveState.get().activityByServer[serverId]?.[agentId] : undefined),
     [liveState, online, serverId, agentId],
@@ -30,10 +42,9 @@ export function useAgentActivity(agentId: string) {
 }
 
 /** What the side threads of this agent wait on from the user, or undefined. */
-function useAgentThreadWaitReason(agentId: string) {
+function useAgentThreadWaitReason(agentId: string, agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
-  const online = useMobileWorkspaceSelector((workspace) => showsOnline(workspace.activeServer));
-  const serverId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
+  const { serverId, online } = useAgentServer(agentServerId);
   const select = useCallback(
     () => (online ? agentThreadWaitReason(liveState.get().threadWaitsByServer[serverId] ?? [], agentId) : undefined),
     [liveState, online, serverId, agentId],
@@ -46,11 +57,10 @@ function useAgentThreadWaitReason(agentId: string) {
  * It reads the cached list only: the task events keep it current, and the home list reads the lists
  * of running threads again after the server was away.
  */
-function useAgentThreadRunning(agentId: string) {
+function useAgentThreadRunning(agentId: string, agentServerId?: string) {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
-  const online = useMobileWorkspaceSelector((current) => showsOnline(current.activeServer));
-  const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
+  const { serverId, online } = useAgentServer(agentServerId);
   // Disabled with the real query function, not `skipToken`: each observer writes its options into
   // the shared query, and the thread list's later invalidation of the key fetches with them.
   const running = useQuery({
@@ -67,10 +77,10 @@ function useAgentThreadRunning(agentId: string) {
  * The activity that the home list shows on an agent: the activity of its own chat, with the work of
  * its side threads. A wait wins over work, so an agent that needs the user says so.
  */
-export function useAgentListActivity(agentId: string): MobileAgentActivity | undefined {
-  const own = useAgentActivity(agentId);
-  const threadWait = useAgentThreadWaitReason(agentId);
-  const threadRunning = useAgentThreadRunning(agentId);
+export function useAgentListActivity(agentId: string, serverId?: string): MobileAgentActivity | undefined {
+  const own = useAgentActivity(agentId, serverId);
+  const threadWait = useAgentThreadWaitReason(agentId, serverId);
+  const threadRunning = useAgentThreadRunning(agentId, serverId);
   return useMemo((): MobileAgentActivity | undefined => {
     if (own?.phase === "waiting") return own;
     if (threadWait) return { turnId: null, phase: "waiting", detail: null, reason: threadWait };
@@ -102,8 +112,8 @@ export function useAgentListUnreadCount(agentId: string): number {
  * desktop, they add a badge with no number: a routine that runs each hour would raise a count that
  * opening the chat cannot clear.
  */
-export function useAgentListUnreadThreads(agentId: string): boolean {
-  const serverId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
+export function useAgentListUnreadThreads(agentId: string, agentServerId?: string): boolean {
+  const { serverId } = useAgentServer(agentServerId);
   return useAgentThreadUnread(serverId, agentId) > 0;
 }
 
@@ -169,6 +179,60 @@ export function useWorkingAgentIds(): ReadonlySet<string> {
     () => new Set([...(own ? own.split("\n") : []), ...(threads ? threads.split("\n") : [])]),
     [own, threads],
   );
+}
+
+/**
+ * "Needs you" and "Working" over every server that is online, for All machines. Both sets hold
+ * `snoozeKey` values. As in the lists of one server, work in a side thread counts.
+ */
+export function useAllMachinesActivity(): { waiting: ReadonlySet<string>; working: ReadonlySet<string> } {
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const onlineKey = useMobileWorkspaceSelector((workspace) =>
+    workspace.servers
+      .filter((server) => showsOnline(server))
+      .map((server) => server.id)
+      .join("\n"),
+  );
+  const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
+  const queryCache = queryClient.getQueryCache();
+  const selectLive = useCallback(() => {
+    const { activityByServer, threadWaitsByServer } = liveState.get();
+    const waiting: string[] = [];
+    const working: string[] = [];
+    for (const serverId of onlineKey ? onlineKey.split("\n") : []) {
+      for (const [agentId, activity] of Object.entries(activityByServer[serverId] ?? {})) {
+        if (activity?.phase === "waiting") waiting.push(snoozeKey(serverId, agentId));
+        else if (activity?.phase === "working" || activity?.phase === "responding")
+          working.push(snoozeKey(serverId, agentId));
+      }
+      for (const wait of threadWaitsByServer[serverId] ?? [])
+        if (wait.task) waiting.push(snoozeKey(serverId, wait.agentId));
+    }
+    return `${waiting.sort().join("\n")}\t${working.sort().join("\n")}`;
+  }, [liveState, onlineKey]);
+  const live = useSyncExternalStore(liveState.subscribe, selectLive);
+  // As in `useWorkingAgentIds`, the list reads a cache change after the render that made it.
+  const subscribeTasks = useCallback(
+    (listener: () => void) => queryCache.subscribe(() => queueMicrotask(listener)),
+    [queryCache],
+  );
+  const selectThreads = useCallback(() => {
+    const running = (onlineKey ? onlineKey.split("\n") : []).flatMap((serverId) =>
+      queryClient
+        .getQueriesData<AgentTasksSnapshot>({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"] })
+        .flatMap(([, snapshot]) =>
+          snapshot?.tasks.some((task) => task.state === "running") ? [snoozeKey(serverId, snapshot.agentId)] : [],
+        ),
+    );
+    return running.sort().join("\n");
+  }, [queryClient, onlineKey, queryScope]);
+  const threads = useSyncExternalStore(subscribeTasks, selectThreads);
+  return useMemo(() => {
+    const [waiting = "", working = ""] = live.split("\t");
+    const keys = (value: string) => (value ? value.split("\n") : []);
+    return { waiting: new Set(keys(waiting)), working: new Set([...keys(working), ...keys(threads)]) };
+  }, [live, threads]);
 }
 
 /**

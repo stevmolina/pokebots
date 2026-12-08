@@ -177,15 +177,12 @@ function laneNote(
  * then opens the chat. All machines stays on, so back returns to the merged list.
  */
 export const AgentMachineRow = memo(function AgentMachineRow({
-  agent,
-  mark,
   onOpen,
-}: {
-  agent: MobileAgent;
-  mark: ReactNode;
+  ...props
+}: Pick<AgentListRowProps, "agent" | "mark" | "lane" | "folderName" | "snoozedUntil" | "now"> & {
   onOpen: (agent: MobileAgent) => void;
 }) {
-  return <AgentRowBody agent={agent} leftInset={20} rightInset={20} mark={mark} onPress={() => onOpen(agent)} />;
+  return <AgentRowBody {...props} leftInset={20} rightInset={20} onPress={() => onOpen(props.agent)} />;
 });
 
 /**
@@ -326,7 +323,7 @@ function AgentRowBody({
   const selected = useChatRowSelected(agent.id);
   const { toggleAgentPinAnimated, transition } = useAgentPinTransition();
   // The row reads the activity once and gives it to the avatar, the badge and the channel line.
-  const activity = useAgentListActivity(agent.id);
+  const activity = useAgentListActivity(agent.id, agent.serverId);
   // An agent that waits in a channel says so, as its last message in its own chat is not the wait.
   const waitingChannel = useWaitingChannel(activity, agent.serverId);
   const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
@@ -334,7 +331,7 @@ function AgentRowBody({
     ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
     : lastMessage;
   const unreadCount = useAgentListUnreadCount(agent.id);
-  const unreadThreads = useAgentListUnreadThreads(agent.id);
+  const unreadThreads = useAgentListUnreadThreads(agent.id, agent.serverId);
   const waitReason = agentListWaitReason(activity);
   const isUnpinTarget = transition?.chatId === agent.id && transition.target === "row";
   // The calm look of Settings > Appearance > New design: the row of the design preview.
@@ -380,7 +377,7 @@ function AgentRowBody({
   const openLabel = snoozed
     ? t("mobile.agent.list.withState", { label: folderLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
     : folderLabel;
-  const nameMark = folderName ? (
+  const folderNote = folderName ? (
     <Typography
       numberOfLines={1}
       style={[
@@ -390,9 +387,17 @@ function AgentRowBody({
     >
       {folderName}
     </Typography>
-  ) : (
-    mark
-  );
+  ) : null;
+  // A lane row of All machines has both: the mark of its server and the name of its folder.
+  const nameMark =
+    folderNote && mark ? (
+      <>
+        {mark}
+        {folderNote}
+      </>
+    ) : (
+      (folderNote ?? mark)
+    );
   const trailing = waitReason ? (
     <AgentWaitChip reason={waitReason} />
   ) : card ? (

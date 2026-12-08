@@ -9,6 +9,11 @@ import type { MobileTranslate } from "@pokebots/i18n/mobile";
 import { currentText } from "@/shared/lib/text";
 import type { MobileAgent } from "./workspace-types";
 
+/** One agent of one server, for state that holds every server, such as the snoozes. */
+export function snoozeKey(serverId: string, agentId: string): string {
+  return `${serverId}:${agentId}`;
+}
+
 export type MobileLane = "waiting" | "working" | "snoozed" | "done";
 
 export type MobileSidebarItem =
