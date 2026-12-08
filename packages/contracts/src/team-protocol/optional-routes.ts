@@ -76,6 +76,7 @@ import { CUSTOM_AGENTS_CODECS } from "./custom-agents-v1";
 import { CUSTOM_PROVIDER_EDIT_CODECS } from "./custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CODECS } from "./custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CODECS } from "./custom-provider-harness-v1";
+import { DEVICE_VIEW_CODECS } from "./device-view-v1";
 import { DISCORD_ACCESS_CODECS } from "./discord-access-v1";
 import { EVENTS_CODECS } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CODECS } from "./feedback-withdraw-v1";
@@ -330,6 +331,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_COMPUTER_CODECS,
   ...COMPUTER_MANAGEMENT_CODECS,
   ...COMPUTER_LIVE_VIEW_CODECS,
+  ...DEVICE_VIEW_CODECS,
   ...ROOMS_CODECS,
   ...POKEBOTS_INTEGRATIONS_CODECS,
   ...BROWSER_COLOR_SCHEME_CODECS,
