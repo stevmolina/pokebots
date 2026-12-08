@@ -975,7 +975,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               computerUseEditable={props.server?.kind === "local" || props.remoteComputerUseLoaded === true}
               automationEditable={
                 props.server?.kind === "local" ||
-                (serverCanAdminister(props.server, "agent-host-settings-v1") && agent().allowAutomation !== undefined)
+                (serverCanAdminister(props.server, "agent-host-settings-v1") &&
+                  props.agent?.allowAutomation !== undefined)
               }
               busyMessageModeEditable={props.server?.kind === "local" || props.remoteBusyMessageModeLoaded === true}
               busyMessageDefaultIsHost={props.server?.kind === "remote"}
@@ -1144,19 +1145,23 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onUpdateAgent={props.onUpdateAgent}
               onUpdateRuntimeSettings={updateRuntimeSettings}
               onSetAgentAvatar={props.onSetAgentAvatar}
-              skillSelectionRequest={skillSettingsRequest()?.agentId === agent().id ? skillSettingsRequest() : null}
-              instructionsRequest={
-                instructionsSettingsRequest()?.agentId === agent().id ? instructionsSettingsRequest() : null
+              skillSelectionRequest={
+                skillSettingsRequest()?.agentId === props.agent?.id ? skillSettingsRequest() : null
               }
-              settingReveal={agentSettingRowRequest()?.agentId === agent().id ? agentSettingRowRequest() : null}
+              instructionsRequest={
+                instructionsSettingsRequest()?.agentId === props.agent?.id ? instructionsSettingsRequest() : null
+              }
+              settingReveal={agentSettingRowRequest()?.agentId === props.agent?.id ? agentSettingRowRequest() : null}
               onSettingRevealHandled={handleAgentSettingRowRequest}
               routineSelectionRequest={
-                routineSettingsRequest()?.agentId === agent().id ? routineSettingsRequest() : null
+                routineSettingsRequest()?.agentId === props.agent?.id ? routineSettingsRequest() : null
               }
               onRoutineSelectionRequestHandled={handleRoutineSettingsRequest}
               onOpenRoutineRun={props.onOpenSearchMessage ? openRoutineRunMessage : undefined}
               onOpenRoutineThread={props.threads ? openRoutineThread : undefined}
-              files={agentFiles(props.server, agent().id)}
+              // These props read `props.agent`, not `agent()`: a part of the pane can read them once more
+              // while the pane closes, and a read of `agent()` then throws and halts the UI.
+              files={props.agent ? agentFiles(props.server, props.agent.id) : undefined}
               eventRoutines={desktopChatEventRoutinesApi(props.server, props.runtime)}
               routines={props.runtime?.routines}
               memoriesApi={props.runtime?.agentMemories}
