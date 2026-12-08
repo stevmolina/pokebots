@@ -77,6 +77,10 @@ lim ios type "not-an-email" --id "$ID"
 Select elements by accessibility label (`--ax-label`, as shown by
 `tree`), never by coordinates.
 
+## Live view
+
+A live view of the cloud iPhone is the Device pane in Pokebots (Chat > Device). Point the user there. Do not open Limrun console links in the Browser pane.
+
 ## Rules
 
 - Run `stop` in the worktree where you started the phone. Phones cost credits.

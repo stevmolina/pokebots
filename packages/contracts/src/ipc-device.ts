@@ -6,7 +6,7 @@ import type { DeviceSummary, DeviceViewConfig, DeviceViewInput } from "./team-pr
 export type { DeviceSummary, DeviceViewConfig, DeviceViewInput };
 
 export interface DeviceListResult {
-  /** False when the server cannot show devices, such as a computer that is not a Mac with Apple silicon. */
+  /** False when the server cannot show devices, such as a computer with no simulator and no Limrun sign-in. */
   available: boolean;
   devices: DeviceSummary[];
 }

@@ -9,7 +9,7 @@ import { readJson, stringField } from "./request-helpers";
 
 /**
  * `device-view-v1`: the devices of this host and a session to watch one. Any member may list them; opening
- * a session drives the simulator, so it follows the owner's remote-control role policy, as the remote
+ * a session drives that device, so it follows the owner's remote-control role policy, as the remote
  * screen does. The frames and the input go on the socket that `device-view-gateway.ts` serves. A host without devices
  * does not advertise the capability and answers 400.
  */

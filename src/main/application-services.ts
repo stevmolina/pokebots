@@ -306,7 +306,7 @@ import {
   startDevelopmentRemoteRole,
 } from "./development-remote-bootstrap";
 import { scaleDeviceFrame, spawnDeviceHelper } from "./device-helper-process";
-import { DeviceService, devicesSupportedOn } from "./device-service";
+import { DeviceService, type DeviceSource, devicesSupportedOn } from "./device-service";
 import { DeviceViewClient } from "./device-view-client";
 import { performDynamicIslandCriticalAction } from "./dynamic-island-actions";
 import { DynamicIslandFailed, DynamicIslandWindowController, toDynamicIslandFailed } from "./dynamic-island-window";
@@ -351,6 +351,7 @@ import { InterfaceSizeService } from "./interface-size-service";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
 import { LibraryFoldersService } from "./library-folders-service";
+import { combineDeviceSources, LimrunDeviceSource, limrunCredentialsPresent } from "./limrun-device-source";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
@@ -851,8 +852,8 @@ export interface ApplicationServices {
   localSignIn: LocalSignInWindows;
   browserDock: BrowserDockOverlay;
   browserView: BrowserViewClient;
-  /** This computer's devices, or null when it cannot show any (not a Mac with Apple silicon). */
-  devices: DeviceService | null;
+  /** This computer's devices, or null when it has no simulator and no Limrun sign-in. */
+  devices: DeviceSource | null;
   deviceView: DeviceViewClient;
   updater: UpdateService;
   /** Point-in-time restart safety for host-managed updates. Nothing holds the instance when empty. */
@@ -4045,17 +4046,36 @@ export async function createApplicationServices({
   // Small copies of image attachments, for the cards of the Workflows canvas here and on joined clients.
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
   // The Device pane's iOS simulators. Its own state folder keeps serve-sim from joining a helper that
-  // another app started for the same simulator.
-  const devices = devicesSupportedOn(process.platform, process.arch)
+  // another app started for the same simulator. A Limrun sign-in adds cloud iPhones on any computer.
+  const simulatorDevices = devicesSupportedOn(process.platform, process.arch)
     ? new DeviceService({
         stateDirectory: join(app.getPath("userData"), "device-helper"),
         spawnHelper: spawnDeviceHelper,
       })
     : null;
-  if (devices) teardown.push(TEARDOWN_ORDER.devices, "the device view helpers", () => runCauseEffect(devices.stop()));
+  const limrunDevices = limrunCredentialsPresent() ? new LimrunDeviceSource() : null;
+  const deviceParts = [simulatorDevices, limrunDevices].filter(
+    (part): part is DeviceService | LimrunDeviceSource => part !== null,
+  );
+  const firstDevice = deviceParts[0];
+  const devices: DeviceSource | null =
+    deviceParts.length > 1
+      ? combineDeviceSources(deviceParts)
+      : deviceParts.length === 1 && firstDevice
+        ? firstDevice
+        : null;
+  if (simulatorDevices || limrunDevices)
+    teardown.push(TEARDOWN_ORDER.devices, "the device view helpers", () =>
+      runCauseEffect(
+        Effect.gen(function* () {
+          if (simulatorDevices) yield* simulatorDevices.stop();
+          if (limrunDevices) yield* limrunDevices.stop();
+        }),
+      ),
+    );
   const host = new HostService({
     appVersion: app.getVersion(),
-    // Present on a Mac with Apple silicon, so the host advertises `device-view-v1`.
+    // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
     store: teamStore,
     agents: service,

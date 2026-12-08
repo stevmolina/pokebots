@@ -27,6 +27,7 @@ import { messages as errorVoice } from "./error/voice";
 import { messages as errorWorkflow } from "./error/workflow";
 import { messages as statusAgent } from "./status/agent";
 import { messages as statusComputerUse } from "./status/computerUse";
+import { messages as statusDevice } from "./status/device";
 import { messages as statusHost } from "./status/host";
 import { messages as statusMessaging } from "./status/messaging";
 import { messages as statusProvider } from "./status/provider";
@@ -65,6 +66,7 @@ export const source = {
   ...statusMessaging,
   ...statusRemote,
   ...statusAgent,
+  ...statusDevice,
   ...statusProvider,
   ...statusComputerUse,
   ...statusUpdate,

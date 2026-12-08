@@ -1,4 +1,5 @@
-// The devices of this computer that the Device pane shows: booted iOS simulators, today.
+// The iOS simulators of this computer that the Device pane shows.
+// A Limrun cloud iPhone is a second source (`limrun-device-source.ts`). The app merges the two.
 //
 // A simulator's screen and input go through `serve-sim`, an Apache-2.0 helper that captures the
 // simulator's framebuffer as MJPEG and posts touches and keys through the simulator's HID. One helper
