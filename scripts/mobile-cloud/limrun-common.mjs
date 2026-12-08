@@ -89,15 +89,24 @@ export function median(xs) {
   return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
 }
 
-// First free TCP port at or above `from` on 127.0.0.1.
-export function findFreePort(from) {
+// On macOS an IPv4 loopback bind can succeed while Metro listens on the IPv6
+// wildcard. Check both addresses before assigning a port.
+export async function findFreePort(from) {
+  for (let port = from; port <= 65535; port++) {
+    if ((await canListen(port, "127.0.0.1")) && (await canListen(port, "::"))) return port;
+  }
+  throw new Error(`no free TCP port at or above ${from}`);
+}
+
+function canListen(port, host) {
   return new Promise((resolve, reject) => {
-    const tryPort = (p) => {
-      const srv = createServer();
-      srv.on("error", () => tryPort(p + 1));
-      srv.listen(p, "127.0.0.1", () => srv.close(() => resolve(p)));
-    };
-    tryPort(from);
+    const server = createServer();
+    server.once("error", (error) => {
+      if (error.code === "EADDRINUSE") resolve(false);
+      else if (error.code === "EAFNOSUPPORT" && host === "::") resolve(true);
+      else reject(error);
+    });
+    server.listen(port, host, () => server.close(() => resolve(true)));
   });
 }
 
@@ -129,7 +138,7 @@ export function pidAlive(pid) {
   }
 }
 
-export function killPid(pid, name) {
+export function killPid(pid) {
   if (!pidAlive(pid)) return false;
   try {
     process.kill(pid, "SIGTERM");
