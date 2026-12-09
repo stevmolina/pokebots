@@ -16,16 +16,21 @@ const NO_TASKS: AgentTask[] = [];
  * turn ends, with its result, until the person archives it. The task events keep the list current.
  * Empty on a host without `agent-tasks-v1`.
  */
-export function useOpenAgentTasks(serverId: string, agentId: string): AgentTask[] {
-  return useOpenAgentTasksState(serverId, agentId).tasks;
+export function useOpenAgentTasks(serverId: string, agentId: string, observe = true): AgentTask[] {
+  return useOpenAgentTasksState(serverId, agentId, observe).tasks;
 }
 
 /** The open threads of one agent, and `loading` while the first list from the host is on its way. */
-function useOpenAgentTasksState(serverId: string, agentId: string): { tasks: AgentTask[]; loading: boolean } {
+function useOpenAgentTasksState(
+  serverId: string,
+  agentId: string,
+  observe: boolean,
+): { tasks: AgentTask[]; loading: boolean } {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabled = useMobileWorkspaceSelector(
     (current) =>
+      observe &&
       current.servers.some((server) => server.id === serverId && server.state === "online") &&
       current.canUseTasks(serverId),
   );

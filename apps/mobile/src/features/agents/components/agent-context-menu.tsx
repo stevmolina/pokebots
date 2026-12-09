@@ -1,6 +1,6 @@
 import { agentNotificationLevelMap } from "@pokebots/contracts/ipc";
 import * as Clipboard from "expo-clipboard";
-import { Link, router } from "expo-router";
+import { type Href, Link, router } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -240,15 +240,17 @@ function useAgentContextMenu(agent: MobileAgent) {
 export function AgentContextMenuLink({
   agent,
   preview,
+  href = { pathname: "/chat/[agentId]", params: { agentId: agent.id } },
   children,
 }: {
   agent: MobileAgent;
   preview: ReactNode;
+  href?: Href;
   children: ReactNode;
 }) {
   const agentContextMenu = useAgentContextMenu(agent);
   return (
-    <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
+    <Link href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
       {preview}
       {agentContextMenu}
