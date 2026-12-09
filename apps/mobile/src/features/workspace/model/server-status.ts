@@ -8,6 +8,20 @@ import {
 import { serverAccent } from "./server-order";
 import type { MobileServer, MobileServerState } from "./workspace-types";
 
+/** How long a return to the app, or a drop from online, stays quiet before "Reconnecting". */
+export const QUIET_RESUME_MS = 5_000;
+
+/**
+ * A drop from an online server starts the same quiet window as a return to the app.
+ * The first status of that drop is `connecting`. A failed rebuild leaves that window.
+ */
+export function quietDropFromOnline(
+  previousPhase: RemoteRecoveryStatus["phase"] | undefined,
+  nextPhase: RemoteRecoveryStatus["phase"],
+): boolean {
+  return previousPhase === "online" && nextPhase === "connecting";
+}
+
 const LABELS = {
   unknown: "mobile.workspace.status.notConnected",
   connecting: "common.connecting",
@@ -164,9 +178,9 @@ export function serverFromHost(
     state: previous?.state ?? "unknown",
     initialConnectionPending: previous?.initialConnectionPending ?? true,
     connectionMessage: previous?.connectionMessage ?? null,
-    connectionFailure: previous?.connectionFailure,
-    recoveryStatus: previous?.recoveryStatus,
-    resuming: previous?.resuming,
+    ...(previous?.connectionFailure !== undefined ? { connectionFailure: previous.connectionFailure } : {}),
+    ...(previous?.recoveryStatus !== undefined ? { recoveryStatus: previous.recoveryStatus } : {}),
+    ...(previous?.resuming !== undefined ? { resuming: previous.resuming } : {}),
     ...(previous?.hostOffline ? { hostOffline: true } : {}),
     address: null,
     accent: serverAccent(host.hostId),
