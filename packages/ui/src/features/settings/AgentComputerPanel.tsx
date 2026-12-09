@@ -85,7 +85,7 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
   const refresh = () => (
     <Button
       type="button"
-      size={props.standalone ? "lg" : "sm"}
+      size={props.standalone ? "default" : "sm"}
       variant="ghost"
       loading={props.busy === "refresh"}
       disabled={Boolean(props.busy)}
@@ -144,7 +144,7 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           <Show when={props.onManage}>
             <Button
               type="button"
-              size="lg"
+              size="default"
               aria-expanded={newComputer() ? "true" : "false"}
               onClick={() => setNewComputer((open) => !open)}
             >

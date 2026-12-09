@@ -154,6 +154,7 @@
   color: var(--openbot-text-muted);
 }
 .brain-row-title {
+  color: var(--openbot-text-primary);
   overflow-wrap: anywhere;
   font-weight: 400;
   font-size: var(--openbot-text-lg);
