@@ -542,7 +542,7 @@ function AgentTaskChat({
       const id = message.clientMessageId;
       statuses.set(outboxRowId(message), {
         message,
-        online: enabled,
+        online: online,
         showStatus: message === lastWaiting || message.state === "failed",
         retry: () => outbox.retry(id),
         edit: () => void editMessage(id),
@@ -550,7 +550,7 @@ function AgentTaskChat({
       });
     }
     return statuses;
-  }, [pending, enabled, outbox, editMessage]);
+  }, [pending, online, outbox, editMessage]);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.

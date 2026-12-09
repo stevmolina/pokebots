@@ -1272,14 +1272,14 @@ export function ChatView({
       if (message.state === "waiting" || message.state === "failed")
         statuses.set(outboxRowId(message), {
           message,
-          online: liveConnection,
+          online: serverOnline,
           showStatus: message.state === "failed" || message === lastWaiting,
           retry: () => outbox.retry(message.clientMessageId),
           edit: () => void editOutboxMessage.current(message.clientMessageId),
           cancel: () => void outbox.cancel(message.clientMessageId),
         });
     return statuses;
-  }, [outboxMessages, liveConnection, outbox]);
+  }, [outboxMessages, serverOnline, outbox]);
 
   const replyToMessage = useCallback((message: ChatBubbleMessage) => {
     setReplyTarget(message);

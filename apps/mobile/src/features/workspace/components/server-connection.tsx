@@ -20,18 +20,15 @@ import { supportLog, supportLogValue } from "@/features/support/model/support-lo
 import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
+import { QUIET_RESUME_MS, quietDropFromOnline } from "@/features/workspace/model/quiet-window";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { subscribeNetworkMoves } from "@/shared/lib/network-path";
 import { RemoteTeamTransport, type RemoteTeamTransportRef } from "./remote-team-transport";
 
 /**
- * How long the first attempt after a return to the app runs without a reconnect status. The app
- * stops its connection work in the background on iOS and Android, so the connection must come back
- * on each return. Most returns are online again in this time, and the app looks as the user left it.
+ * A failed attempt or a stop ends the quiet time. The user then sees the reconnect status.
+ * The length of that time is `QUIET_RESUME_MS`. A return to the app and a drop from online use it.
  */
-const QUIET_RESUME_MS = 5_000;
-
-/** A failed attempt or a stop ends the quiet return: the user then sees the reconnect status. */
 function endsQuietResume(status: RemoteRecoveryStatus): boolean {
   return (
     status.phase === "online" ||
@@ -256,6 +253,13 @@ export const ServerConnection = memo(function ServerConnection({
           );
         }
         if (status.phase === "online") failure = null;
+        // A short drop uses the same quiet window as a return to the app. The outbox still sends
+        // when the state is online. The line under a queued message follows this window.
+        if (!resuming.current && quietDropFromOnline(lastStatus.current?.status.phase, status.phase)) {
+          resuming.current = true;
+          clearTimeout(resumeTimer.current);
+          resumeTimer.current = setTimeout(endResume, QUIET_RESUME_MS);
+        }
         if (resuming.current && endsQuietResume(status)) {
           clearTimeout(resumeTimer.current);
           resumeTimer.current = undefined;
@@ -290,7 +294,7 @@ export const ServerConnection = memo(function ServerConnection({
       controller.current = null;
       register(hostId, null);
     };
-  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart, hasWorkspace]);
+  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart, hasWorkspace, endResume]);
 
   useEffect(() => {
     const returned = active && inactiveSince.current !== null;
