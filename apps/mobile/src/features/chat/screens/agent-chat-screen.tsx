@@ -26,10 +26,12 @@ export function AgentChatScreen() {
   const leaveChat = useLeaveChat();
 
   // `focusAt` changes when a pinned message opens again, so the chat goes to it again.
-  const { agentId, messageId, focusAt } = useLocalSearchParams<{
+  const { agentId, messageId, focusAt, mainChat, serverId } = useLocalSearchParams<{
     agentId: string;
     messageId?: string;
     focusAt?: string;
+    mainChat?: string;
+    serverId?: string;
   }>();
   const foreground = useThemeColor("foreground");
   const insets = useSafeAreaInsets();
@@ -38,7 +40,10 @@ export function AgentChatScreen() {
   // Only this agent: a change elsewhere in the workspace does not render the whole chat again. The
   // chat does not show the agent's latest message preview, so a new message keeps the same agent.
   const agent = useMobileWorkspaceSelector(
-    (current) => current.agents.find((candidate) => candidate.id === resolvedAgentId),
+    (current) =>
+      current.agents.find(
+        (candidate) => candidate.id === resolvedAgentId && (!serverId || candidate.serverId === serverId),
+      ),
     sameChatAgent,
   );
   const openedAgentId = agent?.id;
@@ -53,8 +58,9 @@ export function AgentChatScreen() {
     return (
       <AgentChatVisit
         // A new message, such as the source of a branch, opens the chat again at that message.
-        key={`${agent.serverId}:${agent.id}:${resolvedMessageId ?? ""}:${focusAt ?? ""}`}
+        key={`${agent.serverId}:${agent.id}:${resolvedMessageId ?? ""}:${focusAt ?? ""}:${mainChat ?? ""}`}
         agent={agent}
+        openMainChat={mainChat === "1"}
         focusMessageId={resolvedMessageId || undefined}
         onLeave={leaveChat}
       />
@@ -92,10 +98,12 @@ const SESSION_LOOKUP_MS = 1_500;
 function AgentChatVisit({
   agent,
   focusMessageId,
+  openMainChat,
   onLeave,
 }: {
   agent: MobileAgent;
   focusMessageId?: string;
+  openMainChat: boolean;
   onLeave: () => void;
 }) {
   const { id: agentId, serverId } = agent;
@@ -106,7 +114,7 @@ function AgentChatVisit({
       current.servers.some((server) => server.id === serverId && server.state === "online") &&
       current.canUseTasks(serverId),
   );
-  const [savedTask] = useState(() => (focusMessageId ? null : mainSession(serverId, agentId)));
+  const [savedTask] = useState(() => (focusMessageId || openMainChat ? null : mainSession(serverId, agentId)));
   const [entry, setEntry] = useState<"resolve" | "chat">(savedTask ? "resolve" : "chat");
 
   useEffect(() => {

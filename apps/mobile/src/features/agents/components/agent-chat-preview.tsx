@@ -51,7 +51,7 @@ function PreviewBubble({ text, onHeight }: { text: string; onHeight?: (height: n
  * Only iOS shows the preview. On Android the hook returns no preview and measures nothing, so a tap
  * that opens the chat does not also parse the latest message.
  */
-export function useAgentChatPreview(agent: MobileAgent) {
+export function useAgentChatPreview(agent: MobileAgent, reply = agent.preview) {
   const fontScale = useFontScale();
   // In the chat list pane, the preview has the width of the pane, not of the whole window.
   const screenWidth = useColumnWidth();
@@ -59,7 +59,7 @@ export function useAgentChatPreview(agent: MobileAgent) {
   const [bubbleHeight, setBubbleHeight] = useState<number | null>(null);
   const width = screenWidth - 2 * SIDE_INSET;
   const bubbleWidth = width - 2 * SIDE_INSET;
-  const text = previewText(agent.preview);
+  const text = previewText(reply.slice(0, HOST_PREVIEW_LIMIT));
 
   const fallbackLines = Math.ceil((text.length * FALLBACK_CHARACTER_WIDTH * fontScale) / (bubbleWidth - 32));
   const estimatedBubbleHeight = bubbleHeight ?? 24 + Math.max(1, fallbackLines) * FALLBACK_LINE_HEIGHT * fontScale;

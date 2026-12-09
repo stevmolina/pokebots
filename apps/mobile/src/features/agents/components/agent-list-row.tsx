@@ -39,6 +39,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { AgentDragPreview, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground, useChatRowSelected } from "@/features/agents/components/chat-list-pane-context";
+import { useDoneConversation } from "@/features/agents/components/use-done-conversation";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { rowTitleLayout } from "@/features/agents/model/row-title-layout";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
@@ -55,6 +56,7 @@ import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspa
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import type { MobileLane } from "@/features/workspace/model/sidebar-layout";
+import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -140,6 +142,8 @@ interface AgentListRowProps {
   /** Shows the agent's live side threads under the row, as the desktop chat list does. */
   liveThreads?: boolean;
 }
+
+type DoneConversation = ReturnType<typeof useDoneConversation>;
 
 type ListTranslate = ReturnType<typeof useText>["t"];
 type ListFormat = ReturnType<typeof useText>["format"];
@@ -231,10 +235,13 @@ export const AgentMachineRow = memo(function AgentMachineRow({
 }) {
   const { agent } = props;
   const [menuKey, setMenuKey] = useState(0);
-  const preview = useAgentChatPreview(agent);
+  const conversation = useDoneConversation(agent, props.lane === "done");
+  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
+  const preview = useAgentChatPreview(agent, conversation?.reply?.text);
   const row = (
     <AgentRowBody
       {...props}
+      conversation={conversation}
       leftInset={20}
       rightInset={20}
       beforeOpen={() => onOpen(agent)}
@@ -245,13 +252,13 @@ export const AgentMachineRow = memo(function AgentMachineRow({
   );
   return isAndroid ? (
     <View>
-      <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
+      <Link href={href} asChild>
         <Link.Trigger>{row}</Link.Trigger>
       </Link>
       {menuKey > 0 ? <AgentAndroidMenu key={menuKey} agent={agent} onClose={() => setMenuKey(0)} /> : null}
     </View>
   ) : (
-    <AgentContextMenuLink agent={agent} preview={preview.preview}>
+    <AgentContextMenuLink agent={agent} href={href} preview={preview.preview}>
       {row}
     </AgentContextMenuLink>
   );
@@ -307,10 +314,18 @@ function AgentRowLiveThreads({
 }
 
 function PlainAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: AgentListRowProps) {
+  const conversation = useDoneConversation(agent, lane.lane === "done");
+  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
   return (
-    <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
+    <Link href={href} asChild>
       <Link.Trigger>
-        <AgentRowBody agent={agent} leftInset={leftInset} rightInset={rightInset} {...lane} />
+        <AgentRowBody
+          agent={agent}
+          leftInset={leftInset}
+          rightInset={rightInset}
+          {...lane}
+          conversation={conversation}
+        />
       </Link.Trigger>
     </Link>
   );
@@ -331,13 +346,16 @@ function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...la
     preview: <AgentDragPreview agent={agent} />,
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const agentChatPreview = useAgentChatPreview(agent);
+  const conversation = useDoneConversation(agent, lane.lane === "done");
+  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
+  const agentChatPreview = useAgentChatPreview(agent, conversation?.reply?.text);
   const row = (
     <AgentRowBody
       agent={agent}
       leftInset={leftInset}
       rightInset={rightInset}
       {...lane}
+      conversation={conversation}
       onPressIn={agentChatPreview.onPressIn}
       onLongPress={holdMenu.onLongPress}
       onPressOut={holdMenu.onPressOut}
@@ -346,13 +364,13 @@ function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...la
   );
   const linked = isAndroid ? (
     <View>
-      <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
+      <Link href={href} asChild>
         <Link.Trigger>{row}</Link.Trigger>
       </Link>
       {menuKey > 0 ? <AgentAndroidMenu key={menuKey} agent={agent} onClose={() => setMenuKey(0)} /> : null}
     </View>
   ) : (
-    <AgentContextMenuLink agent={agent} preview={agentChatPreview.preview}>
+    <AgentContextMenuLink agent={agent} href={href} preview={agentChatPreview.preview}>
       {row}
     </AgentContextMenuLink>
   );
@@ -379,6 +397,7 @@ function AgentRowBody({
   onPressOut,
   measurer,
   beforeOpen,
+  conversation,
   lane,
   folderName,
   snoozedUntil,
@@ -390,6 +409,7 @@ function AgentRowBody({
   onPressOut?: () => void;
   measurer?: ReactNode;
   beforeOpen?: () => void;
+  conversation: DoneConversation;
 }) {
   const { t, format } = useText();
   const background = useChatRowBackground(agent.id);
@@ -400,7 +420,9 @@ function AgentRowBody({
   const activity = useAgentListActivity(agent.id, agent.serverId);
   // An agent that waits in a channel says so, as its last message in its own chat is not the wait.
   const waitingChannel = useWaitingChannel(activity, agent.serverId);
-  const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
+  const previewText = conversation?.reply?.text ?? agent.preview;
+  const lastMessage = useMemo(() => markdownPreviewText(previewText), [previewText]);
+  const updatedLabel = conversation?.reply ? formatUpdatedAt(conversation.reply.createdAt, format) : agent.updatedLabel;
   const previewLine = waitingChannel
     ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
     : lastMessage;
@@ -445,8 +467,9 @@ function AgentRowBody({
   const baseLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.open", { name: agent.name });
-  const folderLabel = folderName
-    ? t("mobile.agent.list.withState", { label: baseLabel, state: folderName })
+  const contextLabel = conversation?.title ?? folderName;
+  const folderLabel = contextLabel
+    ? t("mobile.agent.list.withState", { label: baseLabel, state: contextLabel })
     : baseLabel;
   const openLabel = snoozed
     ? t("mobile.agent.list.withState", { label: folderLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
@@ -482,12 +505,12 @@ function AgentRowBody({
       {note ? <Typography style={[previewType.rowTime, { color: calmColors.preview }]}>{note}</Typography> : null}
     </View>
   ) : (
-    <Typography style={[previewType.rowTime, { color: calmColors.time }]}>{note ?? agent.updatedLabel}</Typography>
+    <Typography style={[previewType.rowTime, { color: calmColors.time }]}>{note ?? updatedLabel}</Typography>
   );
 
   return (
     <ChatLinkPressable
-      chatId={agent.id}
+      chatId={conversation?.title === undefined ? agent.id : undefined}
       accessibilityLabel={
         waitReason
           ? t("mobile.agent.list.withState", { label: openLabel, state: t(AGENT_WAIT_STATE[waitReason]) })
@@ -576,6 +599,11 @@ function AgentRowBody({
                   </View>
                 ) : null}
               </View>
+              {conversation?.title ? (
+                <Typography numberOfLines={1} style={[previewType.rowPreview, { color: calmColors.section }]}>
+                  {conversation.title}
+                </Typography>
+              ) : null}
               <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
                 <Typography
                   numberOfLines={1}
@@ -631,7 +659,7 @@ function AgentRowBody({
                       <AgentWaitChip reason={waitReason} />
                     ) : (
                       <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-                        {note ?? agent.updatedLabel}
+                        {note ?? updatedLabel}
                       </Typography.Paragraph>
                     )}
                   </View>
@@ -653,9 +681,9 @@ function AgentRowBody({
                     </View>
                   ) : null}
                 </View>
-                {agent.title.trim() ? (
+                {(conversation?.title ?? agent.title.trim()) ? (
                   <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
-                    {agent.title.trim()}
+                    {conversation?.title ?? agent.title.trim()}
                   </Typography.Paragraph>
                 ) : null}
                 <Typography.Paragraph
