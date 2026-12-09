@@ -327,6 +327,9 @@ async function main(): Promise<void> {
       "LOCK_FILE=/work/lock",
       "HEALTH_TIMEOUT_SECONDS=4",
       "POLL_SECONDS=0.2",
+      // The container has no curl, so the account service probe fails. Without this, a build that
+      // does not come back waits 30 minutes for the account service before the rollback.
+      "ACCOUNT_OUTAGE_TIMEOUT_SECONDS=4",
       "PULL_SPACE_DIR=/work",
       "PULL_MIN_FREE_BYTES=1",
       "",
@@ -411,6 +414,20 @@ async function main(): Promise<void> {
       "the mirror keeps the user data",
       mirroredData.length === USER_FILES.length + 1,
       `${mirroredData.length} of ${USER_FILES.length + 1} files`,
+    );
+
+    // The same staged build on the next tick must not start another full pre-copy.
+    result = script("stage");
+    check(
+      "a later stage skips the pre-copy while the mirror is young",
+      result.status === 0 && result.stderr.includes("Pre-copy skipped (stage):"),
+      `exit ${result.status}: ${
+        result.stderr
+          .trim()
+          .split("\n")
+          .filter((line) => line.includes("Pre-copy"))
+          .at(-1) ?? result.stderr.trim().split("\n").at(-1)
+      }`,
     );
 
     // `stage` with an older build removes the offer.
@@ -653,7 +670,21 @@ async function main(): Promise<void> {
     await setRegistry(BROKEN);
     await writeFile(join(work, "update/host/server-state"), "online\n");
     result = script("stage");
-    result = script("install");
+    // This install first runs the pre-copy in its own process (the mirror counts as old). It must
+    // give the mirror lock back, or the final sync finds the lock held and stops the install.
+    result = shell(
+      "MIRROR_INSTALL_SECONDS=0 OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update install",
+    );
+    check(
+      "an install with an old mirror copies first and then continues",
+      result.stderr.includes("Pre-copy before install:") && !result.stderr.includes("did not stop"),
+      result.stderr
+        .trim()
+        .split("\n")
+        .filter((line) => line.includes("Pre-copy") || line.includes("mirror"))
+        .slice(0, 3)
+        .join(" | "),
+    );
     const rolledBack = (await read(join(fake, "container"))) === LATER.id;
     const marker = await read(join(work, "data", "marker"));
     check(

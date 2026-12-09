@@ -16,9 +16,13 @@
 #   the build that its update window shows.
 #
 # The mirror is a copy of the data volume next to the backups. While a staged build waits, a
-# background job copies the volume to the mirror with rsync while the server runs ("pre-copy"). The
-# app stops its work before it asks for the install, so the install does only a short final sync
-# with the container stopped. That copy is consistent, also for SQLite with its -wal and -shm files.
+# background job copies the volume to the mirror with rsync while the server runs ("pre-copy").
+# A stage tick starts that job only when the mirror has no complete copy, or the copy is older
+# than MIRROR_REFRESH_SECONDS (6 hours). It does not copy again on every tick. When an install
+# is requested and the mirror is older than MIRROR_INSTALL_SECONDS, one pre-copy runs first,
+# while the server still runs, so the final sync stays short. The app stops its work before it
+# asks for the install. The final sync runs with the container stopped. That copy is consistent,
+# also for SQLite with its -wal and -shm files.
 # It leaves out the node_modules folders in agent folders (AGENT_PACKAGES): they hold most of the
 # files, and only a package manager that an agent runs writes them. After the install, a background
 # job copies them to the mirror, compresses the mirror to one archive and keeps the newest
@@ -85,8 +89,12 @@ MIRROR_DATA=$MIRROR_DIR/data
 MIRROR_STATE=$MIRROR_DIR/state
 MIRROR_LOCK=$UPDATE_DIR/mirror.lock
 MIRROR_JOB=$UPDATE_DIR/mirror.job
-# A pre-copy runs again when the mirror is older than this, while a staged build waits.
-MIRROR_REFRESH_SECONDS=${MIRROR_REFRESH_SECONDS:-600}
+# A stage tick starts a pre-copy when the mirror is older than this. A staged build can wait for
+# days, and one copy of a large volume takes minutes, so the default is 6 hours, not 10 minutes.
+MIRROR_REFRESH_SECONDS=${MIRROR_REFRESH_SECONDS:-21600}
+# An install runs one pre-copy first when the mirror is older than this. A younger mirror skips
+# it, and the final sync is the only copy. Both values can be set in the environment.
+MIRROR_INSTALL_SECONDS=${MIRROR_INSTALL_SECONDS:-600}
 # The disk must keep this much free space after a copy to the mirror.
 MIRROR_MIN_FREE_BYTES=${MIRROR_MIN_FREE_BYTES:-1073741824}
 # A pull needs this much free space in PULL_SPACE_DIR, where Docker and containerd keep images. One
@@ -261,8 +269,9 @@ volume_dir() {
 
 # Pulls IMAGE_REF and writes it to staged.ready when it is a newer build than the container.
 # Each run writes the state again, so a staged image that is no longer newer goes away. While a
-# build is staged, it starts the pre-copy job, which keeps the mirror less than
-# MIRROR_REFRESH_SECONDS old. With $1 = 0 it does not: an install follows at once.
+# build is staged, it starts one pre-copy when the mirror is missing or older than
+# MIRROR_REFRESH_SECONDS. A later tick of the same build only logs a skip. With $1 = 0 it does
+# not start one: the install path decides, with MIRROR_INSTALL_SECONDS.
 stage() {
   local precopy=${1:-1} pulled_id running_id status server available
   prune_images
@@ -303,7 +312,7 @@ stage() {
     set_state "$HOST/staged-image" "$pulled_id"
     set_state "$STATUS/staged.ready" "$BUILD_VERSION $BUILD_REVISION $BUILD_CREATED"
     log "Staged $BUILD_VERSION ${BUILD_REVISION:-?} (${BUILD_CREATED:-no time}); running $running_version ${running_revision:-?} (${running_created:-no time})."
-    if [ "$precopy" = 1 ] && container_running && mirror_stale; then start_job precopy; fi
+    if [ "$precopy" = 1 ]; then consider_precopy stage "$MIRROR_REFRESH_SECONDS"; fi
   else
     rm -f "$STATUS/staged.ready"
     log "Not staged: $IMAGE_REF is $BUILD_VERSION ${BUILD_REVISION:-?} (${BUILD_CREATED:-no time}), not newer than $running_version ${running_revision:-?} (${running_created:-no time})."
@@ -380,6 +389,18 @@ agent_packages() {
   if [ -d "$1/$SPLIT_ROOT" ]; then (cd "$1" && find "$SPLIT_ROOT" -mindepth 2 -type d -name node_modules -prune -print0); fi
 }
 
+# rsync for a live pre-copy. Idle disk class and the lowest CPU priority, when the tools exist.
+# A stopped copy does not use this: the final sync stays at normal priority.
+live_rsync() {
+  if command -v ionice >/dev/null 2>&1 && command -v nice >/dev/null 2>&1; then
+    ionice -c 3 nice -n 19 rsync "$@"
+  elif command -v nice >/dev/null 2>&1; then
+    nice -n 19 rsync "$@"
+  else
+    rsync "$@"
+  fi
+}
+
 # Copies folder $1 to folder $2 with the patterns of BACKUP_EXCLUDES. Each cache in $2 stays: the
 # patterns protect it from --delete. $3 is "live" while the container runs: then a file can change
 # or go away while rsync reads it, and the next copy copies it again.
@@ -397,7 +418,7 @@ copy_tree() {
   local -A units=()
   for pattern in "${BACKUP_EXCLUDES[@]}"; do excludes+=("--exclude=$pattern"); done
   if [ "$mode" = live ]; then
-    rsync "${RSYNC_OPTIONS[@]}" "${excludes[@]}" --stats -- "$from/" "$to/" |
+    live_rsync "${RSYNC_OPTIONS[@]}" "${excludes[@]}" --stats -- "$from/" "$to/" |
       awk '/^Number of regular files transferred|^Total transferred file size/ { print "  " $0 }' >&2 ||
       result=$?
     if [ "$result" -eq 24 ]; then result=0; fi
@@ -473,11 +494,52 @@ mirror_age() {
   fi
 }
 
-# True when the mirror has no complete copy, or one older than MIRROR_REFRESH_SECONDS.
-mirror_stale() {
+# True when the mirror has no complete copy, or one older than $1 seconds.
+mirror_older_than() {
   local age
   age=$(mirror_age)
-  [ "$age" = never ] || [ "$age" -ge "$MIRROR_REFRESH_SECONDS" ]
+  [ "$age" = never ] || [ "$age" -ge "$1" ]
+}
+
+# True when the mirror has no complete copy, or one older than MIRROR_REFRESH_SECONDS.
+mirror_stale() {
+  mirror_older_than "$MIRROR_REFRESH_SECONDS"
+}
+
+# Gives the mirror lock back after an inline pre-copy. The install takes the lock again in a
+# subshell. Without this, that subshell finds the lock held by its own parent, reads the pid of
+# the parent from MIRROR_JOB and stops it in the middle of the install. The job file is removed
+# only when it names this process: another job that holds the lock stays known to the install.
+release_inline_mirror() {
+  local pid=""
+  read -r pid _ <"$MIRROR_JOB" 2>/dev/null || true
+  if [ "$pid" = "$$" ]; then rm -f "$MIRROR_JOB"; fi
+  exec 8>&-
+}
+
+# Starts a pre-copy when the mirror is missing or older than $2 seconds. $1 is the reason in
+# the log line (stage, install or setup). A young mirror logs one skip line and does not copy.
+# An install copies in this process, without lowering its priority: the final sync follows.
+# A stage tick starts a background job.
+consider_precopy() {
+  local why=$1 limit=$2 age
+  if ! container_running; then
+    log "Pre-copy skipped ($why): the container is not running."
+    return 0
+  fi
+  age=$(mirror_age)
+  if [ "$age" != never ] && [ "$age" -lt "$limit" ]; then
+    log "Pre-copy skipped ($why): the mirror is ${age} s old, younger than ${limit} s."
+    return 0
+  fi
+  if [ "$why" = install ]; then
+    log "Pre-copy before install: the mirror is ${age} s old (limit ${limit} s)."
+    run_precopy inline
+    release_inline_mirror
+    return 0
+  fi
+  start_job precopy
+  if [ "$why" = setup ]; then log "Started the pre-copy to $MIRROR_DATA in the background."; fi
 }
 
 # Takes the mirror lock on file descriptor 8. With "stop-jobs", it stops a background job that holds
@@ -599,22 +661,47 @@ archive_job() {
   archive_stopped_mirror
 }
 
-# The `precopy` job: copies the data volume to the mirror while the server runs, when the mirror is
-# older than MIRROR_REFRESH_SECONDS. A stopped mirror without an archive is archived first.
-precopy_job() {
-  local data started
+# Copies the data volume to the mirror while the server runs. $1 is "job" when this process is
+# only the copy: it yields the CPU and the disk, and it archives a stopped mirror that has no
+# archive. $1 is "inline" when an install continues in this process: the process stays at normal
+# priority, and only the live rsync yields. A failed inline copy does not stop the install.
+run_precopy() {
+  local kind=$1 data started result=0
   mirror_lock || { log "Another mirror job is running."; return 0; }
   printf '%s precopy\n' "$$" >"$MIRROR_JOB"
-  lower_priority
-  archive_stopped_mirror
-  mirror_stale || return 0
+  if [ "$kind" = job ]; then
+    lower_priority
+    archive_stopped_mirror
+    if ! mirror_stale; then
+      log "Pre-copy skipped (job): the mirror is $(mirror_age) s old, younger than ${MIRROR_REFRESH_SECONDS} s."
+      return 0
+    fi
+  fi
   data=$(volume_dir)
-  [ -n "$data" ] || fail "The data volume of $CONTAINER_NAME is not known."
+  if [ -z "$data" ]; then
+    if [ "$kind" = inline ]; then
+      log "The data volume of $CONTAINER_NAME is not known. The install continues with the final sync."
+      return 0
+    fi
+    fail "The data volume of $CONTAINER_NAME is not known."
+  fi
   log "Pre-copy of $data to $MIRROR_DATA while the server runs."
   started=$(now_ms)
-  sync_mirror "$data" live || fail "The pre-copy failed. The next one tries again."
+  sync_mirror "$data" live || result=$?
+  if [ "$result" -ne 0 ]; then
+    if [ "$kind" = inline ]; then
+      log "The pre-copy failed. The install continues with the final sync."
+      return 0
+    fi
+    fail "The pre-copy failed. The next one tries again."
+  fi
   set_state "$MIRROR_STATE" "live $(date +%s)"
   log "Pre-copy done in $(seconds $(($(now_ms) - started))) s."
+}
+
+# The `precopy` job. A stopped mirror without an archive is archived first.
+precopy_job() {
+  run_precopy job
 }
 
 # Succeeds when the account service is ready and publishes signing keys. On failure it sets
@@ -796,6 +883,8 @@ request() {
   fi
   if [ "$install" -eq 1 ]; then
     if [ "$result" -eq 0 ] && [ -e "$STATUS/staged.ready" ]; then
+      # One live copy when the mirror is older than the short limit, then the stopped final sync.
+      consider_precopy install "$MIRROR_INSTALL_SECONDS"
       (install_staged) || result=$?
     else
       # The app stopped its work for the install. Start it again on the same image.
@@ -935,12 +1024,9 @@ setup() {
     log "Run 'cd $STACK_DIR && docker compose up -d' once to give the container the update folders, when it does not have them."
   fi
   # The first copy to the mirror takes minutes on a large volume, so it starts now while the server
-  # runs. Later copies take only the changes.
+  # runs, when the mirror is missing or older than MIRROR_REFRESH_SECONDS.
   SELF=$INSTALLED
-  if container_running && mirror_stale; then
-    start_job precopy
-    log "Started the pre-copy to $MIRROR_DATA in the background."
-  fi
+  consider_precopy setup "$MIRROR_REFRESH_SECONDS"
 }
 
 main() {
