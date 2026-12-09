@@ -4,8 +4,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sourceText } from "@pokebots/i18n/source";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
 import { AgentComputerApi } from "../src/backend/agent-computer/agent-computer-api";
 import {
   type AgentComputerToolName,
@@ -23,6 +24,7 @@ import {
   decodeAgentComputerStatusFromMain,
 } from "../src/preload/agent-computer-decoding";
 import {
+  FIXTURE_ACCOUNT_KEY,
   FIXTURE_BILLING,
   FIXTURE_KEY,
   FIXTURE_LIVE,
@@ -97,6 +99,7 @@ try {
   checks.push("start/list/bash results, logs, exports and send redaction keep human bearer links private");
   const exhausted = JSON.stringify(await tool("computer_start", { context: "exhausted" }));
   assert.match(exhausted, /ALLOWANCE_EXHAUSTED/u);
+  assert.ok(exhausted.includes(sourceText("error.connector.agentComputerAllowanceExhausted")));
   assert.ok(!exhausted.includes("billing/demo-human-only"));
   assert.ok(!redactText(`log ${FIXTURE_BILLING}?t=signed`).includes("demo-human-only"));
   const hugeItem = (await tool("computer_bash", { id: "demo-machine", cmd: "huge" })).contentItems[0];
@@ -104,6 +107,32 @@ try {
   assert.equal(huge.truncated, true);
   assert.ok(huge.stdout.length <= 64 * 1024 && huge.stdout.endsWith("END"));
   assert.equal(fixture.requests.filter((request) => request.body.context === "exhausted").length, 1);
+  const accountApi = account.api.forAccount({
+    audience: "computer",
+    bearer: Effect.succeed(Redacted.make(FIXTURE_ACCOUNT_KEY)),
+  });
+  for (const [context, message] of [
+    [
+      "daily-exhausted",
+      sourceText("error.connector.agentComputerDailyAllowanceResetAt", { time: "2030-01-02 00:00:00" }),
+    ],
+    ["exhausted", sourceText("error.connector.agentComputerDailyAllowanceExhausted")],
+  ] as const) {
+    const result = await run(
+      handleAgentComputerTool(accountApi, {
+        tool: "computer_start",
+        arguments: { context },
+        workspacePath: workspace,
+        accountScoped: true,
+        approve: () => Effect.succeed(false),
+      }),
+    );
+    assert.equal(result.success, false);
+    assert.ok(textOf(result).includes(message));
+    assert.ok(!JSON.stringify(result).includes("demo-human-only"));
+  }
+  checks.push("Pokebots allowance exhaustion shows a validated reset or a daily reset, with no billing link");
+
   const large = JSON.parse(textOf(await tool("computer_start", { context: "render", size: "large" })));
   assert.equal(large.size, "large");
   assert.equal(large.billing.rate, 2.5);

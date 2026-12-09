@@ -26,6 +26,7 @@ export function serverSupportsCapability(
 ): boolean {
   if (
     (capability === "pokebots-integrations-v1" ||
+      capability === "computer-account-machines-v1" ||
       capability === "rooms-v1" ||
       capability === "home-agent-rules-v1" ||
       capability === "home-agent-rules-v2" ||

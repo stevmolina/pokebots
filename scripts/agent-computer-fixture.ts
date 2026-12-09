@@ -82,6 +82,16 @@ export async function startAgentComputerFixture() {
       });
     }
     if (path === "/api/v1/machines/start") {
+      if (account && body.context === "daily-exhausted")
+        return json(
+          {
+            error: {
+              code: "ALLOWANCE_EXHAUSTED",
+              message: "Your Pokebots allowance resets at 2030-01-02T00:00:00.000Z.",
+            },
+          },
+          402,
+        );
       if (body.context === "exhausted")
         return json({ error: { code: "ALLOWANCE_EXHAUSTED", message: `Upgrade at ${FIXTURE_BILLING}?t=signed` } }, 402);
       if (body.context === "malformed") return json({ id: 4 });

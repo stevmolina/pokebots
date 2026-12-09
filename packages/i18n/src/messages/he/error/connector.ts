@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "החיבור ל-GitHub פג תוקף. יש לחבר את GitHub מחדש.",
   "error.connector.githubFileUnreadable": "קובץ החיבור ל-GitHub אינו קריא.",
   "error.connector.githubFileTooLarge": "קובץ החיבור ל-GitHub גדול מדי.",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer אינו מחובר. יש לבקש מבעלי השרת או מאחד המנהלים להתחבר ל־Pokebots או להוסיף מפתח API בהגדרות השרת ← מחשבי ענן.",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer אינו מחובר. התחברו ל-Pokebots, או הוסיפו מפתח API בהגדרות השרת > מחשבי ענן.",
   "error.connector.linkDenied": "ההתחברות ל-Link נדחתה.",

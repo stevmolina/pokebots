@@ -148,6 +148,7 @@ interface HostServiceOptions {
   voiceDictionary?: ForwardedApiOptions["voiceDictionary"];
   agentComputer?: ForwardedApiOptions["agentComputer"];
   computerLiveView?: ForwardedApiOptions["computerLiveView"];
+  computerAccountCredential?: ForwardedApiOptions["computerAccountCredential"];
   passwordManagers?: ForwardedApiOptions["passwordManagers"];
   vault?: ForwardedApiOptions["vault"];
   providerHostSignIns?: ForwardedApiOptions["providerHostSignIns"];
@@ -541,6 +542,9 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.voiceDictionary === undefined ? {} : { voiceDictionary: options.voiceDictionary }),
       ...(options.agentComputer === undefined ? {} : { agentComputer: options.agentComputer }),
       ...(options.computerLiveView === undefined ? {} : { computerLiveView: options.computerLiveView }),
+      ...(options.computerAccountCredential === undefined
+        ? {}
+        : { computerAccountCredential: options.computerAccountCredential }),
       ...(options.passwordManagers === undefined ? {} : { passwordManagers: options.passwordManagers }),
       ...(options.vault === undefined ? {} : { vault: options.vault }),
       ...(options.providerHostSignIns === undefined ? {} : { providerHostSignIns: options.providerHostSignIns }),

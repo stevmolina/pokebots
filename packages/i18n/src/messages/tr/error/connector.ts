@@ -13,6 +13,8 @@ export const messages = {
   "error.connector.githubExpired": "GitHub bağlantısının süresi doldu. GitHub'a tekrar bağlanın.",
   "error.connector.githubFileUnreadable": "GitHub bağlantı dosyası okunamıyor.",
   "error.connector.githubFileTooLarge": "GitHub bağlantı dosyası çok büyük.",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer bağlı değil. Sunucu sahibinden veya bir yöneticiden Pokebots’ta oturum açmasını ya da Sunucu ayarları > Bulut bilgisayarlar bölümünde bir API anahtarı eklemesini iste.",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer bağlı değil. Pokebots'a giriş yapın veya Sunucu ayarları > Bulut bilgisayarlar bölümünde bir API anahtarı ekleyin.",
   "error.connector.onePasswordCliMissing":

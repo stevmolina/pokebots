@@ -4167,6 +4167,7 @@ export async function createApplicationServices({
     agentComputer,
     // Present, so the host advertises `computer-live-view-v1`: the Open live view button of a chat card.
     // An owner or admin opens the key's machines; each member opens the machines of their own account.
+    computerAccountCredential: memberComputerCredential,
     computerLiveView: (member, machineId) =>
       computerLiveViewUrl(
         agentComputer.api,

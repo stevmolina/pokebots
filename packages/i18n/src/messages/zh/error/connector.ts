@@ -13,6 +13,8 @@ export const messages = {
   "error.connector.githubExpired": "GitHub 连接已过期，请重新连接 GitHub。",
   "error.connector.githubFileUnreadable": "GitHub 连接文件无法读取。",
   "error.connector.githubFileTooLarge": "GitHub 连接文件过大。",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer 尚未连接。请服务器所有者或管理员登录 Pokebots，或在“服务器设置 > 云电脑”中添加 API 密钥。",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer 未连接。请登录 Pokebots，或在服务器设置 > 云电脑中添加 API 密钥。",
   // The 1Password connection: the CLI that creates the service account, the token and the stored file.

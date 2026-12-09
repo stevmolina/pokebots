@@ -13,7 +13,10 @@ import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent
 import { AGENT_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-admin-v1";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-backup-models-v1";
 import { agentColorsEvent } from "@pokebots/contracts/team-protocol/agent-colors-v1";
-import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
+import {
+  AGENT_COMPUTER_CAPABILITY,
+  COMPUTER_ACCOUNT_MACHINES_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-folders-v1";
@@ -2789,6 +2792,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageWhatsAppConnector: (serverId) => administers(serverId, WHATSAPP_CONNECTOR_CAPABILITY),
         canManagePasswordManagers: (serverId) => administers(serverId, PASSWORD_MANAGERS_CAPABILITY),
         canControlComputers: (serverId) => administers(serverId, COMPUTER_MANAGEMENT_CAPABILITY),
+        canListAccountComputers: (serverId) => administers(serverId, COMPUTER_ACCOUNT_MACHINES_CAPABILITY),
         canManageAgentComputer: (serverId) => administers(serverId, AGENT_COMPUTER_CAPABILITY),
         canManageVault: (serverId) => administers(serverId, VAULT_CAPABILITY),
         canImportVault: (serverId) => administers(serverId, VAULT_IMPORT_CAPABILITY),

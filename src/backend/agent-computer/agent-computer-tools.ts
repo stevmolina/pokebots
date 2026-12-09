@@ -139,6 +139,7 @@ export interface AgentComputerToolRequest {
   /** The calling agent's workspace, where `computer_get_file` saves. */
   workspacePath: string;
   accountScoped?: boolean;
+  signInMessage?: string;
   idempotencyKey?: string;
   /** Asks the user to approve a change, with `reason` as the question. True when approved. */
   approve: (reason: string) => Effect.Effect<boolean>;
@@ -281,7 +282,10 @@ export const handleAgentComputerTool = Effect.fn("AgentComputerTools.handle")(fu
         error instanceof z.ZodError
           ? failure(z.prettifyError(error))
           : "_tag" in error && error._tag === "AgentComputerFailed"
-            ? failure(`${error.code}: ${error.message}`, error.code)
+            ? failure(
+                `${error.code}: ${error.code === "NOT_CONNECTED" ? (request.signInMessage ?? error.message) : error.message}`,
+                error.code,
+              )
             : failure(error.message),
       ),
     ),

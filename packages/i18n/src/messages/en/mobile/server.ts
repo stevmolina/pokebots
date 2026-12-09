@@ -18,6 +18,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.computers.destroyDescription":
     "This permanently deletes the computer and all its files. Stop it to keep its data.",
 
+  "mobile.server.cloudComputers.accountMinutes":
+    "Your Pokebots account gives you daily minutes. You do not need an API key.",
   "mobile.server.cloudComputers.allowance": {
     one: "{count} minute left. Resets at {time}.",
     other: "{count} minutes left. Resets at {time}.",

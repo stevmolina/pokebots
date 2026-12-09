@@ -33,6 +33,7 @@ export interface ServerCloudComputersOptions {
 
 export function ServerCloudComputersPanel(props: {
   serverId: string;
+  accountMachines: boolean;
   api: AgentComputerPort;
   management?: boolean | undefined;
   openUrl: (url: string) => void;
@@ -72,12 +73,14 @@ export function ServerCloudComputersPanel(props: {
     generation++;
   });
 
-  async function loadMachines(serverId: string, current: number): Promise<void> {
+  async function loadMachines(serverId: string, current: number, connected: boolean): Promise<void> {
     try {
       const list = await api().machines(serverId);
-      const metadata = props.management
-        ? await api().manage({ operation: "list", target: "registry", size: "standard", confirm: "no" }, serverId)
-        : null;
+      if (current !== generation) return;
+      const metadata =
+        connected && props.management
+          ? await api().manage({ operation: "list", target: "registry", size: "standard", confirm: "no" }, serverId)
+          : null;
       if (current !== generation) return;
       setMachines(
         list.machines.map((machine) => ({
@@ -91,34 +94,36 @@ export function ServerCloudComputersPanel(props: {
     }
   }
 
-  function seen(next: AgentComputerStatus, serverId: string, current: number): void {
+  async function seen(next: AgentComputerStatus, serverId: string, current: number): Promise<void> {
     if (current !== generation) return;
     setScreenshot(null);
     setStatus(next);
     setStatusError(null);
     setMachines(null);
-    if (next.connected) void loadMachines(serverId, current);
-    else setMachines(null);
-  }
-
-  async function loadAllowance(serverId: string, current: number): Promise<void> {
+    setMachinesError(null);
+    setAllowance(null);
+    if (next.connected) {
+      await loadMachines(serverId, current, true);
+      return;
+    }
     try {
       const value = await api().allowance?.(serverId);
-      if (current === generation) setAllowance(value ?? null);
+      if (current !== generation || !value) return;
+      setAllowance(value);
+      if (props.accountMachines) await loadMachines(serverId, current, false);
     } catch {
-      if (current === generation) setAllowance(null);
+      // An unavailable account leaves the optional key form available.
     }
   }
 
   createEffect(
-    () => ({ serverId: props.serverId, api: props.api }),
+    () => ({ serverId: props.serverId, api: props.api, accountMachines: props.accountMachines }),
     ({ serverId, api }) => {
       const current = ++generation;
       setBusy(null);
       setScreenshot(null);
       setStatus(null);
       setAllowance(null);
-      void loadAllowance(serverId, current);
       setMachines(null);
       setStatusError(null);
       setMachinesError(null);
@@ -137,21 +142,9 @@ export function ServerCloudComputersPanel(props: {
     const current = ++generation;
     setBusy(key);
     try {
-      seen(await action(serverId), serverId, current);
+      await seen(await action(serverId), serverId, current);
     } catch (error) {
       if (current === generation) setStatusError(errorMessage(error, t("server.cloudComputers.statusFailed")));
-    } finally {
-      if (current === generation) setBusy(null);
-    }
-  }
-
-  async function refresh(): Promise<void> {
-    if (busy()) return;
-    const current = ++generation;
-    setBusy("refresh");
-    try {
-      await loadAllowance(props.serverId, current);
-      if (status()?.connected) await loadMachines(props.serverId, current);
     } finally {
       if (current === generation) setBusy(null);
     }
@@ -168,7 +161,7 @@ export function ServerCloudComputersPanel(props: {
       const result = await api().manage(input, serverId);
       if (current !== generation) return;
       setScreenshot(result.screenshot);
-      await loadMachines(serverId, current);
+      await loadMachines(serverId, current, true);
     } catch (error) {
       if (current === generation) setMachinesError(errorMessage(error, t("server.cloudComputers.loadFailed")));
     } finally {
@@ -180,10 +173,11 @@ export function ServerCloudComputersPanel(props: {
     <AgentComputerPanel
       builtIn={builtIn()}
       builtInRemote={props.remote}
-      onManage={props.management ? manage : undefined}
+      onManage={props.management && status()?.connected ? manage : undefined}
       screenshot={screenshot()}
       status={status()}
       allowance={allowance()}
+      accountMachines={props.accountMachines}
       statusError={statusError()}
       machines={machines()}
       machinesError={machinesError()}
@@ -191,7 +185,7 @@ export function ServerCloudComputersPanel(props: {
       onConnect={(apiKey) => void act("connect", (serverId) => api().connect(apiKey, serverId))}
       onTest={() => void act("test", (serverId) => api().test(serverId))}
       onDisconnect={() => void act("disconnect", (serverId) => api().disconnect(serverId))}
-      onRefresh={() => void refresh()}
+      onRefresh={() => void act("refresh", (serverId) => api().status(serverId))}
       onOpenLiveView={(url) => props.openUrl(url)}
       onGetKey={() => props.openUrl(AGENT_COMPUTER_KEYS_URL)}
     />

@@ -10,7 +10,7 @@ import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "./agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "./agent-backup-models-v1";
 import { AGENT_COLORS_CAPABILITY } from "./agent-colors-v1";
-import { AGENT_COMPUTER_CAPABILITY } from "./agent-computer-v1";
+import { AGENT_COMPUTER_CAPABILITY, COMPUTER_ACCOUNT_MACHINES_CAPABILITY } from "./agent-computer-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "./agent-create-operation-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "./agent-defaults-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "./agent-fast-mode-v1";
@@ -886,6 +886,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [VOICE_DICTIONARY_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
   [DEVICE_VIEW_CAPABILITY, POKEBOTS],
+  [COMPUTER_ACCOUNT_MACHINES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

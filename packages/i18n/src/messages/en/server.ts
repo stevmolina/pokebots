@@ -844,6 +844,7 @@ export const messages = defineMessages("server", {
   "server.settings.personalityLoadFailed": "Could not load the server personality.",
   "server.settings.cloudComputersTitle": "Cloud computers",
   "server.settings.cloudComputersDescription": "Let the agents start cloud Ubuntu computers with Agent Computer.",
+  "server.cloudComputers.accountMinutes": "Your Pokebots account gives you daily minutes. You do not need an API key.",
   "server.cloudComputers.allowance": {
     one: "{count} minute left. Resets at {time}.",
     other: "{count} minutes left. Resets at {time}.",

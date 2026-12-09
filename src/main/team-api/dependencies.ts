@@ -85,6 +85,7 @@ import type { Logger } from "@pokebots/logging";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
 import type { CrmPeopleOperations } from "../../backend/crm/crm-handle";
+import type { IntegrationCredential } from "../../backend/integration-credential";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import type { MessagingService } from "../../backend/messaging/messaging-service";
 import type { RoutineFlowsHandle } from "../../backend/routine-flows/routine-flows";
@@ -847,6 +848,7 @@ export interface TeamApiOptions {
   agentComputer?: TeamApiAgentComputer | undefined;
   /** `computer-live-view-v1`: the live view link of one machine that this member may open, or null. */
   computerLiveView?: TeamApiComputerLiveView | undefined;
+  computerAccountCredential?: ((memberId: string) => IntegrationCredential<"computer"> | undefined) | undefined;
   passwordManagers?: TeamApiPasswordManagers | undefined;
   vault?: TeamApiVault | undefined;
   providerHostSignIns?: TeamApiProviderHostSignIns | undefined;

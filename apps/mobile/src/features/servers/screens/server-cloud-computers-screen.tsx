@@ -6,7 +6,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Typography } from "heroui-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Image, Linking, View } from "react-native";
 import {
   SettingsContent,
@@ -39,7 +39,7 @@ export function ServerCloudComputersScreen() {
   if (!canManageAgentComputer(serverId) && canUsePokebotsIntegrations(serverId))
     return (
       <SettingsContent>
-        <ComputerAllowanceNote serverId={serverId} />
+        <MemberComputerAllowanceNote serverId={serverId} />
       </SettingsContent>
     );
   if (!canManageAgentComputer(serverId))
@@ -51,8 +51,7 @@ export function ServerCloudComputersScreen() {
   return <CloudComputerAccount key={serverId} serverId={serverId} />;
 }
 
-function ComputerAllowanceNote({ serverId }: { serverId: string }) {
-  const { t, format } = useText();
+function MemberComputerAllowanceNote({ serverId }: { serverId: string }) {
   const { agentComputer: api } = useMobileWorkspaceActions();
   const [allowance, setAllowance] = useState<AgentComputerAccountAllowance | null>(null);
   useEffect(() => {
@@ -68,7 +67,11 @@ function ComputerAllowanceNote({ serverId }: { serverId: string }) {
       active = false;
     };
   }, [api, serverId]);
-  if (!allowance) return null;
+  return allowance ? <ComputerAllowanceNote allowance={allowance} /> : null;
+}
+
+function ComputerAllowanceNote({ allowance }: { allowance: AgentComputerAccountAllowance }) {
+  const { t, format } = useText();
   return (
     <SettingsNote>
       {t("mobile.server.cloudComputers.allowance", {
@@ -82,7 +85,8 @@ function ComputerAllowanceNote({ serverId }: { serverId: string }) {
 function CloudComputerAccount({ serverId }: { serverId: string }) {
   const { t, errorMessage } = useText();
   const { agentComputer: api } = useMobileWorkspaceActions();
-  const { canControlComputers, canUsePokebotsIntegrations } = useMobileWorkspace();
+  const { canControlComputers, canListAccountComputers } = useMobileWorkspace();
+  const listAccountComputers = canListAccountComputers(serverId);
   const [context, setContext] = useState("");
   const [size, setSize] = useState<"standard" | "large">("standard");
   const [screenshots, setScreenshots] = useState<Record<string, string>>({});
@@ -91,21 +95,40 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
   const [showConnection, setShowConnection] = useState(false);
   const [state, setState] = useState<{
     status: AgentComputerStatus | null;
-    machines: AgentComputerMachine[];
+    allowance: AgentComputerAccountAllowance | null;
+    machines: AgentComputerMachine[] | null;
     error: string | null;
     busy: boolean;
-  }>({ status: null, machines: [], error: null, busy: false });
+  }>({ status: null, allowance: null, machines: null, error: null, busy: false });
   const [key, setKey] = useState("");
   const generation = useRef(0);
   const locked = useRef(false);
+  const readStatus = useCallback(
+    async (status: AgentComputerStatus, current: number) => {
+      if (current !== generation.current) return;
+      setState((value) => ({
+        ...value,
+        status,
+        allowance: null,
+        machines: null,
+        error: status.error,
+      }));
+      if (!status.connected) setScreenshots({});
+      const allowance = status.connected ? null : ((await api.allowance?.(serverId).catch(() => null)) ?? null);
+      if (current !== generation.current) return;
+      setState((value) => ({ ...value, allowance }));
+      const machines =
+        status.connected || (allowance && listAccountComputers) ? (await api.machines(serverId)).machines : null;
+      if (current === generation.current) setState({ status, allowance, machines, error: status.error, busy: false });
+    },
+    [api, serverId, listAccountComputers],
+  );
+
   useEffect(() => {
     const current = ++generation.current;
     void api
       .status(serverId)
-      .then(async (status) => {
-        const machines = status.connected ? (await api.machines(serverId)).machines : [];
-        if (current === generation.current) setState({ status, machines, error: null, busy: false });
-      })
+      .then((status) => readStatus(status, current))
       .catch((error: unknown) => {
         if (current === generation.current)
           setState((value) => ({ ...value, error: errorMessage(error, t("mobile.server.cloudComputers.failed")) }));
@@ -113,7 +136,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
     return () => {
       generation.current++;
     };
-  }, [api, serverId, errorMessage, t]);
+  }, [api, serverId, errorMessage, t, readStatus]);
 
   async function act(operation: () => Promise<AgentComputerStatus>) {
     if (locked.current) return;
@@ -121,17 +144,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
     const current = ++generation.current;
     setState((value) => ({ ...value, busy: true, error: null }));
     try {
-      const status = await operation();
-      if (current !== generation.current) return;
-      setState((value) => ({
-        ...value,
-        status,
-        machines: status.connected ? value.machines : [],
-        error: status.error,
-      }));
-      if (!status.connected) setScreenshots({});
-      const machines = status.connected ? (await api.machines(serverId)).machines : [];
-      if (current === generation.current) setState({ status, machines, error: status.error, busy: false });
+      await readStatus(await operation(), current);
     } catch (error) {
       if (current === generation.current)
         setState((value) => ({
@@ -160,12 +173,19 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
       setState((value) => ({ ...value, error: t("mobile.server.cloudComputers.failed") })),
     );
   }
+  const canManage = state.status?.connected === true && canControlComputers(serverId);
   return (
     <SettingsContent>
-      {state.status?.connected ? (
+      {state.allowance ? (
+        <>
+          <ComputerAllowanceNote allowance={state.allowance} />
+          <SettingsNote>{t("mobile.server.cloudComputers.accountMinutes")}</SettingsNote>
+        </>
+      ) : null}
+      {state.status?.connected || state.allowance ? (
         <>
           <View className="flex-row flex-wrap gap-2">
-            {canControlComputers(serverId) ? (
+            {canManage ? (
               <Button variant="secondary" onPress={() => setShowNew(!showNew)}>
                 {showNew ? t("common.cancel") : t("mobile.server.computers.new")}
               </Button>
@@ -174,7 +194,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
               {t("mobile.server.cloudComputers.refresh")}
             </Button>
           </View>
-          {showNew && canControlComputers(serverId) ? (
+          {showNew && canManage ? (
             <View className="gap-3 rounded-2xl bg-grouped p-3">
               <SheetFormField
                 label={t("mobile.server.computers.context")}
@@ -206,7 +226,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
               </SettingsRow>
             </View>
           ) : null}
-          {state.machines.length ? (
+          {state.machines?.length ? (
             state.machines.map((machine) => (
               <SettingsSection key={machine.id}>
                 <View className="gap-1 px-4 pt-3 pb-2">
@@ -224,7 +244,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
                     <Typography>{t("mobile.server.computers.liveView")}</Typography>
                   </SettingsRow>
                 ) : null}
-                {machine.status !== "running" && canControlComputers(serverId) ? (
+                {machine.status !== "running" && canManage ? (
                   <SettingsRow
                     disabled={state.busy}
                     disclosure={false}
@@ -249,7 +269,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
                     accessibilityLabel={t("mobile.server.computers.screenshot")}
                   />
                 ) : null}
-                {canControlComputers(serverId) ? (
+                {canManage ? (
                   <SettingsRow
                     expanded={machineDetails === machine.id}
                     onPress={() => setMachineDetails(machineDetails === machine.id ? null : machine.id)}
@@ -257,7 +277,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
                     <Typography>{t("mobile.server.computers.actions")}</Typography>
                   </SettingsRow>
                 ) : null}
-                {canControlComputers(serverId) && machineDetails === machine.id ? (
+                {canManage && machineDetails === machine.id ? (
                   <>
                     {machine.status === "running" ? (
                       <SettingsRow
@@ -316,9 +336,9 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
                 ) : null}
               </SettingsSection>
             ))
-          ) : (
+          ) : state.machines ? (
             <SettingsNote>{t("mobile.server.cloudComputers.empty")}</SettingsNote>
-          )}
+          ) : null}
         </>
       ) : null}
       {state.error ? <SettingsNote>{state.error}</SettingsNote> : null}
@@ -351,7 +371,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
             </SettingsRow>
           </SettingsSection>
         ) : null
-      ) : !canUsePokebotsIntegrations(serverId) ? (
+      ) : (
         <>
           <SheetFormField
             label={t("mobile.server.cloudComputers.apiKey")}
@@ -380,8 +400,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
             </SettingsRow>
           </SettingsSection>
         </>
-      ) : null}
-      <ComputerAllowanceNote serverId={serverId} />
+      )}
     </SettingsContent>
   );
 }

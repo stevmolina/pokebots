@@ -3095,7 +3095,16 @@ export class OpenBotToolRouter {
     const api = this.#agentComputer;
     if (!agent || !isAgentComputerTool(params.tool))
       return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
-    if (!api) return openBotToolFailure(sourceText("error.connector.agentComputerSignInNeeded"));
+    const [requester, another] = this.#turnRequesters(agent.id, params.turnId);
+    const needsAdmin =
+      requester !== undefined &&
+      !another &&
+      requester !== SIGNED_OUT_CHANNEL_MEMBER_ID &&
+      !this.#personCanAdminister(requester);
+    const signInMessage = sourceText(
+      needsAdmin ? "error.connector.agentComputerMemberSignInNeeded" : "error.connector.agentComputerSignInNeeded",
+    );
+    if (!api) return openBotToolFailure(signInMessage);
     const threadId = this.#conversation.publicThreadId(agent.id, params.threadId);
     const taskId = this.#tasks.taskForThread(threadId);
     const creator = taskId === null ? undefined : this.#tasks.scopedCodingCreator(agent.id, taskId);
@@ -3113,6 +3122,7 @@ export class OpenBotToolRouter {
       tool: params.tool,
       arguments: params.arguments,
       workspacePath: agent.workspacePath,
+      signInMessage,
       onStarted: (machineId) => this.#postComputerLiveViewCard(agent.id, threadId, params.turnId, machineId),
       approve: (reason) =>
         this.#attention

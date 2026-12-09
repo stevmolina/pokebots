@@ -128,7 +128,11 @@ import {
   AGENT_BACKUP_MODELS_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_COLORS_CAPABILITY, AGENT_COLORS_ROUTES } from "@pokebots/contracts/team-protocol/agent-colors-v1";
-import { AGENT_COMPUTER_CAPABILITY, AGENT_COMPUTER_ROUTES } from "@pokebots/contracts/team-protocol/agent-computer-v1";
+import {
+  AGENT_COMPUTER_CAPABILITY,
+  AGENT_COMPUTER_ROUTES,
+  COMPUTER_ACCOUNT_MACHINES_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@pokebots/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
@@ -2883,6 +2887,10 @@ async function runRouteChecks() {
       testMcpServer: () => Effect.succeed({ toolCount: 0, error: null }),
     },
     agentComputer,
+    computerAccountCredential: (memberId) =>
+      memberId === computerAccountMember
+        ? { audience: "computer", bearer: Effect.succeed(Redacted.make(FIXTURE_ACCOUNT_KEY)) }
+        : undefined,
     computerLiveView: (member, machineId) =>
       computerLiveViewUrl(
         agentComputer.api,
@@ -3889,6 +3897,28 @@ async function runRouteChecks() {
       "an admin disconnects Agent Computer and the host forgets the key",
       disconnected.status === 200 && field(disconnected.body, "connected") === false && agentComputer.key() === null,
       {},
+    );
+    const accountOptions = {
+      protocol: TEAM_PROTOCOL_V10,
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+        AGENT_COMPUTER_CAPABILITY,
+        COMPUTER_ACCOUNT_MACHINES_CAPABILITY,
+      ]),
+      token: adaToken,
+      json: {},
+    };
+    computerAccountMember = store.authenticateSession(adaToken)?.member.id ?? null;
+    const accountList = await call("POST", AGENT_COMPUTER_ROUTES.machines, accountOptions);
+    const legacyList = await call("POST", AGENT_COMPUTER_ROUTES.machines, options);
+    const deniedList = await call("POST", AGENT_COMPUTER_ROUTES.machines, { ...accountOptions, token: bobToken });
+    check(
+      "an admin with no key lists only their own account machines on a supported host",
+      accountList.status === 200 &&
+        list(field(accountList.body, "machines")).some((machine) => field(machine, "id") === "account-machine") &&
+        !accountList.text.includes(FIXTURE_ACCOUNT_KEY) &&
+        legacyList.status !== 200 &&
+        deniedList.status === 403,
+      { account: accountList.status, legacy: legacyList.status, denied: deniedList.status },
     );
     const wrongMethod = await call("GET", AGENT_COMPUTER_ROUTES.status, { ...options, json: undefined });
     check("Agent Computer wrong method keeps the dispatcher 404", wrongMethod.status === 404, {
