@@ -382,3 +382,100 @@
 .cloud-computer-account[open] summary {
   margin-block-end: var(--openbot-space-3);
 }
+
+.cloud-computers-settings {
+  display: contents;
+}
+
+.cloud-computers-page {
+  display: grid;
+  gap: var(--openbot-space-4);
+}
+
+.cloud-computers-heading {
+  margin: 0 0 var(--openbot-space-6);
+  font-size: var(--openbot-text-display);
+  line-height: var(--openbot-leading-display);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.cloud-computers-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-3);
+}
+
+.cloud-computers-toolbar .cloud-computers-filter {
+  flex: 1;
+  min-inline-size: 15ch;
+  font-size: var(--openbot-text-xl);
+}
+
+.cloud-computers-toolbar :is(.cloud-computers-filter, .ui-button) {
+  min-block-size: calc(var(--openbot-control-xl) + var(--openbot-space-1));
+  border-radius: var(--openbot-radius-lg);
+}
+
+.cloud-computers-page .cloud-computers {
+  gap: 0;
+  border-block-start: 1px solid var(--openbot-border-grouped);
+}
+
+.cloud-computers-page .cloud-computers > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  border-block-end: 1px solid var(--openbot-border-grouped);
+}
+
+.cloud-computers-page .cloud-computer {
+  min-block-size: calc(var(--openbot-space-8) * 2);
+  padding: var(--openbot-space-2) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.cloud-computers-page .cloud-computer .ui-button {
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control);
+}
+
+.cloud-computers-page .cloud-computer .ui-button:hover {
+  background: var(--openbot-bg-control-hover);
+}
+
+.cloud-computers-page .computer-details {
+  padding-block: calc(var(--openbot-space-6) - var(--openbot-space-0-5)) var(--openbot-space-3);
+  padding-inline-end: 0;
+}
+
+.cloud-computers-page > .agent-computer-form {
+  border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-control);
+}
+
+@media (max-width: 720px) {
+  .cloud-computers-heading {
+    margin-block-end: 0;
+  }
+
+  .cloud-computers-toolbar .cloud-computers-filter {
+    flex-basis: 100%;
+  }
+
+  .cloud-computers-toolbar .cloud-computers-filter + .ui-button {
+    margin-inline-start: auto;
+  }
+
+  .cloud-computers-page .cloud-computers > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cloud-computers-page .computer-details {
+    padding-block-start: 0;
+    padding-inline-start: calc(var(--openbot-space-2) + var(--openbot-space-3));
+  }
+}

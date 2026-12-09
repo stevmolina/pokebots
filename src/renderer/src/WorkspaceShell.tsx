@@ -10,7 +10,7 @@ import {
 } from "@pokebots/ui/features/servers/ServerConnectionNotice";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";
 import { useAgents } from "./features/agents/agents-context";
@@ -44,7 +44,7 @@ import { createHostRestartToasts, type HostRestartView, noteServerAgents } from 
 import { useUsage } from "./features/usage/usage-context";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
-import { useWindowPage } from "./features/window/window-page-context";
+import { useWindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { usePlatform } from "./platform";
 import { WorkspaceFrame } from "./WorkspaceFrame";
@@ -108,7 +108,13 @@ export function WorkspaceShell(props: {
     serversLoadFailed,
     refreshServers,
   } = useServers();
-  const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
+  const { remoteDesktopWorkspaceVisible, hideRemoteDesktopWorkspace } = useRemoteDesktop();
+  createEffect(
+    () => windowPageKind(windowPage.page()) === "standalone",
+    (standalone) => {
+      if (standalone && untrack(remoteDesktopWorkspaceVisible)) hideRemoteDesktopWorkspace();
+    },
+  );
   const agentDockPlacement = useAgentDockPlacement();
   /* The dock in the window keeps a column at the right edge, so it does not cover the panes. */
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
@@ -408,6 +414,7 @@ export function WorkspaceShell(props: {
           blockedServer={blockedRemoteServer()}
           onRetryServer={retryServerConnection}
           windowPage={windowPage.page()}
+          onCloseStandalone={usage.closeUsage}
           left={
             <Show when={!chatWindow}>
               <WorkspaceServerRail />

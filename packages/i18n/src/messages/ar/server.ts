@@ -815,6 +815,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "طبيعي",
   "server.settings.responseStyleClassic": "كلاسيكي",
   "server.settings.personalityLoadFailed": "تعذّر تحميل شخصية الخادم.",
+  "server.cloudComputers.search": "ابحث عن كمبيوتر",
+  "server.cloudComputers.new": "كمبيوتر جديد",
+  "server.cloudComputers.noMatch": "لا يوجد كمبيوتر يطابق البحث.",
+  "server.cloudComputers.unavailable": "أجهزة الكمبيوتر السحابية غير متاحة على هذا الخادم.",
   "server.settings.brainContext": "سياق الدماغ",
   "server.settings.brainContextEnable": "بدء المحادثات بسياق الدماغ",
   "server.settings.brainContextDescription":

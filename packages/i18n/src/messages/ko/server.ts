@@ -727,6 +727,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "자연형",
   "server.settings.responseStyleClassic": "클래식",
   "server.settings.personalityLoadFailed": "서버 성격을 불러올 수 없었어요.",
+  "server.cloudComputers.search": "컴퓨터 찾기",
+  "server.cloudComputers.new": "새 컴퓨터",
+  "server.cloudComputers.noMatch": "검색과 일치하는 컴퓨터가 없습니다.",
+  "server.cloudComputers.unavailable": "이 서버에서는 클라우드 컴퓨터를 사용할 수 없습니다.",
   "server.settings.brainContext": "브레인 컨텍스트",
   "server.settings.brainContextEnable": "브레인 컨텍스트로 채팅 시작",
   "server.settings.brainContextDescription":

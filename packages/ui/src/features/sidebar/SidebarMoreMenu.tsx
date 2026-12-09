@@ -55,7 +55,7 @@ export function SidebarMoreMenuItems(props: {
       </For>
       <Show when={props.pages.onComputers}>
         {(open) => (
-          <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+          <DropdownMenu.Item onSelectAfterClose={props.open(open())}>
             <Monitor class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("server.computers.title")}</span>
           </DropdownMenu.Item>
@@ -63,7 +63,7 @@ export function SidebarMoreMenuItems(props: {
       </Show>
       <Show when={props.pages.onRooms}>
         {(open) => (
-          <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+          <DropdownMenu.Item onSelectAfterClose={props.open(open())}>
             <MessageSquare class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("rooms.title")}</span>
           </DropdownMenu.Item>
@@ -71,7 +71,7 @@ export function SidebarMoreMenuItems(props: {
       </Show>
       <Show when={props.pages.onBrain}>
         {(open) => (
-          <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+          <DropdownMenu.Item onSelectAfterClose={props.open(open())}>
             <Brain class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("app.rail.brain")}</span>
           </DropdownMenu.Item>

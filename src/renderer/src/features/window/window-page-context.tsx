@@ -6,7 +6,7 @@ import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useUsage } from "../usage/usage-context";
 
-/** The pages that the chat sidebar opens. Each one fills the card beside the sidebar. */
+/** The pages that the chat sidebar opens. */
 export type WindowPage =
   | "agents"
   | "tasks"
@@ -16,6 +16,7 @@ export type WindowPage =
   | "library"
   | "rooms"
   | "brain"
+  | "cloud-computers"
   | "machines"
   | "crm"
   | "marketplace"
@@ -27,12 +28,13 @@ export type WindowPage =
  * How a page sits in the window. The tasks page shows in the middle pane, as the agents do. The settings
  * pages and the Marketplace show in a centered modal over the window: the sidebar and the conversation stay behind it. The
  * title of a schedule, workflows, usage, Library or pricing page goes in the top row of the
- * card. The chat sidebar stays beside every page.
+ * card. Rooms, Brain and Cloud Computers fill the workspace.
  */
-export type WindowPageKind = "agents" | "modal" | "titled";
+export type WindowPageKind = "agents" | "modal" | "titled" | "standalone";
 
 export function windowPageKind(page: WindowPage): WindowPageKind {
   if (page === "settings" || page === "server-settings" || page === "marketplace") return "modal";
+  if (page === "rooms" || page === "brain" || page === "cloud-computers") return "standalone";
   return page === "agents" || page === "tasks" ? "agents" : "titled";
 }
 
@@ -223,15 +225,20 @@ const context = createSimpleContext({
         const serverId = activeServerId();
         if (serverId) usage.openLibrary(serverId, source);
       },
-      openRooms(source: HTMLElement | null) {
+      openRooms(source: HTMLElement | null = null) {
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openRooms(serverId, source);
       },
-      openBrain(source: HTMLElement | null) {
+      openBrain(source: HTMLElement | null = null) {
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openBrain(serverId, source);
+      },
+      openCloudComputers(source: HTMLElement | null = null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openCloudComputers(serverId, source);
       },
       openMachines(source: HTMLElement | null) {
         const serverId = activeServerId();

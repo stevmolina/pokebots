@@ -255,7 +255,7 @@ export function SidebarProfileMenu(props: {
                 </For>
                 <Show when={props.pages.onComputers}>
                   {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
                       <Monitor class="agent-context-icon size-4" aria-hidden="true" />
                       <span>{t("server.computers.title")}</span>
                     </DropdownMenu.Item>
@@ -263,7 +263,7 @@ export function SidebarProfileMenu(props: {
                 </Show>
                 <Show when={props.pages.onRooms}>
                   {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
                       <MessageSquare class="agent-context-icon size-4" aria-hidden="true" />
                       <span>{t("rooms.title")}</span>
                     </DropdownMenu.Item>
@@ -271,7 +271,7 @@ export function SidebarProfileMenu(props: {
                 </Show>
                 <Show when={props.pages.onBrain}>
                   {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
                       <Brain class="agent-context-icon size-4" aria-hidden="true" />
                       <span>{t("app.rail.brain")}</span>
                     </DropdownMenu.Item>

@@ -679,6 +679,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Natural",
   "server.settings.responseStyleClassic": "Clásico",
   "server.settings.personalityLoadFailed": "No se pudo cargar la personalidad del servidor.",
+  "server.cloudComputers.search": "Buscar computadora",
+  "server.cloudComputers.new": "Nueva computadora",
+  "server.cloudComputers.noMatch": "Ninguna computadora coincide con la búsqueda.",
+  "server.cloudComputers.unavailable": "Las computadoras en la nube no están disponibles en este servidor.",
   "server.machines.title": "Máquinas",
   "server.machines.summary": {
     one: "{agents} en {count} máquina",

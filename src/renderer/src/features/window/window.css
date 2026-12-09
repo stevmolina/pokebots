@@ -18,6 +18,70 @@
   grid-column: -2;
 }
 
+.app-frame[data-window-page-kind="standalone"]
+  > :is(
+    .sidebar,
+    .server-rail,
+    .left-panel-resizer,
+    .app-frame-panes,
+    .agent-dock,
+    .web-phone-tab-bar,
+    .web-phone-drawer-scrim
+  ) {
+  display: none;
+}
+
+.standalone-tool-page {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  background: var(--openbot-bg-canvas);
+}
+
+.standalone-tool-page:focus {
+  outline: none;
+}
+
+.standalone-tool-content {
+  block-size: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+.standalone-tool-column {
+  inline-size: min(calc(100% - 2 * var(--openbot-space-4)), 924px);
+  min-block-size: 100%;
+  margin-inline: auto;
+  padding-block: var(--openbot-space-6);
+  color: var(--openbot-text-primary);
+}
+
+.standalone-tool-close.ui-icon-button {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: max(var(--openbot-space-6), env(safe-area-inset-top));
+  inset-inline-end: max(var(--openbot-space-6), env(safe-area-inset-right));
+  border-radius: var(--openbot-radius-pill);
+}
+
+@container (width < 1080px) {
+  .standalone-tool-column {
+    padding-block-start: calc(var(--openbot-space-8) + var(--openbot-space-8));
+  }
+}
+
+@media (max-width: 720px) {
+  .standalone-tool-close.ui-icon-button {
+    inset-inline-end: max(var(--openbot-space-4), env(safe-area-inset-right));
+  }
+}
+
+@media (width < 1080px) {
+  .standalone-tool-column {
+    padding-block-start: max(calc(var(--openbot-space-8) + var(--openbot-space-8)), env(safe-area-inset-top));
+  }
+}
+
 /* The macOS window buttons sit at the top left of the window. The open chat sidebar starts its top row
  * after them. A closed sidebar takes no column, so the header of the chat or page starts after them
  * and its sidebar toggle sits right of them. The web frame has the macOS class but no buttons, and a

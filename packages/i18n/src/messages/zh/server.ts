@@ -707,6 +707,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "自然",
   "server.settings.responseStyleClassic": "经典",
   "server.settings.personalityLoadFailed": "无法加载服务器个性。",
+  "server.cloudComputers.search": "查找计算机",
+  "server.cloudComputers.new": "新建计算机",
+  "server.cloudComputers.noMatch": "没有符合搜索条件的计算机。",
+  "server.cloudComputers.unavailable": "此服务器无法使用云计算机。",
   "server.settings.brainContext": "大脑上下文",
   "server.settings.brainContextEnable": "用大脑上下文开始聊天",
   "server.settings.brainContextDescription":

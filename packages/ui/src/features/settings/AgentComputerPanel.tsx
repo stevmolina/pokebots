@@ -17,6 +17,7 @@ import {
   ItemDescription,
   ItemGroup,
   ItemTitle,
+  Plus,
   RefreshCw,
   SettingsSection,
   Text,
@@ -29,6 +30,7 @@ import { type CloudComputer, CloudComputerList } from "../servers/CloudComputerL
 import { type ComputerAction, ComputerStartForm } from "../servers/ComputerControls";
 
 export interface AgentComputerPanelProps {
+  standalone?: boolean | undefined;
   /** Null until the first read answers. */
   status: AgentComputerStatus | null;
   allowance?: AgentComputerAccountAllowance | null;
@@ -61,6 +63,8 @@ export interface AgentComputerPanelProps {
 export function AgentComputerPanel(props: AgentComputerPanelProps) {
   const { t, format } = useText();
   const [key, setKey] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [newComputer, setNewComputer] = createSignal(false);
   const connected = () => props.status?.connected === true;
   const allowance = () => (connected() ? null : props.allowance);
   const allowanceDescription = () => {
@@ -72,8 +76,98 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
         })
       : t("server.cloudComputers.listDescription");
   };
-  return (
+  const canList = () => connected() || props.accountMachines;
+  const filtered = () => {
+    const machines = props.machines ?? [];
+    const search = query().trim().toLowerCase();
+    return search ? machines.filter((machine) => machine.context.toLowerCase().includes(search)) : machines;
+  };
+  const refresh = () => (
+    <Button
+      type="button"
+      size={props.standalone ? "default" : "sm"}
+      variant="ghost"
+      loading={props.busy === "refresh"}
+      disabled={Boolean(props.busy)}
+      onClick={props.onRefresh}
+    >
+      <RefreshCw aria-hidden="true" />
+      {t("server.cloudComputers.refresh")}
+    </Button>
+  );
+  const machinesList = () => (
     <>
+      <Show when={props.screenshot}>
+        {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
+      </Show>
+      <Show when={canList()}>
+        <Show when={props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+        <Show when={props.machines}>
+          <Show
+            when={filtered().length > 0}
+            fallback={
+              <Text variant="caption" tone="muted" role="status">
+                {t(props.machines?.length ? "server.cloudComputers.noMatch" : "server.cloudComputers.empty")}
+              </Text>
+            }
+          >
+            <CloudComputerList
+              machines={filtered()}
+              busy={Boolean(props.busy)}
+              onManage={props.onManage}
+              onOpenLiveView={props.onOpenLiveView}
+            />
+          </Show>
+        </Show>
+      </Show>
+    </>
+  );
+  return (
+    <div class={props.standalone ? "cloud-computers-page" : "cloud-computers-settings"}>
+      <Show when={props.standalone}>
+        <h1 class="cloud-computers-heading">{t("server.cloudComputers.title")}</h1>
+      </Show>
+      <Show when={props.standalone && (connected() || allowance())}>
+        <div class="cloud-computers-toolbar">
+          <Show when={canList()}>
+            <Input
+              class="cloud-computers-filter"
+              type="search"
+              size="lg"
+              aria-label={t("server.cloudComputers.search")}
+              placeholder={t("server.cloudComputers.search")}
+              value={query()}
+              onValueChange={setQuery}
+            />
+          </Show>
+          {refresh()}
+          <Show when={props.onManage}>
+            <Button
+              type="button"
+              size="default"
+              aria-expanded={newComputer() ? "true" : "false"}
+              onClick={() => setNewComputer((open) => !open)}
+            >
+              <Plus aria-hidden="true" />
+              {t("server.cloudComputers.new")}
+            </Button>
+          </Show>
+        </div>
+        <Show when={newComputer() && props.onManage}>
+          {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
+        </Show>
+        {machinesList()}
+        <Show when={allowance()}>
+          <Text variant="caption" tone="muted">
+            {allowanceDescription()} {t("server.cloudComputers.accountMinutes")}
+          </Text>
+        </Show>
+      </Show>
+      <Show when={props.standalone && !props.status && !props.statusError}>
+        <Text variant="caption" tone="muted" role="status">
+          {t("common.loading")}
+        </Text>
+      </Show>
       <Show when={props.builtIn}>
         {(entry) => (
           <SettingsSection title={t("marketplace.builtIn.title")} description={t("marketplace.builtIn.description")}>
@@ -93,23 +187,11 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           </SettingsSection>
         )}
       </Show>
-      <Show when={connected() || allowance()}>
+      <Show when={!props.standalone && (connected() || allowance())}>
         <SettingsSection
           title={t("server.cloudComputers.title")}
           description={allowanceDescription()}
-          actions={
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              loading={props.busy === "refresh"}
-              disabled={Boolean(props.busy)}
-              onClick={() => props.onRefresh()}
-            >
-              <RefreshCw aria-hidden="true" />
-              {t("server.cloudComputers.refresh")}
-            </Button>
-          }
+          actions={refresh()}
         >
           <Show when={allowance()}>
             <Text variant="caption" tone="muted">
@@ -119,31 +201,7 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           <Show when={connected() && props.onManage}>
             {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
           </Show>
-          <Show when={props.screenshot}>
-            {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
-          </Show>
-          <Show when={connected() || props.accountMachines}>
-            <Show when={props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-            <Show when={props.machines}>
-              {(machines) => (
-                <Show
-                  when={machines().length > 0}
-                  fallback={
-                    <Text variant="caption" tone="muted">
-                      {t("server.cloudComputers.empty")}
-                    </Text>
-                  }
-                >
-                  <CloudComputerList
-                    machines={machines()}
-                    busy={Boolean(props.busy)}
-                    onManage={props.onManage}
-                    onOpenLiveView={props.onOpenLiveView}
-                  />
-                </Show>
-              )}
-            </Show>
-          </Show>
+          {machinesList()}
         </SettingsSection>
       </Show>
       <details class="cloud-computer-account" open={!connected() || Boolean(props.statusError || props.status?.error)}>
@@ -223,6 +281,6 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
         </ItemGroup>
       </details>
-    </>
+    </div>
   );
 }

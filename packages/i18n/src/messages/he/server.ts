@@ -758,6 +758,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "טבעי",
   "server.settings.responseStyleClassic": "קלאסי",
   "server.settings.personalityLoadFailed": "לא ניתן לטעון את אישיות השרת.",
+  "server.cloudComputers.search": "חיפוש מחשב",
+  "server.cloudComputers.new": "מחשב חדש",
+  "server.cloudComputers.noMatch": "לא נמצא מחשב שתואם לחיפוש.",
+  "server.cloudComputers.unavailable": "מחשבי ענן אינם זמינים בשרת הזה.",
   "server.settings.brainContext": "הקשר מהמוח",
   "server.settings.brainContextEnable": "להתחיל צ'אטים עם הקשר מהמוח",
   "server.settings.brainContextDescription":

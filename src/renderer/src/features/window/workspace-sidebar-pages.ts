@@ -116,7 +116,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
   const current = (): SidebarPage | null => {
     const page = windowPage.page();
     if (page === "agents") return layout.sidebarView() === "routines" ? "routines" : "chats";
-    return page === "server-settings" || page === "pricing" ? null : page;
+    return page === "server-settings" || page === "pricing" || page === "cloud-computers" ? null : page;
   };
   const help = createHelpMenu({
     version: () => whatsNew.state.version,
@@ -141,17 +141,14 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     onLibrary: serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined,
     onMachines: windowPage.openMachines,
     onComputers: serverCanAdminister(activeServer(), AGENT_COMPUTER_CAPABILITY)
-      ? () => {
-          const server = activeServer();
-          if (server) serverSettings.openServerSettings(server.id, null, "cloud-computers");
-        }
+      ? windowPage.openCloudComputers
       : undefined,
     onRooms:
       serverCanAdminister(activeServer(), ROOMS_CAPABILITY) ||
       serverSupportsCapability(activeServer(), POKEBOTS_INTEGRATIONS_CAPABILITY)
-        ? () => windowPage.openRooms(null)
+        ? windowPage.openRooms
         : undefined,
-    onBrain: () => windowPage.openBrain(null),
+    onBrain: windowPage.openBrain,
     onProviders: openProviders(),
     onCrm: crmShown() ? (button) => windowPage.openCrm(button) : undefined,
     onMarketplace: () => {

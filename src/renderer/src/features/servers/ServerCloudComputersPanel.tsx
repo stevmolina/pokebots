@@ -3,13 +3,17 @@ import type {
   AgentComputerStatus,
   ComputerManagementInput,
   IntegrationStatus,
+  ServerSummary,
 } from "@pokebots/contracts/ipc";
+import { COMPUTER_ACCOUNT_MACHINES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
+import { Alert } from "@pokebots/ui";
 import type { MarketplaceBuiltIn } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { CloudComputer } from "@pokebots/ui/features/servers/CloudComputerList";
 import { AgentComputerPanel } from "@pokebots/ui/features/settings/AgentComputerPanel";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { serverSupportsCapability } from "./server-capabilities";
 
 /** Where a person makes an Agent Computer API key. */
 const AGENT_COMPUTER_KEYS_URL = "https://computer.mcpbox.dev/keys";
@@ -31,8 +35,33 @@ export interface ServerCloudComputersOptions {
   remote?: boolean | undefined;
 }
 
+export function ServerCloudComputersPage(props: {
+  server: ServerSummary | undefined;
+  options: ServerCloudComputersOptions | undefined;
+}) {
+  const { t } = useText();
+  const target = () => {
+    const server = props.server;
+    const options = props.options;
+    return server && options ? { server, options } : undefined;
+  };
+  return (
+    <Show when={target()} fallback={<Alert tone="danger">{t("server.cloudComputers.unavailable")}</Alert>}>
+      {(target) => (
+        <ServerCloudComputersPanel
+          {...target().options}
+          serverId={target().server.id}
+          accountMachines={serverSupportsCapability(target().server, COMPUTER_ACCOUNT_MACHINES_CAPABILITY)}
+          standalone
+        />
+      )}
+    </Show>
+  );
+}
+
 export function ServerCloudComputersPanel(props: {
   serverId: string;
+  standalone?: boolean | undefined;
   accountMachines: boolean;
   api: AgentComputerPort;
   management?: boolean | undefined;
@@ -171,6 +200,7 @@ export function ServerCloudComputersPanel(props: {
 
   return (
     <AgentComputerPanel
+      standalone={props.standalone}
       builtIn={builtIn()}
       builtInRemote={props.remote}
       onManage={props.management && status()?.connected ? manage : undefined}

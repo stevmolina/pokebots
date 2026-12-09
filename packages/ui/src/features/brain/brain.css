@@ -6,11 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--openbot-space-4);
-  max-inline-size: 760px;
-  block-size: 100%;
-  margin-inline: auto;
-  padding: var(--openbot-space-6);
-  overflow: auto;
+  min-inline-size: 0;
   color: var(--openbot-text-primary);
 }
 .brain-panel h1,
@@ -20,7 +16,9 @@
   font-weight: 500;
 }
 .brain-panel h1 {
-  font-size: var(--openbot-text-xl);
+  font-size: var(--openbot-text-display);
+  line-height: var(--openbot-leading-display);
+  font-weight: var(--openbot-weight-semibold);
 }
 .brain-panel h2 {
   font-size: var(--openbot-text-lg);
@@ -42,6 +40,7 @@
   justify-content: space-between;
   gap: var(--openbot-space-3);
   flex-wrap: wrap;
+  padding-block-end: var(--openbot-space-6);
 }
 .brain-title {
   display: flex;
@@ -61,7 +60,9 @@
   min-inline-size: 0;
 }
 .brain-header-actions select {
-  max-inline-size: 220px;
+  inline-size: auto;
+  min-inline-size: min(100%, 156px);
+  max-inline-size: min(100%, 220px);
 }
 
 .brain-tabs {
@@ -134,9 +135,9 @@
   align-items: flex-start;
   gap: var(--openbot-space-1-5);
   block-size: auto;
-  padding: var(--openbot-space-3) var(--openbot-space-2);
+  padding: var(--openbot-space-4);
   border-radius: 0;
-  border-block-end: 1px solid var(--openbot-border);
+  border-block-end: 1px solid var(--openbot-border-grouped);
   white-space: normal;
   text-align: start;
 }
@@ -153,8 +154,10 @@
   color: var(--openbot-text-muted);
 }
 .brain-row-title {
+  color: var(--openbot-text-primary);
   overflow-wrap: anywhere;
   font-weight: 400;
+  font-size: var(--openbot-text-lg);
   line-height: var(--openbot-leading-md);
 }
 .brain-row-snippet {
@@ -308,8 +311,8 @@
 }
 
 @media (max-width: 720px) {
-  .brain-panel {
-    padding: var(--openbot-space-4);
+  .brain-header {
+    padding-block-end: 0;
   }
   .brain-header-actions {
     inline-size: 100%;
@@ -323,23 +326,10 @@
 }
 
 @media (min-width: 721px) {
-  .brain-panel {
-    max-inline-size: 960px;
-  }
-
-  .brain-list {
-    gap: var(--openbot-space-2);
-  }
-
-  .brain-row.ui-button,
   .brain-detail {
     border: 1px solid var(--openbot-border);
     border-radius: var(--openbot-radius-lg);
     background: var(--openbot-bg-control);
     padding: var(--openbot-space-4);
-  }
-
-  .brain-row.ui-button:hover {
-    border-color: var(--openbot-border-focus);
   }
 }

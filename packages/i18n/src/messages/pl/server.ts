@@ -720,6 +720,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Naturalny",
   "server.settings.responseStyleClassic": "Klasyczny",
   "server.settings.personalityLoadFailed": "Nie udało się wczytać osobowości serwera.",
+  "server.cloudComputers.search": "Znajdź komputer",
+  "server.cloudComputers.new": "Nowy komputer",
+  "server.cloudComputers.noMatch": "Żaden komputer nie pasuje do wyszukiwania.",
+  "server.cloudComputers.unavailable": "Komputery w chmurze są niedostępne na tym serwerze.",
   "server.settings.brainContext": "Kontekst mózgu",
   "server.settings.brainContextEnable": "Zaczynaj czaty z kontekstem mózgu",
   "server.settings.brainContextDescription":
