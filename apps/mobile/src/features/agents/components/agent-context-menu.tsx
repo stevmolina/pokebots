@@ -250,7 +250,8 @@ export function AgentContextMenuLink({
 }) {
   const agentContextMenu = useAgentContextMenu(agent);
   return (
-    <Link href={href} asChild>
+    // Expo Router keeps an open preview tied to its URL. A new Done reply can change that URL.
+    <Link key={Link.resolveHref(href)} href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
       {preview}
       {agentContextMenu}
