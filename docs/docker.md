@@ -443,15 +443,21 @@ as `0.73.0+<commit>`, and "Update ready: build <commit>".
 
 The backup is a mirror of the data volume, `BACKUP_DIR/openbot-<BACKUP_NAME>-mirror/data` (root
 only), on the same disk. It needs about as much free space as the volume. While a build is staged, a
-background job (`openbot-vps-update precopy`, the transient unit `openbot-vps-update-precopy`, at the
-lowest CPU and disk priority) copies the volume to the mirror with rsync while the server runs, when
-the mirror is older than `MIRROR_REFRESH_SECONDS` (600). The first copy takes minutes; later copies
-take only the changes. The mirror leaves out download caches, such as the Bun, npm and Playwright
+background job (`openbot-vps-update precopy`, the transient unit `openbot-vps-update-precopy`) copies
+the volume to the mirror with rsync while the server runs. A stage tick starts that job only when the
+mirror has no complete copy, or the copy is older than `MIRROR_REFRESH_SECONDS` (21600, 6 hours). A
+younger mirror logs one skip line. One new staged build therefore causes at most one pre-copy, plus
+one refresh each 6 hours while it waits. Both durations can be set in the environment. The live
+rsync runs under `ionice -c 3` and `nice -n 19` when those tools exist. The first copy takes minutes;
+later copies take only the changes. The mirror leaves out download caches, such as the Bun, npm and Playwright
 caches and the Chromium caches (`BACKUP_EXCLUDES` in the script has the list and the reasons). It
 keeps all user data: agent folders, databases, provider state, sessions and browser logins.
 
 When a person selects Install, the app tells the clients that the server restarts, stops its work and
-writes `update-install`. The host then:
+writes `update-install`. Before the host stops the container, and when the mirror is older than
+`MIRROR_INSTALL_SECONDS` (600), it runs one pre-copy while the server still runs. A younger mirror
+skips that copy and logs the reason.
+The host then:
 
 1. takes the staged image without a new download, so it installs the build that the app showed
    (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
@@ -459,7 +465,8 @@ writes `update-install`. The host then:
 2. stops a pre-copy or archive job that runs, tags the running image `openbot-vps:previous` and stops
    the container;
 3. syncs the changes since the pre-copy to the mirror (the final sync). The container is stopped, so
-   the copy is consistent, also for SQLite with its `-wal` and `-shm` files. It runs one rsync for
+   the copy is consistent, also for SQLite with its `-wal` and `-shm` files. The final sync stays at
+   normal priority. It runs one rsync for
    each folder in `OpenBot/Agents/<agent>/`, one for each other folder at the root of the volume and
    one for the rest, `SYNC_JOBS` (the CPU count) at once. It leaves out the `node_modules` folders in
    agent folders: only a package manager that an agent runs writes them, never Pokebots, and they are

@@ -413,6 +413,14 @@ async function main(): Promise<void> {
       `${mirroredData.length} of ${USER_FILES.length + 1} files`,
     );
 
+    // The same staged build on the next tick must not start another full pre-copy.
+    result = script("stage");
+    check(
+      "a later stage skips the pre-copy while the mirror is young",
+      result.status === 0 && result.stderr.includes("Pre-copy skipped (stage):"),
+      `exit ${result.status}: ${result.stderr.trim().split("\n").filter((line) => line.includes("Pre-copy")).at(-1) ?? result.stderr.trim().split("\n").at(-1)}`,
+    );
+
     // `stage` with an older build removes the offer.
     await setRegistry(OLDER);
     result = script("stage");
