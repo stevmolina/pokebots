@@ -9,6 +9,9 @@ import type { MarketplaceApp } from "./marketplace-model";
  */
 export type BuiltInId = "brain" | "rooms" | "computer";
 
+// The manual Second Brain connection in the Marketplace catalog.
+export const SECOND_BRAIN_MARKETPLACE_SLUG = "second-brain";
+
 export const BUILT_IN_IDS: readonly BuiltInId[] = ["brain", "rooms", "computer"];
 
 /** One built-in integration and whether it works now, from the host's integration status. */

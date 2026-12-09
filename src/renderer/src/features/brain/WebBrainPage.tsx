@@ -8,7 +8,7 @@ import {
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { listMcpServers } from "@pokebots/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
-import { BrainPanel } from "@pokebots/ui/features/brain/BrainPanel";
+import { BrainPanel, BrainUpdateRequired } from "@pokebots/ui/features/brain/BrainPanel";
 import { Effect } from "effect";
 import { createEffect, createSignal, Show } from "solid-js";
 
@@ -21,7 +21,21 @@ function brainRequestJson(input: BrainRequest): { [key: string]: TeamProtocolV2J
   return json;
 }
 
-export function WebBrainPage(props: { request: TeamApiRequest; onConnect: () => void; builtIn: boolean }) {
+export function WebBrainPage(props: {
+  request: TeamApiRequest;
+  onConnect: () => void;
+  builtIn: boolean;
+  supported: boolean;
+  canUpdate: boolean;
+}) {
+  return (
+    <Show when={props.supported} fallback={<BrainUpdateRequired canUpdate={props.canUpdate} />}>
+      <ConnectedServerBrain request={props.request} onConnect={props.onConnect} builtIn={props.builtIn} />
+    </Show>
+  );
+}
+
+function ConnectedServerBrain(props: { request: TeamApiRequest; onConnect: () => void; builtIn: boolean }) {
   const [connection, setConnection] = createSignal<string | null>(null);
   const isBrain = (row: McpServerConfig) => {
     if (row.transport !== "http") return false;

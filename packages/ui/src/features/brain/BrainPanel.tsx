@@ -47,6 +47,7 @@ export interface BrainPanelProps {
 }
 interface BrainPanelState {
   brains: NonNullable<BrainResponse["brains"]>;
+  brainsLoaded: boolean;
   brain: string;
   tab: BrainTab;
   query: string;
@@ -74,10 +75,24 @@ const slug = (name: string) =>
     .replace(/[^a-z0-9.]+/g, "-")
     .replace(/^-+|-+$/g, "") || "file";
 
+export function BrainUpdateRequired(props: { canUpdate: boolean }) {
+  const { t } = useText();
+  return (
+    <section class="brain-panel">
+      <div class="brain-empty">
+        <Brain aria-hidden="true" />
+        <h1>{t("brain.title")}</h1>
+        <p>{props.canUpdate ? t("brain.updateRequired") : t("brain.updateRequiredMember")}</p>
+      </div>
+    </section>
+  );
+}
+
 export function BrainPanel(props: BrainPanelProps) {
   const { t, format, errorMessage } = useText();
   const [state, setState] = createStore<BrainPanelState>({
     brains: [],
+    brainsLoaded: false,
     brain: "",
     tab: "facts",
     query: "",
@@ -208,7 +223,7 @@ export function BrainPanel(props: BrainPanelProps) {
     const brains = data?.brains;
     if (!brains) return;
     setState((draft) => {
-      Object.assign(draft, { brains, brain: brains[0]?.id ?? "" });
+      Object.assign(draft, { brains, brainsLoaded: true, brain: brains[0]?.id ?? "" });
     });
     await loadTab(state.tab);
   }
@@ -467,8 +482,16 @@ export function BrainPanel(props: BrainPanelProps) {
             </div>
           </div>
         </Show>
-        <Show when={state.brains.length === 0 && !state.busy && !state.error}>
+        <Show when={state.brainsLoaded && state.brains.length === 0 && !state.busy && !state.error}>
           <p class="brain-hint">{t("brain.noBrains")}</p>
+          <div class="brain-actions">
+            <Button size="sm" onClick={() => safeLink("https://brain.mcpbox.dev")}>
+              {t("brain.openSite")}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void loadBrains()}>
+              {t("brain.retry")}
+            </Button>
+          </div>
         </Show>
         <Show when={state.result}>
           {(result) => (

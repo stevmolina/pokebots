@@ -1,4 +1,4 @@
-import { BrainPanel } from "@pokebots/ui/features/brain/BrainPanel";
+import { BrainPanel, BrainUpdateRequired } from "@pokebots/ui/features/brain/BrainPanel";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { mockBrainRequest } from "../src/preview/mock-brain";
 
@@ -26,3 +26,16 @@ export const Disconnected: Story = {
   ),
 };
 export const Phone: Story = { ...Connected, globals: { viewport: { value: "mobile1", isRotated: false } } };
+
+export const ZeroBrains: Story = {
+  render: () => (
+    <BrainPanel
+      connectionId="demo-brain"
+      request={async () => ({ brains: [] })}
+      onConnect={() => undefined}
+      onOpenLink={() => undefined}
+    />
+  ),
+};
+
+export const UnsupportedServer: Story = { render: () => <BrainUpdateRequired canUpdate={false} /> };

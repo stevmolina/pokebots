@@ -5,7 +5,12 @@ export const messages = defineMessages("brain", {
   "brain.connectBody": "Connect Second Brain to search facts, read sources, and keep decisions.",
   "brain.connect": "Connect",
   "brain.pick": "Choose a brain",
-  "brain.noBrains": "No brains found. Connect a brain repository, then try again.",
+  "brain.updateRequired": "Update your server to the latest version of Pokebots to use Brain.",
+  "brain.updateRequiredMember":
+    "Ask the server owner or an admin to update Pokebots to the latest version to use Brain.",
+  "brain.noBrains":
+    "No brains yet. Create one at brain.mcpbox.dev or ask your agent to call list_brains for the steps. Then press Retry.",
+  "brain.openSite": "Open Brain website",
   "brain.retry": "Retry",
   "brain.sections": "Brain sections",
   "brain.tabFacts": "Facts",

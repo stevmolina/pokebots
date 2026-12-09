@@ -635,7 +635,8 @@
       .routine-planner-empty,
       .routine-planner-error,
       .hosted-pricing-scroll,
-      .rooms-panel
+      .rooms-panel,
+      .brain-panel
     ) {
     pointer-events: auto;
   }

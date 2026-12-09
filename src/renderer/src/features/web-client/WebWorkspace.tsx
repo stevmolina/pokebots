@@ -257,7 +257,7 @@ import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
-import type { BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
+import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -3626,13 +3626,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (id) void openHostPage(id, "schedule", button);
     },
     onWorkflows: workflowsRailAction(),
-    onBrain:
-      builtInIntegrations() || workspace.state.capabilities.includes(BRAIN_CAPABILITY)
-        ? () => {
-            const id = server()?.id;
-            if (id) void openHostPage(id, "brain", null);
-          }
-        : undefined,
+    onBrain: server()
+      ? () => {
+          const id = server()?.id;
+          if (id) void openHostPage(id, "brain", null);
+        }
+      : undefined,
     onLibrary: libraryRailAction(),
     onProviders: providersPageAction(),
     onCrm: crmPageAction(),
@@ -3986,18 +3985,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           )}
                         </Show>
                       </Match>
-                      <Match
-                        when={
-                          page() === "brain" &&
-                          (builtInIntegrations() || workspace.state.capabilities.includes(BRAIN_CAPABILITY))
-                        }
-                      >
+                      <Match when={page() === "brain"}>
                         <Show when={server()?.id} keyed>
                           {(id) => (
                             <WebBrainPage
                               request={hostRequest(id)}
-                              onConnect={openMarketplace}
+                              onConnect={() => {
+                                setSuggestedApp({ appId: SECOND_BRAIN_MARKETPLACE_SLUG, connect: false });
+                                openMarketplace();
+                              }}
                               builtIn={builtInIntegrations()}
+                              supported={
+                                builtInIntegrations() || workspace.state.capabilities.includes(BRAIN_CAPABILITY)
+                              }
+                              canUpdate={canAdministerServer(workspace.state.host?.role)}
                             />
                           )}
                         </Show>
