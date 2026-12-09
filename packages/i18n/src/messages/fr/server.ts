@@ -674,6 +674,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Naturel",
   "server.settings.responseStyleClassic": "Classique",
   "server.settings.personalityLoadFailed": "Impossible de charger la personnalité du serveur.",
+  "server.cloudComputers.search": "Rechercher un ordinateur",
+  "server.cloudComputers.new": "Nouvel ordinateur",
+  "server.cloudComputers.noMatch": "Aucun ordinateur ne correspond à la recherche.",
+  "server.cloudComputers.unavailable": "Les ordinateurs cloud ne sont pas disponibles sur ce serveur.",
   "server.settings.brainContext": "Contexte du cerveau",
   "server.settings.brainContextEnable": "Démarrer les chats avec le contexte du cerveau",
   "server.settings.brainContextDescription":

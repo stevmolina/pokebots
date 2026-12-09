@@ -5,6 +5,8 @@ import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { BrainPage } from "../brain/BrainPage";
 import { RoomsPage } from "../rooms/RoomsPage";
 import { SchedulePanel } from "../schedule/SchedulePanel";
+import { desktopCloudComputers } from "../servers/desktop-cloud-computers";
+import { ServerCloudComputersPage } from "../servers/ServerCloudComputersPanel";
 import { useServers } from "../servers/servers-context";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
@@ -28,6 +30,7 @@ export function WindowPageView() {
   };
   const hostName = (serverId: string) =>
     servers().find((server) => server.id === serverId)?.name ?? t("app.page.serverFallback");
+  const toolServer = () => servers().find((server) => server.id === usage.state.serverId);
   return (
     <Show
       when={windowPage.page() !== "pricing"}
@@ -74,6 +77,9 @@ export function WindowPageView() {
             </Match>
             <Match when={usage.state.view === "brain"}>
               <BrainPage serverId={serverId()} />
+            </Match>
+            <Match when={usage.state.view === "cloud-computers"}>
+              <ServerCloudComputersPage server={toolServer()} options={desktopCloudComputers(toolServer())} />
             </Match>
             <Match when={usage.state.view === "machines"}>
               <Loading>

@@ -10,7 +10,17 @@ import { useServers } from "../servers/servers-context";
  * The host pane over the middle of the workspace: the usage report, the routine schedule, the
  * tasks, the workflows, the Library, the Machines page or the CRM. One state holds them, so each path that uncovers the conversation closes any of them.
  */
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "machines" | "rooms" | "brain" | "crm";
+type HostPaneView =
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "machines"
+  | "rooms"
+  | "brain"
+  | "cloud-computers"
+  | "crm";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -132,6 +142,7 @@ const context = createSimpleContext({
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
       openBrain,
+      openCloudComputers: (serverId: string, source: HTMLElement | null) => open("cloud-computers", serverId, source),
       openMachines,
       openRooms: (serverId: string, source: HTMLElement | null) => open("rooms", serverId, source),
       openCrm,

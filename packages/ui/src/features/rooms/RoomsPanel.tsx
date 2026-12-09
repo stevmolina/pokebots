@@ -229,7 +229,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
         </Show>
       </header>
       <Show when={props.accountControls} fallback={<p class="rooms-muted">{t("rooms.hostAccount")}</p>}>
-        <div class="rooms-actions">{props.accountControls}</div>
+        <div class="rooms-actions rooms-account">{props.accountControls}</div>
       </Show>
       <Show when={state.error}>
         <p role="alert">{state.error}</p>
@@ -341,7 +341,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                   onClick={() => void action(() => open(room))}
                 >
                   <span>{room.name}</span>
-                  <span>
+                  <span class="rooms-room-count">
                     {room.unread || ""}{" "}
                     {room.needs_you ? `${t("rooms.needsYou")} ${format.number(room.needs_you)}` : ""}
                   </span>
@@ -370,6 +370,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                     {(tab) => (
                       <Button
                         variant={state.tab === tab ? "secondary" : "ghost"}
+                        aria-pressed={state.tab === tab ? "true" : "false"}
                         onClick={() => {
                           setState((draft) => {
                             draft.tab = tab;

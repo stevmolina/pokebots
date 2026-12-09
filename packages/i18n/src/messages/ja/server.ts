@@ -653,6 +653,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "ナチュラル",
   "server.settings.responseStyleClassic": "クラシック",
   "server.settings.personalityLoadFailed": "サーバーのパーソナリティを読み込めませんでした。",
+  "server.cloudComputers.search": "コンピューターを検索",
+  "server.cloudComputers.new": "新しいコンピューター",
+  "server.cloudComputers.noMatch": "検索に一致するコンピューターはありません。",
+  "server.cloudComputers.unavailable": "このサーバーではクラウドコンピューターを利用できません。",
   "server.settings.brainContext": "ブレインのコンテキスト",
   "server.settings.brainContextEnable": "ブレインのコンテキストでチャットを始める",
   "server.settings.brainContextDescription":

@@ -339,6 +339,7 @@ import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBrainContextCalls } from "../servers/ServerBrainContextSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
+import { type ServerCloudComputersOptions, ServerCloudComputersPage } from "../servers/ServerCloudComputersPanel";
 import type { HostHomeAgentRulesCalls } from "../servers/ServerHomeAgentRulesSetting";
 import type { HostMemoryLimitCalls } from "../servers/ServerMemoryLimitSetting";
 import type { HostMemoryReviewCalls } from "../servers/ServerMemoryReviewSetting";
@@ -392,7 +393,7 @@ import {
   SettingsSearchField,
 } from "../window/SettingsPageFrame";
 import { WindowBackdrop } from "../window/WindowBackdrop";
-import type { SettingsKind, WindowPage } from "../window/window-page-context";
+import { type SettingsKind, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { WebConnectComputer } from "./WebConnectComputer";
 import { WebMobileNavigation, type WebMobilePane, WebPhoneBack, type WebPhoneTab } from "./WebMobileNavigation";
 import { WebPhoneSearch } from "./WebPhoneSearch";
@@ -524,7 +525,16 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
 }
 
 /** The pages of the connected host that cover the conversation. */
-type HostPageView = "rooms" | "brain" | "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm";
+type HostPageView =
+  | "rooms"
+  | "brain"
+  | "cloud-computers"
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "crm";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -968,6 +978,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const [hostPage, setHostPage] = createSignal<{
     view: HostPageView;
     trigger: HTMLElement | null;
+    previousPane: WebMobilePane;
   } | null>(null);
   /** The server whose CRM page opens its connectors. The page takes it once. */
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
@@ -990,17 +1001,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await workspace.connect(host);
       if (server()?.id !== serverId) return;
     }
+    const previousPane = mobilePane();
     setMobilePane("conversation");
     setAccountSettingsOpen(false);
     serverSettings.setOpen(false);
     setMarketplaceOpen(false);
-    setHostPage({ view, trigger });
+    setHostPage({ view, trigger, previousPane });
   }
   function closeHostPage() {
-    const trigger = hostPage()?.trigger;
+    const closing = hostPage();
     setHostPage(null);
     setCrmConnectorsRequest(undefined);
+    if (closing && windowPageKind(closing.view) === "standalone") setMobilePane(closing.previousPane);
     queueMicrotask(() => {
+      const trigger = closing?.trigger;
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     });
   }
@@ -1573,6 +1587,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** Whether a page other than the agents covers the conversation. A message there is not seen. */
   const pageCovered = () => page() !== "agents";
+  const standaloneToolOpen = () => windowPageKind(page()) === "standalone";
   /**
    * As on desktop: the Tasks page shows in the middle pane, and wins over the other panes. The chat
    * sidebar stays beside it. A row of the list closes the page, as each row calls `showAgents`.
@@ -2550,7 +2565,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const screenStylesNeeded = () =>
     accountSettingsOpen() ||
     billingOpen() ||
-    page() === "rooms" ||
+    standaloneToolOpen() ||
     tasksOpen() ||
     agentFormOpen() ||
     serverSettings.state.open ||
@@ -3593,7 +3608,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const sidebarPage = (): SidebarPage | null => {
     const current = page();
     if (current === "agents") return layout.sidebarView() === "routines" ? "routines" : "chats";
-    return current === "server-settings" || current === "pricing" ? null : current;
+    return current === "server-settings" || current === "pricing" || current === "cloud-computers" ? null : current;
   };
   const help = createHelpMenu({
     version: () => null,
@@ -3604,6 +3619,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** As on desktop: the pages, the provider usage and the account switch of the chat sidebar. */
   const builtInIntegrations = () => workspace.state.capabilities.includes(POKEBOTS_INTEGRATIONS_CAPABILITY);
   const roomsBuiltIn = () => Boolean(workspace.runtime.directRooms) || builtInIntegrations();
+  function cloudComputerOptions(target: ServerSummary | undefined): ServerCloudComputersOptions | undefined {
+    if (!serverCanAdminister(target, AGENT_COMPUTER_CAPABILITY)) return undefined;
+    return {
+      management: serverCanAdminister(target, COMPUTER_MANAGEMENT_CAPABILITY),
+      api: cloudComputers,
+      openUrl: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+      integrationStatus: serverSupportsCapability(target, INTEGRATION_STATUS_CAPABILITY)
+        ? marketplaceCalls.integrationStatus
+        : undefined,
+      remote: true,
+    };
+  }
   /** The pages of the built-in integrations, as the sidebar opens them, for the Built in rows of the apps. */
   const builtInPages = (): Partial<Record<BuiltInId, () => void>> => {
     const pages = sidebarPages();
@@ -3623,9 +3650,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onRooms:
       roomsBuiltIn() ||
       (workspace.state.capabilities.includes(ROOMS_CAPABILITY) && canAdministerServer(workspace.state.host?.role))
-        ? () => {
+        ? (button) => {
             const id = server()?.id;
-            if (id) void openHostPage(id, "rooms", null);
+            if (id) void openHostPage(id, "rooms", button ?? null);
           }
         : undefined,
     onTasks: tasksSupported()
@@ -3640,18 +3667,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     onWorkflows: workflowsRailAction(),
     onBrain: server()
-      ? () => {
+      ? (button) => {
           const id = server()?.id;
-          if (id) void openHostPage(id, "brain", null);
+          if (id) void openHostPage(id, "brain", button ?? null);
         }
       : undefined,
     onLibrary: libraryRailAction(),
     onProviders: providersPageAction(),
     onCrm: crmPageAction(),
     onComputers: serverCanAdminister(server(), AGENT_COMPUTER_CAPABILITY)
-      ? () => {
+      ? (button) => {
           const current = server();
-          if (current) void openServerSettings(current.id, null, "cloud-computers");
+          if (current) void openHostPage(current.id, "cloud-computers", button ?? null);
         }
       : undefined,
     onUsage: (button) => {
@@ -3833,11 +3860,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 })
               }
               windowPage={page()}
+              onCloseStandalone={closeHostPage}
               page={
                 <Show
                   when={
                     page() === "rooms" ||
                     page() === "brain" ||
+                    page() === "cloud-computers" ||
                     page() === "usage" ||
                     page() === "schedule" ||
                     page() === "workflows" ||
@@ -4015,6 +4044,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             />
                           )}
                         </Show>
+                      </Match>
+                      <Match when={page() === "cloud-computers"}>
+                        <ServerCloudComputersPage server={target()} options={cloudComputerOptions(target())} />
                       </Match>
                       <Match when={page() === "library"}>
                         {/* Keyed: the page reads the files and folders of one server, as on desktop. */}
@@ -4488,19 +4520,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
                         platform="darwin"
-                        cloudComputers={
-                          serverCanAdminister(target(), AGENT_COMPUTER_CAPABILITY)
-                            ? {
-                                management: serverCanAdminister(target(), COMPUTER_MANAGEMENT_CAPABILITY),
-                                api: cloudComputers,
-                                openUrl: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
-                                integrationStatus: serverSupportsCapability(target(), INTEGRATION_STATUS_CAPABILITY)
-                                  ? marketplaceCalls.integrationStatus
-                                  : undefined,
-                                remote: true,
-                              }
-                            : undefined
-                        }
+                        cloudComputers={cloudComputerOptions(target())}
                         remoteDesktopSupported={false}
                         server={target()}
                         hostStatus={null}

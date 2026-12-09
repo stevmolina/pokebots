@@ -680,6 +680,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Doğal",
   "server.settings.responseStyleClassic": "Klasik",
   "server.settings.personalityLoadFailed": "Sunucu kişiliği yüklenemedi.",
+  "server.cloudComputers.search": "Bilgisayar bul",
+  "server.cloudComputers.new": "Yeni bilgisayar",
+  "server.cloudComputers.noMatch": "Aramayla eşleşen bilgisayar yok.",
+  "server.cloudComputers.unavailable": "Bulut bilgisayarlar bu sunucuda kullanılamıyor.",
   "server.settings.brainContext": "Beyin bağlamı",
   "server.settings.brainContextEnable": "Sohbetleri beyin bağlamıyla başlat",
   "server.settings.brainContextDescription":

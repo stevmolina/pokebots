@@ -727,6 +727,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Natuurlijk",
   "server.settings.responseStyleClassic": "Klassiek",
   "server.settings.personalityLoadFailed": "Kan de persoonlijkheid van de server niet laden.",
+  "server.cloudComputers.search": "Computer zoeken",
+  "server.cloudComputers.new": "Nieuwe computer",
+  "server.cloudComputers.noMatch": "Geen computer komt overeen met de zoekopdracht.",
+  "server.cloudComputers.unavailable": "Cloudcomputers zijn niet beschikbaar op deze server.",
   "server.settings.brainContext": "Breincontext",
   "server.settings.brainContextEnable": "Chats starten met breincontext",
   "server.settings.brainContextDescription":

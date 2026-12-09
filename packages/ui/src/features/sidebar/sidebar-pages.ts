@@ -67,12 +67,12 @@ export interface SidebarPages {
   /** Absent where the server keeps no files, such as the web client. */
   onLibrary?: ((button: HTMLElement) => void) | undefined;
   /** Every connected server with its agents. Absent where the app knows one server only, such as the web client. */
-  onComputers?: (() => void) | undefined;
+  onComputers?: ((button?: HTMLElement) => void) | undefined;
   onMachines?: ((button: HTMLElement) => void) | undefined;
   /** Absent where the server has no Rooms page: a joined server that is older or that the user cannot administer. */
-  onRooms?: (() => void) | undefined;
+  onRooms?: ((button?: HTMLElement) => void) | undefined;
   /** Absent where the host has no Brain route, or where this computer cannot open one. */
-  onBrain?: (() => void) | undefined;
+  onBrain?: ((button?: HTMLElement) => void) | undefined;
   /** Opens Server Settings > Providers. Absent when this account cannot manage the providers. */
   onProviders?: ((button: HTMLElement) => void) | undefined;
   /** Opens the CRM. Absent for a member, an older host, or while the CRM is off in Server Settings. */

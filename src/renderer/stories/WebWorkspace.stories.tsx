@@ -1,3 +1,4 @@
+import { brainRequestSchema } from "@pokebots/contracts/brain";
 import { bridgedChannelAuthor } from "@pokebots/contracts/channel-bridge";
 import {
   type AgentProviderStatus,
@@ -9,9 +10,18 @@ import {
 import type { RoomSummary, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_COMPUTER_CAPABILITY, AGENT_COMPUTER_ROUTES } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import {
+  COMPUTER_MANAGEMENT_CAPABILITY,
+  COMPUTER_MANAGEMENT_ROUTE,
+} from "@pokebots/contracts/team-protocol/computer-management-v1";
+import {
+  POKEBOTS_INTEGRATIONS_CAPABILITY,
+  POKEBOTS_INTEGRATIONS_ROUTES,
+} from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { PROVIDERS_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/providers-v1";
 import { PROVIDERS_RUNTIMES_V2_ROUTES } from "@pokebots/contracts/team-protocol/providers-v2";
 import { PROVIDERS_SIGN_IN_V3_ROUTES } from "@pokebots/contracts/team-protocol/providers-v3";
@@ -28,6 +38,7 @@ import { createBenchWebRuntime } from "../src/preview/bench-web-runtime";
 import { requireFixture, STORY_AGENT_SUMMARIES } from "../src/preview/fixtures";
 import { createLandingPreviewOptions } from "../src/preview/landing-fixtures";
 import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
+import { mockBrainRequest } from "../src/preview/mock-brain";
 import { MOCK_HOSTED_SERVER_CATALOG } from "../src/preview/mock-hosted-servers";
 import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { createMockWebRuntime, mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
@@ -560,13 +571,21 @@ export const PhoneList: Story = {
   args: { createRuntime: phoneListRuntime },
 };
 
-const ROOM_NAMES = ["Claude Gang", "Crumb Bakery: checkout bug", "Mac meets VPS", "Steven + Renzo"] as const;
+const ROOM_NAMES = [
+  "Friday release",
+  "Design review",
+  "Research",
+  "Team calendar",
+  "Build status",
+  "Feedback",
+] as const;
 const PREVIEW_ROOMS: readonly RoomSummary[] = ROOM_NAMES.map((name, index) => ({
   id: `room-${index + 1}`,
   name,
   notice: "Plan the work with your people and agents.",
   paused: false,
   role: "owner",
+  unread: index % 2 ? index + 1 : 0,
 }));
 
 /** A host that has the Rooms route. It answers from four rooms; each room has two messages. */
@@ -623,6 +642,57 @@ const roomsRuntime: WebRuntimeFactory = (_accountId, events) => {
 /** The Rooms section of a host with the rooms-v1 capability: Go to > Rooms, then open a room. */
 export const Rooms: Story = {
   args: { createRuntime: roomsRuntime },
+};
+
+const standaloneToolsRuntime: WebRuntimeFactory = (...args) => {
+  const rooms = roomsRuntime(...args);
+  const mock = createMockOpenBot();
+  const computer = mock.api.agentComputer;
+  const serverId = "preview-host";
+  const connected = computer.connect("cmk_example", serverId);
+  const request: TeamApiRequest = async (method, path, decode, body) => {
+    const data = isDynamicRecord(body) ? body : {};
+    if (path === POKEBOTS_INTEGRATIONS_ROUTES.rooms)
+      return rooms.admin?.request(method, ROOMS_ROUTE, decode, data.request) ?? decode({});
+    if (path === POKEBOTS_INTEGRATIONS_ROUTES.brain)
+      return decode(await mockBrainRequest(brainRequestSchema.parse(data.request)));
+    if (path === AGENT_COMPUTER_ROUTES.status) return decode(await connected);
+    if (path === AGENT_COMPUTER_ROUTES.machines) {
+      await connected;
+      return decode(await computer.machines(serverId));
+    }
+    if (path === COMPUTER_MANAGEMENT_ROUTE) {
+      const { operation, target, size, confirm } = data;
+      if (
+        (operation !== "list" && operation !== "start" && operation !== "stop" && operation !== "destroy") ||
+        typeof target !== "string" ||
+        (size !== "standard" && size !== "large") ||
+        (confirm !== "no" && confirm !== "yes")
+      )
+        return decode({ screenshot: null, sizes: [] });
+      return decode(await computer.manage({ operation, target, size, confirm }, serverId));
+    }
+    throw new Error(`No preview answer for ${path}.`);
+  };
+  return {
+    ...rooms,
+    connect: async (...args) => [
+      ...(await rooms.connect(...args)),
+      POKEBOTS_INTEGRATIONS_CAPABILITY,
+      AGENT_COMPUTER_CAPABILITY,
+      COMPUTER_MANAGEMENT_CAPABILITY,
+    ],
+    admin: { request, download: request, team: mock.api.host },
+    dispose: async () => {
+      await rooms.dispose();
+      mock.dispose();
+    },
+  };
+};
+
+/** Go to Rooms, Brain or Computers from the profile menu to exercise the real page navigation. */
+export const StandaloneTools: Story = {
+  args: { createRuntime: standaloneToolsRuntime },
 };
 
 /**

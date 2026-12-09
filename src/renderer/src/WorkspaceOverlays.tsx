@@ -9,8 +9,6 @@ import {
 } from "@pokebots/contracts/ipc";
 import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
-import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
-import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-detection-v1";
 import { ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-v1";
@@ -59,6 +57,7 @@ import {
   machineAgentTarget,
   mergeAllMachinesSidebar,
 } from "./features/servers/all-machines-sidebar";
+import { desktopCloudComputers } from "./features/servers/desktop-cloud-computers";
 import {
   createdRoutines,
   HostedServerUpsell,
@@ -99,7 +98,6 @@ import { CreateLocalServerDialog, RemoteDesktopWorkspace, SettingsModal } from "
 import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
 import { useProviders } from "./providers";
-import { skillsPort } from "./skills-port";
 import { useTurns } from "./turns";
 import {
   ChannelCreateOverlay,
@@ -255,7 +253,6 @@ export function SkillsMarketplace() {
   const platform = usePlatform();
   const { remoteDesktopWorkspaceVisible, hideRemoteDesktopWorkspace } = useRemoteDesktop();
   const windowPage = useWindowPage();
-  const serverSettings = useServerSettings();
   const { openAppSettings } = useSettings();
   /* The pages of the built-in integrations, as the sidebar opens them: Brain and Rooms on this
      computer or a server with the account integrations, Cloud computers for an owner or admin. */
@@ -271,7 +268,7 @@ export function SkillsMarketplace() {
         ? { rooms: () => windowPage.openRooms(null) }
         : {}),
       ...(server && serverCanAdminister(server, AGENT_COMPUTER_CAPABILITY)
-        ? { computer: () => serverSettings.openServerSettings(server.id, null, "cloud-computers") }
+        ? { computer: () => windowPage.openCloudComputers() }
         : {}),
     };
   });
@@ -1144,20 +1141,7 @@ function ServerSettings() {
               : undefined
           }
           vault={vault()}
-          cloudComputers={
-            serverCanAdminister(server(), AGENT_COMPUTER_CAPABILITY)
-              ? {
-                  management: serverCanAdminister(server(), COMPUTER_MANAGEMENT_CAPABILITY),
-                  api: appPort().agentComputer,
-                  openUrl: (url) => void appPort().openUrl(url),
-                  integrationStatus:
-                    server().kind === "local" || serverSupportsCapability(server(), INTEGRATION_STATUS_CAPABILITY)
-                      ? (serverId: string) => skillsPort().hostAdmin.getIntegrationStatus(serverId)
-                      : undefined,
-                  remote: server().kind === "remote",
-                }
-              : undefined
-          }
+          cloudComputers={desktopCloudComputers(server())}
           crm={desktopCrmHost(server().id)}
         />
       )}

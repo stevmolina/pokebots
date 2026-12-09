@@ -4,6 +4,7 @@ import { SidebarToggleProvider } from "@pokebots/ui/features/sidebar/SidebarTogg
 import type { JSX } from "@solidjs/web";
 import { omit, type ParentProps, Show } from "solid-js";
 import { shortcutPlatform } from "./features/shortcuts/shortcut-platform";
+import { StandaloneToolPage } from "./features/window/StandaloneToolPage";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { usePlatform } from "./platform";
@@ -29,6 +30,7 @@ type WorkspaceFrameProps = ParentProps<
     windowPage: WindowPage;
     /** A page that covers the middle panes below the top row, or a modal over the window. */
     page?: JSX.Element;
+    onCloseStandalone?: (() => void) | undefined;
     connection?: JSX.Element;
     initialLoading?: boolean;
     /** Dialogs and overlays after the panes. */
@@ -47,6 +49,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
   const platform = usePlatform();
   const layout = useLayout();
   const pageOpen = () => windowPageKind(props.windowPage) === "titled";
+  const standalone = () => windowPageKind(props.windowPage) === "standalone";
   /** A modal page, such as the settings, shows over the panes, which stay as they were. */
   const modalOpen = () => windowPageKind(props.windowPage) === "modal";
   const rest = omit(
@@ -59,6 +62,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     "left",
     "windowPage",
     "page",
+    "onCloseStandalone",
     "after",
     "children",
     "connection",
@@ -104,8 +108,8 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         <WorkspaceLeftPanelResizer />
         <div
           class="app-frame-panes server-connection-workspace"
-          inert={pageOpen()}
-          aria-hidden={pageOpen() ? "true" : undefined}
+          inert={pageOpen() || standalone()}
+          aria-hidden={pageOpen() || standalone() ? "true" : undefined}
         >
           {props.connection}
           <div class="server-connection-content" hidden={props.initialLoading && !props.blockedServer}>
@@ -116,6 +120,9 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         </div>
         <Show when={pageOpen()}>
           <div class="conversation-panel window-page">{props.page}</div>
+        </Show>
+        <Show when={standalone()}>
+          <StandaloneToolPage onClose={props.onCloseStandalone}>{props.page}</StandaloneToolPage>
         </Show>
         <Show when={modalOpen()}>{props.page}</Show>
         {props.after}

@@ -669,6 +669,10 @@ export const messages = {
   "server.settings.responseStyleNatural": "Natural",
   "server.settings.responseStyleClassic": "Clássico",
   "server.settings.personalityLoadFailed": "Não foi possível carregar a personalidade do servidor.",
+  "server.cloudComputers.search": "Buscar computador",
+  "server.cloudComputers.new": "Novo computador",
+  "server.cloudComputers.noMatch": "Nenhum computador corresponde à busca.",
+  "server.cloudComputers.unavailable": "Os computadores na nuvem não estão disponíveis neste servidor.",
   "server.settings.brainContext": "Contexto do cérebro",
   "server.settings.brainContextEnable": "Iniciar chats com contexto do cérebro",
   "server.settings.brainContextDescription":
