@@ -1,1 +1,0 @@
-- Open Apps from a shared channel when its server needs to sign in to Rooms. On desktop and web, the invite copy confirmation clears after two seconds.
