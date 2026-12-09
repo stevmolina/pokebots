@@ -218,6 +218,8 @@ export const messages = defineMessages("error.team", {
   "error.team.bridgeInviteOwnerOnly": "Only the owner of the room can make an invite link.",
   "error.team.bridgeWaitingForOwner": "The owner of the room must approve you first. Try again after they approve.",
   "error.team.bridgeInviteInvalid": "This invite link does not work any more. Ask for a new one.",
+  "error.team.bridgeRoomsBusy": "Rooms is busy. Try again in a minute.",
+  "error.team.bridgeRoomsRefused": "Rooms refused the request. Check the room and try again.",
   "error.team.bridgeAlreadyLinked": "This channel is already linked to a room.",
   "error.team.bridgeNotLinked": "This channel is not linked to a room.",
 });

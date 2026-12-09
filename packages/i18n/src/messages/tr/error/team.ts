@@ -208,6 +208,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "Davet bağlantısını yalnızca odanın sahibi oluşturabilir.",
   "error.team.bridgeWaitingForOwner": "Önce odanın sahibi seni onaylamalı. Onayladıktan sonra tekrar dene.",
   "error.team.bridgeInviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini iste.",
+  "error.team.bridgeRoomsBusy": "Rooms meşgul. Bir dakika sonra tekrar dene.",
+  "error.team.bridgeRoomsRefused": "Rooms isteği reddetti. Odayı kontrol edip tekrar dene.",
   "error.team.bridgeAlreadyLinked": "Bu kanal zaten bir odaya bağlı.",
   "error.team.bridgeNotLinked": "Bu kanal bir odaya bağlı değil.",
 } as const satisfies PartialTranslation<typeof source>;

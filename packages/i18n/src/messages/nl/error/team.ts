@@ -219,6 +219,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "Alleen de eigenaar van de ruimte kan een uitnodigingslink maken.",
   "error.team.bridgeWaitingForOwner": "De eigenaar van de ruimte moet je eerst goedkeuren. Probeer het daarna opnieuw.",
   "error.team.bridgeInviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag om een nieuwe.",
+  "error.team.bridgeRoomsBusy": "Rooms is bezet. Probeer het over een minuut opnieuw.",
+  "error.team.bridgeRoomsRefused": "Rooms heeft het verzoek geweigerd. Controleer de ruimte en probeer het opnieuw.",
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
 } as const satisfies PartialTranslation<typeof source>;

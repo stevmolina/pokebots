@@ -207,6 +207,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "방 소유자만 초대 링크를 만들 수 있습니다.",
   "error.team.bridgeWaitingForOwner": "먼저 방 소유자의 승인이 필요합니다. 승인 후 다시 시도하세요.",
   "error.team.bridgeInviteInvalid": "이 초대 링크는 더 이상 작동하지 않습니다. 새 링크를 요청하세요.",
+  "error.team.bridgeRoomsBusy": "Rooms가 혼잡합니다. 1분 후에 다시 시도하세요.",
+  "error.team.bridgeRoomsRefused": "Rooms가 요청을 거부했습니다. 방을 확인하고 다시 시도하세요.",
   "error.team.bridgeAlreadyLinked": "이 채널은 이미 방에 연결되어 있습니다.",
   "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
 } as const satisfies PartialTranslation<typeof source>;

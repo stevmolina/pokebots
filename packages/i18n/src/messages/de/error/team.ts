@@ -226,6 +226,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "Nur der Besitzer des Raums kann einen Einladungslink erstellen.",
   "error.team.bridgeWaitingForOwner": "Der Besitzer des Raums muss dich zuerst bestätigen. Versuche es danach erneut.",
   "error.team.bridgeInviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
+  "error.team.bridgeRoomsBusy": "Rooms ist ausgelastet. Versuche es in einer Minute erneut.",
+  "error.team.bridgeRoomsRefused": "Rooms hat die Anfrage abgelehnt. Prüfe den Raum und versuche es erneut.",
   "error.team.bridgeAlreadyLinked": "Dieser Kanal ist bereits mit einem Raum verknüpft.",
   "error.team.bridgeNotLinked": "Dieser Kanal ist mit keinem Raum verknüpft.",
 } as const satisfies PartialTranslation<typeof source>;

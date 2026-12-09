@@ -239,6 +239,8 @@ export const messages = {
   "error.team.bridgeWaitingForOwner":
     "Le propriétaire du salon doit d’abord vous approuver. Réessayez après son approbation.",
   "error.team.bridgeInviteInvalid": "Ce lien d’invitation ne fonctionne plus. Demandez-en un nouveau.",
+  "error.team.bridgeRoomsBusy": "Rooms est occupé. Réessayez dans une minute.",
+  "error.team.bridgeRoomsRefused": "Rooms a refusé la demande. Vérifiez le salon et réessayez.",
   "error.team.bridgeAlreadyLinked": "Ce canal est déjà lié à un salon.",
   "error.team.bridgeNotLinked": "Ce canal n’est lié à aucun salon.",
 } as const satisfies PartialTranslation<typeof source>;

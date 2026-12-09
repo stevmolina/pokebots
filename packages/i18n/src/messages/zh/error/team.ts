@@ -202,6 +202,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "只有房间的所有者才能创建邀请链接。",
   "error.team.bridgeWaitingForOwner": "需要房间所有者先批准你。批准后请重试。",
   "error.team.bridgeInviteInvalid": "此邀请链接已失效。请索要新的链接。",
+  "error.team.bridgeRoomsBusy": "Rooms 当前繁忙。请在一分钟后重试。",
+  "error.team.bridgeRoomsRefused": "Rooms 拒绝了请求。请检查房间后重试。",
   "error.team.bridgeAlreadyLinked": "此频道已链接到房间。",
   "error.team.bridgeNotLinked": "此频道未链接到房间。",
 } as const satisfies PartialTranslation<typeof source>;

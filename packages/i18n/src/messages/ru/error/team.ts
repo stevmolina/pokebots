@@ -208,6 +208,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "Создать приглашение может только владелец комнаты.",
   "error.team.bridgeWaitingForOwner": "Сначала вас должен одобрить владелец комнаты. Попробуйте снова после одобрения.",
   "error.team.bridgeInviteInvalid": "Это приглашение больше не работает. Попросите новое.",
+  "error.team.bridgeRoomsBusy": "Сервис Rooms перегружен. Повторите попытку через минуту.",
+  "error.team.bridgeRoomsRefused": "Сервис Rooms отклонил запрос. Проверьте комнату и попробуйте снова.",
   "error.team.bridgeAlreadyLinked": "Этот канал уже связан с комнатой.",
   "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
 } as const satisfies PartialTranslation<typeof source>;
