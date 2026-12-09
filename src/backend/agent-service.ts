@@ -7349,8 +7349,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#providers.requireProviderOn(runtime.provider);
         if (runtime.provider !== providerForAgent(agent) && agent.access === "workspace")
           throw new AgentSettingsRefused(sourceText("error.agent.threadProviderNeedsMoreAccess"));
-        if (runtime.provider !== providerForAgent(agent) && workspaceOnlyUnavailable(runtime.provider))
-          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
       }
     });
     const providerChanged = providerForAgent(previous) !== providerForAgent(next);
