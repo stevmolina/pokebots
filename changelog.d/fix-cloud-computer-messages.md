@@ -1,1 +1,3 @@
-Cloud computers show when your Pokebots minutes reset and list your machines with their live view links. On a joined server, the machine list for Pokebots accounts requires the updated host.
+### Fixed
+
+- Cloud computers show your machines and their live views when you use Pokebots daily minutes. When your minutes run out, the agent tells you when they reset. The machine list on a joined server requires the updated host.
