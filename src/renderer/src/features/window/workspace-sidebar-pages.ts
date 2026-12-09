@@ -1,4 +1,3 @@
-import { BRAIN_CAPABILITY } from "@pokebots/contracts/brain";
 import { isUpdateActivePhase, isUpdateBusyPhase } from "@pokebots/contracts/ipc";
 import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
@@ -152,13 +151,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
       serverSupportsCapability(activeServer(), POKEBOTS_INTEGRATIONS_CAPABILITY)
         ? () => windowPage.openRooms(null)
         : undefined,
-    onBrain:
-      !activeServer() ||
-      activeServer()?.kind === "local" ||
-      serverSupportsCapability(activeServer(), BRAIN_CAPABILITY) ||
-      serverSupportsCapability(activeServer(), POKEBOTS_INTEGRATIONS_CAPABILITY)
-        ? () => windowPage.openBrain(null)
-        : undefined,
+    onBrain: () => windowPage.openBrain(null),
     onProviders: openProviders(),
     onCrm: crmShown() ? (button) => windowPage.openCrm(button) : undefined,
     onMarketplace: () => {

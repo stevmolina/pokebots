@@ -140,13 +140,20 @@ function BrainAccountScreen({
   );
   async function run(input: BrainRequest, target: "data" | "detail" | "result" = "data") {
     setRetryRead(null);
-    if (target === "data") setLastRead(input);
+    if (target === "data" && input.operation !== "brains") setLastRead(input);
     if (target === "detail") setEditing(false);
     const current = ++generation.current;
     setState((previous) => ({ ...previous, busy: true, error: "" }));
     try {
       const data = await workspace.brainRequest(input, serverId, profile);
-      if (current === generation.current)
+      if (current !== generation.current) return;
+      if (input.operation === "brains") {
+        setState((previous) => ({
+          ...previous,
+          brains: data.brains ?? [],
+          brain: data.brains?.[0]?.id ?? "",
+        }));
+      } else {
         setState((previous) => ({
           ...previous,
           // A next page of files joins the list; every other read replaces what was shown.
@@ -156,6 +163,7 @@ function BrainAccountScreen({
           ...(target === "detail" && data.claim ? { text: data.claim.text, reason: "" } : {}),
           ...(target === "result" ? { reason: "" } : {}),
         }));
+      }
     } catch (error) {
       if (current === generation.current) {
         if (target !== "result") setRetryRead({ input, target });
@@ -209,6 +217,21 @@ function BrainAccountScreen({
                 </SettingsRow>
               </SettingsSection>
             )
+          ) : state.brains.length === 0 ? (
+            <View className="gap-3">
+              {builtIn ? <IntegrationProfiles native={native} onSelect={onSelect} /> : null}
+              {!state.error ? <Typography>{t("mobile.brain.noBrains")}</Typography> : null}
+              <View className="flex-row flex-wrap gap-2">
+                <Button onPress={() => open("https://brain.mcpbox.dev")}>{t("mobile.brain.openSite")}</Button>
+                <Button
+                  variant="secondary"
+                  isDisabled={state.busy}
+                  onPress={() => void run({ operation: "brains", mcpServerId: state.connection })}
+                >
+                  {t("common.retry")}
+                </Button>
+              </View>
+            </View>
           ) : (
             <>
               <View className="gap-3 rounded-2xl bg-grouped p-3">

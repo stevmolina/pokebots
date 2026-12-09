@@ -7,6 +7,9 @@ export const messages = defineMessages("mobile.brain", {
   "mobile.brain.manageFact": "Manage fact",
   "mobile.brain.title": "Brain",
   "mobile.brain.connect": "Connect Second Brain",
+  "mobile.brain.noBrains":
+    "No brains yet. Create one at brain.mcpbox.dev or ask your agent to call list_brains for the steps. Then press Retry.",
+  "mobile.brain.openSite": "Open Brain website",
   "mobile.brain.search": "Search",
   "mobile.brain.pages": "Pages",
   "mobile.brain.files": "Files",

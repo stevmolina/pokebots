@@ -3,11 +3,12 @@ import {
   POKEBOTS_BRAIN_ID,
   POKEBOTS_INTEGRATIONS_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
-import { BrainPanel } from "@pokebots/ui/features/brain/BrainPanel";
+import { BrainPanel, BrainUpdateRequired } from "@pokebots/ui/features/brain/BrainPanel";
+import { SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { createEffect, createSignal, Show } from "solid-js";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { useLocalIntegrations } from "../integrations/local-integrations";
-import { serverSupportsCapability } from "../servers/server-capabilities";
+import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { brainPort } from "./brain-port";
@@ -55,7 +56,11 @@ export function BrainPage(props: { serverId: string }) {
   );
   const openUrl = (url: string) => void brainPort().openUrl(url);
   return (
-    <Show when={supported() && props.serverId} keyed>
+    <Show
+      when={supported() && props.serverId}
+      keyed
+      fallback={<BrainUpdateRequired canUpdate={serverRoleCanAdminister(server())} />}
+    >
       {(serverId) => (
         <IntegrationProfiles builtIn={builtIn()} manual={local() && connection() !== null} openUrl={openUrl}>
           {(account, controls) => {
@@ -67,7 +72,10 @@ export function BrainPage(props: { serverId: string }) {
                 request={(input) =>
                   brainPort().brain.request(account === "native" ? { ...input, profile: account } : input, serverId)
                 }
-                onConnect={() => settings.setSkillsMarketplaceOpen(true)}
+                onConnect={() => {
+                  settings.setPendingPluginSlug(SECOND_BRAIN_MARKETPLACE_SLUG);
+                  settings.setSkillsMarketplaceOpen(true);
+                }}
                 onOpenLink={openUrl}
               />
             );
