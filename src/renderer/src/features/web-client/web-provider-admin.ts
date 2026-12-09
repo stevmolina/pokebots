@@ -376,7 +376,8 @@ export interface WebProviderSettingsOptions {
   request: (serverId?: string) => TeamApiRequest;
   status: () => AgentStatus;
   setStatus: (status: AgentStatus) => void;
-  readStatus: () => Promise<AgentStatus>;
+  /** Reads the status from the host and shows it, unless a newer status arrived during the read. */
+  refreshStatus: () => Promise<void>;
   /** The host's browser, which shows a provider's sign-in page that the host opened. */
   browser: BrowserViewRuntime;
   /** The host's agents, for the agents that use each account. */
@@ -684,16 +685,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     () => connection.provider() !== null && connection.state().phase !== "starting",
     (waiting) => {
       if (!waiting) return;
-      const host = serverId();
-      const timer = window.setInterval(() => {
-        // An answer that arrives after a switch to another server describes the wrong computer.
-        options.readStatus().then(
-          (status) => {
-            if (serverId() === host) options.setStatus(status);
-          },
-          () => undefined,
-        );
-      }, CODE_LOGIN_POLL_MS);
+      const timer = window.setInterval(() => void options.refreshStatus(), CODE_LOGIN_POLL_MS);
       return () => window.clearInterval(timer);
     },
   );

@@ -661,6 +661,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     );
   }
   const workspace = createWebWorkspace(props, { onStatus: receiveStatus });
+  /**
+   * Reads the status from the host and shows it. The answer is dropped when the server changed, or
+   * when another status arrived during the read: that status is newer than the answer. Without this,
+   * a read that started before a provider sign-in ended showed "connecting" again after it ended,
+   * and no later event corrected it.
+   */
+  function refreshStatus(): Promise<void> {
+    const host = workspace.state.host?.hostId ?? null;
+    const shown = status();
+    return workspace.runtime.status().then(
+      (next) => {
+        if (workspace.state.host?.hostId !== host || workspace.state.status !== "online") return;
+        if (status() === shown) receiveStatus(next);
+      },
+      () => undefined,
+    );
+  }
   const notifications = createWebServerNotifications(props.accountId);
   // A stored queue edit holds message text of the account that opened it. Another account must not restore it.
   try {
@@ -1316,7 +1333,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     request: hostRequest,
     status,
     setStatus,
-    readStatus: () => workspace.runtime.status(),
+    refreshStatus,
     browser: workspace.runtime.browser,
     agents: () => workspace.profiles(),
   });
@@ -3272,23 +3289,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /**
    * The host sends a status event only when the status changes. A browser that sleeps, such as an
    * iPad web app in the background, can miss the event that says ready, and Send then stays disabled
-   * with no later event to enable it. So while the host is online and the status is not ready, the
-   * status is read again.
+   * with no later event to enable it. A missed event can also leave a provider on "connecting" after
+   * its sign-in ended. So while the host is online and the status is not ready, or a provider is
+   * connecting, the status is read again.
    */
   createEffect(
     () =>
-      workspace.state.status === "online" && status().phase !== "ready" ? (workspace.state.host?.hostId ?? null) : null,
+      workspace.state.status === "online" &&
+      (status().phase !== "ready" || (status().providers ?? []).some((row) => row.connectionState === "connecting"))
+        ? (workspace.state.host?.hostId ?? null)
+        : null,
     (host) => {
       if (!host) return;
-      const timer = window.setInterval(() => {
-        workspace.runtime.status().then(
-          (next) => {
-            // An answer that arrives after a switch to another server describes the wrong computer.
-            if (workspace.state.host?.hostId === host && workspace.state.status === "online") receiveStatus(next);
-          },
-          () => undefined,
-        );
-      }, STATUS_READ_INTERVAL_MS);
+      const timer = window.setInterval(() => void refreshStatus(), STATUS_READ_INTERVAL_MS);
       return () => window.clearInterval(timer);
     },
   );
