@@ -124,6 +124,7 @@ import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "e
 import type * as Ws from "ws";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
+import { noteDevicePeerAuthenticated, noteDevicePeerAuthFailed } from "./device-peer-log";
 import {
   decodeRemoteDesktopSignalBinary,
   decodeRemoteDesktopSignalControl,
@@ -364,6 +365,7 @@ export class TeamWebRtcHostPeer {
     ) {
       this.#pendingConnection = null;
       this.#setPeerAuthenticated(peerId, true);
+      noteDevicePeerAuthenticated(peerId);
       return;
     }
     this.#dispatch(this.#closeLocalSession(false));
@@ -601,6 +603,7 @@ export class TeamWebRtcHostPeer {
       return yield* new RemoteWorkflowError({ cause: new Error("The WebRTC fingerprint binding is unavailable.") });
     this.#sessionBinding = { ...this.#peerBinding };
     this.#setPeerAuthenticated(peerId, true);
+    noteDevicePeerAuthenticated(peerId);
     yield* HostPeerTransport.use((transport) =>
       transport.send(
         peerId,
@@ -1120,6 +1123,7 @@ export class TeamWebRtcHostPeer {
 
   readonly #failProtocol = Effect.fn("TeamHostPeer.failProtocol")(function* (this: TeamWebRtcHostPeer, peerId: string) {
     if (peerId !== this.#peerId) return;
+    if (this.#localSessionToken === null) noteDevicePeerAuthFailed(peerId);
     this.#setPeerAuthenticated(peerId, false);
     yield* this.#closeLocalSession();
     yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));

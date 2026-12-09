@@ -8,6 +8,16 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
 import { z } from "zod";
+import {
+  applyDevicePeerNotice,
+  DEVICE_PEER_CANDIDATES,
+  DEVICE_PEER_CLIENTS,
+  DEVICE_PEER_CLOSE_REASONS,
+  DEVICE_PEER_CONNECTION_STATES,
+  DEVICE_PEER_ICE_STATES,
+  DEVICE_PEER_STAGES,
+  DEVICE_PEER_TRIGGERS,
+} from "./device-peer-log";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 
 export type TeamWebRtcChannel = "rpc" | "events" | "files" | "desktop";
@@ -99,6 +109,18 @@ const bridgeMessageSchema = z
     localFingerprint: z.string().min(1).max(256).optional(),
     remoteFingerprint: z.string().min(1).max(256).optional(),
     iceServers: z.array(iceServerSchema).optional(),
+    deviceEvent: z.enum(["channels", "recovery", "closed"]).optional(),
+    reason: z.enum(DEVICE_PEER_CLOSE_REASONS).optional(),
+    stage: z.enum(DEVICE_PEER_STAGES).optional(),
+    durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
+    msSinceOffer: z.number().int().nonnegative().max(86_400_000).optional(),
+    iceRestarts: z.number().int().nonnegative().max(999).optional(),
+    iceState: z.enum(DEVICE_PEER_ICE_STATES).optional(),
+    connectionState: z.enum(DEVICE_PEER_CONNECTION_STATES).optional(),
+    localCandidate: z.enum(DEVICE_PEER_CANDIDATES).optional(),
+    remoteCandidate: z.enum(DEVICE_PEER_CANDIDATES).optional(),
+    trigger: z.enum(DEVICE_PEER_TRIGGERS).optional(),
+    client: z.enum(DEVICE_PEER_CLIENTS).optional(),
   })
   .loose();
 type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
@@ -476,6 +498,22 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     else if (message.type === "egress-closed") this.emit("egressClosed", message.peerId);
     else if (message.type === "egress-data" && message.data !== undefined)
       this.emit("egressData", message.peerId, message.data);
+    else if (message.type === "device-peer" && message.deviceEvent)
+      applyDevicePeerNotice({
+        peerId: message.peerId,
+        deviceEvent: message.deviceEvent,
+        ...(message.reason ? { reason: message.reason } : {}),
+        ...(message.stage ? { stage: message.stage } : {}),
+        ...(message.durationMs === undefined ? {} : { durationMs: message.durationMs }),
+        ...(message.msSinceOffer === undefined ? {} : { msSinceOffer: message.msSinceOffer }),
+        ...(message.iceRestarts === undefined ? {} : { iceRestarts: message.iceRestarts }),
+        ...(message.iceState ? { iceState: message.iceState } : {}),
+        ...(message.connectionState ? { connectionState: message.connectionState } : {}),
+        ...(message.localCandidate ? { localCandidate: message.localCandidate } : {}),
+        ...(message.remoteCandidate ? { remoteCandidate: message.remoteCandidate } : {}),
+        ...(message.trigger ? { trigger: message.trigger } : {}),
+        ...(message.client ? { client: message.client } : {}),
+      });
     else if (message.type === "peer-error")
       this.emit(
         "error",
