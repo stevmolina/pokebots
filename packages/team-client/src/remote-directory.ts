@@ -140,6 +140,8 @@ function directoryFailure(message: string, reference: string | null = null): Rem
 const DIRECTORY_ERROR_TEXT = new Map<string, string>([
   ["invite_already_used", sourceText("error.remote.inviteAlreadyUsed")],
   ["invite_not_found", sourceText("error.remote.inviteNotFound")],
+  ["invite_invalid", sourceText("error.team.inviteInvalid")],
+  ["invite_email_mismatch", sourceText("error.team.inviteEmailMismatch")],
   ["member_limit_reached", sourceText("error.remote.memberLimitReached")],
   ["license_users_full", sourceText("error.remote.licenseUsersFull")],
   ["host_not_found", sourceText("error.remote.hostNotRegistered")],

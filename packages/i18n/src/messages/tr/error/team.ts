@@ -18,8 +18,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "Kalıcı bir davet bağlantısı bir e-posta adresine sahip olamaz.",
   "error.team.permanentInviteLimit": "Bir ana makine en fazla {limit} kalıcı davet bağlantısına sahip olabilir.",
   "error.team.activeInviteLimit": "Bir ana makine en fazla {limit} etkin davete sahip olabilir.",
-  "error.team.inviteInvalid": "Davet geçersiz veya süresi dolmuş.",
-  "error.team.inviteEmailMismatch": "Bu davet farklı bir e-posta adresine ait.",
+  "error.team.inviteInvalid":
+    "Bu davetin süresi doldu veya davet iptal edildi. Sunucu sahibinden yeni bir davet isteyin.",
+  "error.team.inviteEmailMismatch":
+    "Bu davet başka bir e-posta adresi için. Çıkış yapın ve davetin gönderildiği adresle tekrar giriş yapın.",
   "error.team.memberDisabled": "Bu ekip üyesi devre dışı bırakılmış.",
   "error.team.memberLimit": "Bir ana makine en fazla {limit} üyeye sahip olabilir.",
   "error.team.accountNotMember": "Bu Pokebots hesabı ekibin bir üyesi değil.",
@@ -52,7 +54,8 @@ export const messages = {
   "error.team.requestFailed": "İstek başarısız oldu.",
   "error.team.tooManySignInAttempts": "Çok fazla oturum açma denemesi. Daha sonra tekrar deneyin.",
   "error.team.clientUpdateRequired": "Bu ana makineye bağlanmadan önce bu Pokebots istemcisini güncelleyin.",
-  "error.team.hostUpdateRequired": "Bağlanmadan önce ana makinedeki Pokebots'u güncelleyin.",
+  "error.team.hostUpdateRequired":
+    "Sunucu sahibinden veya bir yöneticiden sunucudaki Pokebots’u güncellemesini isteyin.",
   "error.team.serverSafeMode": "Pokebots bu sunucuda başlamadığı için sunucu güvenli moddadır.",
   "error.team.serverSafeModeNewerDatabase":
     "Bu sunucudaki Pokebots {version}, verilerini açamıyor çünkü onları daha yeni bir Pokebots sürümü kaydetti. Sunucudaki daha yeni bir Pokebots sürümü bunu düzeltir.",

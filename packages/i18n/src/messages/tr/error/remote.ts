@@ -166,7 +166,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "Sunucu isteği başarısız oldu.",
   "error.remote.sessionNotActive": "Uzak oturum etkin değil.",
   "error.remote.accountSessionEnded": "Hesap oturumu sona erdi.",
-  "error.remote.hostOffline": "Ana makine çevrim dışı.",
+  "error.remote.hostOffline": "Sunucu çevrimdışı. Çevrimdışı kalırsa sunucu sahibine haber verin.",
   "error.remote.sessionEnded": "Uzak oturum sona erdi.",
   "error.remote.ticketInvalidOrExpired": "Uzak bilet geçersiz veya süresi dolmuş.",
   "error.remote.signalInvalidMessage": "Signal geçersiz bir mesaj döndürdü.",

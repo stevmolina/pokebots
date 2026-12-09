@@ -165,7 +165,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "Запрос к серверу не удался.",
   "error.remote.sessionNotActive": "Удалённая сессия не активна.",
   "error.remote.accountSessionEnded": "Сессия аккаунта завершена.",
-  "error.remote.hostOffline": "Хост не в сети.",
+  "error.remote.hostOffline": "Сервер не в сети. Если он не появится в сети, сообщите владельцу.",
   "error.remote.sessionEnded": "Удалённая сессия завершена.",
   "error.remote.ticketInvalidOrExpired": "Удалённый билет некорректен или истёк.",
   "error.remote.signalInvalidMessage": "Signal вернул некорректное сообщение.",

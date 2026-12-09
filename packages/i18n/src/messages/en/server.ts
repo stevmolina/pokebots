@@ -305,7 +305,7 @@ export const messages = defineMessages("server", {
     "Update this Pokebots app to use all features. The connection uses protocol {protocol}. Client {clientVersion}; host {hostVersion}.",
   "server.connection.failedTitle": "The connection failed",
   "server.connection.failedDescription":
-    "Could not connect to this server. Check that the host is online and try again.",
+    "Could not connect to this server. Try again. If the server stays offline, tell its owner.",
   "server.notifications.changeFailedTitle": "Could not change server notifications",
   "server.notifications.changeFailedDescription": "Could not save the setting. Try again.",
   "server.import.skillSaveFailed": "The skill was not saved",

@@ -168,7 +168,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "Die Serveranfrage ist fehlgeschlagen.",
   "error.remote.sessionNotActive": "Die entfernte Sitzung ist nicht aktiv.",
   "error.remote.accountSessionEnded": "Die Kontositzung wurde beendet.",
-  "error.remote.hostOffline": "Der Host ist offline.",
+  "error.remote.hostOffline": "Der Server ist offline. Wenn er offline bleibt, informiere den Serverbesitzer.",
   "error.remote.sessionEnded": "Die entfernte Sitzung wurde beendet.",
   "error.remote.ticketInvalidOrExpired": "Das entfernte Ticket ist ungültig oder abgelaufen.",
   "error.remote.signalInvalidMessage": "Signal hat eine ungültige Nachricht zurückgegeben.",

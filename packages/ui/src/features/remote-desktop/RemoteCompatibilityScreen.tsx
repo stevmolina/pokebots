@@ -28,7 +28,9 @@ export function RemoteCompatibilityScreen(props: { server: ServerSummary; onRetr
       return t("server.compatibility.updateClientDescription");
     }
     if (props.server.issue?.code === "host_update_required") {
-      return t("server.compatibility.updateHostDescription");
+      return props.server.role === "owner"
+        ? t("server.compatibility.updateHostDescription")
+        : t("error.team.hostUpdateRequired");
     }
     if (props.server.issue?.code !== "protocol_error") {
       const message = props.server.issue?.message;
@@ -57,16 +59,19 @@ export function RemoteCompatibilityScreen(props: { server: ServerSummary; onRetr
         </AlertContent>
       </Alert>
       <Show when={props.server.state === "incompatible" || props.server.issue?.code === "protocol_error"}>
-        <dl class="remote-compatibility-details">
-          <For each={details()}>
-            {([label, value]) => (
-              <div>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            )}
-          </For>
-        </dl>
+        <details class="remote-compatibility-disclosure">
+          <summary>{t("server.connection.details")}</summary>
+          <dl class="remote-compatibility-details">
+            <For each={details()}>
+              {([label, value]) => (
+                <div>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              )}
+            </For>
+          </dl>
+        </details>
       </Show>
       <Button onClick={() => void props.onRetry()}>{t("common.retry")}</Button>
     </main>

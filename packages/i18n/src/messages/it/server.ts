@@ -240,7 +240,7 @@ export const messages = {
     "Aggiorna questa app Pokebots per usare tutte le funzioni. La connessione usa il protocollo {protocol}. Client {clientVersion}; host {hostVersion}.",
   "server.connection.failedTitle": "Connessione non riuscita",
   "server.connection.failedDescription":
-    "Impossibile connettersi a questo server. Controlla che l'host sia online e riprova.",
+    "Impossibile connettersi al server. Riprova. Se il server resta offline, avvisa il proprietario.",
   "server.notifications.changeFailedTitle": "Impossibile cambiare le notifiche del server",
   "server.notifications.changeFailedDescription": "Impossibile salvare l'impostazione. Riprova.",
   "server.import.skillSaveFailed": "La skill non è stata salvata",

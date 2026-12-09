@@ -269,7 +269,7 @@ export const messages = {
   "server.compatibility.versionMismatchUpdateClientDescription":
     "حدّث تطبيق Pokebots هذا لاستخدام كل الميزات. يستخدم الاتصال البروتوكول {protocol}. العميل {clientVersion}؛ المضيف {hostVersion}.",
   "server.connection.failedTitle": "فشل الاتصال",
-  "server.connection.failedDescription": "تعذّر الاتصال بهذا الخادم. تحقّق من أن المضيف متصل وأعد المحاولة.",
+  "server.connection.failedDescription": "تعذّر الاتصال بهذا الخادم. أعد المحاولة. إذا ظل الخادم غير متصل، فأبلغ مالكه.",
   "server.notifications.changeFailedTitle": "تعذّر تغيير إشعارات الخادم",
   "server.notifications.changeFailedDescription": "تعذّر حفظ الإعداد. أعد المحاولة.",
   "server.import.skillSaveFailed": "لم تُحفظ المهارة",

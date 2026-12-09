@@ -238,7 +238,7 @@ export const messages = {
     "すべての機能を使うには、この Pokebots アプリを更新してください。この接続はプロトコル {protocol} を使用しています。クライアント {clientVersion}、ホスト {hostVersion}。",
   "server.connection.failedTitle": "接続に失敗しました",
   "server.connection.failedDescription":
-    "このサーバーに接続できませんでした。ホストがオンラインであることを確認して、もう一度お試しください。",
+    "このサーバーに接続できませんでした。もう一度お試しください。オフラインの状態が続く場合は、サーバーの所有者に知らせてください。",
   "server.notifications.changeFailedTitle": "サーバーの通知を変更できませんでした",
   "server.notifications.changeFailedDescription": "設定を保存できませんでした。もう一度お試しください。",
   "server.import.skillSaveFailed": "スキルは保存されませんでした",

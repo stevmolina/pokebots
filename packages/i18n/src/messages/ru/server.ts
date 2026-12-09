@@ -249,7 +249,7 @@ export const messages = {
     "Обновите это приложение Pokebots, чтобы использовать все функции. Подключение использует протокол {protocol}. Клиент {clientVersion}; хост {hostVersion}.",
   "server.connection.failedTitle": "Не удалось подключиться",
   "server.connection.failedDescription":
-    "Не удалось подключиться к этому серверу. Убедитесь, что хост в сети, и повторите попытку.",
+    "Не удалось подключиться к серверу. Попробуйте снова. Если сервер останется не в сети, сообщите владельцу.",
   "server.notifications.changeFailedTitle": "Не удалось изменить уведомления сервера",
   "server.notifications.changeFailedDescription": "Не удалось сохранить настройку. Повторите попытку.",
   "server.import.skillSaveFailed": "Навык не сохранён",

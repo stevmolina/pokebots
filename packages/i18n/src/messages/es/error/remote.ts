@@ -167,7 +167,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "La solicitud al servidor falló.",
   "error.remote.sessionNotActive": "La sesión remota no está activa.",
   "error.remote.accountSessionEnded": "La sesión de la cuenta terminó.",
-  "error.remote.hostOffline": "El host está sin conexión.",
+  "error.remote.hostOffline": "El servidor está desconectado. Si sigue desconectado, avisa al propietario.",
   "error.remote.sessionEnded": "La sesión remota terminó.",
   "error.remote.ticketInvalidOrExpired": "El ticket remoto no es válido o caducó.",
   "error.remote.signalInvalidMessage": "Signal devolvió un mensaje no válido.",

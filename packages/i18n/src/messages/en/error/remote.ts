@@ -168,7 +168,7 @@ export const messages = defineMessages("error.remote", {
   "error.remote.serverRequestFailed": "The server request failed.",
   "error.remote.sessionNotActive": "The remote session is not active.",
   "error.remote.accountSessionEnded": "The account session has ended.",
-  "error.remote.hostOffline": "The host is offline.",
+  "error.remote.hostOffline": "The server is offline. If it stays offline, tell the server owner.",
   "error.remote.sessionEnded": "The remote session ended.",
   "error.remote.ticketInvalidOrExpired": "Remote ticket is invalid or expired.",
   "error.remote.signalInvalidMessage": "Signal returned an invalid message.",

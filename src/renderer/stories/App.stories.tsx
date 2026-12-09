@@ -159,6 +159,7 @@ export const IncompatibleRemoteHost: Story = {
           {
             ...storyRemoteServer,
             active: true,
+            role: "member",
             state: "incompatible",
             compatibility: {
               localAppVersion: "44.0.0",

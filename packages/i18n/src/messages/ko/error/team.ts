@@ -17,8 +17,9 @@ export const messages = {
   "error.team.permanentInviteEmail": "영구 초대 링크에는 이메일 주소를 지정할 수 없어요.",
   "error.team.permanentInviteLimit": "호스트당 영구 초대 링크는 최대 {limit}개까지 만들 수 있어요.",
   "error.team.activeInviteLimit": "호스트당 활성 초대는 최대 {limit}개까지 만들 수 있어요.",
-  "error.team.inviteInvalid": "초대가 올바르지 않거나 만료되었어요.",
-  "error.team.inviteEmailMismatch": "이 초대는 다른 이메일 주소로 보낸 초대예요.",
+  "error.team.inviteInvalid": "이 초대는 만료되었거나 취소되었어요. 서버 소유자에게 새 초대를 요청하세요.",
+  "error.team.inviteEmailMismatch":
+    "이 초대는 다른 이메일 주소로 보냈어요. 로그아웃한 뒤 초대를 받은 주소로 로그인하세요.",
   "error.team.memberDisabled": "이 팀 멤버는 비활성화되어 있어요.",
   "error.team.memberLimit": "호스트당 멤버는 최대 {limit}명까지 가능해요.",
   "error.team.accountNotMember": "이 Pokebots 계정은 팀 멤버가 아니에요.",
@@ -51,7 +52,7 @@ export const messages = {
   "error.team.requestFailed": "요청에 실패했어요.",
   "error.team.tooManySignInAttempts": "로그인 시도가 너무 많아요. 나중에 다시 시도해 주세요.",
   "error.team.clientUpdateRequired": "이 호스트에 연결하기 전에 이 Pokebots 클라이언트를 업데이트해 주세요.",
-  "error.team.hostUpdateRequired": "연결하기 전에 호스트의 Pokebots을 업데이트해 주세요.",
+  "error.team.hostUpdateRequired": "서버 소유자나 관리자에게 서버의 Pokebots를 업데이트해 달라고 요청하세요.",
   "error.team.serverSafeMode": "이 서버에서 Pokebots이 시작되지 않아 안전 모드로 실행 중입니다.",
   "error.team.serverSafeModeNewerDatabase":
     "이 서버의 Pokebots {version}은(는) 데이터를 열 수 없습니다. 더 새로운 Pokebots 버전이 데이터를 저장했기 때문입니다. 서버에 더 새로운 Pokebots 릴리스를 설치하면 해결됩니다.",

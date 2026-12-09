@@ -20,8 +20,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "Un lien d’invitation permanent ne peut pas avoir d’adresse e-mail.",
   "error.team.permanentInviteLimit": "Un hôte peut avoir au maximum {limit} liens d’invitation permanents.",
   "error.team.activeInviteLimit": "Un hôte peut avoir au maximum {limit} invitations actives.",
-  "error.team.inviteInvalid": "L’invitation n’est pas valide ou a expiré.",
-  "error.team.inviteEmailMismatch": "Cette invitation appartient à une autre adresse e-mail.",
+  "error.team.inviteInvalid":
+    "Cette invitation a expiré ou a été annulée. Demandez une nouvelle invitation au propriétaire du serveur.",
+  "error.team.inviteEmailMismatch":
+    "Cette invitation est destinée à une autre adresse e-mail. Déconnectez-vous, puis reconnectez-vous avec l’adresse à laquelle elle a été envoyée.",
   "error.team.memberDisabled": "Ce membre de l’équipe est désactivé.",
   "error.team.memberLimit": "Un hôte peut avoir au maximum {limit} membres.",
   "error.team.accountNotMember": "Ce compte Pokebots n’est pas membre de l’équipe.",
@@ -55,7 +57,8 @@ export const messages = {
   "error.team.requestFailed": "La requête a échoué.",
   "error.team.tooManySignInAttempts": "Trop de tentatives de connexion. Réessayez plus tard.",
   "error.team.clientUpdateRequired": "Mettez à jour ce client Pokebots avant de vous connecter à cet hôte.",
-  "error.team.hostUpdateRequired": "Mettez à jour Pokebots sur l’hôte avant de vous connecter.",
+  "error.team.hostUpdateRequired":
+    "Demandez au propriétaire du serveur ou à un administrateur de mettre à jour Pokebots sur le serveur.",
   "error.team.serverSafeMode": "Ce serveur est en mode sans échec, car Pokebots ne démarre pas dessus.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} sur ce serveur ne peut pas ouvrir ses données, car une version plus récente d’Pokebots les a enregistrées. Une version plus récente d’Pokebots sur le serveur corrige ce problème.",

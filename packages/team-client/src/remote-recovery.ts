@@ -114,6 +114,8 @@ const SAFE_CONNECTION_ERRORS = new Set(
       "error.remote.directoryTimeout",
       "error.remote.inviteAlreadyUsed",
       "error.remote.inviteNotFound",
+      "error.team.inviteInvalid",
+      "error.team.inviteEmailMismatch",
       "error.remote.memberLimitReached",
       "error.remote.licenseUsersFull",
       "error.remote.hostNotRegistered",

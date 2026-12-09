@@ -65,7 +65,7 @@
 }
 
 .remote-compatibility-alert,
-.remote-compatibility-details {
+.remote-compatibility-disclosure {
   width: min(100%, 520px);
 }
 
