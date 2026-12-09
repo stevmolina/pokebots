@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "GitHub の接続の有効期限が切れました。もう一度 GitHub に接続してください。",
   "error.connector.githubFileUnreadable": "GitHub の接続ファイルを読み取れません。",
   "error.connector.githubFileTooLarge": "GitHub の接続ファイルが大きすぎます。",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer に接続していません。サーバーの所有者または管理者に、Pokebots にサインインするか、サーバー設定 > クラウドコンピューターで API キーを追加するよう依頼してください。",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer が接続されていません。Pokebots にサインインするか、サーバー設定 > クラウドコンピューターで API キーを追加してください。",
   "error.connector.onePasswordCliMissing":

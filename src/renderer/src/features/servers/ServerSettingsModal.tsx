@@ -9,6 +9,7 @@ import type {
   TeamPresenceMember,
   UpdateTeamMemberInput,
 } from "@pokebots/contracts/ipc";
+import { COMPUTER_ACCOUNT_MACHINES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -107,7 +108,7 @@ import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
 import { type ServerUpdateOptions, ServerUpdatePanel } from "./ServerUpdatePanel";
-import { serverCanAdminister, serverRoleCanAdminister } from "./server-capabilities";
+import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "./server-capabilities";
 import { CONCURRENT_ACTION_KEYS, type ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -1059,6 +1060,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 <ServerCloudComputersPanel
                   serverId={props.server.id}
                   management={api().management}
+                  accountMachines={serverSupportsCapability(props.server, COMPUTER_ACCOUNT_MACHINES_CAPABILITY)}
                   api={api().api}
                   openUrl={api().openUrl}
                   integrationStatus={api().integrationStatus}

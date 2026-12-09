@@ -7,6 +7,8 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 function ComputersStory(props: {
   management: boolean;
   connected?: boolean;
+  account?: boolean;
+  empty?: boolean;
   /** The built-in Agent Computer state that the host reports. */
   builtIn?: MarketplaceBuiltIn;
 }) {
@@ -29,8 +31,12 @@ function ComputersStory(props: {
       <AgentComputerPanel
         builtIn={props.builtIn}
         status={{ connected: state.connected, keyHint: "cmk_preview", error: null }}
+        accountMachines={props.account === true}
+        allowance={
+          props.account ? { seconds_remaining: 600, minutes_remaining: 10, resets_at: "2030-01-01T14:30:00Z" } : null
+        }
         statusError={null}
-        machines={state.machines}
+        machines={props.empty ? [] : state.machines}
         machinesError={null}
         busy={null}
         onConnect={() =>
@@ -92,4 +98,9 @@ export const Disconnected: Story = { args: { connected: false } };
 export const BuiltInConnected: Story = { args: { builtIn: { id: "computer", state: "connected" } } };
 export const BuiltInError: Story = {
   args: { builtIn: { id: "computer", state: "error", reason: "token", failedAt: Date.UTC(2026, 11, 7, 18, 42) } },
+};
+
+export const PokebotsAccount: Story = { args: { connected: false, account: true, management: false } };
+export const PokebotsAccountEmpty: Story = {
+  args: { connected: false, account: true, management: false, empty: true },
 };

@@ -142,7 +142,7 @@ export function agentComputerIpcHandlers({
         remote: (serverId) => post(serverId, AGENT_COMPUTER_ROUTES.disconnect, decodeAgentComputerStatusFromHost),
       }),
       machines: scopedQueryHandler({
-        local: () => runCauseEffect(agentComputer.machines()),
+        local: () => runCauseEffect(agentComputer.machines(currentIntegrationCredential(centralAuth, "computer"))),
         remote: async (serverId) => {
           const list = await post(serverId, AGENT_COMPUTER_ROUTES.machines, decodeAgentComputerMachineListFromHost);
           for (const machine of list.machines) if (machine.liveViewUrl) registerSecretValue(machine.liveViewUrl);

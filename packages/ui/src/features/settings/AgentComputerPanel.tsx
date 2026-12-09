@@ -32,11 +32,12 @@ export interface AgentComputerPanelProps {
   /** Null until the first read answers. */
   status: AgentComputerStatus | null;
   allowance?: AgentComputerAccountAllowance | null;
+  accountMachines?: boolean;
   onManage?: ComputerAction | undefined;
   screenshot?: string | null | undefined;
   /** Why the status could not be read. */
   statusError: string | null;
-  /** Null until the list is read, or while the account is not connected. */
+  /** Null until the list is read, or while the list is unavailable. */
   machines: readonly CloudComputer[] | null;
   machinesError: string | null;
   /** The key of the action in flight: connect, test, disconnect or refresh. */
@@ -61,6 +62,16 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
   const { t, format } = useText();
   const [key, setKey] = createSignal("");
   const connected = () => props.status?.connected === true;
+  const allowance = () => (connected() ? null : props.allowance);
+  const allowanceDescription = () => {
+    const current = allowance();
+    return current
+      ? t("server.cloudComputers.allowance", {
+          count: current.minutes_remaining,
+          time: format.date(new Date(current.resets_at), { timeStyle: "short" }),
+        })
+      : t("server.cloudComputers.listDescription");
+  };
   return (
     <>
       <Show when={props.builtIn}>
@@ -82,22 +93,58 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           </SettingsSection>
         )}
       </Show>
-      <Show when={!connected() && props.allowance}>
-        {(allowance) => (
-          <SettingsSection
-            title={t("server.cloudComputers.title")}
-            description={t("server.cloudComputers.allowance", {
-              count: allowance().minutes_remaining,
-              time: format.date(new Date(allowance().resets_at), { timeStyle: "short" }),
-            })}
-            actions={
-              <Button type="button" variant="ghost" size="sm" disabled={Boolean(props.busy)} onClick={props.onRefresh}>
-                <RefreshCw aria-hidden="true" />
-                {t("server.cloudComputers.refresh")}
-              </Button>
-            }
-          />
-        )}
+      <Show when={connected() || allowance()}>
+        <SettingsSection
+          title={t("server.cloudComputers.title")}
+          description={allowanceDescription()}
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              loading={props.busy === "refresh"}
+              disabled={Boolean(props.busy)}
+              onClick={() => props.onRefresh()}
+            >
+              <RefreshCw aria-hidden="true" />
+              {t("server.cloudComputers.refresh")}
+            </Button>
+          }
+        >
+          <Show when={allowance()}>
+            <Text variant="caption" tone="muted">
+              {t("server.cloudComputers.accountMinutes")}
+            </Text>
+          </Show>
+          <Show when={connected() && props.onManage}>
+            {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
+          </Show>
+          <Show when={props.screenshot}>
+            {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
+          </Show>
+          <Show when={connected() || props.accountMachines}>
+            <Show when={props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+            <Show when={props.machines}>
+              {(machines) => (
+                <Show
+                  when={machines().length > 0}
+                  fallback={
+                    <Text variant="caption" tone="muted">
+                      {t("server.cloudComputers.empty")}
+                    </Text>
+                  }
+                >
+                  <CloudComputerList
+                    machines={machines()}
+                    busy={Boolean(props.busy)}
+                    onManage={props.onManage}
+                    onOpenLiveView={props.onOpenLiveView}
+                  />
+                </Show>
+              )}
+            </Show>
+          </Show>
+        </SettingsSection>
       </Show>
       <SettingsSection
         title={t("server.cloudComputers.accountTitle")}
@@ -175,52 +222,6 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
         </ItemGroup>
       </SettingsSection>
-      <Show when={connected()}>
-        <SettingsSection
-          title={t("server.cloudComputers.title")}
-          description={t("server.cloudComputers.listDescription")}
-          actions={
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              loading={props.busy === "refresh"}
-              disabled={Boolean(props.busy)}
-              onClick={() => props.onRefresh()}
-            >
-              <RefreshCw aria-hidden="true" />
-              {t("server.cloudComputers.refresh")}
-            </Button>
-          }
-        >
-          <Show when={props.onManage}>
-            {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
-          </Show>
-          <Show when={props.screenshot}>
-            {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
-          </Show>
-          <Show when={props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-          <Show when={props.machines}>
-            {(machines) => (
-              <Show
-                when={machines().length > 0}
-                fallback={
-                  <Text variant="caption" tone="muted">
-                    {t("server.cloudComputers.empty")}
-                  </Text>
-                }
-              >
-                <CloudComputerList
-                  machines={machines()}
-                  busy={Boolean(props.busy)}
-                  onManage={props.onManage}
-                  onOpenLiveView={props.onOpenLiveView}
-                />
-              </Show>
-            )}
-          </Show>
-        </SettingsSection>
-      </Show>
     </>
   );
 }

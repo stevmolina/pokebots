@@ -665,6 +665,7 @@ export interface MobileWorkspaceContextValue {
   canManagePasswordManagers: (serverId: string) => boolean;
   /** True for an owner or admin of a host that serves its Vault to other devices (`vault-v1`). */
   canControlComputers: (serverId: string) => boolean;
+  canListAccountComputers: (serverId: string) => boolean;
   canManageAgentComputer: (serverId: string) => boolean;
   canManageVault: (serverId: string) => boolean;
   /** The same for a CSV import from this phone (`vault-import-v1`). */
@@ -1485,6 +1486,7 @@ type ServerCheckKey =
   | "canManageWhatsAppConnector"
   | "canManagePasswordManagers"
   | "canControlComputers"
+  | "canListAccountComputers"
   | "canManageAgentComputer"
   | "canManageVault"
   | "canImportVault"

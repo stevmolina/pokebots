@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "Die GitHub-Verbindung ist abgelaufen. Verbinde GitHub erneut.",
   "error.connector.githubFileUnreadable": "Die GitHub-Verbindungsdatei ist nicht lesbar.",
   "error.connector.githubFileTooLarge": "Die GitHub-Verbindungsdatei ist zu groß.",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer ist nicht verbunden. Bitte den Serverinhaber oder einen Admin, sich bei Pokebots anzumelden oder in den Servereinstellungen unter Cloud-Computer einen API-Schlüssel hinzuzufügen.",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer ist nicht verbunden. Melden Sie sich bei Pokebots an oder fügen Sie unter Servereinstellungen > Cloud-Computer einen API-Schlüssel hinzu.",
   "error.connector.onePasswordCliMissing":

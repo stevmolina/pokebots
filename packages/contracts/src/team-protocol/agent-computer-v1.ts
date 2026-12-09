@@ -13,6 +13,8 @@ import { AGENT_COMPUTER_KEY_INPUT_LIMIT, AGENT_COMPUTER_MACHINE_LIMIT } from "..
 import { adminRoute, boolean, empty, fields, list, nullable, type OptionalRouteCodec, string } from "./admin-wire";
 
 export const AGENT_COMPUTER_CAPABILITY = "agent-computer-v1";
+/** The admin machines route can use the requester's Pokebots account when the host has no key. */
+export const COMPUTER_ACCOUNT_MACHINES_CAPABILITY = "computer-account-machines-v1";
 
 export const AGENT_COMPUTER_ROUTES = {
   status: "/v1/admin/agent-computer/status",

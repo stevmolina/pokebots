@@ -37,6 +37,7 @@ import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-colors-v1";
+import { COMPUTER_ACCOUNT_MACHINES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
@@ -1355,7 +1356,12 @@ export class TeamApiServer {
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
       if (
-        (await routeAgentComputer(context, this.#options.agentComputer, this.#options.computerLiveView)) === "handled"
+        (await routeAgentComputer(
+          context,
+          this.#options.agentComputer,
+          this.#options.computerLiveView,
+          this.#options.computerAccountCredential,
+        )) === "handled"
       )
         return;
       if ((await routePasswordManagers(context, this.#options.passwordManagers)) === "handled") return;
@@ -3011,6 +3017,8 @@ export class TeamApiServer {
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;
+        if (capability === COMPUTER_ACCOUNT_MACHINES_CAPABILITY)
+          return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;

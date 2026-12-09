@@ -9,6 +9,7 @@ import { registerSecretValue } from "@pokebots/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { AgentComputerApi, type AgentComputerFailed } from "../backend/agent-computer/agent-computer-api";
 import { writeJsonFileAtomically } from "../backend/atomic-json-file";
+import type { IntegrationCredential } from "../backend/integration-credential";
 import type { SecretCipher } from "./provider-credential-store";
 
 export class AgentComputerServiceFailed extends Schema.TaggedError<AgentComputerServiceFailed>()(
@@ -129,9 +130,10 @@ export class AgentComputerService {
   }
 
   /** The registry of the account. It wakes no machine. */
-  machines() {
+  machines(credential?: IntegrationCredential<"computer">) {
     return Effect.gen({ self: this }, function* () {
-      const machines = yield* this.api
+      const api = !this.key() && credential ? this.api.forAccount(credential) : this.api;
+      const machines = yield* api
         .list()
         .pipe(Effect.mapError((failure) => new AgentComputerServiceFailed({ cause: new Error(failureText(failure)) })));
       const list: AgentComputerMachineList = {

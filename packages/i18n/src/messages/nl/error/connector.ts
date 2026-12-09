@@ -12,6 +12,8 @@ export const messages = {
   "error.connector.githubExpired": "De verbinding met GitHub is verlopen. Verbind GitHub opnieuw.",
   "error.connector.githubFileUnreadable": "Het verbindingsbestand van GitHub is onleesbaar.",
   "error.connector.githubFileTooLarge": "Het verbindingsbestand van GitHub is te groot.",
+  "error.connector.agentComputerMemberSignInNeeded":
+    "Agent Computer is niet verbonden. Vraag de servereigenaar of een beheerder om zich aan te melden bij Pokebots of een API-sleutel toe te voegen via Serverinstellingen > Cloudcomputers.",
   "error.connector.agentComputerSignInNeeded":
     "Agent Computer is niet verbonden. Meld je aan bij Pokebots of voeg een API-sleutel toe in Serverinstellingen > Cloudcomputers.",
   "error.connector.onePasswordCliMissing":

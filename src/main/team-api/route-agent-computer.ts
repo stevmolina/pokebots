@@ -3,7 +3,11 @@ import {
   decodeComputerManagementInput,
   isComputerMachineId,
 } from "@pokebots/contracts/ipc";
-import { AGENT_COMPUTER_CAPABILITY, AGENT_COMPUTER_ROUTES } from "@pokebots/contracts/team-protocol/agent-computer-v1";
+import {
+  AGENT_COMPUTER_CAPABILITY,
+  AGENT_COMPUTER_ROUTES,
+  COMPUTER_ACCOUNT_MACHINES_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-computer-v1";
 import {
   COMPUTER_LIVE_VIEW_CAPABILITY,
   COMPUTER_LIVE_VIEW_ROUTE,
@@ -15,7 +19,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { registerSecretValue } from "@pokebots/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
-import type { TeamApiAgentComputer, TeamApiComputerLiveView } from "./dependencies";
+import type { TeamApiAgentComputer, TeamApiComputerLiveView, TeamApiOptions } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, stringField } from "./request-helpers";
@@ -25,12 +29,14 @@ const ROUTES: ReadonlySet<string> = new Set([...Object.values(AGENT_COMPUTER_ROU
 /**
  * The Agent Computer account of this host, which an owner or administrator connects from their own
  * computer with an API key. Frozen by `agent-computer-v1`. The key arrives once, in the connect body;
- * no answer carries it. `requireAdmin` runs on every route.
+ * no answer carries it. The account machines capability also lets an admin list their own Pokebots
+ * machines when there is no key. Both settings modes require an admin.
  */
 export async function routeAgentComputer(
   context: TeamApiRequestContext,
   agentComputer: TeamApiAgentComputer | undefined,
   liveView?: TeamApiComputerLiveView | undefined,
+  accountCredential?: TeamApiOptions["computerAccountCredential"],
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
   if (method === "POST" && url.pathname === COMPUTER_LIVE_VIEW_ROUTE) {
@@ -62,8 +68,12 @@ export async function routeAgentComputer(
       return json(200, await runCauseEffect(agentComputer.test()));
     case AGENT_COMPUTER_ROUTES.disconnect:
       return json(200, await runCauseEffect(agentComputer.disconnect()));
-    case AGENT_COMPUTER_ROUTES.machines:
-      return json(200, await runCauseEffect(agentComputer.machines()));
+    case AGENT_COMPUTER_ROUTES.machines: {
+      const credential = capabilities.has(COMPUTER_ACCOUNT_MACHINES_CAPABILITY)
+        ? accountCredential?.(member.id)
+        : undefined;
+      return json(200, await runCauseEffect(agentComputer.machines(credential)));
+    }
     default:
       return json(200, agentComputer.status());
   }
