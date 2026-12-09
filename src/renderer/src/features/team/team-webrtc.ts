@@ -1318,9 +1318,7 @@ function candidateKind(value: unknown): NonNullable<MainBridgeMessage["localCand
 }
 
 /** The selected ICE pair types. No addresses. */
-async function selectedCandidateTypes(
-  connection: RTCPeerConnection,
-): Promise<{
+async function selectedCandidateTypes(connection: RTCPeerConnection): Promise<{
   local: NonNullable<MainBridgeMessage["localCandidate"]>;
   remote: NonNullable<MainBridgeMessage["remoteCandidate"]>;
 } | null> {
