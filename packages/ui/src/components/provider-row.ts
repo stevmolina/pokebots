@@ -78,7 +78,9 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
     // Reconnect that it, or the key dialog, can answer.
     if (action !== "connect" && action !== "reconnect" && action !== "restart") return action;
     if (browserConnect()) return action;
-    if (action !== "restart" && dialogConnect()) return action;
+    // A dialog sign-in can wait with no dialog on screen, such as after a page reload. Connect then
+    // starts it again, and the computer that runs the provider ends the sign-in that waits.
+    if (dialogConnect()) return action === "restart" ? "connect" : action;
     return option().id === "opencode" && (action === "reconnect" || connectOptional()) && host.onSignInProvider
       ? action
       : undefined;
