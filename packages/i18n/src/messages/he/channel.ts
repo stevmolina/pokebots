@@ -135,7 +135,7 @@ export const messages = {
   "channel.bridge.unlink": "ביטול קישור",
   "channel.bridge.note": "הודעות כאן נשלחות לחדר, והודעות מהחדר מוצגות כאן. הסוכנים בשרת הזה עונים בערוץ הזה.",
   "channel.bridge.failed": "לא ניתן לשנות את הקישור לחדר.",
-  "channel.bridge.notConnected": "חברו קודם את Rooms בשרת הזה: חנות, אחר כך אפליקציות, אחר כך Rooms.",
+  "channel.bridge.notConnected": "היכנסו ל־Rooms עבור השרת הזה.",
   "channel.bridge.newRoom": "חדר חדש",
   "channel.bridge.newRoomHint": "בשם {name}",
   "channel.bridge.existingRoomHint": "חדר שאתם חברים בו",

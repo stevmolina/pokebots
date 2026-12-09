@@ -1,15 +1,11 @@
 import type { ChannelBridgeRoom } from "@pokebots/contracts/channel-bridge";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
-import {
-  SettingsContent,
-  SettingsNote,
-  SettingsRow,
-  SettingsSection,
-} from "@/features/settings/components/settings-content";
+import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
+import { ChannelBridgeSignIn } from "../components/channel-bridge-sign-in";
 import { useChannels } from "../components/use-channels";
 
 /**
@@ -26,8 +22,10 @@ export function ChannelLinkRoomScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const store = state.store;
+  const focused = useIsFocused();
   const serverId = params.serverId;
   useEffect(() => {
+    if (!focused) return;
     let live = true;
     store
       .bridge(serverId, { kind: "rooms" })
@@ -42,7 +40,7 @@ export function ChannelLinkRoomScreen() {
     return () => {
       live = false;
     };
-  }, [store, serverId, errorMessage, t]);
+  }, [focused, store, serverId, errorMessage, t]);
   const roomName = channel ? channel.title.trim() || channel.name : "";
   async function link(roomId: string | null) {
     if (busy || !channel) return;
@@ -69,7 +67,9 @@ export function ChannelLinkRoomScreen() {
   return (
     <SettingsContent>
       {!connected ? (
-        <SettingsNote>{t("mobile.channel.bridge.notConnected")}</SettingsNote>
+        <SettingsSection>
+          <ChannelBridgeSignIn serverId={serverId} />
+        </SettingsSection>
       ) : (
         <SettingsSection footer={t("mobile.channel.bridge.privacy")}>
           <SettingsRow

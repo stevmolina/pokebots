@@ -133,7 +133,7 @@ export const messages = {
   "channel.bridge.note":
     "Les messages d’ici vont dans le salon, et ceux du salon s’affichent ici. Les agents de ce serveur répondent dans ce canal.",
   "channel.bridge.failed": "Impossible de modifier le lien avec le salon.",
-  "channel.bridge.notConnected": "Connectez d’abord Rooms sur ce serveur : Marketplace, puis Apps, puis Rooms.",
+  "channel.bridge.notConnected": "Connectez-vous à Rooms pour ce serveur.",
   "channel.bridge.newRoom": "Un nouveau salon",
   "channel.bridge.newRoomHint": "Nommé {name}",
   "channel.bridge.existingRoomHint": "Un salon dont vous faites partie",

@@ -14,6 +14,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
 import type { MobileChannelStore } from "../model/channel-store";
 import { BridgedServerMark } from "./bridged-server-mark";
+import { ChannelBridgeSignIn } from "./channel-bridge-sign-in";
 
 /**
  * "Share across servers" in the channel info: the link of the channel to a room on Rooms, so people
@@ -41,14 +42,15 @@ export function ChannelBridgeSection({
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const bridge = channel.bridge;
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<boolean>) {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setNeedsSignIn(false);
     try {
-      await action();
-      void haptics.notification("success");
+      if (await action()) void haptics.notification("success");
     } catch (cause) {
       void haptics.notification("error");
       setError(errorMessage(cause, t("mobile.channel.bridge.failed")));
@@ -117,6 +119,7 @@ export function ChannelBridgeSection({
           <Typography.Paragraph>{server.name}</Typography.Paragraph>
         </SettingsRow>
       ))}
+      {canManage && needsSignIn ? <ChannelBridgeSignIn serverId={serverId} /> : null}
       {canManage ? (
         <SettingsRow
           leading={<RowIcon icon={Copy} />}
@@ -125,9 +128,14 @@ export function ChannelBridgeSection({
           onPress={() =>
             void run(async () => {
               const result = await store.bridge(serverId, { kind: "invite", channelId: channel.id });
-              if (!result.invite) throw new Error(t("mobile.channel.bridge.notConnected"));
+              if (!result.connected) {
+                setNeedsSignIn(true);
+                return false;
+              }
+              if (!result.invite) throw new Error(t("mobile.channel.bridge.failed"));
               await Clipboard.setStringAsync(result.invite);
               setCopied(true);
+              return true;
             })
           }
         >
@@ -151,6 +159,7 @@ export function ChannelBridgeSection({
                 onPress: () =>
                   void run(async () => {
                     await store.bridge(serverId, { kind: "unlink", channelId: channel.id });
+                    return true;
                   }),
               },
             ]);

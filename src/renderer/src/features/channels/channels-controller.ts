@@ -111,6 +111,7 @@ interface ChannelBridgeEnvironment {
   server: () => (ServerMarkServer & { name: string }) | null;
   /** The servers where this reader can add a shared channel: owner or admin, with `channel-bridge-v1`. */
   joinTargets: () => ChannelBridgeJoinTarget[];
+  connectAction?: (serverId: string) => (() => void) | undefined;
   /** The agents of one of those servers. */
   agentsOf: (serverId: string) => Promise<Array<{ id: string; name: string }>>;
   /** A join added `channelId` to `serverId`: open it when that server is open. */
@@ -620,13 +621,13 @@ export function createChannelsController(env: ChannelsEnvironment) {
     bridgeCanManage: () => env.bridge?.canManage() === true,
     bridgeServer: () => env.bridge?.server() ?? null,
     bridgeJoinTargets: () => env.bridge?.joinTargets() ?? [],
+    bridgeConnectAction: (serverId: string) => env.bridge?.connectAction?.(serverId),
     bridgeAgentsOf: (serverId: string) => env.bridge?.agentsOf(serverId) ?? Promise.resolve([]),
     /** Joins a room from an invite link into a new channel of `serverId`, then opens it there. */
     bridgeJoin: async (serverId: string, invite: string, agentIds: string[]) => {
       const bridge = env.bridge;
       if (!bridge) throw new Error(currentText().t("error.team.bridgeUnavailable"));
       const result = await bridge.execute({ kind: "join", invite, agentIds }, serverId);
-      if (!result.connected) throw new Error(currentText().t("channel.bridge.notConnected"));
       if (result.channelId) bridge.joined(serverId, result.channelId);
       return result;
     },

@@ -156,7 +156,7 @@ export const messages = {
   "mobile.channel.bridge.note":
     "여기의 메시지는 방으로 가고, 방의 메시지는 여기에 표시됩니다. 이 서버의 에이전트는 이 채널에서 답합니다.",
   "mobile.channel.bridge.failed": "방 연결을 변경하지 못했습니다.",
-  "mobile.channel.bridge.notConnected": "먼저 이 서버에서 Rooms를 연결하세요: 마켓플레이스, 앱, Rooms 순서입니다.",
+  "mobile.channel.bridge.notConnected": "이 서버에서 사용할 Rooms에 로그인하세요.",
   "mobile.channel.bridge.newRoom": "새 방",
   "mobile.channel.bridge.newRoomHint": "이름: {name}",
   "mobile.channel.bridge.existingRoomHint": "참여 중인 방",

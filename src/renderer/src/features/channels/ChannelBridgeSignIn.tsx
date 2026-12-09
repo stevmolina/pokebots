@@ -1,0 +1,29 @@
+import { Button } from "@pokebots/ui";
+import { useText } from "@pokebots/ui/text";
+import { Show } from "solid-js";
+import { useChannels } from "./channels-context";
+
+export function ChannelBridgeSignIn(props: { serverId: string | undefined; onOpen?: () => void }) {
+  const channels = useChannels();
+  const { t } = useText();
+  return (
+    <div class="bridged-dialog-section channel-bridge-sign-in" role="status">
+      <p class="bridged-settings-copy">{t("channel.bridge.notConnected")}</p>
+      <Show when={props.serverId ? channels.bridgeConnectAction(props.serverId) : undefined}>
+        {(connect) => (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              const open = connect();
+              props.onOpen?.();
+              open();
+            }}
+          >
+            {t("rooms.signIn")}
+          </Button>
+        )}
+      </Show>
+    </div>
+  );
+}

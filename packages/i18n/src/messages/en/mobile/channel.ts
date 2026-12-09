@@ -156,7 +156,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.bridge.note":
     "Messages here go to the room, and room messages show here. Agents on this server answer in this channel.",
   "mobile.channel.bridge.failed": "Could not change the link to the room.",
-  "mobile.channel.bridge.notConnected": "Connect Rooms on this server first: Marketplace, then Apps, then Rooms.",
+  "mobile.channel.bridge.notConnected": "Sign in to Rooms for this server.",
   "mobile.channel.bridge.newRoom": "A new room",
   "mobile.channel.bridge.newRoomHint": "Named {name}",
   "mobile.channel.bridge.existingRoomHint": "A room you are in",

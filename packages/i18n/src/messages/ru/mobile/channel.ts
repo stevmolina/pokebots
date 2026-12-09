@@ -178,8 +178,7 @@ export const messages = {
   "mobile.channel.bridge.note":
     "Сообщения отсюда уходят в комнату, а сообщения комнаты появляются здесь. Агенты этого сервера отвечают в этом канале.",
   "mobile.channel.bridge.failed": "Не удалось изменить связь с комнатой.",
-  "mobile.channel.bridge.notConnected":
-    "Сначала подключите Rooms на этом сервере: Маркетплейс, затем Приложения, затем Rooms.",
+  "mobile.channel.bridge.notConnected": "Войдите в Rooms для этого сервера.",
   "mobile.channel.bridge.newRoom": "Новая комната",
   "mobile.channel.bridge.newRoomHint": "С названием {name}",
   "mobile.channel.bridge.existingRoomHint": "Комната, в которой вы есть",
