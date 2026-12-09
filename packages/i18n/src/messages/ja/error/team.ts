@@ -208,6 +208,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "招待リンクを作れるのはルームのオーナーだけです。",
   "error.team.bridgeWaitingForOwner": "まずルームのオーナーの承認が必要です。承認後にもう一度お試しください。",
   "error.team.bridgeInviteInvalid": "この招待リンクはもう使えません。新しいリンクを頼んでください。",
+  "error.team.bridgeRoomsBusy": "Rooms が混み合っています。1 分後にもう一度お試しください。",
+  "error.team.bridgeRoomsRefused": "Rooms がリクエストを拒否しました。ルームを確認して、もう一度お試しください。",
   "error.team.bridgeAlreadyLinked": "このチャンネルはすでにルームにリンクされています。",
   "error.team.bridgeNotLinked": "このチャンネルはルームにリンクされていません。",
 } as const satisfies PartialTranslation<typeof source>;

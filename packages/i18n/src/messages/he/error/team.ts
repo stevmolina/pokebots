@@ -208,6 +208,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "רק הבעלים של החדר יכולים ליצור קישור הזמנה.",
   "error.team.bridgeWaitingForOwner": "הבעלים של החדר צריכים לאשר אתכם קודם. נסו שוב אחרי שיאשרו.",
   "error.team.bridgeInviteInvalid": "קישור ההזמנה הזה כבר לא עובד. בקשו קישור חדש.",
+  "error.team.bridgeRoomsBusy": "השירות Rooms עמוס. נסו שוב בעוד דקה.",
+  "error.team.bridgeRoomsRefused": "השירות Rooms דחה את הבקשה. בדקו את החדר ונסו שוב.",
   "error.team.bridgeAlreadyLinked": "הערוץ הזה כבר מקושר לחדר.",
   "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
 } as const satisfies PartialTranslation<typeof source>;

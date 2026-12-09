@@ -207,6 +207,8 @@ export const messages = {
   "error.team.bridgeWaitingForOwner":
     "Najpierw właściciel pokoju musi cię zatwierdzić. Spróbuj ponownie po zatwierdzeniu.",
   "error.team.bridgeInviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",
+  "error.team.bridgeRoomsBusy": "Usługa Rooms jest przeciążona. Spróbuj ponownie za minutę.",
+  "error.team.bridgeRoomsRefused": "Usługa Rooms odrzuciła żądanie. Sprawdź pokój i spróbuj ponownie.",
   "error.team.bridgeAlreadyLinked": "Ten kanał jest już połączony z pokojem.",
   "error.team.bridgeNotLinked": "Ten kanał nie jest połączony z pokojem.",
 } as const satisfies PartialTranslation<typeof source>;

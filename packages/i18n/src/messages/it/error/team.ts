@@ -229,6 +229,8 @@ export const messages = {
   "error.team.bridgeWaitingForOwner":
     "Il proprietario della stanza deve prima approvarti. Riprova dopo la sua approvazione.",
   "error.team.bridgeInviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",
+  "error.team.bridgeRoomsBusy": "Rooms è occupato. Riprova tra un minuto.",
+  "error.team.bridgeRoomsRefused": "Rooms ha rifiutato la richiesta. Controlla la stanza e riprova.",
   "error.team.bridgeAlreadyLinked": "Questo canale è già collegato a una stanza.",
   "error.team.bridgeNotLinked": "Questo canale non è collegato a una stanza.",
 } as const satisfies PartialTranslation<typeof source>;

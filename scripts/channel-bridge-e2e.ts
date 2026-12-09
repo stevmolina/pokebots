@@ -23,6 +23,7 @@ import type { AgentSummary, ChannelMessage, ChannelTask } from "@pokebots/contra
 import { CHANNEL_BRIDGE_CODECS, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
+import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Exit } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
@@ -52,12 +53,14 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   process.stdout.write(`ok  ${name}\n`);
 };
 
+let joinReply: Response | undefined;
 const fixture = startRoomsApiFixture({
   people: {
     "token-a": { id: "user-a", name: "Steven", tag: "aaaa" },
     "token-b": { id: "user-b", name: "Vic", tag: "bbbb" },
   },
   loopCap: LOOP_CAP,
+  joinReply: () => joinReply,
 });
 const { messages, rooms } = fixture;
 
@@ -237,10 +240,28 @@ try {
   const invite = await runCauseEffect(hostA.bridge.execute({ kind: "invite", channelId: channelA }, STEVEN));
   check("A makes an invite link", Boolean(invite.invite?.includes("/join/")), invite);
 
-  // B joins the room with Ledger.
-  const joined = await runCauseEffect(
-    hostB.bridge.execute({ kind: "join", invite: invite.invite ?? "", agentIds: ["ledger"] }, VIC),
-  );
+  // B retries the same invite after each refusal.
+  const joinRoom = () =>
+    runCauseEffect(hostB.bridge.execute({ kind: "join", invite: invite.invite ?? "", agentIds: ["ledger"] }, VIC));
+  const failures = [
+    { status: 400, body: {}, key: "error.team.bridgeInviteInvalid" },
+    { status: 403, body: {}, key: "error.team.bridgeInviteInvalid" },
+    { status: 403, body: { waiting_for_owner: true }, key: "error.team.bridgeWaitingForOwner" },
+    { status: 404, body: {}, key: "error.team.bridgeInviteInvalid" },
+    { status: 410, body: {}, key: "error.team.bridgeInviteInvalid" },
+    { status: 429, body: {}, key: "error.team.bridgeRoomsBusy" },
+    { status: 500, body: {}, key: "error.team.roomsRequestFailed" },
+  ] as const;
+  for (const { status, body, key } of failures) {
+    joinReply = Response.json(body, { status });
+    await assert.rejects(joinRoom, { message: sourceText(key) });
+    check(
+      `Join reports ${key} for Rooms status ${status} and creates no channel`,
+      hostB.channels.store.ids().length === 0,
+    );
+  }
+  joinReply = undefined;
+  const joined = await joinRoom();
   const channelB = joined.channelId ?? "";
   check("B joins the room into a new linked channel", Boolean(channelB) && joined.connected, joined);
   const channelOnB = hostB.channels.store.get(channelB);

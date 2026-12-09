@@ -208,6 +208,8 @@ export const messages = {
   "error.team.bridgeInviteOwnerOnly": "يمكن لمالك الغرفة فقط إنشاء رابط دعوة.",
   "error.team.bridgeWaitingForOwner": "يجب أن يوافق مالك الغرفة عليك أولًا. حاول مرة أخرى بعد موافقته.",
   "error.team.bridgeInviteInvalid": "رابط الدعوة هذا لم يعد يعمل. اطلب رابطًا جديدًا.",
+  "error.team.bridgeRoomsBusy": "خدمة Rooms مشغولة. حاول مرة أخرى بعد دقيقة.",
+  "error.team.bridgeRoomsRefused": "رفضت خدمة Rooms الطلب. تحقق من الغرفة وحاول مرة أخرى.",
   "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",
   "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
 } as const satisfies PartialTranslation<typeof source>;

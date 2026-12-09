@@ -45,6 +45,7 @@ const decodeBody = Schema.decodeUnknownSync(
 export function startRoomsApiFixture(options: {
   people: Record<string, { id: string; name: string; tag: string }>;
   loopCap?: number;
+  joinReply?: () => Response | undefined;
   port?: number;
 }) {
   const loopCap = options.loopCap ?? 8;
@@ -91,6 +92,8 @@ export function startRoomsApiFixture(options: {
         return Response.json({ room: summary(room, person.id) });
       }
       if (path === "/join") {
+        const reply = options.joinReply?.();
+        if (reply) return reply;
         const roomId = invites.get(String(body.invite).split("/").at(-1) ?? "");
         const room = roomId ? rooms.get(roomId) : undefined;
         if (!room) return Response.json({ error: { code: "invalid_request" } }, { status: 400 });
