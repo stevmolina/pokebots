@@ -146,10 +146,11 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           </Show>
         </SettingsSection>
       </Show>
-      <SettingsSection
-        title={t("server.cloudComputers.accountTitle")}
-        description={t("server.cloudComputers.accountDescription")}
-      >
+      <details class="cloud-computer-account" open={!connected() || Boolean(props.statusError || props.status?.error)}>
+        <summary>{t("server.cloudComputers.accountTitle")}</summary>
+        <Text variant="caption" tone="muted">
+          {t("server.cloudComputers.accountDescription")}
+        </Text>
         <ItemGroup class="settings-modal-card">
           <Show when={props.statusError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
           <Show
@@ -221,7 +222,7 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
           </Show>
           <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
         </ItemGroup>
-      </SettingsSection>
+      </details>
     </>
   );
 }

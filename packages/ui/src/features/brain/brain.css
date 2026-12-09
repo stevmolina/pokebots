@@ -321,3 +321,25 @@
     font-size: var(--openbot-text-lg);
   }
 }
+
+@media (min-width: 721px) {
+  .brain-panel {
+    max-inline-size: 960px;
+  }
+
+  .brain-list {
+    gap: var(--openbot-space-2);
+  }
+
+  .brain-row.ui-button,
+  .brain-detail {
+    border: 1px solid var(--openbot-border);
+    border-radius: var(--openbot-radius-lg);
+    background: var(--openbot-bg-control);
+    padding: var(--openbot-space-4);
+  }
+
+  .brain-row.ui-button:hover {
+    border-color: var(--openbot-border-focus);
+  }
+}
