@@ -9,7 +9,7 @@ import {
   SKILL_LEARNING_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { decodeTeamProtocolV8BaseCurrentEvent } from "@pokebots/contracts/team-protocol/v8-base-adapter";
-import { Effect, Exit, Result, Scope } from "effect";
+import { Effect, Exit, Fiber, Result, Scope } from "effect";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 // The live event channel for HTTPS servers, and the reconnect policy both transports share.
 //
@@ -78,6 +78,10 @@ const REMOTE_HOST_RECENTLY_ONLINE_MS = 10 * 60_000;
 // this delay, not with the backoff, so the user does not wait for a long delay after the start.
 const HOSTED_SERVER_START_RETRY_MS = 5_000;
 const REMOTE_EVENT_HEALTHY_MS = 30_000;
+/** How many of the other joined servers connect at once at a cold start. */
+const COLD_CONNECT_LIMIT = 3;
+/** The longest head start of the open server at a cold start. Its attempt continues after this time. */
+const COLD_CONNECT_HEAD_START_MS = 3_000;
 const REMOTE_EVENT_PAYLOAD_LIMIT = 1024 * 1024;
 const REMOTE_EVENT_INITIAL_BUFFER_LIMIT = 1_000;
 const REMOTE_EVENT_PROTOCOL = "openbot-events";
@@ -210,7 +214,70 @@ export class RemoteEventStream {
 
   readonly start = Effect.fn("RemoteEventStream.start")(function* (this: RemoteEventStream) {
     this.#enabled = true;
-    for (const server of this.#servers.servers) yield* this.ensure(server.id);
+    const servers = [...this.#servers.servers];
+    // One server starts as before. Several servers start the open one first, then the rest a few at a time,
+    // so a slow link is not shared by every first attempt.
+    if (servers.length <= 1) {
+      for (const server of servers) yield* this.ensure(server.id);
+      return;
+    }
+    const activeId = this.#servers.activeServerId;
+    yield* Effect.forkIn(this.#startCold(servers, activeId), this.#scope, { startImmediately: true });
+  }).bind(this);
+
+  /**
+   * Connects the open server and waits for that attempt for a short time, then connects the other
+   * servers {@link COLD_CONNECT_LIMIT} at a time. A later retry still uses `ensure`.
+   */
+  readonly #startCold = Effect.fn("RemoteEventStream.startCold")(function* (
+    this: RemoteEventStream,
+    servers: readonly StoredRemoteServerView[],
+    activeId: string,
+  ) {
+    const active = servers.find((server) => server.id === activeId);
+    const rest = servers.filter((server) => server.id !== activeId);
+    if (active) {
+      // The attempt is not stopped when the head start ends: only the wait ends.
+      const attempt = yield* Effect.forkIn(this.#coldConnect(active), this.#scope, { startImmediately: true });
+      yield* Fiber.join(attempt).pipe(Effect.timeoutOption(COLD_CONNECT_HEAD_START_MS));
+    }
+    yield* Effect.forEach(rest, (server) => this.#coldConnect(server), { concurrency: COLD_CONNECT_LIMIT });
+  }).bind(this);
+
+  readonly #coldConnect = Effect.fn("RemoteEventStream.coldConnect")(function* (
+    this: RemoteEventStream,
+    server: StoredRemoteServerView,
+  ) {
+    if (!this.#enabled) return;
+    if (server.transport === "webrtc-v2") yield* this.#startTransport(server.id);
+    else yield* this.ensure(server.id);
+  }).bind(this);
+
+  /** One WebRTC connect attempt. The caller waits. A failure keeps the existing reconnect wait. */
+  readonly #startTransport = Effect.fn("RemoteEventStream.startTransport")(function* (
+    this: RemoteEventStream,
+    serverId: string,
+  ) {
+    if (
+      !this.#enabled ||
+      this.#suspended ||
+      this.#reconnectTimers.has(serverId) ||
+      this.#authenticationPaused.has(serverId) ||
+      this.#transportAttempts.has(serverId)
+    )
+      return;
+    const transport = this.#transport;
+    if (!transport) return;
+    this.#transportAttempts.add(serverId);
+    this.#attemptStartedAt.set(serverId, Date.now());
+    yield* transport.connect(serverId).pipe(
+      Effect.catch(() => Effect.sync(() => this.scheduleReconnect(serverId))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#transportAttempts.delete(serverId);
+        }),
+      ),
+    );
   }).bind(this);
 
   readonly stop = Effect.fn("RemoteEventStream.stop")(function* (this: RemoteEventStream) {
@@ -505,29 +572,7 @@ export class RemoteEventStream {
     if (this.#suspended) return;
     const server = this.#servers.find(serverId);
     if (server?.transport === "webrtc-v2") {
-      if (
-        !this.#enabled ||
-        this.#reconnectTimers.has(serverId) ||
-        this.#authenticationPaused.has(serverId) ||
-        this.#transportAttempts.has(serverId)
-      )
-        return;
-      this.#transportAttempts.add(serverId);
-      this.#attemptStartedAt.set(serverId, Date.now());
-      const transport = this.#transport;
-      if (transport)
-        yield* Effect.forkIn(
-          transport.connect(serverId).pipe(
-            Effect.catch(() => Effect.sync(() => this.scheduleReconnect(serverId))),
-            Effect.ensuring(
-              Effect.sync(() => {
-                this.#transportAttempts.delete(serverId);
-              }),
-            ),
-          ),
-          this.#scope,
-          { startImmediately: true },
-        );
+      yield* Effect.forkIn(this.#startTransport(serverId), this.#scope, { startImmediately: true });
       return;
     }
     if (

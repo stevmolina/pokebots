@@ -3,8 +3,10 @@ import type { CloudComputer } from "@pokebots/ui/features/servers/CloudComputerL
 import { MachinesPage } from "@pokebots/ui/features/servers/MachinesPage";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { appPort } from "../../app-port";
+import { useAuth } from "../account/account-context";
 import { useOpenMachineAgent } from "./machine-agent-open";
 import { createMachinesStore } from "./machines-store";
+import { readRemoteWorkspaceFrame } from "./remote-workspace-frame";
 import { useServerActions } from "./server-actions";
 import { serverCanAdminister } from "./server-capabilities";
 import { useServerSettings } from "./server-settings";
@@ -21,7 +23,15 @@ export function MachinesPanel() {
   const { orderedServers } = useServerActions();
   const { openAgent } = useOpenMachineAgent();
   const { openServerSettings } = useServerSettings();
-  const store = createMachinesStore({ servers: orderedServers });
+  const { centralAuth } = useAuth();
+  const store = createMachinesStore({
+    servers: orderedServers,
+    savedAgents: (serverId) => {
+      const auth = centralAuth();
+      if (auth.status !== "signed_in") return null;
+      return readRemoteWorkspaceFrame(auth.user.id, serverId)?.agents ?? null;
+    },
+  });
   const [cloudComputers, setCloudComputers] = createSignal<Readonly<Record<string, readonly CloudComputer[]>>>({});
 
   let generation = 0;

@@ -84,7 +84,15 @@ const AllMachines = createSimpleContext({
       const auth = centralAuth();
       return auth.status === "signed_in" ? auth.user.id : null;
     };
-    const store = createMachinesStore({ servers: orderedServers, enabled: active, accountId });
+    const store = createMachinesStore({
+      servers: orderedServers,
+      enabled: active,
+      accountId,
+      savedAgents: (serverId) => {
+        const account = untrack(accountId);
+        return account ? (readRemoteWorkspaceFrame(account, serverId)?.agents ?? null) : null;
+      },
+    });
     const taskLists = new Map<string, StoreReturn<AgentTaskLists>>();
     let cacheAccount = untrack(accountId);
     function listsFor(serverId: string): StoreReturn<AgentTaskLists> {
@@ -249,7 +257,7 @@ const AllMachines = createSimpleContext({
           lists,
         });
         const state = machineState(server);
-        const reconnecting = state === "connecting" || state === "reconnecting";
+        const reconnecting = state === "connecting" || state === "reconnecting" || entry.stale;
         sources.set(server.id, {
           serverId: server.id,
           agents,
