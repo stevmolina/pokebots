@@ -196,7 +196,7 @@ export function createMachinesStore(options: {
         return;
       }
       setEntries((draft) => {
-        draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
+        if (draft[serverId]?.status !== "ready") draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
       });
     }
   }

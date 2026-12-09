@@ -9,7 +9,7 @@ import {
   SKILL_LEARNING_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { decodeTeamProtocolV8BaseCurrentEvent } from "@pokebots/contracts/team-protocol/v8-base-adapter";
-import { Effect, Exit, Result, Scope } from "effect";
+import { Effect, Exit, Fiber, Result, Scope } from "effect";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 // The live event channel for HTTPS servers, and the reconnect policy both transports share.
 //
@@ -78,8 +78,10 @@ const REMOTE_HOST_RECENTLY_ONLINE_MS = 10 * 60_000;
 // this delay, not with the backoff, so the user does not wait for a long delay after the start.
 const HOSTED_SERVER_START_RETRY_MS = 5_000;
 const REMOTE_EVENT_HEALTHY_MS = 30_000;
-/** How many joined servers connect at once after the open server's first attempt, at a cold start. */
-const COLD_CONNECT_LIMIT = 2;
+/** How many of the other joined servers connect at once at a cold start. */
+const COLD_CONNECT_LIMIT = 3;
+/** The longest head start of the open server at a cold start. Its attempt continues after this time. */
+const COLD_CONNECT_HEAD_START_MS = 3_000;
 const REMOTE_EVENT_PAYLOAD_LIMIT = 1024 * 1024;
 const REMOTE_EVENT_INITIAL_BUFFER_LIMIT = 1_000;
 const REMOTE_EVENT_PROTOCOL = "openbot-events";
@@ -213,7 +215,7 @@ export class RemoteEventStream {
   readonly start = Effect.fn("RemoteEventStream.start")(function* (this: RemoteEventStream) {
     this.#enabled = true;
     const servers = [...this.#servers.servers];
-    // One server starts as before. Several servers start the open one first, then the rest two at a time,
+    // One server starts as before. Several servers start the open one first, then the rest a few at a time,
     // so a slow link is not shared by every first attempt.
     if (servers.length <= 1) {
       for (const server of servers) yield* this.ensure(server.id);
@@ -224,8 +226,8 @@ export class RemoteEventStream {
   }).bind(this);
 
   /**
-   * Connects the open server and waits for that attempt, then connects the other servers
-   * {@link COLD_CONNECT_LIMIT} at a time. A later retry still uses `ensure`.
+   * Connects the open server and waits for that attempt for a short time, then connects the other
+   * servers {@link COLD_CONNECT_LIMIT} at a time. A later retry still uses `ensure`.
    */
   readonly #startCold = Effect.fn("RemoteEventStream.startCold")(function* (
     this: RemoteEventStream,
@@ -234,7 +236,11 @@ export class RemoteEventStream {
   ) {
     const active = servers.find((server) => server.id === activeId);
     const rest = servers.filter((server) => server.id !== activeId);
-    if (active) yield* this.#coldConnect(active);
+    if (active) {
+      // The attempt is not stopped when the head start ends: only the wait ends.
+      const attempt = yield* Effect.forkIn(this.#coldConnect(active), this.#scope, { startImmediately: true });
+      yield* Fiber.join(attempt).pipe(Effect.timeoutOption(COLD_CONNECT_HEAD_START_MS));
+    }
     yield* Effect.forEach(rest, (server) => this.#coldConnect(server), { concurrency: COLD_CONNECT_LIMIT });
   }).bind(this);
 
