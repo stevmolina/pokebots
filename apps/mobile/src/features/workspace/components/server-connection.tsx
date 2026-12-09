@@ -20,8 +20,8 @@ import { supportLog, supportLogValue } from "@/features/support/model/support-lo
 import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
+import { QUIET_RESUME_MS, quietDropFromOnline } from "@/features/workspace/model/quiet-window";
 import { referencedError } from "@/features/workspace/model/referenced-error";
-import { QUIET_RESUME_MS, quietDropFromOnline } from "@/features/workspace/model/server-status";
 import { subscribeNetworkMoves } from "@/shared/lib/network-path";
 import { RemoteTeamTransport, type RemoteTeamTransportRef } from "./remote-team-transport";
 

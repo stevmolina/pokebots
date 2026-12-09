@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
-import { QUIET_RESUME_MS, quietDropFromOnline } from "../apps/mobile/src/features/workspace/model/server-status";
+import { QUIET_RESUME_MS, quietDropFromOnline } from "../apps/mobile/src/features/workspace/model/quiet-window";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "reconnect-latency");
