@@ -5,12 +5,18 @@ import type {
   SidebarLayoutSnapshot,
 } from "@pokebots/contracts/ipc";
 import type { Machine, MachineAgents, MachineState } from "@pokebots/ui/features/servers/MachinesPage";
+import { errorReference } from "@pokebots/user-errors";
 import { createEffect, createMemo, createStore, onCleanup, onSettled, untrack } from "solid-js";
 import { serversPort } from "./servers-port";
 
 /** What the Machines page read from one server. */
 interface MachineEntry {
   status: "loading" | "failed" | "ready";
+  /**
+   * The last agent read failed for a short time. The agents stay, and the store reads again with the
+   * reload that a new message already uses.
+   */
+  stale: boolean;
   agents: readonly ClientAgentSummary[];
   reads: Record<string, ConversationReadState>;
   /**
@@ -28,9 +34,29 @@ export interface MachineSidebarEntry {
   agents: readonly ClientAgentSummary[];
   reads: Readonly<Record<string, ConversationReadState>>;
   layout: SidebarLayoutSnapshot | null;
+  /** The agents are from the last good read or the saved frame. A new read is on its way. */
+  stale: boolean;
 }
 
-const EMPTY_ENTRY = { agents: [], reads: {}, hiddenIds: [], layout: null } as const;
+const EMPTY_ENTRY = { stale: false, agents: [], reads: {}, hiddenIds: [], layout: null } as const;
+
+/**
+ * A read that can succeed on the next try. Access that ended, and a host that needs an update, are
+ * not in this set: those stay a failure even when saved agents exist.
+ */
+const TRANSIENT_AGENT_READ = new Set([
+  "http/504/remote_timeout",
+  "http/503/remote_disconnected",
+  "signal/host_unavailable",
+  "transport/connect_failed",
+]);
+
+/** Whether a failed agent read should keep the saved agents and try again. */
+function transientAgentListError(error: unknown): boolean {
+  const reference = errorReference(error);
+  if (!reference) return false;
+  return TRANSIENT_AGENT_READ.has(reference) || reference.startsWith("network/");
+}
 
 /** Whether the store shows an agent: one that nobody hid, on this computer or on its joined server. */
 function agentShown(entry: MachineEntry, agent: ClientAgentSummary): boolean {
@@ -77,6 +103,8 @@ export function createMachinesStore(options: {
   servers: () => readonly ServerSummary[];
   enabled?: (() => boolean) | undefined;
   accountId?: (() => string | null) | undefined;
+  /** Agents from the last load of a joined server, used when a short failure has nothing newer. */
+  savedAgents?: ((serverId: string) => readonly ClientAgentSummary[] | null) | undefined;
 }) {
   const enabled = () => options.enabled?.() !== false;
   const [entries, setEntries] = createStore<Record<string, MachineEntry>>({});
@@ -138,16 +166,37 @@ export function createMachinesStore(options: {
         const previous = draft[serverId];
         draft[serverId] = {
           status: "ready",
+          stale: false,
           agents,
           reads: reads ?? previous?.reads ?? {},
           hiddenIds: hidden?.agents.map((agent) => agent.agentId) ?? previous?.hiddenIds ?? [],
           layout: newestLayout === undefined ? (previous?.layout ?? null) : newestLayout,
         };
       });
-    } catch {
+    } catch (error) {
       if (generations.get(serverId) !== generation) return;
+      const previous = untrack(() => entries[serverId]);
+      const saved = options.savedAgents?.(serverId) ?? null;
+      const agents = previous?.status === "ready" && previous.agents.length > 0 ? previous.agents : (saved ?? []);
+      // A short failure keeps a usable list. A failure that does not pass, or a server with nothing
+      // saved, shows the failure line.
+      if (transientAgentListError(error) && agents.length > 0) {
+        setEntries((draft) => {
+          const current = draft[serverId];
+          draft[serverId] = {
+            status: "ready",
+            stale: true,
+            agents,
+            reads: current?.reads ?? {},
+            hiddenIds: current?.hiddenIds ?? [],
+            layout: current?.layout ?? null,
+          };
+        });
+        scheduleReload(serverId);
+        return;
+      }
       setEntries((draft) => {
-        if (draft[serverId]?.status !== "ready") draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
+        draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
       });
     }
   }
@@ -172,6 +221,7 @@ export function createMachinesStore(options: {
           const entry = draft[serverId];
           if (entry) {
             entry.status = "ready";
+            entry.stale = false;
             entry.agents = event.agents;
           }
         });
@@ -309,13 +359,14 @@ export function createMachinesStore(options: {
       agents: entry.agents.filter((agent) => agentShown(entry, agent)),
       reads: entry.reads,
       layout: entry.layout,
+      stale: entry.stale,
     };
   }
 
   function rememberWorkspace(serverId: string, agents: ClientAgentSummary[]): void {
     setEntries((draft) => {
       const previous = draft[serverId];
-      draft[serverId] = { ...EMPTY_ENTRY, ...previous, status: "ready", agents };
+      draft[serverId] = { ...EMPTY_ENTRY, ...previous, status: "ready", stale: false, agents };
     });
   }
 
