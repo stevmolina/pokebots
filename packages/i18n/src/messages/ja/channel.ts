@@ -129,8 +129,7 @@ export const messages = {
   "channel.bridge.note":
     "ここのメッセージはルームに送られ、ルームのメッセージはここに表示されます。このサーバーのエージェントはこのチャンネルで返信します。",
   "channel.bridge.failed": "ルームへのリンクを変更できませんでした。",
-  "channel.bridge.notConnected":
-    "まずこのサーバーで Rooms を接続してください: マーケットプレイス、アプリ、Rooms の順です。",
+  "channel.bridge.notConnected": "このサーバーで使う Rooms にサインインしてください。",
   "channel.bridge.newRoom": "新しいルーム",
   "channel.bridge.newRoomHint": "名前: {name}",
   "channel.bridge.existingRoomHint": "参加中のルーム",

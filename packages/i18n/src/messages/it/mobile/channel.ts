@@ -162,7 +162,7 @@ export const messages = {
   "mobile.channel.bridge.note":
     "I messaggi qui vanno nella stanza e quelli della stanza appaiono qui. Gli agenti di questo server rispondono in questo canale.",
   "mobile.channel.bridge.failed": "Impossibile modificare il collegamento alla stanza.",
-  "mobile.channel.bridge.notConnected": "Collega prima Rooms su questo server: Marketplace, poi App, poi Rooms.",
+  "mobile.channel.bridge.notConnected": "Accedi a Rooms per questo server.",
   "mobile.channel.bridge.newRoom": "Una nuova stanza",
   "mobile.channel.bridge.newRoomHint": "Con il nome {name}",
   "mobile.channel.bridge.existingRoomHint": "Una stanza di cui fai parte",

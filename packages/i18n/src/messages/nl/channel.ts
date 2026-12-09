@@ -133,7 +133,7 @@ export const messages = {
   "channel.bridge.note":
     "Berichten hier gaan naar de ruimte, en berichten uit de ruimte verschijnen hier. Agents op deze server antwoorden in dit kanaal.",
   "channel.bridge.failed": "Kan de koppeling met de ruimte niet wijzigen.",
-  "channel.bridge.notConnected": "Koppel eerst Rooms op deze server: Marketplace, dan Apps, dan Rooms.",
+  "channel.bridge.notConnected": "Meld je aan bij Rooms voor deze server.",
   "channel.bridge.newRoom": "Een nieuwe ruimte",
   "channel.bridge.newRoomHint": "Met de naam {name}",
   "channel.bridge.existingRoomHint": "Een ruimte waarin je zit",

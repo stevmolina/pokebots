@@ -287,8 +287,12 @@
   gap: var(--openbot-space-4);
 }
 .channel-create-form > .ui-field,
-.channel-create-form > .ui-alert {
+.channel-create-form > .ui-alert,
+.channel-create-form > .channel-bridge-sign-in {
   margin-inline: var(--channel-dialog-inset);
+}
+.channel-create-form > .channel-bridge-sign-in:last-child {
+  margin-block-end: var(--channel-dialog-inset);
 }
 .channel-create-form .channel-picker {
   display: flex;

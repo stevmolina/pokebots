@@ -158,7 +158,7 @@ export const messages = {
   "channel.bridge.note":
     "Wiadomości stąd trafiają do pokoju, a wiadomości z pokoju pojawiają się tutaj. Agenci tego serwera odpowiadają w tym kanale.",
   "channel.bridge.failed": "Nie udało się zmienić połączenia z pokojem.",
-  "channel.bridge.notConnected": "Najpierw połącz Rooms na tym serwerze: Marketplace, potem Aplikacje, potem Rooms.",
+  "channel.bridge.notConnected": "Zaloguj się do Rooms dla tego serwera.",
   "channel.bridge.newRoom": "Nowy pokój",
   "channel.bridge.newRoomHint": "O nazwie {name}",
   "channel.bridge.existingRoomHint": "Pokój, w którym jesteś",

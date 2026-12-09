@@ -125,7 +125,7 @@ export const messages = {
   "channel.bridge.unlink": "取消链接",
   "channel.bridge.note": "这里的消息会发到房间，房间的消息也会显示在这里。此服务器的智能体在这个频道中回复。",
   "channel.bridge.failed": "无法更改与房间的链接。",
-  "channel.bridge.notConnected": "请先在此服务器上连接 Rooms：市场，然后应用，然后 Rooms。",
+  "channel.bridge.notConnected": "请为此服务器登录 Rooms。",
   "channel.bridge.newRoom": "新房间",
   "channel.bridge.newRoomHint": "名称：{name}",
   "channel.bridge.existingRoomHint": "你所在的房间",

@@ -160,7 +160,7 @@ export const messages = {
   "mobile.channel.bridge.note":
     "Buradaki mesajlar odaya gider, odanın mesajları da burada görünür. Bu sunucudaki ajanlar bu kanalda yanıt verir.",
   "mobile.channel.bridge.failed": "Oda bağlantısı değiştirilemedi.",
-  "mobile.channel.bridge.notConnected": "Önce bu sunucuda Rooms'u bağla: Mağaza, sonra Uygulamalar, sonra Rooms.",
+  "mobile.channel.bridge.notConnected": "Bu sunucu için Rooms’a giriş yap.",
   "mobile.channel.bridge.newRoom": "Yeni bir oda",
   "mobile.channel.bridge.newRoomHint": "Adı: {name}",
   "mobile.channel.bridge.existingRoomHint": "İçinde olduğun bir oda",

@@ -16,6 +16,7 @@ import { ChannelMemberRow } from "@pokebots/ui/features/channels/ChannelMemberRo
 import { ServerMark } from "@pokebots/ui/features/servers/ServerRail";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createStore, For, Show } from "solid-js";
+import { ChannelBridgeSignIn } from "./ChannelBridgeSignIn";
 import { useChannels } from "./channels-context";
 
 /**
@@ -35,6 +36,7 @@ export function ChannelJoinDialog() {
     loading: boolean;
     busy: boolean;
     error: string;
+    disconnectedServerId: string;
   }>({
     invite: "",
     serverId: targets()[0]?.id ?? "",
@@ -43,6 +45,7 @@ export function ChannelJoinDialog() {
     loading: false,
     busy: false,
     error: "",
+    disconnectedServerId: "",
   });
   createEffect(
     () => state.serverId,
@@ -78,12 +81,20 @@ export function ChannelJoinDialog() {
         : current.chosen.filter((id) => id !== agentId);
     });
   async function join() {
+    const serverId = state.serverId;
     setState((current) => {
       current.busy = true;
+      current.disconnectedServerId = "";
       current.error = "";
     });
     try {
-      await channels.bridgeJoin(state.serverId, state.invite.trim(), [...state.chosen]);
+      const result = await channels.bridgeJoin(serverId, state.invite.trim(), [...state.chosen]);
+      if (!result.connected) {
+        setState((current) => {
+          current.disconnectedServerId = serverId;
+        });
+        return;
+      }
       channels.closeEditor();
     } catch (error) {
       setState((current) => {
@@ -118,6 +129,9 @@ export function ChannelJoinDialog() {
                 void join();
               }}
             >
+              <Show when={state.disconnectedServerId && state.disconnectedServerId === state.serverId}>
+                <ChannelBridgeSignIn serverId={state.serverId} onOpen={channels.closeEditor} />
+              </Show>
               <Show when={state.error}>
                 {(message) => (
                   <Alert tone="danger" role="alert">

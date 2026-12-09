@@ -24,7 +24,8 @@ import {
 import { BridgedServerMark } from "@pokebots/ui/features/channels/ChannelBridgeParts";
 import { ServerMark } from "@pokebots/ui/features/servers/ServerRail";
 import { useText } from "@pokebots/ui/text";
-import { createSignal, createStore, For, onSettled, Show } from "solid-js";
+import { createSignal, createStore, For, onCleanup, onSettled, Show } from "solid-js";
+import { ChannelBridgeSignIn } from "./ChannelBridgeSignIn";
 import { useChannels } from "./channels-context";
 
 const NEW_ROOM = "new";
@@ -38,7 +39,13 @@ export function ChannelBridgeSection(props: { channel: Channel }) {
   const channels = useChannels();
   const { t, errorMessage } = useText();
   const [picking, setPicking] = createSignal(false);
-  const [state, setState] = createStore({ busy: false, copied: false, error: "" });
+  const [state, setState] = createStore({ busy: false, copied: false, error: "", needsSignIn: false });
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    clearTimeout(copyTimer);
+  });
   const bridge = () => props.channel.bridge;
   const memberNames = () =>
     props.channel.members
@@ -50,6 +57,7 @@ export function ChannelBridgeSection(props: { channel: Channel }) {
     setState((current) => {
       current.busy = true;
       current.error = "";
+      current.needsSignIn = false;
     });
     try {
       await action();
@@ -66,11 +74,24 @@ export function ChannelBridgeSection(props: { channel: Channel }) {
   const copyInvite = () =>
     run(async () => {
       const result = await channels.bridgeExecute({ kind: "invite", channelId: props.channel.id });
-      if (!result.connected || !result.invite) throw new Error(t("channel.bridge.notConnected"));
+      if (!result.connected) {
+        setState((current) => {
+          current.needsSignIn = true;
+        });
+        return;
+      }
+      if (!result.invite) throw new Error(t("channel.bridge.failed"));
       await navigator.clipboard.writeText(result.invite);
+      if (disposed) return;
+      clearTimeout(copyTimer);
       setState((current) => {
         current.copied = true;
       });
+      copyTimer = setTimeout(() => {
+        setState((current) => {
+          current.copied = false;
+        });
+      }, 2000);
     });
   const unlink = () =>
     run(async () => {
@@ -85,6 +106,9 @@ export function ChannelBridgeSection(props: { channel: Channel }) {
             <AlertDescription>{message()}</AlertDescription>
           </Alert>
         )}
+      </Show>
+      <Show when={state.needsSignIn}>
+        <ChannelBridgeSignIn serverId={channels.bridgeServer()?.id} />
       </Show>
       <Show
         when={bridge()}
@@ -277,7 +301,7 @@ function ChannelLinkDialog(props: { channel: Channel; onClose: () => void }) {
               </Show>
               <Show
                 when={state.connected}
-                fallback={<p class="bridged-settings-copy">{t("channel.bridge.notConnected")}</p>}
+                fallback={<ChannelBridgeSignIn serverId={channels.bridgeServer()?.id} onOpen={props.onClose} />}
               >
                 <RadioGroup.Root
                   class="settings-mobile-route-choice"
@@ -321,12 +345,12 @@ function ChannelLinkDialog(props: { channel: Channel; onClose: () => void }) {
                   </For>
                 </RadioGroup.Root>
                 <p class="bridged-settings-copy">{t("channel.bridge.privacy")}</p>
+                <footer class="channel-editor-footer">
+                  <Button disabled={state.loading || state.busy} onClick={() => void link()}>
+                    {t("channel.bridge.linkConfirm")}
+                  </Button>
+                </footer>
               </Show>
-              <footer class="channel-editor-footer">
-                <Button disabled={state.loading || state.busy || !state.connected} onClick={() => void link()}>
-                  {t("channel.bridge.linkConfirm")}
-                </Button>
-              </footer>
             </div>
           </Dialog.Content>
         </Dialog.Overlay>

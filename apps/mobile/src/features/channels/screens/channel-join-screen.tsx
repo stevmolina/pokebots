@@ -14,6 +14,7 @@ import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { BridgedServerMark } from "../components/bridged-server-mark";
+import { ChannelBridgeSignIn } from "../components/channel-bridge-sign-in";
 
 /**
  * Join a shared channel: an invite link to a room on Rooms, the server that gets the channel (one
@@ -34,15 +35,22 @@ export function ChannelJoinScreen() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [disconnectedServerId, setDisconnectedServerId] = useState<string | null>(null);
   const choices = useMemo(() => agents.filter((agent) => agent.serverId === serverId), [agents, serverId]);
   const canJoin = Boolean(invite.trim() && serverId && chosen.length) && !pending;
   async function join() {
     if (!canJoin) return;
     setPending(true);
     setError(null);
+    setDisconnectedServerId(null);
     try {
       const result = await channelStore.bridge(serverId, { kind: "join", invite: invite.trim(), agentIds: chosen });
-      if (!result.connected || !result.channelId) throw new Error(t("mobile.channel.bridge.notConnected"));
+      if (!result.connected) {
+        setDisconnectedServerId(serverId);
+        void haptics.notification("error");
+        return;
+      }
+      if (!result.channelId) throw new Error(t("mobile.channel.bridge.failed"));
       void haptics.notification("success");
       router.replace({ pathname: "/channel/[channelId]", params: { channelId: result.channelId, serverId } });
     } catch (cause) {
@@ -120,6 +128,11 @@ export function ChannelJoinScreen() {
           </SettingsSection>
         </>
       )}
+      {disconnectedServerId === serverId ? (
+        <SettingsSection>
+          <ChannelBridgeSignIn serverId={serverId} />
+        </SettingsSection>
+      ) : null}
       {error ? (
         <Typography.Paragraph accessibilityRole="alert" className="text-danger-text">
           {error}

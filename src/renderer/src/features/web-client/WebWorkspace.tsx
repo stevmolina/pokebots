@@ -2413,6 +2413,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           ? [{ id: host.hostId, name: host.name, logoUrl: null, local: false }]
           : [];
       },
+      connectAction: (serverId) =>
+        workspace.state.status === "online" && serverId === server()?.id && remoteMcpSignIn(server())
+          ? openMarketplace
+          : undefined,
       agentsOf: async () => workspace.profiles().map((agent) => ({ id: agent.id, name: agent.name })),
       joined: (_serverId, channelId) => void channels.refresh().then(() => openChannel(channelId)),
     },

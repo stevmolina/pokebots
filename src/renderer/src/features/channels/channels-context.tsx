@@ -11,8 +11,9 @@ import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
-import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
+import { remoteMcpSignIn, serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
+import { useSettings } from "../settings/settings-context";
 import { useWindowPage } from "../window/window-page-context";
 import { readChannelSelection, writeChannelSelection } from "./channel-selection";
 import { type ChannelsController, createChannelsController } from "./channels-controller";
@@ -39,6 +40,7 @@ export function ChannelsProvider(props: ParentProps) {
   const { agentList, setAgentSetupOpen } = useAgents();
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
   const windowPage = useWindowPage();
+  const { setSkillsMarketplaceOpen } = useSettings();
   const { centralAuth } = useAuth();
   const selectionServerId = untrack(activeServerId);
   const accountKey = () => {
@@ -101,6 +103,11 @@ export function ChannelsProvider(props: ParentProps) {
         servers()
           .filter((server) => serverCanAdminister(server, CHANNEL_BRIDGE_CAPABILITY))
           .map((server) => ({ ...server, local: server.kind === "local" })),
+      // Marketplace opens for the active server. A joined server must relay Rooms sign-in.
+      connectAction: (serverId) =>
+        serverId === activeServerId() && (activeServer()?.kind === "local" || remoteMcpSignIn(activeServer()))
+          ? () => setSkillsMarketplaceOpen(true)
+          : undefined,
       agentsOf: async (serverId) =>
         (await window.openbot.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
       joined: (serverId, channelId) => {

@@ -184,7 +184,7 @@ export const messages = {
   "mobile.channel.bridge.note":
     "الرسائل هنا تذهب إلى الغرفة، ورسائل الغرفة تظهر هنا. يجيب وكلاء هذا الخادم في هذه القناة.",
   "mobile.channel.bridge.failed": "تعذّر تغيير الربط بالغرفة.",
-  "mobile.channel.bridge.notConnected": "اربط Rooms على هذا الخادم أولًا: المتجر، ثم التطبيقات، ثم Rooms.",
+  "mobile.channel.bridge.notConnected": "سجّل الدخول إلى Rooms لهذا الخادم.",
   "mobile.channel.bridge.newRoom": "غرفة جديدة",
   "mobile.channel.bridge.newRoomHint": "باسم {name}",
   "mobile.channel.bridge.existingRoomHint": "غرفة أنت فيها",

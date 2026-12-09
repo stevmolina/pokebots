@@ -163,7 +163,7 @@ export const messages = {
   "channel.bridge.unlink": "إلغاء الربط",
   "channel.bridge.note": "الرسائل هنا تذهب إلى الغرفة، ورسائل الغرفة تظهر هنا. يجيب وكلاء هذا الخادم في هذه القناة.",
   "channel.bridge.failed": "تعذّر تغيير الربط بالغرفة.",
-  "channel.bridge.notConnected": "اربط Rooms على هذا الخادم أولًا: المتجر، ثم التطبيقات، ثم Rooms.",
+  "channel.bridge.notConnected": "سجّل الدخول إلى Rooms لهذا الخادم.",
   "channel.bridge.newRoom": "غرفة جديدة",
   "channel.bridge.newRoomHint": "باسم {name}",
   "channel.bridge.existingRoomHint": "غرفة أنت فيها",
