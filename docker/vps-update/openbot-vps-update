@@ -506,6 +506,17 @@ mirror_stale() {
   mirror_older_than "$MIRROR_REFRESH_SECONDS"
 }
 
+# Gives the mirror lock back after an inline pre-copy. The install takes the lock again in a
+# subshell. Without this, that subshell finds the lock held by its own parent, reads the pid of
+# the parent from MIRROR_JOB and stops it in the middle of the install. The job file is removed
+# only when it names this process: another job that holds the lock stays known to the install.
+release_inline_mirror() {
+  local pid=""
+  read -r pid _ <"$MIRROR_JOB" 2>/dev/null || true
+  if [ "$pid" = "$$" ]; then rm -f "$MIRROR_JOB"; fi
+  exec 8>&-
+}
+
 # Starts a pre-copy when the mirror is missing or older than $2 seconds. $1 is the reason in
 # the log line (stage, install or setup). A young mirror logs one skip line and does not copy.
 # An install copies in this process, without lowering its priority: the final sync follows.
@@ -524,6 +535,7 @@ consider_precopy() {
   if [ "$why" = install ]; then
     log "Pre-copy before install: the mirror is ${age} s old (limit ${limit} s)."
     run_precopy inline
+    release_inline_mirror
     return 0
   fi
   start_job precopy
@@ -1038,6 +1050,4 @@ main() {
   esac
 }
 
-if [ "${OPENBOT_VPS_UPDATE_SOURCE_ONLY:-}" != 1 ]; then
-  main "$@"
-fi
+main "$@"
