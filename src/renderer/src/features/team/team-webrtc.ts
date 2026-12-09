@@ -62,6 +62,26 @@ interface MainBridgeMessage {
   localFingerprint?: string;
   remoteFingerprint?: string;
   iceServers?: RTCIceServer[];
+  deviceEvent?: "channels" | "recovery" | "closed";
+  reason?:
+    | "remote-close"
+    | "channel-error"
+    | "ice-failed"
+    | "path-lost-grace"
+    | "ice-restart-limit"
+    | "signal-replaced"
+    | "host-shutdown"
+    | "auth-failed"
+    | "unknown";
+  stage?: "signal" | "offer" | "ice" | "channels" | "auth";
+  durationMs?: number;
+  msSinceOffer?: number;
+  iceRestarts?: number;
+  iceState?: "new" | "checking" | "connected" | "completed" | "disconnected" | "failed" | "closed";
+  connectionState?: "new" | "connecting" | "connected" | "disconnected" | "failed" | "closed";
+  localCandidate?: "host" | "srflx" | "relay" | "prflx" | "unknown";
+  remoteCandidate?: "host" | "srflx" | "relay" | "prflx" | "unknown";
+  trigger?: "disconnected" | "failed" | "ice-restart";
 }
 
 interface PeerState {
@@ -112,6 +132,12 @@ interface PeerState {
   pathLost: boolean;
   signalChain: Promise<void>;
   closed: boolean;
+  /** When the host received the first offer for this device. */
+  offerAt: number | null;
+  /** The four data channels are open. Authentication can still be pending. */
+  channelsReady: boolean;
+  /** The host already posted one close line for this device. */
+  devicePeerReported: boolean;
 }
 
 // After a sleep or a network change the path can stay `disconnected` or `failed`. The ICE restart
@@ -224,6 +250,9 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         pathLost: false,
         signalChain: Promise.resolve(),
         closed: false,
+        offerAt: null,
+        channelsReady: false,
+        devicePeerReported: false,
       };
       peers.set(state.id, state);
       connectSignal(state, prepared);
@@ -584,6 +613,9 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         disconnectedTimer: null,
         pathLost: false,
         signalChain: Promise.resolve(),
+        offerAt: null,
+        channelsReady: false,
+        devicePeerReported: false,
       };
       state.clients.set(message.sessionId, client);
       peers.set(client.id, client);
@@ -616,7 +648,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         ]);
       } catch {
         failPeer(client);
-        disconnect(client.id);
+        disconnect(client.id, "ice-failed");
       } finally {
         clearTimeout(deadline);
       }
@@ -627,7 +659,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     if (state.signalHost) {
       // Signal already removed the connection; do not echo a disconnect.
       state.connectionId = null;
-      disconnect(state.id);
+      disconnect(state.id, "remote-close");
       return;
     }
     clearPathRecovery(state);
@@ -652,10 +684,19 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
   if (message.channel !== "team" || message.connectionId !== state.connectionId) return;
   if (message.type === "offer") {
     const connection = state.peerConnection ?? createPeerConnection(state, state.iceServers);
-    if (restartsIce(connection, message.sdp) && ++state.iceRestarts > maximumIceRestarts) {
-      dropConnection(state);
-      return;
+    if (restartsIce(connection, message.sdp)) {
+      const triggerState = connectionState(connection);
+      postDevicePeer(state, {
+        deviceEvent: "recovery",
+        trigger: "ice-restart",
+        ...(triggerState === undefined ? {} : { connectionState: triggerState }),
+      });
+      if (++state.iceRestarts > maximumIceRestarts) {
+        dropConnection(state, "ice-restart-limit");
+        return;
+      }
     }
+    if (state.signalHost && state.offerAt === null) state.offerAt = Date.now();
     await connection.setRemoteDescription({
       type: "offer",
       sdp: state.privateNetwork ? privateNetworkSdp(message.sdp) : message.sdp,
@@ -677,7 +718,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     // A new fingerprint is a new connection on the host: the host restarted, or it dropped this
     // connection after Signal lost the socket. The host never authenticates this peer again.
     if (previousFingerprint && sdpFingerprint(message.sdp) !== previousFingerprint) {
-      dropConnection(state);
+      dropConnection(state, "signal-replaced");
       return;
     }
     await state.peerConnection?.setRemoteDescription({ type: "answer", sdp: message.sdp });
@@ -773,6 +814,24 @@ function bindDataChannel(
   state.payloadDecoders[kind] = decoder;
   channel.onopen = () => {
     if (dataChannelNames.every((name) => state.channels[name]?.readyState === "open")) {
+      if (state.signalHost && !state.channelsReady) {
+        state.channelsReady = true;
+        const sinceOffer = state.offerAt === null ? undefined : Date.now() - state.offerAt;
+        postDevicePeer(state, {
+          deviceEvent: "channels",
+          ...(sinceOffer === undefined ? {} : { msSinceOffer: sinceOffer }),
+          iceRestarts: state.iceRestarts,
+        });
+        const connection = state.peerConnection;
+        void (connection ? selectedCandidateTypes(connection) : Promise.resolve(null)).then((pair) => {
+          if (!pair || state.closed || state.peerConnection !== connection) return;
+          postDevicePeer(state, {
+            deviceEvent: "channels",
+            localCandidate: pair.local,
+            remoteCandidate: pair.remote,
+          });
+        });
+      }
       try {
         post({
           type: "peer-connected",
@@ -811,7 +870,7 @@ function bindDataChannel(
   // the client can connect again. A host child closes only its own peer, not the shared Signal socket.
   channel.onclose = () => {
     if (state.closed || state.channels[kind] !== channel) return;
-    dropConnection(state);
+    dropConnection(state, "channel-error");
   };
 }
 
@@ -893,7 +952,7 @@ function waitForWritableChannel(channel: RTCDataChannel): Promise<void> {
 async function restartIce(state: PeerState): Promise<void> {
   const connection = state.peerConnection;
   if (!connection || !state.connectionId || state.role !== "client") return;
-  if (++state.iceRestarts > maximumIceRestarts) return dropConnection(state);
+  if (++state.iceRestarts > maximumIceRestarts) return dropConnection(state, "ice-restart-limit");
   connection.restartIce();
   const offer = await connection.createOffer({ iceRestart: true });
   await connection.setLocalDescription(offer);
@@ -953,7 +1012,7 @@ function setPrivateNetwork(host: PeerState, privateNetwork: boolean): void {
   host.privateNetwork = privateNetwork;
   for (const client of [...host.clients.values()]) {
     client.privateNetwork = privateNetwork;
-    if (privateNetwork) dropConnection(client);
+    if (privateNetwork) dropConnection(client, "host-shutdown");
   }
   post({ type: "ice-servers", peerId: host.id, iceServers: usableIceServers(host) });
 }
@@ -962,9 +1021,9 @@ function setPrivateNetwork(host: PeerState, privateNetwork: boolean): void {
  * Closes a connection that has used up its ICE restarts or lost a data channel. Signal tells the
  * other end, which closes its own connection, and the client connects again with a new one.
  */
-function dropConnection(state: PeerState): void {
+function dropConnection(state: PeerState, reason: NonNullable<MainBridgeMessage["reason"]> = "unknown"): void {
   if (state.signalHost) {
-    disconnect(state.id);
+    disconnect(state.id, reason);
     return;
   }
   clearPathRecovery(state);
@@ -982,7 +1041,7 @@ function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
   state.disconnectedTimer = window.setTimeout(() => {
     state.disconnectedTimer = null;
     if (!lost()) return;
-    disconnect(state.id);
+    disconnect(state.id, "path-lost-grace");
     post({ type: "peer-disconnected", peerId: state.id });
   }, DISCONNECT_GRACE_MS);
 }
@@ -1109,10 +1168,16 @@ function armTurnRefresh(state: PeerState, delay: number): void {
   }, delay);
 }
 
-function disconnect(peerId: string): void {
+function disconnect(peerId: string, reason?: NonNullable<MainBridgeMessage["reason"]>): void {
   dropPreparedSignal(peerId);
   const state = peers.get(peerId);
   if (!state) return;
+  if (state.signalHost)
+    reportDevicePeerClosed(
+      state,
+      reason ?? (state.signalHost.closed ? "host-shutdown" : "unknown"),
+      state.channelsReady ? "channels" : state.offerAt === null ? "signal" : "offer",
+    );
   state.closed = true;
   for (const child of [...state.clients.values()]) disconnect(child.id);
   if (state.signalHost) {
@@ -1216,6 +1281,87 @@ function channelKind(label: string): "rpc" | "events" | "files" | "desktop" | nu
 
 function post(message: MainBridgeMessage): void {
   mainPort.postMessage(message);
+}
+
+function connectionState(connection: RTCPeerConnection): NonNullable<MainBridgeMessage["connectionState"]> | undefined {
+  const state = connection.connectionState;
+  if (
+    state === "new" ||
+    state === "connecting" ||
+    state === "connected" ||
+    state === "disconnected" ||
+    state === "failed" ||
+    state === "closed"
+  )
+    return state;
+  return undefined;
+}
+
+function iceState(connection: RTCPeerConnection): NonNullable<MainBridgeMessage["iceState"]> | undefined {
+  const state = connection.iceConnectionState;
+  if (
+    state === "new" ||
+    state === "checking" ||
+    state === "connected" ||
+    state === "completed" ||
+    state === "disconnected" ||
+    state === "failed" ||
+    state === "closed"
+  )
+    return state;
+  return undefined;
+}
+
+function candidateKind(value: unknown): NonNullable<MainBridgeMessage["localCandidate"]> {
+  if (value === "host" || value === "srflx" || value === "relay" || value === "prflx") return value;
+  return "unknown";
+}
+
+/** The selected ICE pair types. No addresses. */
+async function selectedCandidateTypes(connection: RTCPeerConnection): Promise<{
+  local: NonNullable<MainBridgeMessage["localCandidate"]>;
+  remote: NonNullable<MainBridgeMessage["remoteCandidate"]>;
+} | null> {
+  const stats = await connection.getStats();
+  const transport = [...stats.values()].find((report) => report.type === "transport" && report.selectedCandidatePairId);
+  const selectedPair = transport ? stats.get(transport.selectedCandidatePairId) : null;
+  const pair =
+    selectedPair ??
+    [...stats.values()].find(
+      (report) => report.type === "candidate-pair" && report.state === "succeeded" && report.nominated,
+    ) ??
+    [...stats.values()].find((report) => report.type === "candidate-pair" && report.state === "succeeded");
+  if (!pair) return null;
+  const local = stats.get(pair.localCandidateId);
+  const remote = stats.get(pair.remoteCandidateId);
+  return { local: candidateKind(local?.candidateType), remote: candidateKind(remote?.candidateType) };
+}
+
+function postDevicePeer(state: PeerState, notice: Omit<MainBridgeMessage, "type" | "peerId">): void {
+  if (!state.signalHost) return;
+  post({ type: "device-peer", peerId: state.id, ...notice });
+}
+
+function reportDevicePeerClosed(
+  state: PeerState,
+  reason: NonNullable<MainBridgeMessage["reason"]>,
+  stage: NonNullable<MainBridgeMessage["stage"]>,
+): void {
+  if (!state.signalHost || state.devicePeerReported) return;
+  state.devicePeerReported = true;
+  const connection = state.peerConnection;
+  const durationMs = state.offerAt === null ? undefined : Math.max(0, Date.now() - state.offerAt);
+  const lastIce = connection ? iceState(connection) : undefined;
+  const lastConnection = connection ? connectionState(connection) : undefined;
+  postDevicePeer(state, {
+    deviceEvent: "closed",
+    reason,
+    stage,
+    ...(durationMs === undefined ? {} : { durationMs }),
+    iceRestarts: state.iceRestarts,
+    ...(lastIce === undefined ? {} : { iceState: lastIce }),
+    ...(lastConnection === undefined ? {} : { connectionState: lastConnection }),
+  });
 }
 
 /** An egress frame: a control string or a binary data frame. Anything else is not one. */
