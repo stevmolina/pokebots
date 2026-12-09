@@ -41,7 +41,7 @@ export const messages = defineMessages("server", {
 
   "server.status.steps": "Connection steps",
   "server.status.updateCause": "{name} restarts to install Pokebots {version}.",
-  "server.status.updateCauseNoVersion": "{name} restarts to install an Pokebots update.",
+  "server.status.updateCauseNoVersion": "{name} restarts to install a Pokebots update.",
   "server.status.wakeCause": "{name} was stopped. Pokebots starts it again.",
   "server.status.connectCause": "This app connects to {name}.",
   "server.status.connectionCause": "This app lost its connection to {name}. It connects again automatically.",
@@ -186,7 +186,7 @@ export const messages = defineMessages("server", {
   "server.upsell.modal.title": "Routines stop when your computer sleeps",
   // {name} is the routine.
   "server.upsell.modal.description":
-    "{name} runs only while your computer is on. An Pokebots server keeps it running 24/7.",
+    "{name} runs only while your computer is on. A Pokebots server keeps it running 24/7.",
   // Labels in the small picture above the modal text: a laptop and a server, each with a status.
   "server.upsell.modal.computer": "Your computer",
   "server.upsell.modal.server": "Pokebots server",
@@ -200,9 +200,9 @@ export const messages = defineMessages("server", {
     one: "{count} routine needs {server} on",
     other: "{count} routines need {server} on",
   },
-  "server.upsell.notice.description": "An Pokebots server runs them 24/7.",
+  "server.upsell.notice.description": "A Pokebots server runs them 24/7.",
   // One line under the notice that the user's computer is offline.
-  "server.upsell.offline": "An Pokebots server stays on 24/7, so routines keep running.",
+  "server.upsell.offline": "A Pokebots server stays on 24/7, so routines keep running.",
   "server.upsell.seePlans": "See plans",
   "server.upsell.notNow": "Not now",
   // The dialog that offers more storage when the disk of a hosted server is almost full.

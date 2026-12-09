@@ -36,7 +36,7 @@ export const messages = defineMessages("update", {
   "update.provider.autoUpdated": "{name} updated to {version}",
 
   // An update that an admin of this server asked for. {name} is the admin.
-  "update.scheduled.title": "{name} scheduled an Pokebots update",
+  "update.scheduled.title": "{name} scheduled a Pokebots update",
   // The same notice when "Install updates automatically" scheduled the restart.
   "update.scheduled.automaticTitle": "Pokebots installs an update",
   "update.scheduled.whenIdle": "Pokebots restarts when the agents are idle.",

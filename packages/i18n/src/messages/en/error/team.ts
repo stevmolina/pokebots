@@ -3,7 +3,7 @@ import { defineMessages } from "../../../message";
 export const messages = defineMessages("error.team", {
   "error.team.roomsRequestFailed": "Rooms could not complete the request. Check your connection and try again.",
   // Errors that the Team API and the team store send to clients.
-  "error.team.ownerNotLinked": "This host is not linked to an Pokebots owner account.",
+  "error.team.ownerNotLinked": "This host is not linked to a Pokebots owner account.",
   "error.team.ownerEmailRequired": "Sign in with the Pokebots email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",
   "error.team.alreadyConfigured": "The team server is already configured.",

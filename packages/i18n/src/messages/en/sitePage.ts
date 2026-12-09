@@ -11,7 +11,7 @@ export const messages = defineMessages("sitePage", {
     "Check your connection and reload the page. If it still does not load, go back to the home page.",
   "sitePage.error.reload": "Reload page",
   "sitePage.error.home": "Back to home",
-  "sitePage.join.title": "Join an Pokebots server",
+  "sitePage.join.title": "Join a Pokebots server",
   "sitePage.join.description": "Open a private server invitation in Pokebots.",
   "sitePage.join.eyebrow": "Private invitation",
   "sitePage.join.intro":
@@ -207,16 +207,16 @@ export const messages = defineMessages("sitePage", {
   "sitePage.marketplace.agents.description":
     "Agents that people made in Pokebots. Add one to Pokebots with its skills and routines.",
   "sitePage.marketplace.skills.title": "Skills — Pokebots Marketplace",
-  "sitePage.marketplace.skills.description": "Skills that an Pokebots agent can use. Add one to Pokebots.",
+  "sitePage.marketplace.skills.description": "Skills that a Pokebots agent can use. Add one to Pokebots.",
   "sitePage.marketplace.apps.title": "Apps — Pokebots Marketplace",
   "sitePage.marketplace.apps.description":
-    "Apps and tools that an Pokebots agent can use. Open an app in Pokebots, and decide there what it connects to.",
+    "Apps and tools that a Pokebots agent can use. Open an app in Pokebots, and decide there what it connects to.",
   // {name} is the name of an agent or a skill.
   "sitePage.marketplace.agentTitle": "{name} — Pokebots agent",
   "sitePage.marketplace.skillTitle": "{name} — Pokebots skill",
   // The text of the share image for screen readers. {creator} is the name of the person who made it.
-  "sitePage.marketplace.agentImageAlt": "{name}, an Pokebots agent by {creator}",
-  "sitePage.marketplace.skillImageAlt": "{name}, an Pokebots skill by {creator}",
+  "sitePage.marketplace.agentImageAlt": "{name}, a Pokebots agent by {creator}",
+  "sitePage.marketplace.skillImageAlt": "{name}, a Pokebots skill by {creator}",
   "sitePage.marketplace.categories": "Categories",
   "sitePage.marketplace.allCategories": "All",
   "sitePage.marketplace.searchAgents": "Search agents",
