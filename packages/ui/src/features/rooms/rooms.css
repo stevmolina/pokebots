@@ -35,6 +35,12 @@
   margin-block: var(--openbot-space-3) var(--openbot-space-4);
 }
 
+.rooms-account .ui-native-select {
+  inline-size: auto;
+  min-inline-size: min(100%, 156px);
+  max-inline-size: 100%;
+}
+
 .rooms-muted,
 .rooms-message-meta time,
 .rooms-panel small {

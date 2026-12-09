@@ -60,7 +60,9 @@
   min-inline-size: 0;
 }
 .brain-header-actions select {
-  max-inline-size: 220px;
+  inline-size: auto;
+  min-inline-size: min(100%, 156px);
+  max-inline-size: min(100%, 220px);
 }
 
 .brain-tabs {

@@ -19,7 +19,15 @@
 }
 
 .app-frame[data-window-page-kind="standalone"]
-  > :is(.sidebar, .server-rail, .left-panel-resizer, .app-frame-panes, .web-phone-tab-bar, .web-phone-drawer-scrim) {
+  > :is(
+    .sidebar,
+    .server-rail,
+    .left-panel-resizer,
+    .app-frame-panes,
+    .agent-dock,
+    .web-phone-tab-bar,
+    .web-phone-drawer-scrim
+  ) {
   display: none;
 }
 
