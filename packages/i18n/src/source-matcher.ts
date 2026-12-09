@@ -73,7 +73,7 @@ function literalPrefix(text: string): string {
 
 export function createSourceLocalizer(input: {
   source: MessageCatalog;
-  aliases?: MessageCatalog;
+  aliases?: readonly MessageCatalog[];
   /** `undefined` while the language is not loaded. Its text then stays English and is not cached. */
   translation: (locale: TranslatedLocale) => PartialTranslation<MessageCatalog> | undefined;
 }): SourceLocalizer {
@@ -86,7 +86,7 @@ export function createSourceLocalizer(input: {
     if (byPrefix) return byPrefix;
     byPrefix = new Map();
     addTemplates(byPrefix, input.source, false);
-    if (input.aliases) addTemplates(byPrefix, input.aliases, true);
+    for (const aliases of input.aliases ?? []) addTemplates(byPrefix, aliases, true);
     return byPrefix;
   }
 

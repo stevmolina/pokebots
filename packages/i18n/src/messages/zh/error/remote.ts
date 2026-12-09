@@ -153,7 +153,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "服务器请求失败。",
   "error.remote.sessionNotActive": "远程会话未激活。",
   "error.remote.accountSessionEnded": "账号会话已结束。",
-  "error.remote.hostOffline": "主机离线。",
+  "error.remote.hostOffline": "服务器已离线。如果服务器一直离线，请告知服务器所有者。",
   "error.remote.sessionEnded": "远程会话已结束。",
   "error.remote.ticketInvalidOrExpired": "远程票据无效或已过期。",
   "error.remote.signalInvalidMessage": "Signal 返回了无效消息。",

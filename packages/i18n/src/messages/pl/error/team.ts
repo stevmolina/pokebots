@@ -17,8 +17,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "Stały link z zaproszeniem nie może mieć adresu e-mail.",
   "error.team.permanentInviteLimit": "Host może mieć maksymalnie {limit} stałych linków z zaproszeniem.",
   "error.team.activeInviteLimit": "Host może mieć maksymalnie {limit} aktywnych zaproszeń.",
-  "error.team.inviteInvalid": "Zaproszenie jest nieprawidłowe lub wygasło.",
-  "error.team.inviteEmailMismatch": "To zaproszenie należy do innego adresu e-mail.",
+  "error.team.inviteInvalid":
+    "To zaproszenie wygasło lub zostało anulowane. Poproś właściciela serwera o nowe zaproszenie.",
+  "error.team.inviteEmailMismatch":
+    "To zaproszenie jest przeznaczone dla innego adresu e-mail. Wyloguj się i zaloguj na adres, na który je wysłano.",
   "error.team.memberDisabled": "Ten członek zespołu jest wyłączony.",
   "error.team.memberLimit": "Host może mieć maksymalnie {limit} członków.",
   "error.team.accountNotMember": "To konto Pokebots nie jest członkiem zespołu.",
@@ -52,7 +54,7 @@ export const messages = {
   "error.team.requestFailed": "Żądanie nie powiodło się.",
   "error.team.tooManySignInAttempts": "Zbyt wiele prób logowania. Spróbuj ponownie później.",
   "error.team.clientUpdateRequired": "Zaktualizuj tego klienta Pokebots przed połączeniem z tym hostem.",
-  "error.team.hostUpdateRequired": "Zaktualizuj Pokebots na hoście przed połączeniem.",
+  "error.team.hostUpdateRequired": "Poproś właściciela serwera lub administratora o aktualizację Pokebots na serwerze.",
   "error.team.serverSafeMode": "Ten serwer działa w trybie awaryjnym, ponieważ Pokebots się na nim nie uruchamia.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} na tym serwerze nie może otworzyć swoich danych, ponieważ zapisała je nowsza wersja Pokebots. Nowsze wydanie Pokebots na serwerze rozwiąże ten problem.",

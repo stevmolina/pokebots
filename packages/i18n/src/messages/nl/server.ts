@@ -252,7 +252,7 @@ export const messages = {
     "Werk deze Pokebots-app bij om alle functies te gebruiken. De verbinding gebruikt protocol {protocol}. Client {clientVersion}; host {hostVersion}.",
   "server.connection.failedTitle": "De verbinding is mislukt",
   "server.connection.failedDescription":
-    "Kan niet verbinden met deze server. Controleer of de host online is en probeer het opnieuw.",
+    "Verbinding met deze server mislukt. Probeer het opnieuw. Blijft de server offline, meld het dan aan de eigenaar.",
   "server.notifications.changeFailedTitle": "Kan servermeldingen niet wijzigen",
   "server.notifications.changeFailedDescription": "Kan de instelling niet opslaan. Probeer het opnieuw.",
   "server.import.skillSaveFailed": "De vaardigheid is niet opgeslagen",

@@ -17,8 +17,9 @@ export const messages = {
   "error.team.permanentInviteEmail": "لا يمكن أن يحتوي رابط الدعوة الدائم على عنوان بريد إلكتروني.",
   "error.team.permanentInviteLimit": "يمكن أن يملك المضيف حتى {limit} من روابط الدعوة الدائمة.",
   "error.team.activeInviteLimit": "يمكن أن يملك المضيف حتى {limit} من الدعوات النشطة.",
-  "error.team.inviteInvalid": "الدعوة غير صالحة أو منتهية الصلاحية.",
-  "error.team.inviteEmailMismatch": "هذه الدعوة تخص عنوان بريد إلكتروني آخر.",
+  "error.team.inviteInvalid": "انتهت صلاحية هذه الدعوة أو أُلغيت. اطلب دعوة جديدة من مالك الخادم.",
+  "error.team.inviteEmailMismatch":
+    "هذه الدعوة مخصصة لعنوان بريد إلكتروني آخر. سجّل الخروج، ثم سجّل الدخول بالعنوان الذي أُرسلت إليه الدعوة.",
   "error.team.memberDisabled": "عضو الفريق هذا معطّل.",
   "error.team.memberLimit": "يمكن أن يملك المضيف حتى {limit} من الأعضاء.",
   "error.team.accountNotMember": "حساب Pokebots هذا ليس عضوًا في الفريق.",
@@ -52,7 +53,7 @@ export const messages = {
   "error.team.requestFailed": "فشل الطلب.",
   "error.team.tooManySignInAttempts": "محاولات تسجيل دخول كثيرة جدًا. أعد المحاولة لاحقًا.",
   "error.team.clientUpdateRequired": "حدّث عميل Pokebots هذا قبل الاتصال بهذا المضيف.",
-  "error.team.hostUpdateRequired": "حدّث Pokebots على المضيف قبل الاتصال.",
+  "error.team.hostUpdateRequired": "اطلب من مالك الخادم أو أحد المشرفين تحديث Pokebots على الخادم.",
   "error.team.serverSafeMode": "هذا الخادم في الوضع الآمن لأن Pokebots لا يبدأ عليه.",
   "error.team.serverSafeModeNewerDatabase":
     "لا يستطيع Pokebots {version} على هذا الخادم فتح بياناته، لأن إصدارًا أحدث من Pokebots حفظها. يحل إصدار أحدث من Pokebots على الخادم هذه المشكلة.",

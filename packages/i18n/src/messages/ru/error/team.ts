@@ -18,8 +18,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "У постоянной ссылки-приглашения не может быть адреса электронной почты.",
   "error.team.permanentInviteLimit": "У хоста может быть не более {limit} постоянных ссылок-приглашений.",
   "error.team.activeInviteLimit": "У хоста может быть не более {limit} активных приглашений.",
-  "error.team.inviteInvalid": "Приглашение недействительно или истекло.",
-  "error.team.inviteEmailMismatch": "Это приглашение относится к другому адресу электронной почты.",
+  "error.team.inviteInvalid":
+    "Срок действия приглашения истёк или оно было отменено. Попросите владельца сервера выслать новое.",
+  "error.team.inviteEmailMismatch":
+    "Это приглашение отправлено на другой адрес электронной почты. Выйдите из аккаунта и войдите с адресом, на который пришло приглашение.",
   "error.team.memberDisabled": "Этот участник команды отключён.",
   "error.team.memberLimit": "У хоста может быть не более {limit} участников.",
   "error.team.accountNotMember": "Этот аккаунт Pokebots не входит в команду.",
@@ -53,7 +55,7 @@ export const messages = {
   "error.team.requestFailed": "Запрос не удался.",
   "error.team.tooManySignInAttempts": "Слишком много попыток входа. Повторите попытку позже.",
   "error.team.clientUpdateRequired": "Обновите этот клиент Pokebots, прежде чем подключаться к этому хосту.",
-  "error.team.hostUpdateRequired": "Обновите Pokebots на хосте, прежде чем подключаться.",
+  "error.team.hostUpdateRequired": "Попросите владельца или администратора сервера обновить Pokebots на сервере.",
   "error.team.serverSafeMode": "Этот сервер находится в безопасном режиме, потому что Pokebots на нём не запускается.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} на этом сервере не может открыть свои данные, потому что их сохранила более новая версия Pokebots. Более новый выпуск Pokebots на сервере устранит проблему.",

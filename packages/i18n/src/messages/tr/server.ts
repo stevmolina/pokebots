@@ -251,7 +251,7 @@ export const messages = {
     "Tüm özellikleri kullanmak için bu Pokebots uygulamasını güncelleyin. Bağlantı {protocol} protokolünü kullanıyor. İstemci {clientVersion}; ana makine {hostVersion}.",
   "server.connection.failedTitle": "Bağlantı başarısız oldu",
   "server.connection.failedDescription":
-    "Bu sunucuya bağlanılamadı. Ana makinenin çevrim içi olduğunu kontrol edip tekrar deneyin.",
+    "Bu sunucuya bağlanılamadı. Tekrar deneyin. Sunucu çevrimdışı kalırsa sahibine haber verin.",
   "server.notifications.changeFailedTitle": "Sunucu bildirimleri değiştirilemedi",
   "server.notifications.changeFailedDescription": "Ayar kaydedilemedi. Tekrar deneyin.",
   "server.import.skillSaveFailed": "Beceri kaydedilmedi",

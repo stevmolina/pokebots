@@ -169,7 +169,8 @@ export const messages = {
   "error.remote.serverRequestFailed": "サーバーへのリクエストに失敗しました。",
   "error.remote.sessionNotActive": "リモートセッションは有効ではありません。",
   "error.remote.accountSessionEnded": "アカウントのセッションが終了しました。",
-  "error.remote.hostOffline": "ホストはオフラインです。",
+  "error.remote.hostOffline":
+    "サーバーがオフラインです。オフラインの状態が続く場合は、サーバーの所有者に知らせてください。",
   "error.remote.sessionEnded": "リモートセッションが終了しました。",
   "error.remote.ticketInvalidOrExpired": "リモートチケットが無効か、期限が切れています。",
   "error.remote.signalInvalidMessage": "Signal が無効なメッセージを返しました。",

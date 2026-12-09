@@ -160,7 +160,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "הבקשה לשרת נכשלה.",
   "error.remote.sessionNotActive": "הסשן המרוחק אינו פעיל.",
   "error.remote.accountSessionEnded": "סשן החשבון הסתיים.",
-  "error.remote.hostOffline": "המארח אינו מקוון.",
+  "error.remote.hostOffline": "השרת לא מחובר. אם הוא נשאר לא מחובר, יש להודיע לבעליו.",
   "error.remote.sessionEnded": "הסשן המרוחק הסתיים.",
   "error.remote.ticketInvalidOrExpired": "הכרטיס המרוחק אינו תקין או שפג תוקפו.",
   "error.remote.signalInvalidMessage": "Signal החזיר הודעה לא תקינה.",

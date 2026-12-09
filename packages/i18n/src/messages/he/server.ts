@@ -253,7 +253,8 @@ export const messages = {
   "server.compatibility.versionMismatchUpdateClientDescription":
     "יש לעדכן את אפליקציית Pokebots הזו כדי להשתמש בכל התכונות. החיבור משתמש בפרוטוקול {protocol}. לקוח {clientVersion}; מארח {hostVersion}.",
   "server.connection.failedTitle": "החיבור נכשל",
-  "server.connection.failedDescription": "לא ניתן להתחבר לשרת הזה. יש לוודא שהמארח מחובר ולנסות שוב.",
+  "server.connection.failedDescription":
+    "לא ניתן להתחבר לשרת. אפשר לנסות שוב. אם השרת נשאר לא מחובר, יש להודיע לבעליו.",
   "server.notifications.changeFailedTitle": "לא ניתן לשנות את התראות השרת",
   "server.notifications.changeFailedDescription": "לא ניתן לשמור את ההגדרה. אפשר לנסות שוב.",
   "server.import.skillSaveFailed": "המיומנות לא נשמרה",

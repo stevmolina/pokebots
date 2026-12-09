@@ -3,7 +3,7 @@ import { defineMessages } from "../../../message";
 export const messages = defineMessages("error.team", {
   "error.team.roomsRequestFailed": "Rooms could not complete the request. Check your connection and try again.",
   // Errors that the Team API and the team store send to clients.
-  "error.team.ownerNotLinked": "This host is not linked to an Pokebots owner account.",
+  "error.team.ownerNotLinked": "This host is not linked to a Pokebots owner account.",
   "error.team.ownerEmailRequired": "Sign in with the Pokebots email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",
   "error.team.alreadyConfigured": "The team server is already configured.",
@@ -18,8 +18,9 @@ export const messages = defineMessages("error.team", {
   "error.team.permanentInviteEmail": "A permanent invitation link cannot have an email address.",
   "error.team.permanentInviteLimit": "A host can have up to {limit} permanent invitation links.",
   "error.team.activeInviteLimit": "A host can have up to {limit} active invitations.",
-  "error.team.inviteInvalid": "The invitation is invalid or expired.",
-  "error.team.inviteEmailMismatch": "This invitation belongs to a different email address.",
+  "error.team.inviteInvalid": "This invitation expired or was cancelled. Ask the server owner for a new one.",
+  "error.team.inviteEmailMismatch":
+    "This invitation is for another email address. Sign out, then sign in with the address it was sent to.",
   "error.team.memberDisabled": "This team member is disabled.",
   "error.team.memberLimit": "A host can have up to {limit} members.",
   "error.team.accountNotMember": "This Pokebots account is not a member of the team.",
@@ -52,7 +53,7 @@ export const messages = defineMessages("error.team", {
   "error.team.requestFailed": "Request failed.",
   "error.team.tooManySignInAttempts": "Too many sign-in attempts. Try again later.",
   "error.team.clientUpdateRequired": "Update this Pokebots client before connecting to this host.",
-  "error.team.hostUpdateRequired": "Update Pokebots on the host before connecting.",
+  "error.team.hostUpdateRequired": "Ask the server owner or an admin to update Pokebots on the server.",
   "error.team.serverSafeMode": "This server is in safe mode because Pokebots on it does not start.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} on this server cannot open its data, because a newer Pokebots version saved it. A newer Pokebots release on the server fixes this.",

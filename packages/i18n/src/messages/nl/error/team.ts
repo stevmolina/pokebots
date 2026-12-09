@@ -18,8 +18,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "Een permanente uitnodigingslink kan geen e-mailadres hebben.",
   "error.team.permanentInviteLimit": "Een host kan maximaal {limit} permanente uitnodigingslinks hebben.",
   "error.team.activeInviteLimit": "Een host kan maximaal {limit} actieve uitnodigingen hebben.",
-  "error.team.inviteInvalid": "De uitnodiging is ongeldig of verlopen.",
-  "error.team.inviteEmailMismatch": "Deze uitnodiging hoort bij een ander e-mailadres.",
+  "error.team.inviteInvalid":
+    "Deze uitnodiging is verlopen of ingetrokken. Vraag de servereigenaar om een nieuwe uitnodiging.",
+  "error.team.inviteEmailMismatch":
+    "Deze uitnodiging is voor een ander e-mailadres. Meld je af en meld je opnieuw aan met het adres waarnaar de uitnodiging is verstuurd.",
   "error.team.memberDisabled": "Dit teamlid is uitgeschakeld.",
   "error.team.memberLimit": "Een host kan maximaal {limit} leden hebben.",
   "error.team.accountNotMember": "Dit Pokebots-account is geen lid van het team.",
@@ -53,7 +55,7 @@ export const messages = {
   "error.team.requestFailed": "Verzoek mislukt.",
   "error.team.tooManySignInAttempts": "Te veel inlogpogingen. Probeer het later opnieuw.",
   "error.team.clientUpdateRequired": "Werk deze Pokebots-client bij voordat je verbinding maakt met deze host.",
-  "error.team.hostUpdateRequired": "Werk Pokebots bij op de host voordat je verbinding maakt.",
+  "error.team.hostUpdateRequired": "Vraag de servereigenaar of een beheerder om Pokebots op de server bij te werken.",
   "error.team.serverSafeMode": "Deze server staat in de veilige modus, omdat Pokebots er niet start.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} op deze server kan de gegevens niet openen, omdat een nieuwere Pokebots-versie ze heeft opgeslagen. Een nieuwere Pokebots-release op de server lost dit op.",

@@ -18,8 +18,10 @@ export const messages = {
   "error.team.permanentInviteEmail": "永続的な招待リンクにはメールアドレスを設定できません。",
   "error.team.permanentInviteLimit": "1 つのホストで作成できる永続的な招待リンクは最大 {limit} 件です。",
   "error.team.activeInviteLimit": "1 つのホストで有効にできる招待は最大 {limit} 件です。",
-  "error.team.inviteInvalid": "招待が無効か、期限が切れています。",
-  "error.team.inviteEmailMismatch": "この招待は別のメールアドレス宛てです。",
+  "error.team.inviteInvalid":
+    "この招待は期限切れか、取り消されています。サーバーの所有者に新しい招待を依頼してください。",
+  "error.team.inviteEmailMismatch":
+    "この招待は別のメールアドレス宛てです。サインアウトし、招待が届いたアドレスでサインインしてください。",
   "error.team.memberDisabled": "このチームメンバーは無効になっています。",
   "error.team.memberLimit": "1 つのホストのメンバーは最大 {limit} 人です。",
   "error.team.accountNotMember": "この Pokebots アカウントはチームのメンバーではありません。",
@@ -52,7 +54,7 @@ export const messages = {
   "error.team.requestFailed": "リクエストに失敗しました。",
   "error.team.tooManySignInAttempts": "サインインの試行回数が多すぎます。しばらくしてから再試行してください。",
   "error.team.clientUpdateRequired": "このホストに接続する前に、この Pokebots クライアントを更新してください。",
-  "error.team.hostUpdateRequired": "接続する前に、ホストの Pokebots を更新してください。",
+  "error.team.hostUpdateRequired": "サーバーの所有者か管理者に、サーバー上のPokebotsの更新を依頼してください。",
   "error.team.serverSafeMode": "このサーバーでは Pokebots が起動しないため、セーフモードになっています。",
   "error.team.serverSafeModeNewerDatabase":
     "このサーバーの Pokebots {version} はデータを開けません。より新しいバージョンの Pokebots がデータを保存したためです。サーバーに新しい Pokebots リリースを入れると解決します。",

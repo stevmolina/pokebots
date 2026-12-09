@@ -17,8 +17,9 @@ export const messages = {
   "error.team.permanentInviteEmail": "לקישור הזמנה קבוע אי אפשר להוסיף כתובת אימייל.",
   "error.team.permanentInviteLimit": "למארח יכולים להיות עד {limit} קישורי הזמנה קבועים.",
   "error.team.activeInviteLimit": "למארח יכולות להיות עד {limit} הזמנות פעילות.",
-  "error.team.inviteInvalid": "ההזמנה אינה תקינה או שפג תוקפה.",
-  "error.team.inviteEmailMismatch": "ההזמנה הזו שייכת לכתובת אימייל אחרת.",
+  "error.team.inviteInvalid": "תוקף ההזמנה פג או שהיא בוטלה. יש לבקש הזמנה חדשה מבעלי השרת.",
+  "error.team.inviteEmailMismatch":
+    "ההזמנה מיועדת לכתובת אימייל אחרת. יש לצאת ולהיכנס מחדש עם הכתובת שאליה נשלחה ההזמנה.",
   "error.team.memberDisabled": "חבר הצוות הזה מושבת.",
   "error.team.memberLimit": "למארח יכולים להיות עד {limit} חברים.",
   "error.team.accountNotMember": "חשבון Pokebots הזה אינו חבר בצוות.",
@@ -51,7 +52,7 @@ export const messages = {
   "error.team.requestFailed": "הבקשה נכשלה.",
   "error.team.tooManySignInAttempts": "יותר מדי ניסיונות התחברות. אפשר לנסות שוב מאוחר יותר.",
   "error.team.clientUpdateRequired": "יש לעדכן את לקוח Pokebots הזה לפני ההתחברות למארח הזה.",
-  "error.team.hostUpdateRequired": "יש לעדכן את Pokebots במארח לפני ההתחברות.",
+  "error.team.hostUpdateRequired": "יש לבקש מבעלי השרת או ממנהל לעדכן את Pokebots בשרת.",
   "error.team.serverSafeMode": "השרת הזה במצב בטוח כי Pokebots לא מופעל בו.",
   "error.team.serverSafeModeNewerDatabase":
     "Pokebots {version} בשרת הזה לא יכול לפתוח את הנתונים שלו, כי גרסה חדשה יותר של Pokebots שמרה אותם. גרסה חדשה יותר של Pokebots בשרת תפתור את זה.",

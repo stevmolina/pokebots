@@ -170,7 +170,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "Het verzoek aan de server is mislukt.",
   "error.remote.sessionNotActive": "De externe sessie is niet actief.",
   "error.remote.accountSessionEnded": "De accountsessie is beëindigd.",
-  "error.remote.hostOffline": "De host is offline.",
+  "error.remote.hostOffline": "De server is offline. Blijft de server offline, meld het dan aan de eigenaar.",
   "error.remote.sessionEnded": "De externe sessie is beëindigd.",
   "error.remote.ticketInvalidOrExpired": "Het externe ticket is ongeldig of verlopen.",
   "error.remote.signalInvalidMessage": "Signal gaf een ongeldig bericht terug.",

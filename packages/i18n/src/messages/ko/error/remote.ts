@@ -162,7 +162,7 @@ export const messages = {
   "error.remote.serverRequestFailed": "서버 요청에 실패했어요.",
   "error.remote.sessionNotActive": "원격 세션이 활성 상태가 아니에요.",
   "error.remote.accountSessionEnded": "계정 세션이 종료되었어요.",
-  "error.remote.hostOffline": "호스트가 오프라인이에요.",
+  "error.remote.hostOffline": "서버가 오프라인이에요. 계속 오프라인이면 서버 소유자에게 알려 주세요.",
   "error.remote.sessionEnded": "원격 세션이 종료되었어요.",
   "error.remote.ticketInvalidOrExpired": "원격 티켓이 올바르지 않거나 만료되었어요.",
   "error.remote.signalInvalidMessage": "Signal이 잘못된 메시지를 반환했어요.",

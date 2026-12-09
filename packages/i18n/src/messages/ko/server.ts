@@ -261,7 +261,7 @@ export const messages = {
     "모든 기능을 사용하려면 이 Pokebots 앱을 업데이트하세요. 연결에 프로토콜 {protocol}을(를) 사용해요. 클라이언트 {clientVersion}, 호스트 {hostVersion}.",
   "server.connection.failedTitle": "연결하지 못했어요",
   "server.connection.failedDescription":
-    "이 서버에 연결할 수 없었어요. 호스트가 온라인인지 확인한 후 다시 시도해 주세요.",
+    "이 서버에 연결할 수 없어요. 다시 시도하세요. 서버가 계속 오프라인이면 소유자에게 알려 주세요.",
   "server.notifications.changeFailedTitle": "서버 알림을 변경할 수 없어요",
   "server.notifications.changeFailedDescription": "설정을 저장할 수 없었어요. 다시 시도해 주세요.",
   "server.import.skillSaveFailed": "스킬이 저장되지 않았어요",

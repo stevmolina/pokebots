@@ -256,7 +256,7 @@ export const messages = {
   "server.compatibility.versionMismatchUpdateClientDescription":
     "更新该 Pokebots 应用以使用全部功能。连接使用协议 {protocol}。客户端 {clientVersion}；主机 {hostVersion}。",
   "server.connection.failedTitle": "连接失败",
-  "server.connection.failedDescription": "无法连接到该服务器，请确认主机在线后重试。",
+  "server.connection.failedDescription": "无法连接到此服务器。请重试。如果服务器一直离线，请告知所有者。",
   "server.notifications.changeFailedTitle": "无法更改服务器通知设置",
   "server.notifications.changeFailedDescription": "无法保存该设置，请重试。",
   "server.import.skillSaveFailed": "技能未保存",

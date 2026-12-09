@@ -244,7 +244,7 @@ export const messages = {
     "Mettez à jour cette application Pokebots pour utiliser toutes les fonctions. La connexion utilise le protocole {protocol}. Client {clientVersion} ; hôte {hostVersion}.",
   "server.connection.failedTitle": "La connexion a échoué",
   "server.connection.failedDescription":
-    "Impossible de se connecter à ce serveur. Vérifiez que l’hôte est en ligne et réessayez.",
+    "Impossible de se connecter à ce serveur. Réessayez. Si le serveur reste hors ligne, prévenez son propriétaire.",
   "server.notifications.changeFailedTitle": "Impossible de modifier les notifications du serveur",
   "server.notifications.changeFailedDescription": "Impossible d’enregistrer le réglage. Réessayez.",
   "server.import.skillSaveFailed": "La compétence n’a pas été enregistrée",
