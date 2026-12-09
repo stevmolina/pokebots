@@ -326,310 +326,314 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
             </Button>
           </form>
         </Show>
-        <Show
-          when={state.room}
-          fallback={
-            <div class="rooms-list">
-              <Show when={state.rooms.length === 0}>
-                <p>{t("rooms.empty")}</p>
-              </Show>
-              <For each={state.rooms}>
-                {(room) => (
-                  <Button variant="ghost" class="rooms-list-row" onClick={() => void action(() => open(room))}>
-                    <span>{room.name}</span>
-                    <span>
-                      {room.unread || ""}{" "}
-                      {room.needs_you ? `${t("rooms.needsYou")} ${format.number(room.needs_you)}` : ""}
-                    </span>
-                  </Button>
-                )}
-              </For>
-            </div>
-          }
-        >
-          {(room) => (
-            <>
-              <Show when={room().notice}>
-                <p>{room().notice}</p>
-              </Show>
-              <Show when={room().paused}>
-                <div class="rooms-actions" role="status">
-                  <p>{t("rooms.paused")}</p>
+        <div class="rooms-layout" data-room-open={state.room ? "true" : "false"}>
+          <div class="rooms-list">
+            <Show when={state.rooms.length === 0}>
+              <p>{t("rooms.empty")}</p>
+            </Show>
+            <For each={state.rooms}>
+              {(room) => (
+                <Button
+                  variant="ghost"
+                  class="rooms-list-row"
+                  disabled={state.busy}
+                  aria-current={state.room?.id === room.id ? "true" : undefined}
+                  onClick={() => void action(() => open(room))}
+                >
+                  <span>{room.name}</span>
+                  <span>
+                    {room.unread || ""}{" "}
+                    {room.needs_you ? `${t("rooms.needsYou")} ${format.number(room.needs_you)}` : ""}
+                  </span>
+                </Button>
+              )}
+            </For>
+          </div>
+          <Show when={state.room}>
+            {(room) => (
+              <div class="rooms-conversation">
+                <Show when={room().notice}>
+                  <p>{room().notice}</p>
+                </Show>
+                <Show when={room().paused}>
+                  <div class="rooms-actions" role="status">
+                    <p>{t("rooms.paused")}</p>
+                    <Show when={room().role === "owner"}>
+                      <Button disabled={state.busy} onClick={() => void mutate({ kind: "resume", roomId: room().id })}>
+                        {t("rooms.resume")}
+                      </Button>
+                    </Show>
+                  </div>
+                </Show>
+                <nav class="rooms-actions" aria-label={t("rooms.title")}>
+                  <For each={["messages", "memory", "tasks"] as const}>
+                    {(tab) => (
+                      <Button
+                        variant={state.tab === tab ? "secondary" : "ghost"}
+                        onClick={() => {
+                          setState((draft) => {
+                            draft.tab = tab;
+                          });
+                          if (tab !== "messages") void action(() => detail(room().id));
+                        }}
+                      >
+                        {t(tab === "messages" ? "rooms.messages" : tab === "memory" ? "rooms.memory" : "rooms.tasks")}
+                      </Button>
+                    )}
+                  </For>
                   <Show when={room().role === "owner"}>
-                    <Button disabled={state.busy} onClick={() => void mutate({ kind: "resume", roomId: room().id })}>
-                      {t("rooms.resume")}
+                    <Button
+                      variant="ghost"
+                      disabled={state.busy}
+                      onClick={() =>
+                        void action(async () => {
+                          const result = await call({ kind: "invite", roomId: room().id });
+                          if (result.invite) await navigator.clipboard.writeText(result.invite);
+                        })
+                      }
+                    >
+                      {t("rooms.invite")}
                     </Button>
                   </Show>
+                </nav>
+                <div class="rooms-muted">
+                  <For each={state.detail.agents}>
+                    {(agent) => (
+                      <p>
+                        {agent.label} ·{" "}
+                        {agent.status === "working"
+                          ? t("rooms.working")
+                          : agent.status === "needs_you"
+                            ? t("rooms.needsYou")
+                            : agent.status === "done"
+                              ? t("rooms.done")
+                              : ""}{" "}
+                        {agent.status_note}
+                      </p>
+                    )}
+                  </For>
                 </div>
-              </Show>
-              <nav class="rooms-actions" aria-label={t("rooms.title")}>
-                <For each={["messages", "memory", "tasks"] as const}>
-                  {(tab) => (
+                <Show when={state.tab === "messages"}>
+                  <Show when={state.thread !== undefined}>
                     <Button
-                      variant={state.tab === tab ? "secondary" : "ghost"}
-                      onClick={() => {
+                      variant="ghost"
+                      onClick={() =>
                         setState((draft) => {
-                          draft.tab = tab;
-                        });
-                        if (tab !== "messages") void action(() => detail(room().id));
-                      }}
+                          draft.thread = undefined;
+                        })
+                      }
                     >
-                      {t(tab === "messages" ? "rooms.messages" : tab === "memory" ? "rooms.memory" : "rooms.tasks")}
+                      {t("rooms.all")}
                     </Button>
-                  )}
-                </For>
-                <Show when={room().role === "owner"}>
-                  <Button
-                    variant="ghost"
-                    disabled={state.busy}
-                    onClick={() =>
+                  </Show>
+                  <div class="rooms-messages" role="log" aria-label={t("rooms.messages")}>
+                    <For each={state.messages}>
+                      {(message) => (
+                        <article>
+                          <div class="rooms-message-meta">
+                            <strong>{message.author}</strong>
+                            <time>{message.at ? format.date(new Date(message.at), { timeStyle: "short" }) : ""}</time>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() =>
+                                setState((draft) => {
+                                  draft.thread = message.thread ?? message.id;
+                                })
+                              }
+                            >
+                              {t("rooms.reply")}
+                            </Button>
+                          </div>
+                          <p>{message.body}</p>
+                          <Show when={message.mentions.length}>
+                            <small>{message.mentions.map((mention) => `@${mention}`).join(" ")}</small>
+                          </Show>
+                        </article>
+                      )}
+                    </For>
+                  </div>
+                  <form
+                    class="rooms-composer"
+                    onSubmit={(event) => {
+                      event.preventDefault();
                       void action(async () => {
-                        const result = await call({ kind: "invite", roomId: room().id });
-                        if (result.invite) await navigator.clipboard.writeText(result.invite);
-                      })
-                    }
+                        const result = await call({
+                          kind: "send",
+                          roomId: room().id,
+                          body: state.body,
+                          ...(state.thread === undefined ? {} : { thread: state.thread }),
+                        });
+                        if (!result.connected) return;
+                        setState((draft) => {
+                          draft.body = "";
+                        });
+                      });
+                    }}
                   >
-                    {t("rooms.invite")}
-                  </Button>
+                    <label>
+                      {t("rooms.message")}
+                      <Textarea
+                        required
+                        maxlength={10000}
+                        value={state.body}
+                        onInput={(event) =>
+                          setState((draft) => {
+                            draft.body = event.currentTarget.value;
+                          })
+                        }
+                      />
+                    </label>
+                    <Button type="submit" disabled={state.busy || !state.body.trim()}>
+                      {t("rooms.send")}
+                    </Button>
+                  </form>
                 </Show>
-              </nav>
-              <div class="rooms-muted">
-                <For each={state.detail.agents}>
-                  {(agent) => (
-                    <p>
-                      {agent.label} ·{" "}
-                      {agent.status === "working"
-                        ? t("rooms.working")
-                        : agent.status === "needs_you"
-                          ? t("rooms.needsYou")
-                          : agent.status === "done"
-                            ? t("rooms.done")
-                            : ""}{" "}
-                      {agent.status_note}
-                    </p>
-                  )}
-                </For>
-              </div>
-              <Show when={state.tab === "messages"}>
-                <Show when={state.thread !== undefined}>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      setState((draft) => {
-                        draft.thread = undefined;
-                      })
-                    }
+                <Show when={state.tab === "memory"}>
+                  <form
+                    class="rooms-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void mutate({
+                        kind: "memory",
+                        roomId: room().id,
+                        ...state.memory,
+                        base_version: state.memory.version,
+                      });
+                    }}
                   >
-                    {t("rooms.all")}
-                  </Button>
-                </Show>
-                <div class="rooms-messages" role="log" aria-label={t("rooms.messages")}>
-                  <For each={state.messages}>
-                    {(message) => (
-                      <article>
-                        <div class="rooms-message-meta">
-                          <strong>{message.author}</strong>
-                          <time>{message.at ? format.date(new Date(message.at), { timeStyle: "short" }) : ""}</time>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() =>
+                    <For each={["about", "decided", "open"] as const}>
+                      {(part) => (
+                        <label>
+                          {t(part === "about" ? "rooms.about" : part === "decided" ? "rooms.decided" : "rooms.open")}
+                          <Textarea
+                            maxlength={1000}
+                            value={state.memory[part]}
+                            onInput={(event) =>
                               setState((draft) => {
-                                draft.thread = message.thread ?? message.id;
+                                draft.memory[part] = event.currentTarget.value;
                               })
                             }
-                          >
-                            {t("rooms.reply")}
-                          </Button>
-                        </div>
-                        <p>{message.body}</p>
-                        <Show when={message.mentions.length}>
-                          <small>{message.mentions.map((mention) => `@${mention}`).join(" ")}</small>
-                        </Show>
-                      </article>
-                    )}
-                  </For>
-                </div>
-                <form
-                  class="rooms-composer"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void action(async () => {
-                      const result = await call({
-                        kind: "send",
-                        roomId: room().id,
-                        body: state.body,
-                        ...(state.thread === undefined ? {} : { thread: state.thread }),
-                      });
-                      if (!result.connected) return;
-                      setState((draft) => {
-                        draft.body = "";
-                      });
-                    });
-                  }}
-                >
+                          />
+                        </label>
+                      )}
+                    </For>
+                    <Button type="submit" disabled={state.busy}>
+                      {t("common.save")}
+                    </Button>
+                  </form>
+                </Show>
+                <Show when={state.tab === "tasks"}>
+                  <form
+                    class="rooms-actions"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void mutate({ kind: "task-create", roomId: room().id, title: state.task });
+                    }}
+                  >
+                    <label>
+                      {t("rooms.taskTitle")}
+                      <Input
+                        required
+                        maxlength={200}
+                        value={state.task}
+                        onInput={(event) =>
+                          setState((draft) => {
+                            draft.task = event.currentTarget.value;
+                          })
+                        }
+                      />
+                    </label>
+                    <Button type="submit" disabled={state.busy}>
+                      {t("rooms.addTask")}
+                    </Button>
+                  </form>
                   <label>
-                    {t("rooms.message")}
-                    <Textarea
-                      required
-                      maxlength={10000}
-                      value={state.body}
-                      onInput={(event) =>
-                        setState((draft) => {
-                          draft.body = event.currentTarget.value;
-                        })
-                      }
-                    />
-                  </label>
-                  <Button type="submit" disabled={state.busy || !state.body.trim()}>
-                    {t("rooms.send")}
-                  </Button>
-                </form>
-              </Show>
-              <Show when={state.tab === "memory"}>
-                <form
-                  class="rooms-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void mutate({
-                      kind: "memory",
-                      roomId: room().id,
-                      ...state.memory,
-                      base_version: state.memory.version,
-                    });
-                  }}
-                >
-                  <For each={["about", "decided", "open"] as const}>
-                    {(part) => (
-                      <label>
-                        {t(part === "about" ? "rooms.about" : part === "decided" ? "rooms.decided" : "rooms.open")}
-                        <Textarea
-                          maxlength={1000}
-                          value={state.memory[part]}
-                          onInput={(event) =>
-                            setState((draft) => {
-                              draft.memory[part] = event.currentTarget.value;
-                            })
-                          }
-                        />
-                      </label>
-                    )}
-                  </For>
-                  <Button type="submit" disabled={state.busy}>
-                    {t("common.save")}
-                  </Button>
-                </form>
-              </Show>
-              <Show when={state.tab === "tasks"}>
-                <form
-                  class="rooms-actions"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void mutate({ kind: "task-create", roomId: room().id, title: state.task });
-                  }}
-                >
-                  <label>
-                    {t("rooms.taskTitle")}
+                    {t("rooms.reason")}
                     <Input
-                      required
-                      maxlength={200}
-                      value={state.task}
+                      maxlength={500}
+                      value={state.reason}
                       onInput={(event) =>
                         setState((draft) => {
-                          draft.task = event.currentTarget.value;
+                          draft.reason = event.currentTarget.value;
                         })
                       }
                     />
                   </label>
-                  <Button type="submit" disabled={state.busy}>
-                    {t("rooms.addTask")}
-                  </Button>
-                </form>
-                <label>
-                  {t("rooms.reason")}
-                  <Input
-                    maxlength={500}
-                    value={state.reason}
-                    onInput={(event) =>
-                      setState((draft) => {
-                        draft.reason = event.currentTarget.value;
-                      })
-                    }
-                  />
-                </label>
-                <div class="rooms-board">
-                  <For each={["pending", "in_progress", "blocked", "done"] as const}>
-                    {(status) => (
-                      <section>
-                        <h2>
-                          {t(
-                            status === "pending"
-                              ? "rooms.pending"
-                              : status === "in_progress"
-                                ? "rooms.inProgress"
-                                : status === "blocked"
-                                  ? "rooms.blocked"
-                                  : "rooms.done",
-                          )}
-                        </h2>
-                        <For each={state.detail.tasks?.filter((task) => task.status === status)}>
-                          {(task) => (
-                            <article>
-                              <p>{task.title}</p>
-                              <small>{task.claimed_by ?? task.blocked_reason}</small>
-                              <div class="rooms-actions">
-                                <For
-                                  each={
-                                    task.status === "in_progress"
-                                      ? task.mine
-                                        ? (["renew", "done", "block", "release"] as const)
-                                        : []
-                                      : task.status === "done"
-                                        ? []
-                                        : (["claim"] as const)
-                                  }
-                                >
-                                  {(action) => (
-                                    <Button
-                                      size="xs"
-                                      variant="ghost"
-                                      disabled={state.busy}
-                                      onClick={() =>
-                                        void mutate({
-                                          kind: "task-action",
-                                          roomId: room().id,
-                                          taskId: task.id,
-                                          action,
-                                          reason: state.reason,
-                                        })
-                                      }
-                                    >
-                                      {t(
-                                        action === "claim"
-                                          ? "rooms.claim"
-                                          : action === "renew"
-                                            ? "rooms.renew"
-                                            : action === "done"
-                                              ? "rooms.done"
-                                              : action === "block"
-                                                ? "rooms.block"
-                                                : "rooms.release",
-                                      )}
-                                    </Button>
-                                  )}
-                                </For>
-                              </div>
-                            </article>
-                          )}
-                        </For>
-                      </section>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </>
-          )}
-        </Show>
+                  <div class="rooms-board">
+                    <For each={["pending", "in_progress", "blocked", "done"] as const}>
+                      {(status) => (
+                        <section>
+                          <h2>
+                            {t(
+                              status === "pending"
+                                ? "rooms.pending"
+                                : status === "in_progress"
+                                  ? "rooms.inProgress"
+                                  : status === "blocked"
+                                    ? "rooms.blocked"
+                                    : "rooms.done",
+                            )}
+                          </h2>
+                          <For each={state.detail.tasks?.filter((task) => task.status === status)}>
+                            {(task) => (
+                              <article>
+                                <p>{task.title}</p>
+                                <small>{task.claimed_by ?? task.blocked_reason}</small>
+                                <div class="rooms-actions">
+                                  <For
+                                    each={
+                                      task.status === "in_progress"
+                                        ? task.mine
+                                          ? (["renew", "done", "block", "release"] as const)
+                                          : []
+                                        : task.status === "done"
+                                          ? []
+                                          : (["claim"] as const)
+                                    }
+                                  >
+                                    {(action) => (
+                                      <Button
+                                        size="xs"
+                                        variant="ghost"
+                                        disabled={state.busy}
+                                        onClick={() =>
+                                          void mutate({
+                                            kind: "task-action",
+                                            roomId: room().id,
+                                            taskId: task.id,
+                                            action,
+                                            reason: state.reason,
+                                          })
+                                        }
+                                      >
+                                        {t(
+                                          action === "claim"
+                                            ? "rooms.claim"
+                                            : action === "renew"
+                                              ? "rooms.renew"
+                                              : action === "done"
+                                                ? "rooms.done"
+                                                : action === "block"
+                                                  ? "rooms.block"
+                                                  : "rooms.release",
+                                        )}
+                                      </Button>
+                                    )}
+                                  </For>
+                                </div>
+                              </article>
+                            )}
+                          </For>
+                        </section>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            )}
+          </Show>
+        </div>
       </Show>
     </section>
   );

@@ -355,3 +355,30 @@
 .agent-computer-actions {
   flex-wrap: wrap;
 }
+
+@media (min-width: 721px) {
+  .machines-cloud .cloud-computers {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
+  .cloud-computer {
+    padding: var(--openbot-space-3) var(--openbot-space-4);
+    border-radius: var(--openbot-radius-lg);
+    background: var(--openbot-bg-control);
+  }
+}
+
+.cloud-computer-account {
+  border-top: 1px solid var(--openbot-border);
+  padding-block-start: var(--openbot-space-3);
+}
+
+.cloud-computer-account summary {
+  cursor: pointer;
+  color: var(--openbot-text-secondary);
+}
+
+.cloud-computer-account[open] summary {
+  margin-block-end: var(--openbot-space-3);
+}
