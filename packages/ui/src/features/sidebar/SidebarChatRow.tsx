@@ -4,8 +4,8 @@
  * message in its tooltip. Both have the context menu of the chat.
  *
  * A chat that waits for the user shows the wait in place of the last message, in the warning color.
- * The face shows that the agent works or waits through its mood. A dot marks a reply that the user
- * did not read.
+ * The face shows that the agent works or waits through its mood. A row shows a reply that the user
+ * did not read in a bold name; the face of the dock keeps a dot.
  */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
@@ -303,16 +303,15 @@ function SidebarChatView(viewProps: {
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
   /**
-   * The session tree: every full row keeps a gutter left of the face, also a channel or a bot without
-   * sessions, so the faces line up. The phone list keeps its own rows, and a host without side threads
-   * has no tree.
+   * The session tree: the latest sessions of a bot show under its row. The phone list keeps its own
+   * rows, and a host without side threads has no tree.
    */
   const tree = () =>
     viewProps.tree === true &&
     !sidebarProps.compact &&
     !sidebarProps.largeTitle &&
     sidebarProps.agentThreads !== undefined;
-  /** The side threads of an agent row: under the row, and all of them with the chevron or a hover. */
+  /** The side threads of an agent row: under the row, and all of them with a click or a hover. */
   const threads = () => {
     const model = sidebarProps.agentThreads;
     const agent = view.threadsAgent;
@@ -374,6 +373,16 @@ function SidebarChatView(viewProps: {
               {view.nameMark?.()}
             </strong>
             <span class={["sidebar-chat-preview", { "sidebar-chat-preview-wait": view.waiting }]}>{view.preview}</span>
+            <Show when={view.server}>
+              {(server) => (
+                <span class="sidebar-chat-machine">
+                  <span class="sidebar-chat-server" aria-hidden="true">
+                    <ServerMark server={server()} />
+                  </span>
+                  <span class="sidebar-chat-machine-name">{server().name}</span>
+                </span>
+              )}
+            </Show>
           </span>
         </Show>
         <Show when={viewProps.card}>
@@ -387,15 +396,9 @@ function SidebarChatView(viewProps: {
             {viewProps.note ?? view.time}
           </span>
         </Show>
-        <Show when={view.unread}>
+        {/* A row shows an unread reply in a bold name. Only the face of the dock keeps the dot. */}
+        <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />
-        </Show>
-        <Show when={viewProps.look === "row" ? view.server : undefined}>
-          {(server) => (
-            <span class="sidebar-chat-server" title={server().name} aria-hidden="true">
-              <ServerMark server={server()} />
-            </span>
-          )}
         </Show>
       </ContextMenu.Trigger>
       {view.menu()}

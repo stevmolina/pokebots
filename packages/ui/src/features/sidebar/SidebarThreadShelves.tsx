@@ -1,15 +1,17 @@
 import { SIDEBAR_PEOPLE_SECTION_ID } from "@pokebots/contracts/ipc";
-import { Button, DropdownMenu, Ellipsis } from "@pokebots/ui";
+import { Button, Check, Clock3, DropdownMenu, Ellipsis } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
+import { ServerMark } from "../servers/ServerRail";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatBody, SidebarChatRows } from "./SidebarChatDock";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
 import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPeopleSection } from "./SidebarPeopleSection";
+import { sidebarChatTime } from "./SidebarChatRow";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   activeThreadSettle,
@@ -59,6 +61,14 @@ const phaseKeys = {
   done: "sidebar.dock.done",
   idle: "sidebar.thread.idle",
 } as const;
+
+/** The snooze presets of the row menu and of the snooze button. */
+const snoozePresets = [
+  ["hour", "sidebar.snooze.hour"],
+  ["threeHours", "sidebar.thread.snoozeThreeHours"],
+  ["tomorrow", "sidebar.thread.snoozeTomorrow"],
+  ["monday", "sidebar.thread.snoozeMonday"],
+] as const;
 
 function sidebarThreadShelfOpenId(shelf: SidebarShelf): string {
   return `thread-shelf:${shelf}`;
@@ -233,6 +243,23 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
   };
   const mainOwnAgent = () => row().id === MAIN_THREAD_ID && !props.allMachines;
   const wake = () => row().update({ snoozed: undefined });
+  const toggleSettled = () => {
+    const now = Date.now();
+    if (settled()) row().update({ settledAt: undefined, reopenedAt: now });
+    else {
+      row().update({ settledAt: now, reopenedAt: undefined, snoozed: undefined });
+    }
+  };
+  const snooze = (preset: (typeof snoozePresets)[number][0]) => {
+    const at = Date.now();
+    row().update({
+      settledAt: undefined,
+      snoozed: { at, until: threadSnoozeUntil(preset, at) },
+    });
+  };
+  /** The machine of the row. The row names it only while the list shows more than one machine. */
+  const machine = () => props.serverMenu?.servers.find((server) => server.name === row().server);
+  const time = () => sidebarChatTime(new Date(activity().eventAt).toISOString(), format);
   return (
     <div class="sidebar-shelf-row">
       <Button
@@ -243,105 +270,134 @@ function SidebarShelfRow(rowProps: { row: ThreadRow }) {
         data-unread={activity().unread ? "" : undefined}
         onClick={() => row().open()}
       >
-        <span class="sidebar-thread-meta">
-          <span class="sidebar-chat-avatar sidebar-thread-avatar">
-            <AgentAvatar agent={row().chat.agent} motion="idle" />
+        <span class="sidebar-chat-avatar">
+          <AgentAvatar agent={row().chat.agent} motion="idle" />
+        </span>
+        <span class="sidebar-chat-copy">
+          <strong class="sidebar-thread-title">{row().title}</strong>
+          <span class="sidebar-thread-line">
+            <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
+            <span class="sidebar-thread-sep" aria-hidden="true">
+              ·
+            </span>
+            <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
+              {status()}
+              <Show when={!activity().reconnecting && activity().subagents}>
+                {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
+              </Show>
+            </span>
           </span>
-          <span class="sidebar-thread-agent">{row().chat.agent.name}</span>
+          <Show when={machine()}>
+            {(server) => (
+              <span class="sidebar-chat-machine">
+                <span class="sidebar-chat-server" aria-hidden="true">
+                  <ServerMark server={server()} />
+                </span>
+                <span class="sidebar-chat-machine-name">{server().name}</span>
+              </span>
+            )}
+          </Show>
           <Show when={activity().unread}>
-            <span class="sidebar-chat-unread" aria-hidden="true" />
             <span class="sr-only">{t("sidebar.chat.unread")}</span>
           </Show>
-          <span class="sidebar-thread-status" data-phase={activity().reconnecting ? undefined : activity().phase}>
-            {status()}
-            <Show when={!activity().reconnecting && activity().subagents}>
-              {(count) => <> · {t("sidebar.thread.subagents", { count: count() })}</>}
-            </Show>
-          </span>
         </span>
-        <span class="sidebar-thread-title">{row().title}</span>
-        <Show when={row().server}>{(name) => <span class="sidebar-thread-machine">{name()}</span>}</Show>
+        <span class="sidebar-chat-time">{time()}</span>
       </Button>
-      <DropdownMenu.Root placement="bottom-end" gutter={4}>
-        <DropdownMenu.Trigger
-          as={Button}
+      <div class="sidebar-thread-actions">
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.snooze.menu")}
+          >
+            <Clock3 aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <Show
+                when={snoozed()}
+                fallback={
+                  <For each={snoozePresets}>
+                    {([preset, label]) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
+                    )}
+                  </For>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        <Button
           type="button"
           variant="ghost"
-          size="icon"
-          class="sidebar-thread-actions"
-          aria-label={t("sidebar.thread.actions", { title: row().title, agent: row().chat.agent.name })}
+          size="icon-xs"
+          class="sidebar-thread-action"
+          aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+          onClick={toggleSettled}
         >
-          <Ellipsis aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class="ui-action-menu agent-context-menu">
-            <DropdownMenu.Item onSelectAfterClose={() => row().togglePin()}>
-              {t(preference().pinned ? "sidebar.unpin" : "sidebar.pin")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              onSelectAfterClose={() => {
-                const now = Date.now();
-                if (settled()) row().update({ settledAt: undefined, reopenedAt: now });
-                else {
-                  row().update({ settledAt: now, reopenedAt: undefined, snoozed: undefined });
-                }
-              }}
-            >
-              {t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
-            </DropdownMenu.Item>
-            <Show
-              when={snoozed()}
-              fallback={
-                <DropdownMenu.Sub>
-                  <DropdownMenu.SubTrigger>{t("sidebar.snooze.menu")}</DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent class="ui-action-menu agent-context-menu">
-                      <For
-                        each={
-                          [
-                            ["hour", "sidebar.snooze.hour"],
-                            ["threeHours", "sidebar.thread.snoozeThreeHours"],
-                            ["tomorrow", "sidebar.thread.snoozeTomorrow"],
-                            ["monday", "sidebar.thread.snoozeMonday"],
-                          ] as const
-                        }
-                      >
-                        {([preset, label]) => (
-                          <DropdownMenu.Item
-                            onSelectAfterClose={() => {
-                              const at = Date.now();
-                              row().update({
-                                settledAt: undefined,
-                                snoozed: { at, until: threadSnoozeUntil(preset, at) },
-                              });
-                            }}
-                          >
-                            {t(label)}
-                          </DropdownMenu.Item>
-                        )}
-                      </For>
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              }
-            >
-              <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
-            </Show>
-            <Show when={mainOwnAgent() && props.onNewAgentThread}>
-              {(start) => (
-                <DropdownMenu.Item onSelectAfterClose={() => start()(row().chat.id)}>
-                  {t("sidebar.agentMenu.newThread")}
-                </DropdownMenu.Item>
-              )}
-            </Show>
-            <Show when={mainOwnAgent()}>
-              <DropdownMenu.Item onSelectAfterClose={() => props.onEditAgent(row().chat.id)}>
-                {t("sidebar.agentMenu.edit")}
+          <Check aria-hidden="true" />
+        </Button>
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.thread.actions", { title: row().title, agent: row().chat.agent.name })}
+          >
+            <Ellipsis aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <DropdownMenu.Item onSelectAfterClose={() => row().togglePin()}>
+                {t(preference().pinned ? "sidebar.unpin" : "sidebar.pin")}
               </DropdownMenu.Item>
-            </Show>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+              <DropdownMenu.Item onSelectAfterClose={toggleSettled}>
+                {t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+              </DropdownMenu.Item>
+              <Show
+                when={snoozed()}
+                fallback={
+                  <DropdownMenu.Sub>
+                    <DropdownMenu.SubTrigger>{t("sidebar.snooze.menu")}</DropdownMenu.SubTrigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.SubContent class="ui-action-menu agent-context-menu">
+                        <For each={snoozePresets}>
+                          {([preset, label]) => (
+                            <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>
+                              {t(label)}
+                            </DropdownMenu.Item>
+                          )}
+                        </For>
+                      </DropdownMenu.SubContent>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Sub>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+              <Show when={mainOwnAgent() && props.onNewAgentThread}>
+                {(start) => (
+                  <DropdownMenu.Item onSelectAfterClose={() => start()(row().chat.id)}>
+                    {t("sidebar.agentMenu.newThread")}
+                  </DropdownMenu.Item>
+                )}
+              </Show>
+              <Show when={mainOwnAgent()}>
+                <DropdownMenu.Item onSelectAfterClose={() => props.onEditAgent(row().chat.id)}>
+                  {t("sidebar.agentMenu.edit")}
+                </DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </div>
     </div>
   );
 }
