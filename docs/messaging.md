@@ -229,7 +229,12 @@ development app's signing secret.
    OPENBOT_DEV_SLACK_SIGNING_SECRET='…'
    ```
    The value is the signing secret of `OpenBot (dev)` (`A0C5G5XGS83`), under **Basic Information**
-   at <https://api.slack.com/apps>.
+   at <https://api.slack.com/apps>. To use your own Slack app, made from
+   `apps/slack-app/development/manifest.json`, also write its app ID and use its signing secret:
+   ```
+   OPENBOT_DEV_SLACK_APP_ID='A…'
+   ```
+   Signal accepts events only from the app that owns the signing secret.
 3. Export `SLACK_ROUTE_PRIVATE_JWK` in the shell with the same value as
    `REMOTE_TICKET_PRIVATE_JWK` in `.openbot/dev-state.json`, and export
    `SLACK_ROUTE_KEY_ID=openbot-remote-1`. Development only: the

@@ -10,6 +10,7 @@
 // both:
 //
 //   OPENBOT_DEV_SLACK_SIGNING_SECRET='…'   (the development app, api.slack.com/apps > Basic Information)
+//   OPENBOT_DEV_SLACK_APP_ID='A…'          (optional: your own Slack app; default `OpenBot (dev)`)
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -22,7 +23,7 @@ import { developmentChildEnvironment } from "./development-environment";
 const logger = createOpenBotLogger("dev-slack");
 
 const SLACK_FILE = ".env.slack-dev";
-const SLACK_KEYS = ["OPENBOT_DEV_SLACK_SIGNING_SECRET"] as const;
+const SLACK_KEYS = ["OPENBOT_DEV_SLACK_SIGNING_SECRET", "OPENBOT_DEV_SLACK_APP_ID"] as const;
 /** `OpenBot (dev)`, the app that `apps/slack-app/development` describes. */
 const DEVELOPMENT_SLACK_APP_ID = "A0C5G5XGS83";
 const TUNNEL_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/u;
@@ -76,6 +77,7 @@ export async function attachSlackTunnels(specs: TunnelledSpec[], projectRoot: st
   process.once("exit", close);
   try {
     const [signalUrl, apiUrl] = await Promise.all([openTunnel(signalPort, tunnels), openTunnel(apiPort, tunnels)]);
+    const appId = values.OPENBOT_DEV_SLACK_APP_ID || DEVELOPMENT_SLACK_APP_ID;
     const tunnelled = {
       REMOTE_SIGNAL_URL: `${signalUrl.replace("https://", "wss://")}/v1/signal`,
       // Signal binds each signing secret to its app.
@@ -84,8 +86,7 @@ export async function attachSlackTunnels(specs: TunnelledSpec[], projectRoot: st
     };
     for (const spec of specs) {
       Object.assign(spec.env, tunnelled);
-      if (spec.name === "remote")
-        spec.env.SLACK_SIGNING_SECRET = `${DEVELOPMENT_SLACK_APP_ID}:${values.OPENBOT_DEV_SLACK_SIGNING_SECRET}`;
+      if (spec.name === "remote") spec.env.SLACK_SIGNING_SECRET = `${appId}:${values.OPENBOT_DEV_SLACK_SIGNING_SECRET}`;
     }
     logger.info(
       `Set the development Slack app's request URL to ${signalUrl}/v1/slack/events and its redirect URL to ${apiUrl}/v2/slack/callback.`,
