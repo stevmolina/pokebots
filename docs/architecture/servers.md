@@ -893,6 +893,35 @@ command and file tools that the computer lists (`openbot_run_command`, `openbot_
 `openbot_fetch_file` itself. The app lists them only for a server whose terminal switch is on, and only for
 a host that advertises the capability. See [Computer Use](computer-use.md#terminal-and-file-copy-on-that-computer).
 
+### Session runner
+
+`session-runner-v1` adds `POST /v1/client/session-runner/state` with `{ runnerId, available, machineName,
+providers }`, `POST /v1/client/session-runner/out` with `{ messages }` (up to 256 messages, each `{ kind, payload,
+callId?, sessionKey?, ok? }`, `kind` one of `reply`, `notification`, `request`, `diagnostic` and `exit`), and the
+optional event `session-runner-call` (`{ callId, sessionKey, operation, payload }`, the payload as JSON text of up
+to 900,000 characters). The operations are `open`, `request`, `notify`, `respond`, `respond-error`, `release`,
+`close`, `work-push` and `work-fetch`. Both routes act for the session of the request only. A host advertises the
+capability when it has the runner host (`sessionRunners` in `TeamApiOptions`). Wrong answers use 409 (a runner id of
+another member) and 404 (an `out` from a session that runs no runner). See [Computer
+Use](computer-use.md#bot-sessions-on-a-members-own-computer).
+
+`agent-thread-placement-v1` adds four POST routes with the ids in the body. A host advertises it only when it also
+has the runner host and `agent-tasks-v1`. A hidden agent, or one that the peer cannot see, is 404.
+
+- `/v1/agent-thread-placement/machines` takes `{ agentId }` and answers `{ agentId, machines }`. Each machine is
+  `{ id, name, kind: "home" | "computer", online }`. A member who may not use a runner for that agent sees only the
+  home.
+- `/v1/agent-thread-placement/list` takes `{ agentId }` and answers `{ agentId, chat, threads }`: the runner of the
+  own chat and the side threads that run on a runner. A session that is not named runs on the home.
+- `/v1/agent-thread-placement/update` takes `{ agentId, taskId | null, runOn | null }`, where `taskId` null is the
+  own chat and `runOn` null is the home. It answers `{ work, branch }`. A running turn, an offline runner or a
+  runner that the member may not choose is 409.
+- `/v1/agent-thread-placement/start` starts a side thread as `agent-tasks-v1` does, with `runOn` and an optional
+  runtime. It answers the new task.
+
+Both capabilities are optional. A client that does not find `agent-thread-placement-v1` does not show the "Run on"
+menu. See [Run on](agents.md#run-on).
+
 ### Computer activity
 
 `computer-activity-v1` adds `POST /v1/client/activity` with `{ idleSeconds }`, the whole seconds since

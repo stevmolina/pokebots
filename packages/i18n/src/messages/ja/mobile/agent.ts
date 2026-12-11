@@ -779,4 +779,12 @@ export const messages = {
   "mobile.agent.runOn.note":
     "移動しても履歴は残ります。フォルダーがリモートを持つ git リポジトリなら、作業は git 経由で移動します。プロセス、ブラウザーのタブ、git 外のファイルは元のコンピューターに残ります。",
   "mobile.agent.runOn.error": "このセッションを移動できませんでした。",
+  "mobile.agent.runOn.busy": "このセッションを移動する前に、現在のターンを停止するか、終わるまで待ってください。",
+  "mobile.agent.runOn.moved": "このセッションは {machine} で実行されるようになりました。",
+  "mobile.agent.runOn.workMoved": "作業はブランチ {branch} に移動しました。",
+  "mobile.agent.runOn.workNotGit":
+    "作業フォルダーは git リポジトリではないため、ファイルは元のコンピューターに残ります。",
+  "mobile.agent.runOn.workNoRemote": "git リポジトリにリモートがないため、作業は元のコンピューターに残ります。",
+  "mobile.agent.runOn.workFailed":
+    "新しいコンピューターはブランチ {branch} を取得できませんでした。手動で取得してください。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -741,4 +741,10 @@ export const messages = {
   "mobile.agent.runOn.note":
     "迁移会保留历史记录。如果文件夹是带远程仓库的 git 仓库，工作内容会通过 git 迁移。进程、浏览器标签页和 git 之外的文件仍留在原计算机上。",
   "mobile.agent.runOn.error": "无法迁移此会话。",
+  "mobile.agent.runOn.busy": "请先停止当前回合或等待其结束，再迁移此会话。",
+  "mobile.agent.runOn.moved": "此会话现在运行在 {machine}。",
+  "mobile.agent.runOn.workMoved": "工作已迁移到分支 {branch}。",
+  "mobile.agent.runOn.workNotGit": "工作文件夹不是 git 仓库，因此其文件留在原计算机上。",
+  "mobile.agent.runOn.workNoRemote": "git 仓库没有远程仓库，因此其工作留在原计算机上。",
+  "mobile.agent.runOn.workFailed": "新计算机无法拉取分支 {branch}。请手动拉取。",
 } as const satisfies PartialTranslation<typeof source>;

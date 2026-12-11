@@ -877,4 +877,10 @@ export const messages = {
   "mobile.agent.runOn.note":
     "يحفظ النقل السجل. ينتقل العمل عبر git عندما يكون المجلد مستودع git له remote. تبقى العمليات وتبويبات المتصفح والملفات خارج git على الجهاز القديم.",
   "mobile.agent.runOn.error": "تعذر نقل هذه الجلسة.",
+  "mobile.agent.runOn.busy": "أوقف الدورة الحالية أو انتظر انتهاءها قبل نقل هذه الجلسة.",
+  "mobile.agent.runOn.moved": "تعمل هذه الجلسة الآن على {machine}.",
+  "mobile.agent.runOn.workMoved": "انتقل العمل إلى الفرع {branch}.",
+  "mobile.agent.runOn.workNotGit": "مجلد العمل ليس مستودع git، لذلك تبقى ملفاته على الجهاز القديم.",
+  "mobile.agent.runOn.workNoRemote": "مستودع git لا يملك remote، لذلك يبقى عمله على الجهاز القديم.",
+  "mobile.agent.runOn.workFailed": "تعذر على الجهاز الجديد جلب الفرع {branch}. اجلبه يدويًا.",
 } as const satisfies PartialTranslation<typeof source>;

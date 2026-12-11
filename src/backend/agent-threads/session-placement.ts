@@ -55,9 +55,3 @@ export function listThreadRunOn(
   }
   return result;
 }
-
-/** Every session that names this runner, so a runner that is forgotten can be cleared. */
-export function clearRunOn(database: OpenBotDatabase, runOn: string): void {
-  cachedStatement(database.connection, "UPDATE projection_agent_threads SET run_on = NULL WHERE run_on = ?").run(runOn);
-  cachedStatement(database.connection, "UPDATE projection_agents SET run_on = NULL WHERE run_on = ?").run(runOn);
-}

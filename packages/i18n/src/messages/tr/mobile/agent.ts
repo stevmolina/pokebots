@@ -794,4 +794,10 @@ export const messages = {
   "mobile.agent.runOn.note":
     "Taşıma geçmişi korur. Klasör uzaklı (remote) bir git deposuysa iş git üzerinden taşınır. Süreçler, tarayıcı sekmeleri ve git dışındaki dosyalar eski makinede kalır.",
   "mobile.agent.runOn.error": "Bu oturum taşınamadı.",
+  "mobile.agent.runOn.busy": "Bu oturumu taşımadan önce turu durdurun veya bitmesini bekleyin.",
+  "mobile.agent.runOn.moved": "Bu oturum artık {machine} üzerinde çalışıyor.",
+  "mobile.agent.runOn.workMoved": "İş {branch} dalına taşındı.",
+  "mobile.agent.runOn.workNotGit": "Çalışma klasörü bir git deposu olmadığı için dosyaları eski makinede kalır.",
+  "mobile.agent.runOn.workNoRemote": "Git deposunun uzak sunucusu yok, bu yüzden işi eski makinede kalır.",
+  "mobile.agent.runOn.workFailed": "Yeni makine {branch} dalını çekemedi. Elle çekin.",
 } as const satisfies PartialTranslation<typeof source>;

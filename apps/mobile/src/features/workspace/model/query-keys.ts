@@ -268,6 +268,20 @@ export const queryKeys = {
     "agent",
     agentId,
   ],
+  /** The machines that can run a session of one agent, from `agent-thread-placement-v1`. */
+  sessionMachines: (scope: QueryScope, serverId: string, agentId: string) => [
+    "session-machines",
+    ...scope,
+    serverId,
+    agentId,
+  ],
+  /** The sessions of one agent that run on a runner, from `agent-thread-placement-v1`. */
+  sessionPlacements: (scope: QueryScope, serverId: string, agentId: string) => [
+    "session-placements",
+    ...scope,
+    serverId,
+    agentId,
+  ],
   /** The person's read mark of each open thread of one agent, from `agent-thread-reads-v1`. */
   agentThreadReads: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.serverTasks(scope, serverId),

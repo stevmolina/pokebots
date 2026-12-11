@@ -104,6 +104,7 @@ import {
   withAgentThreadBranches,
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
   AGENT_THREAD_RUNTIME_CAPABILITY,
@@ -406,6 +407,8 @@ import {
   listAgentThreadReads,
   listAgentThreadRuntimes,
   listMessagePins,
+  listSessionMachines,
+  listSessionPlacements,
   loadInstanceTransferSummary,
   markAgentThreadRead,
   readAgentMemories,
@@ -425,6 +428,7 @@ import {
   type TeamApiRequest,
   TeamRequestError,
   updateAgentThreadRuntime,
+  updateSessionPlacement,
 } from "@pokebots/team-client/team-api-requests";
 import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
@@ -506,6 +510,9 @@ type HostRequestActions = Pick<
   | "controlAgentTask"
   | "renameAgentThread"
   | "updateAgentTaskRuntime"
+  | "loadSessionMachines"
+  | "loadSessionPlacements"
+  | "updateSessionPlacement"
   | "deleteAgentThread"
   | "branchAgentThread"
   | "loadAgentThreadReads"
@@ -787,6 +794,7 @@ export function createHostRequestChecks(
     canAskSideQuestion: (serverId) => has(serverId, SIDE_QUESTION_CAPABILITY),
     canBranchThreads: (serverId) => has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY),
     canSetThreadRuntime: (serverId) => has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY),
+    canChooseSessionMachine: (serverId) => has(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY),
     canUseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY),
     canUseWorkflowGitHub: (serverId) =>
       has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_GITHUB_CAPABILITY),
@@ -906,6 +914,9 @@ export function createHostRequestActions({
   /** The model of one thread is an optional route set beside the tasks. */
   const threadRuntimeApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREAD_RUNTIME_CAPABILITY, "mobile.chat.threads.unsupported");
+  /** The machine that runs a session is an optional route set beside the tasks. */
+  const threadPlacementApi = (serverId: string) =>
+    capabilityApi(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY, "mobile.chat.threads.unsupported");
   /** A self-hosted server restarts itself through an optional admin route. */
   const restartAdmin = (serverId: string) =>
     capabilityApi(serverId, HOST_RESTART_CAPABILITY, "mobile.server.settings.restartUnsupported");
@@ -1524,12 +1535,20 @@ export function createHostRequestActions({
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
     startAgentTask: async (input, serverId) =>
       runTeamRequest(
-        input.runtime
-          ? startAgentTask(threadRuntimeApi(serverId), input)
-          : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
+        input.runOn
+          ? startAgentTask(threadPlacementApi(serverId), input)
+          : input.runtime
+            ? startAgentTask(threadRuntimeApi(serverId), input)
+            : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
       ),
     updateAgentTaskRuntime: async (input, serverId) =>
       runTeamRequest(updateAgentThreadRuntime(threadRuntimeApi(serverId), input)),
+    loadSessionMachines: async (agentId, serverId) =>
+      runTeamRequest(listSessionMachines(threadPlacementApi(serverId), agentId)),
+    loadSessionPlacements: async (agentId, serverId) =>
+      runTeamRequest(listSessionPlacements(threadPlacementApi(serverId), agentId)),
+    updateSessionPlacement: async (input, serverId) =>
+      runTeamRequest(updateSessionPlacement(threadPlacementApi(serverId), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>

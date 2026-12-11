@@ -786,4 +786,10 @@ export const messages = {
   "mobile.agent.runOn.note":
     "Verplaatsen bewaart de geschiedenis. Werk gaat via git mee als de map een git-repository met een remote is. Processen, browsertabs en bestanden buiten git blijven op de oude computer.",
   "mobile.agent.runOn.error": "Deze sessie kon niet worden verplaatst.",
+  "mobile.agent.runOn.busy": "Stop de beurt of wacht tot die klaar is voordat je deze sessie verplaatst.",
+  "mobile.agent.runOn.moved": "Deze sessie draait nu op {machine}.",
+  "mobile.agent.runOn.workMoved": "Het werk is verplaatst naar branch {branch}.",
+  "mobile.agent.runOn.workNotGit": "De werkmap is geen git-repository, dus de bestanden blijven op de oude computer.",
+  "mobile.agent.runOn.workNoRemote": "De git-repository heeft geen remote, dus het werk blijft op de oude computer.",
+  "mobile.agent.runOn.workFailed": "De nieuwe computer kon branch {branch} niet ophalen. Haal hem zelf op.",
 } as const satisfies PartialTranslation<typeof source>;

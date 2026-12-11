@@ -795,4 +795,11 @@ export const messages = {
   "mobile.agent.runOn.note":
     "A mudança mantém o histórico. O trabalho vai pelo git quando a pasta é um repositório git com um remote. Processos, abas do navegador e arquivos fora do git ficam na máquina antiga.",
   "mobile.agent.runOn.error": "Não foi possível mover esta sessão.",
+  "mobile.agent.runOn.busy": "Interrompa a vez ou espere ela terminar antes de mover esta sessão.",
+  "mobile.agent.runOn.moved": "Esta sessão agora roda em {machine}.",
+  "mobile.agent.runOn.workMoved": "O trabalho foi movido para o branch {branch}.",
+  "mobile.agent.runOn.workNotGit":
+    "A pasta de trabalho não é um repositório git, então os arquivos ficam na máquina antiga.",
+  "mobile.agent.runOn.workNoRemote": "O repositório git não tem remote, então o trabalho fica na máquina antiga.",
+  "mobile.agent.runOn.workFailed": "A nova máquina não conseguiu buscar o branch {branch}. Busque-o manualmente.",
 } as const satisfies PartialTranslation<typeof source>;

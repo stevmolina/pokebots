@@ -31,12 +31,23 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   for each OpenBot computer (`GitHubConnectorService`, `github-connector:*`,
   `GITHUB_CONNECTOR_MCP_SERVER_ID`). A user-added MCP server or a marketplace plugin is not a
   connector.
+- **home (server)**: the one server where a bot lives. It keeps the bot's chats, memories, instructions, routines
+  and history. A session with no **runner** runs its agent process on the home (`run_on` NULL,
+  `HOME_MACHINE_ID` in `ipc-session-runner.ts`). It is the server that the person joined, not a second product object.
 - **messaging connection**: one workspace of an external chat platform (a Slack workspace, a Discord
   guild or a Telegram chat), where this computer's agents answer (`projection_messaging_connections`,
   `MessagingConnection`, `messaging:*`). Its **Slack Orchestrator** is the agent that receives each
   new conversation and asks its teammates. A **messaging thread** is one external conversation (a Slack thread) that one agent
   answers in its own execution thread (`projection_messaging_threads`, `MessagingLink`). A Slack
   channel is a `platformChannelId`, never a **channel**.
+- **Run on**: the menu under the message box that chooses the machine for one session
+  (`ComposerRunOn.tsx`, `composer.runOn.*`). **session placement** is the stored choice: the nullable `run_on`
+  column of `projection_agent_threads` and `projection_agents` (migration 0067), the `AgentSessionPlacements` and
+  `SessionPlacementResult` types, and the `agent-thread-placement-v1` capability. NULL means the home.
+- **runner**: the desktop app of a member, joined to a server, that runs agent processes of that member's own bots
+  (`session-runner-v1`, `SessionRunnerHost`, `SessionRunnerClient`, `SessionRunnerServer`, `session-runner-id`). It
+  is not a **remote computer** of `remote-computer-use-v1`, which gives an agent tools and does not run the agent.
+  The UI calls it a computer.
 - **server**: a joined team server (`ServerSummary`, `servers:*`), the local Team API host
   (`HostStatus`, `host:*`, `src/main/team-api-server.ts`), the account API (`apps/auth-api`,
   `auth:*`), or an MCP server (`createSdkMcpServer`).
@@ -66,6 +77,10 @@ table, IPC channel or product string, or when a term in the code disagrees with 
 - **webhook route**: the opaque route ID of one webhook routine, and the public Signal URL that
   contains it (`WebhookRouteStore`, D1 `webhook_routes`). A **receipt** records one received
   delivery ID for deduplication.
+- **work folder**: the folder where a session that runs on a **runner** works,
+  `~/Pokebots/Sessions/<server id>/<agent id>/<session>` (`sessionWorkFolder`). It is not the agent's workspace
+  (`workspacePath`) on the home. Its files move between machines through git on the branch
+  `pokebots/session-<session>`.
 - **workflow**: a graph of steps on the Workflows page that can name several agents, models,
   conditions, approvals and outputs (`WorkflowStore`, `Workflows`, `workflows`, `workflows-v1`). It
   is not a **routine flow**, which hands the answer of one agent's routine on to other agents

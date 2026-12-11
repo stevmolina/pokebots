@@ -771,4 +771,10 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.note":
     "A move keeps the history. Work moves through git when the folder is a git repository with a remote. Processes, browser tabs and files outside git stay on the old machine.",
   "mobile.agent.runOn.error": "Could not move this session.",
+  "mobile.agent.runOn.busy": "Stop the turn, or wait for it to end, before you move this session.",
+  "mobile.agent.runOn.moved": "This session now runs on {machine}.",
+  "mobile.agent.runOn.workMoved": "The work moved on branch {branch}.",
+  "mobile.agent.runOn.workNotGit": "The work folder is not a git repository, so its files stay on the old machine.",
+  "mobile.agent.runOn.workNoRemote": "The git repository has no remote, so its work stays on the old machine.",
+  "mobile.agent.runOn.workFailed": "The new machine could not fetch branch {branch}. Fetch it by hand.",
 });

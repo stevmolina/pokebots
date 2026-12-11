@@ -797,4 +797,13 @@ export const messages = {
   "mobile.agent.runOn.note":
     "Ein Umzug behält den Verlauf. Die Arbeit wandert über git, wenn der Ordner ein git-Repository mit einem Remote ist. Prozesse, Browser-Tabs und Dateien außerhalb von git bleiben auf dem alten Computer.",
   "mobile.agent.runOn.error": "Die Sitzung konnte nicht verschoben werden.",
+  "mobile.agent.runOn.busy":
+    "Beende den laufenden Schritt oder warte, bis er endet, bevor du diese Sitzung verschiebst.",
+  "mobile.agent.runOn.moved": "Diese Sitzung läuft jetzt auf {machine}.",
+  "mobile.agent.runOn.workMoved": "Die Arbeit ist auf Branch {branch} umgezogen.",
+  "mobile.agent.runOn.workNotGit":
+    "Der Arbeitsordner ist kein git-Repository, daher bleiben seine Dateien auf dem alten Computer.",
+  "mobile.agent.runOn.workNoRemote":
+    "Das git-Repository hat kein Remote, daher bleibt seine Arbeit auf dem alten Computer.",
+  "mobile.agent.runOn.workFailed": "Der neue Computer konnte Branch {branch} nicht abrufen. Ruf ihn von Hand ab.",
 } as const satisfies PartialTranslation<typeof source>;

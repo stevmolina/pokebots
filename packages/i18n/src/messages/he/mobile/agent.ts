@@ -784,4 +784,10 @@ export const messages = {
   "mobile.agent.runOn.note":
     "העברה שומרת על ההיסטוריה. העבודה עוברת דרך git כששם התיקייה הוא מאגר git עם remote. תהליכים, לשוניות דפדפן וקבצים מחוץ ל-git נשארים במחשב הישן.",
   "mobile.agent.runOn.error": "לא ניתן להעביר את השיחה.",
+  "mobile.agent.runOn.busy": "עצרו את התור הנוכחי או חכו לסיומו לפני שמעבירים את השיחה.",
+  "mobile.agent.runOn.moved": "השיחה פועלת עכשיו על {machine}.",
+  "mobile.agent.runOn.workMoved": "העבודה עברה לענף {branch}.",
+  "mobile.agent.runOn.workNotGit": "תיקיית העבודה אינה מאגר git, לכן הקבצים שלה נשארים במחשב הישן.",
+  "mobile.agent.runOn.workNoRemote": "למאגר ה-git אין remote, לכן העבודה שלו נשארת במחשב הישן.",
+  "mobile.agent.runOn.workFailed": "המחשב החדש לא הצליח למשוך את הענף {branch}. משכו אותו ידנית.",
 } as const satisfies PartialTranslation<typeof source>;
