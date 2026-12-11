@@ -1674,6 +1674,13 @@
   }
 }
 
+/* The scroll body fills the panel under the focus header. Without it, a short page (one chat and
+ * Routines) makes the body only as tall as its content, and the inline model picker, which needs
+ * more room than that, is clipped by the body's own scroll box. A long page still scrolls. */
+.settings-panel:has(> .agent-settings-focus-top) > .settings-panel-content {
+  flex-grow: 1;
+}
+
 @media (min-width: 721px) {
   .settings-panel:has(> .agent-settings-focus-top) > .settings-panel-content {
     padding-top: var(--openbot-space-2);
