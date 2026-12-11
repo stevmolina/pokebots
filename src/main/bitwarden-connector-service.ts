@@ -25,7 +25,8 @@ const IDLE_MS = 8 * 60 * 60 * 1000;
 /** The folder that the user makes in Bitwarden for the logins that Pokebots may use. */
 const BITWARDEN_SHARED_FOLDER = "Pokebots";
 /** Older folder names, newest first. A vault with no folder of the new name uses the first one it has. */
-const LEGACY_BITWARDEN_SHARED_FOLDERS = ["Shared with Pokebots", "Shared with OpenBot"] as const;
+const LEGACY_OPENBOT_SHARED_FOLDER = "Shared with OpenBot";
+const LEGACY_BITWARDEN_SHARED_FOLDERS = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_FOLDER] as const;
 const foldersSchema = Schema.Array(Schema.Struct({ id: Schema.NullOr(Schema.String), name: Schema.String }));
 const cliStatusSchema = Schema.Struct({
   status: Schema.String,

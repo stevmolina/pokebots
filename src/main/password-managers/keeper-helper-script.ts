@@ -48,7 +48,8 @@ KSM_APP = "Pokebots"
 # A one-time access token works for this many minutes, then Keeper refuses it.
 KSM_TOKEN_MINUTES = 60
 # Older folder names, newest first. A vault that has only one of these folders keeps using it.
-LEGACY_SHARED_FOLDERS = ("Shared with Pokebots", "Shared with OpenBot")
+LEGACY_OPENBOT_SHARED_FOLDER = "Shared with OpenBot"
+LEGACY_SHARED_FOLDERS = ("Shared with Pokebots", LEGACY_OPENBOT_SHARED_FOLDER)
 CODE_CHANNELS = (
     login_steps.TwoFactorChannel.Authenticator,
     login_steps.TwoFactorChannel.TextMessage,

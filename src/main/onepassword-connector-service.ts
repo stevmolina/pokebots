@@ -37,7 +37,8 @@ const ONEPASSWORD_SHARED_VAULT = "Pokebots";
  * Older vault names, newest first. Connect uses the first of them that the account has when it has no
  * vault of the new name, so an existing setup keeps working. Pokebots never renames the user's vault.
  */
-const LEGACY_ONEPASSWORD_SHARED_VAULTS = ["Shared with Pokebots", "Shared with OpenBot"] as const;
+const LEGACY_OPENBOT_SHARED_VAULT = "Shared with OpenBot";
+const LEGACY_ONEPASSWORD_SHARED_VAULTS = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_VAULT] as const;
 /** `op service-account create` needs this version. */
 const MIN_CLI_VERSION = [2, 18] as const;
 /** 1Password can wait for the user to approve the CLI in the desktop app. */

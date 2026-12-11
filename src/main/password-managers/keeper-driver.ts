@@ -67,7 +67,8 @@ const { io } = causeHelpers(PasswordManagerError);
 /** The folder that the browser reads. The user moves the logins that Pokebots may use into it. */
 const KEEPER_SHARED_FOLDER = "Pokebots";
 /** Older folder names, newest first. A vault that has only one of these folders keeps using it. */
-const LEGACY_KEEPER_SHARED_FOLDERS: readonly string[] = ["Shared with Pokebots", "Shared with OpenBot"];
+const LEGACY_OPENBOT_SHARED_FOLDER = "Shared with OpenBot";
+const LEGACY_KEEPER_SHARED_FOLDERS: readonly string[] = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_FOLDER];
 /** Every shared folder name, the new name first. */
 const KEEPER_SHARED_FOLDERS: readonly string[] = [KEEPER_SHARED_FOLDER, ...LEGACY_KEEPER_SHARED_FOLDERS];
 const COMMAND_MS = 2 * 60_000;

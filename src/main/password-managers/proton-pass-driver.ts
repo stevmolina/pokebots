@@ -42,7 +42,8 @@ const { io } = causeHelpers(PasswordManagerError);
 /** The vault that a `browser` connection reads. The user moves the logins that Pokebots may use into it. */
 const PROTON_PASS_SHARED_VAULT = "Pokebots";
 /** Older vault names, newest first. An account that has only one of these vaults keeps using it. */
-const LEGACY_PROTON_PASS_SHARED_VAULTS: readonly string[] = ["Shared with Pokebots", "Shared with OpenBot"];
+const LEGACY_OPENBOT_SHARED_VAULT = "Shared with OpenBot";
+const LEGACY_PROTON_PASS_SHARED_VAULTS: readonly string[] = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_VAULT];
 /** The shared vault names, the new name first. */
 const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, ...LEGACY_PROTON_PASS_SHARED_VAULTS];
 const PROTON_PASS_SIGN_IN_HOSTS = ["account.proton.me"] as const;
