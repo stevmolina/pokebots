@@ -59,4 +59,14 @@ export const messages = {
   "computerUse.remote.terminalHint":
     "הם פועלים בשמך, עם הקבצים וההתחברויות שלך. כל שימוש מוצג בחלון הזה, ו״עצירה״ מסיימת אותו. האפשרות נכבית כשהמתג הראשון נכבה.",
   "computerUse.remote.terminalUnsupported": "השרת הזה צריך עדכון כדי להריץ כאן פקודות",
+  "computerUse.runner.title": "הרצת שיחות בוטים כאן",
+  "computerUse.runner.description":
+    "הבוטים שלכם נשארים בשרת שלהם. כשבוחרים את המחשב הזה בתפריט ״הרצה על״ של צ׳אט, תהליך הסוכן של הצ׳אט הזה רץ כאן, עם הקבצים שלכם וההתחברויות שלכם לספקים. הוא יכול להריץ כל פקודה בשמכם. רק שרת שבו אתם החבר היחיד יכול להשתמש בזה.",
+  "computerUse.runner.switchLabel": "לאפשר לבוטים שלי ב-{server} להריץ שיחות במחשב הזה",
+  "computerUse.runner.unsupported": "השרת הזה צריך עדכון קודם",
+  "computerUse.runner.offline": "לא מחובר",
+  "computerUse.runner.error": "Pokebots לא הצליח לשנות את ההגדרה הזו.",
+  "computerUse.runner.indicatorLabel": "בוט ב-{server} מריץ שיחה כאן",
+  "computerUse.runner.stopServer": "עצירת {server}",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

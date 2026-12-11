@@ -213,4 +213,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "رفضت خدمة Rooms الطلب. تحقق من الغرفة وحاول مرة أخرى.",
   "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",
   "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
+  "error.team.sessionRunnerCallNotFound": "طلب الجلسة هذا لم يعد مفتوحًا.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -217,4 +217,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows hat ein leeres Bild geliefert. Bitte den Benutzer, den Computer zu entsperren und geschützte Inhalte zu schließen. Auch eine Richtlinie der Organisation kann die Bildschirmaufnahme verhindern.",
   "error.agent.screenCaptureFailed": "Die Bildschirmaufnahme ist fehlgeschlagen. Versuche es erneut.",
+  "error.agent.runnerOffline":
+    "{machine} ist offline. Diese Sitzung läuft nur dort, daher ist sie nicht gestartet. Öffne Pokebots auf diesem Computer oder verschiebe die Sitzung auf einen anderen Computer.",
+  "error.agent.runnerNotAllowed":
+    "Dieser Computer kann keine Sitzungen dieses Bots ausführen. Nur das Mitglied, dem der Computer gehört, kann ihn wählen, auf einem Server, dessen einziges Mitglied es ist.",
+  "error.agent.runnerUnknown": "Dieser Server kennt diesen Computer nicht.",
+  "error.agent.runnerNeedsFullAccess":
+    "Ein Bot mit dem Zugriff „Nur Arbeitsbereich“ läuft nur auf seinem Server. Wähle zuerst „Voller Zugriff“ in den Bot-Einstellungen.",
+  "error.agent.runnerRefused": "Der Computer hat diese Sitzung nicht ausgeführt: {reason}",
+  "error.agent.workPushFailed": "Die Arbeit dieser Sitzung konnte nicht in git gespeichert werden: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

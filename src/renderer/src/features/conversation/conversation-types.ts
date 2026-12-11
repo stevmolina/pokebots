@@ -42,6 +42,7 @@ import type { AwaitingReplyItem } from "@pokebots/ui/features/conversation/Await
 import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/BackupModels";
 import type { ChatMessageAuthor } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
+import type { ComposerRunOnProps } from "@pokebots/ui/features/conversation/ComposerRunOn";
 import type { SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -614,6 +615,11 @@ export interface ConversationThreads {
    * only. Missing where the host changes the model of the whole agent only.
    */
   runtime?: ThreadRuntimeControl | undefined;
+  /**
+   * Where the session in view runs: the open side thread, the new thread, or the agent's own chat when no
+   * thread is open. Missing where the host cannot place sessions.
+   */
+  placement?: ThreadPlacement | undefined;
   /** Stops any side thread of the agent by its task id. Missing where the host cannot stop a thread. */
   onStopTask?: ((taskId: string) => void) | undefined;
   /** The person sees the open side thread through this message. */
@@ -714,8 +720,16 @@ interface SideThreads {
 }
 
 /** A side thread in the side panel. Each action applies to this thread. */
+/**
+ * The Run on menu of one session: the machines that the member may choose, and the machine that the
+ * session runs on now. Missing where the host cannot place sessions.
+ */
+export type ThreadPlacement = ComposerRunOnProps;
+
 export interface SideThread {
   task: AgentTask;
+  /** Where this thread runs. Missing where the host cannot place sessions. */
+  placement?: ThreadPlacement | undefined;
   conversation: ConversationSnapshot | undefined;
   /** The thread has messages before the loaded ones. */
   olderMessages: AgentThreadOlderMessages | undefined;

@@ -966,6 +966,8 @@ function registerIpcHandlers({
   remoteDesktop,
   remoteServers,
   remoteComputerClient,
+  sessionRunnerClient,
+  sessionRunners,
   centralAuth,
   skills,
   hostedSites,
@@ -1082,6 +1084,7 @@ function registerIpcHandlers({
       permissionHelp: computerUsePermissionHelp,
       remoteServers,
       remoteComputers: remoteComputerClient,
+      sessionRunner: sessionRunnerClient,
     }),
     ...macAutomationIpcHandlers({ platform: process.platform }),
     ...backgroundProcessIpcHandlers({
@@ -1289,6 +1292,7 @@ function registerIpcHandlers({
       openPath: (path) => shell.openPath(path),
     }),
     ...agentIpcHandlers({
+      sessionRunners,
       service,
       sidebarLayout,
       libraryFolders: libraryFoldersService,
@@ -1965,6 +1969,36 @@ if (!hasSingleInstanceLock) {
               new Notification({
                 title: built.language.translate("notification.remoteComputer.title", { server: session.serverName }),
                 body: built.language.translate("notification.remoteComputer.body"),
+              }),
+            );
+        });
+      }
+      // The switches that let the bots of joined servers run sessions here, and the sessions that run now.
+      const sessionRunnerClient = built.sessionRunnerClient;
+      if (sessionRunnerClient) {
+        remoteServers.on("changed", () => {
+          const servers = remoteServers.sessionRunnerServers();
+          for (const window of BrowserWindow.getAllWindows())
+            sendToRenderer(window, IPC_ENDPOINTS.computerUse.sessionRunnerServers, servers);
+        });
+        // The servers that had a session in the last list: a notice shows when a server starts its first.
+        let serversWithSessions = new Set<string>();
+        sessionRunnerClient.onSessionsChanged((sessions) => {
+          for (const window of BrowserWindow.getAllWindows())
+            sendToRenderer(window, IPC_ENDPOINTS.computerUse.sessionRunnerSessions, sessions);
+          const current = new Set(sessions.map((session) => session.serverId));
+          const started = sessions.filter(
+            (session, index) =>
+              !serversWithSessions.has(session.serverId) &&
+              sessions.findIndex((candidate) => candidate.serverId === session.serverId) === index,
+          );
+          serversWithSessions = current;
+          if (!Notification.isSupported()) return;
+          for (const session of started)
+            showRetainedNotification(
+              new Notification({
+                title: built.language.translate("notification.sessionRunner.title", { server: session.serverName }),
+                body: built.language.translate("notification.sessionRunner.body"),
               }),
             );
         });

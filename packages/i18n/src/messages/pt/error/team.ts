@@ -224,4 +224,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "O Rooms recusou a solicitação. Verifique a sala e tente de novo.",
   "error.team.bridgeAlreadyLinked": "Este canal já está vinculado a uma sala.",
   "error.team.bridgeNotLinked": "Este canal não está vinculado a uma sala.",
+  "error.team.sessionRunnerCallNotFound": "Essa solicitação de sessão não está mais aberta.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -42,4 +42,6 @@ export const messages = defineMessages("notification", {
   // The toast region in each window.
   "notification.toast.region": "Notifications",
   "notification.toast.close": "Close notification",
+  "notification.sessionRunner.title": "A bot on {server} is running a session here",
+  "notification.sessionRunner.body": "To stop it, click Stop in the Pokebots window.",
 });

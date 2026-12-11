@@ -191,4 +191,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows boş bir görüntü verdi. Kullanıcıdan bilgisayarın kilidini açmasını ve korumalı içeriği kapatmasını isteyin. Bir kuruluş ilkesi de ekran yakalamayı engelleyebilir.",
   "error.agent.screenCaptureFailed": "Ekran yakalama başarısız oldu. Tekrar deneyin.",
+  "error.agent.runnerOffline":
+    "{machine} çevrimdışı. Bu oturum yalnızca orada çalışır, bu yüzden başlamadı. O bilgisayarda Pokebots'u açın veya oturumu başka bir makineye taşıyın.",
+  "error.agent.runnerNotAllowed":
+    "Bu bilgisayar bu botun oturumlarını çalıştıramaz. Yalnızca bilgisayarın sahibi olan üye, tek üyesi o olan bir sunucuda seçebilir.",
+  "error.agent.runnerUnknown": "Bu sunucu o makineyi tanımıyor.",
+  "error.agent.runnerNeedsFullAccess":
+    '"Yalnızca çalışma alanı" erişimli bir bot yalnızca kendi sunucusunda çalışır. Önce bot ayarlarında "Tam erişim" seçeneğini seçin.',
+  "error.agent.runnerRefused": "Bilgisayar bu oturumu çalıştırmadı: {reason}",
+  "error.agent.workPushFailed": "Bu oturumun işi git'e kaydedilemedi: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

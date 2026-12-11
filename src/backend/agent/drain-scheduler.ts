@@ -19,7 +19,7 @@ import {
   ProviderTurnActiveError,
 } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
+import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
@@ -1033,11 +1033,14 @@ export class DrainScheduler {
       }
       const agentOwn = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
       // A side thread with its own provider, model or effort runs on those; everything else is the agent's.
-      const agent = agentForThread(
-        this.#store.database,
-        agentOwn,
-        taskId === null ? null : this.#tasks.threadId(taskId),
-      );
+      // The agent's own chat runs on the runner it was moved to; a channel, a messaging conversation and a
+      // routine run in its own session stay on this server.
+      const agent =
+        taskId === null
+          ? !channelDelivery && !messagingDelivery && !ownSession
+            ? agentForOwnChat(this.#store.database, agentOwn)
+            : agentOwn
+          : agentForThread(this.#store.database, agentOwn, this.#tasks.threadId(taskId));
       // Once for the turn: its process, its session and its sandbox roots read the result.
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
@@ -1046,6 +1049,8 @@ export class DrainScheduler {
       // started with, until it restarts. Thrown rather than failed here: the catch below also ends
       // the channel assignment, and an assignment left active holds back every other agent.
       const requireServedModel = () => {
+        // A runner serves the models of its own sign-in; it answers for them itself.
+        if (sessionPlacementOf(agent)) return;
         if (!this.#hooks.servesModel(agent.model, providerForAgent(agent))) throw new Error(REMOVED_ENDPOINT_MESSAGE);
       };
       yield* drainStep(requireServedModel);

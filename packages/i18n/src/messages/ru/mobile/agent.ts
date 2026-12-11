@@ -855,4 +855,18 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Загрузка файла инструкций…",
   "mobile.agent.instructionsFile.unsupported":
     "Этот хост не может редактировать файл инструкций с удалённого устройства.",
+  "mobile.agent.runOn.title": "Запуск на",
+  "mobile.agent.runOn.home": "На этом сервере (основном)",
+  "mobile.agent.runOn.offline": "Не в сети",
+  "mobile.agent.runOn.note":
+    "Перенос сохраняет историю. Работа переносится через git, если папка — репозиторий git с удалённым адресом. Процессы, вкладки браузера и файлы вне git остаются на старом компьютере.",
+  "mobile.agent.runOn.error": "Не удалось перенести этот сеанс.",
+  "mobile.agent.runOn.busy": "Остановите текущий ход или дождитесь его завершения, прежде чем переносить этот сеанс.",
+  "mobile.agent.runOn.moved": "Этот сеанс теперь работает на: {machine}.",
+  "mobile.agent.runOn.workMoved": "Работа перенесена в ветку {branch}.",
+  "mobile.agent.runOn.workNotGit":
+    "Рабочая папка не является репозиторием git, поэтому её файлы остаются на старом компьютере.",
+  "mobile.agent.runOn.workNoRemote":
+    "У репозитория git нет удалённого адреса, поэтому его работа остаётся на старом компьютере.",
+  "mobile.agent.runOn.workFailed": "Новый компьютер не смог загрузить ветку {branch}. Загрузите её вручную.",
 } as const satisfies PartialTranslation<typeof source>;

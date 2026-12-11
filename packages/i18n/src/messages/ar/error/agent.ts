@@ -185,4 +185,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "أعاد Windows صورة فارغة. اطلب من المستخدم إلغاء قفل الحاسوب وإغلاق المحتوى المحمي. يمكن أيضًا لسياسة المؤسسة إيقاف التقاط الشاشة.",
   "error.agent.screenCaptureFailed": "فشل التقاط الشاشة. أعد المحاولة.",
+  "error.agent.runnerOffline":
+    "{machine} غير متصل. تعمل هذه الجلسة هناك فقط، ولذلك لم تبدأ. افتح Pokebots على ذلك الكمبيوتر، أو انقل الجلسة إلى جهاز آخر.",
+  "error.agent.runnerNotAllowed":
+    "لا يستطيع هذا الكمبيوتر تشغيل جلسات هذا البوت. لا يمكن اختياره إلا من العضو الذي يملك الكمبيوتر، على خادم يكون ذلك العضو هو عضوه الوحيد.",
+  "error.agent.runnerUnknown": "هذا الخادم لا يعرف ذلك الجهاز.",
+  "error.agent.runnerNeedsFullAccess":
+    "يعمل البوت ذو وصول «مساحة العمل فقط» على خادمه فقط. اختر «وصول كامل» في إعدادات البوت أولًا.",
+  "error.agent.runnerRefused": "لم يشغّل الكمبيوتر هذه الجلسة: {reason}",
+  "error.agent.workPushFailed": "تعذر حفظ عمل هذه الجلسة في git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

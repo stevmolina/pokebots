@@ -44,4 +44,14 @@ export const messages = {
   "computerUse.help.revealFailed": "アプリケーションを Finder に表示できませんでした。",
   "computerUse.help.dragFailed": "アプリケーションをドラッグできませんでした。",
   "computerUse.highlight.working": "Pokebots が {title} で作業しています",
+  "computerUse.runner.title": "ここでボットのセッションを実行",
+  "computerUse.runner.description":
+    "ボットはそれぞれのサーバーに残ります。チャットの実行場所メニューでこのコンピューターを選ぶと、そのチャットのエージェントプロセスがここで、あなたのファイルとプロバイダーのサインインを使って実行されます。あなたとして任意のコマンドを実行できます。メンバーがあなただけのサーバーでのみ使えます。",
+  "computerUse.runner.switchLabel": "{server} のボットがこのコンピューターでセッションを実行できるようにする",
+  "computerUse.runner.unsupported": "このサーバーは先に更新が必要です",
+  "computerUse.runner.offline": "未接続",
+  "computerUse.runner.error": "Pokebots でこの設定を変更できませんでした。",
+  "computerUse.runner.indicatorLabel": "{server} のボットがここでセッションを実行中です",
+  "computerUse.runner.stopServer": "{server} を停止",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

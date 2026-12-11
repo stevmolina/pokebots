@@ -8,6 +8,7 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -40,6 +41,8 @@ import {
   deleteAgentThread,
   listAgentTasks,
   listAgentThreadBranches,
+  listSessionMachines,
+  listSessionPlacements,
   markAgentThreadRead,
   readAgentTask,
   readAgentThreadAround,
@@ -52,6 +55,7 @@ import {
   type TeamApiRequest,
   type TeamRequestError,
   updateAgentThreadRuntime,
+  updateSessionPlacement,
 } from "@pokebots/team-client/team-api-requests";
 import { Effect } from "effect";
 import { createEffect, createStore, onCleanup, untrack } from "solid-js";
@@ -99,11 +103,17 @@ function webAgentTasksPort(
   requested: () => boolean,
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
+  placeable: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(call(request()).pipe(Effect.mapError((error) => error.cause)));
   const readQueues = (agentId: string) =>
     request()("POST", AGENT_THREAD_QUEUE_ROUTES.list, decodeThreadQueues, { agentId });
+  const placement: NonNullable<AgentTasksPort["placement"]> = {
+    listSessionMachines: (agentId) => run((host) => listSessionMachines(host, agentId)),
+    listSessionPlacements: (agentId) => run((host) => listSessionPlacements(host, agentId)),
+    updateSessionPlacement: (input) => run((host) => updateSessionPlacement(host, input)),
+  };
   const queue: NonNullable<AgentTasksPort["queue"]> = {
     cancelQueuedMessage: (input) => run((host) => cancelQueuedMessage(host, input)),
     steerQueuedMessage: (input) => run((host) => steerQueuedMessage(host, input)),
@@ -138,6 +148,10 @@ function webAgentTasksPort(
           )
         : withRequests;
       return untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes;
+    },
+    // The Run on menu shows only while the host serves `agent-thread-placement-v1`.
+    get placement() {
+      return placeable() ? placement : undefined;
     },
     // The panel of a thread shows its queue actions only while the host serves `agent-thread-queue-v1`.
     get queue() {
@@ -194,7 +208,16 @@ export function createWebAgentThreads(options: {
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
   const queueOnlySupported = () => workspace.state.capabilities.includes(MESSAGE_QUEUE_ONLY_CAPABILITY);
   const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
-  const port = webAgentTasksPort(options.request, branchable, queued, requested, queueOnlySupported, runtimeSettable);
+  const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
+  const port = webAgentTasksPort(
+    options.request,
+    branchable,
+    queued,
+    requested,
+    queueOnlySupported,
+    runtimeSettable,
+    placeable,
+  );
   const tasks = createAgentTasks({
     port: () => port,
     activeAgentId: () => workspace.state.selectedId ?? undefined,
@@ -209,6 +232,7 @@ export function createWebAgentThreads(options: {
     pageable: () => workspace.state.capabilities.includes(AGENT_THREAD_PAGES_CAPABILITY),
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
     runtimeSettable,
+    placeable,
     // A reconnect sends a runtime snapshot, which reads the threads again.
     reloadKey: () => null,
   });

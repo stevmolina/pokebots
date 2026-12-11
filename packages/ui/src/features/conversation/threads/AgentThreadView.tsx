@@ -1610,6 +1610,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             </div>
           </div>
         </form>
+        {props.surface?.below}
       </div>
       <DeleteMessageDialog
         messageId={deleteTargetId()}

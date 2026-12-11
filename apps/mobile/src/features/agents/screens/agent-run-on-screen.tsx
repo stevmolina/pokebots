@@ -1,0 +1,166 @@
+import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams } from "expo-router";
+import { Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
+import { useRef, useState } from "react";
+import { useCSSVariable } from "uniwind";
+import { currentMachineId, offeredMachines, runOnOf, workMoveText } from "@/features/agents/model/run-on";
+import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { setDraftRunOn, useDraftRunOn } from "@/features/chat/model/draft-run-on";
+import {
+  SettingsContent,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/features/settings/components/settings-content";
+import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import { queryKeys } from "@/features/workspace/model/query-keys";
+import { showsOnline } from "@/features/workspace/model/server-status";
+import { haptics } from "@/shared/lib/haptics";
+import { useText } from "@/shared/lib/text";
+
+/**
+ * The Run on sheet: which machine runs the agent process of one session. `taskId` is a side thread, or
+ * `DRAFT_THREAD_ID` for a new one that has not started; without it the sheet is for the agent's own chat.
+ * The phone only chooses: the host moves the session, and a computer of the member runs it.
+ */
+export function AgentRunOnScreen() {
+  const { t, errorMessage } = useText();
+  const accent = String(useCSSVariable("--openbot-accent"));
+  const {
+    agentId,
+    serverId: serverParam,
+    taskId,
+  } = useLocalSearchParams<{
+    agentId: string;
+    serverId?: string;
+    taskId?: string;
+  }>();
+  const workspace = useMobileWorkspace();
+  const queryScope = useQueryScope();
+  const queryClient = useQueryClient();
+  const serverId = serverParam ?? workspace.activeServer.id;
+  const host = workspace.servers.find((candidate) => candidate.id === serverId);
+  const available = showsOnline(host) && workspace.canChooseSessionMachine(serverId);
+  const isDraft = taskId === DRAFT_THREAD_ID;
+  const session = taskId === undefined || taskId === "" ? null : taskId;
+  const draftPick = useDraftRunOn(serverId, agentId);
+
+  // Read again each time the sheet opens: a computer can come online or go offline at any time.
+  const machines = useQuery({
+    queryKey: queryKeys.sessionMachines(queryScope, serverId, agentId),
+    queryFn: () => workspace.loadSessionMachines(agentId, serverId),
+    enabled: available,
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const placements = useQuery({
+    queryKey: queryKeys.sessionPlacements(queryScope, serverId, agentId),
+    queryFn: () => workspace.loadSessionPlacements(agentId, serverId),
+    enabled: available && !isDraft,
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const tasks = useQuery({
+    queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
+    queryFn: () => workspace.loadAgentTasks(agentId, serverId),
+    enabled: available && session !== null && !isDraft,
+    retry: false,
+  });
+  // A thread that runs a turn cannot move. The host refuses it too; this says why before the tap.
+  const busy =
+    session !== null && !isDraft && tasks.data?.tasks.find((task) => task.id === session)?.state === "running";
+
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+
+  const offered = offeredMachines(machines.data?.machines);
+  const currentId = isDraft ? (draftPick ?? HOME_MACHINE_ID) : currentMachineId(placements.data, session);
+  const nameOf = (machine: SessionMachine) => (machine.kind === "home" ? t("mobile.agent.runOn.home") : machine.name);
+
+  async function choose(machine: SessionMachine): Promise<void> {
+    if (machine.id === currentId || !machine.online || saving || pending.current) return;
+    if (busy) {
+      setResult(null);
+      setError(t("mobile.agent.runOn.busy"));
+      return;
+    }
+    if (isDraft) {
+      void haptics.selection();
+      setDraftRunOn(serverId, agentId, runOnOf(machine.id));
+      return;
+    }
+    pending.current = true;
+    void haptics.selection();
+    setSaving(true);
+    setError(null);
+    setResult(null);
+    try {
+      const outcome = await workspace.updateSessionPlacement(
+        { agentId, taskId: session, runOn: runOnOf(machine.id) },
+        serverId,
+      );
+      const note = workMoveText(outcome, t);
+      setResult([t("mobile.agent.runOn.moved", { machine: nameOf(machine) }), note].filter(Boolean).join(" "));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sessionPlacements(queryScope, serverId, agentId) });
+    } catch (cause) {
+      // The host answers with its own reason, for example that a turn started in the meantime.
+      const fallback = t("mobile.agent.runOn.error");
+      const reason = errorMessage(cause, fallback);
+      setError(reason === fallback ? fallback : `${fallback} ${reason}`);
+      void haptics.notification("error");
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SettingsContent>
+      {!available ? (
+        <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
+      ) : machines.isError ? (
+        <SettingsSection>
+          <SettingsRow disclosure={false} onPress={() => void machines.refetch()}>
+            <Typography.Paragraph>{t("mobile.agent.runtime.retryModels")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : machines.isPending ? (
+        <SettingsNote>{t("mobile.agent.runtime.loadingModels")}</SettingsNote>
+      ) : (
+        <>
+          {busy ? <SettingsNote>{t("mobile.agent.runOn.busy")}</SettingsNote> : null}
+          {error ? <SettingsNote>{error}</SettingsNote> : null}
+          {result ? <SettingsNote>{result}</SettingsNote> : null}
+          <SettingsSection>
+            {offered.map((machine) => (
+              <SettingsRow
+                key={machine.id}
+                checked={machine.id === currentId}
+                disclosure={false}
+                disabled={saving || !machine.online}
+                trailing={
+                  machine.id === currentId ? (
+                    <Check size={18} color={accent} strokeWidth={2} />
+                  ) : !machine.online ? (
+                    <Typography type="body-xs" className="text-grouped-secondary">
+                      {t("mobile.agent.runOn.offline")}
+                    </Typography>
+                  ) : null
+                }
+                onPress={() => void choose(machine)}
+              >
+                <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
+              </SettingsRow>
+            ))}
+          </SettingsSection>
+          <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote>
+        </>
+      )}
+    </SettingsContent>
+  );
+}

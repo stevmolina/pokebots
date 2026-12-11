@@ -1311,6 +1311,16 @@ export class MailboxStore {
     );
   }
 
+  /** Whether a message of the agent outside its side threads has started: its turn starts or runs. */
+  chatStarted(agentId: string): boolean {
+    return this.#state.deliveries.some(
+      (delivery) =>
+        delivery.recipientAgentId === agentId &&
+        (delivery.status === "starting" || delivery.status === "running") &&
+        this.#taskIdOf(delivery) === null,
+    );
+  }
+
   /** Whether a message of this task has started: its turn starts or runs. A queued message has not. */
   taskStarted(agentId: string, taskId: string): boolean {
     return this.#state.deliveries.some(

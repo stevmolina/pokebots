@@ -225,4 +225,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms heeft het verzoek geweigerd. Controleer de ruimte en probeer het opnieuw.",
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
+  "error.team.sessionRunnerCallNotFound": "Dat sessieverzoek staat niet meer open.",
 } as const satisfies PartialTranslation<typeof source>;

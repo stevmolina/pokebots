@@ -215,4 +215,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms isteği reddetti. Odayı kontrol edip tekrar dene.",
   "error.team.bridgeAlreadyLinked": "Bu kanal zaten bir odaya bağlı.",
   "error.team.bridgeNotLinked": "Bu kanal bir odaya bağlı değil.",
+  "error.team.sessionRunnerCallNotFound": "Bu oturum isteği artık açık değil.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -44,4 +44,14 @@ export const messages = {
   "computerUse.help.revealFailed": "Finder에서 애플리케이션을 표시할 수 없었어요.",
   "computerUse.help.dragFailed": "애플리케이션을 끌 수 없었어요.",
   "computerUse.highlight.working": "Pokebots이 {title}에서 작업 중이에요",
+  "computerUse.runner.title": "여기서 봇 세션 실행",
+  "computerUse.runner.description":
+    "봇은 각자의 서버에 남아요. 채팅의 실행 위치 메뉴에서 이 컴퓨터를 고르면, 그 채팅의 에이전트 프로세스가 여기서 당신의 파일과 제공자 로그인으로 실행돼요. 당신 이름으로 어떤 명령이든 실행할 수 있어요. 멤버가 당신만 있는 서버에서만 쓸 수 있어요.",
+  "computerUse.runner.switchLabel": "{server}의 내 봇이 이 컴퓨터에서 세션을 실행하도록 허용",
+  "computerUse.runner.unsupported": "이 서버는 먼저 업데이트가 필요해요",
+  "computerUse.runner.offline": "연결 안 됨",
+  "computerUse.runner.error": "Pokebots가 이 설정을 바꾸지 못했어요.",
+  "computerUse.runner.indicatorLabel": "{server}의 봇이 여기서 세션을 실행 중이에요",
+  "computerUse.runner.stopServer": "{server} 중지",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

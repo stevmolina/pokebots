@@ -795,4 +795,18 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Chargement du fichier d’instructions…",
   "mobile.agent.instructionsFile.unsupported":
     "Cet hôte ne peut pas modifier le fichier d’instructions depuis un appareil distant.",
+  "mobile.agent.runOn.title": "Exécuter sur",
+  "mobile.agent.runOn.home": "Ce serveur (principal)",
+  "mobile.agent.runOn.offline": "Hors ligne",
+  "mobile.agent.runOn.note":
+    "Un déplacement conserve l’historique. Le travail passe par git quand le dossier est un dépôt git avec un distant. Les processus, onglets du navigateur et fichiers hors de git restent sur l’ancienne machine.",
+  "mobile.agent.runOn.error": "Impossible de déplacer cette session.",
+  "mobile.agent.runOn.busy": "Arrêtez le tour en cours, ou attendez sa fin, avant de déplacer cette session.",
+  "mobile.agent.runOn.moved": "Cette session s’exécute maintenant sur {machine}.",
+  "mobile.agent.runOn.workMoved": "Le travail est passé sur la branche {branch}.",
+  "mobile.agent.runOn.workNotGit":
+    "Le dossier de travail n’est pas un dépôt git, donc ses fichiers restent sur l’ancienne machine.",
+  "mobile.agent.runOn.workNoRemote": "Le dépôt git n’a pas de distant, donc son travail reste sur l’ancienne machine.",
+  "mobile.agent.runOn.workFailed":
+    "La nouvelle machine n’a pas pu récupérer la branche {branch}. Récupérez-la à la main.",
 } as const satisfies PartialTranslation<typeof source>;

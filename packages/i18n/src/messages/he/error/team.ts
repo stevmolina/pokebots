@@ -213,4 +213,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "השירות Rooms דחה את הבקשה. בדקו את החדר ונסו שוב.",
   "error.team.bridgeAlreadyLinked": "הערוץ הזה כבר מקושר לחדר.",
   "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
+  "error.team.sessionRunnerCallNotFound": "בקשת השיחה הזו כבר לא פתוחה.",
 } as const satisfies PartialTranslation<typeof source>;

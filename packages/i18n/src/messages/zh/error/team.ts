@@ -206,4 +206,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms 拒绝了请求。请检查房间后重试。",
   "error.team.bridgeAlreadyLinked": "此频道已链接到房间。",
   "error.team.bridgeNotLinked": "此频道未链接到房间。",
+  "error.team.sessionRunnerCallNotFound": "该会话请求已不再打开。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -38,6 +38,7 @@ import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "./agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "./agent-thread-pages-v1";
+import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "./agent-thread-placement-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
@@ -204,6 +205,7 @@ import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
+import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "./setting-link-markers-v1";
 import { SHARED_TABLES_CAPABILITY } from "./shared-tables-v1";
 import { SIDE_QUESTION_CAPABILITY } from "./side-question-v1";
@@ -887,6 +889,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
   [DEVICE_VIEW_CAPABILITY, POKEBOTS],
   [COMPUTER_ACCOUNT_MACHINES_CAPABILITY, V10],
+  [SESSION_RUNNER_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_PLACEMENT_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -16,6 +16,7 @@ import {
   type AgentImportPreview,
   type AgentMemory,
   type AgentMemorySelectionState,
+  type AgentSessionPlacements,
   type AgentTask,
   type AgentTaskInput,
   type AgentTaskPage,
@@ -51,6 +52,7 @@ import {
   type InstanceTransferSummary,
   isAgentMemory,
   isAgentMemorySelectionState,
+  isAgentSessionPlacements,
   isAgentTask,
   isAgentTaskPage,
   isAgentTaskReadState,
@@ -64,6 +66,8 @@ import {
   isRoutineFlowLink,
   isRoutinePausedByRun,
   isRoutineRun,
+  isSessionMachines,
+  isSessionPlacementResult,
   type LocalBrowserSecretResponse,
   type MarkAgentTaskReadInput,
   type OpenBotDesktopApi,
@@ -80,12 +84,15 @@ import {
   type Routine,
   type RoutineRunPlace,
   remoteBrowserSecretResponse,
+  type SessionMachines,
+  type SessionPlacementResult,
   type SetAgentMemoryInclusionInput,
   type SetMessagePinnedInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
   type UpdateAgentTaskRuntimeInput,
   type UpdateQueuedMessageInput,
+  type UpdateSessionPlacementInput,
 } from "@pokebots/contracts/ipc";
 import { guardedDecoder, guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
@@ -111,6 +118,7 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import {
@@ -374,35 +382,47 @@ export const setMessagePinned = Effect.fn("TeamClient.setMessagePinned")(functio
 /**
  * Starts a task. With files it uses `agent-thread-files-v1`, so send files only to a host that serves
  * it; `agent-tasks-v1` carries text only. With a `runtime` it uses `agent-thread-runtime-v1`, which
- * carries the files too, so send a `runtime` only to a host that serves it.
+ * carries the files too, so send a `runtime` only to a host that serves it. With a `runOn` it uses
+ * `agent-thread-placement-v1`, which carries both too; send a `runOn` only to a host that serves it.
  */
 export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   request: TeamApiRequest,
-  { agentId, text, attachmentDraftIds, clientMessageId, runtime }: StartAgentTaskInput,
+  { agentId, text, attachmentDraftIds, clientMessageId, runtime, runOn }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
   return yield* teamCall(() =>
-    runtime
-      ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
+    runOn
+      ? request("POST", AGENT_THREAD_PLACEMENT_ROUTES.start, decodeAgentTask, {
           agentId,
           text,
           attachmentDraftIds: attachmentDraftIds ?? [],
           ...(clientMessageId === undefined ? {} : { clientMessageId }),
-          provider: runtime.provider,
-          model: runtime.model,
-          reasoningEffort: runtime.reasoningEffort,
+          runOn,
+          ...(runtime
+            ? { provider: runtime.provider, model: runtime.model, reasoningEffort: runtime.reasoningEffort }
+            : {}),
         })
-      : attachmentDraftIds?.length
-        ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
+      : runtime
+        ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
             agentId,
             text,
-            attachmentDraftIds,
+            attachmentDraftIds: attachmentDraftIds ?? [],
             ...(clientMessageId === undefined ? {} : { clientMessageId }),
+            provider: runtime.provider,
+            model: runtime.model,
+            reasoningEffort: runtime.reasoningEffort,
           })
-        : request("POST", AGENT_TASKS_ROUTES.start, decodeAgentTask, {
-            agentId,
-            text,
-            ...(clientMessageId === undefined ? {} : { clientMessageId }),
-          }),
+        : attachmentDraftIds?.length
+          ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
+              agentId,
+              text,
+              attachmentDraftIds,
+              ...(clientMessageId === undefined ? {} : { clientMessageId }),
+            })
+          : request("POST", AGENT_TASKS_ROUTES.start, decodeAgentTask, {
+              agentId,
+              text,
+              ...(clientMessageId === undefined ? {} : { clientMessageId }),
+            }),
   );
 });
 
@@ -585,6 +605,40 @@ export const updateAgentThreadRuntime = Effect.fn("TeamClient.updateAgentThreadR
   input: UpdateAgentTaskRuntimeInput,
 ): Effect.fn.Return<void, TeamRequestError> {
   return yield* teamCall(() => request("POST", AGENT_THREAD_RUNTIME_ROUTES.update, ignoreResponse, { ...input }));
+});
+
+const decodeSessionMachines = guardedDecoder(isSessionMachines, "session machines response");
+const decodeSessionPlacements = guardedDecoder(isAgentSessionPlacements, "session placements response");
+const decodeSessionPlacementResult = guardedDecoder(isSessionPlacementResult, "session placement response");
+
+/** The machines that this member may choose for an agent's sessions. Send it only to a host with `agent-thread-placement-v1`. */
+export const listSessionMachines = Effect.fn("TeamClient.listSessionMachines")(function* (
+  request: TeamApiRequest,
+  agentId: string,
+): Effect.fn.Return<SessionMachines, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PLACEMENT_ROUTES.machines, decodeSessionMachines, { agentId }),
+  );
+});
+
+/** The sessions of an agent that run on a runner. Send it only to a host with `agent-thread-placement-v1`. */
+export const listSessionPlacements = Effect.fn("TeamClient.listSessionPlacements")(function* (
+  request: TeamApiRequest,
+  agentId: string,
+): Effect.fn.Return<AgentSessionPlacements, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, decodeSessionPlacements, { agentId }),
+  );
+});
+
+/** Moves one session to a runner, or back to the host with `runOn` null. Send it only to a host with `agent-thread-placement-v1`. */
+export const updateSessionPlacement = Effect.fn("TeamClient.updateSessionPlacement")(function* (
+  request: TeamApiRequest,
+  input: UpdateSessionPlacementInput,
+): Effect.fn.Return<SessionPlacementResult, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, decodeSessionPlacementResult, { ...input }),
+  );
 });
 
 /** Sends a Grok Bot export to the host. Send it only to a host that serves `agent-import-v1`. */

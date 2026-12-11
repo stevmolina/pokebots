@@ -33,6 +33,7 @@ import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CODECS } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CODECS } from "./agent-thread-files-v1";
 import { AGENT_THREAD_PAGES_CODECS } from "./agent-thread-pages-v1";
+import { AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
 import { AGENT_THREAD_QUEUE_CODECS } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
@@ -160,6 +161,7 @@ import { ROUTINE_RUN_PLACE_CODECS } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CODECS } from "./server-safe-mode-v1";
+import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
 import { SIDE_QUESTION_CODECS } from "./side-question-v1";
 import { SIDEBAR_FOLDERS_CODECS } from "./sidebar-folders-v1";
@@ -368,6 +370,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...LIVE_VOICE_CODECS,
   ...LIVE_VOICE_THREAD_CODECS,
   ...AGENT_THREAD_RUNTIME_CODECS,
+  ...AGENT_THREAD_PLACEMENT_CODECS,
+  ...SESSION_RUNNER_CODECS,
   ...GEMINI_LIVE_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,

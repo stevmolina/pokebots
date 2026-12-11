@@ -46,6 +46,7 @@ export default function AgentInfoLayout() {
           headerStyle: { backgroundColor: background },
         }}
       />
+      <Stack.Screen name="run-on" options={{ title: t("mobile.agent.runOn.title") }} />
       <Stack.Screen name="files" options={{ title: t("mobile.agent.info.files.title") }} />
       <Stack.Screen name="instructions" options={{ title: t("mobile.agent.instructionsFile.title") }} />
       <Stack.Screen name="routines" options={{ title: t("mobile.agent.info.routines.title") }} />

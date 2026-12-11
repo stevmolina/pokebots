@@ -38,4 +38,6 @@ export const messages = {
   // The toast region in each window.
   "notification.toast.region": "通知",
   "notification.toast.close": "关闭通知",
+  "notification.sessionRunner.title": "{server} 上的一个机器人正在此处运行会话",
+  "notification.sessionRunner.body": "要停止它，请在 Pokebots 窗口中点击“停止”。",
 } as const satisfies PartialTranslation<typeof source>;

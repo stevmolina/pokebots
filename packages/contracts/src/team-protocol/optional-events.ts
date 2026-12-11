@@ -23,6 +23,7 @@ import { type MessagePinsEvent, messagePinsEvent } from "./message-pins-v1";
 import { type QuietTurnCompletedEvent, quietTurnEvent } from "./quiet-turn-v1";
 import { type RemoteComputerCallEvent, remoteComputerCallEvent } from "./remote-computer-use-v1";
 import { type RoutineFlowsEvent, routineFlowsEvent } from "./routine-flows-v1";
+import { type SessionRunnerCallEvent, sessionRunnerCallEvent } from "./session-runner-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
@@ -49,6 +50,7 @@ export type OptionalTeamEvent =
   | MachineAlertEvent
   | MessagePinsEvent
   | RemoteComputerCallEvent
+  | SessionRunnerCallEvent
   | SidebarPinsEvent
   | SidebarFoldersEvent
   | SkillsEvent
@@ -90,6 +92,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     machineAlertEvent(value) ??
     messagePinsEvent(value) ??
     remoteComputerCallEvent(value) ??
+    sessionRunnerCallEvent(value) ??
     sidebarPinsEvent(value) ??
     sidebarFoldersEvent(value) ??
     skillsEvent(value) ??

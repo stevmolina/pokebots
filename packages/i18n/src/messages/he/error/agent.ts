@@ -185,4 +185,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows החזירה תמונה ריקה. יש לבקש מהמשתמש לבטל את נעילת המחשב ולסגור תוכן מוגן. גם מדיניות של הארגון יכולה לחסום צילום מסך.",
   "error.agent.screenCaptureFailed": "צילום המסך נכשל. יש לנסות שוב.",
+  "error.agent.runnerOffline":
+    "{machine} לא מחובר. השיחה הזו רצה רק שם, ולכן לא התחילה. פתחו את Pokebots במחשב הזה, או העבירו את השיחה למחשב אחר.",
+  "error.agent.runnerNotAllowed":
+    "המחשב הזה לא יכול להריץ שיחות של הבוט הזה. רק החבר שהמחשב שייך לו יכול לבחור בו, בשרת שבו החבר הזה הוא החבר היחיד.",
+  "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
+  "error.agent.runnerNeedsFullAccess":
+    'בוט עם גישת "סביבת עבודה בלבד" רץ רק בשרת שלו. בחרו קודם "גישה מלאה" בהגדרות הבוט.',
+  "error.agent.runnerRefused": "המחשב לא הריץ את השיחה הזו: {reason}",
+  "error.agent.workPushFailed": "לא ניתן לשמור את העבודה של השיחה הזו ב-git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

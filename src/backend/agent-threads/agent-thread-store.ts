@@ -87,6 +87,8 @@ export interface AgentThreadRecord {
   routineId: string | null;
   /** The runtime this thread chose. Null when it follows its agent. */
   runtime: AgentTaskRuntime | null;
+  /** The runner that runs this thread's agent process (migration 67), or null for this server. */
+  runOn: string | null;
 }
 
 /** The `branch_*` columns: all three are set, or the thread is not a branch. */
@@ -730,6 +732,7 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
         : null,
     routineId: optionalStringColumn(row, "routine_id"),
     runtime: decodeRuntime(row),
+    runOn: optionalStringColumn(row, "run_on") || null,
   };
 }
 

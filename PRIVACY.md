@@ -1798,6 +1798,18 @@ other results of each request go from your computer to that server and from ther
 provider. Whoever runs that server can reach these requests too. Stop in the OpenBot window, or the
 switch, ends it at once.
 
+You can let your own bots on a server that you joined run sessions on your computer. It is off for every server
+until you turn it on for that server in Settings > Computer Use, on that computer, and it works only on a server
+where you are the only member. While it is on, your computer's name and the names of the providers it can start go
+to that server. When you choose your computer in the Run on menu of a chat, the conversation of that session goes
+from that server to your computer. The agent process runs there with your files and your own provider sign-ins,
+and its replies, tool requests and error lines go back to that server. Whoever runs that server can read
+them. The server keeps the chat record. The provider can also keep its own session files on the computer where
+it runs. The server's own keys are not sent to your computer. When you move a session to another machine, its work folder is
+saved as a commit on a branch named `pokebots/session-<id>` of the `origin` remote of that folder, and the other
+machine fetches it from there. That remote receives the files. Pokebots sends no git credentials. Stop in the
+Pokebots window, or the switch, ends the sessions at once.
+
 On its own the driver also asks GitHub for a newer release each time it starts.
 
 **OpenBot stops both calls, always.** Every copy of the driver OpenBot starts gets

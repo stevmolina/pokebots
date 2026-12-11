@@ -497,6 +497,8 @@ import {
   configureAttachmentProtocol,
   configureServerLogoProtocols,
 } from "./session-configuration";
+import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
+import { SessionRunnerHost } from "./session-runner-host";
 import { readSetupState, writeSetupState } from "./setup-store";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
@@ -694,6 +696,7 @@ const TEARDOWN_ORDER = {
   providerRuntimes: 50,
   /** Before the driver and the remote servers: it tells the hosts the computer is gone, then closes its driver child. */
   remoteComputerClient: 54,
+  sessionRunnerClient: 54.5,
   /** After the host stops sending calls, before the agent service stops the providers that hold the entries. */
   remoteComputers: 95,
   /** Before the remote servers: each child detaches from its entry when it stops. */
@@ -926,6 +929,8 @@ export interface ApplicationServices {
   remoteServers: RemoteServerManager;
   /** Computer Use on this computer for the agents of joined servers. Null on a server and a local server child. */
   remoteComputerClient: RemoteComputerClient | null;
+  sessionRunnerClient: SessionRunnerClient | null;
+  sessionRunners: SessionRunnerHost;
   /** Null in a local server, in server mode and on a hosted server. */
   localServers: LocalServers | null;
   centralAuth: CentralAuthManager;
@@ -2374,6 +2379,9 @@ export async function createApplicationServices({
     },
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
+  // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
+  const sessionRunners = new SessionRunnerHost({ storePath: join(app.getPath("userData"), "session-runners-v1.json") });
+  teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
   /*
    * The rim OpenBot draws over the window an agent works in.
    *
@@ -2385,6 +2393,7 @@ export async function createApplicationServices({
   // When an agent on a joined server started using this computer, or null. Set below, once the
   // remote servers exist; the rim and the cursor show for that use as for a local turn.
   let remoteComputerActiveSince: () => number | null = () => null;
+  let sessionRunnerActiveSince: () => number | null = () => null;
   const computerUseReads = new CuaDriverDaemonClient(() =>
     cuaDriver.mcpServerForProviders() ? cuaDriver.socketPath() : null,
   );
@@ -2397,7 +2406,10 @@ export async function createApplicationServices({
     place: sendComputerUseHighlightPlacement,
     displays: computerUseDisplays,
     // `service` is built below; the controller starts only after it.
-    idle: () => service.earliestRunningTurnStartedAt() === null && remoteComputerActiveSince() === null,
+    idle: () =>
+      service.earliestRunningTurnStartedAt() === null &&
+      remoteComputerActiveSince() === null &&
+      sessionRunnerActiveSince() === null,
     // One cursor for each conversation that aimed the pointer recently, labelled with its agent,
     // because several agents and threads can work on the desktop at the same time. A point in a
     // window is placed against the window list of the last placement; one that cannot be placed has no cursor.
@@ -2419,7 +2431,10 @@ export async function createApplicationServices({
         // oldest running turn is the bound: a newer turn of another agent does not hide this one's
         // rim. `service` is built below; the controller starts only after it.
         // An agent on a joined server that uses this computer counts as a running turn.
-        const turnStartedAt = earliestTime(service.earliestRunningTurnStartedAt(), remoteComputerActiveSince());
+        const turnStartedAt = earliestTime(
+          earliestTime(service.earliestRunningTurnStartedAt(), remoteComputerActiveSince()),
+          sessionRunnerActiveSince(),
+        );
         if (turnStartedAt === null) return null;
         const session = liveSession(yield* computerUseReads.sessions(), (Date.now() - turnStartedAt) / 1000);
         if (!session) return null;
@@ -3277,6 +3292,8 @@ export async function createApplicationServices({
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
+  // Sessions placed on a member's computer reach it through this host.
+  service.setSessionRunners(sessionRunners);
   // A member's computer came, went or was renamed, so the agents of that member hold the wrong tools.
   remoteComputers.onChanged(() => {
     void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
@@ -4195,6 +4212,9 @@ export async function createApplicationServices({
     machine: machineAlerts,
     // Present, so the host advertises `remote-computer-use-v1`. A member offers only their own computer.
     remoteComputers,
+    // Present, so the host advertises `session-runner-v1` and `agent-thread-placement-v1`. A member
+    // offers only their own computer, and only for agents that only they can use.
+    sessionRunners,
     // Present, so the host advertises `background-processes-v1`. The routes are admin-only. A Windows
     // host answers a null list, as this computer does there.
     backgroundProcesses: {
@@ -4842,6 +4862,34 @@ export async function createApplicationServices({
       stopDriverListener();
       stopStateListener();
       return remoteComputerClient.dispose();
+    });
+  }
+  // Sessions of the bots of the joined servers that the user turned it on for, run on this computer with
+  // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
+  const isPersonalVps =
+    process.env.AGENTS_MACHINE === "ovh" ||
+    (await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "")).trim() === "ovh";
+  const sessionRunnerClient =
+    localServerChild || serverModeEnvironment || hostedServer || isPersonalVps
+      ? null
+      : new SessionRunnerClient({
+          servers: () => remoteServers.sessionRunnerServers(),
+          disable: (serverId) => remoteServers.setSessionRunnerServer(serverId, false),
+          send: (serverId, path, body) => remoteServers.request(serverId, path, acceptEmpty, { method: "POST", body }),
+          createClient: (provider) => service.createSessionRunnerClient(provider),
+          providers: () => service.sessionRunnerProviders(),
+          machineName: () => localComputerName(),
+          runnerId: () => readOrCreateRunnerId(join(app.getPath("userData"), "session-runner-id")),
+        });
+  if (sessionRunnerClient) {
+    sessionRunnerActiveSince = () => sessionRunnerClient.activeSince();
+    remoteServers.on("changed", sessionRunnerClient.reconcile);
+    remoteServers.on("sessionRunnerCall", sessionRunnerClient.handleCall);
+    sessionRunnerClient.start();
+    teardown.push(TEARDOWN_ORDER.sessionRunnerClient, "sessions of joined servers", () => {
+      remoteServers.off("changed", sessionRunnerClient.reconcile);
+      remoteServers.off("sessionRunnerCall", sessionRunnerClient.handleCall);
+      return sessionRunnerClient.dispose();
     });
   }
   performance.mark("openbot:services.plugin-catalog");
@@ -5585,6 +5633,8 @@ export async function createApplicationServices({
     remoteDesktop,
     remoteServers,
     remoteComputerClient,
+    sessionRunnerClient,
+    sessionRunners,
     localServers,
     centralAuth,
     skills,

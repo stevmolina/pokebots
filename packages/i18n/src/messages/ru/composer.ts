@@ -186,4 +186,22 @@ export const messages = {
   "composer.token.thread": "Ветка {name}",
   "composer.token.unavailableTab": "Закрытая вкладка браузера {name}",
   "composer.token.unavailableThread": "Недоступная ветка {name}",
+  "composer.runOn.label": "Запуск на",
+  "composer.runOn.menuTitle": "Запустить этот сеанс на",
+  "composer.runOn.home": "На этом сервере (основном)",
+  "composer.runOn.offline": "Не в сети",
+  "composer.runOn.current": "Работает на: {machine}",
+  "composer.runOn.note":
+    "Бот остаётся на этом сервере. Только процесс агента этого сеанса работает на выбранном компьютере, с его файлами и входами.",
+  "composer.runOn.switchNote":
+    "Перенос сохраняет историю. Работа переносится через git, если папка — репозиторий git с удалённым адресом. Процессы, вкладки браузера и файлы вне git остаются на старом компьютере.",
+  "composer.runOn.busy": "Остановите текущий ход или дождитесь его завершения, прежде чем переносить этот сеанс.",
+  "composer.runOn.error": "Не удалось перенести этот сеанс.",
+  "composer.runOn.moved": "Этот сеанс теперь работает на: {machine}.",
+  "composer.runOn.workMoved": "Работа перенесена в ветку {branch}.",
+  "composer.runOn.workNotGit":
+    "Рабочая папка не является репозиторием git, поэтому её файлы остаются на старом компьютере.",
+  "composer.runOn.workNoRemote":
+    "У репозитория git нет удалённого адреса, поэтому его работа остаётся на старом компьютере.",
+  "composer.runOn.workFailed": "Новый компьютер не смог загрузить ветку {branch}. Загрузите её вручную.",
 } as const satisfies PartialTranslation<typeof source>;

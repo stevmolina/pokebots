@@ -91,6 +91,7 @@ import {
   type UpdateChannelRoutineInput,
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
+  type UpdateSessionPlacementInput,
   type WithdrawFeedbackInput,
 } from "@pokebots/contracts/ipc";
 import { isBoolean, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
@@ -629,13 +630,30 @@ export function parseSendMessage(value: unknown): SendMessageInput {
 export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   const runtime = isObject(value) && value.runtime !== undefined ? parseAgentTaskRuntime(value.runtime) : undefined;
+  const runOn = isObject(value) && value.runOn !== undefined && value.runOn !== null ? parseRunOn(value.runOn) : null;
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
     ...(runtime ? { runtime } : {}),
+    ...(runOn ? { runOn } : {}),
   };
+}
+
+/** A runner id: the id that a member's computer made for itself (`session-runner-v1`). */
+function parseRunOn(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(value)) throw new Error("Invalid machine.");
+  return value;
+}
+
+/** A move of one session: the agent's own chat (`taskId` null) or a side thread, to a runner or home (null). */
+export function parseUpdateSessionPlacement(value: unknown): UpdateSessionPlacementInput {
+  if (!isObject(value) || typeof value.agentId !== "string" || !value.agentId)
+    throw new Error("Invalid session placement request.");
+  const taskId = value.taskId === null ? null : value.taskId;
+  if (taskId !== null && (typeof taskId !== "string" || !taskId)) throw new Error("Invalid session placement request.");
+  return { agentId: value.agentId, taskId, runOn: value.runOn === null ? null : parseRunOn(value.runOn) };
 }
 
 /** The provider, model and effort that a side thread picked. All three are named. */

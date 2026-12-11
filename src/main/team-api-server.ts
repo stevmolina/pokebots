@@ -269,6 +269,10 @@ import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
+import {
+  SESSION_RUNNER_CAPABILITY,
+  type SessionRunnerCallEvent,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -383,6 +387,7 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
 import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
 import { routeAgentThreadRuntime } from "./team-api/route-agent-thread-runtime";
@@ -489,6 +494,7 @@ import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
 import { routeServerAudit } from "./team-api/route-server-audit";
+import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
 import { routeSharedTables } from "./team-api/route-shared-tables";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
@@ -739,6 +745,10 @@ export class TeamApiServer {
       send: (sessionId, event) => this.#sendRemoteComputerCall(sessionId, event),
       agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
     });
+    this.#options.sessionRunners?.attach({
+      send: (sessionId, event) => this.#sendSessionRunnerCall(sessionId, event),
+      agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
+    });
     // A member's live voice goes only to that member; a session of this computer goes to its windows.
     this.#stopLiveVoiceListener =
       this.#options.liveVoice?.subscribe((event, memberId) => {
@@ -774,6 +784,7 @@ export class TeamApiServer {
     this.#stopMachineAlertListener?.();
     this.#stopMachineAlertListener = null;
     this.#options.remoteComputers?.detach();
+    this.#options.sessionRunners?.detach();
     this.#stopLiveVoiceListener?.();
     this.#stopLiveVoiceListener = null;
     this.#stopNotificationLevelsListener?.();
@@ -1037,6 +1048,27 @@ export class TeamApiServer {
       if (
         connection.sessionId !== sessionId ||
         !connection.capabilities.has(REMOTE_COMPUTER_USE_CAPABILITY) ||
+        client.readyState !== webSockets.WebSocket.OPEN ||
+        !this.#options.store.authenticate(connection.token)
+      )
+        continue;
+      client.send(payload);
+      sent = true;
+    }
+    return sent;
+  }
+
+  /**
+   * Sends one call of a session on a runner to the event connections of the session that offered the
+   * runner, and to no other. Outside the frozen event vocabulary, as `remote-computer-call`.
+   */
+  #sendSessionRunnerCall(sessionId: string, event: SessionRunnerCallEvent): boolean {
+    const payload = JSON.stringify(event);
+    let sent = false;
+    for (const [client, connection] of this.#eventClients) {
+      if (
+        connection.sessionId !== sessionId ||
+        !connection.capabilities.has(SESSION_RUNNER_CAPABILITY) ||
         client.readyState !== webSockets.WebSocket.OPEN ||
         !this.#options.store.authenticate(connection.token)
       )
@@ -1464,6 +1496,11 @@ export class TeamApiServer {
       if ((await routeAgentThreadReads(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadFiles(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRuntime(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if (
+        (await routeAgentThreadPlacement(context, this.#options.agentTasks, this.#options.sessionRunners, hidden)) ===
+        "handled"
+      )
+        return;
       if ((await routeAgentThreadReplies(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadBranches(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadPages(context, this.#options.agentTasks, hidden)) === "handled") return;
@@ -1572,6 +1609,7 @@ export class TeamApiServer {
       if ((await routePushNotifications(context, this.#options.pushNotifications)) === "handled") return;
       if ((await routeComputerActivity(context, this.#options.pushNotifications)) === "handled") return;
       if ((await routeRemoteComputer(context, this.#options.remoteComputers)) === "handled") return;
+      if ((await routeSessionRunner(context, this.#options.sessionRunners)) === "handled") return;
       if (
         (await routeFocusUse(context, this.#options.focusUse ? (id) => this.#recordFocusUse(id) : undefined)) ===
         "handled"
@@ -2427,6 +2465,8 @@ export class TeamApiServer {
         this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
         // The computer of this session cannot answer now, so its waiting tool calls fail at once.
         this.#options.remoteComputers?.sessionDisconnected(sessionId);
+        // A runner of this session cannot answer now: its calls fail and its sessions' turns end at once.
+        this.#options.sessionRunners?.sessionDisconnected(sessionId);
         // Nobody hears a voice whose client has gone, and the voice would still send requests to the agent.
         const liveVoice = this.#options.liveVoice;
         if (liveVoice)
@@ -3106,6 +3146,9 @@ export class TeamApiServer {
         if (capability === REMOTE_COMPUTER_USE_CAPABILITY) return this.#options.remoteComputers !== undefined;
         // The same host also hands those agents the terminal and file tools that the computer lists.
         if (capability === REMOTE_COMPUTER_TERMINAL_CAPABILITY) return this.#options.remoteComputers !== undefined;
+        // Sessions of a member's agents that run on that member's own computer.
+        const placement = sessionPlacementServed(capability, this.#options);
+        if (placement !== null) return placement;
         if (capability === SKILLS_ADMIN_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === GITHUB_SKILLS_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === SKILLS_EVENTS_CAPABILITY) return this.#options.skills !== undefined;

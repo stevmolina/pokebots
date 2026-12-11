@@ -48,6 +48,7 @@ import {
   type AgentProvider,
   PROCESSOR_FEATURE_MISSING,
 } from "./../agent-client";
+import { type SessionRunnerPlacement, sessionPlacementOf } from "../agent-tasks/thread-runtime";
 import { AppServerError, CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
@@ -92,6 +93,7 @@ import {
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
+import type { SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
@@ -475,6 +477,10 @@ export class ProviderRuntime implements ProviderPort {
   /** `LONG_START_TIMEOUT_MS`, shorter in an end-to-end script. */
   readonly #longStartTimeoutMs: number;
   readonly #clientFactory: AgentClientFactory | null;
+  /** The runners of the host, for sessions placed on a member's computer. Null on a host without them. */
+  #sessionRunners: SessionRunnerPort | null;
+  /** The clients of the sessions that run on a runner, with their agent. Their exit restarts nothing. */
+  readonly #runnerClients = new Map<AgentClient, string>();
   readonly #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
@@ -682,7 +688,9 @@ export class ProviderRuntime implements ProviderPort {
     mcpHandoff?: McpHandoffLog;
     redactMcp: (text: string) => string;
     accounts?: ProviderAccountStore;
+    sessionRunners?: SessionRunnerPort | null;
   }) {
+    this.#sessionRunners = options.sessionRunners ?? null;
     this.#off = new Set(options.offProviders);
     this.#saveProviderUse = options.saveProviderUse ?? (() => Effect.void);
     this.#installedChosen = new Set(options.installedCliProviders);
@@ -1210,6 +1218,38 @@ export class ProviderRuntime implements ProviderPort {
    */
   createProfileClient(provider: AgentProvider, accountId?: string): AgentClient {
     return this.#sideClient(provider, accountId, "profile");
+  }
+
+  /**
+   * A client for one session that a home server runs on this computer (`session-runner-v1`). It signs in
+   * with this computer's own sign-in of the provider, never with a provider account of an agent here,
+   * and gets none of this computer's MCP servers: the session's OpenBot tools come from the home as
+   * dynamic tools. Nothing binds it to this computer's agents; the caller owns and stops it.
+   */
+  createSessionRunnerClient(provider: AgentProvider): AgentClient {
+    this.requireProviderOn(provider);
+    if (provider === "acp" && this.#removingCustomRuntime)
+      throw new Error(sourceText("error.provider.registryRemoveBusy"));
+    const cli = this.#cli.get(provider);
+    if (!cli || !this.#clients.has(provider))
+      throw new Error(sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) }));
+    if (this.#clientFactory) return this.#clientFactory(provider, cli);
+    return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, {
+      ...this.#credentials,
+      // A session that a home runs here gets none of this computer's MCP servers, Claude setup or claude.ai connectors.
+      mcpServers: () => [],
+      claudeUserSetup: () => false,
+      claudeAiTools: () => false,
+    });
+  }
+
+  /** The providers that this computer can start for a home server now: on, installed and signed in. */
+  sessionRunnerProviders(): AgentProvider[] {
+    return (this.status().providers ?? []).flatMap((entry) =>
+      isAgentProvider(entry.id) && !entry.off && entry.state === "available" && this.#clients.has(entry.id)
+        ? [entry.id]
+        : [],
+    );
   }
 
   /** A client that makes one image or video with the provider's media tools, and runs no other tool. */
@@ -2943,6 +2983,8 @@ export class ProviderRuntime implements ProviderPort {
    * that runs on it must still be steered and interrupted there. `ensureAgentClient` replaces it.
    */
   clientForAgent(agent: AgentSummary): AgentClient | null {
+    const placement = sessionPlacementOf(agent);
+    if (placement) return this.#runnerClientFor(agent, placement);
     const confined = this.#confinedFor(agent);
     if (confined) {
       confined.lastUsed = Date.now();
@@ -2975,6 +3017,8 @@ export class ProviderRuntime implements ProviderPort {
    * reads, so this is null while that process does not run.
    */
   historyClientForAgent(agent: AgentSummary): AgentClient | null {
+    // A session on a runner keeps its provider history on that computer. Its transcript is here.
+    if (sessionPlacementOf(agent)) return null;
     const provider = providerForAgent(agent);
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId);
     if (!account) return this.clientFor(provider);
@@ -3016,6 +3060,15 @@ export class ProviderRuntime implements ProviderPort {
    * does not need the shared one, so its turn can still be interrupted while the shared one restarts.
    */
   requireReadyClientForAgent(agent: AgentSummary): AgentClient {
+    const placement = sessionPlacementOf(agent);
+    if (placement) {
+      const client = this.#runnerClientFor(agent, placement);
+      if (client) return client;
+      throw new Error(
+        this.#sessionRunners?.refusal(placement.runOn, agent.id) ??
+          sourceText("error.provider.noAgentProcess", { provider: providerLabel(providerForAgent(agent)) }),
+      );
+    }
     const provider = providerForAgent(agent);
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
@@ -3038,6 +3091,8 @@ export class ProviderRuntime implements ProviderPort {
 
   /** True when `ensureAgentClient` would return a process that runs now, without starting one. */
   agentClientRunning(agent: AgentSummary): boolean {
+    const placement = sessionPlacementOf(agent);
+    if (placement) return this.#runnerClientFor(agent, placement) !== null;
     const provider = providerForAgent(agent);
     if (!this.#clients.has(provider)) return false;
     const own = this.#ownProcessFor(agent);
@@ -3053,6 +3108,8 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     agent: AgentSummary,
   ) {
+    const placement = sessionPlacementOf(agent);
+    if (placement) return yield* this.#ensureRunnerClient(agent, placement);
     const provider = providerForAgent(agent);
     const shared = this.#clients.get(provider);
     // Checked again after the replacement check, which waits for the process.
@@ -3222,6 +3279,84 @@ export class ProviderRuntime implements ProviderPort {
     yield* confined.client.stop().pipe(Effect.catch(() => Effect.void));
     yield* this.#hooks.onClientStopped(confined.client);
   }, Effect.uninterruptible);
+
+  /** Sets the runners after the Team API server starts. Null removes them. */
+  setSessionRunners(port: SessionRunnerPort | null): void {
+    this.#sessionRunners = port;
+  }
+
+  /** The open client of a session on a runner, when it runs this agent's provider. */
+  #runnerClientFor(agent: AgentSummary, placement: SessionRunnerPlacement): AgentClient | null {
+    const client = this.#sessionRunners?.client(placement.runOn, placement.session) ?? null;
+    return client?.running && client.provider === providerForAgent(agent) ? client : null;
+  }
+
+  /**
+   * The process of a session placed on a runner: the open one, or one that the runner starts now. It never
+   * falls back to this server: an offline runner, or one that may not run this agent, fails the turn with
+   * a sentence for the person (`refusal`).
+   */
+  readonly #ensureRunnerClient = Effect.fn("ProviderRuntime.ensureRunnerClient")(function* (
+    this: ProviderRuntime,
+    agent: AgentSummary,
+    placement: SessionRunnerPlacement,
+  ) {
+    const runners = this.#sessionRunners;
+    if (!runners)
+      return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerUnknown")) });
+    const refusal = runners.refusal(placement.runOn, agent.id);
+    if (refusal !== null) return yield* new ProviderOperationFailed({ cause: new Error(refusal) });
+    // Access can change after the session moved: a Workspace only agent never runs on a runner, which has no such limit.
+    if (agent.access === "workspace")
+      return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerNeedsFullAccess")) });
+    const provider = providerForAgent(agent);
+    const open = runners.client(placement.runOn, placement.session);
+    if (open?.running && open.provider === provider) return open;
+    // A thread that changed provider closes its process on the runner before the new one starts.
+    if (open) yield* this.#stopRunnerClient(open);
+    const client = yield* runners
+      .open(placement.runOn, {
+        session: placement.session,
+        agentId: agent.id,
+        agentName: agent.name,
+        threadId: placement.session,
+        title: agent.name,
+        provider,
+      })
+      .pipe(Effect.mapError((cause) => new ProviderOperationFailed({ cause })));
+    if (!this.#runnerClients.has(client)) {
+      this.#runnerClients.set(client, agent.id);
+      this.#bindClient(client);
+    }
+    return client;
+  });
+
+  /** Stops the process of a session on a runner, after the session moved to another machine. */
+  stopRunnerClient(client: AgentClient): Effect.Effect<void> {
+    return this.#stopRunnerClient(client);
+  }
+
+  readonly #stopRunnerClient = Effect.fn("ProviderRuntime.stopRunnerClient")(function* (
+    this: ProviderRuntime,
+    client: AgentClient,
+  ) {
+    this.#runnerClients.delete(client);
+    this.#conversation.unloadClientThreads(client);
+    yield* client.stop().pipe(Effect.ignore);
+    yield* this.#hooks.onClientStopped(client);
+  });
+
+  /** True when `client` ran a session on a runner. Only that client's turns are interrupted. */
+  #handleRunnerExit(client: AgentClient, error: Error): boolean {
+    const agentId = this.#runnerClients.get(client);
+    if (agentId === undefined) return false;
+    this.#runnerClients.delete(client);
+    if (this.#hooks.isStopping()) return true;
+    this.#conversation.unloadClientThreads(client);
+    Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));
+    this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
+    return true;
+  }
 
   /** True when `client` was an agent's own process. Its exit restarts nothing; see `onAgentClientLost`. */
   #handleConfinedExit(client: AgentClient, error: Error): boolean {
@@ -4719,6 +4854,7 @@ export class ProviderRuntime implements ProviderPort {
 
   #handleExit(client: AgentClient, exit: Error): void {
     const error = this.#withExitDetail(exit);
+    if (this.#handleRunnerExit(client, error)) return;
     if (this.#handleConfinedExit(client, error)) return;
     if (this.#clients.get(client.provider) !== client || this.#hooks.isStopping()) return;
     this.#clients.delete(client.provider);

@@ -43,4 +43,14 @@ export const messages = {
   "computerUse.help.revealFailed": "Não foi possível mostrar o aplicativo no Finder.",
   "computerUse.help.dragFailed": "Não foi possível arrastar o aplicativo.",
   "computerUse.highlight.working": "O Pokebots está trabalhando em {title}",
+  "computerUse.runner.title": "Executar sessões de bots aqui",
+  "computerUse.runner.description":
+    "Seus bots ficam no servidor deles. Quando você escolhe este computador no menu Executar em de um chat, o processo do agente desse chat roda aqui, com seus arquivos e seus logins nos provedores. Ele pode executar qualquer comando como você. Só um servidor em que você é o único membro pode usar isso.",
+  "computerUse.runner.switchLabel": "Deixar meus bots em {server} executarem sessões neste computador",
+  "computerUse.runner.unsupported": "Este servidor precisa de uma atualização primeiro",
+  "computerUse.runner.offline": "Não conectado",
+  "computerUse.runner.error": "O Pokebots não conseguiu alterar esta configuração.",
+  "computerUse.runner.indicatorLabel": "Um bot em {server} está executando uma sessão aqui",
+  "computerUse.runner.stopServer": "Parar {server}",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

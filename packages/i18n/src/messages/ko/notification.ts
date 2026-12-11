@@ -23,4 +23,6 @@ export const messages = {
   "notification.welcome": "에이전트가 도움을 필요로 하면 Pokebots이 여기서 알려드려요.",
   "notification.toast.region": "알림",
   "notification.toast.close": "알림 닫기",
+  "notification.sessionRunner.title": "{server}의 봇이 여기서 세션을 실행 중이에요",
+  "notification.sessionRunner.body": "멈추려면 Pokebots 창에서 중지를 누르세요.",
 } as const satisfies PartialTranslation<typeof source>;

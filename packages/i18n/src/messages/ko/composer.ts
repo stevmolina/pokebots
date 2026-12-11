@@ -181,4 +181,20 @@ export const messages = {
   "composer.token.thread": "스레드 {name}",
   "composer.token.unavailableTab": "닫힌 브라우저 탭 {name}",
   "composer.token.unavailableThread": "사용할 수 없는 스레드 {name}",
+  "composer.runOn.label": "실행 위치",
+  "composer.runOn.menuTitle": "이 세션을 실행할 위치",
+  "composer.runOn.home": "이 서버 (홈)",
+  "composer.runOn.offline": "오프라인",
+  "composer.runOn.current": "{machine}에서 실행 중",
+  "composer.runOn.note":
+    "봇은 이 서버에 남아요. 이 세션의 에이전트 프로세스만 선택한 컴퓨터에서, 그 컴퓨터의 파일과 로그인으로 실행돼요.",
+  "composer.runOn.switchNote":
+    "이동해도 기록은 유지돼요. 폴더가 원격(remote)이 있는 git 저장소이면 작업은 git으로 옮겨져요. 프로세스, 브라우저 탭, git 밖의 파일은 이전 컴퓨터에 남아요.",
+  "composer.runOn.busy": "이 세션을 옮기기 전에 현재 턴을 멈추거나 끝날 때까지 기다리세요.",
+  "composer.runOn.error": "이 세션을 옮기지 못했어요.",
+  "composer.runOn.moved": "이 세션은 이제 {machine}에서 실행돼요.",
+  "composer.runOn.workMoved": "작업이 {branch} 브랜치로 옮겨졌어요.",
+  "composer.runOn.workNotGit": "작업 폴더가 git 저장소가 아니어서 파일은 이전 컴퓨터에 남아요.",
+  "composer.runOn.workNoRemote": "git 저장소에 원격이 없어서 작업은 이전 컴퓨터에 남아요.",
+  "composer.runOn.workFailed": "새 컴퓨터가 {branch} 브랜치를 가져오지 못했어요. 직접 가져와 주세요.",
 } as const satisfies PartialTranslation<typeof source>;

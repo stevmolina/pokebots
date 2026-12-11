@@ -187,4 +187,22 @@ export const messages = {
   "composer.token.thread": "Hilo {name}",
   "composer.token.unavailableTab": "Pestaña del navegador cerrada {name}",
   "composer.token.unavailableThread": "Hilo no disponible {name}",
+  "composer.runOn.label": "Ejecutar en",
+  "composer.runOn.menuTitle": "Ejecutar esta sesión en",
+  "composer.runOn.home": "Este servidor (principal)",
+  "composer.runOn.offline": "Sin conexión",
+  "composer.runOn.current": "Se ejecuta en {machine}",
+  "composer.runOn.note":
+    "El bot se queda en este servidor. Solo el proceso del agente de esta sesión se ejecuta en el equipo elegido, con sus archivos e inicios de sesión.",
+  "composer.runOn.switchNote":
+    "Mover conserva el historial. El trabajo se mueve con git cuando la carpeta es un repositorio git con un remoto. Los procesos, las pestañas del navegador y los archivos fuera de git se quedan en el equipo anterior.",
+  "composer.runOn.busy": "Detén el turno o espera a que termine antes de mover esta sesión.",
+  "composer.runOn.error": "No se pudo mover esta sesión.",
+  "composer.runOn.moved": "Esta sesión ahora se ejecuta en {machine}.",
+  "composer.runOn.workMoved": "El trabajo se movió a la rama {branch}.",
+  "composer.runOn.workNotGit":
+    "La carpeta de trabajo no es un repositorio git, así que sus archivos se quedan en el equipo anterior.",
+  "composer.runOn.workNoRemote":
+    "El repositorio git no tiene remoto, así que su trabajo se queda en el equipo anterior.",
+  "composer.runOn.workFailed": "El equipo nuevo no pudo descargar la rama {branch}. Descárgala a mano.",
 } as const satisfies PartialTranslation<typeof source>;

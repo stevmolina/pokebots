@@ -181,4 +181,20 @@ export const messages = {
   "composer.token.thread": "السلسلة {name}",
   "composer.token.unavailableTab": "علامة تبويب المتصفح المغلقة {name}",
   "composer.token.unavailableThread": "السلسلة غير المتاحة {name}",
+  "composer.runOn.label": "التشغيل على",
+  "composer.runOn.menuTitle": "تشغيل هذه الجلسة على",
+  "composer.runOn.home": "هذا الخادم (الرئيسي)",
+  "composer.runOn.offline": "غير متصل",
+  "composer.runOn.current": "يعمل على {machine}",
+  "composer.runOn.note":
+    "يبقى البوت على هذا الخادم. تعمل عملية الوكيل لهذه الجلسة فقط على الجهاز المختار، بملفاته وتسجيلات دخوله.",
+  "composer.runOn.switchNote":
+    "يحفظ النقل السجل. ينتقل العمل عبر git عندما يكون المجلد مستودع git له remote. تبقى العمليات وتبويبات المتصفح والملفات خارج git على الجهاز القديم.",
+  "composer.runOn.busy": "أوقف الدورة الحالية أو انتظر انتهاءها قبل نقل هذه الجلسة.",
+  "composer.runOn.error": "تعذر نقل هذه الجلسة.",
+  "composer.runOn.moved": "تعمل هذه الجلسة الآن على {machine}.",
+  "composer.runOn.workMoved": "انتقل العمل إلى الفرع {branch}.",
+  "composer.runOn.workNotGit": "مجلد العمل ليس مستودع git، لذلك تبقى ملفاته على الجهاز القديم.",
+  "composer.runOn.workNoRemote": "مستودع git لا يملك remote، لذلك يبقى عمله على الجهاز القديم.",
+  "composer.runOn.workFailed": "تعذر على الجهاز الجديد جلب الفرع {branch}. اجلبه يدويًا.",
 } as const satisfies PartialTranslation<typeof source>;

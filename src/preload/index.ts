@@ -88,6 +88,8 @@ import {
   decodeSaveAgentProfileResult,
   decodeSaveSkillSuggestionResult,
   decodeServerAuditLog,
+  decodeSessionRunnerServers,
+  decodeSessionRunnerSessions,
   decodeTestCompanySignInResult,
   decodeWorkspaceDirectory,
   type EventEndpoint,
@@ -96,6 +98,9 @@ import {
   type ImportAttachmentsInput,
   IPC_ENDPOINTS,
   type IpcEndpointGroup,
+  isAgentSessionPlacements,
+  isSessionMachines,
+  isSessionPlacementResult,
   LOCAL_SERVER_ID,
   type OpenBotDesktopApi,
   parseThreadAutoArchiveSetting,
@@ -419,6 +424,12 @@ import {
   decodeWorkflowWebhookSecret,
 } from "./workflow-decoding";
 
+/** A value from main that `isValid` accepts, else a failure that names what was wrong. */
+function guarded<T>(value: unknown, isValid: (value: unknown) => value is T, name: string): T {
+  if (!isValid(value)) throw new Error(`Invalid ${name} from main.`);
+  return value;
+}
+
 const attachmentImportListeners = new Set<(event: AttachmentImportEvent) => void>();
 /**
  * The server of a window that main opened for one chat (#2964), from its `?window=chat&server=<id>`
@@ -739,6 +750,9 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   reopenTask: decodeVoid,
   renameTask: decodeVoid,
   updateTaskRuntime: decodeVoid,
+  listSessionMachines: (value: unknown) => guarded(value, isSessionMachines, "session machines"),
+  listSessionPlacements: (value: unknown) => guarded(value, isAgentSessionPlacements, "session placements"),
+  updateSessionPlacement: (value: unknown) => guarded(value, isSessionPlacementResult, "session placement"),
   deleteTask: decodeVoid,
   listTaskReads: decodeAgentTaskReadStates,
   markTaskRead: decodeAgentTaskReadState,
@@ -951,6 +965,12 @@ const openbotApi: OpenBotDesktopApi = {
     getRemoteSessions: decodeRemoteComputerSessions,
     stopRemoteSession: decodeVoid,
     remoteSessions: decodeRemoteComputerSessions,
+    listSessionRunnerServers: decodeSessionRunnerServers,
+    setSessionRunnerServer: decodeSessionRunnerServers,
+    sessionRunnerServers: decodeSessionRunnerServers,
+    getSessionRunnerSessions: decodeSessionRunnerSessions,
+    stopSessionRunnerSessions: decodeVoid,
+    sessionRunnerSessions: decodeSessionRunnerSessions,
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,

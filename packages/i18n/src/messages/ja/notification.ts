@@ -28,4 +28,6 @@ export const messages = {
   "notification.welcome": "エージェントが対応を必要とするときは、ここでお知らせします。",
   "notification.toast.region": "通知",
   "notification.toast.close": "通知を閉じる",
+  "notification.sessionRunner.title": "{server} のボットがここでセッションを実行中です",
+  "notification.sessionRunner.body": "停止するには、Pokebots のウィンドウで停止をクリックしてください。",
 } as const satisfies PartialTranslation<typeof source>;

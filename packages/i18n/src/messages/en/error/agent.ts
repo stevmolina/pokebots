@@ -201,4 +201,13 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureEmptyWindows":
     "Windows gave an empty image. Ask the user to unlock the computer and close protected content. A policy of the organization can also stop screen capture.",
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
+  "error.agent.runnerOffline":
+    "{machine} is offline. This session runs only there, so it did not start. Open Pokebots on that computer, or move the session to another machine.",
+  "error.agent.runnerNotAllowed":
+    "This computer cannot run sessions of this bot. Only the member who owns the computer can choose it, on a server where that member is the only member.",
+  "error.agent.runnerNeedsFullAccess":
+    "A bot with Workspace only access runs only on its server. Choose Full access in the bot settings first.",
+  "error.agent.runnerUnknown": "This server does not know that machine.",
+  "error.agent.runnerRefused": "The computer did not run this session: {reason}",
+  "error.agent.workPushFailed": "Could not save the work of this session to git: {reason}",
 });

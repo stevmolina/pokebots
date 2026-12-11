@@ -54,6 +54,7 @@ import {
   usableMcpServers,
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
+import { RemoteSessionClient } from "../session-runner/remote-session-client";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import type { AgentMemories } from "./agent-memories";
 import { agentScreenDisplay } from "./agent-screens";
@@ -1162,7 +1163,8 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
     toolRuntimes: McpToolRuntimes,
   ): Effect.fn.Return<CodexOwnServers, ThreadOperationFailed> {
-    if (client.provider !== "codex") return NO_CODEX_OWN_SERVERS;
+    // A session on a member's computer gets no MCP servers, and its Codex file there is not the home's to read or change.
+    if (client.provider !== "codex" || client instanceof RemoteSessionClient) return NO_CODEX_OWN_SERVERS;
     // Register only the servers selected by the runtime adapter, including name collisions.
     const usable = yield* usableMcpServers(configs, toolRuntimes).pipe(toThreadOperationFailed);
     const servers = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;
@@ -2257,12 +2259,16 @@ export class ThreadLifecycle {
     const client = this.#conversation.loadedClientFor(session.externalSessionId);
     if (!client || client.provider !== session.provider) return null;
     // Not the request's own timeout: the Claude and ACP clients answer a read without one.
+    const capture = client.captureWorkSteps
+      ? client.captureWorkSteps(session.externalSessionId)
+      : readCapturedSteps(client, session.externalSessionId).pipe(
+          Effect.map((steps) => JSON.stringify(Object.fromEntries(steps))),
+        );
     return yield* withTimeout(
-      readCapturedSteps(client, session.externalSessionId),
+      capture,
       CAPTURE_READ_TIMEOUT_MS,
       "The session to replace could not be read in time.",
     ).pipe(
-      Effect.map((steps) => JSON.stringify(Object.fromEntries(steps))),
       Effect.catch((failure) =>
         Effect.sync(() => {
           this.#hooks.logHandoffReadFailure(

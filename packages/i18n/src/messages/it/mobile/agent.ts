@@ -780,4 +780,18 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Caricamento del file delle istruzioni…",
   "mobile.agent.instructionsFile.unsupported":
     "Questo host non può modificare il file delle istruzioni da un dispositivo remoto.",
+  "mobile.agent.runOn.title": "Esegui su",
+  "mobile.agent.runOn.home": "Questo server (principale)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "Lo spostamento conserva la cronologia. Il lavoro si sposta tramite git quando la cartella è un repository git con un remote. Processi, schede del browser e file fuori da git restano sulla vecchia macchina.",
+  "mobile.agent.runOn.error": "Impossibile spostare questa sessione.",
+  "mobile.agent.runOn.busy": "Interrompi il turno o aspetta che finisca prima di spostare questa sessione.",
+  "mobile.agent.runOn.moved": "Questa sessione ora viene eseguita su {machine}.",
+  "mobile.agent.runOn.workMoved": "Il lavoro è stato spostato sul ramo {branch}.",
+  "mobile.agent.runOn.workNotGit":
+    "La cartella di lavoro non è un repository git, quindi i suoi file restano sulla vecchia macchina.",
+  "mobile.agent.runOn.workNoRemote":
+    "Il repository git non ha un remote, quindi il suo lavoro resta sulla vecchia macchina.",
+  "mobile.agent.runOn.workFailed": "La nuova macchina non è riuscita a scaricare il ramo {branch}. Scaricalo a mano.",
 } as const satisfies PartialTranslation<typeof source>;

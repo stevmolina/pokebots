@@ -1,6 +1,12 @@
 import type { AgentTaskInput, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 import { noteAgentRequest } from "../../agent-requests";
 
+/** Where each session of an agent runs. Missing where the server cannot place sessions. */
+export type SessionPlacementPort = Pick<
+  OpenBotDesktopApi["agent"],
+  "listSessionMachines" | "listSessionPlacements" | "updateSessionPlacement"
+>;
+
 /** What the side thread state reaches on a server: the list, a thread's conversation, and the thread actions. */
 export interface AgentTasksPort
   extends Pick<
@@ -32,6 +38,8 @@ export interface AgentTasksPort
       queueOnly?: boolean;
     },
   ): Promise<unknown>;
+  /** Missing where the server cannot place sessions on another machine (`agent-thread-placement-v1`). */
+  placement?: SessionPlacementPort | undefined;
   /** Missing where the server cannot move a queued message of the agent's own chat to a new thread. */
   runQueuedMessageAsTask?: OpenBotDesktopApi["agent"]["runQueuedMessageAsTask"];
   /** The older messages of a thread, page by page. Missing where the server cannot read them. */
@@ -81,6 +89,12 @@ export function agentTasksPort(server: string): AgentTasksPort {
     reopenTask: (input, serverId) => agent.reopenTask(input, serverId ?? server),
     renameTask: (input) => agent.renameTask(input, server),
     updateTaskRuntime: (input) => agent.updateTaskRuntime(input, server),
+    // A joined server answers with only its home when it has no runners, so the menu stays hidden.
+    placement: {
+      listSessionMachines: (agentId) => agent.listSessionMachines(agentId, server),
+      listSessionPlacements: (agentId) => agent.listSessionPlacements(agentId, server),
+      updateSessionPlacement: (input) => agent.updateSessionPlacement(input, server),
+    },
     deleteTask: (input, serverId) => agent.deleteTask(input, serverId ?? server),
     deleteTaskMessage: (input) => agent.deleteConversationMessage(input, server),
     listTaskReads: (agentId) => agent.listTaskReads(agentId, server),

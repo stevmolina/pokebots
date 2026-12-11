@@ -192,4 +192,21 @@ export const messages = {
   "composer.token.thread": "Fil {name}",
   "composer.token.unavailableTab": "Onglet du navigateur fermé {name}",
   "composer.token.unavailableThread": "Fil indisponible {name}",
+  "composer.runOn.label": "Exécuter sur",
+  "composer.runOn.menuTitle": "Exécuter cette session sur",
+  "composer.runOn.home": "Ce serveur (principal)",
+  "composer.runOn.offline": "Hors ligne",
+  "composer.runOn.current": "S’exécute sur {machine}",
+  "composer.runOn.note":
+    "Le bot reste sur ce serveur. Seul le processus de l’agent de cette session s’exécute sur la machine choisie, avec ses fichiers et ses connexions.",
+  "composer.runOn.switchNote":
+    "Un déplacement conserve l’historique. Le travail passe par git quand le dossier est un dépôt git avec un distant. Les processus, onglets du navigateur et fichiers hors de git restent sur l’ancienne machine.",
+  "composer.runOn.busy": "Arrêtez le tour en cours, ou attendez sa fin, avant de déplacer cette session.",
+  "composer.runOn.error": "Impossible de déplacer cette session.",
+  "composer.runOn.moved": "Cette session s’exécute maintenant sur {machine}.",
+  "composer.runOn.workMoved": "Le travail est passé sur la branche {branch}.",
+  "composer.runOn.workNotGit":
+    "Le dossier de travail n’est pas un dépôt git, donc ses fichiers restent sur l’ancienne machine.",
+  "composer.runOn.workNoRemote": "Le dépôt git n’a pas de distant, donc son travail reste sur l’ancienne machine.",
+  "composer.runOn.workFailed": "La nouvelle machine n’a pas pu récupérer la branche {branch}. Récupérez-la à la main.",
 } as const satisfies PartialTranslation<typeof source>;

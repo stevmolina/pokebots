@@ -759,4 +759,16 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "지침 파일을 읽을 수 없어요.",
   "mobile.agent.instructionsFile.loading": "지침 파일을 불러오는 중…",
   "mobile.agent.instructionsFile.unsupported": "이 호스트는 원격 기기에서 지침 파일을 편집할 수 없어요.",
+  "mobile.agent.runOn.title": "실행 위치",
+  "mobile.agent.runOn.home": "이 서버 (홈)",
+  "mobile.agent.runOn.offline": "오프라인",
+  "mobile.agent.runOn.note":
+    "이동해도 기록은 유지돼요. 폴더가 원격(remote)이 있는 git 저장소이면 작업은 git으로 옮겨져요. 프로세스, 브라우저 탭, git 밖의 파일은 이전 컴퓨터에 남아요.",
+  "mobile.agent.runOn.error": "이 세션을 옮기지 못했어요.",
+  "mobile.agent.runOn.busy": "이 세션을 옮기기 전에 현재 턴을 멈추거나 끝날 때까지 기다리세요.",
+  "mobile.agent.runOn.moved": "이 세션은 이제 {machine}에서 실행돼요.",
+  "mobile.agent.runOn.workMoved": "작업이 {branch} 브랜치로 옮겨졌어요.",
+  "mobile.agent.runOn.workNotGit": "작업 폴더가 git 저장소가 아니어서 파일은 이전 컴퓨터에 남아요.",
+  "mobile.agent.runOn.workNoRemote": "git 저장소에 원격이 없어서 작업은 이전 컴퓨터에 남아요.",
+  "mobile.agent.runOn.workFailed": "새 컴퓨터가 {branch} 브랜치를 가져오지 못했어요. 직접 가져와 주세요.",
 } as const satisfies PartialTranslation<typeof source>;

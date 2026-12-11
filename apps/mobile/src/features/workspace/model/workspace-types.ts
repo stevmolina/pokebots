@@ -29,6 +29,7 @@ import type {
   AgentPlanCardSettings,
   AgentProviderId,
   AgentReasoningEffort,
+  AgentSessionPlacements,
   AgentSessionSettings,
   AgentSpeedSettings,
   AgentTask,
@@ -134,6 +135,8 @@ import type {
   SaveWorkflowGraphInput,
   ServerAuditLog,
   ServerNotificationLevel,
+  SessionMachines,
+  SessionPlacementResult,
   SetAgentDefaultChoiceInput,
   SetAgentMemoryInclusionInput,
   SetAgentNotificationLevelInput,
@@ -172,6 +175,7 @@ import type {
   UpdateBrowserProfileInput,
   UpdateRestartMode,
   UpdateRoutineInput,
+  UpdateSessionPlacementInput,
   VaultHostImportResult,
   VaultSaveInput,
   VaultState,
@@ -1229,6 +1233,11 @@ export interface MobileWorkspaceContextValue {
    * and effort. Without it, the model sheet of a thread changes the whole agent.
    */
   canSetThreadRuntime: (serverId: string) => boolean;
+  /**
+   * True when the host advertises `agent-thread-placement-v1`: a session can run its agent process on
+   * another machine. The phone only chooses; it never runs a session.
+   */
+  canChooseSessionMachine: (serverId: string) => boolean;
   /** True when the host advertises `workflows-v1`. The host shows each member the workflows of their agents. */
   canUseWorkflows: (serverId: string) => boolean;
   listWorkflows: (serverId: string) => Promise<WorkflowSummary[]>;
@@ -1283,6 +1292,8 @@ export interface MobileWorkspaceContextValue {
       clientMessageId: string;
       /** The model of the new thread. Send it only with `canSetThreadRuntime`. */
       runtime?: AgentTaskRuntime;
+      /** The machine of the new thread: a runner id. Send it only with `canChooseSessionMachine`. */
+      runOn?: string | null;
     },
     serverId: string,
   ) => Promise<AgentTask>;
@@ -1308,6 +1319,12 @@ export interface MobileWorkspaceContextValue {
   renameAgentThread: (input: AgentTaskInput & { title: string }, serverId: string) => Promise<void>;
   /** Sets the provider, model and effort of one thread, or returns it to its agent. Needs `canSetThreadRuntime`. */
   updateAgentTaskRuntime: (input: UpdateAgentTaskRuntimeInput, serverId: string) => Promise<void>;
+  /** The machines that can run a session of this agent, with the home first. Needs `canChooseSessionMachine`. */
+  loadSessionMachines: (agentId: string, serverId: string) => Promise<SessionMachines>;
+  /** The sessions of this agent that run on a runner. A session it does not name runs on the home. */
+  loadSessionPlacements: (agentId: string, serverId: string) => Promise<AgentSessionPlacements>;
+  /** Moves one session (`taskId` null is the agent's own chat). The host refuses while a turn runs. */
+  updateSessionPlacement: (input: UpdateSessionPlacementInput, serverId: string) => Promise<SessionPlacementResult>;
   /** Deletes a thread, its conversation, its files and its queued messages for good. */
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   /**
@@ -1449,6 +1466,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canAskSideQuestion"
   | "canBranchThreads"
   | "canSetThreadRuntime"
+  | "canChooseSessionMachine"
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"

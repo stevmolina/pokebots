@@ -61,4 +61,14 @@ export const messages = defineMessages("computerUse", {
   "computerUse.remote.terminalHint":
     "They run as you, with your files and logins. Each use shows in this window, and Stop ends it. It turns off when the first switch turns off.",
   "computerUse.remote.terminalUnsupported": "This server needs an update to run commands here",
+  "computerUse.runner.title": "Run bot sessions here",
+  "computerUse.runner.description":
+    "Your bots stay on their server. When you choose this computer in the Run on menu of a chat, the agent process of that chat runs here, with your files and your provider sign-ins. It can run any command as you. Only a server where you are the only member can use it.",
+  "computerUse.runner.switchLabel": "Let my bots on {server} run sessions on this computer",
+  "computerUse.runner.unsupported": "This server needs an update first",
+  "computerUse.runner.offline": "Not connected",
+  "computerUse.runner.error": "Pokebots could not change this setting.",
+  "computerUse.runner.indicatorLabel": "A bot on {server} is running a session here",
+  "computerUse.runner.stopServer": "Stop {server}",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 });

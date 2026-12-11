@@ -24,6 +24,7 @@ import type {
   AgentPendingRuntime,
   AgentReasoningEffort,
   AgentRuntimeSnapshot,
+  AgentSessionPlacements,
   AgentSessionSettings,
   AgentStatus,
   AgentSummary,
@@ -108,6 +109,7 @@ import type {
   SaveSkillSuggestionInput,
   SendMessageInput,
   SentMessageStats,
+  SessionPlacementResult,
   SetAgentHiddenInput,
   SetAgentMemoryInclusionInput,
   SetAgentSessionSettingInput,
@@ -130,6 +132,7 @@ import type {
   UpdateChannelRoutineInput,
   UpdateQueuedMessageInput,
   UpdateRoutineInput,
+  UpdateSessionPlacementInput,
   VoiceLiveEvent,
   VoiceLiveSession,
   VoiceLiveStart,
@@ -296,7 +299,7 @@ import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webho
 import { workflowGenerationError } from "./agent/workflow-generation-error";
 import { confinedWritesAllowed } from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
-import type { AgentProvider } from "./agent-client";
+import type { AgentClient, AgentProvider } from "./agent-client";
 import { AgentComputerApi } from "./agent-computer/agent-computer-api";
 import type { AgentTables } from "./agent-data/agent-tables";
 import {
@@ -317,8 +320,9 @@ import {
   taskTitle,
 } from "./agent-tasks/task-title";
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
-import { agentForThread, agentWithThreadRuntime } from "./agent-tasks/thread-runtime";
+import { agentForThread, agentWithThreadRuntime, ownChatSession } from "./agent-tasks/thread-runtime";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
+import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
@@ -365,6 +369,7 @@ import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
+import type { SessionRunnerPort } from "./session-runner/session-runner-port";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import type { UserBrowsingLog } from "./user-browsing-log";
@@ -736,6 +741,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
+  #sessionRunners: SessionRunnerPort | null = null;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
   readonly #endpoints: CustomEndpoints;
   readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
@@ -1799,7 +1805,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.keepChannelTurnAnswers(turnId);
           const agent = this.#store.get(agentId);
           const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
-          const client = agent ? this.#providers.clientForAgent(agent) : null;
+          // The process that loaded the session, which can run on a runner (`session-runner-v1`).
+          const client =
+            agent && session
+              ? (this.#conversation.loadedClientFor(session.externalSessionId) ?? this.#providers.clientForAgent(agent))
+              : null;
           if (!agent || !session || !client) return "rejected" as const;
           // A turn that waits on a question reads no steer until the question is answered, as in the
           // agent's own chat, so the question closes in the same order as there (#11467).
@@ -2421,6 +2431,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         providerVersion: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.version ?? null,
       },
     });
+  }
+
+  /** See `ProviderRuntime.createSessionRunnerClient`. */
+  createSessionRunnerClient(provider: AgentProvider): AgentClient {
+    return this.#providers.createSessionRunnerClient(provider);
+  }
+
+  /** See `ProviderRuntime.sessionRunnerProviders`. */
+  sessionRunnerProviders(): AgentProvider[] {
+    return this.#providers.sessionRunnerProviders();
   }
 
   getStatus(): AgentStatus {
@@ -6880,6 +6900,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     }
+    // A thread that starts on a runner is placed before its first message can start a turn there.
+    if (input.runOn) {
+      const runOn = input.runOn;
+      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            this.#tasks.discard(task);
+            this.#tasks.changed(task.agentId);
+          }),
+        ),
+      );
+    }
     this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
@@ -7382,6 +7414,150 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (providerChanged) for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
     this.#drain.scheduleDrain(task.agentId);
   }).bind(this);
+
+  /** The runners of the host (`session-runner-v1`), set once its Team API server runs. Null removes them. */
+  setSessionRunners(port: SessionRunnerPort | null): void {
+    this.#sessionRunners = port;
+    this.#providers.setSessionRunners(port);
+  }
+
+  /** The sessions of an agent that run on a runner. A session that is not named runs on this server. */
+  listSessionPlacements(agentId: string): AgentSessionPlacements {
+    const tasks = this.#tasks.snapshot(agentId).tasks;
+    const taskOf = new Map(tasks.map((task) => [task.threadId, task.id]));
+    return {
+      agentId,
+      chat: sessionRunOn(this.#store.database, agentId, null),
+      threads: listThreadRunOn(this.#store.database, agentId).flatMap(({ threadId, runOn }) => {
+        const taskId = taskOf.get(threadId);
+        return taskId ? [{ taskId, runOn }] : [];
+      }),
+    };
+  }
+
+  /**
+   * Moves one session of an agent, its own chat (`taskId` null) or a side thread, to another machine:
+   * this server (`runOn` null) or a runner. The caller has checked who may choose that runner.
+   *
+   * A session that has run before moves as a provider change does: a running turn or a started message
+   * refuses the move, the provider sessions close so the next turn starts with a history handoff, and the
+   * process on the old runner stops. Its work moves through git when its folder is a repository with a
+   * remote: the old machine saves it to `pokebots/session-<id>`, and the new machine fetches that branch.
+   * A save that fails refuses the move, so no work is left behind without notice.
+   */
+  readonly updateSessionPlacement = Effect.fn("AgentService.updateSessionPlacement")(function* (
+    this: AgentService,
+    input: UpdateSessionPlacementInput,
+  ): Effect.fn.Return<SessionPlacementResult, AgentLifecycleFailed> {
+    const agent = yield* lifecycleStep("find agent", () => {
+      const found = this.#store.get(input.agentId);
+      if (!found) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
+      return found;
+    });
+    const task =
+      input.taskId === null
+        ? null
+        : yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId ?? ""));
+    const publicThreadId = task ? task.threadId : agent.threadId;
+    const current = sessionRunOn(this.#store.database, agent.id, task ? task.threadId : null);
+    const target = input.runOn;
+    if (current === target) return { work: "none", branch: null };
+    const busy = () =>
+      task
+        ? this.#mailbox.taskStarted(task.agentId, task.taskId) ||
+          this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId != null ||
+          this.#store.database.readActiveTurnId(task.agentId, task.threadId) !== null
+        : this.#mailbox.chatStarted(agent.id) ||
+          (publicThreadId !== null &&
+            (this.#conversation.loadedExecutionSnapshot(publicThreadId)?.activeTurnId != null ||
+              this.#store.database.readActiveTurnId(agent.id, publicThreadId) !== null));
+    yield* lifecycleStep("validate session placement", () => {
+      if (target !== null) {
+        const runners = this.#sessionRunners;
+        if (!runners) throw new AgentSettingsRefused(sourceText("error.agent.runnerUnknown"));
+        // A Workspace only agent is confined to its workspace here; a runner has no such limit.
+        if (agent.access === "workspace")
+          throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
+        const refusal = runners.refusal(target, agent.id);
+        if (refusal !== null) throw new AgentSettingsRefused(refusal);
+      }
+      if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+    });
+    const sessions =
+      publicThreadId === null
+        ? []
+        : yield* lifecycleStep("read provider sessions", () =>
+            this.#store.database.listProviderSessions(publicThreadId),
+          );
+    let result: SessionPlacementResult = { work: "none", branch: null };
+    const captures: Array<readonly [ProviderSession, string]> = [];
+    if (sessions.length > 0 && publicThreadId !== null) {
+      result = yield* this.#moveSessionWork(agent, task ? task.threadId : ownChatSession(agent.id), current, target);
+      for (const session of sessions.filter((one) => one.state === "active")) {
+        const steps = yield* this.#threads.readWorkSteps(session);
+        if (steps !== null) captures.push([session, steps]);
+      }
+      // The git work and the reads take time, and a message sent in it can start a turn.
+      yield* lifecycleStep("validate session placement", () => {
+        if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+      });
+    }
+    yield* lifecycleStep("store session placement", () => {
+      if (task) setThreadRunOn(this.#store.database, task.threadId, target);
+      else setChatRunOn(this.#store.database, agent.id, target);
+      if (publicThreadId !== null) this.#store.database.deactivateProviderSessions(publicThreadId);
+    });
+    for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
+    if (current !== null && this.#sessionRunners) {
+      const runners = this.#sessionRunners;
+      const session = task ? task.threadId : ownChatSession(agent.id);
+      const client = runners.client(current, session);
+      if (client) yield* this.#providers.stopRunnerClient(client);
+      yield* runners.close(current, session);
+    }
+    if (task) this.#tasks.changed(task.agentId);
+    this.#drain.scheduleDrain(agent.id);
+    return result;
+  }).bind(this);
+
+  /**
+   * Saves the work of a session on its old machine and fetches it on the new one. On this server the
+   * work is the agent's workspace, which the save reads without changing its branch, index or files.
+   */
+  readonly #moveSessionWork = Effect.fn("AgentService.moveSessionWork")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    session: string,
+    from: string | null,
+    to: string | null,
+  ): Effect.fn.Return<SessionPlacementResult, AgentLifecycleFailed> {
+    const runners = this.#sessionRunners;
+    if (!runners) return { work: "none", branch: null };
+    const branch = `pokebots/session-${session.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 100)}`;
+    // An offline runner cannot save its work: its files stay there, and the session moves without them.
+    if (from !== null && runners.refusal(from, agent.id) !== null) return { work: "failed", branch: null };
+    const pushed = yield* runners
+      .pushWork(from, { agentId: agent.id, threadId: session, folder: agent.workspacePath, branch })
+      .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "save session work", cause })));
+    if (pushed.state === "not-git" || pushed.state === "no-remote") return { work: pushed.state, branch: null };
+    if (pushed.state === "failed" || pushed.remoteUrl === null)
+      return yield* new AgentLifecycleFailed({
+        operation: "save session work",
+        cause: new AgentSettingsRefused(
+          sourceText("error.agent.workPushFailed", { reason: pushed.message ?? "git push failed" }),
+        ),
+      });
+    const fetched = yield* runners
+      .fetchWork(to, {
+        agentId: agent.id,
+        threadId: session,
+        folder: agent.workspacePath,
+        remoteUrl: pushed.remoteUrl,
+        branch,
+      })
+      .pipe(Effect.catch(() => Effect.succeed({ state: "failed" as const, message: null })));
+    return { work: fetched.state === "moved" ? "moved" : "failed", branch };
+  });
 
   /** The member's read mark of each open side thread of the agent, at most `AGENT_THREAD_READS_LIMIT`. */
   listTaskReads(agentId: string, memberId: string, options?: ConversationMarkerExclusions): AgentTaskReadState[] {
@@ -8172,9 +8348,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }
       }
     }
-    const client = yield* lifecycleStep("find interrupt provider", () =>
-      this.#providers.requireReadyClientForAgent(agent),
-    );
     const snapshot = [...this.#conversation.activeSnapshots()].find(
       ([id, snapshot]) => id === agentId && snapshot.activeTurnId === turnId,
     )?.[1];
@@ -8185,6 +8358,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const targetThreadId = executionThreadId ?? snapshot?.threadId;
     const session = this.#runningSession(agent, targetThreadId);
     if (!session) return false;
+    // The process that loaded the session: a side thread's own provider, or a runner (`session-runner-v1`).
+    const loaded = this.#conversation.loadedClientFor(session);
+    const client =
+      loaded ??
+      (yield* lifecycleStep("find interrupt provider", () => this.#providers.requireReadyClientForAgent(agent)));
     this.#images.interrupt(agentId, session, turnId);
     yield* client
       .request("turn/interrupt", { threadId: session, turnId }, decodeRecordResponse)
@@ -8223,8 +8401,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const turnId = snapshot.activeTurnId;
       if (!snapshot.threadId || !turnId) continue;
       const agent = this.#store.get(agentId);
-      const client = agent ? this.#providers.clientForAgent(agent) : null;
       const session = agent ? this.#runningSession(agent, snapshot.threadId) : undefined;
+      const client =
+        agent && session
+          ? (this.#conversation.loadedClientFor(session) ?? this.#providers.clientForAgent(agent))
+          : null;
       if (!client || !session) continue;
       this.#images.interrupt(agentId, session, turnId);
       requests.push(

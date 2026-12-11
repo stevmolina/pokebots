@@ -186,4 +186,21 @@ export const messages = {
   "composer.token.thread": "Wątek {name}",
   "composer.token.unavailableTab": "Zamknięta karta przeglądarki {name}",
   "composer.token.unavailableThread": "Niedostępny wątek {name}",
+  "composer.runOn.label": "Uruchom na",
+  "composer.runOn.menuTitle": "Uruchom tę sesję na",
+  "composer.runOn.home": "Ten serwer (główny)",
+  "composer.runOn.offline": "Offline",
+  "composer.runOn.current": "Działa na: {machine}",
+  "composer.runOn.note":
+    "Bot zostaje na tym serwerze. Tylko proces agenta tej sesji działa na wybranym komputerze, z jego plikami i logowaniami.",
+  "composer.runOn.switchNote":
+    "Przeniesienie zachowuje historię. Praca przechodzi przez git, gdy folder jest repozytorium git ze zdalnym repozytorium. Procesy, karty przeglądarki i pliki spoza git zostają na starym komputerze.",
+  "composer.runOn.busy": "Zatrzymaj turę albo poczekaj, aż się zakończy, zanim przeniesiesz tę sesję.",
+  "composer.runOn.error": "Nie udało się przenieść tej sesji.",
+  "composer.runOn.moved": "Ta sesja działa teraz na: {machine}.",
+  "composer.runOn.workMoved": "Praca przeniesiona na gałąź {branch}.",
+  "composer.runOn.workNotGit": "Folder pracy nie jest repozytorium git, więc jego pliki zostają na starym komputerze.",
+  "composer.runOn.workNoRemote":
+    "Repozytorium git nie ma zdalnego repozytorium, więc jego praca zostaje na starym komputerze.",
+  "composer.runOn.workFailed": "Nowy komputer nie mógł pobrać gałęzi {branch}. Pobierz ją ręcznie.",
 } as const satisfies PartialTranslation<typeof source>;

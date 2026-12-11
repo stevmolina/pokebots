@@ -56,6 +56,17 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       return next;
     });
   }
+  /** The runner that the new session of an agent starts on, when the person picked one before the first message. */
+  const [draftRunOns, setDraftRunOns] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const draftRunOn = (agentId: string): string | null => draftRunOns().get(agentId) ?? null;
+  function setDraftRunOn(agentId: string, runOn: string | null): void {
+    setDraftRunOns((current) => {
+      const next = new Map(current);
+      if (runOn) next.set(agentId, runOn);
+      else next.delete(agentId);
+      return next;
+    });
+  }
   /** Threads that wait for the end of their Undo time before the delete. */
   const [hidden, setHidden] = createFreshSignal<ReadonlySet<string>>(new Set());
   /** The message that a side thread scrolls to when it shows, after a click on "Branched from". */
@@ -391,13 +402,20 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     }
     const stillOpen = activeId(agentId) === DRAFT_THREAD_ID;
     setDraftRuntime(agentId, null);
+    setDraftRunOn(agentId, null);
     setDraft(agentId, false);
     writeTabs(agentId, { active: stillOpen ? startedId : storedTabs(agentId).active });
   }
 
   /** The first message of a new session starts the thread, which takes its place as the main session. */
   async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {
-    const started = await tasks.startTask(agentId, text, attachmentDraftIds, draftRuntime(agentId) ?? undefined);
+    const started = await tasks.startTask(
+      agentId,
+      text,
+      attachmentDraftIds,
+      draftRuntime(agentId) ?? undefined,
+      draftRunOn(agentId),
+    );
     if (!started) return false;
     activateStartedDraft(agentId, started.id);
     return true;
@@ -416,6 +434,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       attachmentDraftIds,
       clientMessageId,
       draftRuntime(agentId) ?? undefined,
+      draftRunOn(agentId),
     );
     if ("error" in result) return result;
     activateStartedDraft(agentId, result.task.id);
@@ -513,6 +532,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     deliverDraft,
     draftRuntime,
     setDraftRuntime,
+    draftRunOn,
+    setDraftRunOn,
     runQueuedMessage,
     branch,
     openAt,

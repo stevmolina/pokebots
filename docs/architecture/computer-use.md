@@ -304,6 +304,90 @@ Use grants: without them the app offers the computer for the terminal tools alon
 
 `scripts/remote-computer-terminal-e2e.ts` drives the host, the app client and the terminal together.
 
+### Bot sessions on a member's own computer
+
+`session-runner-v1` lets a bot on a joined server run the agent process of one session on the computer of the member
+who owns that bot. The bot stays on its home server. The choice is per session and is made in the "Run on" menu (see
+[Run on](agents.md#run-on)). This section is the runner side. The member turns it on in the desktop app, per
+joined server, under Settings > Computer Use > "Let my bots on <server> run sessions on this computer". The
+switch is stored in `servers.json` of that computer (`sessionRunnerServerIds`) and starts off. Leaving the server
+turns it off.
+
+```mermaid
+flowchart LR
+  A[Agent turn on the home] -->|session-runner-call event| B[SessionRunnerHost]
+  B --> C[Member's desktop app]
+  C -->|provider CLI, own sign-ins| D[Work folder of the session]
+  C -->|POST out| B
+```
+
+- **Desktop app** (`SessionRunnerClient`, `src/main/session-runner-client.ts`). While the switch is on and the
+  server is connected, it posts `state` with a runner id, the computer name and the providers it can start. It
+  repeats `state` every 30 seconds. The app keeps a random UUID in the file `session-runner-id` of the app data
+  folder. Each server gets a different runner id, made from that UUID and the server id with SHA-256. So the
+  operator of one server cannot learn the id that another server uses. Each `session-runner-call` names a session key. `open` starts the provider CLI
+  on this computer with this computer's own sign-ins. Enable this switch only for a server you trust to direct
+  a provider with full access on this computer. Later calls send provider requests and answers. The app sends
+  the replies, the provider's notifications and requests, redacted stderr lines and the end of the process to
+  `out`. A call from a server whose switch is off is refused. When the connection closes, the app ends the
+  provider processes for that server and keeps the switch on so the computer can reconnect.
+- **History handoff.** When a session moves, the desktop can return rendered work steps for the provider
+  thread it opened for that session. The home stores them with the history for the next turn. The desktop
+  checks the provider thread ID against the open session before it reads the steps.
+- **Work folder.** The provider runs in `~/Pokebots/Sessions/<server id>/<agent id>/<session>`, made with mode
+  0700. Each part is limited to letters, digits, `_` and `-`, and ends with a short hash of the id, so two ids
+  never share a folder. One server can run at most 16 sessions on a computer at the same time.
+- **What a request may carry** (`src/backend/session-runner/runner-requests.ts`, applied on both ends). Only
+  session methods run on a runner: start, resume, read and compact a thread, and start, steer and interrupt a turn.
+  The home and the app both refuse other methods, such as the provider's sign-in, its configuration or its
+  commands. In `thread/start` and `thread/resume`, the home removes every MCP server, every parameter with "mcp"
+  in its name, the environment, the agent and thread ids, `workspaceOnly` and `excludedFolders`. Of the Codex
+  configuration, only the tool, feature and prompt settings stay. MCP servers, environment variables, model
+  providers, `notify` and the sandbox folders of the home stay on the home. So the runner never receives the keys
+  of the home, and the home cannot send the runner's sign-in to another address. The home also does not read or
+  write the Codex configuration file of the runner.
+- **What the app changes in a request** (`src/main/session-runner-params.ts`). The app applies the same filter. It
+  sets the working folder of each request and the writable roots to the work folder, turns Computer Use off, and
+  replaces each file of the home with a short note. A request whose parameters are not an object is refused. The
+  provider gets none of the computer's own MCP servers, its Claude Code setup or its claude.ai connectors.
+- **Host** (`SessionRunnerHost`, `src/main/session-runner-host.ts`). The host offers a runner only for the agents
+  that its member manages, and only while that member is the only enabled member of the server. This is the rule
+  of `remote-computer-use-v1`. The host checks the rule again at each call. So when a second member joins, or the
+  agent's access changes, the next call ends the session on the runner. A Workspace only agent never starts on a
+  runner. A runner id belongs to the member who announced it first. Another member who
+  announces the same id gets 409. Each call goes to the event connections of the session that sent `state`, and a
+  message back is taken only from the same member and session. A server never sees a runner that is enabled only
+  for another server, because each server has its own switch and its own `state`. The host keeps the runners it
+  saw (id, member, name) in `session-runners-v1.json` in the app data folder, at most 64, so that an offline
+  runner shows as offline after a restart. Whether a runner is online is kept in memory. A runner that sends no
+  `state` for 90 seconds, or whose event connections close, goes offline: the waiting calls fail and the sessions
+  on it end with a clear error.
+- **Indicator and Stop.** While a session of a server runs on this computer, the window shows a dot with "A bot on
+  <server> is running a session here" (`SessionRunnerIndicator.tsx`) and the agent cursor and rim of Computer Use
+  count it as a running turn. Its menu lists each server with Stop. Stop ends the sessions of that server at once
+  and turns its switch off. Settings shows the same Stop.
+  When the first session of a server starts here, the desktop app also shows a system notification.
+
+#### Moving the work of a session
+
+`src/main/session-runner-work.ts` moves a work folder through git. It uses no shell and no prompt
+(`GIT_TERMINAL_PROMPT=0`), and git may use only HTTPS and SSH. Fetch refuses an address with a query, a
+fragment, a host that starts with `-`, or credentials. An SSH login name is allowed.
+
+- **Save** (`work-push`). The folder must be the top of a git repository that has an `origin` remote. Each file
+  in the folder that `.gitignore` does not exclude goes to that remote, also a file that git does not track yet. The app
+  builds a commit from the folder with a temporary index, so the user's index, branch and files stay as they are. It
+  pushes that commit to the branch `pokebots/session-<session>` of `origin`. It removes a user name or password
+  from an HTTPS address and a password from an SSH address before it sends the address to the new machine.
+  A folder that is not a repository answers `not-git`. A repository with no usable remote answers `no-remote`.
+- **Fetch on a runner** (`work-fetch`). An empty or missing folder is cloned from that branch. A repository is
+  fetched, and the branch is checked out only when the folder has no changes. A folder with files that git does not
+  hold, or with changes, is not changed, and the answer is `failed`. The person then fetches the branch by hand.
+- **Fetch on the home.** The home only fetches the branch into a branch of the same name in the agent's workspace.
+  It does not check anything out, because the sessions of the agent share that workspace.
+
+Both machines need their own git sign-in for the remote. Pokebots never sends git credentials between them.
+
 ## Remote desktop permission checks and live tests
 
 `RemoteScreenGateway` owns setup checks and live-test session ownership. The optional

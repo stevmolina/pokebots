@@ -35,4 +35,6 @@ export const messages = {
   "notification.welcome": "Pokebots יודיע לך כאן כשסוכן יזדקק לך.",
   "notification.toast.region": "התראות",
   "notification.toast.close": "סגירת ההתראה",
+  "notification.sessionRunner.title": "בוט ב-{server} מריץ שיחה כאן",
+  "notification.sessionRunner.body": "כדי לעצור, לחצו על עצירה בחלון Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

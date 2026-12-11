@@ -9,6 +9,7 @@ import type { CuaDriverRuntime } from "../cua-driver-runtime";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import type { RemoteComputerClient } from "../remote-computer-client";
 import type { RemoteServerManager } from "../remote-server-manager";
+import type { SessionRunnerClient } from "../session-runner-client";
 import { parseMacPermission } from "./app-inputs";
 import { eventHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
@@ -26,10 +27,16 @@ export interface ComputerUseIpcDependencies {
   /** The switches of the joined servers. Null where this app joins no server. */
   remoteServers: Pick<
     RemoteServerManager,
-    "remoteComputerServers" | "setRemoteComputerServer" | "setRemoteComputerTerminal"
+    | "remoteComputerServers"
+    | "setRemoteComputerServer"
+    | "setRemoteComputerTerminal"
+    | "sessionRunnerServers"
+    | "setSessionRunnerServer"
   > | null;
   /** The agents of joined servers that use this computer now. Null on a server. */
   remoteComputers: Pick<RemoteComputerClient, "sessions" | "stop" | "resume" | "reconcile"> | null;
+  /** The bots of joined servers that run sessions on this computer now. Null on a server. */
+  sessionRunner: Pick<SessionRunnerClient, "sessions" | "stop" | "resume" | "reconcile"> | null;
 }
 
 /**
@@ -52,10 +59,12 @@ export function computerUseIpcHandlers({
   permissionHelp,
   remoteServers,
   remoteComputers,
+  sessionRunner,
 }: ComputerUseIpcDependencies): Pick<IpcGroupHandlers, "computerUse"> {
   const state = () => runCauseEffect(cuaDriver.state());
   // A server offers nothing: it has no person at its screen to see the agent work.
   const servers = () => (remoteServers && remoteComputers ? remoteServers.remoteComputerServers() : []);
+  const runnerServers = () => (remoteServers && sessionRunner ? remoteServers.sessionRunnerServers() : []);
   return {
     computerUse: {
       getState: handler(state),
@@ -98,6 +107,19 @@ export function computerUseIpcHandlers({
       getRemoteSessions: handler(async () => remoteComputers?.sessions() ?? []),
       stopRemoteSession: payloadHandler(parseRemoteComputerServerId, async (serverId) => {
         if (remoteComputers) await runCauseEffect(remoteComputers.stop(serverId));
+      }),
+      listSessionRunnerServers: handler(async () => runnerServers()),
+      setSessionRunnerServer: payloadHandler(parseSetRemoteComputerServerInput, async ({ serverId, enabled }) => {
+        if (!remoteServers || !sessionRunner) throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+        await runCauseEffect(remoteServers.setSessionRunnerServer(serverId, enabled));
+        // The user's own switch is the newest answer, also after a Stop whose write failed.
+        if (enabled) sessionRunner.resume(serverId);
+        else sessionRunner.reconcile();
+        return runnerServers();
+      }),
+      getSessionRunnerSessions: handler(async () => sessionRunner?.sessions() ?? []),
+      stopSessionRunnerSessions: payloadHandler(parseRemoteComputerServerId, async (serverId) => {
+        if (sessionRunner) await runCauseEffect(sessionRunner.stop(serverId));
       }),
     },
   };

@@ -20,6 +20,7 @@ import { AgentSpeedField } from "@/features/agents/components/agent-host-fields"
 import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
+import { offeredMachines } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
@@ -96,6 +97,15 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
       : (taskList.data?.tasks.find((task) => task.id === taskId)?.runtime ?? null);
   // What the sheet shows as chosen: the thread's own model, else the agent's.
   const run = ownRuntime ?? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
+  // The Run on row shows only when the server grants it and a computer besides the home can run a session.
+  const placementScope = available && workspace.canChooseSessionMachine(serverId);
+  const machines = useQuery({
+    queryKey: queryKeys.sessionMachines(queryScope, serverId, agent.id),
+    queryFn: () => workspace.loadSessionMachines(agent.id, serverId),
+    enabled: placementScope,
+    retry: false,
+  });
+  const showRunOn = placementScope && offeredMachines(machines.data?.machines).length > 0;
   const [saving, setSaving] = useState(false);
   // One save at a time: a second tap before the first answer does nothing.
   const pending = useRef(false);
@@ -319,6 +329,21 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
             {searching && !hasRows ? <SettingsNote>{t("mobile.agent.calmModel.noMatches")}</SettingsNote> : null}
           </>
         )}
+        {showRunOn ? (
+          <SettingsSection>
+            <SettingsRow
+              onPress={() => {
+                void haptics.impact("soft");
+                router.push({
+                  pathname: "/agent-info/[agentId]/run-on",
+                  params: { agentId: agent.id, serverId: agent.serverId, ...(taskId ? { taskId } : {}) },
+                });
+              }}
+            >
+              <Typography.Paragraph>{t("mobile.agent.runOn.title")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
         <SettingsSection>
           <SettingsRow
             onPress={() => {

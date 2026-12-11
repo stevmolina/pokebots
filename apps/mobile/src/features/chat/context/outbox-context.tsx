@@ -24,6 +24,7 @@ import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
+import { draftRunOn, setDraftRunOn } from "../model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
 import type { OutboxMessage } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
@@ -230,8 +231,14 @@ async function deliverTaskMessage(
         if (taskId === null) {
           // A model picked for this new thread goes with its start, on a host that keeps it.
           const runtime = workspace.canSetThreadRuntime(serverId) ? draftThreadRuntime(serverId, agentId) : undefined;
-          const task = await workspace.startAgentTask(runtime ? { ...input, runtime } : input, serverId);
+          // So does the machine picked in the Run on sheet, on a host that can place sessions.
+          const runOn = workspace.canChooseSessionMachine(serverId) ? draftRunOn(serverId, agentId) : undefined;
+          const task = await workspace.startAgentTask(
+            { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
+            serverId,
+          );
           if (runtime) setDraftThreadRuntime(serverId, agentId, null);
+          if (runOn) setDraftRunOn(serverId, agentId, null);
           addStartedTask(queryClient, scope, serverId, task);
           return { messageId: task.id };
         }

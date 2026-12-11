@@ -247,6 +247,7 @@ export function ConversationThread() {
         {extras.aboveComposer()}
       </>
     ),
+    below: surface.below(),
     notices: (
       <>
         {surface.waitsCard()}

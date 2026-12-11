@@ -911,6 +911,7 @@ export function ConversationComposer() {
             </div>
           </div>
         </div>
+        {surface.below()}
       </div>
     );
   }

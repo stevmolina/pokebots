@@ -846,6 +846,59 @@ cannot see it. The channel threads of the agent
 turn also carries its own self-contained context packet. The instance transfer file keeps `taskLimit`, and its server
 preferences keep the host turn limits.
 
+### Run on
+
+One agent can run its sessions on more than one machine. The agent lives on one **home** server. That server
+keeps its chats, memories, instructions, routines and history. A **session** is the agent's own chat
+(`chat:<agentId>`, `ownChatSession` in `src/backend/agent-tasks/thread-runtime.ts`) or one side thread. Each
+session can choose the machine that runs its agent process. The person chooses it in the "Run on" menu under the
+message box (`packages/ui/src/features/conversation/ComposerRunOn.tsx`). A **runner** is the Pokebots desktop app
+of a member who joined the server. The optional `agent-thread-placement-v1` capability
+(`packages/contracts/src/team-protocol/agent-thread-placement-v1.ts`, host route `routeAgentThreadPlacement` in
+`src/main/team-api/route-agent-thread-placement.ts`) lets a desktop, the web client or the phone choose and switch
+the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-on-a-members-own-computer).
+
+- **Storage.** Migration 0067 (`src/backend/migrations/0067-session-placement.ts`) adds the nullable column `run_on`
+  to `projection_agent_threads` (a side thread) and to `projection_agents` (the own chat). NULL means the home.
+  Any other value is a runner id. The helpers are in `src/backend/agent-threads/session-placement.ts`.
+  `src/backend/session-placement-migration.test.ts` tests the migration.
+- **Turns.** `agentForThread` (`src/backend/agent-tasks/thread-runtime.ts`) lays the placement over the agent as
+  `sessionRunner`. `ProviderRuntime` (`src/backend/agent/provider-runtime.ts`) reads it through
+  `sessionPlacementOf` and gives the turn a `RemoteSessionClient`
+  (`src/backend/session-runner/remote-session-client.ts`) in place of a local provider process. The client sends the
+  provider protocol of the session to the runner and receives the replies and notifications back. The home still
+  runs the OpenBot tools (the dynamic tools), approvals and the conversation store. A routine run and a session
+  with no thread, such as a channel or a messaging conversation, always run on the home.
+- **No silent fallback.** The home never starts the provider for a session that has a runner. When the runner is
+  offline, or may no longer run that agent, the turn fails with a clear sentence (`SessionRunnerHost.refusal`). The
+  menu shows an offline runner greyed out.
+- **Who may choose a runner.** Only the member who owns the runner, only for an agent that member manages, and only
+  on a server where that member is the only enabled member. An agent at the Workspace only level cannot use a
+  runner, because a runner has no such limit (`error.agent.runnerNeedsFullAccess`). Any member who can chat with the
+  agent can return a session to the home.
+- **Switch.** `AgentService.updateSessionPlacement` (`src/backend/agent-service.ts`) moves one session. The check
+  is per session. A session that runs a turn, or has a message that already started, refuses the move (409). A move
+  closes the provider sessions of the session, so the next turn starts with the history handoff that a provider
+  change uses. The process on the old runner stops.
+- **Work.** The work moves through git, only for a session that has run before. `#moveSessionWork` asks the old
+  machine to save its work folder, and then asks the new machine to fetch it. The answer says how it went
+  (`SessionWorkMove`: `moved`, `not-git`, `no-remote`, `failed`, `none`). A failed save refuses the move. A save from
+  a runner that is offline is skipped, and the answer is `failed`. On the home, the work is the agent's workspace.
+  Processes, browser tabs and files that git does not hold do not move. The git steps are in
+  [Computer Use](computer-use.md#bot-sessions-on-a-members-own-computer).
+- **Start.** `POST /v1/agent-thread-placement/start` starts a side thread that runs on `runOn` from its first
+  turn. It takes the optional runtime of `agent-thread-runtime-v1`. If the placement fails, the host discards the
+  new thread.
+- **Limits.** An attachment of the home (an image or a file) is not available on the runner. The runner replaces it
+  with a short note. The model list that the menu shows is the home's list. The handoff after a switch carries the
+  messages of the session, but not the tool steps of a session that ran on a runner, because the home cannot read
+  the provider history there. The runner's provider gets no MCP servers, so it uses only the OpenBot tools and its
+  own built-in tools. Voice and other methods outside a session do not run on a runner.
+
+`scripts/session-runner-e2e.ts`, `scripts/session-runner-switch-e2e.ts` and
+`scripts/session-runner-isolation-e2e.ts` test the runner, the switch and the isolation between servers. Run them
+with `bun run test:session-runner`, `test:session-runner-switch` and `test:session-runner-isolation`.
+
 ## Deleted chat messages
 
 `AgentService.deleteConversationMessage` (`src/backend/agent/message-deletion.ts`) deletes one shown

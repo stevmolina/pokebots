@@ -188,4 +188,22 @@ export const messages = {
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Scheda del browser {name} chiusa",
   "composer.token.unavailableThread": "Thread {name} non disponibile",
+  "composer.runOn.label": "Esegui su",
+  "composer.runOn.menuTitle": "Esegui questa sessione su",
+  "composer.runOn.home": "Questo server (principale)",
+  "composer.runOn.offline": "Offline",
+  "composer.runOn.current": "Esegue su {machine}",
+  "composer.runOn.note":
+    "Il bot resta su questo server. Solo il processo dell'agente di questa sessione viene eseguito sulla macchina scelta, con i suoi file e i suoi accessi.",
+  "composer.runOn.switchNote":
+    "Lo spostamento conserva la cronologia. Il lavoro si sposta tramite git quando la cartella è un repository git con un remote. Processi, schede del browser e file fuori da git restano sulla vecchia macchina.",
+  "composer.runOn.busy": "Interrompi il turno o aspetta che finisca prima di spostare questa sessione.",
+  "composer.runOn.error": "Impossibile spostare questa sessione.",
+  "composer.runOn.moved": "Questa sessione ora viene eseguita su {machine}.",
+  "composer.runOn.workMoved": "Il lavoro è stato spostato sul ramo {branch}.",
+  "composer.runOn.workNotGit":
+    "La cartella di lavoro non è un repository git, quindi i suoi file restano sulla vecchia macchina.",
+  "composer.runOn.workNoRemote":
+    "Il repository git non ha un remote, quindi il suo lavoro resta sulla vecchia macchina.",
+  "composer.runOn.workFailed": "La nuova macchina non è riuscita a scaricare il ramo {branch}. Scaricalo a mano.",
 } as const satisfies PartialTranslation<typeof source>;

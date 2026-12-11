@@ -20,6 +20,7 @@ import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
+import { ConversationRunOn } from "./ConversationRunOn";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -294,6 +295,9 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               settingLinkCard(message) ??
               liveViewCard(message)
             }
+            surface={{
+              below: <ConversationRunOn agentId={current().agent.id} placement={current().thread.placement} />,
+            }}
             aboveComposer={extras.aboveComposer()}
             belowTitle={extras.belowTitle()}
             olderMessages={current().thread.olderMessages}

@@ -850,4 +850,18 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "Nie udało się odczytać pliku instrukcji.",
   "mobile.agent.instructionsFile.loading": "Wczytywanie pliku instrukcji…",
   "mobile.agent.instructionsFile.unsupported": "Ten host nie może edytować pliku instrukcji ze zdalnego urządzenia.",
+  "mobile.agent.runOn.title": "Uruchom na",
+  "mobile.agent.runOn.home": "Ten serwer (główny)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "Przeniesienie zachowuje historię. Praca przechodzi przez git, gdy folder jest repozytorium git ze zdalnym repozytorium. Procesy, karty przeglądarki i pliki spoza git zostają na starym komputerze.",
+  "mobile.agent.runOn.error": "Nie udało się przenieść tej sesji.",
+  "mobile.agent.runOn.busy": "Zatrzymaj turę albo poczekaj, aż się zakończy, zanim przeniesiesz tę sesję.",
+  "mobile.agent.runOn.moved": "Ta sesja działa teraz na: {machine}.",
+  "mobile.agent.runOn.workMoved": "Praca przeniesiona na gałąź {branch}.",
+  "mobile.agent.runOn.workNotGit":
+    "Folder pracy nie jest repozytorium git, więc jego pliki zostają na starym komputerze.",
+  "mobile.agent.runOn.workNoRemote":
+    "Repozytorium git nie ma zdalnego repozytorium, więc jego praca zostaje na starym komputerze.",
+  "mobile.agent.runOn.workFailed": "Nowy komputer nie mógł pobrać gałęzi {branch}. Pobierz ją ręcznie.",
 } as const satisfies PartialTranslation<typeof source>;

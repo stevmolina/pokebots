@@ -47,6 +47,7 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { RemoteComputerSettings } from "../computer-use/RemoteComputerSettings";
+import { SessionRunnerSettings } from "../computer-use/SessionRunnerSettings";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import { licenseContactUs, trackLicenseEvent } from "./license-analytics";
 import { createNotificationLevelsStore } from "./notification-levels-store";
@@ -440,6 +441,7 @@ export function SettingsModal(props: SettingsModalProps) {
         <TabPanel tab="computer-use">
           <ComputerUseSetup variant="settings" />
           <RemoteComputerSettings />
+          <SessionRunnerSettings />
         </TabPanel>
 
         <TabPanel tab="profile" class="profile-panel">

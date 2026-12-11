@@ -43,4 +43,14 @@ export const messages = {
   "computerUse.help.revealFailed": "تعذّر إظهار التطبيق في Finder.",
   "computerUse.help.dragFailed": "تعذّر سحب التطبيق.",
   "computerUse.highlight.working": "يعمل Pokebots في {title}",
+  "computerUse.runner.title": "شغّل جلسات البوت هنا",
+  "computerUse.runner.description":
+    "تبقى بوتاتك على خادمها. عندما تختار هذا الكمبيوتر من قائمة التشغيل على في محادثة، تعمل عملية الوكيل لتلك المحادثة هنا، بملفاتك وتسجيلات دخولك لدى المزودين. ويمكنها تنفيذ أي أمر باسمك. لا يمكن استخدام هذا إلا على خادم أنت عضوه الوحيد.",
+  "computerUse.runner.switchLabel": "السماح لبوتاتي على {server} بتشغيل الجلسات على هذا الكمبيوتر",
+  "computerUse.runner.unsupported": "يحتاج هذا الخادم إلى تحديث أولًا",
+  "computerUse.runner.offline": "غير متصل",
+  "computerUse.runner.error": "تعذر على Pokebots تغيير هذا الإعداد.",
+  "computerUse.runner.indicatorLabel": "يشغّل بوت على {server} جلسة هنا",
+  "computerUse.runner.stopServer": "إيقاف {server}",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

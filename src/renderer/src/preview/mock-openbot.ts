@@ -184,6 +184,8 @@ import {
   type RoutineSchedule,
   type SendMessageInput,
   type ServerAuditEntry,
+  type SessionRunnerServer,
+  type SessionRunnerSession,
   type SetAgentAvatarInput,
   type SetMessageReactionInput,
   type SharedTable,
@@ -475,6 +477,10 @@ function mockWorkspaceDirectory(path: string): WorkspaceDirectory {
 }
 
 /** Fonts that most Macs have, so the preview draws each choice in its real font. */
+/** Where each preview session runs. */
+const previewChatPlacements = new Map<string, string | null>();
+const previewThreadPlacements = new Map<string, string | null>();
+
 const STORY_INSTALLED_FONTS = [
   "Al Bayan",
   "Arial",
@@ -544,6 +550,28 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       terminalEnabled: false,
     },
   ];
+  let sessionRunnerServers: SessionRunnerServer[] = [
+    { serverId: "server-team", serverName: "Team server", enabled: false, supported: true, connected: true },
+    { serverId: "server-old", serverName: "Studio server", enabled: false, supported: false, connected: true },
+  ];
+  let sessionRunnerSessions: SessionRunnerSession[] = [];
+  const sessionRunnerServerListeners = new Set<(servers: SessionRunnerServer[]) => void>();
+  const sessionRunnerSessionListeners = new Set<(sessions: SessionRunnerSession[]) => void>();
+  const emitSessionRunners = () => {
+    for (const listener of sessionRunnerServerListeners) listener(clone(sessionRunnerServers));
+    for (const listener of sessionRunnerSessionListeners) listener(clone(sessionRunnerSessions));
+  };
+  const previewRunnerSession = (serverId: string): SessionRunnerSession => ({
+    serverId,
+    serverName: sessionRunnerServers.find((server) => server.serverId === serverId)?.serverName ?? serverId,
+    sessionKey: `preview-${serverId}`,
+    agentName: "Atlas",
+    title: "Fix the sign-in tests",
+    provider: "claude",
+    workFolder: "~/dev/app",
+    startedAt: Date.now() - 4 * 60_000,
+    busy: true,
+  });
   const computerUseState = (): ComputerUseState => {
     const permissions = (["screen-recording", "accessibility"] as const).map((id) => ({
       id,
@@ -1595,6 +1623,35 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       getRemoteSessions: async () => [],
       stopRemoteSession: async () => undefined,
       onRemoteSessions: () => () => undefined,
+      // Two joined servers: one that lets its bots run sessions here, and one that is not updated.
+      listSessionRunnerServers: async () => clone(sessionRunnerServers),
+      setSessionRunnerServer: async ({ serverId, enabled }) => {
+        sessionRunnerServers = sessionRunnerServers.map((server) =>
+          server.serverId === serverId ? { ...server, enabled } : server,
+        );
+        // A bot of an enabled server runs one session here, so the settings and the indicator have something to show.
+        sessionRunnerSessions = sessionRunnerSessions.filter((session) => enabled || session.serverId !== serverId);
+        if (enabled && !sessionRunnerSessions.some((session) => session.serverId === serverId))
+          sessionRunnerSessions = [...sessionRunnerSessions, previewRunnerSession(serverId)];
+        emitSessionRunners();
+        return clone(sessionRunnerServers);
+      },
+      onSessionRunnerServers: (listener) => {
+        sessionRunnerServerListeners.add(listener);
+        return () => sessionRunnerServerListeners.delete(listener);
+      },
+      getSessionRunnerSessions: async () => clone(sessionRunnerSessions),
+      stopSessionRunnerSessions: async (serverId) => {
+        sessionRunnerServers = sessionRunnerServers.map((server) =>
+          server.serverId === serverId ? { ...server, enabled: false } : server,
+        );
+        sessionRunnerSessions = sessionRunnerSessions.filter((session) => session.serverId !== serverId);
+        emitSessionRunners();
+      },
+      onSessionRunnerSessions: (listener) => {
+        sessionRunnerSessionListeners.add(listener);
+        return () => sessionRunnerSessionListeners.delete(listener);
+      },
     },
     openExternal: async () => undefined,
     // A preview user who has used OpenBot for a while, so the social toast can show.
@@ -3494,6 +3551,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       startTask: async (input) => {
         const task = createTask(input.agentId, input.text);
+        if (input.runOn) previewThreadPlacements.set(`${input.agentId}\n${task.id}`, input.runOn);
         runTaskTurn(task, input.text);
         return clone(task);
       },
@@ -3586,6 +3644,29 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const task = findTask(input.agentId, input.taskId);
         Object.assign(task, { title: input.title, updatedAt: new Date().toISOString() });
         emitTasks(input.agentId);
+      },
+      // The preview shows this server, one computer that is on, and one that is off.
+      listSessionMachines: async (agentId) => ({
+        agentId,
+        machines: [
+          { id: "home", name: "", kind: "home", online: true },
+          { id: "preview-laptop", name: "MacBook Pro", kind: "computer", online: true },
+          { id: "preview-desktop", name: "Studio PC", kind: "computer", online: false },
+        ],
+      }),
+      listSessionPlacements: async (agentId) => ({
+        agentId,
+        chat: previewChatPlacements.get(agentId) ?? null,
+        threads: [...previewThreadPlacements].flatMap(([key, runOn]) =>
+          key.startsWith(`${agentId}\n`) && runOn !== null ? [{ taskId: key.slice(agentId.length + 1), runOn }] : [],
+        ),
+      }),
+      updateSessionPlacement: async (input) => {
+        if (input.runOn === "preview-desktop")
+          throw new Error(sourceText("error.agent.runnerOffline", { machine: "Studio PC" }));
+        if (input.taskId === null) previewChatPlacements.set(input.agentId, input.runOn);
+        else previewThreadPlacements.set(`${input.agentId}\n${input.taskId}`, input.runOn);
+        return { work: "moved", branch: "pokebots/session-preview" };
       },
       updateTaskRuntime: async (input) => {
         const task = findTask(input.agentId, input.taskId);

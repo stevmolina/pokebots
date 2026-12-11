@@ -1,4 +1,5 @@
 import { type AgentSummary, type AgentTaskRuntime, isAgentTaskRuntime } from "@pokebots/contracts/ipc";
+import { sessionRunOn } from "../agent-threads/session-placement";
 import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 
@@ -47,11 +48,59 @@ export function agentWithThreadRuntime<Agent extends AgentSummary>(
   };
 }
 
-/** The agent as the side thread `threadId` runs it. The agent itself for its own chat and a thread that follows it. */
+/**
+ * Where a session of an agent runs, laid over the agent for the turn paths (`agent-thread-placement-v1`).
+ * `runOn` is the runner id; `session` names the session and its process on the runner: the public thread
+ * of a side thread, or `chat:<agentId>` for the agent's own chat. An agent without it runs on this server.
+ */
+export interface SessionRunnerPlacement {
+  readonly runOn: string;
+  readonly session: string;
+}
+
+/** The session name of the agent's own chat, whose public thread can still be unknown before its first turn. */
+export function ownChatSession(agentId: string): string {
+  return `chat:${agentId}`;
+}
+
+/** The runner placement that `agentForThread` laid over this agent, or null for this server. */
+export function sessionPlacementOf(agent: AgentSummary): SessionRunnerPlacement | null {
+  if (!("sessionRunner" in agent)) return null;
+  const placement = agent.sessionRunner;
+  return typeof placement === "object" &&
+    placement !== null &&
+    "runOn" in placement &&
+    typeof placement.runOn === "string" &&
+    "session" in placement &&
+    typeof placement.session === "string"
+    ? { runOn: placement.runOn, session: placement.session }
+    : null;
+}
+
+/**
+ * The agent as the session `threadId` runs it: a side thread's own provider, model and effort, and the
+ * runner of that session. The agent itself for a thread that follows it on this server. `threadId` is the
+ * public thread: the agent's own `threadId` names its own chat, and null names no session (a channel or a
+ * messaging conversation), which always runs here.
+ */
 export function agentForThread<Agent extends AgentSummary>(
   database: OpenBotDatabase,
   agent: Agent,
   threadId: string | null,
 ): Agent {
-  return agentWithThreadRuntime(agent, threadRuntime(database, threadId));
+  const withRuntime = agentWithThreadRuntime(agent, threadRuntime(database, threadId));
+  if (threadId === null) return withRuntime;
+  const ownChat = threadId === agent.threadId;
+  const runOn = sessionRunOn(database, agent.id, ownChat ? null : threadId);
+  if (runOn === null) return withRuntime;
+  const sessionRunner: SessionRunnerPlacement = { runOn, session: ownChat ? ownChatSession(agent.id) : threadId };
+  return { ...withRuntime, sessionRunner };
+}
+
+/** The agent as its own chat runs it: on the runner of its own chat, or on this server. */
+export function agentForOwnChat<Agent extends AgentSummary>(database: OpenBotDatabase, agent: Agent): Agent {
+  const runOn = sessionRunOn(database, agent.id, null);
+  if (runOn === null) return agent;
+  const sessionRunner: SessionRunnerPlacement = { runOn, session: ownChatSession(agent.id) };
+  return { ...agent, sessionRunner };
 }
