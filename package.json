@@ -377,6 +377,7 @@
     "test:claude-turn-context": "bun scripts/claude-turn-context-e2e.ts",
     "test:session-runner": "bun scripts/session-runner-e2e.ts",
     "test:session-runner-switch": "bun scripts/session-runner-switch-e2e.ts",
+    "test:session-runner-codex-initialize": "bun scripts/session-runner-codex-initialize-e2e.ts",
     "test:session-runner-isolation": "bun scripts/session-runner-isolation-e2e.ts",
     "test:run-on-placement-reads": "bun --conditions=browser scripts/run-on-placement-reads-e2e.ts",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts",

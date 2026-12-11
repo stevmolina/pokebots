@@ -3327,6 +3327,22 @@ export class ProviderRuntime implements ProviderPort {
     if (!this.#runnerClients.has(client)) {
       this.#runnerClients.set(client, agent.id);
       this.#bindClient(client);
+      // The runner reports the session open as soon as its process starts. The handshake is ours, as on the
+      // local path: Codex answers "Not initialized" to each request before it. It runs once per new client;
+      // a client that is already open, and the stored map entry, keep the next turn from running it again.
+      yield* this.#initializeProviderClient(client, this.#defaultStartTimeoutMs(provider)).pipe(
+        Effect.tapError((failure) =>
+          Effect.gen({ self: this }, function* () {
+            logger.warn("A provider on a runner did not start.", {
+              provider,
+              stage: "initialize",
+              message: shortenDiagnostic(this.#redactMcp(failure.message)),
+            });
+            // Never report a session that did not start: the next turn opens it again.
+            yield* this.#stopRunnerClient(client);
+          }),
+        ),
+      );
     }
     return client;
   });
