@@ -618,6 +618,9 @@ export const messages = {
   "server.update.autoInstallTitle": "Устанавливать обновления автоматически",
   "server.update.autoInstallDescription":
     "{name} перезапустится со скачанным обновлением, когда его агенты простаивают. Участники ненадолго отключатся и подключатся снова автоматически.",
+  "server.update.autoProvidersTitle": "Обновлять провайдеров автоматически",
+  "server.update.autoProvidersDescription":
+    "Когда готова новая версия CLI провайдера, загруженного Pokebots, Pokebots устанавливает её. Текущий чат сначала завершается. Ваши собственные CLI не меняются.",
   "server.update.waitingFor": "Ожидание: {reasons}.",
   "server.update.disabledTitle": "Удалённые обновления отключены",
   "server.update.disabledDescription":

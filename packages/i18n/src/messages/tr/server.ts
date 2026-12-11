@@ -605,6 +605,9 @@ export const messages = {
   "server.update.autoInstallTitle": "Güncellemeleri otomatik olarak yükle",
   "server.update.autoInstallDescription":
     "{name}, ajanları boşta olduğunda indirilen güncellemeyle yeniden başlar. Üyelerin bağlantısı kısa bir süre için kesilir ve otomatik olarak tekrar bağlanır.",
+  "server.update.autoProvidersTitle": "Sağlayıcıları otomatik güncelle",
+  "server.update.autoProvidersDescription":
+    "Pokebots'un indirdiği bir sağlayıcı CLI'sinin yeni sürümü hazır olduğunda Pokebots onu yükler. Devam eden bir sohbet önce biter. Kendi CLI'leriniz olduğu gibi kalır.",
   "server.update.waitingFor": "{reasons} bekleniyor.",
   "server.update.disabledTitle": "Uzaktan güncellemeler kapalı",
   "server.update.disabledDescription":

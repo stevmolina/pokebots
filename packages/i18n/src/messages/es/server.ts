@@ -609,6 +609,9 @@ export const messages = {
   "server.update.autoInstallTitle": "Instalar actualizaciones automáticamente",
   "server.update.autoInstallDescription":
     "{name} se reinicia con una actualización descargada cuando sus agentes están inactivos. Los miembros se desconectan brevemente y vuelven a conectarse automáticamente.",
+  "server.update.autoProvidersTitle": "Actualizar proveedores automáticamente",
+  "server.update.autoProvidersDescription":
+    "Cuando hay una versión nueva de un CLI de proveedor que Pokebots descargó, Pokebots la instala. Un chat en curso termina primero. Tus propios CLI no cambian.",
   "server.update.waitingFor": "Esperando {reasons}.",
   "server.update.disabledTitle": "Las actualizaciones remotas están desactivadas",
   "server.update.disabledDescription":

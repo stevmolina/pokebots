@@ -11,6 +11,7 @@ import type { UpdateOperationFailure } from "./update-service";
 
 import { EventEmitter } from "node:events";
 import type {
+  HostProviderUpdates,
   HostUpdateSettingsChange,
   HostUpdateStatus,
   ScheduledUpdateRestart,
@@ -105,6 +106,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #graceMs: number;
   #allowed: boolean;
   #autoInstall: boolean;
+  #autoUpdateProviders: boolean;
   readonly #clientInUse: (() => boolean) | null;
   /** This version is below the lowest one that the account service supports. */
   #required = false;
@@ -133,6 +135,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#savePreference = options.savePreference;
     this.#allowed = options.preference.allowRemoteUpdates;
     this.#autoInstall = options.preference.autoInstall;
+    this.#autoUpdateProviders = options.preference.autoUpdateProviders;
     this.#clientInUse = options.clientInUse ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
@@ -216,6 +219,27 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     return this.snapshot();
   }).bind(this);
 
+  /** The "Update providers automatically" switch, as `host-provider-update-v1` reads it. */
+  providerUpdates(): HostProviderUpdates {
+    return { autoUpdateProviders: this.#autoUpdateProviders };
+  }
+
+  /**
+   * Sets the switch. The provider CLIs are this computer's own downloads, so a Host Manager that installs
+   * the app, or a build that cannot update itself, does not block it. A host user who turned remote
+   * updates off does.
+   */
+  readonly changeProviderUpdates = Effect.fn("RequestedUpdate.changeProviderUpdates")(function* (
+    this: RequestedUpdate,
+    autoUpdateProviders: boolean,
+  ) {
+    yield* remoteDecode(() => {
+      if (!this.#allowed) throw new RequestedUpdateRefusal("disabled");
+    });
+    this.emit("preference", yield* this.setPreference({ autoUpdateProviders }));
+    return this.providerUpdates();
+  }).bind(this);
+
   readonly setPreference = Effect.fn("RequestedUpdate.setPreference")(function* (
     this: RequestedUpdate,
     change: UpdatePreferenceChange,
@@ -226,6 +250,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     yield* this.#updater.setAutoDownload(preference.autoDownload);
     this.#allowed = preference.allowRemoteUpdates;
     this.#autoInstall = preference.autoInstall;
+    this.#autoUpdateProviders = preference.autoUpdateProviders;
     if (this.#schedule && !this.#restarting()) {
       // Each switch removes only the restart it allowed: remote access a member's, auto-install its own.
       const automatic = this.#schedule.memberId === null;

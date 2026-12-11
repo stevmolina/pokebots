@@ -4307,6 +4307,10 @@ export async function createApplicationServices({
         cancel: () => scheduledUpdate().cancel(),
         changeSettings: (change) => scheduledUpdate().changeSettings(change),
       },
+      providerUpdate: {
+        providerUpdates: () => scheduledUpdate().providerUpdates(),
+        changeProviderUpdates: (enabled) => scheduledUpdate().changeProviderUpdates(enabled),
+      },
       timezone: serverTimezone,
       turnLimits: hostTurnLimits,
       // A self-hosted server only: systemd (or the Docker restart policy) starts it again after the quit.

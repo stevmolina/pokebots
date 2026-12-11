@@ -168,6 +168,7 @@ import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/h
 import { HOME_AGENT_RULES_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
+import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-timezone-v1";
@@ -291,6 +292,7 @@ import {
   getHostMcpAccess,
   getHostMemoryReview,
   getHostPersonality,
+  getHostProviderUpdates,
   getHostReleaseStatus,
   getHostSkillLearning,
   getHostThreadAutoArchive,
@@ -356,6 +358,7 @@ import {
   setHostMcpAccess,
   setHostMemoryReview,
   setHostPersonality,
+  setHostProviderUpdates,
   setHostSkillLearning,
   setHostThreadAutoArchive,
   setHostTimezone,
@@ -662,6 +665,8 @@ type HostRequestActions = Pick<
   | "startServerUpdate"
   | "cancelServerUpdate"
   | "setServerUpdateSettings"
+  | "loadServerProviderUpdates"
+  | "setServerProviderUpdates"
   | "loadServerRelease"
   | "checkServerRelease"
   | "loadHostedSites"
@@ -1001,6 +1006,8 @@ export function createHostRequestActions({
       "mobile.server.update.unavailable",
     );
   const updateAdmin = (serverId: string) => updateApi(serverId, "admin");
+  const providerUpdatesApi = (serverId: string) =>
+    capabilityApi(serverId, HOST_PROVIDER_UPDATE_CAPABILITY, "mobile.server.update.unavailable");
   const releaseApi = (serverId: string) =>
     capabilityApi(serverId, HOST_RELEASE_CAPABILITY, "mobile.server.update.unavailable");
   /** The sites are an optional route set. Every member lists them; the host deletes for an owner or admin only. */
@@ -1269,6 +1276,9 @@ export function createHostRequestActions({
     cancelServerUpdate: async (serverId) => runTeamRequest(cancelHostUpdate(updateAdmin(serverId))),
     setServerUpdateSettings: async (settings, serverId) =>
       runTeamRequest(setHostUpdateSettings(updateAdmin(serverId), settings)),
+    loadServerProviderUpdates: async (serverId) => runTeamRequest(getHostProviderUpdates(providerUpdatesApi(serverId))),
+    setServerProviderUpdates: async (autoUpdateProviders, serverId) =>
+      runTeamRequest(setHostProviderUpdates(providerUpdatesApi(serverId), autoUpdateProviders)),
     loadServerRelease: async (serverId) => runTeamRequest(getHostReleaseStatus(releaseApi(serverId))),
     checkServerRelease: async (serverId) => runTeamRequest(checkHostRelease(releaseApi(serverId))),
     loadHostedSites: async (serverId) => runTeamRequest(listHostedSites(sitesApi(serverId))),

@@ -652,7 +652,13 @@ const remoteUpdateArgs = {
 
 export const RemoteUpdateAvailable: Story = {
   args: remoteUpdateArgs,
-  render: (args) => <ServerSettingsStory settings={args} hostUpdate={STORY_HOST_UPDATE} />,
+  render: (args) => (
+    <ServerSettingsStory
+      settings={args}
+      hostUpdate={STORY_HOST_UPDATE}
+      hostProviderUpdates={{ autoUpdateProviders: false }}
+    />
+  ),
 };
 
 /** A VPS on a Pokebots server image: all its images have one version, so the host offers a build. */
@@ -750,6 +756,7 @@ export const ContainerReleaseAvailable: Story = {
       settings={args}
       hostUpdate={{ ...STORY_HOST_UPDATE, currentVersion: "0.25.2", phase: "unsupported", availableVersion: null }}
       hostRelease={{ currentVersion: "0.25.2", latestVersion: "0.26.0", phase: "available", method: "container" }}
+      hostProviderUpdates={{ autoUpdateProviders: true }}
     />
   ),
 };

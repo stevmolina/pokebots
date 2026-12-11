@@ -638,6 +638,9 @@ export const messages = {
   "server.update.autoInstallTitle": "自动安装更新",
   "server.update.autoInstallDescription":
     "{name} 会在助手空闲时重启并应用已下载的更新。成员会短暂断开，随后自动重新连接。",
+  "server.update.autoProvidersTitle": "自动更新提供方",
+  "server.update.autoProvidersDescription":
+    "当 Pokebots 下载的提供方 CLI 有新版本时，Pokebots 会安装它。进行中的聊天会先完成。您自己的 CLI 保持不变。",
   "server.update.waitingFor": "正在等待{reasons}。",
   "server.update.disabledTitle": "远程更新已关闭",
   "server.update.disabledDescription": "{name} 的用户已关闭来自服务器成员的更新。请联系其更新 Pokebots 或开启该设置。",

@@ -84,6 +84,7 @@ import type {
   HostMessagingWorkspaceInput,
   HostPersonality,
   HostProviderAccounts,
+  HostProviderUpdates,
   HostReleaseStatus,
   HostSetMessagingEnabledInput,
   HostSkillLearning,
@@ -832,6 +833,8 @@ export interface MobileWorkspaceContextValue {
   serverUpdateAccess: (serverId: string) => ServerUpdateAccess | null;
   /** True when the host serves `host-release-v1`, which tells how its installation updates. */
   canReadServerRelease: (serverId: string) => boolean;
+  /** True when the host serves `host-provider-update-v1` and this user owns or administers it. */
+  canManageServerProviderUpdates: (serverId: string) => boolean;
   loadServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
   /** The host starts the check and answers at once. Read the status again for the outcome. */
   checkServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
@@ -844,6 +847,9 @@ export interface MobileWorkspaceContextValue {
   /** Owners and admins only. */
   cancelServerUpdate: (serverId: string) => Promise<HostUpdateStatus>;
   setServerUpdateSettings: (settings: HostUpdateSettingsChange, serverId: string) => Promise<HostUpdateStatus>;
+  /** The host's "Update providers automatically" switch (`host-provider-update-v1`). Owners and admins only. */
+  loadServerProviderUpdates: (serverId: string) => Promise<HostProviderUpdates>;
+  setServerProviderUpdates: (autoUpdateProviders: boolean, serverId: string) => Promise<HostProviderUpdates>;
   loadServerRelease: (serverId: string) => Promise<HostReleaseStatus>;
   checkServerRelease: (serverId: string) => Promise<HostReleaseStatus>;
   /** An online host that serves `hosted-sites-v1`. Every member reads the sites. */
@@ -1516,6 +1522,7 @@ type ServerCheckKey =
   | "canManageBrowserProxies"
   | "serverUpdateAccess"
   | "canReadServerRelease"
+  | "canManageServerProviderUpdates"
   | "canViewHostedSites"
   | "canDeleteHostedSites"
   | "canManageProviders"

@@ -53,3 +53,15 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     restart: value.restart === null ? null : decodeScheduledUpdateRestart(value.restart),
   };
 }
+
+/** The host's "Update providers automatically" switch (`host-provider-update-v1`). */
+export interface HostProviderUpdates {
+  autoUpdateProviders: boolean;
+}
+
+/** On the wire the route codec has already checked the fields; this fails closed on anything else. */
+export function decodeHostProviderUpdates(value: unknown): HostProviderUpdates {
+  if (!isDynamicRecord(value) || !isBoolean(value.autoUpdateProviders))
+    throw new Error("Invalid provider update setting.");
+  return { autoUpdateProviders: value.autoUpdateProviders };
+}

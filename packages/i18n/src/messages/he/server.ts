@@ -691,6 +691,9 @@ export const messages = {
   "server.update.autoInstallTitle": "התקנת עדכונים אוטומטית",
   "server.update.autoInstallDescription":
     "{name} מופעל מחדש לתוך עדכון שהורד כשהסוכנים שלו לא פעילים. חברים מתנתקים לזמן קצר ומתחברים שוב אוטומטית.",
+  "server.update.autoProvidersTitle": "עדכון ספקים אוטומטי",
+  "server.update.autoProvidersDescription":
+    "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",
   "server.update.waitingFor": "ממתין: {reasons}.",
   "server.update.disabledTitle": "עדכונים מרחוק כבויים",
   "server.update.disabledDescription":

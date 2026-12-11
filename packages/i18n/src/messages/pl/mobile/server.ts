@@ -1512,6 +1512,9 @@ export const messages = {
   "mobile.server.update.autoInstallTitle": "Instaluj aktualizacje automatycznie",
   "mobile.server.update.autoInstallDescription":
     "{name} uruchamia się ponownie z pobraną aktualizacją, gdy agenci są bezczynni. Członkowie zostają na chwilę rozłączeni i łączą się ponownie automatycznie.",
+  "mobile.server.update.autoProvidersTitle": "Aktualizuj dostawców automatycznie",
+  "mobile.server.update.autoProvidersDescription":
+    "Gdy nowa wersja CLI dostawcy pobranego przez Pokebots jest gotowa, Pokebots ją instaluje. Trwający czat najpierw się kończy. Twoje własne CLI pozostają bez zmian.",
   "mobile.server.update.waitingFor": "Oczekiwanie na: {reasons}.",
   "mobile.server.update.disabledTitle": "Zdalne aktualizacje są wyłączone",
   "mobile.server.update.disabledDescription":

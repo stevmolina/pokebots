@@ -199,6 +199,7 @@ import {
   decodeHostProviderAccountPools,
   decodeHostProviderAccounts,
   decodeHostProviderAccountUsage,
+  decodeHostProviderUpdates,
   decodeHostReleaseStatus,
   decodeHostSkillLearning,
   decodeHostTimezoneSettings,
@@ -243,6 +244,7 @@ import {
   type HostMessagingWorkspaceInput,
   type HostPersonality,
   type HostProviderAccounts,
+  type HostProviderUpdates,
   type HostReleaseStatus,
   type HostSetMessagingEnabledInput,
   type HostSkillLearning,
@@ -364,6 +366,7 @@ import { CONNECTORS_ROUTES } from "@pokebots/contracts/team-protocol/connectors-
 import { EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HOST_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/host-admin-v1";
+import { HOST_PROVIDER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_ROUTES } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { MCP_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/mcp-access-v1";
@@ -843,6 +846,22 @@ export function setHostUpdateSettings(
   settings: HostUpdateSettingsChange,
 ): Effect.Effect<HostUpdateStatus, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOST_UPDATE_ROUTES.settings, decodeHostUpdateStatus, settings));
+}
+
+/** Whether the host updates the provider CLIs that it downloaded itself (`host-provider-update-v1`). */
+export function getHostProviderUpdates(
+  request: TeamApiRequest,
+): Effect.Effect<HostProviderUpdates, TeamAdminRequestError> {
+  return adminCall(() => request("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, decodeHostProviderUpdates, {}));
+}
+
+export function setHostProviderUpdates(
+  request: TeamApiRequest,
+  autoUpdateProviders: boolean,
+): Effect.Effect<HostProviderUpdates, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, decodeHostProviderUpdates, { autoUpdateProviders }),
+  );
 }
 
 export function getHostTimezone(request: TeamApiRequest): Effect.Effect<HostTimezoneSettings, TeamAdminRequestError> {

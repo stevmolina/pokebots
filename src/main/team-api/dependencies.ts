@@ -595,6 +595,11 @@ export interface TeamApiAdmin {
   /** `host-update-v1`: the app update of this computer. Advertised also when the host user turned it off. */
   update?: Pick<RequestedUpdate, "snapshot" | "check" | "start" | "requestWhenIdle" | "cancel" | "changeSettings">;
   /**
+   * `host-provider-update-v1`: the "Update providers automatically" switch of this computer. Needs only the
+   * update service, so a host advertises it with `update`.
+   */
+  providerUpdate?: Pick<RequestedUpdate, "providerUpdates" | "changeProviderUpdates">;
+  /**
    * `host-restart-v1`: restart this host now. Only a self-hosted server has it: its service manager
    * starts the app again after it quits. The host answers before it closes.
    */

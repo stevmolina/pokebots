@@ -747,6 +747,9 @@ export const messages = {
   "server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "server.update.autoInstallDescription":
     "يُعاد تشغيل {name} إلى تحديث تم تنزيله عندما يكون وكلاؤه خاملين. ينقطع اتصال الأعضاء لوقت قصير ثم يعيدون الاتصال تلقائيًا.",
+  "server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
+  "server.update.autoProvidersDescription":
+    "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
   "server.update.waitingFor": "بانتظار {reasons}.",
   "server.update.disabledTitle": "التحديثات عن بُعد متوقفة",
   "server.update.disabledDescription":
