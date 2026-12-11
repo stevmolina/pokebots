@@ -378,6 +378,7 @@
     "test:session-runner": "bun scripts/session-runner-e2e.ts",
     "test:session-runner-switch": "bun scripts/session-runner-switch-e2e.ts",
     "test:session-runner-isolation": "bun scripts/session-runner-isolation-e2e.ts",
+    "test:run-on-placement-reads": "bun --conditions=browser scripts/run-on-placement-reads-e2e.ts",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts",
     "test:claude-process-crash": "bun scripts/claude-process-crash-e2e.ts",
     "test:question-steer-order": "bun scripts/question-steer-order-e2e.ts",

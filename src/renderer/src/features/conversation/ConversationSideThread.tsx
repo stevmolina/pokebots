@@ -226,110 +226,117 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     >
       {props.resizer}
       <Show when={shown()}>
-        {(current) => (
-          <AgentThreadView
-            task={current().thread.task}
-            limit={view.threads?.limit ?? 1}
-            busyThreads={view.threads?.tasks
-              .filter((task) => task.state === "running")
-              .map((task) => ({ id: task.id, title: task.title }))}
-            onStopThread={view.threads?.onStopTask}
-            agent={current().agent}
-            agents={view.agents}
-            messages={pendingView.messages()}
-            skills={installedSkills()}
-            skillsLoadFailed={installedSkillsLoadFailed()}
-            mcpServers={mcpServers()}
-            browserTabs={taggableBrowserTabs()}
-            threads={taggableThreads()}
-            onOpenTag={openTaggedReference}
-            createArtifact={draft()?.createArtifact}
-            onCreateArtifactChange={
-              current().thread.task &&
-              !threadQueue.editOf(current().thread.task.id) &&
-              current().agent.provider === "claude" &&
-              (view.server?.kind !== "remote" ||
-                view.server?.compatibility?.capabilities.includes(ARTIFACT_REQUEST_CAPABILITY))
-                ? (enabled) => threadComposer.setCreateArtifact(draftKey(), enabled)
-                : undefined
-            }
-            draft={draft()?.text ?? ""}
-            draftAttachments={draft()?.attachments}
-            rowAttachments={rowImages()}
-            pendingImages={threadComposer.pendingImages(draftKey())}
-            onRemoveAttachment={(attachment) => threadComposer.removeAttachment(draftKey(), attachment.id)}
-            onPasteFiles={(files, selection, text) => threadComposer.pasteFiles(files, selection, draftKey(), text)}
-            onDraftChange={(text) => threadComposer.setText(draftKey(), text)}
-            onOpenDraftAttachment={(attachment) =>
-              canPreviewAttachment(attachment)
-                ? void previewAttachment(attachment)
-                : attachmentAction(attachment, "open")
-            }
-            mediaSource={view.runtime?.attachmentMedia}
-            downloads={attachmentDownloads}
-            onSend={(text) => sendSide(current().thread, text)}
-            onSendAlternate={
-              current().thread.conversation?.activeTurnId ? (text) => sendSide(current().thread, text, true) : undefined
-            }
-            onStop={() => current().thread.onStop()}
-            onOpenLink={(url) => void openExternalMessageUrl(url)}
-            onOpenFile={openThreadFile}
-            onSelectAgent={view.onSelectAgent}
-            onOpenWaitingAgent={openWaitingAgent}
-            changeMarkerActions={changeMarkerActions}
-            onPreview={(attachment) => void previewAttachment(attachment)}
-            onAttachmentAction={attachmentAction}
-            backdropAction={backdropAction}
-            approval={current().thread.approval}
-            onRespondApproval={(decision) =>
-              current().thread.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
-            }
-            context={contextUsageView(current().thread.contextState)}
-            onCompactContext={current().thread.onCompactContext}
-            waitsForAnswer={waitsForAnswer()}
-            attention={answerCard()}
-            messageCard={(message, quote) =>
-              visualReplyCard(message, quote) ??
-              mcpSignInCard(message) ??
-              marketplaceCard(message) ??
-              settingLinkCard(message) ??
-              liveViewCard(message)
-            }
-            surface={{
-              below: <ConversationRunOn agentId={current().agent.id} placement={current().thread.placement} />,
-            }}
-            aboveComposer={extras.aboveComposer()}
-            belowTitle={extras.belowTitle()}
-            olderMessages={current().thread.olderMessages}
-            newerMessages={current().thread.newerMessages}
-            focusMessage={current().thread.focusMessage}
-            stepsAbove={turnSteps.stepsAbove}
-            factsAbove={turnSteps.factsAbove}
-            traceAbove={turnTrace}
-            activeSteps={turnSteps.activeSteps()}
-            backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
-            stepsOpenByDefault={showAgentSteps()}
-            onOpenQuote={openQuote}
-            onReact={extras.onReact}
-            readAloud={extras.readAloud}
-            onCopyMessage={(message) => void copyMessage(message)}
-            copiedMessageId={copiedMessageId()}
-            compactMessageActions={compactMessageActions()}
-            bubbleStyle={bubbleStyle()}
-            onBranch={branch()}
-            onDeleteMessage={deleteMessage()}
-            messagePins={threadPins(current().thread.task.id)}
-            canDeleteMessage={view.canDeleteMessage}
-            branchSource={branchSource(current().thread, current().agent.name)}
-            onReply={reply()}
-            replyTo={replyTo()}
-            onCancelReply={() => threadComposer.setReply(draftKey(), null)}
-            queue={threadQueue.view(current().thread.task, draftKey())}
-            awaiting={awaiting()}
-            selectionActions={selectionActions(current().thread)}
-            pendingSends={pendingView.pendingSends}
-          />
-        )}
+        {(current) => {
+          // Made once per shown thread: the view reads `surface` many times, and a row made on each read
+          // would start a new watch of the machines each time.
+          const surface = {
+            below: <ConversationRunOn agentId={current().agent.id} placement={current().thread.placement} />,
+          };
+          return (
+            <AgentThreadView
+              task={current().thread.task}
+              limit={view.threads?.limit ?? 1}
+              busyThreads={view.threads?.tasks
+                .filter((task) => task.state === "running")
+                .map((task) => ({ id: task.id, title: task.title }))}
+              onStopThread={view.threads?.onStopTask}
+              agent={current().agent}
+              agents={view.agents}
+              messages={pendingView.messages()}
+              skills={installedSkills()}
+              skillsLoadFailed={installedSkillsLoadFailed()}
+              mcpServers={mcpServers()}
+              browserTabs={taggableBrowserTabs()}
+              threads={taggableThreads()}
+              onOpenTag={openTaggedReference}
+              createArtifact={draft()?.createArtifact}
+              onCreateArtifactChange={
+                current().thread.task &&
+                !threadQueue.editOf(current().thread.task.id) &&
+                current().agent.provider === "claude" &&
+                (view.server?.kind !== "remote" ||
+                  view.server?.compatibility?.capabilities.includes(ARTIFACT_REQUEST_CAPABILITY))
+                  ? (enabled) => threadComposer.setCreateArtifact(draftKey(), enabled)
+                  : undefined
+              }
+              draft={draft()?.text ?? ""}
+              draftAttachments={draft()?.attachments}
+              rowAttachments={rowImages()}
+              pendingImages={threadComposer.pendingImages(draftKey())}
+              onRemoveAttachment={(attachment) => threadComposer.removeAttachment(draftKey(), attachment.id)}
+              onPasteFiles={(files, selection, text) => threadComposer.pasteFiles(files, selection, draftKey(), text)}
+              onDraftChange={(text) => threadComposer.setText(draftKey(), text)}
+              onOpenDraftAttachment={(attachment) =>
+                canPreviewAttachment(attachment)
+                  ? void previewAttachment(attachment)
+                  : attachmentAction(attachment, "open")
+              }
+              mediaSource={view.runtime?.attachmentMedia}
+              downloads={attachmentDownloads}
+              onSend={(text) => sendSide(current().thread, text)}
+              onSendAlternate={
+                current().thread.conversation?.activeTurnId
+                  ? (text) => sendSide(current().thread, text, true)
+                  : undefined
+              }
+              onStop={() => current().thread.onStop()}
+              onOpenLink={(url) => void openExternalMessageUrl(url)}
+              onOpenFile={openThreadFile}
+              onSelectAgent={view.onSelectAgent}
+              onOpenWaitingAgent={openWaitingAgent}
+              changeMarkerActions={changeMarkerActions}
+              onPreview={(attachment) => void previewAttachment(attachment)}
+              onAttachmentAction={attachmentAction}
+              backdropAction={backdropAction}
+              approval={current().thread.approval}
+              onRespondApproval={(decision) =>
+                current().thread.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
+              }
+              context={contextUsageView(current().thread.contextState)}
+              onCompactContext={current().thread.onCompactContext}
+              waitsForAnswer={waitsForAnswer()}
+              attention={answerCard()}
+              messageCard={(message, quote) =>
+                visualReplyCard(message, quote) ??
+                mcpSignInCard(message) ??
+                marketplaceCard(message) ??
+                settingLinkCard(message) ??
+                liveViewCard(message)
+              }
+              surface={surface}
+              aboveComposer={extras.aboveComposer()}
+              belowTitle={extras.belowTitle()}
+              olderMessages={current().thread.olderMessages}
+              newerMessages={current().thread.newerMessages}
+              focusMessage={current().thread.focusMessage}
+              stepsAbove={turnSteps.stepsAbove}
+              factsAbove={turnSteps.factsAbove}
+              traceAbove={turnTrace}
+              activeSteps={turnSteps.activeSteps()}
+              backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
+              stepsOpenByDefault={showAgentSteps()}
+              onOpenQuote={openQuote}
+              onReact={extras.onReact}
+              readAloud={extras.readAloud}
+              onCopyMessage={(message) => void copyMessage(message)}
+              copiedMessageId={copiedMessageId()}
+              compactMessageActions={compactMessageActions()}
+              bubbleStyle={bubbleStyle()}
+              onBranch={branch()}
+              onDeleteMessage={deleteMessage()}
+              messagePins={threadPins(current().thread.task.id)}
+              canDeleteMessage={view.canDeleteMessage}
+              branchSource={branchSource(current().thread, current().agent.name)}
+              onReply={reply()}
+              replyTo={replyTo()}
+              onCancelReply={() => threadComposer.setReply(draftKey(), null)}
+              queue={threadQueue.view(current().thread.task, draftKey())}
+              awaiting={awaiting()}
+              selectionActions={selectionActions(current().thread)}
+              pendingSends={pendingView.pendingSends}
+            />
+          );
+        }}
       </Show>
     </aside>
   );
