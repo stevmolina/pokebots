@@ -49,6 +49,8 @@ export interface WebMcpRelay {
   signInLink: (request: TeamApiRequest, agentId: string, url: string) => Promise<McpTestResult>;
   /** The page of the sign-in of `url`, while it waits in this browser. */
   page: (url: string) => McpSignInRelayPage | null;
+  /** The address of the provider page of the sign-in of `url`, while it waits in this browser. */
+  address: (url: string) => string | null;
   /** Opens the page from a click, so the browser does not block it. */
   open: (url: string) => void;
   /** The address that the browser shows at the end of the sign-in. */
@@ -141,6 +143,7 @@ export function webMcpRelay(
         error: sourceText("error.backend.mcpSignInNotWebPage"),
       }),
     page: (url) => waits.get(url)?.view ?? null,
+    address: (url) => waits.get(url)?.page.toString() ?? null,
     open: (url) => {
       const wait = waits.get(url);
       if (wait) window.open(wait.page, "_blank", "noopener,noreferrer");
