@@ -617,7 +617,7 @@ address, the personal API key and the master password in Marketplace â€º Apps â€
 once, in `connect`; no answer carries them. `connect` answers `connecting` at once, because the
 first sign-in can download `bw` and sync the vault for longer than the 15-second request limit. The
 client reads `status` every 2 seconds until the state changes. The host stores the record only after
-it unlocks the vault and finds the folder `Shared with Pokebots`, and unlocks again from it after a
+it unlocks the vault and finds the folder `Pokebots`, and unlocks again from it after a
 restart. The host must reach the server address over HTTPS; the instance firewall of
 [several instances on one host](../docker.md#several-instances-on-one-host) blocks private
 addresses. A host older than this capability hides Bitwarden.
@@ -654,7 +654,7 @@ only when it is an `https:` page on `account.proton.me`
 ([`password-managers-handlers.ts`](../../src/main/ipc/password-managers-handlers.ts)); the renderer
 never names a URL. When the account has an extra password, the status step is `extra-password`, and
 the client sends it with `connect`. The CLI reads it from a FIFO (a named pipe on Windows), never
-from an argument or a file on disk. The host then finds or makes the vault `Shared with Pokebots`,
+from an argument or a file on disk. The host then finds or makes the vault `Pokebots`,
 makes an agent access key that reads only that vault and ends after one year, and signs the
 temporary session out. With `key`, the user pastes an agent access key that they made. The host
 keeps only the access key, in `openbot-protonpass-connector-v1.json`, and the CLI session in
@@ -672,12 +672,12 @@ the login flow of Keeper Commander, Keeper's official CLI. When Keeper asks for 
 device approval, the status step is `two-factor` or `device-approval`, and the client answers with
 `code`. In `device-approval`, the host has already sent an approval email and a Keeper push, so an
 empty `code` means "check the approval again". After the sign-in, the bridge turns on Commander's
-persistent login for this device and makes the folder `Shared with Pokebots` when it is not there. A vault that has only the older folder `Shared with OpenBot` keeps using it.
+persistent login for this device and makes the folder `Pokebots` when it is not there. A vault that has only the older folder `Shared with OpenBot` keeps using it.
 The host keeps only Commander's config (device key and clone code) in
 `openbot-keeper-connector-v1.json`, encrypted by the operating system; the master password is not
 kept. Each later call writes that config to a private temporary file for the bridge, and stores the
 new clone code that Keeper gives at each sign-in, so calls run one at a time. The browser reads only
-the logins in `Shared with Pokebots`. [`keeper-commander-installer.ts`](../../src/main/password-managers/keeper-commander-installer.ts)
+the logins in `Pokebots`. [`keeper-commander-installer.ts`](../../src/main/password-managers/keeper-commander-installer.ts)
 downloads a pinned `uv` (SHA-256 per target), which installs a pinned Python and the pinned package
 list of `keeper-requirements.ts` into `<userData>/provider-state/keeper-cli`. Disconnect signs
 Commander out, which ends the persistent login, and removes the record and

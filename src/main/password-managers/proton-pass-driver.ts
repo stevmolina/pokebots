@@ -2,8 +2,8 @@
 // as a separate program; it does not include its code.
 //
 // A `browser` connection signs the user in on this host with Proton's web sign-in, in a temporary
-// CLI session. With that session, the host finds the vault "Shared with Pokebots" (or the older
-// "Shared with OpenBot"), or makes "Shared with Pokebots", makes an
+// CLI session. With that session, the host finds the vault "Pokebots" (or an older one,
+// "Shared with Pokebots" or "Shared with OpenBot"), or makes "Pokebots", makes an
 // agent access key that reads only that vault, and signs the user out again. The host keeps only the
 // agent access key. A `key` connection takes an agent access key that the user made. The browser
 // reads the logins of the vault with the access key; the CLI tells Proton why it reads a login.
@@ -40,11 +40,12 @@ const logger = createOpenBotLogger("proton-pass");
 const { io } = causeHelpers(PasswordManagerError);
 
 /** The vault that a `browser` connection reads. The user moves the logins that Pokebots may use into it. */
-const PROTON_PASS_SHARED_VAULT = "Shared with Pokebots";
-/** The vault name before the rename. An account that has only this vault keeps using it. */
-const LEGACY_PROTON_PASS_SHARED_VAULT = "Shared with OpenBot";
+const PROTON_PASS_SHARED_VAULT = "Pokebots";
+/** Older vault names, newest first. An account that has only one of these vaults keeps using it. */
+const LEGACY_OPENBOT_SHARED_VAULT = "Shared with OpenBot";
+const LEGACY_PROTON_PASS_SHARED_VAULTS: readonly string[] = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_VAULT];
 /** The shared vault names, the new name first. */
-const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, LEGACY_PROTON_PASS_SHARED_VAULT];
+const SHARED_VAULT_NAMES: readonly string[] = [PROTON_PASS_SHARED_VAULT, ...LEGACY_PROTON_PASS_SHARED_VAULTS];
 const PROTON_PASS_SIGN_IN_HOSTS = ["account.proton.me"] as const;
 const TOKEN_VARIABLE = "PROTON_PASS_PERSONAL_ACCESS_TOKEN";
 /** The CLI tells Proton this reason for each login that it reads. */

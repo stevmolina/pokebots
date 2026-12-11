@@ -115,8 +115,7 @@ const fakeCli = async (_executable: string, args: string[]): Promise<string> => 
   if (args[0] === "--version") return "2.39.0\n";
   if (args[0] === "account" && args[1] === "list")
     return JSON.stringify([{ account_uuid: ACCOUNT, email: "ada@example.com", url: "my.1password.com" }]);
-  if (args[0] === "vault" && args[1] === "list")
-    return JSON.stringify([{ id: VAULT_ID, name: "Shared with Pokebots" }]);
+  if (args[0] === "vault" && args[1] === "list") return JSON.stringify([{ id: VAULT_ID, name: "Pokebots" }]);
   if (args[0] === "service-account" && args[1] === "create") {
     const token = `ops_e2e_${issuedTokens.length}_${randomBytes(24).toString("hex")}`;
     issuedTokens.push(token);
@@ -129,7 +128,7 @@ const fakeCli = async (_executable: string, args: string[]): Promise<string> => 
 const fakeClient = async (token: string): Promise<OnePasswordClient> => {
   if (!issuedTokens.includes(token)) throw new Error("Invalid service account token");
   return {
-    vaults: { list: async () => [{ id: VAULT_ID, title: "Shared with Pokebots" }] },
+    vaults: { list: async () => [{ id: VAULT_ID, title: "Pokebots" }] },
     items: {
       list: async () => [
         { id: "item-1", title: "GitHub", category: "Login", websites: [] },

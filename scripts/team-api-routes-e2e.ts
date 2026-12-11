@@ -2252,7 +2252,7 @@ const fakeBitwardenCli: BitwardenCliRunner = async (_executable, args, env) => {
   if (command === "list" && target === "folders")
     return JSON.stringify([
       { id: "older", name: LEGACY_BW_FOLDER },
-      { id: "shared", name: "Shared with Pokebots" },
+      { id: "shared", name: "Pokebots" },
     ]);
   if (command === "list" && target === "items") return JSON.stringify([item]);
   if (command === "get" && target === "item") return JSON.stringify(item);
@@ -2359,7 +2359,7 @@ const keeperDriver: PasswordManagerDriver = {
       }
       if (method.kind === "key") {
         record("keeper.connect", "key", method.key === KEEPER_KSM_TOKEN);
-        return setKeeper({ state: "connected", step: null, vaultNames: ["Shared with Pokebots"], loginCount: 1 });
+        return setKeeper({ state: "connected", step: null, vaultNames: ["Pokebots"], loginCount: 1 });
       }
       record("keeper.connect", method.kind, method.kind === "code" && method.code === KEEPER_CODE);
       return setKeeper({
@@ -11379,7 +11379,7 @@ async function runRouteChecks() {
       "an admin connects Keeper with a Secrets Manager token as a key; a member is refused, and no answer carries the token",
       errorIs(memberKey, 403, sourceText("error.team.adminRequired")) &&
         keeperKeyStatus.state === "connected" &&
-        isDeepStrictEqual(keeperKeyStatus.vaultNames, ["Shared with Pokebots"]) &&
+        isDeepStrictEqual(keeperKeyStatus.vaultNames, ["Pokebots"]) &&
         isDeepStrictEqual(callsOf("keeper.connect").slice(-1), [["key", true]]) &&
         callsOf("keeper.connect").filter(([kind]) => kind === "key").length === 1 &&
         ![memberKey, keeperKey, keeperKeyList, keeperKeyDisconnect].some((reply) =>

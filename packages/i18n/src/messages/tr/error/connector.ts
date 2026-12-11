@@ -45,15 +45,15 @@ export const messages = {
     "Pokebots sunucuya ulaşamıyor. Sunucunun çevrimiçi olduğundan emin olun, sonra yeniden deneyin.",
   "error.connector.onePasswordMachineNotConnected": "Sunucu 1Password'e bağlanmadı.",
   "error.connector.bitwardenFailed":
-    "Bitwarden okunamadı. bw CLI'yi yükleyin, oturum açın, kilidini açın ve Shared with Pokebots adlı bir klasör oluşturun. Yeni bir oturum anahtarıyla bağlanın.",
+    "Bitwarden okunamadı. bw CLI'yi yükleyin, oturum açın, kilidini açın ve Pokebots adlı bir klasör oluşturun. Yeni bir oturum anahtarıyla bağlanın.",
   "error.connector.bitwardenCliMissing":
     "Pokebots, Bitwarden CLI'yı bulamıyor. bw'yi kurun, yeni bir terminalde çalıştığından emin olun ve yeniden bağlanın.",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden'da Shared with Pokebots adında tam olarak bir klasör olmalı. Klasörü oluşturun veya fazla olanı kaldırın, ardından yeniden bağlanın.",
+    "Bitwarden'da Pokebots adında tam olarak bir klasör olmalı. Klasörü oluşturun veya fazla olanı kaldırın, ardından yeniden bağlanın.",
   "error.connector.bitwardenHostInput":
     "Bir HTTPS sunucu adresi, API anahtarının client_id ve client_secret değerlerini ve ana parolayı girin.",
   "error.connector.bitwardenHostFailed":
-    "Bu sunucuda Bitwarden açılamadı. Sunucu adresini, API anahtarını ve ana parolayı kontrol edin ve bir klasörün adının Shared with Pokebots olduğundan emin olun. Sonra tekrar bağlanın.",
+    "Bu sunucuda Bitwarden açılamadı. Sunucu adresini, API anahtarını ve ana parolayı kontrol edin ve bir klasörün adının Pokebots olduğundan emin olun. Sonra tekrar bağlanın.",
   "error.connector.bitwardenCliInstallFailed":
     "Bu sunucuya Bitwarden CLI yüklenemedi. Ağ bağlantısını kontrol edin, sonra tekrar bağlanın.",
   "error.connector.bitwardenFileUnreadable": "Bitwarden bağlantı dosyası okunamıyor.",
@@ -74,7 +74,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "Proton Pass bağlantı dosyası okunamıyor.",
   "error.connector.protonPassSignInTimeout": "Proton oturum açma işlemi çok uzun sürdü. Yeniden bağlanın.",
   "error.connector.protonPassSetupFailed":
-    "Proton Pass'te Shared with Pokebots kasası veya erişim anahtarı oluşturulamadı. Yeniden bağlanın.",
+    "Proton Pass'te Pokebots kasası veya erişim anahtarı oluşturulamadı. Yeniden bağlanın.",
   "error.connector.keeperFailed": "Keeper bağlanamadı. Yeniden bağlanın.",
   "error.connector.keeperCliInstallFailed":
     "Keeper Commander yüklenemedi. Ağ bağlantısını kontrol edin, ardından yeniden bağlanın.",

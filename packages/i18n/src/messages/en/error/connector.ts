@@ -66,15 +66,15 @@ export const messages = defineMessages("error.connector", {
     "Pokebots cannot reach the server. Make sure that it is online, then try again.",
   "error.connector.onePasswordMachineNotConnected": "The server did not connect to 1Password.",
   "error.connector.bitwardenFailed":
-    "Could not read Bitwarden. Install the bw CLI, sign in, unlock it, and create one folder named Shared with Pokebots. Connect with a new session key.",
+    "Could not read Bitwarden. Install the bw CLI, sign in, unlock it, and create one folder named Pokebots. Connect with a new session key.",
   "error.connector.bitwardenCliMissing":
     "Pokebots cannot find the Bitwarden CLI. Install bw, make sure that it works in a new terminal, then connect again.",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden must have exactly one folder named Shared with Pokebots. Create it or remove the extra one, then connect again.",
+    "Bitwarden must have exactly one folder named Pokebots. Create it or remove the extra one, then connect again.",
   "error.connector.bitwardenHostInput":
     "Enter an HTTPS server address, the API key client_id and client_secret, and the master password.",
   "error.connector.bitwardenHostFailed":
-    "Could not open Bitwarden on this server. Check the server address, the API key and the master password, and make sure that one folder is named Shared with Pokebots. Then connect again.",
+    "Could not open Bitwarden on this server. Check the server address, the API key and the master password, and make sure that one folder is named Pokebots. Then connect again.",
   "error.connector.bitwardenCliInstallFailed":
     "Could not install the Bitwarden CLI on this server. Check its network connection, then connect again.",
   "error.connector.bitwardenFileUnreadable": "The Bitwarden connection file is unreadable.",
@@ -95,7 +95,7 @@ export const messages = defineMessages("error.connector", {
   "error.connector.protonPassFileUnreadable": "The Proton Pass connection file is unreadable.",
   "error.connector.protonPassSignInTimeout": "The Proton sign-in took too long. Connect again.",
   "error.connector.protonPassSetupFailed":
-    "Could not make the vault Shared with Pokebots or its access key in Proton Pass. Connect again.",
+    "Could not make the vault Pokebots or its access key in Proton Pass. Connect again.",
   "error.connector.keeperFailed": "Could not connect Keeper. Connect again.",
   "error.connector.keeperCliInstallFailed":
     "Could not install Keeper Commander. Check the network connection, then connect again.",

@@ -44,15 +44,15 @@ export const messages = {
     "Pokebots no puede conectar con el servidor. Asegúrate de que esté en línea y vuelve a intentarlo.",
   "error.connector.onePasswordMachineNotConnected": "El servidor no se conectó a 1Password.",
   "error.connector.bitwardenFailed":
-    "No se pudo leer Bitwarden. Instala la CLI bw, inicia sesión, desbloquéala y crea una carpeta llamada Shared with Pokebots. Conecta con una nueva clave de sesión.",
+    "No se pudo leer Bitwarden. Instala la CLI bw, inicia sesión, desbloquéala y crea una carpeta llamada Pokebots. Conecta con una nueva clave de sesión.",
   "error.connector.bitwardenCliMissing":
     "Pokebots no encuentra la CLI de Bitwarden. Instala bw, comprueba que funciona en una terminal nueva y vuelve a conectar.",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden debe tener exactamente una carpeta llamada Shared with Pokebots. Créala o elimina la carpeta adicional y vuelve a conectar.",
+    "Bitwarden debe tener exactamente una carpeta llamada Pokebots. Créala o elimina la carpeta adicional y vuelve a conectar.",
   "error.connector.bitwardenHostInput":
     "Introduce una dirección de servidor HTTPS, el client_id y el client_secret de la clave de API y la contraseña maestra.",
   "error.connector.bitwardenHostFailed":
-    "No se pudo abrir Bitwarden en este servidor. Comprueba la dirección del servidor, la clave de API y la contraseña maestra, y asegúrate de que una carpeta se llama Shared with Pokebots. Después, conecta de nuevo.",
+    "No se pudo abrir Bitwarden en este servidor. Comprueba la dirección del servidor, la clave de API y la contraseña maestra, y asegúrate de que una carpeta se llama Pokebots. Después, conecta de nuevo.",
   "error.connector.bitwardenCliInstallFailed":
     "No se pudo instalar la CLI de Bitwarden en este servidor. Comprueba su conexión de red y conecta de nuevo.",
   "error.connector.bitwardenFileUnreadable": "El archivo de conexión de Bitwarden no se puede leer.",
@@ -73,7 +73,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "El archivo de conexión de Proton Pass no se puede leer.",
   "error.connector.protonPassSignInTimeout": "El inicio de sesión de Proton tardó demasiado. Vuelve a conectar.",
   "error.connector.protonPassSetupFailed":
-    "No se pudo crear la bóveda Shared with Pokebots ni su clave de acceso en Proton Pass. Vuelve a conectar.",
+    "No se pudo crear la bóveda Pokebots ni su clave de acceso en Proton Pass. Vuelve a conectar.",
   "error.connector.keeperFailed": "No se pudo conectar Keeper. Vuelve a conectar.",
   "error.connector.keeperCliInstallFailed":
     "No se pudo instalar Keeper Commander. Comprueba la conexión de red y vuelve a conectar.",

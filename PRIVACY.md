@@ -976,7 +976,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   save it to a file. Disconnect, eight hours without vault use, and app exit stop this connection.
   The log redactor can retain values in memory until exit to mask later messages.
   The Bitwarden CLI keeps its own encrypted vault cache. OpenBot reads login items in the folder
-  `Shared with Pokebots`. Agents receive item ids, titles, and usernames; passwords and authenticator
+  `Pokebots`. Agents receive item ids, titles, and usernames; passwords and authenticator
   codes go through the main process to the browser page. This folder is an OpenBot access rule;
   the CLI session key can decrypt the wider vault. Use a separate Bitwarden account if you need
   the password manager itself to enforce that separation.
@@ -1002,7 +1002,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 - The Proton Pass connection (Marketplace › Apps › Proton Pass) runs Proton's `pass-cli`, which
   OpenBot downloads from proton.me and checks against a pinned SHA-256. The computer or server talks
   to Proton directly. A sign-in on Proton's web page makes an agent access key that reads only the
-  vault `Shared with Pokebots`; you can also paste an agent access key that you made. Pokebots keeps
+  vault `Pokebots`; you can also paste an agent access key that you made. Pokebots keeps
   only that access key, in `openbot-protonpass-connector-v1.json` in its application data folder,
   encrypted by the operating system's secret storage, and the CLI's session in
   `provider-state/protonpass-host` in the same folder. An extra password goes to the CLI once,
@@ -1025,7 +1025,7 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   for a two-step code. OpenBot keeps only Commander's device config (its device key and session
   code), in `openbot-keeper-connector-v1.json`, encrypted by the operating system's secret storage;
   during each call Commander reads a private temporary copy that is then deleted. OpenBot reads only
-  the logins in the Keeper folder `Shared with Pokebots`, and keeps their titles, user names and web
+  the logins in the Keeper folder `Pokebots`, and keeps their titles, user names and web
   addresses in memory, never on disk. A password or a one-time code goes only to the browser page
   that it fills, never to an agent, a provider, a log or a team member. The master password, the
   codes, the device config and each filled value are redacted from logs, exports and diagnostics.
@@ -1335,7 +1335,7 @@ Network traffic can also occur when:
   SHA-256, and keeps it in `provider-state/bitwarden-cli` in its application data folder. That
   download carries no user data;
 - the user connects 1Password. Connect runs the user's own 1Password CLI (`op`) on this computer to
-  create the vault "Shared with Pokebots" and a service account that can read only it. Pokebots then
+  create the vault "Pokebots" and a service account that can read only it. Pokebots then
   reads that vault from 1Password's servers with the token: the vault names, the login titles and
   web addresses, and, when an agent signs in to a site, that login's username and password or code.
   Nothing about the user's agents, conversations or files is sent to 1Password;

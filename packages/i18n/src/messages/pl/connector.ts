@@ -521,7 +521,7 @@ export const messages = {
   "connector.onePassword.description":
     "Udostępnij Pokebots osobny sejf 1Password przez konto usługi, aby agenci mogli logować się na strony w przeglądarce Pokebots.",
   "connector.onePassword.howItWorks":
-    "Połączenie tworzy sejf „Shared with Pokebots” na twoim koncie 1Password i konto usługi, które może odczytywać tylko ten sejf. Pokebots wypełnia zapisane loginy w swojej przeglądarce na tym komputerze, więc udostępniane są tylko elementy przeniesione do tego sejfu. Agenci nigdy nie widzą hasła.",
+    "Połączenie tworzy sejf „Pokebots” na twoim koncie 1Password i konto usługi, które może odczytywać tylko ten sejf. Pokebots wypełnia zapisane loginy w swojej przeglądarce na tym komputerze, więc udostępniane są tylko elementy przeniesione do tego sejfu. Agenci nigdy nie widzą hasła.",
   "connector.onePassword.connect": "Połącz 1Password",
   "connector.onePassword.setupTitle": "Konfiguracja",
   "connector.onePassword.stepCliTitle": "Zainstaluj 1Password CLI",
@@ -542,7 +542,7 @@ export const messages = {
   "connector.onePassword.checkAgain": "Sprawdź ponownie",
   "connector.onePassword.stepVaultTitle": "Utwórz udostępniony sejf",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots tworzy sejf „Shared with Pokebots” i konto usługi, które może go tylko odczytywać. 1Password poprosi cię o zatwierdzenie.",
+    "Pokebots tworzy sejf „Pokebots” i konto usługi, które może go tylko odczytywać. 1Password poprosi cię o zatwierdzenie.",
   "connector.onePassword.useTokenDescription": "Zamiast tych kroków wklej token konta usługi z 1Password.com.",
   "connector.onePassword.useTokenAction": "Użyj tokenu",
   "connector.onePassword.tokenLabel": "Token konta usługi",
@@ -619,9 +619,9 @@ export const messages = {
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Wypełniaj loginy w przeglądarce z Bitwarden.",
   "connector.bitwarden.setup":
-    "Zainstaluj Bitwarden CLI i zaloguj się poleceniem bw login. Utwórz folder o nazwie Shared with Pokebots i umieść w nim tylko loginy, których agenci mogą używać. Uruchom bw unlock --raw i wklej poniżej klucz sesji. Nie wklejaj hasła głównego.",
+    "Zainstaluj Bitwarden CLI i zaloguj się poleceniem bw login. Utwórz folder o nazwie Pokebots i umieść w nim tylko loginy, których agenci mogą używać. Uruchom bw unlock --raw i wklej poniżej klucz sesji. Nie wklejaj hasła głównego.",
   "connector.bitwarden.scope":
-    "Wszyscy agenci na tym komputerze mogą używać pasujących loginów z Shared with Pokebots. Pokebots używa dokładnych źródeł HTTPS. Nie używa elementów, które wymagają podania hasła głównego ani niestandardowej reguły dopasowania URI.",
+    "Wszyscy agenci na tym komputerze mogą używać pasujących loginów z Pokebots. Pokebots używa dokładnych źródeł HTTPS. Nie używa elementów, które wymagają podania hasła głównego ani niestandardowej reguły dopasowania URI.",
   "connector.bitwarden.session":
     "Klucz sesji zostaje w pamięci. Połącz ponownie po 8 godzinach bez użycia sejfu lub po zamknięciu Pokebots. Odłączenie kończy dostęp Pokebots; nie blokuje innych klientów Bitwarden.",
   "connector.bitwarden.sessionKey": "Klucz sesji Bitwarden",
@@ -636,16 +636,16 @@ export const messages = {
   "connector.bitwarden.actionFailed": "Pokebots nie mógł zmienić połączenia z Bitwarden.",
   "connector.bitwarden.descriptionHost": "Wypełniaj loginy w przeglądarce na {host} z Bitwarden lub Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} loguje się własnym Bitwarden CLI. W sejfie utwórz folder o nazwie Shared with Pokebots i umieść w nim tylko loginy, których agenci mogą używać. W sejfie internetowym otwórz Ustawienia › Zabezpieczenia › Klucze i wyświetl klucz API. Poniżej wpisz adres serwera, client_id, client_secret i hasło główne.",
+    "{host} loguje się własnym Bitwarden CLI. W sejfie utwórz folder o nazwie Pokebots i umieść w nim tylko loginy, których agenci mogą używać. W sejfie internetowym otwórz Ustawienia › Zabezpieczenia › Klucze i wyświetl klucz API. Poniżej wpisz adres serwera, client_id, client_secret i hasło główne.",
   "connector.bitwarden.scopeHost":
-    "Wszyscy agenci na {host} mogą używać pasujących loginów z Shared with Pokebots. Pokebots używa dokładnych źródeł HTTPS. Nie używa elementów, które wymagają ponownego podania hasła głównego, ani elementów z własną regułą dopasowania URI.",
+    "Wszyscy agenci na {host} mogą używać pasujących loginów z Pokebots. Pokebots używa dokładnych źródeł HTTPS. Nie używa elementów, które wymagają ponownego podania hasła głównego, ani elementów z własną regułą dopasowania URI.",
   "connector.bitwarden.sessionHost":
     "{host} przechowuje klucz API i hasło główne w postaci zaszyfrowanej, aby po ponownym uruchomieniu znowu odblokować sejf. Ten komputer ich nie przechowuje. Rozłączenie usuwa je z {host}. {host} musi łączyć się z adresem serwera przez HTTPS.",
   "connector.bitwarden.serverUrl": "Adres serwera",
   "connector.bitwarden.folderTitle": "Udostępniony folder",
   "connector.bitwarden.folderDescription":
     "Przenieś login do tego folderu w Bitwarden, aby agenci mogli się nim logować. Usuń go z folderu, aby cofnąć dostęp.",
-  "connector.bitwarden.folderName": "Shared with Pokebots",
+  "connector.bitwarden.folderName": "Pokebots",
   "connector.bitwarden.folderKind": "Folder w Bitwarden",
   "connector.bitwarden.clientId": "client_id klucza API",
   "connector.bitwarden.clientSecret": "client_secret klucza API",
@@ -666,7 +666,7 @@ export const messages = {
     "Połącz otwiera logowanie do Proton w przeglądarce. Potem Pokebots tworzy udostępniony sejf i zachowuje tylko klucz tylko do odczytu.",
   "connector.protonPass.setupDescriptionHost":
     "Połącz otwiera logowanie do Proton w przeglądarce. Potem {host} tworzy udostępniony sejf i zachowuje tylko klucz tylko do odczytu.",
-  "connector.protonPass.vaultName": "Shared with Pokebots",
+  "connector.protonPass.vaultName": "Pokebots",
   "connector.protonPass.vaultSetup":
     "Pokebots tworzy ten sejf podczas łączenia. Przenieś do niego dane logowania, aby je udostępnić.",
   "connector.protonPass.showSteps": "Pokaż kroki",
@@ -738,7 +738,7 @@ export const messages = {
   "connector.keeper.emailLabel": "E-mail",
   "connector.keeper.passwordLabel": "Hasło główne",
   // The exact folder name that Pokebots makes in Keeper. Keep it in English.
-  "connector.keeper.folderName": "Shared with Pokebots",
+  "connector.keeper.folderName": "Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots tworzy ten folder w Twoim sejfie podczas łączenia. Przenieś do niego dane logowania, aby je udostępnić.",
   "connector.keeper.showSteps": "Pokaż kroki",

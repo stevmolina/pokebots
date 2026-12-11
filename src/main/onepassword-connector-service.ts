@@ -32,12 +32,13 @@ import type { RuntimeTarget } from "./provider-runtime-descriptors";
 const logger = createOpenBotLogger("onepassword-connector");
 
 /** The vault that Connect creates. The user moves the logins that Pokebots may use into it. */
-const ONEPASSWORD_SHARED_VAULT = "Shared with Pokebots";
+const ONEPASSWORD_SHARED_VAULT = "Pokebots";
 /**
- * The name of the vault before the rename. Connect uses a vault of this name when the account has no
+ * Older vault names, newest first. Connect uses the first of them that the account has when it has no
  * vault of the new name, so an existing setup keeps working. Pokebots never renames the user's vault.
  */
-const LEGACY_ONEPASSWORD_SHARED_VAULT = "Shared with OpenBot";
+const LEGACY_OPENBOT_SHARED_VAULT = "Shared with OpenBot";
+const LEGACY_ONEPASSWORD_SHARED_VAULTS = ["Shared with Pokebots", LEGACY_OPENBOT_SHARED_VAULT] as const;
 /** `op service-account create` needs this version. */
 const MIN_CLI_VERSION = [2, 18] as const;
 /** 1Password can wait for the user to approve the CLI in the desktop app. */
@@ -293,8 +294,8 @@ export function onePasswordErrorText(error: unknown): string {
  * Owns the 1Password connection: Connect through the CLI, a pasted token, the stored token, and the
  * list of logins it reads. It never imports the agent service, which reads it as a `PasswordVault`.
  *
- * Connect uses the CLI only once, to create the vault "Shared with Pokebots" (or to use the older
- * "Shared with OpenBot") and a service account that can only read it. The CLI session is the user's
+ * Connect uses the CLI only once, to create the vault "Pokebots" (or to use an older one,
+ * "Shared with Pokebots" or "Shared with OpenBot") and a service account that can only read it. The CLI session is the user's
  * own; Pokebots keeps only the service account
  * token. The token never leaves the main process except to 1Password, and it is registered for
  * redaction before it is used. Passwords and codes go to the browser only.
@@ -782,7 +783,7 @@ export class OnePasswordConnectorService implements PasswordVault {
   });
 
   /**
-   * Finds the shared vault in the account (`ONEPASSWORD_SHARED_VAULT`, else the legacy name), or
+   * Finds the shared vault in the account (`ONEPASSWORD_SHARED_VAULT`, else an older name), or
    * creates it. Then creates a service account named `name` that can only read it, and returns its
    * token. The token is registered for redaction before it is returned.
    */
@@ -797,8 +798,9 @@ export class OnePasswordConnectorService implements PasswordVault {
       Effect.flatMap(cliJson(vaultListSchema)),
     );
     const vaultId =
-      vaults.find((vault) => vault.name === ONEPASSWORD_SHARED_VAULT)?.id ??
-      vaults.find((vault) => vault.name === LEGACY_ONEPASSWORD_SHARED_VAULT)?.id ??
+      [ONEPASSWORD_SHARED_VAULT, ...LEGACY_ONEPASSWORD_SHARED_VAULTS]
+        .map((name) => vaults.find((vault) => vault.name === name)?.id)
+        .find((id) => id !== undefined) ??
       (yield* this.#cli(
         [
           "vault",

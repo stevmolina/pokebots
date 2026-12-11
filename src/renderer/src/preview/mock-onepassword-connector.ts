@@ -19,7 +19,7 @@ const CONNECTED: OnePasswordConnectorStatus = {
   ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
   state: "connected",
   setup: READY,
-  vaultNames: ["Shared with Pokebots"],
+  vaultNames: ["Pokebots"],
   loginCount: 3,
 };
 

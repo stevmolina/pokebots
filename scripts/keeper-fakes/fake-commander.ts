@@ -89,7 +89,7 @@ async function loginSteps(request: DynamicRecord): Promise<void> {
   const ksm = readKsmState(STATE);
   if (!ksm.folder)
     saveKsmState(STATE, { ...ksm, folder: "shared", made: { ...ksm.made, folder: ksm.made.folder + 1 } });
-  send({ event: "done", config: config(nextClone()), folder: "Shared with Pokebots", loginCount: 1 });
+  send({ event: "done", config: config(nextClone()), folder: "Pokebots", loginCount: 1 });
 }
 
 /** The Keeper Secrets Manager side of the fake vault. */
@@ -152,7 +152,7 @@ function ksm(request: DynamicRecord, next: DynamicRecord): void {
     return;
   }
   if (request.op === "ksm-setup") {
-    send({ event: "done", config: next, folder: "Shared with Pokebots" });
+    send({ event: "done", config: next, folder: "Pokebots" });
     return;
   }
   if (!name) {
@@ -162,7 +162,7 @@ function ksm(request: DynamicRecord, next: DynamicRecord): void {
   // A machine of the same name loses its old device, as in the bridge.
   const token = `US:${randomBytes(32).toString("base64url")}`;
   saveKsmState(STATE, { ...prepared, clients: { ...prepared.clients, [name]: { token, clientId: null } } });
-  send({ event: "done", config: next, token, folder: "Shared with Pokebots" });
+  send({ event: "done", config: next, token, folder: "Pokebots" });
 }
 
 /** The two-step code step. False when the driver closed stdin. */
@@ -219,7 +219,7 @@ async function main(): Promise<void> {
     send({
       event: "done",
       config: next,
-      folder: "Shared with Pokebots",
+      folder: "Pokebots",
       logins: [
         {
           uid: FAKE_KEEPER_UID,

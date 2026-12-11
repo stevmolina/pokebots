@@ -44,15 +44,15 @@ export const messages = {
     "Pokebots не может связаться с сервером. Убедитесь, что он в сети, и повторите попытку.",
   "error.connector.onePasswordMachineNotConnected": "Сервер не подключился к 1Password.",
   "error.connector.bitwardenFailed":
-    "Не удалось прочитать Bitwarden. Установите CLI bw, войдите, разблокируйте его и создайте одну папку с именем Shared with Pokebots. Подключитесь с новым ключом сессии.",
+    "Не удалось прочитать Bitwarden. Установите CLI bw, войдите, разблокируйте его и создайте одну папку с именем Pokebots. Подключитесь с новым ключом сессии.",
   "error.connector.bitwardenCliMissing":
     "Pokebots не находит Bitwarden CLI. Установите bw, проверьте, что он работает в новом терминале, и подключитесь снова.",
   "error.connector.bitwardenFolderMissing":
-    "В Bitwarden должна быть ровно одна папка с именем Shared with Pokebots. Создайте её или удалите лишнюю, затем подключитесь снова.",
+    "В Bitwarden должна быть ровно одна папка с именем Pokebots. Создайте её или удалите лишнюю, затем подключитесь снова.",
   "error.connector.bitwardenHostInput":
     "Введите адрес сервера HTTPS, client_id и client_secret ключа API и мастер-пароль.",
   "error.connector.bitwardenHostFailed":
-    "Не удалось открыть Bitwarden на этом сервере. Проверьте адрес сервера, ключ API и мастер-пароль и убедитесь, что одна папка называется Shared with Pokebots. Затем подключитесь снова.",
+    "Не удалось открыть Bitwarden на этом сервере. Проверьте адрес сервера, ключ API и мастер-пароль и убедитесь, что одна папка называется Pokebots. Затем подключитесь снова.",
   "error.connector.bitwardenCliInstallFailed":
     "Не удалось установить Bitwarden CLI на этом сервере. Проверьте его сетевое подключение и подключитесь снова.",
   "error.connector.bitwardenFileUnreadable": "Файл подключения Bitwarden не читается.",
@@ -73,7 +73,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "Не удалось прочитать файл подключения Proton Pass.",
   "error.connector.protonPassSignInTimeout": "Вход в Proton занял слишком много времени. Подключитесь снова.",
   "error.connector.protonPassSetupFailed":
-    "Не удалось создать в Proton Pass хранилище Shared with Pokebots или его ключ доступа. Подключитесь снова.",
+    "Не удалось создать в Proton Pass хранилище Pokebots или его ключ доступа. Подключитесь снова.",
   "error.connector.keeperFailed": "Не удалось подключить Keeper. Подключитесь снова.",
   "error.connector.keeperCliInstallFailed":
     "Не удалось установить Keeper Commander. Проверьте сетевое подключение и подключитесь снова.",
