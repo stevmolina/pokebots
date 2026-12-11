@@ -211,6 +211,7 @@ import {
   serverWorkspacePhase,
 } from "@pokebots/ui/features/servers/ServerConnectionNotice";
 import { ServerRail } from "@pokebots/ui/features/servers/ServerRail";
+import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
 import type { SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { createSettingsHostedServersStore } from "@pokebots/ui/features/settings/stores/hosted-servers-store";
 import type { ShortcutId } from "@pokebots/ui/features/shortcuts/shortcut-registry";
@@ -419,6 +420,7 @@ import { createWebHostedServers } from "./web-hosted-server-state";
 import { createWebInstanceTransferCalls } from "./web-instance-transfer";
 import { webMachineCalls } from "./web-machine-calls";
 import { createWebAgentTemplateCalls, createWebMarketplaceCalls } from "./web-marketplace";
+import { createWebMcpChatSignIn } from "./web-mcp-chat-sign-in";
 import { webHostMessaging } from "./web-messaging-connector";
 import { createWebServerNotifications } from "./web-notification-preferences";
 import { createWebNotificationRouting } from "./web-notification-routing";
@@ -3063,13 +3065,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const snapshot = routineSnapshot();
     return snapshot?.current ? snapshot.routines.map((routine) => routine.id) : undefined;
   };
-  /** The chat card opens the row's Marketplace page, which signs in, for a reader who manages the host's MCP servers. */
+  /** Opens the row's Marketplace page, which signs in: the way back when the card cannot sign in itself. */
+  const openMcpSignInMarketplace = (mcpServerId: string) => {
+    setMcpSignInRequest(mcpServerId);
+    openMarketplace();
+  };
+  /** The card's sign-in: the provider page opens in a new tab and a small dialog takes the final address. */
+  const chatMcpSignIn = createWebMcpChatSignIn({
+    request: (serverId) => hostRequest(serverId),
+    listMcpServers: (serverId) => marketplaceCalls.mcp.listMcpServers(serverId),
+    refresh: async (serverId) => {
+      const states = await marketplaceCalls.mcp.listMcpSignIns(serverId).then(mcpSignInRecord, () => null);
+      if (states) setMcpSignIns({ serverId, states });
+    },
+    fallback: openMcpSignInMarketplace,
+  });
+  /** The chat card signs in directly, for a reader who manages the host's MCP servers. */
   const openMcpSignInFromChat = () => {
-    if (!remoteMcpSignIn(server())) return undefined;
-    return (mcpServerId: string) => {
-      setMcpSignInRequest(mcpServerId);
-      openMarketplace();
-    };
+    const serverId = server()?.id;
+    if (!serverId || !remoteMcpSignIn(server())) return undefined;
+    return (mcpServerId: string) => void chatMcpSignIn.start(serverId, mcpServerId);
   };
   const mcpSignedIn = (mcpServerId: string) => {
     const known = mcpSignIns();
@@ -5199,6 +5214,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     openMarketplace();
                   }}
                 />
+                {/* The chat card's sign-in: the provider page opened in a new tab; this takes its last address. */}
+                <Show when={chatMcpSignIn.waiting()} keyed>
+                  {(wait) => (
+                    <McpSignInRelayDialog
+                      name={wait.name}
+                      hostName={server()?.name ?? ""}
+                      page={wait.page}
+                      onOpen={chatMcpSignIn.open}
+                      onPaste={chatMcpSignIn.paste}
+                      onCancel={chatMcpSignIn.cancel}
+                    />
+                  )}
+                </Show>
               </Show>
             </WorkspaceFrame>
             <Show when={loadingCover()}>{connectionNotice(true)}</Show>
