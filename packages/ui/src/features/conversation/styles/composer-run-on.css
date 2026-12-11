@@ -1,26 +1,13 @@
-/* The Run on row under a message box: the machine that runs this session. */
+/* The Run on icon button in a message box's action row: the machine that runs this session. */
 .composer-run-on {
   display: flex;
-  min-width: 0;
-  padding: var(--openbot-space-1) var(--openbot-space-3) 0;
-}
-
-.composer-run-on-trigger {
-  max-width: 100%;
-  color: var(--openbot-text-muted);
-  gap: var(--openbot-space-1);
-}
-
-.composer-run-on-label {
   flex: 0 0 auto;
 }
 
-.composer-run-on-value {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--openbot-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.composer-run-on-trigger {
+  width: 28px;
+  height: 28px;
+  color: var(--openbot-text-muted);
 }
 
 .composer-run-on-menu {

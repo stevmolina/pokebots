@@ -1,4 +1,4 @@
-import { buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server } from "@pokebots/ui";
+import { buttonVariants, Check, DropdownMenu, Laptop, Server } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { For, Show } from "solid-js";
 
@@ -27,7 +27,7 @@ export interface ComposerRunOnProps {
 }
 
 /**
- * The "Run on" menu under a message box. It names the machine that runs the agent process of this
+ * The "Run on" icon button in a message box's action row. It names the machine that runs the agent process of this
  * session. The agent and its history stay on the home server.
  */
 export function ComposerRunOn(props: ComposerRunOnProps) {
@@ -52,15 +52,13 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
           }}
         >
           <DropdownMenu.Trigger
-            class={`${buttonVariants({ variant: "ghost", size: "xs" })} composer-run-on-trigger`}
+            class={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} composer-run-on-trigger`}
             aria-label={`${t("composer.runOn.label")}: ${t("composer.runOn.current", { machine: currentLabel() })}`}
+            title={t("composer.runOn.current", { machine: currentLabel() })}
           >
             <Show when={current()?.kind === "computer"} fallback={<Server aria-hidden="true" />}>
               <Laptop aria-hidden="true" />
             </Show>
-            <span class="composer-run-on-label">{t("composer.runOn.label")}</span>
-            <span class="composer-run-on-value">{currentLabel()}</span>
-            <ChevronDown aria-hidden="true" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content class="composer-run-on-menu" aria-label={t("composer.runOn.menuTitle")}>
