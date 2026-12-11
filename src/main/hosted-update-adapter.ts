@@ -32,7 +32,7 @@ export const PREPARE_CAPABILITY = "update-prepare-v1";
  * The longest time that a prepare can take. A pre-copy of a large volume takes minutes (448 s on
  * the Personal VPS). It is below the 45 minutes that the host allows a whole request.
  */
-export const PREPARE_WAIT_MS = 30 * 60_000;
+const PREPARE_WAIT_MS = 30 * 60_000;
 
 /**
  * How long a container server stays up while it waits for its host to stop it after it asked for an
