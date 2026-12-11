@@ -197,7 +197,14 @@ export function createStableConversationState(
     },
   );
   // A send in flight belongs to the server it was sent to, so it outlives a server switch.
-  const pendingSends = createPendingSendStore();
+  const pendingSends = createPendingSendStore({
+    describeError: (error) => {
+      const { t, errorDetails } = currentText();
+      const fallback = t("chat.send.failed");
+      const details = errorDetails(error, fallback);
+      return { message: details.message === fallback ? null : details.message, reference: details.reference };
+    },
+  });
   // A file import belongs to the chat it was started in, so it outlives a server switch, as a send does.
   const attachmentUploads = createAttachmentUploadStore();
   const [conversationErrors, setConversationErrors] = createSignal<Record<string, string>>({});

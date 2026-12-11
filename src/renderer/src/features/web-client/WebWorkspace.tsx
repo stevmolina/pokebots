@@ -336,6 +336,7 @@ import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
 import type { AddServerOverlay as AddServerOverlayView, AddServerResume } from "../servers/AddServerOverlay";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
+import { serverAcceptsSends } from "../servers/machines-store";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
@@ -886,6 +887,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           : null,
       };
     }),
+  );
+  // A message for a server that is not connected waits for it, and goes out when it connects again.
+  createEffect(
+    () => servers().map((server) => ({ id: server.id, ready: serverAcceptsSends(server) })),
+    (states) => controller.pendingSends.syncServers(states),
   );
   const server = createMemo(() => servers().find((item) => item.active));
   const blockedServer = createMemo(() => {

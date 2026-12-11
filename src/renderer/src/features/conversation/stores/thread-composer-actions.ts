@@ -382,40 +382,44 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       const deliverFn = threads.onDeliver;
       const sendFn = threads.onSend;
       clearSentDraft();
-      pendingSends.add(key, { draft: sentDraft, text, retrySafe, queued }, async (pending) => {
-        const attachmentIds = pending.draft.attachments.map((attachment) => attachment.id);
-        const result: ThreadSendResult = deliverFn
-          ? await deliverFn(
-              pending.text,
-              attachmentIds,
-              pending.draft.replyToMessageId,
-              pending.draft.createArtifact,
-              queueOnly,
-              steer,
-              pending.clientMessageId,
-            )
-          : (await sendFn(
+      pendingSends.add(
+        key,
+        { draft: sentDraft, text, retrySafe, queued, serverId: target.serverId },
+        async (pending) => {
+          const attachmentIds = pending.draft.attachments.map((attachment) => attachment.id);
+          const result: ThreadSendResult = deliverFn
+            ? await deliverFn(
                 pending.text,
                 attachmentIds,
                 pending.draft.replyToMessageId,
                 pending.draft.createArtifact,
                 queueOnly,
                 steer,
-              ))
-            ? { messageId: "" }
-            : { error: t("conversation.threads.error.send") };
-        if ("error" in result) {
-          playActionSound("error");
-          return {
-            error: result.error ?? "",
-            ...(result.reference != null ? { reference: result.reference } : {}),
-          };
-        }
-        if (result.startedTaskId) {
-          pendingSends.move(key, threadDraftKey(target, result.startedTaskId), pending.clientMessageId);
-        }
-        return { messageId: result.messageId };
-      });
+                pending.clientMessageId,
+              )
+            : (await sendFn(
+                  pending.text,
+                  attachmentIds,
+                  pending.draft.replyToMessageId,
+                  pending.draft.createArtifact,
+                  queueOnly,
+                  steer,
+                ))
+              ? { messageId: "" }
+              : { error: t("conversation.threads.error.send") };
+          if ("error" in result) {
+            playActionSound("error");
+            return {
+              error: result.error ?? "",
+              ...(result.reference != null ? { reference: result.reference } : {}),
+            };
+          }
+          if (result.startedTaskId) {
+            pendingSends.move(key, threadDraftKey(target, result.startedTaskId), pending.clientMessageId);
+          }
+          return { messageId: result.messageId };
+        },
+      );
       return true;
     }
 

@@ -415,7 +415,7 @@ export interface AgentThreadPendingSends {
   /** Returns the pending status of a pending row, or undefined for host rows and settled rows. */
   status: (messageId: string) =>
     | {
-        state: "waiting" | "sending" | "failed";
+        state: "waiting" | "offline" | "sending" | "failed";
         error: string | null;
         errorReference: string | null;
         retrySafe: boolean;
@@ -424,6 +424,8 @@ export interface AgentThreadPendingSends {
     | undefined;
   /** Maps a settled host message back to its pending row key so the DOM row stays mounted. */
   rowKey?: ((message: AgentMessage) => string) | undefined;
+  /** The name of the server that a message waits for while it is offline. */
+  serverName?: string | undefined;
   /** Edit requires an empty composer and no active queue edit. */
   canEdit: boolean;
   onRetry: (clientMessageId: string) => void;
@@ -791,6 +793,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       return (
         <PendingSendStatus
           state={pendingStatus.state}
+          serverName={pending.serverName}
           error={pendingStatus.error}
           errorReference={pendingStatus.errorReference}
           retrySafe={pendingStatus.retrySafe}

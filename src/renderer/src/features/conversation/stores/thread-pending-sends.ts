@@ -2,11 +2,11 @@ import type { QueueDelivery } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { AgentThreadPendingSends } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import { createEffect, createMemo } from "solid-js";
+import { pendingSendMessage } from "./pending-send-message";
 import {
   PENDING_SEND_ID_PREFIX,
   type PendingSend,
   type PendingSendStore,
-  pendingSendMessage,
   pendingSendRetrySafe,
 } from "./pending-send-store";
 
@@ -16,6 +16,8 @@ export interface ThreadPendingViewOptions {
   hostMessages: () => readonly AgentMessage[];
   queuedDeliveries: () => readonly QueueDelivery[];
   canEdit: () => boolean;
+  /** The server of the thread, named on a message that waits for it. */
+  serverName?: (() => string | undefined) | undefined;
   onRetry: (key: string, clientMessageId: string) => void;
   onEdit: (key: string, clientMessageId: string) => void;
   onDismiss: (key: string, clientMessageId: string) => void;
@@ -177,6 +179,9 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
       };
     },
     rowKey: (message) => handedOverRowKeys().map.get(message.id) ?? message.id,
+    get serverName() {
+      return options.serverName?.();
+    },
     get canEdit() {
       return options.canEdit();
     },
