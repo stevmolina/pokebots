@@ -1,0 +1,181 @@
+import { EventEmitter } from "node:events";
+import type { SessionRunnerFailure, SessionRunnerOpened } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { Effect } from "effect";
+import {
+  type AgentClient,
+  type AgentProvider,
+  type DiagnosticOrigin,
+  MissingClaudeSessionError,
+  ProviderSessionBusyError,
+  ProviderStoppedError,
+  ProviderTurnActiveError,
+  RequestTimeoutError,
+} from "../agent-client";
+import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "../protocol";
+import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
+
+// The home end of one session that runs on a runner (`session-runner-v1`): an `AgentClient` whose
+// requests go to the member's desktop app and whose notifications and provider requests come back from
+// it. The rest of the agent service treats it as the provider process of that one session: it binds it
+// to the conversation routers, starts and resumes provider threads on it, and answers its approvals and
+// tool calls on the home. Nothing here starts a process on the home.
+
+/** What the host lends one session: a call that waits for the runner's answer, and a message that does not. */
+export interface RemoteSessionTransport {
+  /** Resolves with the parsed result, or fails with the runner's failure. */
+  call(operation: "request" | "release", payload: unknown, timeoutMs: number): Promise<unknown>;
+  post(operation: "notify" | "respond" | "respond-error" | "close", payload: unknown): void;
+}
+
+/** A failure that the runner reported, or that the host made when the runner could not be reached. */
+export class SessionRunnerCallFailed extends Error {
+  constructor(readonly failure: SessionRunnerFailure) {
+    super(failure.message);
+    this.name = "SessionRunnerCallFailed";
+  }
+}
+
+/** The error that a local client would have failed with, so the drain and the lifecycle treat it alike. */
+function localError(providerName: string, method: string, error: unknown, threadId: string | null): unknown {
+  if (!(error instanceof SessionRunnerCallFailed)) return error;
+  const { kind, message } = error.failure;
+  if (kind === "timeout") return new RequestTimeoutError(providerName, method);
+  if (kind === "stopped") return new ProviderStoppedError(providerName, message);
+  if (kind === "session-busy") return new ProviderSessionBusyError(providerName);
+  if (kind === "turn-active") return new ProviderTurnActiveError(providerName);
+  if (kind === "missing-session") return new MissingClaudeSessionError(threadId ?? "unknown");
+  return new Error(message);
+}
+
+const DEFAULT_TIMEOUT_MS = 120_000;
+
+interface ClientEvents {
+  notification: [notification: AppServerNotification];
+  request: [request: AppServerRequest];
+  diagnostic: [message: string, origin?: DiagnosticOrigin];
+  exit: [error: Error];
+}
+
+export class RemoteSessionClient extends EventEmitter<ClientEvents> implements AgentClient {
+  readonly provider: AgentProvider;
+  readonly contextCompaction: AgentClient["contextCompaction"];
+  readonly compactsItself: boolean;
+  readonly provisionalAnswers: boolean;
+  readonly turnContext: boolean;
+  readonly userInputNote: boolean;
+  /** The runner that runs this session, and its folder there. */
+  readonly runnerId: string;
+  readonly workFolder: string;
+  readonly #transport: RemoteSessionTransport;
+  readonly #timeoutMs: number;
+  #running = true;
+
+  constructor(options: {
+    provider: AgentProvider;
+    runnerId: string;
+    opened: SessionRunnerOpened;
+    transport: RemoteSessionTransport;
+    requestTimeoutMs?: number;
+  }) {
+    super();
+    this.provider = options.provider;
+    this.runnerId = options.runnerId;
+    this.workFolder = options.opened.workFolder;
+    this.contextCompaction = options.opened.contextCompaction ?? undefined;
+    this.compactsItself = options.opened.compactsItself;
+    this.provisionalAnswers = options.opened.provisionalAnswers;
+    this.turnContext = options.opened.turnContext;
+    this.userInputNote = options.opened.userInputNote;
+    this.#transport = options.transport;
+    this.#timeoutMs = options.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  }
+
+  get running(): boolean {
+    return this.#running;
+  }
+
+  /** The runner opened the provider before this client was made. */
+  start(): void {}
+
+  stop(): Effect.Effect<void, ProviderClientOperationError> {
+    return Effect.sync(() => {
+      if (!this.#running) return;
+      this.#running = false;
+      this.#transport.post("close", {});
+    });
+  }
+
+  /** The runner's provider ended, the runner went away, or the user pressed Stop there. */
+  lost(reason: string): void {
+    if (!this.#running) return;
+    this.#running = false;
+    this.emit("exit", new ProviderStoppedError(this.provider, reason));
+  }
+
+  /** A message that the runner's provider sent in this session. */
+  receive(kind: "notification" | "request" | "diagnostic", value: unknown): void {
+    if (!this.#running) return;
+    if (kind === "diagnostic") {
+      if (typeof value === "string") this.emit("diagnostic", value, { duringStop: false, stderr: true });
+      return;
+    }
+    if (typeof value !== "object" || value === null || !("method" in value) || typeof value.method !== "string")
+      return;
+    const params = "params" in value ? value.params : undefined;
+    if (kind === "notification") {
+      this.emit("notification", { method: value.method, params } satisfies AppServerNotification);
+      return;
+    }
+    if (!("id" in value) || (typeof value.id !== "string" && typeof value.id !== "number")) return;
+    this.emit("request", { method: value.method, id: value.id, params } satisfies AppServerRequest);
+  }
+
+  releaseThread(
+    externalThreadId: string,
+    resumes = false,
+    waitForUnload = false,
+  ): Effect.Effect<void, ProviderClientOperationError> {
+    if (!this.#running) return Effect.void;
+    return Effect.tryPromise({
+      try: () =>
+        this.#transport.call("release", { externalThreadId, resumes, waitForUnload }, this.#timeoutMs).then(() => {}),
+      catch: (error) => providerFailure(localError(this.provider, "release", error, externalThreadId)),
+    });
+  }
+
+  request<T>(
+    method: string,
+    params: unknown,
+    decoder: ResponseDecoder<T>,
+    timeoutMs?: number,
+  ): Effect.Effect<T, ProviderClientOperationError> {
+    if (!this.#running)
+      return Effect.fail(
+        new ProviderClientOperationError({
+          cause: new ProviderStoppedError(this.provider, `${this.provider} on the runner stopped.`),
+        }),
+      );
+    const wait = timeoutMs ?? this.#timeoutMs;
+    const threadId =
+      typeof params === "object" && params !== null && "threadId" in params && typeof params.threadId === "string"
+        ? params.threadId
+        : null;
+    return Effect.tryPromise({
+      // The runner has its own timeout of `wait`; the host waits a little longer for the answer to come back.
+      try: () => this.#transport.call("request", { method, params, timeoutMs: wait }, wait + 15_000),
+      catch: (error) => providerFailure(localError(this.provider, method, error, threadId)),
+    }).pipe(Effect.flatMap((result) => Effect.try({ try: () => decoder(result), catch: providerFailure })));
+  }
+
+  notify(method: string, params?: unknown): void {
+    if (this.#running) this.#transport.post("notify", { method, params });
+  }
+
+  respond(id: RequestId, result: unknown): void {
+    if (this.#running) this.#transport.post("respond", { id, result });
+  }
+
+  respondError(id: RequestId, error: RpcError): void {
+    if (this.#running) this.#transport.post("respond-error", { id, error });
+  }
+}

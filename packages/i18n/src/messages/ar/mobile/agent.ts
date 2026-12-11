@@ -871,4 +871,10 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "تعذّرت قراءة ملف التعليمات.",
   "mobile.agent.instructionsFile.loading": "جارٍ تحميل ملف التعليمات…",
   "mobile.agent.instructionsFile.unsupported": "لا يستطيع هذا المضيف تعديل ملف التعليمات من جهاز بعيد.",
+  "mobile.agent.runOn.title": "التشغيل على",
+  "mobile.agent.runOn.home": "هذا الخادم (الرئيسي)",
+  "mobile.agent.runOn.offline": "غير متصل",
+  "mobile.agent.runOn.note":
+    "يحفظ النقل السجل. ينتقل العمل عبر git عندما يكون المجلد مستودع git له remote. تبقى العمليات وتبويبات المتصفح والملفات خارج git على الجهاز القديم.",
+  "mobile.agent.runOn.error": "تعذر نقل هذه الجلسة.",
 } as const satisfies PartialTranslation<typeof source>;

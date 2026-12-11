@@ -233,4 +233,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms hat die Anfrage abgelehnt. Prüfe den Raum und versuche es erneut.",
   "error.team.bridgeAlreadyLinked": "Dieser Kanal ist bereits mit einem Raum verknüpft.",
   "error.team.bridgeNotLinked": "Dieser Kanal ist mit keinem Raum verknüpft.",
+  "error.team.sessionRunnerCallNotFound": "Diese Sitzungsanfrage ist nicht mehr offen.",
 } as const satisfies PartialTranslation<typeof source>;

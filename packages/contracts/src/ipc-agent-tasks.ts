@@ -190,6 +190,12 @@ export interface AgentTask {
    * `agent-tasks-v1` routes.
    */
   runtime?: AgentTaskRuntime | null;
+  /**
+   * The runner that runs this thread's agent process (`agent-thread-placement-v1`). Absent or null means
+   * the home server. Never sent on the frozen `agent-tasks-v1` routes: a joined client reads the
+   * placement list and lays it over the tasks.
+   */
+  runOn?: string | null;
 }
 
 /** Where a branch was copied from. */
@@ -225,6 +231,11 @@ export interface StartAgentTaskInput {
    * its agent. A host that cannot set it ignores nothing: the client sends it only with the capability.
    */
   runtime?: AgentTaskRuntime;
+  /**
+   * The runner for the new thread, set before its first turn starts. Absent or null means the home
+   * server. The client sends a runner only to a host with `agent-thread-placement-v1`.
+   */
+  runOn?: string | null;
 }
 
 /** Moves a queued message of the agent's own chat into a new task. */
@@ -352,7 +363,8 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.branch === undefined || value.branch === null || isAgentTaskBranch(value.branch)) &&
     (value.routineId === undefined || value.routineId === null || isIdentifier(value.routineId)) &&
     // Read with `isAgentTaskRuntime`: a provider that this build does not know must not fail the whole list.
-    (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime))
+    (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime)) &&
+    (value.runOn === undefined || value.runOn === null || isIdentifier(value.runOn))
   );
 }
 

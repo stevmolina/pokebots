@@ -36,4 +36,6 @@ export const messages = {
   // The toast region in each window.
   "notification.toast.region": "Notifications",
   "notification.toast.close": "Fermer la notification",
+  "notification.sessionRunner.title": "Un bot sur {server} exécute une session ici",
+  "notification.sessionRunner.body": "Pour l’arrêter, cliquez sur Arrêter dans la fenêtre Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

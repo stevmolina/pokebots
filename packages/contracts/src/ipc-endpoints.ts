@@ -14,6 +14,15 @@ import type {
   SetAgentSessionSettingInput,
 } from "./ipc-agent-session-settings";
 import type { RemoteComputerServer, RemoteComputerSession, SetRemoteComputerServerInput } from "./ipc-remote-computer";
+import type {
+  AgentSessionPlacements,
+  SessionMachines,
+  SessionPlacementResult,
+  SessionRunnerServer,
+  SessionRunnerSession,
+  SetSessionRunnerServerInput,
+  UpdateSessionPlacementInput,
+} from "./ipc-session-runner";
 import type { ServerAuditLog } from "./ipc-server-audit";
 import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
@@ -1201,6 +1210,16 @@ export const IPC_ENDPOINTS = {
     getRemoteSessions: request<undefined, RemoteComputerSession[]>()("computer-use:get-remote-sessions"),
     stopRemoteSession: request<string, void>()("computer-use:stop-remote-session"),
     remoteSessions: event<RemoteComputerSession[]>()("computer-use:remote-sessions"),
+    // The joined servers whose bots may run sessions on this computer (`session-runner-v1`). The switch
+    // is stored on this computer and starts off. Stop ends the sessions of that server and turns it off.
+    listSessionRunnerServers: request<undefined, SessionRunnerServer[]>()("computer-use:list-session-runner-servers"),
+    setSessionRunnerServer: request<SetSessionRunnerServerInput, SessionRunnerServer[]>()(
+      "computer-use:set-session-runner-server",
+    ),
+    sessionRunnerServers: event<SessionRunnerServer[]>()("computer-use:session-runner-servers"),
+    getSessionRunnerSessions: request<undefined, SessionRunnerSession[]>()("computer-use:get-session-runner-sessions"),
+    stopSessionRunnerSessions: request<string, void>()("computer-use:stop-session-runner-sessions"),
+    sessionRunnerSessions: event<SessionRunnerSession[]>()("computer-use:session-runner-sessions"),
   },
   macAutomation: {
     /** Sends one harmless Apple Event to each app, so macOS shows its Automation prompts now. */
@@ -2053,6 +2072,13 @@ export const IPC_ENDPOINTS = {
     // A joined server takes these through `agent-threads-v1`.
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
     updateTaskRuntime: scopedRequest<UpdateAgentTaskRuntimeInput, void>()("agent:tasks:update-runtime"),
+    // Where each session of an agent runs: the home server or a member's own computer. A joined server
+    // takes these through `agent-thread-placement-v1`; the menu is hidden on a server without it.
+    listSessionMachines: scopedRequest<string, SessionMachines>()("agent:placement:machines"),
+    listSessionPlacements: scopedRequest<string, AgentSessionPlacements>()("agent:placement:list"),
+    updateSessionPlacement: scopedRequest<UpdateSessionPlacementInput, SessionPlacementResult>()(
+      "agent:placement:update",
+    ),
     deleteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:delete"),
     // A joined server takes these through `agent-thread-reads-v1`.
     listTaskReads: scopedRequest<string, AgentTaskReadState[]>()("agent:tasks:reads"),

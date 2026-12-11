@@ -160,6 +160,7 @@ interface HostServiceOptions {
   libraryFolders?: ForwardedApiOptions["libraryFolders"];
   machine?: ForwardedApiOptions["machine"];
   remoteComputers?: ForwardedApiOptions["remoteComputers"];
+  sessionRunners?: ForwardedApiOptions["sessionRunners"];
   backgroundProcesses?: ForwardedApiOptions["backgroundProcesses"];
   liveVoice?: ForwardedApiOptions["liveVoice"];
   hostedSites?: ForwardedApiOptions["hostedSites"];
@@ -558,6 +559,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.libraryFolders === undefined ? {} : { libraryFolders: options.libraryFolders }),
       ...(options.machine === undefined ? {} : { machine: options.machine }),
       ...(options.remoteComputers === undefined ? {} : { remoteComputers: options.remoteComputers }),
+      ...(options.sessionRunners === undefined ? {} : { sessionRunners: options.sessionRunners }),
       ...(options.backgroundProcesses === undefined ? {} : { backgroundProcesses: options.backgroundProcesses }),
       ...(options.liveVoice === undefined ? {} : { liveVoice: options.liveVoice }),
       ...(options.hostedSites === undefined ? {} : { hostedSites: options.hostedSites }),
@@ -2376,6 +2378,11 @@ export class HostService extends EventEmitter<HostEvents> {
     this.#options.channels?.store.adoptReads(accountReaderId, memberId);
     this.#options.channels?.store.adoptReads(SIGNED_OUT_CHANNEL_MEMBER_ID, memberId);
     return memberId;
+  }
+
+  /** The team member of the person at this computer, or null when this computer has no team member for them. */
+  currentMemberId(): string | null {
+    return this.#findCurrentMemberId();
   }
 
   #findCurrentMemberId(): string | null {

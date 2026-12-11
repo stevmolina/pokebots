@@ -181,4 +181,20 @@ export const messages = defineMessages("composer", {
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Closed browser tab {name}",
   "composer.token.unavailableThread": "Unavailable thread {name}",
+  "composer.runOn.label": "Run on",
+  "composer.runOn.menuTitle": "Run this session on",
+  "composer.runOn.home": "This server (home)",
+  "composer.runOn.offline": "Offline",
+  "composer.runOn.current": "Runs on {machine}",
+  "composer.runOn.note":
+    "The bot stays on this server. Only the agent process of this session runs on the chosen machine, with that machine's files and sign-ins.",
+  "composer.runOn.switchNote":
+    "A move keeps the history. Work moves through git when the folder is a git repository with a remote. Processes, browser tabs and files outside git stay on the old machine.",
+  "composer.runOn.busy": "Stop the turn, or wait for it to end, before you move this session.",
+  "composer.runOn.error": "Could not move this session.",
+  "composer.runOn.moved": "This session now runs on {machine}.",
+  "composer.runOn.workMoved": "The work moved on branch {branch}.",
+  "composer.runOn.workNotGit": "The work folder is not a git repository, so its files stay on the old machine.",
+  "composer.runOn.workNoRemote": "The git repository has no remote, so its work stays on the old machine.",
+  "composer.runOn.workFailed": "The new machine could not fetch branch {branch}. Fetch it by hand.",
 });

@@ -286,6 +286,8 @@ export class RemoteServerStore implements RemoteServerDirectory {
     // Nor its agents this computer.
     this.#state.remoteComputerServerIds = this.#state.remoteComputerServerIds.filter((id) => id !== serverId);
     this.#state.remoteTerminalServerIds = this.#state.remoteTerminalServerIds.filter((id) => id !== serverId);
+    // Nor its bots run sessions on it.
+    this.#state.sessionRunnerServerIds = this.#state.sessionRunnerServerIds.filter((id) => id !== serverId);
     if (this.#state.activeServerId === serverId) this.setActiveServerId(LOCAL_SERVER_ID);
     yield* this.persist();
   });
@@ -507,6 +509,30 @@ export class RemoteServerStore implements RemoteServerDirectory {
     );
   });
 
+  /** Whether the bots of a joined server may run sessions on this computer (`session-runner-v1`). */
+  sharesSessions(serverId: string): boolean {
+    return this.#state.sessionRunnerServerIds.includes(serverId);
+  }
+
+  readonly setSessionSharing = Effect.fn("RemoteStore.setSessionSharing")(function* (
+    this: RemoteServerStore,
+    serverId: string,
+    sharing: boolean,
+  ): Effect.fn.Return<void, RemoteWorkflowError> {
+    yield* this.#writes.withPermit(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          if (!this.has(serverId))
+            return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
+          const sessionRunnerServerIds = this.#state.sessionRunnerServerIds.filter((id) => id !== serverId);
+          if (sharing) sessionRunnerServerIds.push(serverId);
+          yield* this.#writeSnapshot({ ...structuredClone(this.#state), sessionRunnerServerIds });
+          this.#state.sessionRunnerServerIds = sessionRunnerServerIds;
+        }),
+      ),
+    );
+  });
+
   readonly #writeNotificationsEffect = Effect.fn("RemoteStore.writeNotifications")(function* (
     this: RemoteServerStore,
     serverId: string,
@@ -542,6 +568,7 @@ export class RemoteServerStore implements RemoteServerDirectory {
             browserEgressServerIds: [...this.#state.browserEgressServerIds],
             remoteComputerServerIds: [...this.#state.remoteComputerServerIds],
             remoteTerminalServerIds: [...this.#state.remoteTerminalServerIds],
+            sessionRunnerServerIds: [...this.#state.sessionRunnerServerIds],
           }),
         ),
       ),

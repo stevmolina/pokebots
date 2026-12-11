@@ -212,4 +212,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms가 요청을 거부했습니다. 방을 확인하고 다시 시도하세요.",
   "error.team.bridgeAlreadyLinked": "이 채널은 이미 방에 연결되어 있습니다.",
   "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
+  "error.team.sessionRunnerCallNotFound": "그 세션 요청은 이미 열려 있지 않아요.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -43,4 +43,14 @@ export const messages = {
   "computerUse.help.revealFailed": "无法在访达中显示该应用。",
   "computerUse.help.dragFailed": "无法拖动该应用。",
   "computerUse.highlight.working": "Pokebots 正在 {title} 中工作",
+  "computerUse.runner.title": "在此运行机器人会话",
+  "computerUse.runner.description":
+    "你的机器人留在各自的服务器上。当你在聊天的“运行位置”菜单中选择此电脑时，该聊天的代理进程会在这里运行，使用你的文件和你的服务商登录。它可以以你的身份运行任何命令。只有你是唯一成员的服务器可以使用此功能。",
+  "computerUse.runner.switchLabel": "允许 {server} 上的我的机器人在此电脑上运行会话",
+  "computerUse.runner.unsupported": "此服务器需要先更新",
+  "computerUse.runner.offline": "未连接",
+  "computerUse.runner.error": "Pokebots 无法更改此设置。",
+  "computerUse.runner.indicatorLabel": "{server} 上的一个机器人正在此处运行会话",
+  "computerUse.runner.stopServer": "停止 {server}",
+  "computerUse.runner.sessionLine": "{agent}：{title}",
 } as const satisfies PartialTranslation<typeof source>;

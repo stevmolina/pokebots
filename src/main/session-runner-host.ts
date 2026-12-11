@@ -1,0 +1,544 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { isAgentProvider } from "@pokebots/contracts/agent-providers";
+import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
+import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import {
+  isSessionRunnerFailure,
+  SESSION_RUNNER_CALL_EVENT,
+  SESSION_RUNNER_PAYLOAD_MAX_LENGTH,
+  SESSION_RUNNER_STATE_INTERVAL_MS,
+  type SessionRunnerCallEvent,
+  type SessionRunnerOpened,
+  type SessionRunnerOperation,
+  type SessionRunnerOutMessage,
+  type SessionWorkFetched,
+  type SessionWorkPushed,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { sourceText } from "@pokebots/i18n/source";
+import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { Effect } from "effect";
+import type { AgentProvider } from "../backend/agent-client";
+import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
+import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
+import { fetchSessionBranch, pushSessionWork } from "./session-runner-work";
+
+// The host end of `session-runner-v1`: the sessions of a member's agents that run on that member's own
+// computer. A runner is the desktop app of one member, named by a stable id that it makes itself. The
+// host keeps the runners that it saw in a small file, so that the Run on menu shows an offline runner as
+// offline after a restart; whether a runner is online is kept in memory only.
+//
+// Access: a runner runs a session only for an agent that its member manages, and only while that member
+// is the only enabled member of the server (the rule of `remote-computer-use-v1`): another member could
+// otherwise reach the computer through a message to one of their own agents or a shared channel. Each call
+// goes to the event connections of the session that sent `state`, and each message back is taken only from
+// that same member and session, for a call or a session that this host opened on that runner.
+
+const logger = createOpenBotLogger("session-runner-host");
+
+/** A runner that sent no state for three intervals has gone to sleep or lost the network. */
+const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 3;
+const SWEEP_INTERVAL_MS = 10_000;
+/** How long `open` and the git work may take on the runner. */
+const OPEN_TIMEOUT_MS = 120_000;
+const WORK_TIMEOUT_MS = 180_000;
+/** The most runners that the file keeps. The oldest seen is dropped first. */
+const KNOWN_RUNNERS_MAX = 64;
+
+/** What the Team API server lends the host. */
+export interface SessionRunnerHostLink {
+  /** Sends a call to the event connections of one session that took the capability. False when there is none. */
+  send(sessionId: string, event: SessionRunnerCallEvent): boolean;
+  /**
+   * The agents that may run on this member's computer: the agents the member manages, only while the
+   * member is the only enabled member. Empty otherwise.
+   */
+  agentsOnlyFor(memberId: string): readonly string[];
+}
+
+export interface SessionRunnerState {
+  runnerId: string;
+  available: boolean;
+  machineName: string;
+  providers: readonly string[];
+}
+
+interface KnownRunner {
+  readonly runnerId: string;
+  readonly memberId: string;
+  name: string;
+  lastSeenAt: number;
+}
+
+interface LiveRunner {
+  readonly runnerId: string;
+  readonly memberId: string;
+  readonly sessionId: string;
+  providers: AgentProvider[];
+  seenAt: number;
+}
+
+interface PendingCall {
+  readonly runnerId: string;
+  readonly resolve: (value: unknown) => void;
+  readonly reject: (error: SessionRunnerCallFailed) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+interface OpenSession {
+  readonly runnerId: string;
+  readonly session: string;
+  readonly sessionKey: string;
+  readonly client: RemoteSessionClient;
+}
+
+function failure(kind: "stopped" | "timeout" | "refused" | "other", message: string): SessionRunnerCallFailed {
+  return new SessionRunnerCallFailed({ kind, message });
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function decodeOpened(value: unknown): SessionRunnerOpened {
+  if (!isDynamicRecord(value) || !isString(value.workFolder)) throw new Error("Invalid session runner answer.");
+  const compaction = value.contextCompaction;
+  const modes = ["events", "request", "native", "handoff", "unsupported"] as const;
+  return {
+    workFolder: value.workFolder,
+    contextCompaction: modes.find((mode) => mode === compaction) ?? null,
+    compactsItself: value.compactsItself === true,
+    provisionalAnswers: value.provisionalAnswers === true,
+    turnContext: value.turnContext === true,
+    userInputNote: value.userInputNote === true,
+  };
+}
+
+function decodePushed(value: unknown): SessionWorkPushed {
+  const states = ["moved", "not-git", "no-remote", "failed"] as const;
+  if (!isDynamicRecord(value)) throw new Error("Invalid session runner answer.");
+  const state = states.find((one) => one === value.state);
+  if (!state) throw new Error("Invalid session runner answer.");
+  const text = (field: unknown) => (isString(field) ? field : null);
+  return {
+    state,
+    remoteUrl: text(value.remoteUrl),
+    branch: text(value.branch),
+    commit: text(value.commit),
+    message: text(value.message),
+  };
+}
+
+function decodeFetched(value: unknown): SessionWorkFetched {
+  if (!isDynamicRecord(value) || (value.state !== "moved" && value.state !== "failed"))
+    throw new Error("Invalid session runner answer.");
+  return { state: value.state, message: isString(value.message) ? value.message : null };
+}
+
+export class SessionRunnerHost implements SessionRunnerPort {
+  readonly #now: () => number;
+  readonly #storePath: string | null;
+  readonly #known = new Map<string, KnownRunner>();
+  readonly #live = new Map<string, LiveRunner>();
+  readonly #pending = new Map<string, PendingCall>();
+  /** By `runnerId \n session`. */
+  readonly #sessions = new Map<string, OpenSession>();
+  readonly #listeners = new Set<() => void>();
+  #link: SessionRunnerHostLink | null = null;
+  #sweep: ReturnType<typeof setInterval> | null = null;
+  #saving: Promise<void> = Promise.resolve();
+
+  constructor(options: { now?: () => number; storePath?: string | null } = {}) {
+    this.#now = options.now ?? Date.now;
+    this.#storePath = options.storePath ?? null;
+    this.#load();
+  }
+
+  /** The Team API server starts. Until then no runner can say it is available. */
+  attach(link: SessionRunnerHostLink): void {
+    this.#link = link;
+    if (!this.#sweep) {
+      this.#sweep = setInterval(() => this.#expire(), SWEEP_INTERVAL_MS);
+      this.#sweep.unref?.();
+    }
+  }
+
+  /** The Team API server stops: every runner goes offline, because no event connection is left to reach it. */
+  detach(): void {
+    this.#link = null;
+    if (this.#sweep) clearInterval(this.#sweep);
+    this.#sweep = null;
+    for (const runnerId of [...this.#live.keys()]) this.#offline(runnerId, "The server stopped.");
+  }
+
+  /** Told when a runner comes, goes or is renamed, so the Run on menus read the machines again. */
+  onChanged(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #changed(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (error) {
+        logger.warn("A session runner listener failed.", toLogValue(error));
+      }
+    }
+  }
+
+  /**
+   * A member's app says whether its computer can run sessions now. False when the runner id belongs to
+   * another member: an id names one computer of one member.
+   */
+  setState(memberId: string, sessionId: string, state: SessionRunnerState): boolean {
+    const known = this.#known.get(state.runnerId);
+    if (known && known.memberId !== memberId) return false;
+    const live = this.#live.get(state.runnerId);
+    if (!state.available) {
+      if (live && live.sessionId === sessionId) this.#offline(state.runnerId, sourceText("error.agent.runnerOffline", { machine: known?.name ?? state.machineName }));
+      return true;
+    }
+    // A runner that comes back on another session (a reconnect) loses what waited on the old one.
+    if (live && live.sessionId !== sessionId) this.#offline(state.runnerId, "The computer reconnected.");
+    const providers = state.providers.filter(isAgentProvider);
+    const now = this.#now();
+    const renamed = !known || known.name !== state.machineName;
+    this.#known.set(state.runnerId, { runnerId: state.runnerId, memberId, name: state.machineName, lastSeenAt: now });
+    const current = this.#live.get(state.runnerId);
+    if (current) {
+      current.providers = providers;
+      current.seenAt = now;
+    } else this.#live.set(state.runnerId, { runnerId: state.runnerId, memberId, sessionId, providers, seenAt: now });
+    if (!current || renamed) {
+      this.#save();
+      this.#changed();
+    }
+    return true;
+  }
+
+  /** The event connections of a session closed: its runner cannot be reached any more. */
+  sessionDisconnected(sessionId: string): void {
+    for (const runner of [...this.#live.values()])
+      if (runner.sessionId === sessionId) this.#offline(runner.runnerId, "The computer disconnected.");
+  }
+
+  /**
+   * Messages from a runner. Each one must name a call or a session that this host opened on a runner of
+   * the same member and session; anything else is dropped. False when the session runs no runner.
+   */
+  receive(memberId: string, sessionId: string, messages: readonly SessionRunnerOutMessage[]): boolean {
+    const runner = [...this.#live.values()].find(
+      (candidate) => candidate.sessionId === sessionId && candidate.memberId === memberId,
+    );
+    if (!runner) return false;
+    runner.seenAt = this.#now();
+    for (const message of messages) {
+      if (message.kind === "reply") {
+        const pending = message.callId ? this.#pending.get(message.callId) : undefined;
+        if (!pending || pending.runnerId !== runner.runnerId || !message.callId) continue;
+        this.#pending.delete(message.callId);
+        clearTimeout(pending.timer);
+        const value = parseJson(message.payload);
+        if (message.ok === true) pending.resolve(value);
+        else
+          pending.reject(
+            isSessionRunnerFailure(value) ? new SessionRunnerCallFailed(value) : failure("other", "The computer failed."),
+          );
+        continue;
+      }
+      const open = [...this.#sessions.values()].find(
+        (session) => session.runnerId === runner.runnerId && session.sessionKey === message.sessionKey,
+      );
+      if (!open) continue;
+      if (message.kind === "exit") {
+        this.#sessions.delete(`${open.runnerId}\n${open.session}`);
+        open.client.lost(message.payload || "The provider on the computer stopped.");
+      } else if (message.kind === "diagnostic") open.client.receive("diagnostic", message.payload);
+      else open.client.receive(message.kind, parseJson(message.payload));
+    }
+    return true;
+  }
+
+  /** The machines that `memberId` may choose for `agentId`: this server, and that member's runners. */
+  machines(memberId: string | null, agentId: string): SessionMachine[] {
+    const home: SessionMachine = { id: HOME_MACHINE_ID, name: "", kind: "home", online: true };
+    const link = this.#link;
+    if (!link || memberId === null || !link.agentsOnlyFor(memberId).includes(agentId)) return [home];
+    const runners = [...this.#known.values()]
+      .filter((runner) => runner.memberId === memberId)
+      .sort((left, right) => left.name.localeCompare(right.name) || left.runnerId.localeCompare(right.runnerId))
+      .map((runner) => ({
+        id: runner.runnerId,
+        name: runner.name,
+        kind: "computer" as const,
+        online: this.#live.has(runner.runnerId),
+      }));
+    return [home, ...runners];
+  }
+
+  /** The member who owns a runner, or null for one that this host does not know. */
+  ownerOf(runnerId: string): string | null {
+    return this.#known.get(runnerId)?.memberId ?? null;
+  }
+
+  refusal(runOn: string, agentId: string): string | null {
+    const known = this.#known.get(runOn);
+    if (!known) return sourceText("error.agent.runnerUnknown");
+    if (!this.#link?.agentsOnlyFor(known.memberId).includes(agentId)) return sourceText("error.agent.runnerNotAllowed");
+    if (!this.#live.has(runOn)) return sourceText("error.agent.runnerOffline", { machine: known.name });
+    return null;
+  }
+
+  client(runOn: string, session: string): RemoteSessionClient | null {
+    return this.#sessions.get(`${runOn}\n${session}`)?.client ?? null;
+  }
+
+  open(
+    runOn: string,
+    input: {
+      session: string;
+      agentId: string;
+      agentName: string;
+      threadId: string;
+      title: string;
+      provider: AgentProvider;
+    },
+  ): Effect.Effect<RemoteSessionClient, Error> {
+    return Effect.tryPromise({
+      try: async () => {
+        const refusal = this.refusal(runOn, input.agentId);
+        if (refusal !== null) throw new Error(refusal);
+        const key = `${runOn}\n${input.session}`;
+        const existing = this.#sessions.get(key);
+        if (existing?.client.running && existing.client.provider === input.provider) return existing.client;
+        if (existing) {
+          this.#sessions.delete(key);
+          existing.client.lost("The session started again.");
+        }
+        const sessionKey = randomUUID();
+        const opened = decodeOpened(
+          await this.#call(
+            runOn,
+            sessionKey,
+            "open",
+            {
+              provider: input.provider,
+              serverName: "",
+              agentId: input.agentId,
+              agentName: input.agentName,
+              threadId: input.threadId,
+              title: input.title,
+            },
+            OPEN_TIMEOUT_MS,
+          ),
+        );
+        const client = new RemoteSessionClient({
+          provider: input.provider,
+          runnerId: runOn,
+          opened,
+          transport: {
+            call: (operation, payload, timeoutMs) => this.#call(runOn, sessionKey, operation, payload, timeoutMs),
+            post: (operation, payload) => {
+              this.#post(runOn, sessionKey, operation, payload);
+              if (operation === "close") {
+                const current = this.#sessions.get(key);
+                if (current?.sessionKey === sessionKey) this.#sessions.delete(key);
+              }
+            },
+          },
+        });
+        this.#sessions.set(key, { runnerId: runOn, session: input.session, sessionKey, client });
+        logger.info("Opened a session on a member's computer.", { provider: input.provider });
+        return client;
+      },
+      catch: (error) =>
+        error instanceof SessionRunnerCallFailed
+          ? new Error(sourceText("error.agent.runnerRefused", { reason: error.message }))
+          : error instanceof Error
+            ? error
+            : new Error(String(error)),
+    });
+  }
+
+  close(runOn: string, session: string): Effect.Effect<void> {
+    return Effect.sync(() => {
+      const key = `${runOn}\n${session}`;
+      const open = this.#sessions.get(key);
+      if (!open) return;
+      this.#sessions.delete(key);
+      if (open.client.running) Effect.runFork(open.client.stop().pipe(Effect.ignore));
+    });
+  }
+
+  pushWork(
+    runOn: string | null,
+    input: { agentId: string; threadId: string; folder: string; branch: string },
+  ): Effect.Effect<SessionWorkPushed, Error> {
+    if (runOn === null) return Effect.promise(() => pushSessionWork(input.folder, input.branch));
+    return Effect.tryPromise({
+      try: async () =>
+        decodePushed(
+          await this.#call(
+            runOn,
+            randomUUID(),
+            "work-push",
+            { agentId: input.agentId, threadId: input.threadId, branch: input.branch },
+            WORK_TIMEOUT_MS,
+          ),
+        ),
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    });
+  }
+
+  fetchWork(
+    runOn: string | null,
+    input: { agentId: string; threadId: string; folder: string; remoteUrl: string; branch: string },
+  ): Effect.Effect<SessionWorkFetched, Error> {
+    if (runOn === null) return Effect.promise(() => fetchSessionBranch(input.folder, input.remoteUrl, input.branch));
+    return Effect.tryPromise({
+      try: async () =>
+        decodeFetched(
+          await this.#call(
+            runOn,
+            randomUUID(),
+            "work-fetch",
+            { agentId: input.agentId, threadId: input.threadId, remoteUrl: input.remoteUrl, branch: input.branch },
+            WORK_TIMEOUT_MS,
+          ),
+        ),
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    });
+  }
+
+  /** Stops the host: every waiting call fails and every session is lost. */
+  stop(): void {
+    this.detach();
+    this.#listeners.clear();
+  }
+
+  #event(sessionKey: string, operation: SessionRunnerOperation, payload: unknown): SessionRunnerCallEvent | null {
+    const text = JSON.stringify(payload ?? {});
+    if (text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
+    return { type: SESSION_RUNNER_CALL_EVENT, callId: randomUUID(), sessionKey, operation, payload: text };
+  }
+
+  #call(
+    runnerId: string,
+    sessionKey: string,
+    operation: SessionRunnerOperation,
+    payload: unknown,
+    timeoutMs: number,
+  ): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      const runner = this.#live.get(runnerId);
+      const link = this.#link;
+      const name = this.#known.get(runnerId)?.name ?? runnerId;
+      if (!runner || !link) {
+        reject(failure("stopped", sourceText("error.agent.runnerOffline", { machine: name })));
+        return;
+      }
+      const event = this.#event(sessionKey, operation, payload);
+      if (!event) {
+        reject(failure("other", "The request is too large for the computer."));
+        return;
+      }
+      const timer = setTimeout(() => {
+        if (this.#pending.delete(event.callId))
+          reject(failure("timeout", `${name} did not answer in time.`));
+      }, timeoutMs);
+      timer.unref?.();
+      this.#pending.set(event.callId, { runnerId, resolve, reject, timer });
+      if (!link.send(runner.sessionId, event)) {
+        this.#pending.delete(event.callId);
+        clearTimeout(timer);
+        reject(failure("stopped", sourceText("error.agent.runnerOffline", { machine: name })));
+      }
+    });
+  }
+
+  #post(runnerId: string, sessionKey: string, operation: SessionRunnerOperation, payload: unknown): void {
+    const runner = this.#live.get(runnerId);
+    const event = this.#event(sessionKey, operation, payload);
+    if (!runner || !event || !this.#link?.send(runner.sessionId, event))
+      logger.warn("A message for a member's computer was not sent.", { operation });
+  }
+
+  /** The runner went away: its calls fail and its sessions are lost, so their turns end with a clear error. */
+  #offline(runnerId: string, reason: string): void {
+    if (!this.#live.delete(runnerId)) return;
+    for (const [callId, pending] of [...this.#pending]) {
+      if (pending.runnerId !== runnerId) continue;
+      this.#pending.delete(callId);
+      clearTimeout(pending.timer);
+      pending.reject(failure("stopped", reason));
+    }
+    for (const [key, open] of [...this.#sessions]) {
+      if (open.runnerId !== runnerId) continue;
+      this.#sessions.delete(key);
+      open.client.lost(reason);
+    }
+    this.#changed();
+  }
+
+  #expire(): void {
+    const now = this.#now();
+    for (const runner of [...this.#live.values()]) {
+      if (now - runner.seenAt <= RUNNER_EXPIRY_MS) continue;
+      const name = this.#known.get(runner.runnerId)?.name ?? runner.runnerId;
+      this.#offline(runner.runnerId, sourceText("error.agent.runnerOffline", { machine: name }));
+    }
+  }
+
+  #load(): void {
+    if (!this.#storePath) return;
+    try {
+      const value: unknown = JSON.parse(readFileSync(this.#storePath, "utf8"));
+      if (!isDynamicRecord(value) || !Array.isArray(value.runners)) return;
+      for (const entry of value.runners) {
+        if (
+          isDynamicRecord(entry) &&
+          isString(entry.runnerId) &&
+          isString(entry.memberId) &&
+          isString(entry.name) &&
+          typeof entry.lastSeenAt === "number"
+        )
+          this.#known.set(entry.runnerId, {
+            runnerId: entry.runnerId,
+            memberId: entry.memberId,
+            name: entry.name,
+            lastSeenAt: entry.lastSeenAt,
+          });
+      }
+    } catch {
+      // No file yet, or one that cannot be read: the runners come back with their next state.
+    }
+  }
+
+  #save(): void {
+    const path = this.#storePath;
+    if (!path) return;
+    const runners = [...this.#known.values()]
+      .sort((left, right) => right.lastSeenAt - left.lastSeenAt)
+      .slice(0, KNOWN_RUNNERS_MAX);
+    if (runners.length < this.#known.size) {
+      const kept = new Set(runners.map((runner) => runner.runnerId));
+      for (const runnerId of [...this.#known.keys()]) if (!kept.has(runnerId)) this.#known.delete(runnerId);
+    }
+    const text = JSON.stringify({ version: 1, runners });
+    this.#saving = this.#saving
+      .then(async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+        const temporary = `${path}.${randomUUID()}.tmp`;
+        await writeFile(temporary, text, { mode: 0o600 });
+        await rename(temporary, path);
+      })
+      .catch((error) => logger.warn("The list of member computers was not saved.", toLogValue(error)));
+  }
+}

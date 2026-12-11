@@ -187,4 +187,20 @@ export const messages = {
   "composer.token.thread": "Mesaj dizisi {name}",
   "composer.token.unavailableTab": "Kapalı tarayıcı sekmesi {name}",
   "composer.token.unavailableThread": "Kullanılamayan mesaj dizisi {name}",
+  "composer.runOn.label": "Şurada çalıştır",
+  "composer.runOn.menuTitle": "Bu oturumu şurada çalıştır",
+  "composer.runOn.home": "Bu sunucu (ana)",
+  "composer.runOn.offline": "Çevrimdışı",
+  "composer.runOn.current": "{machine} üzerinde çalışıyor",
+  "composer.runOn.note":
+    "Bot bu sunucuda kalır. Yalnızca bu oturumun ajan süreci seçilen makinede, o makinenin dosyaları ve oturum açmalarıyla çalışır.",
+  "composer.runOn.switchNote":
+    "Taşıma geçmişi korur. Klasör uzaklı (remote) bir git deposuysa iş git üzerinden taşınır. Süreçler, tarayıcı sekmeleri ve git dışındaki dosyalar eski makinede kalır.",
+  "composer.runOn.busy": "Bu oturumu taşımadan önce turu durdurun veya bitmesini bekleyin.",
+  "composer.runOn.error": "Bu oturum taşınamadı.",
+  "composer.runOn.moved": "Bu oturum artık {machine} üzerinde çalışıyor.",
+  "composer.runOn.workMoved": "İş {branch} dalına taşındı.",
+  "composer.runOn.workNotGit": "Çalışma klasörü bir git deposu olmadığı için dosyaları eski makinede kalır.",
+  "composer.runOn.workNoRemote": "Git deposunun uzak sunucusu yok, bu yüzden işi eski makinede kalır.",
+  "composer.runOn.workFailed": "Yeni makine {branch} dalını çekemedi. Elle çekin.",
 } as const satisfies PartialTranslation<typeof source>;

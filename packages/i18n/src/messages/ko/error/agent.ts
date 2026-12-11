@@ -194,4 +194,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows가 빈 이미지를 반환했어요. 사용자에게 컴퓨터 잠금을 해제하고 보호된 콘텐츠를 닫도록 요청하세요. 조직의 정책이 화면 캡처를 막을 수도 있어요.",
   "error.agent.screenCaptureFailed": "화면 캡처에 실패했어요. 다시 시도해 주세요.",
+  "error.agent.runnerOffline":
+    "{machine}이(가) 오프라인이에요. 이 세션은 그 컴퓨터에서만 실행되므로 시작되지 않았어요. 그 컴퓨터에서 Pokebots를 열거나 세션을 다른 컴퓨터로 옮겨 주세요.",
+  "error.agent.runnerNotAllowed":
+    "이 컴퓨터는 이 봇의 세션을 실행할 수 없어요. 컴퓨터의 주인인 멤버만, 그 멤버 혼자 있는 서버에서 고를 수 있어요.",
+  "error.agent.runnerUnknown": "이 서버는 그 컴퓨터를 알지 못해요.",
+  "error.agent.runnerNeedsFullAccess":
+    "'워크스페이스만' 접근 권한의 봇은 자기 서버에서만 실행돼요. 먼저 봇 설정에서 '전체 접근'을 선택하세요.",
+  "error.agent.runnerRefused": "컴퓨터가 이 세션을 실행하지 않았어요: {reason}",
+  "error.agent.workPushFailed": "이 세션의 작업을 git에 저장하지 못했어요: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

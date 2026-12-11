@@ -1,0 +1,591 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { isAgentProvider } from "@pokebots/contracts/agent-providers";
+import type { SessionRunnerServer, SessionRunnerSession } from "@pokebots/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import {
+  SESSION_RUNNER_NAME_MAX_LENGTH,
+  SESSION_RUNNER_OUT_MAX_MESSAGES,
+  SESSION_RUNNER_PAYLOAD_MAX_LENGTH,
+  SESSION_RUNNER_PROVIDERS_MAX,
+  SESSION_RUNNER_ROUTES,
+  SESSION_RUNNER_STATE_INTERVAL_MS,
+  type SessionRunnerCallEvent,
+  type SessionRunnerFailure,
+  type SessionRunnerFailureKind,
+  type SessionRunnerOpened,
+  type SessionRunnerOutMessage,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { Cause, Effect } from "effect";
+import {
+  type AgentClient,
+  AgentProcessExitError,
+  type AgentProvider,
+  MissingClaudeSessionError,
+  MissingPiSessionError,
+  ProviderSessionBusyError,
+  ProviderStoppedError,
+  ProviderTurnActiveError,
+  RequestTimeoutError,
+} from "../backend/agent-client";
+import { ProviderClientOperationError } from "../backend/provider-client-effects";
+import type { RemoteWorkflowError } from "./remote-service-effects";
+import { sanitizeRunnerRequest } from "./session-runner-params";
+import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-runner-work";
+
+// The desktop end of `session-runner-v1`: the bots of a joined server run sessions on this computer,
+// when the user turned that on for that server. The host sends the provider protocol of a session as
+// `session-runner-call` events; this client starts the provider CLI here, with this computer's own
+// sign-ins, in a work folder of the session, and sends the answers and the provider's messages to `out`.
+// A call from a server whose switch is off is refused, so a host cannot use a computer that the user did
+// not offer. No Electron import: scripts and tests load this file.
+
+const logger = createOpenBotLogger("session-runner-client");
+
+/** The most UTF-16 units of one `out` body, under the host's 1 MiB body limit. */
+const OUT_BODY_MAX_LENGTH = 800_000;
+const GOODBYE_TIMEOUT_MS = 2_000;
+const TOO_LARGE = "The answer is too large.";
+
+/** The id of this computer as a runner: a random UUID kept in `path`, the same for every server. */
+export function readOrCreateRunnerId(path: string): string {
+  const read = () => {
+    try {
+      const text = readFileSync(path, "utf8").trim();
+      return /^[A-Za-z0-9_-]{8,128}$/u.test(text) ? text : null;
+    } catch {
+      return null;
+    }
+  };
+  const existing = read();
+  if (existing) return existing;
+  const id = randomUUID();
+  try {
+    writeFileSync(path, id, { mode: 0o600, flag: "wx" });
+    return id;
+  } catch {
+    // Another call wrote it first, or the file was unreadable: use what is there, else a single-run id.
+    return read() ?? id;
+  }
+}
+
+export const defaultSessionWorkRoot = (): string => join(homedir(), "Pokebots", "Sessions");
+
+type SendBody =
+  | { runnerId: string; available: boolean; machineName: string; providers: string[] }
+  | { messages: SessionRunnerOutMessage[] };
+
+export interface SessionRunnerClientOptions {
+  servers: () => readonly SessionRunnerServer[];
+  /** Turns the switch of a server off, for Stop. */
+  disable: (serverId: string) => Effect.Effect<void, RemoteWorkflowError>;
+  send: (serverId: string, path: string, body: SendBody) => Effect.Effect<unknown, RemoteWorkflowError>;
+  createClient: (provider: AgentProvider) => AgentClient;
+  providers: () => string[];
+  machineName: () => string;
+  runnerId: () => string;
+  workRoot?: () => string;
+  now?: () => number;
+}
+
+interface Session {
+  readonly serverId: string;
+  readonly sessionKey: string;
+  readonly client: AgentClient;
+  readonly serverName: string;
+  readonly agentName: string;
+  readonly title: string;
+  readonly provider: string;
+  readonly workFolder: string;
+  readonly startedAt: number;
+  running: number;
+}
+
+interface OutQueue {
+  messages: SessionRunnerOutMessage[];
+  flushing: Promise<void> | null;
+}
+
+export class SessionRunnerClient {
+  readonly #options: SessionRunnerClientOptions;
+  readonly #now: () => number;
+  readonly #announced = new Set<string>();
+  /** serverId, then sessionKey. */
+  readonly #sessions = new Map<string, Map<string, Session>>();
+  readonly #stopped = new Set<string>();
+  readonly #queues = new Map<string, OutQueue>();
+  readonly #listeners = new Set<(sessions: SessionRunnerSession[]) => void>();
+  #heartbeat: ReturnType<typeof setInterval> | null = null;
+  #disposed = false;
+
+  constructor(options: SessionRunnerClientOptions) {
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+  }
+
+  start(): void {
+    if (this.#heartbeat || this.#disposed) return;
+    this.#heartbeat = setInterval(() => this.#announce(true), SESSION_RUNNER_STATE_INTERVAL_MS);
+    this.#heartbeat.unref?.();
+    this.reconcile();
+  }
+
+  /** The servers or the switches changed: tell each host what is true now. */
+  readonly reconcile = (): void => {
+    if (this.#disposed) return;
+    this.#announce(false);
+    const enabled = new Set(
+      this.#options
+        .servers()
+        .filter((server) => server.enabled)
+        .map((server) => server.serverId),
+    );
+    for (const serverId of [...this.#sessions.keys()]) if (!enabled.has(serverId)) this.#endServer(serverId);
+    for (const serverId of [...this.#stopped]) if (!enabled.has(serverId)) this.#stopped.delete(serverId);
+  };
+
+  onSessionsChanged(listener: (sessions: SessionRunnerSession[]) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  sessions(): SessionRunnerSession[] {
+    const result: SessionRunnerSession[] = [];
+    for (const [serverId, sessions] of this.#sessions)
+      for (const session of sessions.values())
+        result.push({
+          serverId,
+          serverName: session.serverName,
+          sessionKey: session.sessionKey,
+          agentName: session.agentName,
+          title: session.title,
+          provider: session.provider,
+          workFolder: session.workFolder,
+          startedAt: session.startedAt,
+          busy: session.running > 0,
+        });
+    return result;
+  }
+
+  /** When the oldest session started, or null while no session of a server runs here. */
+  activeSince(): number | null {
+    let earliest: number | null = null;
+    for (const sessions of this.#sessions.values())
+      for (const session of sessions.values())
+        if (earliest === null || session.startedAt < earliest) earliest = session.startedAt;
+    return earliest;
+  }
+
+  /** The user turned a stopped server on again: its calls are taken again. */
+  resume(serverId: string): void {
+    this.#stopped.delete(serverId);
+    this.reconcile();
+  }
+
+  /** Stop: the sessions of that server end now, and its switch goes off. */
+  readonly stop = Effect.fn("SessionRunnerClient.stop")(function* (this: SessionRunnerClient, serverId: string) {
+    this.#stopped.add(serverId);
+    this.#endServer(serverId);
+    yield* this.#options.disable(serverId);
+    this.reconcile();
+  }).bind(this);
+
+  readonly handleCall = (serverId: string, event: SessionRunnerCallEvent): void => {
+    if (this.#disposed) return;
+    void this.#answer(serverId, event).catch((error) =>
+      logger.warn("A session runner call failed.", toLogValue(error)),
+    );
+  };
+
+  async dispose(): Promise<void> {
+    this.#disposed = true;
+    if (this.#heartbeat) clearInterval(this.#heartbeat);
+    this.#heartbeat = null;
+    for (const serverId of [...this.#sessions.keys()]) this.#endServer(serverId);
+    const flushes = [...this.#queues.values()].map((queue) => queue.flushing ?? Promise.resolve());
+    const goodbyes = [...this.#announced].map((serverId) =>
+      Effect.runPromise(
+        this.#options.send(serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(false)).pipe(
+          Effect.timeoutOrElse({ duration: GOODBYE_TIMEOUT_MS, orElse: () => Effect.void }),
+          Effect.catchCause(() => Effect.void),
+        ),
+      ),
+    );
+    this.#announced.clear();
+    await Promise.race([
+      Promise.all([...flushes, ...goodbyes]),
+      new Promise<void>((resolve) => setTimeout(resolve, GOODBYE_TIMEOUT_MS).unref?.()),
+    ]);
+  }
+
+  #allowed(serverId: string): SessionRunnerServer | null {
+    if (this.#stopped.has(serverId)) return null;
+    const server = this.#options.servers().find((candidate) => candidate.serverId === serverId);
+    return server?.enabled && server.supported && server.connected ? server : null;
+  }
+
+  #stateBody(available: boolean) {
+    return {
+      runnerId: this.#options.runnerId(),
+      available,
+      machineName: this.#options.machineName().slice(0, SESSION_RUNNER_NAME_MAX_LENGTH),
+      providers: this.#options
+        .providers()
+        .map((provider) => provider.slice(0, 64))
+        .slice(0, SESSION_RUNNER_PROVIDERS_MAX),
+    };
+  }
+
+  #announce(repeat: boolean): void {
+    for (const server of this.#options.servers()) {
+      if (!server.supported || !server.connected) {
+        if (!server.connected) this.#announced.delete(server.serverId);
+        continue;
+      }
+      const wanted = server.enabled && !this.#stopped.has(server.serverId);
+      const announced = this.#announced.has(server.serverId);
+      if (!wanted && !announced) continue;
+      if (wanted && announced && !repeat) continue;
+      if (wanted) this.#announced.add(server.serverId);
+      else this.#announced.delete(server.serverId);
+      void Effect.runPromise(
+        this.#options.send(server.serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(wanted)).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => {
+              // Sent again at the next change or heartbeat.
+              if (wanted) this.#announced.delete(server.serverId);
+              logger.warn("A server was not told whether this computer runs sessions.", toLogValue(failure.cause));
+            }),
+          ),
+        ),
+      ).catch(() => undefined);
+    }
+  }
+
+  #emitSessions(): void {
+    const sessions = this.sessions();
+    for (const listener of this.#listeners) {
+      try {
+        listener(sessions);
+      } catch (error) {
+        logger.warn("A session runner listener failed.", toLogValue(error));
+      }
+    }
+  }
+
+  /** Ends every session of a server: the clients stop, which aborts their runs, and the host hears it. */
+  #endServer(serverId: string): void {
+    const sessions = this.#sessions.get(serverId);
+    if (!sessions) return;
+    this.#sessions.delete(serverId);
+    for (const session of sessions.values()) {
+      this.#stopClient(session.client);
+      this.#enqueue(serverId, {
+        kind: "exit",
+        payload: "The user stopped sessions on this computer.",
+        sessionKey: session.sessionKey,
+      });
+    }
+    this.#emitSessions();
+  }
+
+  #stopClient(client: AgentClient): void {
+    void Effect.runPromise(client.stop().pipe(Effect.catchCause(() => Effect.void))).catch(() => undefined);
+  }
+
+  #drop(session: Session): boolean {
+    const sessions = this.#sessions.get(session.serverId);
+    if (sessions?.get(session.sessionKey) !== session) return false;
+    sessions.delete(session.sessionKey);
+    if (sessions.size === 0) this.#sessions.delete(session.serverId);
+    this.#emitSessions();
+    return true;
+  }
+
+  // ---- out queue ----
+
+  #enqueue(serverId: string, message: SessionRunnerOutMessage): void {
+    let item = message;
+    if (item.payload.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) {
+      if (item.kind !== "reply") {
+        logger.warn("A message of a session was too large and was dropped.", { kind: item.kind });
+        return;
+      }
+      item = {
+        ...item,
+        ok: false,
+        payload: JSON.stringify({ message: TOO_LARGE, kind: "other" } satisfies SessionRunnerFailure),
+      };
+    }
+    let queue = this.#queues.get(serverId);
+    if (!queue) {
+      queue = { messages: [], flushing: null };
+      this.#queues.set(serverId, queue);
+    }
+    queue.messages.push(item);
+    if (!queue.flushing) {
+      const current = queue;
+      current.flushing = this.#flush(serverId, current).finally(() => {
+        current.flushing = null;
+      });
+    }
+  }
+
+  async #flush(serverId: string, queue: OutQueue): Promise<void> {
+    // One batch at a time keeps the order of replies and notifications.
+    while (queue.messages.length > 0) {
+      const batch: SessionRunnerOutMessage[] = [];
+      let size = 0;
+      while (queue.messages.length > 0 && batch.length < SESSION_RUNNER_OUT_MAX_MESSAGES) {
+        const next = queue.messages[0];
+        if (!next) break;
+        const length = next.payload.length + 200;
+        if (batch.length > 0 && size + length > OUT_BODY_MAX_LENGTH) break;
+        batch.push(next);
+        size += length;
+        queue.messages.shift();
+      }
+      try {
+        await Effect.runPromise(this.#options.send(serverId, SESSION_RUNNER_ROUTES.out, { messages: batch }));
+      } catch (error) {
+        logger.warn("Messages of a session were not sent.", toLogValue(error));
+      }
+    }
+    if (queue.messages.length === 0 && this.#queues.get(serverId) === queue) this.#queues.delete(serverId);
+  }
+
+  #reply(serverId: string, event: SessionRunnerCallEvent, ok: boolean, value: unknown): void {
+    this.#enqueue(serverId, {
+      kind: "reply",
+      callId: event.callId,
+      sessionKey: event.sessionKey,
+      ok,
+      payload: JSON.stringify(value ?? {}),
+    });
+  }
+
+  #fail(serverId: string, event: SessionRunnerCallEvent, kind: SessionRunnerFailureKind, message: string): void {
+    const failure: SessionRunnerFailure = { message: redactText(message).slice(0, 2_000), kind };
+    this.#reply(serverId, event, false, failure);
+  }
+
+  // ---- calls ----
+
+  async #answer(serverId: string, event: SessionRunnerCallEvent): Promise<void> {
+    const replies = new Set(["open", "request", "release", "work-push", "work-fetch"]);
+    if (!this.#allowed(serverId)) {
+      if (replies.has(event.operation))
+        this.#fail(serverId, event, "refused", "This computer does not let the bots of this server run sessions now.");
+      return;
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(event.payload);
+    } catch {
+      if (replies.has(event.operation)) this.#fail(serverId, event, "other", "The call is not JSON.");
+      return;
+    }
+    if (!isDynamicRecord(payload)) {
+      if (replies.has(event.operation)) this.#fail(serverId, event, "other", "The call is not an object.");
+      return;
+    }
+    try {
+      switch (event.operation) {
+        case "open":
+          return await this.#open(serverId, event, payload);
+        case "request":
+          return await this.#request(serverId, event, payload);
+        case "notify": {
+          const session = this.#find(serverId, event.sessionKey);
+          if (session && isString(payload.method)) session.client.notify(payload.method, payload.params);
+          return;
+        }
+        case "respond": {
+          const session = this.#find(serverId, event.sessionKey);
+          if (session && (isString(payload.id) || typeof payload.id === "number"))
+            session.client.respond(payload.id, payload.result);
+          return;
+        }
+        case "respond-error": {
+          const session = this.#find(serverId, event.sessionKey);
+          const error = payload.error;
+          if (
+            session &&
+            (isString(payload.id) || typeof payload.id === "number") &&
+            isDynamicRecord(error) &&
+            typeof error.code === "number" &&
+            isString(error.message)
+          )
+            session.client.respondError(payload.id, { code: error.code, message: error.message, data: error.data });
+          return;
+        }
+        case "release": {
+          const session = this.#find(serverId, event.sessionKey);
+          if (!session) return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
+          if (isString(payload.externalThreadId) && session.client.releaseThread)
+            await Effect.runPromise(
+              session.client.releaseThread(
+                payload.externalThreadId,
+                payload.resumes === true,
+                payload.waitForUnload === true,
+              ),
+            );
+          return this.#reply(serverId, event, true, {});
+        }
+        case "close": {
+          const session = this.#find(serverId, event.sessionKey);
+          if (!session) return;
+          this.#drop(session);
+          await Effect.runPromise(session.client.stop().pipe(Effect.catchCause(() => Effect.void)));
+          return;
+        }
+        case "work-push": {
+          if (!isString(payload.agentId) || !isString(payload.threadId) || !isString(payload.branch))
+            return this.#fail(serverId, event, "other", "The call is incomplete.");
+          const folder = this.#folder(serverId, payload.agentId, payload.threadId);
+          return this.#reply(serverId, event, true, await pushSessionWork(folder, payload.branch));
+        }
+        case "work-fetch": {
+          if (
+            !isString(payload.agentId) ||
+            !isString(payload.threadId) ||
+            !isString(payload.branch) ||
+            !isString(payload.remoteUrl)
+          )
+            return this.#fail(serverId, event, "other", "The call is incomplete.");
+          const folder = this.#folder(serverId, payload.agentId, payload.threadId);
+          return this.#reply(serverId, event, true, await fetchSessionWork(folder, payload.remoteUrl, payload.branch));
+        }
+      }
+    } catch (error) {
+      if (replies.has(event.operation))
+        this.#fail(serverId, event, "other", error instanceof Error ? error.message : "The call failed.");
+      else logger.warn("A session runner call failed.", toLogValue(error));
+    }
+  }
+
+  #folder(serverId: string, agentId: string, threadId: string): string {
+    return sessionWorkFolder((this.#options.workRoot ?? defaultSessionWorkRoot)(), serverId, agentId, threadId);
+  }
+
+  #find(serverId: string, sessionKey: string): Session | undefined {
+    return this.#sessions.get(serverId)?.get(sessionKey);
+  }
+
+  async #open(serverId: string, event: SessionRunnerCallEvent, payload: DynamicRecord): Promise<void> {
+    const server = this.#allowed(serverId);
+    const { provider, agentId, threadId } = payload;
+    if (!server || !isAgentProvider(provider) || !isString(agentId) || !isString(threadId))
+      return this.#fail(serverId, event, "other", "The session cannot start here.");
+    const workFolder = this.#folder(serverId, agentId, threadId);
+    await mkdir(workFolder, { recursive: true, mode: 0o700 });
+    // The same key opened again replaces the old client.
+    const old = this.#find(serverId, event.sessionKey);
+    if (old) {
+      this.#drop(old);
+      this.#stopClient(old.client);
+    }
+    const client = this.#options.createClient(provider);
+    const session: Session = {
+      serverId,
+      sessionKey: event.sessionKey,
+      client,
+      serverName: server.serverName,
+      agentName: isString(payload.agentName) ? payload.agentName.slice(0, 200) : "",
+      title: isString(payload.title) ? payload.title.slice(0, 200) : "",
+      provider,
+      workFolder,
+      startedAt: this.#now(),
+      running: 0,
+    };
+    const current = () => this.#find(serverId, event.sessionKey) === session;
+    client.on("notification", (notification) => {
+      if (!current()) return;
+      this.#enqueue(serverId, {
+        kind: "notification",
+        sessionKey: event.sessionKey,
+        payload: JSON.stringify({ method: notification.method, params: notification.params }),
+      });
+    });
+    client.on("request", (request) => {
+      if (!current()) return;
+      this.#enqueue(serverId, {
+        kind: "request",
+        sessionKey: event.sessionKey,
+        payload: JSON.stringify({ id: request.id, method: request.method, params: request.params }),
+      });
+    });
+    client.on("diagnostic", (message, origin) => {
+      if (!current() || origin?.duringStop) return;
+      this.#enqueue(serverId, { kind: "diagnostic", sessionKey: event.sessionKey, payload: redactText(message) });
+    });
+    client.once("exit", (error) => {
+      if (!this.#drop(session)) return;
+      this.#enqueue(serverId, { kind: "exit", sessionKey: event.sessionKey, payload: redactText(error.message) });
+    });
+    let sessions = this.#sessions.get(serverId);
+    if (!sessions) {
+      sessions = new Map();
+      this.#sessions.set(serverId, sessions);
+    }
+    sessions.set(event.sessionKey, session);
+    client.start();
+    this.#emitSessions();
+    const opened: SessionRunnerOpened = {
+      workFolder,
+      contextCompaction: client.contextCompaction ?? null,
+      compactsItself: client.compactsItself === true,
+      provisionalAnswers: client.provisionalAnswers === true,
+      turnContext: client.turnContext === true,
+      userInputNote: client.userInputNote === true,
+    };
+    this.#reply(serverId, event, true, opened);
+  }
+
+  async #request(serverId: string, event: SessionRunnerCallEvent, payload: DynamicRecord): Promise<void> {
+    const session = this.#find(serverId, event.sessionKey);
+    if (!session) return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
+    if (!isString(payload.method)) return this.#fail(serverId, event, "other", "The request has no method.");
+    const params = isDynamicRecord(payload.params)
+      ? sanitizeRunnerRequest(payload.method, payload.params, session.workFolder)
+      : payload.params;
+    const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
+    session.running += 1;
+    if (session.running === 1) this.#emitSessions();
+    try {
+      const outcome = await Effect.runPromise(
+        session.client
+          .request(payload.method, params, (value: unknown) => value, timeoutMs)
+          .pipe(
+            Effect.map((value) => ({ ok: true as const, value })),
+            Effect.catchCause((cause) => Effect.succeed({ ok: false as const, error: Cause.squash(cause) })),
+          ),
+      );
+      if (outcome.ok) this.#reply(serverId, event, true, outcome.value ?? null);
+      else {
+        const failure = classifyFailure(outcome.error);
+        this.#fail(serverId, event, failure.kind, failure.message);
+      }
+    } finally {
+      session.running = Math.max(0, session.running - 1);
+      if (session.running === 0 && this.#find(serverId, event.sessionKey) === session) this.#emitSessions();
+    }
+  }
+}
+
+function classifyFailure(error: unknown): SessionRunnerFailure {
+  const cause = error instanceof ProviderClientOperationError ? error.cause : error;
+  const message = cause instanceof Error ? cause.message : "The request failed on this computer.";
+  let kind: SessionRunnerFailureKind = "other";
+  if (cause instanceof RequestTimeoutError) kind = "timeout";
+  else if (cause instanceof ProviderStoppedError || cause instanceof AgentProcessExitError) kind = "stopped";
+  else if (cause instanceof ProviderSessionBusyError) kind = "session-busy";
+  else if (cause instanceof ProviderTurnActiveError) kind = "turn-active";
+  else if (cause instanceof MissingClaudeSessionError || cause instanceof MissingPiSessionError)
+    kind = "missing-session";
+  return { message: redactText(message), kind };
+}

@@ -187,4 +187,20 @@ export const messages = {
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Gesloten browsertabblad {name}",
   "composer.token.unavailableThread": "Niet-beschikbare thread {name}",
+  "composer.runOn.label": "Uitvoeren op",
+  "composer.runOn.menuTitle": "Deze sessie uitvoeren op",
+  "composer.runOn.home": "Deze server (thuis)",
+  "composer.runOn.offline": "Offline",
+  "composer.runOn.current": "Draait op {machine}",
+  "composer.runOn.note":
+    "De bot blijft op deze server. Alleen het agentproces van deze sessie draait op de gekozen computer, met de bestanden en inloggegevens van die computer.",
+  "composer.runOn.switchNote":
+    "Verplaatsen bewaart de geschiedenis. Werk gaat via git mee als de map een git-repository met een remote is. Processen, browsertabs en bestanden buiten git blijven op de oude computer.",
+  "composer.runOn.busy": "Stop de beurt of wacht tot die klaar is voordat je deze sessie verplaatst.",
+  "composer.runOn.error": "Deze sessie kon niet worden verplaatst.",
+  "composer.runOn.moved": "Deze sessie draait nu op {machine}.",
+  "composer.runOn.workMoved": "Het werk is verplaatst naar branch {branch}.",
+  "composer.runOn.workNotGit": "De werkmap is geen git-repository, dus de bestanden blijven op de oude computer.",
+  "composer.runOn.workNoRemote": "De git-repository heeft geen remote, dus het werk blijft op de oude computer.",
+  "composer.runOn.workFailed": "De nieuwe computer kon branch {branch} niet ophalen. Haal hem zelf op.",
 } as const satisfies PartialTranslation<typeof source>;

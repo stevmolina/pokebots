@@ -475,6 +475,10 @@ function mockWorkspaceDirectory(path: string): WorkspaceDirectory {
 }
 
 /** Fonts that most Macs have, so the preview draws each choice in its real font. */
+/** Where each preview session runs. */
+const previewChatPlacements = new Map<string, string | null>();
+const previewThreadPlacements = new Map<string, string | null>();
+
 const STORY_INSTALLED_FONTS = [
   "Al Bayan",
   "Arial",
@@ -1595,6 +1599,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       getRemoteSessions: async () => [],
       stopRemoteSession: async () => undefined,
       onRemoteSessions: () => () => undefined,
+      // No bot runs a session on the preview's computer.
+      listSessionRunnerServers: async () => [],
+      setSessionRunnerServer: async () => [],
+      onSessionRunnerServers: () => () => undefined,
+      getSessionRunnerSessions: async () => [],
+      stopSessionRunnerSessions: async () => undefined,
+      onSessionRunnerSessions: () => () => undefined,
     },
     openExternal: async () => undefined,
     // A preview user who has used OpenBot for a while, so the social toast can show.
@@ -3586,6 +3597,29 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const task = findTask(input.agentId, input.taskId);
         Object.assign(task, { title: input.title, updatedAt: new Date().toISOString() });
         emitTasks(input.agentId);
+      },
+      // The preview shows this server, one computer that is on, and one that is off.
+      listSessionMachines: async (agentId) => ({
+        agentId,
+        machines: [
+          { id: "home", name: "", kind: "home", online: true },
+          { id: "preview-laptop", name: "MacBook Pro", kind: "computer", online: true },
+          { id: "preview-desktop", name: "Studio PC", kind: "computer", online: false },
+        ],
+      }),
+      listSessionPlacements: async (agentId) => ({
+        agentId,
+        chat: previewChatPlacements.get(agentId) ?? null,
+        threads: [...previewThreadPlacements].flatMap(([key, runOn]) =>
+          key.startsWith(`${agentId}\n`) && runOn !== null ? [{ taskId: key.slice(agentId.length + 1), runOn }] : [],
+        ),
+      }),
+      updateSessionPlacement: async (input) => {
+        if (input.runOn === "preview-desktop")
+          throw new Error(sourceText("error.agent.runnerOffline", { machine: "Studio PC" }));
+        if (input.taskId === null) previewChatPlacements.set(input.agentId, input.runOn);
+        else previewThreadPlacements.set(`${input.agentId}\n${input.taskId}`, input.runOn);
+        return { work: "moved", branch: "pokebots/session-preview" };
       },
       updateTaskRuntime: async (input) => {
         const task = findTask(input.agentId, input.taskId);

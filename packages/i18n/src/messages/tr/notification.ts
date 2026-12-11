@@ -33,4 +33,6 @@ export const messages = {
   "notification.welcome": "Bir ajanın size ihtiyacı olduğunda Pokebots burada bildirecektir.",
   "notification.toast.region": "Bildirimler",
   "notification.toast.close": "Bildirimi kapat",
+  "notification.sessionRunner.title": "{server} üzerindeki bir bot burada bir oturum çalıştırıyor",
+  "notification.sessionRunner.body": "Durdurmak için Pokebots penceresinde Durdur'a tıklayın.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -214,4 +214,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Сервис Rooms отклонил запрос. Проверьте комнату и попробуйте снова.",
   "error.team.bridgeAlreadyLinked": "Этот канал уже связан с комнатой.",
   "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
+  "error.team.sessionRunnerCallNotFound": "Этот запрос на сеанс больше не открыт.",
 } as const satisfies PartialTranslation<typeof source>;

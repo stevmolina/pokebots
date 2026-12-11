@@ -186,4 +186,21 @@ export const messages = {
   "composer.token.thread": "スレッド {name}",
   "composer.token.unavailableTab": "閉じたブラウザーのタブ {name}",
   "composer.token.unavailableThread": "利用できないスレッド {name}",
+  "composer.runOn.label": "実行場所",
+  "composer.runOn.menuTitle": "このセッションの実行場所",
+  "composer.runOn.home": "このサーバー（ホーム）",
+  "composer.runOn.offline": "オフライン",
+  "composer.runOn.current": "{machine} で実行中",
+  "composer.runOn.note":
+    "ボットはこのサーバーに残ります。このセッションのエージェントプロセスだけが、選んだコンピューターで、そのコンピューターのファイルとサインインを使って実行されます。",
+  "composer.runOn.switchNote":
+    "移動しても履歴は残ります。フォルダーがリモートを持つ git リポジトリなら、作業は git 経由で移動します。プロセス、ブラウザーのタブ、git 外のファイルは元のコンピューターに残ります。",
+  "composer.runOn.busy": "このセッションを移動する前に、現在のターンを停止するか、終わるまで待ってください。",
+  "composer.runOn.error": "このセッションを移動できませんでした。",
+  "composer.runOn.moved": "このセッションは {machine} で実行されるようになりました。",
+  "composer.runOn.workMoved": "作業はブランチ {branch} に移動しました。",
+  "composer.runOn.workNotGit": "作業フォルダーは git リポジトリではないため、ファイルは元のコンピューターに残ります。",
+  "composer.runOn.workNoRemote": "git リポジトリにリモートがないため、作業は元のコンピューターに残ります。",
+  "composer.runOn.workFailed":
+    "新しいコンピューターはブランチ {branch} を取得できませんでした。手動で取得してください。",
 } as const satisfies PartialTranslation<typeof source>;

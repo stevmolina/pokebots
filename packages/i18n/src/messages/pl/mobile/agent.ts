@@ -850,4 +850,10 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "Nie udało się odczytać pliku instrukcji.",
   "mobile.agent.instructionsFile.loading": "Wczytywanie pliku instrukcji…",
   "mobile.agent.instructionsFile.unsupported": "Ten host nie może edytować pliku instrukcji ze zdalnego urządzenia.",
+  "mobile.agent.runOn.title": "Uruchom na",
+  "mobile.agent.runOn.home": "Ten serwer (główny)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "Przeniesienie zachowuje historię. Praca przechodzi przez git, gdy folder jest repozytorium git ze zdalnym repozytorium. Procesy, karty przeglądarki i pliki spoza git zostają na starym komputerze.",
+  "mobile.agent.runOn.error": "Nie udało się przenieść tej sesji.",
 } as const satisfies PartialTranslation<typeof source>;

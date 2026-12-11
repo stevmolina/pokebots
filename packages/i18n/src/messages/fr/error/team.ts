@@ -246,4 +246,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms a refusé la demande. Vérifiez le salon et réessayez.",
   "error.team.bridgeAlreadyLinked": "Ce canal est déjà lié à un salon.",
   "error.team.bridgeNotLinked": "Ce canal n’est lié à aucun salon.",
+  "error.team.sessionRunnerCallNotFound": "Cette demande de session n’est plus ouverte.",
 } as const satisfies PartialTranslation<typeof source>;

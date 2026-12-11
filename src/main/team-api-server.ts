@@ -63,6 +63,11 @@ import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
+import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  SESSION_RUNNER_CAPABILITY,
+  type SessionRunnerCallEvent,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
@@ -479,6 +484,8 @@ import { routeProviderUse } from "./team-api/route-provider-use";
 import { routeProviders } from "./team-api/route-providers";
 import { routePushNotifications } from "./team-api/route-push-notifications";
 import { routeRemoteComputer } from "./team-api/route-remote-computer";
+import { routeSessionRunner } from "./team-api/route-session-runner";
+import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeRemoteScreen } from "./team-api/route-remote-screen";
 import { routeRooms } from "./team-api/route-rooms";
 import { routeRoomsListening } from "./team-api/route-rooms-listening";
@@ -739,6 +746,10 @@ export class TeamApiServer {
       send: (sessionId, event) => this.#sendRemoteComputerCall(sessionId, event),
       agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
     });
+    this.#options.sessionRunners?.attach({
+      send: (sessionId, event) => this.#sendSessionRunnerCall(sessionId, event),
+      agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
+    });
     // A member's live voice goes only to that member; a session of this computer goes to its windows.
     this.#stopLiveVoiceListener =
       this.#options.liveVoice?.subscribe((event, memberId) => {
@@ -774,6 +785,7 @@ export class TeamApiServer {
     this.#stopMachineAlertListener?.();
     this.#stopMachineAlertListener = null;
     this.#options.remoteComputers?.detach();
+    this.#options.sessionRunners?.detach();
     this.#stopLiveVoiceListener?.();
     this.#stopLiveVoiceListener = null;
     this.#stopNotificationLevelsListener?.();
@@ -1037,6 +1049,27 @@ export class TeamApiServer {
       if (
         connection.sessionId !== sessionId ||
         !connection.capabilities.has(REMOTE_COMPUTER_USE_CAPABILITY) ||
+        client.readyState !== webSockets.WebSocket.OPEN ||
+        !this.#options.store.authenticate(connection.token)
+      )
+        continue;
+      client.send(payload);
+      sent = true;
+    }
+    return sent;
+  }
+
+  /**
+   * Sends one call of a session on a runner to the event connections of the session that offered the
+   * runner, and to no other. Outside the frozen event vocabulary, as `remote-computer-call`.
+   */
+  #sendSessionRunnerCall(sessionId: string, event: SessionRunnerCallEvent): boolean {
+    const payload = JSON.stringify(event);
+    let sent = false;
+    for (const [client, connection] of this.#eventClients) {
+      if (
+        connection.sessionId !== sessionId ||
+        !connection.capabilities.has(SESSION_RUNNER_CAPABILITY) ||
         client.readyState !== webSockets.WebSocket.OPEN ||
         !this.#options.store.authenticate(connection.token)
       )
@@ -1464,6 +1497,11 @@ export class TeamApiServer {
       if ((await routeAgentThreadReads(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadFiles(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRuntime(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if (
+        (await routeAgentThreadPlacement(context, this.#options.agentTasks, this.#options.sessionRunners, hidden)) ===
+        "handled"
+      )
+        return;
       if ((await routeAgentThreadReplies(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadBranches(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadPages(context, this.#options.agentTasks, hidden)) === "handled") return;
@@ -1572,6 +1610,7 @@ export class TeamApiServer {
       if ((await routePushNotifications(context, this.#options.pushNotifications)) === "handled") return;
       if ((await routeComputerActivity(context, this.#options.pushNotifications)) === "handled") return;
       if ((await routeRemoteComputer(context, this.#options.remoteComputers)) === "handled") return;
+      if ((await routeSessionRunner(context, this.#options.sessionRunners)) === "handled") return;
       if (
         (await routeFocusUse(context, this.#options.focusUse ? (id) => this.#recordFocusUse(id) : undefined)) ===
         "handled"
@@ -2427,6 +2466,8 @@ export class TeamApiServer {
         this.#options.browser.releaseUserControlHeldBy({ kind: "session", sessionId });
         // The computer of this session cannot answer now, so its waiting tool calls fail at once.
         this.#options.remoteComputers?.sessionDisconnected(sessionId);
+        // A runner of this session cannot answer now: its calls fail and its sessions' turns end at once.
+        this.#options.sessionRunners?.sessionDisconnected(sessionId);
         // Nobody hears a voice whose client has gone, and the voice would still send requests to the agent.
         const liveVoice = this.#options.liveVoice;
         if (liveVoice)
@@ -3106,6 +3147,10 @@ export class TeamApiServer {
         if (capability === REMOTE_COMPUTER_USE_CAPABILITY) return this.#options.remoteComputers !== undefined;
         // The same host also hands those agents the terminal and file tools that the computer lists.
         if (capability === REMOTE_COMPUTER_TERMINAL_CAPABILITY) return this.#options.remoteComputers !== undefined;
+        // Sessions of a member's agents that run on that member's own computer.
+        if (capability === SESSION_RUNNER_CAPABILITY) return this.#options.sessionRunners !== undefined;
+        if (capability === AGENT_THREAD_PLACEMENT_CAPABILITY)
+          return this.#options.sessionRunners !== undefined && this.#options.agentTasks !== undefined;
         if (capability === SKILLS_ADMIN_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === GITHUB_SKILLS_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === SKILLS_EVENTS_CAPABILITY) return this.#options.skills !== undefined;

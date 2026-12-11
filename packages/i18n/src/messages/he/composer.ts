@@ -181,4 +181,20 @@ export const messages = {
   "composer.token.thread": "שרשור {name}",
   "composer.token.unavailableTab": "לשונית דפדפן סגורה {name}",
   "composer.token.unavailableThread": "שרשור לא זמין {name}",
+  "composer.runOn.label": "הרצה על",
+  "composer.runOn.menuTitle": "הרצת השיחה הזו על",
+  "composer.runOn.home": "השרת הזה (ראשי)",
+  "composer.runOn.offline": "לא מחובר",
+  "composer.runOn.current": "פועל על {machine}",
+  "composer.runOn.note":
+    "הבוט נשאר בשרת הזה. רק תהליך הסוכן של השיחה הזו רץ על המחשב שנבחר, עם הקבצים וההתחברויות של אותו מחשב.",
+  "composer.runOn.switchNote":
+    "העברה שומרת על ההיסטוריה. העבודה עוברת דרך git כששם התיקייה הוא מאגר git עם remote. תהליכים, לשוניות דפדפן וקבצים מחוץ ל-git נשארים במחשב הישן.",
+  "composer.runOn.busy": "עצרו את התור הנוכחי או חכו לסיומו לפני שמעבירים את השיחה.",
+  "composer.runOn.error": "לא ניתן להעביר את השיחה.",
+  "composer.runOn.moved": "השיחה פועלת עכשיו על {machine}.",
+  "composer.runOn.workMoved": "העבודה עברה לענף {branch}.",
+  "composer.runOn.workNotGit": "תיקיית העבודה אינה מאגר git, לכן הקבצים שלה נשארים במחשב הישן.",
+  "composer.runOn.workNoRemote": "למאגר ה-git אין remote, לכן העבודה שלו נשארת במחשב הישן.",
+  "composer.runOn.workFailed": "המחשב החדש לא הצליח למשוך את הענף {branch}. משכו אותו ידנית.",
 } as const satisfies PartialTranslation<typeof source>;

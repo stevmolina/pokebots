@@ -6,6 +6,7 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteComputerCallEvent } from "./team-protocol/remote-computer-use-v1";
+import type { SessionRunnerCallEvent } from "./team-protocol/session-runner-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -352,7 +353,8 @@ export type TeamRealtimeEvent =
   | HostAppearanceEvent
   | LiveVoiceEvent
   | MachineAlertEvent
-  | RemoteComputerCallEvent;
+  | RemoteComputerCallEvent
+  | SessionRunnerCallEvent;
 
 export type DirectMessageRealtimeEvent = Extract<TeamRealtimeEvent, { type: "team-direct-message" }>;
 

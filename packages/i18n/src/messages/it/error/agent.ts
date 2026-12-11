@@ -203,4 +203,13 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows ha restituito un'immagine vuota. Chiedi all'utente di sbloccare il computer e chiudere i contenuti protetti. Anche un criterio dell'organizzazione può bloccare l'acquisizione dello schermo.",
   "error.agent.screenCaptureFailed": "L'acquisizione dello schermo non è riuscita. Riprova.",
+  "error.agent.runnerOffline":
+    "{machine} è offline. Questa sessione viene eseguita solo lì, quindi non è partita. Apri Pokebots su quel computer o sposta la sessione su un'altra macchina.",
+  "error.agent.runnerNotAllowed":
+    "Questo computer non può eseguire sessioni di questo bot. Può sceglierlo solo il membro che ne è il proprietario, su un server di cui quel membro è l'unico membro.",
+  "error.agent.runnerUnknown": "Questo server non conosce quella macchina.",
+  "error.agent.runnerNeedsFullAccess":
+    "Un bot con accesso «Solo workspace» funziona solo sul suo server. Scegli prima «Accesso completo» nelle impostazioni del bot.",
+  "error.agent.runnerRefused": "Il computer non ha eseguito questa sessione: {reason}",
+  "error.agent.workPushFailed": "Impossibile salvare il lavoro di questa sessione in git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

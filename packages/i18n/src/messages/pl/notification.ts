@@ -37,4 +37,6 @@ export const messages = {
   "notification.welcome": "Pokebots powiadomi cię tutaj, gdy agent będzie cię potrzebować.",
   "notification.toast.region": "Powiadomienia",
   "notification.toast.close": "Zamknij powiadomienie",
+  "notification.sessionRunner.title": "Bot na {server} uruchamia tu sesję",
+  "notification.sessionRunner.body": "Aby ją zatrzymać, kliknij Zatrzymaj w oknie Pokebots.",
 } as const satisfies PartialTranslation<typeof source>;

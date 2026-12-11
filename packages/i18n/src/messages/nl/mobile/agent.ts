@@ -780,4 +780,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Instructiebestand laden…",
   "mobile.agent.instructionsFile.unsupported":
     "Deze host kan het instructiebestand niet bewerken vanaf een extern apparaat.",
+  "mobile.agent.runOn.title": "Uitvoeren op",
+  "mobile.agent.runOn.home": "Deze server (thuis)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "Verplaatsen bewaart de geschiedenis. Werk gaat via git mee als de map een git-repository met een remote is. Processen, browsertabs en bestanden buiten git blijven op de oude computer.",
+  "mobile.agent.runOn.error": "Deze sessie kon niet worden verplaatst.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -4,6 +4,7 @@ import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voic
 import type { MachineAlertEvent } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@pokebots/contracts/team-protocol/optional-events";
 import type { RemoteComputerCallEvent } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
+import type { SessionRunnerCallEvent } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import {
   addSkillSuggestionNames,
   SKILL_LEARNING_CAPABILITY,
@@ -139,6 +140,7 @@ export interface RemoteEventStreamOptions {
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
   onRemoteComputerCall: (serverId: string, event: RemoteComputerCallEvent) => void;
+  onSessionRunnerCall: (serverId: string, event: SessionRunnerCallEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
 }
@@ -161,6 +163,7 @@ export class RemoteEventStream {
   readonly #onMachineAlert: RemoteEventStreamOptions["onMachineAlert"];
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
   readonly #onRemoteComputerCall: RemoteEventStreamOptions["onRemoteComputerCall"];
+  readonly #onSessionRunnerCall: RemoteEventStreamOptions["onSessionRunnerCall"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
   readonly #controllers = new Map<string, AbortController>();
@@ -204,6 +207,7 @@ export class RemoteEventStream {
     this.#onMachineAlert = options.onMachineAlert;
     this.#onLiveVoice = options.onLiveVoice;
     this.#onRemoteComputerCall = options.onRemoteComputerCall;
+    this.#onSessionRunnerCall = options.onSessionRunnerCall;
     this.#onOffline = options.onOffline;
     this.#onChanged = options.onChanged;
   }
@@ -763,6 +767,8 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "remote-computer-call") {
               this.#onRemoteComputerCall(serverId, event);
+            } else if (event.type === "session-runner-call") {
+              this.#onSessionRunnerCall(serverId, event);
             } else {
               if (!agentEventsReady) {
                 if (bufferedAgentEvents.length >= REMOTE_EVENT_INITIAL_BUFFER_LIMIT) {

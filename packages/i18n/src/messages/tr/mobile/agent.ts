@@ -788,4 +788,10 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "Talimat dosyası okunamadı.",
   "mobile.agent.instructionsFile.loading": "Talimat dosyası yükleniyor…",
   "mobile.agent.instructionsFile.unsupported": "Bu ana bilgisayar, talimat dosyasını uzak bir cihazdan düzenleyemez.",
+  "mobile.agent.runOn.title": "Şurada çalıştır",
+  "mobile.agent.runOn.home": "Bu sunucu (ana)",
+  "mobile.agent.runOn.offline": "Çevrimdışı",
+  "mobile.agent.runOn.note":
+    "Taşıma geçmişi korur. Klasör uzaklı (remote) bir git deposuysa iş git üzerinden taşınır. Süreçler, tarayıcı sekmeleri ve git dışındaki dosyalar eski makinede kalır.",
+  "mobile.agent.runOn.error": "Bu oturum taşınamadı.",
 } as const satisfies PartialTranslation<typeof source>;

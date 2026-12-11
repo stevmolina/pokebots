@@ -173,4 +173,12 @@ export const messages = {
   "error.agent.screenCaptureEmptyWindows":
     "Windows 返回了空图像。请让用户解锁电脑并关闭受保护的内容；组织策略也可能阻止截屏。",
   "error.agent.screenCaptureFailed": "截屏失败，请重试。",
+  "error.agent.runnerOffline":
+    "{machine} 已离线。此会话只能在该处运行，因此未能启动。请在那台电脑上打开 Pokebots，或将会话迁移到其他机器。",
+  "error.agent.runnerNotAllowed":
+    "此电脑无法运行此机器人的会话。只有拥有该电脑的成员可以选择它，且仅限于该成员是唯一成员的服务器。",
+  "error.agent.runnerUnknown": "此服务器不认识该机器。",
+  "error.agent.runnerNeedsFullAccess": "“仅工作区”访问的机器人只在它的服务器上运行。请先在机器人设置中选择“完全访问”。",
+  "error.agent.runnerRefused": "该电脑未运行此会话：{reason}",
+  "error.agent.workPushFailed": "无法将此会话的工作保存到 git：{reason}",
 } as const satisfies PartialTranslation<typeof source>;

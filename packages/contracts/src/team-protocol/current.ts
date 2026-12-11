@@ -42,6 +42,7 @@ import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "./agent-thread-requests-v1";
+import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "./agent-thread-placement-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "./agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "./agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY } from "./agent-update-v1";
@@ -190,6 +191,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { REMOTE_COMPUTER_TERMINAL_CAPABILITY } from "./remote-computer-terminal-v1";
 import { REMOTE_COMPUTER_USE_CAPABILITY } from "./remote-computer-use-v1";
+import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
 import { ROOMS_LISTENING_CAPABILITY } from "./rooms-listening-v1";
 import { ROOMS_CAPABILITY } from "./rooms-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
@@ -887,6 +889,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_RUNTIME_CAPABILITY, POKEBOTS],
   [DEVICE_VIEW_CAPABILITY, POKEBOTS],
   [COMPUTER_ACCOUNT_MACHINES_CAPABILITY, V10],
+  [SESSION_RUNNER_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_PLACEMENT_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -98,6 +98,9 @@ export interface StoredRemoteServers {
   // (`remote-computer-terminal-v1`). Counts only for a server that is also in `remoteComputerServerIds`.
   // An older build drops this key on its next write; that turns it off, never on.
   remoteTerminalServerIds: string[];
+  // The joined servers whose bots may run sessions on this computer (`session-runner-v1`).
+  // An older build drops this key on its next write; that turns it off, never on.
+  sessionRunnerServerIds: string[];
   // Entries kept verbatim for whoever can read them, each with the slot it occupied. In memory only:
   // `serializeStoredRemoteServers` puts them back in `servers`, because a key of its own would be
   // invisible to the older build that is the whole reason for keeping them -- and puts them back
@@ -121,6 +124,7 @@ export function emptyStoredRemoteServers(): StoredRemoteServers {
     browserEgressServerIds: [],
     remoteComputerServerIds: [],
     remoteTerminalServerIds: [],
+    sessionRunnerServerIds: [],
     unreadableServers: [],
     unreadableActiveServerId: null,
   };
@@ -173,6 +177,9 @@ export function readStoredRemoteServers(value: unknown): StoredRemoteServers | n
     remoteTerminalServerIds: Array.isArray(value.remoteTerminalServerIds)
       ? value.remoteTerminalServerIds.filter(isString)
       : [],
+    sessionRunnerServerIds: Array.isArray(value.sessionRunnerServerIds)
+      ? value.sessionRunnerServerIds.filter(isString)
+      : [],
     unreadableServers,
     unreadableActiveServerId: !selectable && preservedActive ? value.activeServerId : null,
   };
@@ -204,6 +211,7 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
   browserEgressServerIds: string[];
   remoteComputerServerIds: string[];
   remoteTerminalServerIds: string[];
+  sessionRunnerServerIds: string[];
 } {
   const readableIds = new Set(state.servers.map((server) => server.id));
   // A preserved entry whose id a readable server now holds is written where that server sits, so the
@@ -241,6 +249,7 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
     browserEgressServerIds: state.browserEgressServerIds,
     remoteComputerServerIds: state.remoteComputerServerIds,
     remoteTerminalServerIds: state.remoteTerminalServerIds,
+    sessionRunnerServerIds: state.sessionRunnerServerIds,
   };
 }
 

@@ -1,0 +1,91 @@
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { HOME_MACHINE_ID, isAgentTaskRuntime, type StartAgentTaskInput } from "@pokebots/contracts/ipc";
+import { isString } from "@pokebots/contracts/runtime-values";
+import {
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { sourceText } from "@pokebots/i18n/source";
+import { redactText } from "@pokebots/logging";
+import { AgentSettingsRefused } from "../../backend/agent/agent-settings-refused";
+import { runCauseEffect } from "../../backend/effect-boundary";
+import type { SessionRunnerHost } from "../session-runner-host";
+import type { TeamApiAgentTasks } from "./dependencies";
+import { HttpError } from "./http-error";
+import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
+import {
+  memberSender,
+  readJson,
+  requireAgentLevel,
+  requireListedAgent,
+  stringArray,
+  stringField,
+} from "./request-helpers";
+
+export type TeamApiSessionPlacements = Pick<
+  TeamApiAgentTasks,
+  "listAgents" | "listTasks" | "startTask" | "listSessionPlacements" | "updateSessionPlacement"
+>;
+
+/**
+ * `agent-thread-placement-v1`: the machine that runs each session of an agent. The member needs the agent
+ * level of a task change (`chat`). Choosing a runner needs more: the runner is this member's own, and the
+ * member manages the agent and is the only enabled member (`SessionRunnerHost.machines`). Returning a
+ * session to this server needs only the `chat` level.
+ */
+export async function routeAgentThreadPlacement(
+  context: TeamApiRequestContext,
+  tasks: TeamApiSessionPlacements | undefined,
+  runners: Pick<SessionRunnerHost, "machines"> | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, capabilities, request, member, json } = context;
+  if (method !== "POST" || !Object.values(AGENT_THREAD_PLACEMENT_ROUTES).some((path) => path === url.pathname))
+    return "unmatched";
+  if (!tasks || !runners || !capabilities.has(AGENT_THREAD_PLACEMENT_CAPABILITY))
+    throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
+  const body = await readJson(request);
+  const agentId = stringField(body, "agentId");
+  if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
+  requireListedAgent(tasks, agentId);
+  requireAgentLevel(context, agentId, "chat");
+  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.machines)
+    return json(200, { agentId, machines: runners.machines(member.id, agentId) });
+  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.list) return json(200, tasks.listSessionPlacements(agentId));
+  const runOn = body.runOn === null ? null : stringField(body, "runOn");
+  // A runner that this member may not choose for this agent is refused here, before anything moves.
+  if (runOn !== null && !runners.machines(member.id, agentId).some((machine) => machine.id === runOn))
+    throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
+  if (runOn === HOME_MACHINE_ID) throw new HttpError(400, sourceText("error.agent.runnerUnknown"));
+  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.start) {
+    const runtime =
+      body.provider === undefined
+        ? undefined
+        : { provider: body.provider, model: body.model, reasoningEffort: body.reasoningEffort };
+    if (runtime !== undefined && !isAgentTaskRuntime(runtime))
+      throw new HttpError(400, sourceText("error.team.providersUnsupported"));
+    const input: StartAgentTaskInput = {
+      agentId,
+      text: stringField(body, "text", true, INPUT_LIMITS.messageText),
+      attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+      ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
+      ...(runtime ? { runtime } : {}),
+      runOn,
+    };
+    return json(200, await settle(() => runCauseEffect(tasks.startTask(input, memberSender(member)))));
+  }
+  const taskId = body.taskId === null ? null : stringField(body, "taskId");
+  return json(200, await settle(() => runCauseEffect(tasks.updateSessionPlacement({ agentId, taskId, runOn }))));
+}
+
+/** A refused move or a running turn is a conflict. Another failure stays an internal error. */
+async function settle<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AgentSettingsRefused) throw new HttpError(409, redactText(error.message));
+    if (error instanceof Error && error.message === sourceText("error.backend.threadStillRunning"))
+      throw new HttpError(409, error.message);
+    throw error;
+  }
+}

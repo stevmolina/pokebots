@@ -44,4 +44,14 @@ export const messages = {
   "computerUse.help.revealFailed": "Uygulama Finder'da gösterilemedi.",
   "computerUse.help.dragFailed": "Uygulama sürüklenemedi.",
   "computerUse.highlight.working": "Pokebots {title} içinde çalışıyor",
+  "computerUse.runner.title": "Bot oturumlarını burada çalıştır",
+  "computerUse.runner.description":
+    "Botlarınız kendi sunucularında kalır. Bir sohbetin Şurada çalıştır menüsünden bu bilgisayarı seçtiğinizde, o sohbetin ajan süreci burada, sizin dosyalarınız ve sağlayıcı oturumlarınızla çalışır. Sizin adınıza herhangi bir komut çalıştırabilir. Yalnızca tek üyesi siz olduğunuz bir sunucu bunu kullanabilir.",
+  "computerUse.runner.switchLabel": "{server} üzerindeki botlarımın bu bilgisayarda oturum çalıştırmasına izin ver",
+  "computerUse.runner.unsupported": "Bu sunucunun önce güncellenmesi gerekiyor",
+  "computerUse.runner.offline": "Bağlı değil",
+  "computerUse.runner.error": "Pokebots bu ayarı değiştiremedi.",
+  "computerUse.runner.indicatorLabel": "{server} üzerindeki bir bot burada bir oturum çalıştırıyor",
+  "computerUse.runner.stopServer": "{server} sunucusunu durdur",
+  "computerUse.runner.sessionLine": "{agent}: {title}",
 } as const satisfies PartialTranslation<typeof source>;

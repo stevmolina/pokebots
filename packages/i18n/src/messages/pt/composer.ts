@@ -188,4 +188,21 @@ export const messages = {
   "composer.token.thread": "Tópico {name}",
   "composer.token.unavailableTab": "Aba do navegador fechada {name}",
   "composer.token.unavailableThread": "Tópico indisponível {name}",
+  "composer.runOn.label": "Executar em",
+  "composer.runOn.menuTitle": "Executar esta sessão em",
+  "composer.runOn.home": "Este servidor (principal)",
+  "composer.runOn.offline": "Offline",
+  "composer.runOn.current": "Executa em {machine}",
+  "composer.runOn.note":
+    "O bot continua neste servidor. Só o processo do agente desta sessão roda na máquina escolhida, com os arquivos e logins dela.",
+  "composer.runOn.switchNote":
+    "A mudança mantém o histórico. O trabalho vai pelo git quando a pasta é um repositório git com um remote. Processos, abas do navegador e arquivos fora do git ficam na máquina antiga.",
+  "composer.runOn.busy": "Interrompa a vez ou espere ela terminar antes de mover esta sessão.",
+  "composer.runOn.error": "Não foi possível mover esta sessão.",
+  "composer.runOn.moved": "Esta sessão agora roda em {machine}.",
+  "composer.runOn.workMoved": "O trabalho foi movido para o branch {branch}.",
+  "composer.runOn.workNotGit":
+    "A pasta de trabalho não é um repositório git, então os arquivos ficam na máquina antiga.",
+  "composer.runOn.workNoRemote": "O repositório git não tem remote, então o trabalho fica na máquina antiga.",
+  "composer.runOn.workFailed": "A nova máquina não conseguiu buscar o branch {branch}. Busque-o manualmente.",
 } as const satisfies PartialTranslation<typeof source>;

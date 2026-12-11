@@ -47,6 +47,7 @@ import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 // `serverId` in the request.
 
 import {
+  type AgentSessionPlacements,
   type AgentTaskInput,
   analyticsQuery,
   artifactRequestText,
@@ -67,6 +68,9 @@ import {
   decodeSaveSkillSuggestionResult,
   hostAnalyticsQuery,
   isAgentModelOption,
+  isAgentSessionPlacements,
+  isSessionMachines,
+  isSessionPlacementResult,
   LOCAL_SERVER_ID,
   parseAgentAnalyticsInput,
   parseAskSideQuestion,
@@ -83,6 +87,8 @@ import {
   parseSetAgentSessionSetting,
   parseSetSidebarPinsInput,
   remoteBrowserSecretResponse,
+  type SessionMachines,
+  type SessionPlacementResult,
   type SetSidebarPinsInput,
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
@@ -117,6 +123,10 @@ import {
   AGENT_THREAD_PAGES_CAPABILITY,
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import {
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -239,6 +249,7 @@ import {
 import { decodeConversationReadState } from "../remote-conversation-decoding";
 import { acceptEmpty, decodeVoid, type ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
+import type { SessionRunnerHost } from "../session-runner-host";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "../sidebar-pin-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import {
@@ -285,6 +296,7 @@ import {
   parseUpdateAgent,
   parseUpdateAgentTaskRuntime,
   parseUpdateQueuedMessage,
+  parseUpdateSessionPlacement,
   parseWithdrawFeedback,
 } from "./agent-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
@@ -351,6 +363,21 @@ function logRejectedModels<T>(models: T, source: "local" | "remote"): T {
   return models;
 }
 
+function decodeSessionMachines(value: unknown): SessionMachines {
+  if (!isSessionMachines(value)) throw new Error("Invalid session machines.");
+  return value;
+}
+
+function decodeSessionPlacements(value: unknown): AgentSessionPlacements {
+  if (!isAgentSessionPlacements(value)) throw new Error("Invalid session placements.");
+  return value;
+}
+
+function decodeSessionPlacementResult(value: unknown): SessionPlacementResult {
+  if (!isSessionPlacementResult(value)) throw new Error("Invalid session placement.");
+  return value;
+}
+
 export interface AgentIpcDependencies {
   service: AgentService;
   sidebarLayout: SidebarLayoutStore;
@@ -366,9 +393,12 @@ export interface AgentIpcDependencies {
   modelVisibility: Pick<ModelVisibility, "picker">;
   /** Closes the shown notifications of a chat that the user read while an app window has focus. */
   closeChatNotifications: (serverId: string, chat: NotificationChat) => void;
+  /** The runners of this computer's own server (`session-runner-v1`). */
+  sessionRunners: Pick<SessionRunnerHost, "machines">;
 }
 
 export function agentIpcHandlers({
+  sessionRunners,
   service,
   sidebarLayout,
   libraryFolders,
@@ -381,6 +411,11 @@ export function agentIpcHandlers({
   modelVisibility,
   closeChatNotifications,
 }: AgentIpcDependencies): Pick<IpcGroupHandlers, "agent"> {
+  // The local user may choose only a runner that the machine list gives them for this agent.
+  const requireLocalRunner = (agentId: string, runOn: string) => {
+    const machine = sessionRunners.machines(host.currentMemberId(), agentId).find((item) => item.id === runOn);
+    if (machine?.kind !== "computer") throw new Error(sourceText("error.agent.runnerNotAllowed"));
+  };
   const remoteTaskRequest = <T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: RemoteTaskBody) => {
     if (!remoteServers.supportsCapability(serverId, AGENT_TASKS_CAPABILITY)) taskRemoteUnsupported();
     // `agent-tasks-v1` carries text only; a host with `agent-thread-files-v1` takes files on its own routes.
@@ -1506,8 +1541,34 @@ export function agentIpcHandlers({
         },
       }),
       startTask: scopedHandler(parseStartAgentTask, {
-        local: (input) => runCauseEffect(service.startTask(input, host.conversationSender())),
+        local: (input) => {
+          if (input.runOn) requireLocalRunner(input.agentId, input.runOn);
+          return runCauseEffect(service.startTask(input, host.conversationSender()));
+        },
         remote: (input, serverId) => {
+          // A thread that starts on a runner needs `agent-thread-placement-v1`; the menu is hidden without it.
+          if (input.runOn) {
+            if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY)) taskRemoteUnsupported();
+            return runCauseEffect(
+              remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.start, decodeRemoteAgentTask, {
+                method: "POST",
+                body: {
+                  agentId: input.agentId,
+                  text: input.text,
+                  attachmentDraftIds: input.attachmentDraftIds ?? [],
+                  ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
+                  runOn: input.runOn,
+                  ...(input.runtime
+                    ? {
+                        provider: input.runtime.provider,
+                        model: input.runtime.model,
+                        reasoningEffort: input.runtime.reasoningEffort,
+                      }
+                    : {}),
+                },
+              }),
+            );
+          }
           // A thread that starts on its own model needs `agent-thread-runtime-v1`. A host without it
           // starts the thread on the agent's model; the picker is hidden there, so this is a fallback.
           if (input.runtime && remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY))
@@ -1605,6 +1666,49 @@ export function agentIpcHandlers({
             remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.update, acceptEmpty, {
               method: "POST",
               body: parsed,
+            }),
+          );
+        },
+      }),
+      // Where each session runs. This computer's own server answers from its runners; a joined server
+      // answers through `agent-thread-placement-v1`, and the menu is hidden on a server without it.
+      listSessionMachines: scopedHandler(parseAgentId, {
+        local: (agentId) => ({ agentId, machines: sessionRunners.machines(host.currentMemberId(), agentId) }),
+        remote: (agentId, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY))
+            return { agentId, machines: [] };
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.machines, decodeSessionMachines, {
+              method: "POST",
+              body: { agentId },
+            }),
+          );
+        },
+      }),
+      listSessionPlacements: scopedHandler(parseAgentId, {
+        local: (agentId) => service.listSessionPlacements(agentId),
+        remote: (agentId, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY))
+            return { agentId, chat: null, threads: [] };
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.list, decodeSessionPlacements, {
+              method: "POST",
+              body: { agentId },
+            }),
+          );
+        },
+      }),
+      updateSessionPlacement: scopedHandler(parseUpdateSessionPlacement, {
+        local: (input) => {
+          if (input.runOn !== null) requireLocalRunner(input.agentId, input.runOn);
+          return runCauseEffect(service.updateSessionPlacement(input));
+        },
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.update, decodeSessionPlacementResult, {
+              method: "POST",
+              body: input,
             }),
           );
         },

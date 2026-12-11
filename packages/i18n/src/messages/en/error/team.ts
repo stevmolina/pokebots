@@ -223,4 +223,5 @@ export const messages = defineMessages("error.team", {
   "error.team.bridgeRoomsRefused": "Rooms refused the request. Check the room and try again.",
   "error.team.bridgeAlreadyLinked": "This channel is already linked to a room.",
   "error.team.bridgeNotLinked": "This channel is not linked to a room.",
+  "error.team.sessionRunnerCallNotFound": "That session request is not open.",
 });

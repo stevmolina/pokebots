@@ -62,6 +62,7 @@ import { ANDROID_PUSH_NOTIFICATIONS_ROUTES } from "@pokebots/contracts/team-prot
 import { PUSH_NOTIFICATIONS_ROUTES } from "@pokebots/contracts/team-protocol/push-notifications-v1";
 import { WEB_PUSH_NOTIFICATIONS_ROUTES } from "@pokebots/contracts/team-protocol/push-notifications-web-v1";
 import { REMOTE_COMPUTER_USE_ROUTES } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
+import { SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { ROUTINE_PAUSE_REASONS_ROUTES } from "@pokebots/contracts/team-protocol/routine-pause-reasons-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@pokebots/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@pokebots/contracts/team-protocol/routine-results-v1";
@@ -209,6 +210,8 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   // A computer that offers Computer Use repeats its state, and answers the agent's requests.
   REMOTE_COMPUTER_USE_ROUTES.state,
   REMOTE_COMPUTER_USE_ROUTES.reply,
+  SESSION_RUNNER_ROUTES.state,
+  SESSION_RUNNER_ROUTES.out,
 ]);
 
 /** A client opens a conversation and the app marks it read, or a member marks it unread. */

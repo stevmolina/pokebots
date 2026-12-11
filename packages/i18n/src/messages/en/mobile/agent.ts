@@ -765,4 +765,10 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.instructionsFile.readFailed": "Could not read the instructions file.",
   "mobile.agent.instructionsFile.loading": "Loading the instructions file…",
   "mobile.agent.instructionsFile.unsupported": "This host cannot edit the instructions file from a remote device.",
+  "mobile.agent.runOn.title": "Run on",
+  "mobile.agent.runOn.home": "This server (home)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "A move keeps the history. Work moves through git when the folder is a git repository with a remote. Processes, browser tabs and files outside git stay on the old machine.",
+  "mobile.agent.runOn.error": "Could not move this session.",
 });

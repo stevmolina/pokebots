@@ -2044,6 +2044,12 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
+  // `agent-thread-placement-v1` is driven by `scripts/session-runner-e2e.ts` on the real service.
+  listSessionPlacements: (agentId) => ({ agentId, chat: null, threads: [] }),
+  updateSessionPlacement: (input) => {
+    record("updateSessionPlacement", input);
+    return Effect.succeed({ work: "none" as const, branch: null });
+  },
   updateTaskRuntime: (input) => {
     record("updateTaskRuntime", input);
     if (input.taskId === "task-running")

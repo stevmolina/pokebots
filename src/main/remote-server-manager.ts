@@ -65,6 +65,7 @@ import {
   REMOTE_DESKTOP_SETUP_CAPABILITY,
   type RemoteComputerServer,
   type RemoteDesktopTestInput,
+  type SessionRunnerServer,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -108,6 +109,10 @@ import {
   REMOTE_COMPUTER_USE_CAPABILITY,
   type RemoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
+import {
+  SESSION_RUNNER_CAPABILITY,
+  type SessionRunnerCallEvent,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import {
   decodeThreadMessageSearchResponse,
@@ -221,6 +226,7 @@ interface RemoteServerEvents {
   machineAlert: [serverId: string, event: MachineAlertEvent];
   liveVoice: [serverId: string, event: LiveVoiceEvent];
   remoteComputerCall: [serverId: string, event: RemoteComputerCallEvent];
+  sessionRunnerCall: [serverId: string, event: SessionRunnerCallEvent];
   attachmentDownload: [progress: AttachmentDownloadProgress];
   attachmentImportProgress: [progress: AttachmentImportProgress];
 }
@@ -518,6 +524,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onMachineAlert: (serverId, event) => this.emit("machineAlert", serverId, event),
       onLiveVoice: (serverId, event) => this.emit("liveVoice", serverId, event),
       onRemoteComputerCall: (serverId, event) => this.emit("remoteComputerCall", serverId, event),
+      onSessionRunnerCall: (serverId, event) => this.emit("sessionRunnerCall", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
       onChanged: () => this.#emitChanged(),
     });
@@ -1028,6 +1035,36 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         terminalEnabled: this.#store.sharesComputer(server.id) && this.#store.sharesTerminal(server.id),
       }));
   }
+
+  /**
+   * The joined servers whose bots could run sessions on this computer (`session-runner-v1`), with the
+   * switch of each. This computer's own server is not one.
+   */
+  sessionRunnerServers(): SessionRunnerServer[] {
+    return this.list()
+      .filter((server) => server.id !== LOCAL_SERVER_ID && this.#store.has(server.id))
+      .map((server) => ({
+        serverId: server.id,
+        serverName: server.name,
+        enabled: this.#store.sharesSessions(server.id),
+        supported: this.supportsCapability(server.id, SESSION_RUNNER_CAPABILITY),
+        connected: this.#connections.stateFor(server.id) === "online",
+      }));
+  }
+
+  readonly setSessionRunnerServer = Effect.fn("RemoteManager.setSessionRunnerServer")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      enabled: boolean,
+    ): Effect.fn.Return<void, RemoteWorkflowError> {
+      if (serverId === LOCAL_SERVER_ID)
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
+      yield* this.#store.setSessionSharing(serverId, enabled);
+      this.#emitChanged();
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
 
   /** The agents of this server may run commands here and copy files, only while the main switch is on. */
   readonly setRemoteComputerTerminal = Effect.fn("RemoteManager.setRemoteComputerTerminal")(
@@ -3116,6 +3153,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "remote-computer-call") this.emit("remoteComputerCall", serverId, event);
+    else if (event.type === "session-runner-call") this.emit("sessionRunnerCall", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));
   }
 

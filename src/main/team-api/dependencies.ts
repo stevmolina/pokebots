@@ -116,6 +116,7 @@ import type { ProviderAccountsHost } from "../provider-accounts-host";
 import type { ProviderHostSignIns } from "../provider-host-sign-ins";
 import type { PushNotificationService } from "../push-notifications";
 import type { RemoteComputerHost } from "../remote-computer-host";
+import type { SessionRunnerHost } from "../session-runner-host";
 import type { RemoteScreenGateway } from "../remote-screen-gateway";
 import type { RoomsListeningControl } from "../rooms-listening-preference-store";
 import type { SignInRelayHost } from "../sign-in-relay-host";
@@ -426,6 +427,8 @@ export type TeamApiAgentTasks = Pick<
   | "markTaskRead"
   | "branchTask"
   | "runQueuedMessageAsTask"
+  | "listSessionPlacements"
+  | "updateSessionPlacement"
 >;
 
 /**
@@ -825,6 +828,11 @@ type TeamApiRemoteComputers = Pick<
   "attach" | "detach" | "setState" | "reply" | "sessionDisconnected"
 >;
 
+type TeamApiSessionRunners = Pick<
+  SessionRunnerHost,
+  "attach" | "detach" | "setState" | "receive" | "sessionDisconnected" | "machines" | "onChanged"
+>;
+
 export interface TeamApiOptions {
   /** `events-v1`: admin-only event source and routine management. */
   events?: HostEventsApi | undefined;
@@ -862,6 +870,8 @@ export interface TeamApiOptions {
   machine?: TeamApiMachine;
   /** `remote-computer-use-v1`: members' own computers, for the agents that only that member can use. */
   remoteComputers?: TeamApiRemoteComputers;
+  /** `session-runner-v1` and `agent-thread-placement-v1`: sessions that run on members' own computers. */
+  sessionRunners?: TeamApiSessionRunners;
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   hostedSites?: TeamApiHostedSites;

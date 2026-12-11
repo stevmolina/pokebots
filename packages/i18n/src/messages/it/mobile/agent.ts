@@ -780,4 +780,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Caricamento del file delle istruzioni…",
   "mobile.agent.instructionsFile.unsupported":
     "Questo host non può modificare il file delle istruzioni da un dispositivo remoto.",
+  "mobile.agent.runOn.title": "Esegui su",
+  "mobile.agent.runOn.home": "Questo server (principale)",
+  "mobile.agent.runOn.offline": "Offline",
+  "mobile.agent.runOn.note":
+    "Lo spostamento conserva la cronologia. Il lavoro si sposta tramite git quando la cartella è un repository git con un remote. Processi, schede del browser e file fuori da git restano sulla vecchia macchina.",
+  "mobile.agent.runOn.error": "Impossibile spostare questa sessione.",
 } as const satisfies PartialTranslation<typeof source>;

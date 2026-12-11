@@ -795,4 +795,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Chargement du fichier d’instructions…",
   "mobile.agent.instructionsFile.unsupported":
     "Cet hôte ne peut pas modifier le fichier d’instructions depuis un appareil distant.",
+  "mobile.agent.runOn.title": "Exécuter sur",
+  "mobile.agent.runOn.home": "Ce serveur (principal)",
+  "mobile.agent.runOn.offline": "Hors ligne",
+  "mobile.agent.runOn.note":
+    "Un déplacement conserve l’historique. Le travail passe par git quand le dossier est un dépôt git avec un distant. Les processus, onglets du navigateur et fichiers hors de git restent sur l’ancienne machine.",
+  "mobile.agent.runOn.error": "Impossible de déplacer cette session.",
 } as const satisfies PartialTranslation<typeof source>;

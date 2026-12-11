@@ -778,4 +778,10 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "לא ניתן לקרוא את קובץ ההוראות.",
   "mobile.agent.instructionsFile.loading": "טוען את קובץ ההוראות…",
   "mobile.agent.instructionsFile.unsupported": "המארח הזה לא יכול לערוך את קובץ ההוראות מהתקן מרוחק.",
+  "mobile.agent.runOn.title": "הרצה על",
+  "mobile.agent.runOn.home": "השרת הזה (ראשי)",
+  "mobile.agent.runOn.offline": "לא מחובר",
+  "mobile.agent.runOn.note":
+    "העברה שומרת על ההיסטוריה. העבודה עוברת דרך git כששם התיקייה הוא מאגר git עם remote. תהליכים, לשוניות דפדפן וקבצים מחוץ ל-git נשארים במחשב הישן.",
+  "mobile.agent.runOn.error": "לא ניתן להעביר את השיחה.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -37,6 +37,8 @@ import { AGENT_THREAD_QUEUE_CODECS } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CODECS } from "./agent-thread-requests-v1";
+import { AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
+import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
 import { AGENT_THREAD_RUNTIME_CODECS } from "./agent-thread-runtime-v1";
 import { AGENT_THREADS_CODECS } from "./agent-threads-v1";
 import { AGENT_UPDATE_CODECS } from "./agent-update-v1";
@@ -368,6 +370,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...LIVE_VOICE_CODECS,
   ...LIVE_VOICE_THREAD_CODECS,
   ...AGENT_THREAD_RUNTIME_CODECS,
+  ...AGENT_THREAD_PLACEMENT_CODECS,
+  ...SESSION_RUNNER_CODECS,
   ...GEMINI_LIVE_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,

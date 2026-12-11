@@ -274,7 +274,6 @@ export class QueueControls {
     const agent = agentForThread(this.#store.database, storedAgent, this.#hooks.taskThreadId(input.deliveryId) ?? null);
     const { client, session, snapshot, context, turnId, routineSession, publicThreadId, turnModel } = yield* queueStep(
       () => {
-        const client = this.#providers.requireReadyClientForAgent(agent);
         // A task message steers the task's turn, in the task's own provider session.
         const taskThreadId = this.#hooks.taskThreadId(input.deliveryId);
         const publicThreadId = taskThreadId ?? agent.threadId;
@@ -284,6 +283,10 @@ export class QueueControls {
           (taskThreadId
             ? this.#store.database.activeProviderSession(taskThreadId, agent.provider)?.externalSessionId
             : this.#store.activeProviderSession(agent.id)?.externalSessionId);
+        // The process that loaded the session, which can run on a runner (`session-runner-v1`).
+        const client =
+          (session ? this.#conversation.loadedClientFor(session) : undefined) ??
+          this.#providers.requireReadyClientForAgent(agent);
         const snapshot = this.#conversation.ensureSnapshot(agent.id, taskThreadId ?? agent.threadId);
         if (!session || !snapshot.activeTurnId || snapshot.activeTurnId !== input.expectedTurnId)
           throw new Error(sourceText("error.backend.steerTurnChanged"));

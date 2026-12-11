@@ -1315,6 +1315,7 @@ export class AgentTasks implements TaskLanes {
       branch: this.#publicBranch(task),
       routineId: task.routineId,
       runtime: task.runtime,
+      runOn: task.runOn,
     };
   }
 

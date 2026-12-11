@@ -214,4 +214,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Rooms がリクエストを拒否しました。ルームを確認して、もう一度お試しください。",
   "error.team.bridgeAlreadyLinked": "このチャンネルはすでにルームにリンクされています。",
   "error.team.bridgeNotLinked": "このチャンネルはルームにリンクされていません。",
+  "error.team.sessionRunnerCallNotFound": "そのセッションのリクエストはもう開いていません。",
 } as const satisfies PartialTranslation<typeof source>;

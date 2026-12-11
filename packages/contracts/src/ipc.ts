@@ -95,6 +95,7 @@ export * from "./ipc-provider-detection";
 export * from "./ipc-provider-environment";
 export * from "./ipc-queue";
 export * from "./ipc-remote-computer";
+export * from "./ipc-session-runner";
 export * from "./ipc-remote-desktop-setup";
 export * from "./ipc-remote-sessions";
 export * from "./ipc-rooms-listening";

@@ -778,4 +778,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Cargando el archivo de instrucciones…",
   "mobile.agent.instructionsFile.unsupported":
     "Este host no puede editar el archivo de instrucciones desde un dispositivo remoto.",
+  "mobile.agent.runOn.title": "Ejecutar en",
+  "mobile.agent.runOn.home": "Este servidor (principal)",
+  "mobile.agent.runOn.offline": "Sin conexión",
+  "mobile.agent.runOn.note":
+    "Mover conserva el historial. El trabajo se mueve con git cuando la carpeta es un repositorio git con un remoto. Los procesos, las pestañas del navegador y los archivos fuera de git se quedan en el equipo anterior.",
+  "mobile.agent.runOn.error": "No se pudo mover esta sesión.",
 } as const satisfies PartialTranslation<typeof source>;

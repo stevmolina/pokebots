@@ -213,4 +213,5 @@ export const messages = {
   "error.team.bridgeRoomsRefused": "Usługa Rooms odrzuciła żądanie. Sprawdź pokój i spróbuj ponownie.",
   "error.team.bridgeAlreadyLinked": "Ten kanał jest już połączony z pokojem.",
   "error.team.bridgeNotLinked": "Ten kanał nie jest połączony z pokojem.",
+  "error.team.sessionRunnerCallNotFound": "To żądanie sesji nie jest już otwarte.",
 } as const satisfies PartialTranslation<typeof source>;
