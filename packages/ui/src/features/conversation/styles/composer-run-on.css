@@ -5,6 +5,8 @@
 }
 
 .composer-run-on-trigger {
+  width: 28px;
+  height: 28px;
   color: var(--openbot-text-muted);
 }
 
