@@ -18,7 +18,7 @@ import {
   type SessionWorkPushed,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentProvider } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
@@ -475,7 +475,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   #event(sessionKey: string, operation: SessionRunnerOperation, payload: unknown): SessionRunnerCallEvent | null {
-    const text = JSON.stringify(payload ?? {});
+    const text = redactSecrets(JSON.stringify(payload ?? {}));
     if (text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
     return { type: SESSION_RUNNER_CALL_EVENT, callId: randomUUID(), sessionKey, operation, payload: text };
   }

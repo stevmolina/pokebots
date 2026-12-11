@@ -19,7 +19,7 @@ import {
   type SessionRunnerOpened,
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
-import { createOpenBotLogger, redactText, toLogValue } from "@pokebots/logging";
+import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect } from "effect";
 import {
   type AgentClient,
@@ -84,7 +84,7 @@ export function serverRunnerId(runnerId: string, serverId: string): string {
   return createHash("sha256").update(`${runnerId}\n${serverId}`).digest("base64url").slice(0, 32);
 }
 
-export const defaultSessionWorkRoot = (): string => join(homedir(), "Pokebots", "Sessions");
+const defaultSessionWorkRoot = (): string => join(homedir(), "Pokebots", "Sessions");
 
 type SendBody =
   | { runnerId: string; available: boolean; machineName: string; providers: string[] }
@@ -322,7 +322,7 @@ export class SessionRunnerClient {
   // ---- out queue ----
 
   #enqueue(serverId: string, message: SessionRunnerOutMessage): void {
-    let item = message;
+    let item = { ...message, payload: redactSecrets(message.payload) };
     if (item.payload.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) {
       if (item.kind !== "reply") {
         logger.warn("A message of a session was too large and was dropped.", { kind: item.kind });

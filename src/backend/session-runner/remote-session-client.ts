@@ -60,7 +60,7 @@ interface ClientEvents {
 
 export class RemoteSessionClient extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider: AgentProvider;
-  readonly contextCompaction: AgentClient["contextCompaction"];
+  readonly contextCompaction?: NonNullable<AgentClient["contextCompaction"]>;
   readonly compactsItself: boolean;
   readonly provisionalAnswers: boolean;
   readonly turnContext: boolean;
@@ -83,7 +83,7 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
     this.provider = options.provider;
     this.runnerId = options.runnerId;
     this.workFolder = options.opened.workFolder;
-    this.contextCompaction = options.opened.contextCompaction ?? undefined;
+    if (options.opened.contextCompaction !== null) this.contextCompaction = options.opened.contextCompaction;
     this.compactsItself = options.opened.compactsItself;
     this.provisionalAnswers = options.opened.provisionalAnswers;
     this.turnContext = options.opened.turnContext;

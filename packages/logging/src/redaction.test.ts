@@ -328,6 +328,15 @@ describe("redactText", () => {
     expect(redactSecrets(`${code}\n{"apiKey":"abcdef123456"}`)).toBe(`${code}\n{"apiKey":"[redacted]"}`);
   });
 
+  it("keeps a long agent message in JSON and masks its credentials", () => {
+    const text = `${"[earlier turn] ".repeat(20)}Continue here. token=Bearer abcdef123456`;
+    const message = { text, apiKey: "abcdef123456" };
+    expect(JSON.parse(redactSecrets(JSON.stringify(message)))).toEqual({
+      text: `${"[earlier turn] ".repeat(20)}Continue here. token=[redacted]`,
+      apiKey: "[redacted]",
+    });
+  });
+
   // The scan is synchronous and runs on provider stderr, so a line of open braces must not cost one
   // full pass per brace. Every attempt counts against the bound, not only the ones that parse.
   it("bounds the work a line of open braces can cause", () => {

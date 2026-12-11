@@ -16,6 +16,7 @@ import {
   SESSION_RUNNER_CALL_EVENT,
   type SessionRunnerCallEvent,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { registerSecretValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import {
   createAgent,
@@ -70,8 +71,14 @@ try {
 
   // ---- a side thread that starts on the runner ----
   const homeTurns = turnLog().length;
+  const homeSecret = "synthetic-runner-redaction-fixture";
+  registerSecretValue(homeSecret);
   const task = await runCauseEffect(
-    h.service.startTask({ agentId: agent.id, text: "[turn:t1] Work on the runner.", runOn: RUNNER_ID }),
+    h.service.startTask({
+      agentId: agent.id,
+      text: `[turn:t1] Work on the runner. ${homeSecret}`,
+      runOn: RUNNER_ID,
+    }),
   );
   const answered = await waitFor("the thread answer", () =>
     h.service.readTask(agent.id, task.id).messages.find((message) => message.text === "Done: t1"),
@@ -81,6 +88,8 @@ try {
   const t1 = turnLog().find((entry) => entry.tag === "t1");
   assert.ok(t1, "The stand-in saw no turn t1.");
   assert.equal(t1.cwd, threadFolder, "The provider ran in the work folder of the runner.");
+  assert.ok(t1.blocks.some((block) => block.includes("[redacted]")));
+  assert.ok(t1.blocks.every((block) => !block.includes(homeSecret)));
   assert.notEqual(t1.cwd, agent.workspacePath);
   assert.equal(turnLog().length, homeTurns + 1, "Exactly one turn ran.");
   assert.ok(
@@ -247,8 +256,8 @@ try {
   };
   const beforeConcurrent = runner.created.count;
   const [first, secondOpen] = await Promise.all([
-    runCauseEffect(h.host.open(RUNNER_ID, openInput)),
-    runCauseEffect(h.host.open(RUNNER_ID, openInput)),
+    Effect.runPromise(h.host.open(RUNNER_ID, openInput)),
+    Effect.runPromise(h.host.open(RUNNER_ID, openInput)),
   ]);
   assert.equal(first, secondOpen);
   assert.equal(runner.created.count, beforeConcurrent + 1);

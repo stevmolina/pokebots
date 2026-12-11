@@ -246,7 +246,7 @@ try {
   const s3 = await h.send(agent.id, "[turn:s3] Continue on B.");
   assert.equal(s3.status, "completed", s3.error ?? "");
   const onB = turnLog().find((entry) => entry.tag === "s3");
-  assert.ok(onB);
+  assert.ok(onB, `The runner did not receive turn s3. Last turn: ${JSON.stringify(turnLog().at(-1)?.blocks)}`);
   assert.equal(onB.cwd, folderB, "Turn 3 runs in the work folder on B.");
   assert.equal(onB.resume, null, "B starts a new provider session.");
   assert.notEqual(onB.pid, pidOnA);

@@ -3346,14 +3346,14 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#hooks.onClientStopped(client);
   });
 
-  /** True when `client` ran a session on a runner. Its turns fail as an own process's do; nothing restarts. */
+  /** True when `client` ran a session on a runner. Only that client's turns are interrupted. */
   #handleRunnerExit(client: AgentClient, error: Error): boolean {
     const agentId = this.#runnerClients.get(client);
     if (agentId === undefined) return false;
     this.#runnerClients.delete(client);
     if (this.#hooks.isStopping()) return true;
     this.#conversation.unloadClientThreads(client);
-    Effect.runFork(this.#hooks.onAgentClientLost(agentId, client).pipe(Effect.forkIn(this.#scope)));
+    Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));
     this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
     return true;
   }

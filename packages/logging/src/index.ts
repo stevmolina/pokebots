@@ -214,7 +214,8 @@ export function redactPostText(value: string): string {
 function redact(value: string, emails: boolean, keepUnscanned = false): string {
   const marked = markRegisteredSecrets(value);
   const redacted =
-    redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, keepUnscanned), emails);
+    redactSerializedJson(marked, emails, keepUnscanned) ??
+    applyTextRules(redactEmbeddedJson(marked, emails, keepUnscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
@@ -330,7 +331,7 @@ function redactEmbeddedJson(value: string, emails: boolean, keepUnscanned: boole
       // credential with no closing brace to parse, so the run is dropped rather than passed on.
       return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
-    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails);
+    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails, keepUnscanned);
     if (parsed === null) {
       if (end >= 0 && startsLikeJson(value, start)) {
         // A run a serializer wrote that does not parse: a trailing comma, a value cut short. Going on
@@ -362,10 +363,10 @@ function redactEmbeddedJson(value: string, emails: boolean, keepUnscanned: boole
  * (#7760). The original is kept only when the parse lost no key: with a key written twice, the parse
  * keeps the last value, and the first could hold a secret that no rule then read.
  */
-function parseRedacted(candidate: string, emails: boolean): string | null {
+function parseRedacted(candidate: string, emails: boolean, keepUnscanned: boolean): string | null {
   try {
     const parsed = JSON.parse(candidate);
-    const converted = convertValue(parsed, new Set<object>(), emails);
+    const converted = convertValue(parsed, new Set<object>(), emails, 0, keepUnscanned);
     if (unchangedKeyCount(parsed, converted) === writtenKeyCount(candidate)) return candidate;
     return JSON.stringify(converted) ?? null;
   } catch {
@@ -470,7 +471,7 @@ function redactAssignedValue(_match: string, label: string, value: string): stri
 // an echoed response body, a spawn argument list, a serialized request. Once
 // it parses, the key rules apply to it exactly as they would to a structured
 // param, so `{"apiKey":"…"}` cannot pass as prose.
-function redactSerializedJson(value: string, emails: boolean): string | null {
+function redactSerializedJson(value: string, emails: boolean, keepUnscanned: boolean): string | null {
   const trimmed = value.trim();
   // No size cap: a long payload is exactly where a secret hides, and the
   // truncation that follows keeps only the first characters - which would be
@@ -479,7 +480,7 @@ function redactSerializedJson(value: string, emails: boolean): string | null {
   // Neither a parse failure nor a conversion failure may become the failure
   // the caller was trying to report: `null` falls back to the regex rules,
   // which scan the text without recursing.
-  return parseRedacted(trimmed, emails);
+  return parseRedacted(trimmed, emails, keepUnscanned);
 }
 
 // The `typeof` checks below narrow caller-provided unions rather than
@@ -523,8 +524,8 @@ function convertSafely<T>(value: T, emails = true): LogValue {
 // shape worth reading in a log line.
 const MAX_CONVERSION_DEPTH = 32;
 
-function convertValue<T>(value: T, seen: Set<object>, emails: boolean, depth = 0): LogValue {
-  if (typeof value === "string") return redact(value, emails);
+function convertValue<T>(value: T, seen: Set<object>, emails: boolean, depth = 0, keepUnscanned = false): LogValue {
+  if (typeof value === "string") return redact(value, emails, keepUnscanned);
   if (value === null) return null;
   if (value === undefined) return undefined;
   if (typeof value === "number" || typeof value === "boolean") return value;
@@ -544,7 +545,7 @@ function convertValue<T>(value: T, seen: Set<object>, emails: boolean, depth = 0
     if (seen.has(value)) return "[circular]";
     if (depth >= MAX_CONVERSION_DEPTH) return "[too deep]";
     seen.add(value);
-    return value.map((entry: LogValue) => convertValue(entry, seen, emails, depth + 1));
+    return value.map((entry: LogValue) => convertValue(entry, seen, emails, depth + 1, keepUnscanned));
   }
   if (typeof value === "object") {
     if (seen.has(value)) return "[circular]";
@@ -570,7 +571,7 @@ function convertValue<T>(value: T, seen: Set<object>, emails: boolean, depth = 0
         // email address, or by the header that failed, leaks through a rule
         // that only looks at values.
         redact(key, emails),
-        secretPair && key === "value" ? "[redacted]" : convertEntry(key, entry, seen, emails, depth),
+        secretPair && key === "value" ? "[redacted]" : convertEntry(key, entry, seen, emails, depth, keepUnscanned),
       ]),
     );
   }
@@ -585,9 +586,16 @@ function convertValue<T>(value: T, seen: Set<object>, emails: boolean, depth = 0
   }
 }
 
-function convertEntry(key: string, entry: unknown, seen: Set<object>, emails: boolean, depth: number): LogValue {
+function convertEntry(
+  key: string,
+  entry: unknown,
+  seen: Set<object>,
+  emails: boolean,
+  depth: number,
+  keepUnscanned: boolean,
+): LogValue {
   if (SECRET_KEY.test(key)) return "[redacted]";
-  const converted = convertValue(entry, seen, emails, depth + 1);
+  const converted = convertValue(entry, seen, emails, depth + 1, keepUnscanned);
   if (!HEADER_KEY.test(key) || entry === null || typeof entry !== "object") return converted;
   return redactHeaderStrings(converted);
 }
