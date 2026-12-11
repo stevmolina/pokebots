@@ -414,7 +414,13 @@ export async function createHome(): Promise<Home> {
     const created = { count: 0 };
     const flags = { enabled: true, connected: true };
     const servers = (): SessionRunnerServer[] => [
-      { serverId: SERVER, serverName: "Test host", enabled: flags.enabled, supported: true, connected: true },
+      {
+        serverId: SERVER,
+        serverName: "Test host",
+        enabled: flags.enabled,
+        supported: true,
+        connected: flags.connected,
+      },
     ];
     const client = new ClientClass({
       servers,

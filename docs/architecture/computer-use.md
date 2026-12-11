@@ -326,9 +326,11 @@ flowchart LR
   repeats `state` every 30 seconds. The app keeps a random UUID in the file `session-runner-id` of the app data
   folder. Each server gets a different runner id, made from that UUID and the server id with SHA-256. So the
   operator of one server cannot learn the id that another server uses. Each `session-runner-call` names a session key. `open` starts the provider CLI
-  on this computer with this computer's own sign-ins. Later calls send provider requests and answers. The app sends
+  on this computer with this computer's own sign-ins. Enable this switch only for a server you trust to direct
+  a provider with full access on this computer. Later calls send provider requests and answers. The app sends
   the replies, the provider's notifications and requests, redacted stderr lines and the end of the process to
-  `out`. A call from a server whose switch is off is refused.
+  `out`. A call from a server whose switch is off is refused. When the connection closes, the app ends the
+  provider processes for that server and keeps the switch on so the computer can reconnect.
 - **Work folder.** The provider runs in `~/Pokebots/Sessions/<server id>/<agent id>/<session>`, made with mode
   0700. Each part is limited to letters, digits, `_` and `-`, and ends with a short hash of the id, so two ids
   never share a folder. One server can run at most 16 sessions on a computer at the same time.
@@ -366,8 +368,8 @@ flowchart LR
 #### Moving the work of a session
 
 `src/main/session-runner-work.ts` moves a work folder through git. It uses no shell and no prompt
-(`GIT_TERMINAL_PROMPT=0`), and git may use only HTTPS and SSH. An address with a query, a fragment or a host
-that starts with `-` is refused.
+(`GIT_TERMINAL_PROMPT=0`), and git may use only HTTPS and SSH. Fetch refuses an address with a query, a
+fragment, a host that starts with `-`, or credentials. An SSH login name is allowed.
 
 - **Save** (`work-push`). The folder must be the top of a git repository that has an `origin` remote. Each file
   in the folder that `.gitignore` does not exclude goes to that remote, also a file that git does not track yet. The app

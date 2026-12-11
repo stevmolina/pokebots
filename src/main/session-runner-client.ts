@@ -155,7 +155,9 @@ export class SessionRunnerClient {
         .filter((server) => server.enabled)
         .map((server) => server.serverId),
     );
-    for (const serverId of [...this.#sessions.keys()]) if (!enabled.has(serverId)) this.#endServer(serverId);
+    for (const serverId of [...this.#sessions.keys()]) {
+      if (!this.#allowed(serverId)) this.#endServer(serverId);
+    }
     for (const serverId of [...this.#stopped]) if (!enabled.has(serverId)) this.#stopped.delete(serverId);
   };
 
@@ -236,7 +238,7 @@ export class SessionRunnerClient {
   #allowed(serverId: string): SessionRunnerServer | null {
     if (this.#stopped.has(serverId)) return null;
     const server = this.#options.servers().find((candidate) => candidate.serverId === serverId);
-    return server?.enabled && server.supported && server.connected ? server : null;
+    return !this.#disposed && server?.enabled && server.supported && server.connected ? server : null;
   }
 
   #stateBody(serverId: string, available: boolean) {

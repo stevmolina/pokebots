@@ -94,6 +94,15 @@ interface OpenSession {
   readonly client: RemoteSessionClient;
 }
 
+interface OpenSessionInput {
+  session: string;
+  agentId: string;
+  agentName: string;
+  threadId: string;
+  title: string;
+  provider: AgentProvider;
+}
+
 function failure(kind: "stopped" | "timeout" | "refused" | "other", message: string): SessionRunnerCallFailed {
   return new SessionRunnerCallFailed({ kind, message });
 }
@@ -152,6 +161,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #pending = new Map<string, PendingCall>();
   /** By `runnerId \n session`. */
   readonly #sessions = new Map<string, OpenSession>();
+  readonly #opening = new Map<string, Promise<RemoteSessionClient>>();
   readonly #listeners = new Set<() => void>();
   #link: SessionRunnerHostLink | null = null;
   #sweep: ReturnType<typeof setInterval> | null = null;
@@ -309,76 +319,25 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return this.#sessions.get(`${runOn}\n${session}`)?.client ?? null;
   }
 
-  open(
-    runOn: string,
-    input: {
-      session: string;
-      agentId: string;
-      agentName: string;
-      threadId: string;
-      title: string;
-      provider: AgentProvider;
-    },
-  ): Effect.Effect<RemoteSessionClient, Error> {
+  open(runOn: string, input: OpenSessionInput): Effect.Effect<RemoteSessionClient, Error> {
     return Effect.tryPromise({
       try: async () => {
         const refusal = this.refusal(runOn, input.agentId);
         if (refusal !== null) throw new Error(refusal);
         const key = `${runOn}\n${input.session}`;
-        const existing = this.#sessions.get(key);
-        if (existing?.client.running && existing.client.provider === input.provider) return existing.client;
-        if (existing) {
-          this.#sessions.delete(key);
-          existing.client.lost("The session started again.");
+        const opening = this.#opening.get(key);
+        if (opening) {
+          const client = await opening;
+          if (client.provider === input.provider && client.running) return client;
+          throw failure("other", "The session is opening with a different provider.");
         }
-        const sessionKey = randomUUID();
-        const opened = decodeOpened(
-          await this.#call(
-            runOn,
-            input.agentId,
-            sessionKey,
-            "open",
-            {
-              provider: input.provider,
-              serverName: "",
-              agentId: input.agentId,
-              agentName: input.agentName,
-              threadId: input.threadId,
-              title: input.title,
-            },
-            OPEN_TIMEOUT_MS,
-          ),
-        );
-        // A member who joined later, or an access change, ends the session: the provider there stops.
-        const end = () => {
-          this.#post(runOn, sessionKey, "close", {});
-          const current = this.#sessions.get(key);
-          if (current?.sessionKey !== sessionKey) return;
-          this.#sessions.delete(key);
-          current.client.lost(sourceText("error.agent.runnerNotAllowed"));
-        };
-        const client = new RemoteSessionClient({
-          provider: input.provider,
-          runnerId: runOn,
-          opened,
-          transport: {
-            call: (operation, payload, timeoutMs) => {
-              if (this.#notAllowed(runOn, input.agentId)) end();
-              return this.#call(runOn, input.agentId, sessionKey, operation, payload, timeoutMs);
-            },
-            post: (operation, payload) => {
-              if (operation !== "close" && this.#notAllowed(runOn, input.agentId)) return end();
-              this.#post(runOn, sessionKey, operation, payload);
-              if (operation === "close") {
-                const current = this.#sessions.get(key);
-                if (current?.sessionKey === sessionKey) this.#sessions.delete(key);
-              }
-            },
-          },
-        });
-        this.#sessions.set(key, { runnerId: runOn, session: input.session, sessionKey, client });
-        logger.info("Opened a session on a member's computer.", { provider: input.provider });
-        return client;
+        const operation = this.#openSession(runOn, key, input);
+        this.#opening.set(key, operation);
+        try {
+          return await operation;
+        } finally {
+          this.#opening.delete(key);
+        }
       },
       catch: (error) =>
         error instanceof SessionRunnerCallFailed
@@ -387,6 +346,74 @@ export class SessionRunnerHost implements SessionRunnerPort {
             ? error
             : new Error(String(error)),
     });
+  }
+
+  async #openSession(runOn: string, key: string, input: OpenSessionInput): Promise<RemoteSessionClient> {
+    const existing = this.#sessions.get(key);
+    if (existing?.client.running && existing.client.provider === input.provider) return existing.client;
+    if (existing) {
+      this.#sessions.delete(key);
+      this.#post(runOn, existing.sessionKey, "close", {});
+      existing.client.lost("The session started again.");
+    }
+    const sessionKey = randomUUID();
+    const runner = this.#live.get(runOn);
+    let opened: SessionRunnerOpened;
+    try {
+      opened = decodeOpened(
+        await this.#call(
+          runOn,
+          input.agentId,
+          sessionKey,
+          "open",
+          {
+            provider: input.provider,
+            serverName: "",
+            agentId: input.agentId,
+            agentName: input.agentName,
+            threadId: input.threadId,
+            title: input.title,
+          },
+          OPEN_TIMEOUT_MS,
+        ),
+      );
+      const refusal = this.refusal(runOn, input.agentId);
+      if (refusal !== null) throw new Error(refusal);
+      if (runner !== this.#live.get(runOn)) throw failure("stopped", "The computer reconnected.");
+    } catch (error) {
+      if (runner && runner === this.#live.get(runOn)) this.#post(runOn, sessionKey, "close", {});
+      throw error;
+    }
+    // A member who joined later, or an access change, ends the session: the provider there stops.
+    const end = () => {
+      this.#post(runOn, sessionKey, "close", {});
+      const current = this.#sessions.get(key);
+      if (current?.sessionKey !== sessionKey) return;
+      this.#sessions.delete(key);
+      current.client.lost(sourceText("error.agent.runnerNotAllowed"));
+    };
+    const client = new RemoteSessionClient({
+      provider: input.provider,
+      runnerId: runOn,
+      opened,
+      transport: {
+        call: (operation, payload, timeoutMs) => {
+          if (this.#notAllowed(runOn, input.agentId)) end();
+          return this.#call(runOn, input.agentId, sessionKey, operation, payload, timeoutMs);
+        },
+        post: (operation, payload) => {
+          if (operation !== "close" && this.#notAllowed(runOn, input.agentId)) return end();
+          this.#post(runOn, sessionKey, operation, payload);
+          if (operation === "close") {
+            const current = this.#sessions.get(key);
+            if (current?.sessionKey === sessionKey) this.#sessions.delete(key);
+          }
+        },
+      },
+    });
+    this.#sessions.set(key, { runnerId: runOn, session: input.session, sessionKey, client });
+    logger.info("Opened a session on a member's computer.", { provider: input.provider });
+    return client;
   }
 
   close(runOn: string, session: string): Effect.Effect<void> {

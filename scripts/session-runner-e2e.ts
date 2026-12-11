@@ -237,6 +237,50 @@ try {
   assert.equal(turnLog().find((entry) => entry.tag === "b1")?.cwd, threadFolder);
   pass("the runner can run the session again after it comes back");
 
+  const openInput = {
+    session: "concurrent-open",
+    threadId: "concurrent-open",
+    agentId: agent.id,
+    agentName: "Runner Bot",
+    title: "Concurrent opens",
+    provider: "claude" as const,
+  };
+  const beforeConcurrent = runner.created.count;
+  const [first, secondOpen] = await Promise.all([
+    runCauseEffect(h.host.open(RUNNER_ID, openInput)),
+    runCauseEffect(h.host.open(RUNNER_ID, openInput)),
+  ]);
+  assert.equal(first, secondOpen);
+  assert.equal(runner.created.count, beforeConcurrent + 1);
+  await runCauseEffect(h.host.close(RUNNER_ID, openInput.session));
+  await waitFor("the temporary session to close", () =>
+    runner.client.sessions().every((session) => session.title !== openInput.title),
+  );
+  pass("two concurrent opens for the same session start one provider");
+
+  const active = await runCauseEffect(
+    h.service.sendMessage({ agentId: agent.id, taskId: task.id, text: "[turn:drop][wait] Hold until disconnect." }),
+  );
+  const droppedId = active.deliveries[0]?.id;
+  assert.ok(droppedId);
+  const disconnected = await waitFor("the turn to reach the runner", () =>
+    turnLog().find((entry) => entry.tag === "drop"),
+  );
+  runner.flags.connected = false;
+  h.host.sessionDisconnected(runner.sessionId);
+  runner.client.reconcile();
+  await waitFor("the disconnected process to exit", () => !isAlive(disconnected.pid));
+  assert.equal(runner.flags.enabled, true);
+  assert.deepEqual(runner.client.sessions(), []);
+  await waitFor("the disconnected turn to end", () => {
+    const status = h.mailbox.getDelivery(droppedId)?.delivery.status;
+    return status === "failed" || status === "interrupted";
+  });
+  runner.flags.connected = true;
+  runner.client.reconcile();
+  await waitFor("the runner to announce the reconnection", () => h.host.refusal(RUNNER_ID, agent.id) === null);
+  pass("a connection loss stops the local provider and ends the turn without turning the switch off");
+
   const processesBefore = new Set(startLog().map((entry) => entry.pid));
   const waiting = await runCauseEffect(
     h.service.sendMessage({ agentId: agent.id, taskId: task.id, text: "[turn:w1][wait] Hold." }),

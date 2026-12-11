@@ -24,8 +24,8 @@ const NETWORK_ONLY = [
 ];
 const SCP_REMOTE = /^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~/-]+$/u;
 
-/** An HTTPS or SSH remote address. A local path, `file:`, `ext::` and an option are refused. */
-export function isNetworkRemote(remoteUrl: unknown): remoteUrl is string {
+/** An HTTPS or SSH remote address, including a locally configured origin with credentials. */
+function isNetworkOrigin(remoteUrl: unknown): remoteUrl is string {
   if (typeof remoteUrl !== "string" || remoteUrl.length > 2_048 || /[\s\0]/u.test(remoteUrl)) return false;
   if (SCP_REMOTE.test(remoteUrl)) return true;
   try {
@@ -43,9 +43,17 @@ export function isNetworkRemote(remoteUrl: unknown): remoteUrl is string {
   }
 }
 
+/** A remote address suitable for transfer between machines. SSH login names are allowed. */
+export function isNetworkRemote(remoteUrl: unknown): remoteUrl is string {
+  if (!isNetworkOrigin(remoteUrl)) return false;
+  if (SCP_REMOTE.test(remoteUrl)) return true;
+  const url = new URL(remoteUrl);
+  return !url.password && (url.protocol === "ssh:" || !url.username);
+}
+
 /** The remote address without a user name or password, or null when it is not an HTTPS or SSH remote. */
 function withoutCredentials(remoteUrl: string): string | null {
-  if (!isNetworkRemote(remoteUrl)) return null;
+  if (!isNetworkOrigin(remoteUrl)) return null;
   if (SCP_REMOTE.test(remoteUrl)) return remoteUrl;
   const url = new URL(remoteUrl);
   if (url.protocol === "https:") {

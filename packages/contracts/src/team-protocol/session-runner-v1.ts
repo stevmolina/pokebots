@@ -100,7 +100,9 @@ const FAILURE_KINDS: readonly string[] = [
 ];
 
 export function isSessionRunnerFailure(value: unknown): value is SessionRunnerFailure {
-  return isDynamicRecord(value) && isString(value.message) && isString(value.kind) && FAILURE_KINDS.includes(value.kind);
+  return (
+    isDynamicRecord(value) && isString(value.message) && isString(value.kind) && FAILURE_KINDS.includes(value.kind)
+  );
 }
 
 const payload = string(SESSION_RUNNER_PAYLOAD_MAX_LENGTH);

@@ -4865,9 +4865,12 @@ export async function createApplicationServices({
     });
   }
   // Sessions of the bots of the joined servers that the user turned it on for, run on this computer with
-  // its own sign-ins. A server never runs sessions for another server.
+  // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
+  const isPersonalVps =
+    process.env.AGENTS_MACHINE === "ovh" ||
+    (await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "")).trim() === "ovh";
   const sessionRunnerClient =
-    localServerChild || serverModeEnvironment || hostedServer
+    localServerChild || serverModeEnvironment || hostedServer || isPersonalVps
       ? null
       : new SessionRunnerClient({
           servers: () => remoteServers.sessionRunnerServers(),

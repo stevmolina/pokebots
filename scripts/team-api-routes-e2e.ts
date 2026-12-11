@@ -184,6 +184,10 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import {
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
@@ -453,6 +457,7 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
 } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import { SESSION_RUNNER_CAPABILITY, SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { SIDE_QUESTION_CAPABILITY, SIDE_QUESTION_ROUTES } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
@@ -2044,7 +2049,6 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
-  // `agent-thread-placement-v1` is driven by `scripts/session-runner-e2e.ts` on the real service.
   listSessionPlacements: (agentId) => ({ agentId, chat: null, threads: [] }),
   updateSessionPlacement: (input) => {
     record("updateSessionPlacement", input);
@@ -2875,7 +2879,27 @@ async function runRouteChecks() {
       });
     },
   );
+  let runnerOwner = "";
+  let runnerSession = "";
   server = new TeamApiServer({
+    sessionRunners: {
+      attach: () => {},
+      detach: () => {},
+      onChanged: () => () => {},
+      sessionDisconnected: () => {},
+      setState: (memberId, sessionId, state) => {
+        runnerOwner = memberId;
+        runnerSession = sessionId;
+        record("runnerState", memberId, sessionId, state);
+        return true;
+      },
+      receive: (memberId, sessionId, messages) => {
+        record("runnerOut", memberId, sessionId, messages);
+        return memberId === runnerOwner && sessionId === runnerSession;
+      },
+      machines: (memberId) =>
+        memberId === runnerOwner ? [{ id: "fixture-runner", name: "Fixture", kind: "computer", online: true }] : [],
+    },
     pokebotsIntegrations: {
       access: integrationAccess,
       available: () => integrationAvailable,
@@ -3678,6 +3702,64 @@ async function runRouteChecks() {
     { redeemedServerIds, serverId },
   );
   assert.ok(typeof bobToken === "string" && typeof bobId === "string", "bob did not join.");
+
+  {
+    const headers = teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+      SESSION_RUNNER_CAPABILITY,
+      AGENT_THREAD_PLACEMENT_CAPABILITY,
+    ]);
+    const use = { protocol: TEAM_PROTOCOL_V10, headers };
+    const state = { runnerId: "fixture-runner", available: true, machineName: "Fixture", providers: ["claude"] };
+    const absent = await call("POST", SESSION_RUNNER_ROUTES.state, {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      json: state,
+    });
+    const registered = await call("POST", SESSION_RUNNER_ROUTES.state, { token: adaToken, ...use, json: state });
+    const out = { messages: [{ kind: "diagnostic", payload: "ready" }] };
+    const accepted = await call("POST", SESSION_RUNNER_ROUTES.out, { token: adaToken, ...use, json: out });
+    const refused = await call("POST", SESSION_RUNNER_ROUTES.out, { token: bobToken, ...use, json: out });
+    check(
+      "runner routes require the capability and bind output to the authenticated session",
+      absent.status !== 200 &&
+        registered.status === 200 &&
+        accepted.status === 200 &&
+        refused.status === 404 &&
+        callsOf("runnerState").length === 1 &&
+        callsOf("runnerOut").length === 2,
+      [summary(absent), summary(registered), summary(accepted), summary(refused)],
+    );
+
+    const placement = { agentId: "agent-ada" };
+    const noCapability = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      json: placement,
+    });
+    const machines = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.machines, {
+      token: adaToken,
+      ...use,
+      json: placement,
+    });
+    const listReply = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, {
+      token: adaToken,
+      ...use,
+      json: placement,
+    });
+    const move = { ...placement, taskId: null, runOn: "fixture-runner" };
+    const otherMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: bobToken, ...use, json: move });
+    const ownMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: adaToken, ...use, json: move });
+    check(
+      "placement routes gate the capability and refuse another member's runner",
+      noCapability.status === 400 &&
+        machines.status === 200 &&
+        list(field(machines.body, "machines")).length === 1 &&
+        listReply.status === 200 &&
+        otherMove.status === 409 &&
+        ownMove.status === 200,
+      [summary(noCapability), summary(machines), summary(listReply), summary(otherMove), summary(ownMove)],
+    );
+  }
 
   const roomsMember = await call("POST", ROOMS_ROUTE, {
     token: bobToken,

@@ -1,7 +1,4 @@
-import type {
-  SessionWorkFetched,
-  SessionWorkPushed,
-} from "@pokebots/contracts/team-protocol/session-runner-v1";
+import type { SessionWorkFetched, SessionWorkPushed } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import type { Effect } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { RemoteSessionClient } from "./remote-session-client";

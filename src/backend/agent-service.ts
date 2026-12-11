@@ -24,6 +24,7 @@ import type {
   AgentPendingRuntime,
   AgentReasoningEffort,
   AgentRuntimeSnapshot,
+  AgentSessionPlacements,
   AgentSessionSettings,
   AgentStatus,
   AgentSummary,
@@ -108,6 +109,7 @@ import type {
   SaveSkillSuggestionInput,
   SendMessageInput,
   SentMessageStats,
+  SessionPlacementResult,
   SetAgentHiddenInput,
   SetAgentMemoryInclusionInput,
   SetAgentSessionSettingInput,
@@ -130,14 +132,12 @@ import type {
   UpdateChannelRoutineInput,
   UpdateQueuedMessageInput,
   UpdateRoutineInput,
+  UpdateSessionPlacementInput,
   VoiceLiveEvent,
   VoiceLiveSession,
   VoiceLiveStart,
   WithdrawFeedbackInput,
   WithdrawFeedbackResult,
-  AgentSessionPlacements,
-  SessionPlacementResult,
-  UpdateSessionPlacementInput,
 } from "@pokebots/contracts/ipc";
 import {
   AGENT_TASK_LIMIT_DEFAULT,
@@ -321,9 +321,8 @@ import {
 } from "./agent-tasks/task-title";
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
 import { agentForThread, agentWithThreadRuntime, ownChatSession } from "./agent-tasks/thread-runtime";
-import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
-import type { SessionRunnerPort } from "./session-runner/session-runner-port";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
+import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
@@ -370,6 +369,7 @@ import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
+import type { SessionRunnerPort } from "./session-runner/session-runner-port";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import type { UserBrowsingLog } from "./user-browsing-log";
@@ -7476,7 +7476,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const runners = this.#sessionRunners;
         if (!runners) throw new AgentSettingsRefused(sourceText("error.agent.runnerUnknown"));
         // A Workspace only agent is confined to its workspace here; a runner has no such limit.
-        if (agent.access === "workspace") throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
+        if (agent.access === "workspace")
+          throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
         const refusal = runners.refusal(target, agent.id);
         if (refusal !== null) throw new AgentSettingsRefused(refusal);
       }
@@ -7485,7 +7486,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const sessions =
       publicThreadId === null
         ? []
-        : yield* lifecycleStep("read provider sessions", () => this.#store.database.listProviderSessions(publicThreadId));
+        : yield* lifecycleStep("read provider sessions", () =>
+            this.#store.database.listProviderSessions(publicThreadId),
+          );
     let result: SessionPlacementResult = { work: "none", branch: null };
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (sessions.length > 0 && publicThreadId !== null) {
