@@ -1591,6 +1591,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   </Button>
                 )}
               </Show>
+              {props.surface?.below}
               <Show when={props.voice} fallback={sendButton()}>
                 {(voice) => (
                   <ComposerVoiceControls
@@ -1610,7 +1611,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             </div>
           </div>
         </form>
-        {props.surface?.below}
       </div>
       <DeleteMessageDialog
         messageId={deleteTargetId()}

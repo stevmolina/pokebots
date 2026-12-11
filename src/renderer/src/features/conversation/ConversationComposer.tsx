@@ -882,6 +882,7 @@ export function ConversationComposer() {
               newChat={newChatMenuItem()}
             />
             <div class="composer-primary-actions">
+              {surface.below()}
               <Show when={contextUsageView(context())}>
                 {(usage) => (
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
@@ -911,7 +912,6 @@ export function ConversationComposer() {
             </div>
           </div>
         </div>
-        {surface.below()}
       </div>
     );
   }
