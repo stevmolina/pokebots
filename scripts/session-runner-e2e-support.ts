@@ -250,10 +250,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly #real: InstanceType<typeof ClaudeAgentClient>;
   readonly readHistory: ReadProviderHistory;
 
-  constructor(cli: ClaudeCliInfo) {
+  constructor(cli: ClaudeCliInfo, readHistory?: ReadProviderHistory) {
     super();
     this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
+    this.readHistory = readHistory ?? this.#real.readHistory;
     this.#real.on("notification", (notification) => this.emit("notification", notification));
     this.#real.on("request", (request) => this.emit("request", request));
     this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
@@ -347,7 +347,13 @@ export interface Home {
   readonly host: SessionRunnerHost;
   /** The agent id of the one agent that `MEMBER` may run on a runner. */
   agentIds: Set<string>;
-  addRunner(options: { runnerId: string; machineName: string; workRoot?: string; memberId?: string }): RunnerLink;
+  addRunner(options: {
+    runnerId: string;
+    machineName: string;
+    workRoot?: string;
+    memberId?: string;
+    readHistory?: ReadProviderHistory;
+  }): RunnerLink;
   /** Sends a message and waits for its delivery to end. */
   send(agentId: string, text: string, taskId?: string): Promise<{ status: string; error: string | null }>;
   close(): Promise<void>;
@@ -441,7 +447,7 @@ export async function createHome(): Promise<Home> {
         }),
       createClient: () => {
         created.count += 1;
-        return newClaudeClient();
+        return new ClaudeStandIn(claudeCli, options.readHistory);
       },
       providers: () => ["claude"],
       machineName: () => options.machineName,

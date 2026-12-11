@@ -331,6 +331,9 @@ flowchart LR
   the replies, the provider's notifications and requests, redacted stderr lines and the end of the process to
   `out`. A call from a server whose switch is off is refused. When the connection closes, the app ends the
   provider processes for that server and keeps the switch on so the computer can reconnect.
+- **History handoff.** When a session moves, the desktop can return rendered work steps for the provider
+  thread it opened for that session. The home stores them with the history for the next turn. The desktop
+  checks the provider thread ID against the open session before it reads the steps.
 - **Work folder.** The provider runs in `~/Pokebots/Sessions/<server id>/<agent id>/<session>`, made with mode
   0700. Each part is limited to letters, digits, `_` and `-`, and ends with a short hash of the id, so two ids
   never share a folder. One server can run at most 16 sessions on a computer at the same time.

@@ -25,7 +25,7 @@ import { isRunnerRequestMethod, withoutHomeValues } from "./runner-requests";
 /** What the host lends one session: a call that waits for the runner's answer, and a message that does not. */
 export interface RemoteSessionTransport {
   /** Resolves with the parsed result, or fails with the runner's failure. */
-  call(operation: "request" | "release", payload: unknown, timeoutMs: number): Promise<unknown>;
+  call(operation: "request" | "release" | "work-steps", payload: unknown, timeoutMs: number): Promise<unknown>;
   post(operation: "notify" | "respond" | "respond-error" | "close", payload: unknown): void;
 }
 
@@ -141,6 +141,17 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
       try: () =>
         this.#transport.call("release", { externalThreadId, resumes, waitForUnload }, this.#timeoutMs).then(() => {}),
       catch: (error) => providerFailure(localError(this.provider, "release", error, externalThreadId)),
+    });
+  }
+
+  captureWorkSteps(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError> {
+    return Effect.tryPromise({
+      try: async () => {
+        const result = await this.#transport.call("work-steps", { externalThreadId }, this.#timeoutMs);
+        if (result === null || typeof result === "string") return result;
+        throw new Error("Invalid work steps from the runner.");
+      },
+      catch: (error) => providerFailure(localError(this.provider, "work-steps", error, externalThreadId)),
     });
   }
 

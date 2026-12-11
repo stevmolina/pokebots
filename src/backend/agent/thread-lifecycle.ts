@@ -2259,12 +2259,16 @@ export class ThreadLifecycle {
     const client = this.#conversation.loadedClientFor(session.externalSessionId);
     if (!client || client.provider !== session.provider) return null;
     // Not the request's own timeout: the Claude and ACP clients answer a read without one.
+    const capture = client.captureWorkSteps
+      ? client.captureWorkSteps(session.externalSessionId)
+      : readCapturedSteps(client, session.externalSessionId).pipe(
+          Effect.map((steps) => JSON.stringify(Object.fromEntries(steps))),
+        );
     return yield* withTimeout(
-      readCapturedSteps(client, session.externalSessionId),
+      capture,
       CAPTURE_READ_TIMEOUT_MS,
       "The session to replace could not be read in time.",
     ).pipe(
-      Effect.map((steps) => JSON.stringify(Object.fromEntries(steps))),
       Effect.catch((failure) =>
         Effect.sync(() => {
           this.#hooks.logHandoffReadFailure(

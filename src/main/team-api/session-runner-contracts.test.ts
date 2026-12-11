@@ -82,6 +82,7 @@ describe("sessionRunnerCallEvent", () => {
       "respond",
       "respond-error",
       "release",
+      "work-steps",
       "close",
       "work-push",
       "work-fetch",

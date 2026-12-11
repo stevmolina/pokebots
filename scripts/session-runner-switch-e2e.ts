@@ -16,6 +16,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { Effect } from "effect";
 import {
   createAgent,
   createHome,
@@ -157,7 +158,19 @@ await installStandIn();
 const h = await createHome();
 let error: string | undefined;
 try {
-  const A = h.addRunner({ runnerId: "runner-a-00001", machineName: "Desktop A" });
+  let capturedTurnId: string | undefined;
+  const A = h.addRunner({
+    runnerId: "runner-a-00001",
+    machineName: "Desktop A",
+    readHistory: (_request, consume) =>
+      capturedTurnId
+        ? consume({
+            turnId: capturedTurnId,
+            complete: true,
+            items: [{ id: "work-step", type: "commandExecution", command: "echo saved notes", exitCode: 0 }],
+          }).pipe(Effect.asVoid)
+        : Effect.void,
+  });
   const B = h.addRunner({ runnerId: "runner-b-00001", machineName: "Desktop B" });
   const C = h.addRunner({ runnerId: "runner-c-00001", machineName: "Desktop C" });
   const agent = await createAgent(h, "Switch Bot");
@@ -184,6 +197,13 @@ try {
   assert.ok(s1);
   assert.equal(s1.cwd, folderA, "Turn 1 runs in the clone on A.");
   assert.ok(existsSync(join(folderA, "notes.txt")), "The stand-in wrote the file on A.");
+  const previous = await runCauseEffect(h.service.readConversation(agent.id));
+  capturedTurnId = previous.messages.find((message) => message.text === "Done: s1")?.turnId;
+  assert.ok(capturedTurnId, "The home has the completed turn ID for the work-step fixture.");
+  const clientA = h.host.client(A.runnerId, session);
+  assert.ok(clientA);
+  const captureRefusal = await failureOf(clientA.captureWorkSteps("another-provider-thread"));
+  assert.match(captureRefusal, /The provider thread is not open in this session/u);
   pass("turn 1 of the chat runs on A, in the clone, and writes a file");
 
   // ---- refusals of a switch ----
@@ -256,6 +276,7 @@ try {
     `The first turn on B carries turn 1 (history handoff): ${JSON.stringify(onB.blocks)}`,
   );
   assert.ok(handoff.includes("Done: s1"), "The handoff carries the answer of turn 1.");
+  assert.ok(handoff.includes("echo saved notes"), "The handoff carries the rendered work step from A.");
   const texts = (await runCauseEffect(h.service.readConversation(agent.id))).messages.map((message) => message.text);
   const order = ["Done: hello", "Done: s1", "Done: s2", "Done: s3"].map((text) => texts.indexOf(text));
   assert.ok(

@@ -140,6 +140,7 @@ export const SESSION_RUNNER_CALL_EVENT = "session-runner-call";
  * - `request` `{ method, params, timeoutMs? }`: one provider request. The reply is its result.
  * - `notify` `{ method, params }`, `respond` `{ id, result }`, `respond-error` `{ id, error }`: no reply.
  * - `release` `{ externalThreadId, resumes, waitForUnload }`: release one provider thread. Empty reply.
+ * - `work-steps` `{ externalThreadId }`: capture the rendered work steps of the open provider thread.
  * - `close` `{}`: stop the provider of this session. No reply.
  * - `work-push` `{ agentId, threadId, branch }`: save the work folder of that session to `branch` of its
  *   git remote. The reply is `SessionWorkPushed`.
@@ -153,6 +154,7 @@ export const SESSION_RUNNER_OPERATIONS = [
   "respond",
   "respond-error",
   "release",
+  "work-steps",
   "close",
   "work-push",
   "work-fetch",

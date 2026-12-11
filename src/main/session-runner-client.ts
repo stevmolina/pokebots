@@ -21,6 +21,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect } from "effect";
+import { readCapturedSteps } from "../backend/agent/handoff-tool-steps";
 import {
   type AgentClient,
   AgentProcessExitError,
@@ -32,6 +33,7 @@ import {
   ProviderTurnActiveError,
   RequestTimeoutError,
 } from "../backend/agent-client";
+import { getRecord, getString } from "../backend/protocol";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
 import type { RemoteWorkflowError } from "./remote-service-effects";
@@ -113,6 +115,7 @@ interface Session {
   readonly provider: string;
   readonly workFolder: string;
   readonly startedAt: number;
+  externalThreadId: string | null;
   running: number;
 }
 
@@ -389,7 +392,7 @@ export class SessionRunnerClient {
   // ---- calls ----
 
   async #answer(serverId: string, event: SessionRunnerCallEvent): Promise<void> {
-    const replies = new Set(["open", "request", "release", "work-push", "work-fetch"]);
+    const replies = new Set(["open", "request", "release", "work-steps", "work-push", "work-fetch"]);
     if (!this.#allowed(serverId)) {
       if (replies.has(event.operation))
         this.#fail(serverId, event, "refused", "This computer does not let the bots of this server run sessions now.");
@@ -448,6 +451,15 @@ export class SessionRunnerClient {
               ),
             );
           return this.#reply(serverId, event, true, {});
+        }
+        case "work-steps": {
+          const session = this.#find(serverId, event.sessionKey);
+          const { externalThreadId } = payload;
+          if (!session || !isString(externalThreadId) || session.externalThreadId !== externalThreadId)
+            return this.#fail(serverId, event, "refused", "The provider thread is not open in this session.");
+          if (!session.client.readHistory) return this.#reply(serverId, event, true, "{}");
+          const steps = await Effect.runPromise(readCapturedSteps(session.client, externalThreadId));
+          return this.#reply(serverId, event, true, JSON.stringify(Object.fromEntries(steps)));
         }
         case "close": {
           const session = this.#find(serverId, event.sessionKey);
@@ -523,6 +535,7 @@ export class SessionRunnerClient {
       provider,
       workFolder,
       startedAt: this.#now(),
+      externalThreadId: null,
       running: 0,
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
@@ -591,8 +604,16 @@ export class SessionRunnerClient {
             Effect.catchCause((cause) => Effect.succeed({ ok: false as const, error: Cause.squash(cause) })),
           ),
       );
-      if (outcome.ok) this.#reply(serverId, event, true, outcome.value ?? null);
-      else {
+      if (outcome.ok) {
+        if (
+          payload.method === "thread/start" ||
+          payload.method === "thread/resume" ||
+          payload.method === "thread/fork"
+        ) {
+          session.externalThreadId = getString(getRecord(outcome.value, "thread"), "id");
+        }
+        this.#reply(serverId, event, true, outcome.value ?? null);
+      } else {
         const failure = classifyFailure(outcome.error);
         this.#fail(serverId, event, failure.kind, failure.message);
       }

@@ -55,6 +55,8 @@ export interface AgentClient {
   readonly modelAddressVariable?: string;
   readonly running: boolean;
   readonly readHistory?: ReadProviderHistory;
+  /** Rendered steps of an open remote session for the history handoff. */
+  readonly captureWorkSteps?: (externalThreadId: string) => Effect.Effect<string | null, ProviderClientOperationError>;
   /**
    * True when the user's MCP tools in this thread wait for the provider's own `tool_search`. OpenBot's
    * tool search knows only the built-in tools, so it then sends the model to that tool. Optional,
