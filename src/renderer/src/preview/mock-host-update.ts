@@ -1,4 +1,9 @@
-import type { HostAdminDesktopApi, HostReleaseStatus, HostUpdateStatus } from "@pokebots/contracts/ipc";
+import type {
+  HostAdminDesktopApi,
+  HostProviderUpdates,
+  HostReleaseStatus,
+  HostUpdateStatus,
+} from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { clone } from "./mock-support";
 
@@ -6,6 +11,8 @@ export interface MockHostUpdateOptions {
   /** The update of a joined server's host, as `host-update-v1` reports it. */
   hostUpdate?: HostUpdateStatus;
   hostRelease?: HostReleaseStatus;
+  /** The host's "Update providers automatically" switch. Absent: the host has no `host-provider-update-v1`. */
+  hostProviderUpdates?: HostProviderUpdates;
 }
 
 const MOCK_HOST_UPDATE: HostUpdateStatus = {
@@ -29,6 +36,8 @@ type MockHostUpdateApi = Pick<
   | "startUpdate"
   | "cancelUpdate"
   | "setUpdateSettings"
+  | "getProviderUpdates"
+  | "setProviderUpdates"
 >;
 
 /**
@@ -41,6 +50,7 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
     if (status.remoteUpdates === "disabled") throw new Error(sourceText("error.update.remoteDisabled"));
     if (status.remoteUpdates === "managed") throw new Error(sourceText("error.update.managedByHost"));
   };
+  let providerUpdates = options.hostProviderUpdates ? clone(options.hostProviderUpdates) : null;
   let release: HostReleaseStatus = options.hostRelease ?? {
     currentVersion: status.currentVersion,
     latestVersion: status.availableVersion,
@@ -77,6 +87,16 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
       refuse();
       status = { ...status, ...settings };
       return clone(status);
+    },
+    getProviderUpdates: async () => {
+      if (!providerUpdates) throw new Error(sourceText("error.team.hostUpdateUnsupported"));
+      return clone(providerUpdates);
+    },
+    setProviderUpdates: async (autoUpdateProviders) => {
+      if (!providerUpdates) throw new Error(sourceText("error.team.hostUpdateUnsupported"));
+      if (status.remoteUpdates === "disabled") throw new Error(sourceText("error.update.remoteDisabled"));
+      providerUpdates = { autoUpdateProviders };
+      return clone(providerUpdates);
     },
     cancelUpdate: async () => {
       if (status.phase === "installing") throw new Error(sourceText("error.update.restartStarted"));

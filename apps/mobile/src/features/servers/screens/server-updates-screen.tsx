@@ -70,8 +70,14 @@ export function ServerUpdatesScreen() {
   const accent = String(useCSSVariable("--openbot-accent"));
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { servers } = useMobileWorkspace();
-  const { checkServerUpdate, startServerUpdate, cancelServerUpdate, setServerUpdateSettings, checkServerRelease } =
-    useMobileWorkspaceActions();
+  const {
+    checkServerUpdate,
+    startServerUpdate,
+    cancelServerUpdate,
+    setServerUpdateSettings,
+    setServerProviderUpdates,
+    checkServerRelease,
+  } = useMobileWorkspaceActions();
   const { access, query, show } = useServerUpdate(serverId, { poll: true });
   const [busy, setBusy] = useState<"check" | "start" | "cancel" | "settings" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +180,10 @@ export function ServerUpdatesScreen() {
 
   function changeSettings(settings: HostUpdateSettingsChange) {
     void act("settings", async () => ({ status: await setServerUpdateSettings(settings, serverId) }));
+  }
+
+  function changeProviders(autoUpdateProviders: boolean) {
+    void act("settings", async () => ({ providers: await setServerProviderUpdates(autoUpdateProviders, serverId) }));
   }
 
   function offerUpdate() {
@@ -314,6 +324,20 @@ export function ServerUpdatesScreen() {
             </SettingsRow>
           </SettingsSection>
         </>
+      ) : null}
+      {admin && snapshot.providers && status.remoteUpdates !== "disabled" ? (
+        // The provider CLIs are the host's own downloads, also when a Host Manager installs the app.
+        <SettingsSection footer={t("mobile.server.update.autoProvidersDescription")}>
+          <SettingsRow>
+            <SettingsSwitch
+              value={snapshot.providers.autoUpdateProviders}
+              disabled={!access || busy !== null || loadFailed}
+              label={t("mobile.server.update.autoProvidersTitle")}
+              dark={theme === "dark"}
+              onValueChange={changeProviders}
+            />
+          </SettingsRow>
+        </SettingsSection>
       ) : null}
     </SettingsContent>
   );

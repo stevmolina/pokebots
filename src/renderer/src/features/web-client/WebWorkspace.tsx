@@ -161,6 +161,7 @@ import {
   getHostPersonality,
   getHostPromptCacheTtl,
   getHostProviderEnvironment,
+  getHostProviderUpdates,
   getHostReleaseStatus,
   getHostSkillLearning,
   getHostTimezone,
@@ -178,6 +179,7 @@ import {
   setHostPersonality,
   setHostPromptCacheTtl,
   setHostProviderEnvironment,
+  setHostProviderUpdates,
   setHostSkillLearning,
   setHostTimezone,
   setHostUpdateSettings,
@@ -2050,6 +2052,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setUpdateSettings: async (settings, serverId) =>
       runTeamEffect(
         setHostUpdateSettings(hostRequest(serverId), settings).pipe(Effect.mapError((error) => error.cause)),
+      ),
+    // A host without `host-provider-update-v1` refuses both, and the panel hides the switch.
+    getProviderUpdates: async (serverId) =>
+      runTeamEffect(getHostProviderUpdates(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setProviderUpdates: async (autoUpdateProviders, serverId) =>
+      runTeamEffect(
+        setHostProviderUpdates(hostRequest(serverId), autoUpdateProviders).pipe(
+          Effect.mapError((error) => error.cause),
+        ),
       ),
   };
   const hostTimezoneCalls: HostTimezoneCalls = {

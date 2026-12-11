@@ -37,6 +37,7 @@ import { RoomsService } from "../src/main/rooms-service";
 
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -106,6 +107,7 @@ import {
   type StoredFileRow,
   type UpdateChannelRoutineInput,
   type UpdateRoutineInput,
+  type UpdateStatus,
   type VoiceLiveEvent,
   type WhatsAppAccount,
   type WhatsAppLinkState,
@@ -334,6 +336,10 @@ import {
   HOST_KEY_ROTATION_CAPABILITY,
   HOST_KEY_ROTATION_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-key-rotation-v1";
+import {
+  HOST_PROVIDER_UPDATE_CAPABILITY,
+  HOST_PROVIDER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RESTART_CAPABILITY, HOST_RESTART_ROUTES } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import {
   HOST_TURN_LIMITS_CAPABILITY,
@@ -592,6 +598,7 @@ import {
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
 import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
+import { RequestedUpdate } from "../src/main/requested-update";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { SkillLearningPreferenceStore } from "../src/main/skill-learning-preference-store";
 import { SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
@@ -610,6 +617,7 @@ import { isPeerHiddenProvider } from "../src/main/team-api/provider-visibility";
 import { WEBRTC_FRAME_BODY_BUDGET } from "../src/main/team-api/request-helpers";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
 import {
@@ -2677,6 +2685,38 @@ const chatSkills = new SkillMarketplaceService(
 // The real skill learning store on a temporary file, as the host keeps it.
 const skillLearningFile = join(root, "skill-learning.json");
 const skillLearning = new SkillLearningPreferenceStore(skillLearningFile);
+// The real update preference file and the real `RequestedUpdate`, with an updater that has nothing to install.
+// The provider runtime manager is not started here: `provider-update-after-app-upgrade-e2e.ts` checks that part.
+const updatePreferenceFile = join(root, "update-preference.json");
+const providerUpdateSaves: boolean[] = [];
+const idleUpdateStatus: UpdateStatus = {
+  phase: "up-to-date",
+  currentVersion: "0.73.0",
+  availableVersion: null,
+  progress: null,
+  checkedAt: null,
+  message: null,
+  errorCode: null,
+};
+const idleUpdater = Object.assign(new EventEmitter(), {
+  getStatus: () => idleUpdateStatus,
+  checkForUpdates: () => Effect.succeed(idleUpdateStatus),
+  downloadUpdate: () => Effect.succeed(idleUpdateStatus),
+  installUpdate: () => Effect.void,
+  setScheduledRestart: () => undefined,
+  getAutoDownload: () => true,
+  setAutoDownload: () => Effect.void,
+});
+const providerUpdates = new RequestedUpdate({
+  updater: idleUpdater,
+  describeReadiness: () => ({ safeToRestart: true, reasons: [] }),
+  preference: await runCauseEffect(readUpdatePreference(updatePreferenceFile)),
+  savePreference: (change) =>
+    writeUpdatePreference(updatePreferenceFile, change).pipe(
+      Effect.tap((saved) => Effect.sync(() => providerUpdateSaves.push(saved.autoUpdateProviders))),
+    ),
+  log: () => undefined,
+});
 // The real browsing memory store on a temporary file, as the host keeps it.
 const browsingMemoryFile = join(root, "browsing-memory.json");
 const browsingMemory = new BrowsingMemoryPreferenceStore(browsingMemoryFile);
@@ -3044,6 +3084,7 @@ async function runRouteChecks() {
       memoryReview,
       skillLearning,
       browsingMemory,
+      providerUpdate: providerUpdates,
       // A stand-in for `HostService.rotateIdentityKey`; `host-key-rotation-e2e.ts` checks the real
       // signing. This checks the gate and that a refused request never reaches the host.
       hostKey: {
@@ -7791,6 +7832,104 @@ async function runRouteChecks() {
       off.status === 200 && isDeepStrictEqual(off.body, { enabled: false }) && !browsingMemory.get().enabled,
       summary(off),
     );
+  }
+
+  // ---- Update providers automatically (host-provider-update-v1) ----
+  {
+    const capabilities = [HOST_PROVIDER_UPDATE_CAPABILITY];
+    const stored = async () => (await runCauseEffect(readUpdatePreference(updatePreferenceFile))).autoUpdateProviders;
+    const adminRead = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: {},
+      capabilities,
+    });
+    check(
+      "an admin reads the default: providers do not update automatically",
+      adminRead.status === 200 && isDeepStrictEqual(adminRead.body, { autoUpdateProviders: false }),
+      summary(adminRead),
+    );
+    const unsupported = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, { token: adaToken, json: {} });
+    check(
+      "the provider update route without the capability gets 400 hostUpdateUnsupported",
+      errorIs(unsupported, 400, sourceText("error.team.hostUpdateUnsupported")),
+      summary(unsupported),
+    );
+    const memberRead = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: bobToken,
+      json: {},
+      capabilities,
+    });
+    const memberSet = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: bobToken,
+      json: { autoUpdateProviders: true },
+      capabilities,
+    });
+    const invalid = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: { autoUpdateProviders: "yes" },
+      capabilities,
+    });
+    check(
+      "a member cannot read or set it, the host refuses a value that is not a boolean, and nothing is saved",
+      errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
+        invalid.status === 400 &&
+        providerUpdateSaves.length === 0 &&
+        !existsSync(updatePreferenceFile),
+      [summary(memberRead), summary(memberSet), summary(invalid)],
+    );
+    const on = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: { autoUpdateProviders: true },
+      capabilities,
+    });
+    const afterOn = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: {},
+      capabilities,
+    });
+    const preferenceAfterOn = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
+    check(
+      "an admin turns it on; the host saves it, a read and a restart see it, and the other switches keep their value",
+      on.status === 200 &&
+        isDeepStrictEqual(on.body, { autoUpdateProviders: true }) &&
+        isDeepStrictEqual(afterOn.body, { autoUpdateProviders: true }) &&
+        (await stored()) &&
+        preferenceAfterOn.autoDownload &&
+        preferenceAfterOn.allowRemoteUpdates &&
+        !preferenceAfterOn.autoInstall,
+      [summary(on), summary(afterOn), preferenceAfterOn],
+    );
+    const off = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: { autoUpdateProviders: false },
+      capabilities,
+    });
+    check(
+      "an admin turns it off again (the reverse action)",
+      off.status === 200 && isDeepStrictEqual(off.body, { autoUpdateProviders: false }) && !(await stored()),
+      summary(off),
+    );
+    await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: false }));
+    const refused = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: { autoUpdateProviders: true },
+      capabilities,
+    });
+    const stillReadable = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, {
+      token: adaToken,
+      json: {},
+      capabilities,
+    });
+    check(
+      "when the host user turned remote updates off, a change gets 403 and a read still answers",
+      refused.status === 403 &&
+        stillReadable.status === 200 &&
+        isDeepStrictEqual(stillReadable.body, { autoUpdateProviders: false }) &&
+        !(await stored()),
+      [summary(refused), summary(stillReadable)],
+    );
+    await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: true }));
   }
 
   // ---- Server key change (host-key-rotation-v1) ----

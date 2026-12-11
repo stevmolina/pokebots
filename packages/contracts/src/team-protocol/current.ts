@@ -123,6 +123,7 @@ import { HOST_APPEARANCE_CAPABILITY } from "./host-appearance-v1";
 import { HOST_KEY_ROTATION_CAPABILITY } from "./host-key-rotation-v1";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "./host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "./host-personality-v1";
+import { HOST_PROVIDER_UPDATE_CAPABILITY } from "./host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "./host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "./host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "./host-timezone-v1";
@@ -430,6 +431,7 @@ export {
   HOST_APPEARANCE_CAPABILITY,
   HOST_KEY_ROTATION_CAPABILITY,
   HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_PROVIDER_UPDATE_CAPABILITY,
   HOST_RELEASE_CAPABILITY,
   HOST_RESTART_CAPABILITY,
   HOST_TIMEZONE_CAPABILITY,
@@ -891,6 +893,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [COMPUTER_ACCOUNT_MACHINES_CAPABILITY, V10],
   [SESSION_RUNNER_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_PLACEMENT_CAPABILITY, POKEBOTS],
+  [HOST_PROVIDER_UPDATE_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

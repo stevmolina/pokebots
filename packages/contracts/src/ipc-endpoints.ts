@@ -416,6 +416,7 @@ import type { HostPersonality } from "./ipc-host-personality";
 import type { HostReleaseStatus } from "./ipc-host-release";
 import type { HostTimezoneSettings } from "./ipc-host-timezone";
 import type { HostTurnLimits, HostTurnLimitsInput } from "./ipc-host-turn-limits";
+import type { HostProviderUpdates } from "./ipc-host-update";
 import type {
   DeleteHostedSiteInput,
   HostedSiteList,
@@ -1566,6 +1567,9 @@ export const IPC_ENDPOINTS = {
     setUpdateSettings: scopedRequest<HostUpdateSettingsChange, HostUpdateStatus, "required">()(
       "host-admin:set-update-settings",
     ),
+    // Whether the host updates the provider CLIs that it downloaded itself (`host-provider-update-v1`).
+    getProviderUpdates: scopedQuery<HostProviderUpdates, "required">()("host-admin:get-provider-updates"),
+    setProviderUpdates: scopedRequest<boolean, HostProviderUpdates, "required">()("host-admin:set-provider-updates"),
     // The server timezone. `null` is automatic: the host system zone.
     getTimezone: scopedQuery<HostTimezoneSettings, "required">()("host-admin:get-timezone"),
     setTimezone: scopedRequest<string | null, HostTimezoneSettings, "required">()("host-admin:set-timezone"),

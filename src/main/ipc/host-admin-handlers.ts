@@ -20,6 +20,7 @@ import {
   decodeHostBrowsingMemory,
   decodeHostMemoryReview,
   decodeHostPersonality,
+  decodeHostProviderUpdates,
   decodeHostSkillLearning,
   decodeHostTimezoneSettings,
   decodeHostTurnLimits,
@@ -122,6 +123,10 @@ import {
   HOST_PERSONALITY_CAPABILITY,
   HOST_PERSONALITY_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-personality-v1";
+import {
+  HOST_PROVIDER_UPDATE_CAPABILITY,
+  HOST_PROVIDER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RESTART_CAPABILITY, HOST_RESTART_ROUTES } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY, HOST_TIMEZONE_ROUTES } from "@pokebots/contracts/team-protocol/host-timezone-v1";
 import {
@@ -292,6 +297,16 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, HOST_UPDATE_CAPABILITY))
       throw new Error(sourceText("error.team.hostUpdateUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostUpdateStatus, { method: "POST", body }));
+  }
+  function remoteProviderUpdates(serverId: string, body: { autoUpdateProviders?: boolean }) {
+    if (!remoteServers.supportsCapability(serverId, HOST_PROVIDER_UPDATE_CAPABILITY))
+      throw new Error(sourceText("error.team.hostUpdateUnsupported"));
+    return runCauseEffect(
+      remoteServers.request(serverId, HOST_PROVIDER_UPDATE_ROUTES.settings, decodeHostProviderUpdates, {
+        method: "POST",
+        body,
+      }),
+    );
   }
   function remoteTimezone(serverId: string, route: string, body: { timezone?: string | null }) {
     if (!remoteServers.supportsCapability(serverId, HOST_TIMEZONE_CAPABILITY))
@@ -562,6 +577,14 @@ export function hostAdminIpcHandlers({
       setUpdateSettings: scopedHandler(parseHostUpdateSettings, {
         local: localUpdate,
         remote: (settings, serverId) => remoteUpdate(serverId, HOST_UPDATE_ROUTES.settings, settings),
+      }),
+      getProviderUpdates: scopedQueryHandler({
+        local: localUpdate,
+        remote: (serverId) => remoteProviderUpdates(serverId, {}),
+      }),
+      setProviderUpdates: scopedHandler(parseProviderUpdates, {
+        local: localUpdate,
+        remote: (autoUpdateProviders, serverId) => remoteProviderUpdates(serverId, { autoUpdateProviders }),
       }),
       getTimezone: scopedQueryHandler({
         local: () => serverTimezone.get(),
@@ -861,6 +884,11 @@ function parseMemoryReviewCount(value: unknown): number {
 
 function parseSkillLearningText(value: unknown): string {
   if (typeof value !== "string" || !value || value.length > 32) throw new Error("Skill learning mode is required.");
+  return value;
+}
+
+function parseProviderUpdates(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Provider update setting is required.");
   return value;
 }
 

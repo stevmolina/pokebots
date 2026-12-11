@@ -653,6 +653,9 @@ export const messages = {
   "server.update.autoInstallTitle": "업데이트 자동 설치",
   "server.update.autoInstallDescription":
     "에이전트가 대기 상태일 때 {name}이(가) 다운로드한 업데이트로 다시 시작해요. 멤버는 잠시 연결이 끊어졌다가 자동으로 다시 연결돼요.",
+  "server.update.autoProvidersTitle": "공급자 자동 업데이트",
+  "server.update.autoProvidersDescription":
+    "Pokebots가 다운로드한 공급자 CLI의 새 버전이 준비되면 Pokebots가 설치합니다. 진행 중인 채팅이 먼저 끝납니다. 직접 설치한 CLI는 그대로 유지됩니다.",
   "server.update.waitingFor": "{reasons}을(를) 기다리는 중이에요.",
   "server.update.disabledTitle": "원격 업데이트가 꺼져 있어요",
   "server.update.disabledDescription":

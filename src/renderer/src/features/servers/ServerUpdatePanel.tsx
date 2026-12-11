@@ -1,4 +1,5 @@
 import type {
+  HostProviderUpdates,
   HostReleaseStatus,
   HostUpdateSettingsChange,
   HostUpdateStatus,
@@ -38,7 +39,12 @@ export type HostUpdateCalls = Pick<
   OpenBotDesktopApi["hostAdmin"],
   "getUpdateStatus" | "checkForUpdate" | "startUpdate" | "cancelUpdate" | "setUpdateSettings"
 > &
-  Partial<Pick<OpenBotDesktopApi["hostAdmin"], "getReleaseStatus" | "checkRelease">>;
+  Partial<
+    Pick<
+      OpenBotDesktopApi["hostAdmin"],
+      "getReleaseStatus" | "checkRelease" | "getProviderUpdates" | "setProviderUpdates"
+    >
+  >;
 
 export interface ServerUpdateOptions {
   /** Only administrators can change preferences, cancel, or force a restart. */
@@ -64,6 +70,8 @@ export function ServerUpdatePanel(
   const calls = (): HostUpdateCalls => props.calls ?? window.openbot.hostAdmin;
   const [release, setRelease] = createSignal<HostReleaseStatus | null>(null);
   const [status, setStatus] = createSignal<HostUpdateStatus | null>(null);
+  /** Null while unread, and for a host without `host-provider-update-v1`: the switch stays hidden. */
+  const [providerUpdates, setProviderUpdates] = createSignal<HostProviderUpdates | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,12 +96,17 @@ export function ServerUpdatePanel(
     const request = ++revision;
     const serverId = props.serverId;
     try {
-      const [next, nextRelease] = await Promise.all([
+      const [next, nextRelease, nextProviders] = await Promise.all([
         calls().getUpdateStatus(serverId),
         calls().getReleaseStatus?.(serverId) ?? Promise.resolve(null),
+        // A host without the capability refuses this read. The status above still shows.
+        calls()
+          .getProviderUpdates?.(serverId)
+          .catch(() => null) ?? Promise.resolve(null),
       ]);
       if (current === generation && request === revision) {
         setRelease(nextRelease);
+        setProviderUpdates(nextProviders);
         show(next);
       }
     } catch (error) {
@@ -111,6 +124,7 @@ export function ServerUpdatePanel(
       stopPolling();
       setStatus(null);
       setRelease(null);
+      setProviderUpdates(null);
       setBusy(null);
       setLoadError(null);
       void untrack(read);
@@ -148,6 +162,32 @@ export function ServerUpdatePanel(
       });
     } finally {
       if (current === generation) setBusy(null);
+    }
+  }
+
+  async function changeProviders(autoUpdateProviders: boolean): Promise<void> {
+    const set = calls().setProviderUpdates;
+    if (!set || busy()) return;
+    const current = generation;
+    revision += 1;
+    stopPolling();
+    setBusy("providers");
+    try {
+      const next = await set(autoUpdateProviders, props.serverId);
+      if (current === generation) setProviderUpdates(next);
+    } catch (error) {
+      if (current !== generation) return;
+      actionToast.error(t("server.settings.actionFailedTitle"), {
+        ...{
+          description: errorMessage(error, t("server.settings.actionFailed")),
+        },
+        report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
+      });
+    } finally {
+      if (current === generation) {
+        setBusy(null);
+        timer = setTimeout(() => void read(), POLL_MS);
+      }
     }
   }
 
@@ -321,6 +361,20 @@ export function ServerUpdatePanel(
                   label={t("server.update.autoInstallTitle")}
                   description={t("server.update.autoInstallDescription", { name: props.hostName })}
                 />
+              </Show>
+              {/* The provider CLIs are the host's own downloads, also when a Host Manager installs the app. */}
+              <Show
+                when={props.canManage !== false && current().remoteUpdates !== "disabled" ? providerUpdates() : null}
+              >
+                {(providers) => (
+                  <SwitchField
+                    checked={providers().autoUpdateProviders}
+                    disabled={!props.actionsAvailable || Boolean(busy()) || Boolean(loadError())}
+                    onChange={(autoUpdateProviders) => void changeProviders(autoUpdateProviders)}
+                    label={t("server.update.autoProvidersTitle")}
+                    description={t("server.update.autoProvidersDescription")}
+                  />
+                )}
               </Show>
             </ItemGroup>
             <Show when={current().restart}>

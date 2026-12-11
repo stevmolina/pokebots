@@ -1,4 +1,9 @@
-import type { HostReleaseStatus, HostUpdateStatus, ServerAppearance } from "@pokebots/contracts/ipc";
+import type {
+  HostProviderUpdates,
+  HostReleaseStatus,
+  HostUpdateStatus,
+  ServerAppearance,
+} from "@pokebots/contracts/ipc";
 import { createSignal, onSettled, snapshot } from "solid-js";
 import { fn } from "storybook/test";
 import { ServerSettingsModal, type ServerSettingsModalProps } from "../src/features/servers/ServerSettingsModal";
@@ -52,6 +57,7 @@ export function ServerSettingsStory(props: {
   settings: Omit<ServerSettingsModalProps, "page">;
   hostUpdate?: HostUpdateStatus;
   hostRelease?: HostReleaseStatus;
+  hostProviderUpdates?: HostProviderUpdates;
 }) {
   const previous = window.openbot;
   // Storybook passes the args as a store, and the mock copies its options with `structuredClone`.
@@ -60,6 +66,7 @@ export function ServerSettingsStory(props: {
     ...(hostStatus ? { hostStatus: snapshot(hostStatus) } : {}),
     ...(props.hostUpdate ? { hostUpdate: props.hostUpdate } : {}),
     ...(props.hostRelease ? { hostRelease: props.hostRelease } : {}),
+    ...(props.hostProviderUpdates ? { hostProviderUpdates: props.hostProviderUpdates } : {}),
   });
   window.openbot = mock.api;
   onSettled(() => () => {

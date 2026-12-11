@@ -1367,6 +1367,9 @@ export const messages = {
   "mobile.server.update.autoInstallTitle": "アップデートを自動的にインストールする",
   "mobile.server.update.autoInstallDescription":
     "{name} は、エージェントがアイドル状態になると、ダウンロードしたアップデートを適用して再起動します。メンバーの接続は短時間切れ、自動的に再接続されます。",
+  "mobile.server.update.autoProvidersTitle": "プロバイダーを自動的に更新する",
+  "mobile.server.update.autoProvidersDescription":
+    "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",
   "mobile.server.update.waitingFor": "{reasons} を待っています。",
   "mobile.server.update.disabledTitle": "リモートアップデートはオフです",
   "mobile.server.update.disabledDescription":

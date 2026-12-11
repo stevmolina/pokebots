@@ -1290,6 +1290,9 @@ export const messages = {
   "mobile.server.update.autoInstallTitle": "自动安装更新",
   "mobile.server.update.autoInstallDescription":
     "{name} 会在助手空闲时重启并应用已下载的更新。成员会短暂断开，随后自动重新连接。",
+  "mobile.server.update.autoProvidersTitle": "自动更新提供方",
+  "mobile.server.update.autoProvidersDescription":
+    "当 Pokebots 下载的提供方 CLI 有新版本时，Pokebots 会安装它。进行中的聊天会先完成。您自己的 CLI 保持不变。",
   "mobile.server.update.waitingFor": "正在等待{reasons}。",
   "mobile.server.update.disabledTitle": "远程更新已关闭",
   "mobile.server.update.disabledDescription":

@@ -58,6 +58,7 @@ import { HOST_APPEARANCE_CAPABILITY } from "@pokebots/contracts/team-protocol/ho
 import { HOST_KEY_ROTATION_CAPABILITY } from "@pokebots/contracts/team-protocol/host-key-rotation-v1";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
+import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-timezone-v1";
@@ -2817,6 +2818,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             : null;
         },
         canReadServerRelease: (serverId) => hasCapability(capabilities, serverId, HOST_RELEASE_CAPABILITY),
+        canManageServerProviderUpdates: (serverId) => administers(serverId, HOST_PROVIDER_UPDATE_CAPABILITY),
         canViewHostedSites: (serverId) =>
           servers.some((server) => server.id === serverId && online(server)) &&
           hasCapability(capabilities, serverId, HOSTED_SITES_CAPABILITY),

@@ -1873,6 +1873,9 @@ export const messages = {
   "mobile.server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "mobile.server.update.autoInstallDescription":
     "يُعاد تشغيل {name} على التحديث المنزّل عندما يكون وكلاؤه في وضع الخمول. ينقطع اتصال الأعضاء لوقت قصير ثم يتصلون مجددًا تلقائيًا.",
+  "mobile.server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
+  "mobile.server.update.autoProvidersDescription":
+    "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
   "mobile.server.update.waitingFor": "في انتظار {reasons}.",
   "mobile.server.update.disabledTitle": "التحديثات عن بُعد معطّلة",
   "mobile.server.update.disabledDescription":

@@ -1006,6 +1006,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
+| `host-provider-update-v1` | Read and set the host's "Update providers automatically" switch (`/v1/admin/host/update/providers`; an empty body reads). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
 | `host-personality-v1` | Read (any member) and set (owner or admin) the response style of the agents | `hostAdmin` |
@@ -1878,6 +1879,21 @@ requests always wait for idle time and preserve any existing schedule. Host rest
 apply. Cancellation, preferences, and forced restarts stay on the administrator-only
 `host-update-v1` routes. Desktop and web clients show member controls only after this capability
 is negotiated; older hosts keep the administrator-only panel.
+
+### Update providers automatically from a joined server
+
+`host-update-v1` carries two switches (download and install). The third update switch, "Update providers
+automatically", is `autoUpdateProviders` in the same `openbot-update-preference-v1.json`. It makes the host
+update each provider CLI that it downloaded itself (Codex, Claude, Cursor and the others) when the hourly
+check finds a newer version, and start at once on the update that the last check found. `host-update-v1` is
+frozen, so `host-provider-update-v1` (Pokebots only) adds one admin route, `/v1/admin/host/update/providers`.
+An empty body reads `{ autoUpdateProviders }`; a body with the boolean sets it. `RequestedUpdate.changeProviderUpdates`
+saves it through the same `savePreference` as the host's Settings, so the provider runtime manager hears the
+change in one place. The provider CLIs are the host's own downloads, so a Host Manager that installs the app, or
+a build with no updater, does not block the switch. A host user who turned remote updates off does: a change gets
+403 and a read still answers. Server Settings > Updates (desktop and web) and the Updates page of the phone app show
+the switch only when the host has the capability and the user owns or administers the server. A host with an
+older release keeps its three controls and needs no change. `scripts/team-api-routes-e2e.ts` checks the route.
 
 ## Remote connect measurement
 
