@@ -37,6 +37,8 @@ export interface ComposerSurface {
   voice?: { send: ComposerSendVoice | undefined; onToggle: () => void } | undefined;
   /** Rows above the message box, such as the read-aloud bar and the background workers. */
   above?: JSX.Element;
+  /** A row under the message box, such as the Run on menu. */
+  below?: JSX.Element;
   /** Notices inside the card above the message box. Each one is a `ComposerStackCard`. */
   notices?: JSX.Element;
 }

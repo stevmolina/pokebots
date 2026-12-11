@@ -12,6 +12,7 @@ import {
   MAIN_THREAD_ID,
   type ThreadHeaderProps,
   type ThreadStatus,
+  threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
@@ -21,6 +22,7 @@ import type {
   ConversationThreads,
   PromptAnswerOptions,
   SideThread,
+  ThreadPlacement,
 } from "../conversation/conversation-types";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
 
@@ -108,6 +110,29 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     return newer ? { loading: newer.loading, onLoad: () => void tasks.loadLatest(agentId, taskId) } : undefined;
   };
   const focus = tabs.messageFocus();
+  /**
+   * The Run on menu of a session. `taskId` is null for the agent's own chat. The draft keeps its choice
+   * until its first message starts the thread there. Missing while the host has no runner to choose.
+   */
+  const placement = (taskId: string | null, busy: boolean, draft = false): ThreadPlacement | undefined => {
+    const { placements } = tasks;
+    if (!placements.available()) return undefined;
+    return {
+      machines: placements.machines(agentId),
+      current: draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId),
+      busy,
+      fresh: draft,
+      onRefresh: () => void placements.refresh(agentId),
+      onChange: (runOn) => {
+        if (draft) tabs.setDraftRunOn(agentId, runOn);
+        else void placements.move(agentId, taskId, runOn);
+      },
+    };
+  };
+  const mainBusy = () => {
+    const status = input.mainStatus?.();
+    return status !== undefined && (threadBusy(status) || status.kind === "queued");
+  };
   /** A thread in the side panel, with the actions of its own message box. */
   const sideThread = (id: string): SideThread | undefined => {
     const task = list.find((entry) => entry.id === id);
@@ -115,6 +140,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     const sideApproval = taskApproval(task, approvals);
     return {
       task,
+      placement: placement(task.id, isAgentTaskActive(task)),
       conversation: tasks.conversation(task.id),
       olderMessages: olderMessages(task.id),
       newerMessages: newerMessages(task.id),
@@ -227,6 +253,12 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       if (open) tasks.stopTask(agentId, open.id);
     },
     onStopTask: (taskId) => tasks.stopTask(agentId, taskId),
+    placement:
+      open === undefined
+        ? placement(null, mainBusy())
+        : open === null
+          ? placement(null, false, true)
+          : placement(open.id, isAgentTaskActive(open)),
     runtime:
       open !== undefined && tasks.runtimeSettable()
         ? {

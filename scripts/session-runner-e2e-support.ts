@@ -1,0 +1,531 @@
+// Shared parts of the "Run on" e2e scripts (`session-runner-e2e.ts`, `session-runner-switch-e2e.ts`,
+// `session-runner-isolation-e2e.ts`). Import this file first: it points HOME at a temporary folder
+// before the service modules load, because the stores and the CLI search read it.
+//
+// It gives each script:
+// - a stand-in `claude` executable. It logs the working folder, the session and the text of every user
+//   message. A prompt can ask for a behavior: `[turn:ID]` names the answer ("Done: ID"), `[write:NAME]`
+//   writes the file NAME in the working folder, and `[wait]` holds the answer until the file `release`
+//   exists in the temporary folder.
+// - `createHome()`: the real `AgentService` on a temporary profile, with `SessionRunnerHost` linked to
+//   `SessionRunnerClient`s directly (no HTTP). An event goes to `handleCall` of the client, and a
+//   message of the client goes to `setState` or `receive` of the host, as the Team API routes do.
+// - small helpers: waits, failure text, the report file.
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS, defaultProviderModel, type SessionRunnerServer } from "@pokebots/contracts/ipc";
+import {
+  SESSION_RUNNER_ROUTES,
+  type SessionRunnerCallEvent,
+  type SessionRunnerOutMessage,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { Effect } from "effect";
+import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
+import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import { providerSync } from "../src/backend/provider-client-effects";
+import type { ReadProviderHistory } from "../src/backend/provider-history";
+import type { SessionRunnerClient } from "../src/main/session-runner-client";
+import type { SessionRunnerHost } from "../src/main/session-runner-host";
+
+export const MEMBER = "member-1";
+export const OTHER_MEMBER = "member-2";
+export const SERVER = "server-1";
+export const CLAUDE_MODEL = defaultProviderModel("claude");
+
+export const root = await mkdtemp(join(tmpdir(), "openbot-session-runner-"));
+export const home = join(root, "home");
+export const userData = join(root, "user-data");
+export const messageLog = join(root, "claude-messages.jsonl");
+export const claudeExecutable = join(root, "claude");
+/** The stand-in holds a `[wait]` turn until this file exists. */
+export const releaseFile = join(root, "release");
+
+// Before the service modules load: the stores and the CLI search read these.
+process.env.HOME = home;
+process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
+mkdirSync(home, { recursive: true });
+
+const { AgentService } = await import("../src/backend/agent-service");
+const { AgentStore } = await import("../src/backend/agent-store");
+const { ClaudeAgentClient } = await import("../src/backend/claude-client");
+export const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+export const { SessionRunnerHost: HostClass } = await import("../src/main/session-runner-host");
+export const { SessionRunnerClient: ClientClass } = await import("../src/main/session-runner-client");
+export const { sessionWorkFolder } = await import("../src/main/session-runner-work");
+export const { sourceText } = await import("@pokebots/i18n/source");
+
+const STAND_IN_CLAUDE = `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  process.stdout.write("2.1.302 (Claude Code)\\n");
+  process.exit(0);
+}
+const option = (name) => {
+  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
+  if (index < 0) return null;
+  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
+};
+const resume = option("--resume");
+const sessionId = resume ?? option("--session-id") ?? randomUUID();
+const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const log = (entry) => fs.appendFileSync(${JSON.stringify(messageLog)}, JSON.stringify(entry) + "\\n");
+const finish = (tag) => {
+  const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 20 };
+  const text = "Done: " + tag;
+  write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant",
+    model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text }], stop_reason: null, usage },
+    parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+  write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0.01, usage, permission_denials: [] });
+};
+const turn = (message) => {
+  const content = message.message?.content;
+  const blocks = typeof content === "string" ? [content]
+    : Array.isArray(content) ? content.filter((block) => block.type === "text").map((block) => block.text) : [];
+  // The prompt of this turn starts at the last "[turn:" of the last block that has one: a history
+  // handoff can put the older prompts in the same block.
+  const named = [...blocks].reverse().find((block) => /\\[turn:/.test(block)) ?? "";
+  const own = named.slice(Math.max(0, named.lastIndexOf("[turn:")));
+  const tag = (/\\[turn:([A-Za-z0-9_-]+)\\]/.exec(own) ?? [])[1] ?? "unnamed";
+  log({ event: "turn", pid: process.pid, cwd: process.cwd(), resume, sessionId, tag, blocks });
+  const written = /\\[write:([A-Za-z0-9._-]+)\\]/.exec(own);
+  if (written) fs.writeFileSync(path.join(process.cwd(), written[1]), "content of " + written[1] + " from " + tag + "\\n");
+  if (!own.includes("[wait]")) return finish(tag);
+  const timer = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(releaseFile)})) return;
+    clearInterval(timer);
+    finish(tag);
+  }, 50);
+};
+log({ event: "start", pid: process.pid, cwd: process.cwd(), resume, sessionId });
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline = buffer.indexOf("\\n");
+  while (newline >= 0) {
+    const line = buffer.slice(0, newline).trim();
+    buffer = buffer.slice(newline + 1);
+    newline = buffer.indexOf("\\n");
+    if (!line) continue;
+    const message = JSON.parse(line);
+    if (message.type === "control_request")
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+    else if (message.type === "user") turn(message);
+  }
+});
+process.stdin.on("end", () => process.exit(0));
+`;
+
+export async function installStandIn(): Promise<void> {
+  await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
+}
+
+export const claudeCli: ClaudeCliInfo = {
+  executable: claudeExecutable,
+  version: "2.1.302 (Claude Code)",
+  source: "system",
+};
+
+export interface TurnLog {
+  event: "turn";
+  pid: number;
+  cwd: string;
+  resume: string | null;
+  sessionId: string;
+  tag: string;
+  blocks: string[];
+}
+
+interface ProcessLog {
+  event: "start" | "turn";
+  pid: number;
+  cwd: string;
+}
+
+/**
+ * What the stand-in logged. A call without tools, such as the title of a thread, runs in a temporary
+ * `openbot-profile-*` folder and is no session turn, so it is left out.
+ */
+export function readLog(): Array<ProcessLog | TurnLog> {
+  try {
+    return readFileSync(messageLog, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line): ProcessLog | TurnLog => JSON.parse(line))
+      .filter((entry) => !entry.cwd.includes("openbot-profile-"));
+  } catch {
+    return [];
+  }
+}
+
+/** The turns that the stand-in saw, with the folder each one ran in. */
+export function turnLog(): TurnLog[] {
+  return readLog().filter((entry): entry is TurnLog => entry.event === "turn");
+}
+
+/** Every process of the stand-in that started, also one that never got a turn. */
+export function startLog(): ProcessLog[] {
+  return readLog().filter((entry) => entry.event === "start");
+}
+
+export async function waitFor<T>(
+  label: string,
+  read: () => T | null | undefined | false,
+  timeoutMs = 20_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
+    await new Promise((done) => setTimeout(done, 25));
+  }
+}
+
+/** A short wait for something that must NOT happen. */
+export const settle = (ms = 400) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** The messages of an error and of its causes, joined, so a test can match the sentence for the person. */
+export function failureText(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current !== undefined && current !== null; depth++) {
+    if (current instanceof Error) {
+      parts.push(current.message);
+      current = current.cause;
+    } else {
+      parts.push(String(current));
+      break;
+    }
+  }
+  return parts.join(" | ");
+}
+
+/**
+ * Runs an effect that must fail, and returns the text of its failure: the failure itself and, for a
+ * typed error that wraps a cause, the cause.
+ */
+export async function failureOf(operation: Effect.Effect<unknown, unknown>): Promise<string> {
+  const result = await Effect.runPromise(Effect.result(operation));
+  if (result._tag === "Success") throw new Error("The call succeeded, but it must fail.");
+  const failure = result.failure;
+  const inner = typeof failure === "object" && failure !== null && "cause" in failure ? failure.cause : undefined;
+  return [failureText(failure), inner === undefined ? "" : failureText(inner)].join(" | ");
+}
+
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---- the real Claude client behind the stand-in ----
+
+interface ClientEvents {
+  notification: [notification: AppServerNotification];
+  request: [request: AppServerRequest];
+  exit: [error: Error];
+  diagnostic: [message: string, origin?: DiagnosticOrigin];
+}
+
+/** The real Claude client. Only the account, usage and model reads are answered here. */
+class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
+  readonly provider = "claude";
+  readonly contextCompaction = "native";
+  readonly #real: InstanceType<typeof ClaudeAgentClient>;
+  readonly readHistory: ReadProviderHistory;
+
+  constructor(cli: ClaudeCliInfo) {
+    super();
+    this.#real = new ClaudeAgentClient(cli);
+    this.readHistory = this.#real.readHistory;
+    this.#real.on("notification", (notification) => this.emit("notification", notification));
+    this.#real.on("request", (request) => this.emit("request", request));
+    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
+    this.#real.on("exit", (error) => this.emit("exit", error));
+  }
+
+  get turnContext(): boolean {
+    return this.#real.turnContext;
+  }
+
+  get running(): boolean {
+    return this.#real.running;
+  }
+
+  start(): void {
+    this.#real.start();
+  }
+
+  stop() {
+    return this.#real.stop();
+  }
+
+  canReleaseProcess = () => this.#real.canReleaseProcess();
+
+  releaseThread(externalThreadId: string, resumes?: boolean) {
+    return this.#real.releaseThread(externalThreadId, resumes);
+  }
+
+  releaseIdleThreads() {
+    return this.#real.releaseIdleThreads();
+  }
+
+  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
+    switch (method) {
+      case "account/read":
+        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
+      case "account/rateLimits/read":
+        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
+      case "model/list":
+        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
+      default:
+        return this.#real.request(method, params, decoder, timeoutMs);
+    }
+  }
+
+  notify(): void {
+    this.#real.notify();
+  }
+
+  respond(id: RequestId, result: unknown): void {
+    this.#real.respond(id, result);
+  }
+
+  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
+    this.#real.respondError(id, error);
+  }
+}
+
+/** A new client of the real Claude client class, on the stand-in executable. */
+export function newClaudeClient(): AgentClient {
+  return new ClaudeStandIn(claudeCli);
+}
+
+// ---- the runners ----
+
+/** What the host got from a runner on its `out` route, in order, for a test that reads the raw answers. */
+export interface RunnerLink {
+  readonly runnerId: string;
+  readonly sessionId: string;
+  readonly workRoot: string;
+  readonly client: SessionRunnerClient;
+  /** What the host side saw. */
+  readonly out: SessionRunnerOutMessage[];
+  /** The state bodies that the runner sent, in order. */
+  readonly states: Array<{ runnerId: string; available: boolean; machineName: string; providers: string[] }>;
+  /**
+   * `enabled` is the switch of the server on this runner: a test changes it, then calls
+   * `client.reconcile()`. `connected` is false while the link sends nothing to the runner.
+   */
+  readonly flags: { enabled: boolean; connected: boolean };
+  /** Counts the provider clients that the runner made. */
+  readonly created: { count: number };
+}
+
+export interface Home {
+  readonly service: InstanceType<typeof AgentService>;
+  readonly mailbox: InstanceType<typeof MailboxStore>;
+  readonly store: InstanceType<typeof AgentStore>;
+  readonly database: InstanceType<typeof OpenBotDatabase>;
+  readonly host: SessionRunnerHost;
+  /** The agent id of the one agent that `MEMBER` may run on a runner. */
+  agentIds: Set<string>;
+  addRunner(options: { runnerId: string; machineName: string; workRoot?: string; memberId?: string }): RunnerLink;
+  /** Sends a message and waits for its delivery to end. */
+  send(agentId: string, text: string, taskId?: string): Promise<{ status: string; error: string | null }>;
+  close(): Promise<void>;
+}
+
+const browser: AgentBrowserHost = {
+  listTabs: () => [],
+  beginTakeover: () => Effect.die(new Error("Not used by this check.")),
+  endTakeover: () => {},
+  userControlTabFor: () => null,
+  awaitUserControlRelease: () => Effect.die(new Error("Not used by this check.")),
+  resolveUploadTarget: () => Effect.die(new Error("Not used by this check.")),
+  handleDynamicTool: () => Effect.die(new Error("Not used by this check.")),
+  onChanged: () => () => {},
+  onControlChanged: () => () => {},
+  onDocumentChanged: () => () => {},
+  clearControls: () => {},
+  endControl: () => {},
+  close: () => Effect.void,
+  clearAgentSession: () => Effect.void,
+  shareTab: () => undefined,
+  unshareThread: () => undefined,
+  agentTab: () => null,
+};
+
+/**
+ * The real service on the temporary profile, and a host. `agentsOnlyFor(MEMBER)` names the agents in
+ * `agentIds`; any other member gets none. Runners are added with `addRunner`.
+ */
+export async function createHome(): Promise<Home> {
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const service = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "claude",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
+    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+  });
+  await runCauseEffect(service.initialize());
+  const host = new HostClass();
+  const agentIds = new Set<string>();
+  const links = new Map<string, RunnerLink>();
+  host.attach({
+    send: (sessionId, event: SessionRunnerCallEvent) => {
+      const link = links.get(sessionId);
+      if (!link?.flags.connected) return false;
+      const serverEvent = event;
+      setImmediate(() => link.client.handleCall(SERVER, serverEvent));
+      return true;
+    },
+    agentsOnlyFor: (memberId) => (memberId === MEMBER ? [...agentIds] : []),
+  });
+  service.setSessionRunners(host);
+
+  const addRunner: Home["addRunner"] = (options) => {
+    const sessionId = `session-${options.runnerId}`;
+    const memberId = options.memberId ?? MEMBER;
+    const workRoot = options.workRoot ?? join(root, `work-${options.runnerId}`);
+    const out: SessionRunnerOutMessage[] = [];
+    const states: RunnerLink["states"] = [];
+    const created = { count: 0 };
+    const flags = { enabled: true, connected: true };
+    const servers = (): SessionRunnerServer[] => [
+      { serverId: SERVER, serverName: "Test host", enabled: flags.enabled, supported: true, connected: true },
+    ];
+    const client = new ClientClass({
+      servers,
+      disable: () =>
+        Effect.sync(() => {
+          flags.enabled = false;
+        }),
+      send: (_serverId, path, body) =>
+        Effect.sync(() => {
+          if (path === SESSION_RUNNER_ROUTES.state && "available" in body) {
+            states.push(body);
+            host.setState(memberId, sessionId, body);
+          } else if (path === SESSION_RUNNER_ROUTES.out && "messages" in body) {
+            out.push(...body.messages);
+            host.receive(memberId, sessionId, body.messages);
+          }
+          return {};
+        }),
+      createClient: () => {
+        created.count += 1;
+        return newClaudeClient();
+      },
+      providers: () => ["claude"],
+      machineName: () => options.machineName,
+      runnerId: () => options.runnerId,
+      workRoot: () => workRoot,
+    });
+    const link: RunnerLink = { runnerId: options.runnerId, sessionId, workRoot, client, out, states, flags, created };
+    links.set(sessionId, link);
+    client.start();
+    return link;
+  };
+
+  const send: Home["send"] = async (agentId, text, taskId) => {
+    const receipt = await runCauseEffect(service.sendMessage({ agentId, text, ...(taskId ? { taskId } : {}) }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, "The message has no delivery.");
+    const status = await waitFor(`"${text}" to end`, () => {
+      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return value === "completed" || value === "failed" || value === "interrupted" ? value : null;
+    });
+    return { status, error: mailbox.getDelivery(deliveryId)?.delivery.error ?? null };
+  };
+
+  return {
+    service,
+    mailbox,
+    store,
+    database,
+    host,
+    agentIds,
+    addRunner,
+    send,
+    close: async () => {
+      for (const link of links.values()) await link.client.dispose().catch(() => {});
+      host.stop();
+      await runCauseEffect(service.stop()).catch(() => {});
+      database.close();
+    },
+  };
+}
+
+/** Creates an agent on Claude with Full access (the default) and waits until its first turn ends. */
+export async function createAgent(h: Home, name: string): Promise<{ id: string; workspacePath: string }> {
+  const agent = await runCauseEffect(
+    h.service.createAgent({
+      name,
+      description: "Checks the Run on placement of sessions.",
+      avatarSeed: name.toLowerCase().replace(/[^a-z0-9]+/gu, "-"),
+      avatarHue: null,
+      initialMessage: "[turn:hello] Hello.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  await waitFor("the first turn of the agent", () => turnLog().some((entry) => entry.tag === "hello"));
+  await waitFor("the queue to be idle", () =>
+    h.service
+      .listQueue(agent.id)
+      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  );
+  const stored = h.store.list().find((candidate) => candidate.id === agent.id);
+  assert.ok(stored, "The agent is not in the store.");
+  h.agentIds.add(agent.id);
+  return { id: agent.id, workspacePath: stored.workspacePath };
+}
+
+export const releaseTurn = () => writeFileSync(releaseFile, "go");
+
+// ---- the report ----
+
+export const checks: string[] = [];
+export const pass = (name: string) => {
+  checks.push(name);
+  process.stdout.write(`ok - ${name}\n`);
+};
+
+/** Writes the report, removes the temporary folder and sets the exit code. Call it once, last. */
+export async function finish(name: string, outcome: { passed: boolean; error?: string }): Promise<void> {
+  const out = resolve(import.meta.dirname, "../.openbot-build", name);
+  mkdirSync(out, { recursive: true });
+  const report = {
+    passed: outcome.passed,
+    checks,
+    ...(outcome.error ? { error: outcome.error } : {}),
+  };
+  writeFileSync(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await rm(root, { recursive: true, force: true });
+  process.stdout.write(`${outcome.passed ? "PASS" : "FAIL"} ${checks.length} checks ${join(out, "report.json")}\n`);
+  if (outcome.error) process.stdout.write(`${outcome.error}\n`);
+  process.exitCode = outcome.passed ? 0 : 1;
+  // A stand-in process or a timer must not keep a failed run alive.
+  setTimeout(() => process.exit(process.exitCode ?? 1), 200).unref();
+}

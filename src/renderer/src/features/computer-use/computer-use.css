@@ -449,6 +449,11 @@
   z-index: var(--openbot-layer-toast);
 }
 
+/* Beside the remote computer dot, so both can show together. */
+.session-runner-indicator {
+  right: calc(var(--openbot-space-8) + var(--openbot-space-6) + var(--openbot-space-8));
+}
+
 .remote-computer-indicator-dot {
   width: var(--openbot-space-2);
   height: var(--openbot-space-2);

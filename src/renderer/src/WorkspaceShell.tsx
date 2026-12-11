@@ -18,6 +18,7 @@ import { WorkspaceAgentSetup } from "./features/agents/WorkspaceAgentSetup";
 import { useChannels } from "./features/channels/channels-context";
 import { WorkspaceChannelConversation } from "./features/channels/WorkspaceChannelConversation";
 import { RemoteComputerIndicator } from "./features/computer-use/RemoteComputerIndicator";
+import { SessionRunnerIndicator } from "./features/computer-use/SessionRunnerIndicator";
 import { ConnectorsProvider } from "./features/connectors/connectors-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
@@ -436,6 +437,7 @@ export function WorkspaceShell(props: {
             <>
               <WorkspaceOverlays account={props.account} />
               <RemoteComputerIndicator />
+              <SessionRunnerIndicator />
               <Show when={!chatWindow}>
                 <ServerUpdateDialogHost hosts={remoteHosts()} />
                 <AgentDockHost />

@@ -18,6 +18,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import type { ThreadSendResult } from "../conversation/conversation-types";
 import type { AgentTasksPort } from "./agent-tasks-port";
 import { createBackgroundReads } from "./background-reads";
+import { createSessionPlacements } from "./session-placement-state";
 
 /**
  * The thread lists that load at the same time in the background. Each list is a few requests one after
@@ -165,6 +166,11 @@ export interface AgentTasksOptions {
    */
   runtimeSettable: () => boolean;
   /**
+   * The server runs a session on another machine: this computer, or the `agent-thread-placement-v1`
+   * routes. A server without it has no Run on menu.
+   */
+  placeable: () => boolean;
+  /**
    * A change of this value reads the lists of the active agent and of each agent with a running thread
    * again, for example when the agent starts again.
    */
@@ -193,12 +199,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
     pageable,
     aroundReadable,
     runtimeSettable,
+    placeable,
   } = options;
   const scopeIsCurrent = createScopeGuard();
   const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
   onCleanup(backgroundReads.clear);
   const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
   const [state, setState] = createStore<AgentTasksState>({ conversations: {}, history: {} });
+  const placements = createSessionPlacements({
+    port: () => (placeable() ? port().placement : undefined),
+    scopeIsCurrent,
+  });
   const [taskSends, setTaskSends] = createSignal<ReadonlyMap<string, symbol>>(new Map());
   function finishTaskSend(taskId: string, token?: symbol): void {
     setTaskSends((current) => {
@@ -756,6 +767,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     text: string,
     attachmentDraftIds: string[] = [],
     runtime?: AgentTaskRuntime,
+    runOn?: string | null,
   ): Promise<AgentTask | null> {
     const start = startIds([agentId, text, attachmentDraftIds]);
     const task = await runAction(
@@ -766,6 +778,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
           // Only a server that can keep it gets it: the picker is hidden on any other.
           ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
+          ...(runOn && untrack(placeable) ? { runOn } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
@@ -782,6 +795,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     attachmentDraftIds: string[] = [],
     clientMessageId?: string,
     runtime?: AgentTaskRuntime,
+    runOn?: string | null,
   ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
     const id = clientMessageId ?? crypto.randomUUID();
     try {
@@ -790,6 +804,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         text,
         ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
         ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
+        ...(runOn && untrack(placeable) ? { runOn } : {}),
         clientMessageId: id,
       });
       if (scopeIsCurrent()) rememberTask(task);
@@ -1228,6 +1243,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     reopenTask,
     renameTask,
     runtimeSettable,
+    placements,
     updateTaskRuntime,
     deleteTask,
     canDeleteMessage,

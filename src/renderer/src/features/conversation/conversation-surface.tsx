@@ -12,6 +12,7 @@ import {
   openWaitItems,
   ProviderWaitCard,
 } from "./ConversationComposerStack";
+import { ConversationRunOn } from "./ConversationRunOn";
 import { composerClipboardAdapter, composerUploadFiles } from "./composer-adapters";
 import { useConversationViewScope } from "./conversation-scope";
 import { createProviderWait } from "./stores/provider-wait";
@@ -207,9 +208,21 @@ export function useConversationSurface(place: "chat" | "thread") {
     />
   );
 
+  /**
+   * The Run on row. The chat's message box stays mounted under an open thread, so each box shows it only
+   * while its own session is in view.
+   */
+  const below = () => (
+    <ConversationRunOn
+      agentId={props.agent?.id}
+      placement={(props.threads?.open !== undefined) === inThread() ? props.threads?.placement : undefined}
+    />
+  );
+
   return {
     target: conversationTarget,
     editor,
+    below,
     menu,
     sendVoice,
     onToggleVoice: toggleVoiceConversation,
