@@ -3187,7 +3187,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         sidebarMainThreadActivity({
           state: sidebarAgentStates()[agent.id],
           updatedAt: agent.updatedAt,
-          hasHistory: Boolean(agent.preview),
           workId: activity.activeTurns[agent.id] ?? undefined,
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],

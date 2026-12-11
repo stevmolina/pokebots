@@ -129,7 +129,6 @@ export function machineAgentActivity(input: {
       sidebarMainThreadActivity({
         state: mainStates[agent.id],
         updatedAt: agent.updatedAt,
-        hasHistory: Boolean(agent.preview),
         workId: activity?.activeTurns[agent.id] ?? undefined,
         failed: Boolean(activity?.failedTurns[agent.id]),
         lastMessageAt: activity?.lastMainMessageAt[agent.id],
