@@ -43,6 +43,8 @@ const RETRY_MAX_MS = 60_000;
 /** The reads of one agent: at most one at a time, and the timers of the rows that show it. */
 interface AgentReads {
   inFlight: Promise<void> | undefined;
+  /** The `generation` that the read in flight started in. A read of an older one is not shared. */
+  inFlightGeneration: number;
   /** When the last read that succeeded ended, or undefined while none did since the last reset. */
   readAt: number | undefined;
   failures: number;
@@ -67,11 +69,14 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
   const [state, setState] = createStore<PlacementState>({ machines: {}, placements: {} });
 
   const reads = new Map<string, AgentReads>();
+  /** Grows on each `invalidate`: a read that started before a reconnect may wait on the old connection. */
+  let generation = 0;
   function readsOf(agentId: string): AgentReads {
     let entry = reads.get(agentId);
     if (!entry) {
       entry = {
         inFlight: undefined,
+        inFlightGeneration: 0,
         readAt: undefined,
         failures: 0,
         watchers: 0,
@@ -100,27 +105,31 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
    */
   function refresh(agentId: string, force = false): Promise<void> {
     const entry = readsOf(agentId);
-    if (entry.inFlight) return entry.inFlight;
+    if (entry.inFlight && entry.inFlightGeneration === generation) return entry.inFlight;
     if (!force && entry.readAt !== undefined && Date.now() - entry.readAt < FRESH_MS) return Promise.resolve();
     const placement = untrack(port);
     if (!placement) return Promise.resolve();
     if (entry.retry !== undefined) clearTimeout(entry.retry);
     entry.retry = undefined;
-    const read = (async () => {
+    const started = generation;
+    // Started on the next microtask, so `read` is set before its `finally` can run.
+    const read = Promise.resolve().then(async () => {
       try {
         const [machines, placements] = await Promise.all([
           placement.listSessionMachines(agentId),
           placement.listSessionPlacements(agentId),
         ]);
+        // A read from before a reconnect leaves the state to the read that started after it.
+        if (started !== generation || !scopeIsCurrent()) return;
         entry.readAt = Date.now();
         entry.failures = 0;
-        if (!scopeIsCurrent()) return;
         setState((current) => {
           current.machines[agentId] = machines.machines;
           current.placements[agentId] = placements;
         });
       } catch {
         // The menu shows what it had, or nothing, until a later read works: a session keeps running where it runs.
+        if (started !== generation) return;
         entry.failures += 1;
         if (scopeIsCurrent() && entry.watchers > 0) {
           const wait = Math.min(RETRY_MIN_MS * 2 ** (entry.failures - 1), RETRY_MAX_MS);
@@ -130,10 +139,11 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
           }, wait);
         }
       } finally {
-        entry.inFlight = undefined;
+        if (entry.inFlight === read) entry.inFlight = undefined;
       }
-    })();
+    });
     entry.inFlight = read;
+    entry.inFlightGeneration = started;
     return read;
   }
 
@@ -158,6 +168,7 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
 
   /** The server came back or changed: the next read of each agent asks it, and each shown agent reads now. */
   function invalidate(): void {
+    generation += 1;
     for (const [agentId, entry] of reads) {
       entry.readAt = undefined;
       entry.failures = 0;

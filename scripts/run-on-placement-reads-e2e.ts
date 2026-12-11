@@ -200,7 +200,10 @@ try {
   );
   server.setFailing(false);
 
-  // 4. A reconnect reads each shown agent again at once, and only those.
+  // 4. A reconnect reads each shown agent again at once, and only those, also while a read from before
+  // the reconnect still waits on the old connection.
+  void placements.refresh(AGENT, true);
+  await settle();
   const beforeReconnect = server.calls.length;
   placements.invalidate();
   await settle();
