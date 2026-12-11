@@ -519,7 +519,7 @@ export const messages = defineMessages("connector", {
   "connector.onePassword.description":
     "Share a dedicated 1Password vault with Pokebots through a service account, so agents can sign in to sites in the Pokebots browser.",
   "connector.onePassword.howItWorks":
-    "Connecting sets up a “Shared with Pokebots” vault in your 1Password account and a service account that can read only that vault. Pokebots fills saved logins in its browser on this computer, so only the items you move into that vault are ever shared. Agents never see a password.",
+    "Connecting sets up a “Pokebots” vault in your 1Password account and a service account that can read only that vault. Pokebots fills saved logins in its browser on this computer, so only the items you move into that vault are ever shared. Agents never see a password.",
   "connector.onePassword.connect": "Connect 1Password",
   // The three setup steps before a connection, each with the one button it needs.
   "connector.onePassword.setupTitle": "Set up",
@@ -542,7 +542,7 @@ export const messages = defineMessages("connector", {
   "connector.onePassword.checkAgain": "Check again",
   "connector.onePassword.stepVaultTitle": "Create the shared vault",
   "connector.onePassword.stepVaultDescription":
-    "Pokebots creates the vault “Shared with Pokebots” and a service account that can only read it. 1Password asks you to approve.",
+    "Pokebots creates the vault “Pokebots” and a service account that can only read it. 1Password asks you to approve.",
   // The last row of the setup steps: the other way to connect, without the CLI.
   "connector.onePassword.useTokenDescription":
     "Instead of these steps, paste a service account token from 1Password.com.",
@@ -615,9 +615,9 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.title": "Bitwarden",
   "connector.bitwarden.description": "Fill browser logins from Bitwarden.",
   "connector.bitwarden.setup":
-    "Install the Bitwarden CLI and sign in with bw login. Create a folder named Shared with Pokebots and put only the logins that agents may use in it. Run bw unlock --raw and paste the session key below. Do not paste your master password.",
+    "Install the Bitwarden CLI and sign in with bw login. Create a folder named Pokebots and put only the logins that agents may use in it. Run bw unlock --raw and paste the session key below. Do not paste your master password.",
   "connector.bitwarden.scope":
-    "All agents on this computer can use matching logins in Shared with Pokebots. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
+    "All agents on this computer can use matching logins in the Pokebots folder. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
   "connector.bitwarden.session":
     "The session key stays in memory. Connect again after 8 hours without vault use or after Pokebots exits. Disconnect stops Pokebots access; it does not lock other Bitwarden clients.",
   "connector.bitwarden.sessionKey": "Bitwarden session key",
@@ -632,9 +632,9 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.actionFailed": "Pokebots could not change the Bitwarden connection.",
   "connector.bitwarden.descriptionHost": "Fill browser logins on {host} from Bitwarden or Vaultwarden.",
   "connector.bitwarden.setupHost":
-    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Shared with Pokebots and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key. Enter the server address, client_id, client_secret and your master password below.",
+    "{host} signs in with its own Bitwarden CLI. In your vault, create a folder named Pokebots and put only the logins that agents may use in it. In the web vault, open Settings › Security › Keys and view your API key. Enter the server address, client_id, client_secret and your master password below.",
   "connector.bitwarden.scopeHost":
-    "All agents on {host} can use matching logins in Shared with Pokebots. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
+    "All agents on {host} can use matching logins in the Pokebots folder. Pokebots uses exact HTTPS origins. It does not use items that require a master password prompt or a custom URI match rule.",
   "connector.bitwarden.sessionHost":
     "{host} keeps the API key and the master password encrypted, so it can unlock again after a restart. This computer does not keep them. Disconnect removes them from {host}. {host} must reach the server address over HTTPS.",
   "connector.bitwarden.serverUrl": "Server address",
@@ -642,7 +642,7 @@ export const messages = defineMessages("connector", {
   "connector.bitwarden.folderDescription":
     "Move a login into this folder in Bitwarden to let agents sign in with it. Remove it to stop.",
   // The exact folder name that OpenBot looks for in the vault. Keep it in English.
-  "connector.bitwarden.folderName": "Shared with Pokebots",
+  "connector.bitwarden.folderName": "Pokebots",
   "connector.bitwarden.folderKind": "Folder in Bitwarden",
   "connector.bitwarden.clientId": "API key client_id",
   "connector.bitwarden.clientSecret": "API key client_secret",
@@ -664,7 +664,7 @@ export const messages = defineMessages("connector", {
   "connector.protonPass.setupDescriptionHost":
     "Connect opens the Proton sign-in in your browser. Then {host} makes the shared vault and keeps only a read-only key for it.",
   // The exact vault name that Pokebots makes in Proton Pass. Keep it in English.
-  "connector.protonPass.vaultName": "Shared with Pokebots",
+  "connector.protonPass.vaultName": "Pokebots",
   "connector.protonPass.vaultSetup": "Pokebots makes this vault when you connect. Move logins into it to share them.",
   "connector.protonPass.showSteps": "Show steps",
   "connector.protonPass.stepsLabel": "Connect steps",
@@ -729,7 +729,7 @@ export const messages = defineMessages("connector", {
   "connector.keeper.emailLabel": "Email",
   "connector.keeper.passwordLabel": "Master password",
   // The exact folder name that Pokebots makes in Keeper. Keep it in English.
-  "connector.keeper.folderName": "Shared with Pokebots",
+  "connector.keeper.folderName": "Pokebots",
   "connector.keeper.folderSetup":
     "Pokebots makes this folder in your vault when you connect. Move logins into it to share them.",
   "connector.keeper.showSteps": "Show steps",

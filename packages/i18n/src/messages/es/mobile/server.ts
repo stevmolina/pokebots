@@ -654,7 +654,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Rellena los inicios de sesión del navegador en {host} desde Bitwarden o Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} inicia sesión con su propia CLI de Bitwarden. En tu caja fuerte, crea una carpeta llamada Shared with Pokebots y pon en ella solo los inicios de sesión que los agentes pueden usar. En la caja fuerte web, abre Configuración › Seguridad › Claves y muestra tu clave de API.",
+    "{host} inicia sesión con su propia CLI de Bitwarden. En tu caja fuerte, crea una carpeta llamada Pokebots y pon en ella solo los inicios de sesión que los agentes pueden usar. En la caja fuerte web, abre Configuración › Seguridad › Claves y muestra tu clave de API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Dirección del servidor",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, o la dirección de tu servidor Vaultwarden. {host} debe llegar a ella por HTTPS.",
@@ -668,7 +668,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} está iniciando sesión en Bitwarden. El primer inicio de sesión puede tardar unos minutos.",
   "mobile.server.connectors.bitwarden.folderTitle": "Carpeta compartida",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Carpeta en Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Mueve un inicio de sesión a esta carpeta en Bitwarden para que los agentes puedan usarlo. Retíralo para impedir su uso.",

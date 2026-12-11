@@ -63,7 +63,7 @@ export function fakeKsmClient(state: string, calls: FakeKsmCall[] = []): KeeperK
     return {
       config,
       records: uids ? shared.filter((record) => uids.includes(record.recordUid)) : shared,
-      folders: uids || !ksm.share ? [] : [{ folderUid: FOLDER_UID, name: "Shared with Pokebots" }],
+      folders: uids || !ksm.share ? [] : [{ folderUid: FOLDER_UID, name: "Pokebots" }],
     };
   };
   return {

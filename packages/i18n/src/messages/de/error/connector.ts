@@ -44,15 +44,15 @@ export const messages = {
     "Pokebots erreicht den Server nicht. Stelle sicher, dass er online ist, und versuche es dann erneut.",
   "error.connector.onePasswordMachineNotConnected": "Der Server hat sich nicht mit 1Password verbunden.",
   "error.connector.bitwardenFailed":
-    "Bitwarden konnte nicht gelesen werden. Installiere die bw CLI, melde dich an, entsperre sie und erstelle einen Ordner mit dem Namen „Shared with Pokebots“. Verbinde dich mit einem neuen Sitzungsschlüssel.",
+    "Bitwarden konnte nicht gelesen werden. Installiere die bw CLI, melde dich an, entsperre sie und erstelle einen Ordner mit dem Namen „Pokebots“. Verbinde dich mit einem neuen Sitzungsschlüssel.",
   "error.connector.bitwardenCliMissing":
     "Pokebots findet die Bitwarden CLI nicht. Installiere bw, prüfe, dass es in einem neuen Terminal funktioniert, und verbinde dich dann erneut.",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden muss genau einen Ordner mit dem Namen „Shared with Pokebots“ haben. Erstelle ihn oder entferne den zusätzlichen Ordner und verbinde dich dann erneut.",
+    "Bitwarden muss genau einen Ordner mit dem Namen „Pokebots“ haben. Erstelle ihn oder entferne den zusätzlichen Ordner und verbinde dich dann erneut.",
   "error.connector.bitwardenHostInput":
     "Gib eine HTTPS-Serveradresse, client_id und client_secret des API-Schlüssels und das Master-Passwort ein.",
   "error.connector.bitwardenHostFailed":
-    "Bitwarden konnte auf diesem Server nicht geöffnet werden. Prüfe die Serveradresse, den API-Schlüssel und das Master-Passwort und stelle sicher, dass ein Ordner Shared with Pokebots heißt. Verbinde dann erneut.",
+    "Bitwarden konnte auf diesem Server nicht geöffnet werden. Prüfe die Serveradresse, den API-Schlüssel und das Master-Passwort und stelle sicher, dass ein Ordner Pokebots heißt. Verbinde dann erneut.",
   "error.connector.bitwardenCliInstallFailed":
     "Die Bitwarden CLI konnte auf diesem Server nicht installiert werden. Prüfe seine Netzwerkverbindung und verbinde dann erneut.",
   "error.connector.bitwardenFileUnreadable": "Die Bitwarden-Verbindungsdatei ist nicht lesbar.",
@@ -73,7 +73,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "Die Proton Pass-Verbindungsdatei ist nicht lesbar.",
   "error.connector.protonPassSignInTimeout": "Die Proton-Anmeldung hat zu lange gedauert. Verbinde erneut.",
   "error.connector.protonPassSetupFailed":
-    "Der Tresor Shared with Pokebots oder sein Zugriffsschlüssel konnte in Proton Pass nicht erstellt werden. Verbinde erneut.",
+    "Der Tresor Pokebots oder sein Zugriffsschlüssel konnte in Proton Pass nicht erstellt werden. Verbinde erneut.",
   "error.connector.keeperFailed": "Keeper konnte nicht verbunden werden. Verbinde erneut.",
   "error.connector.keeperCliInstallFailed":
     "Keeper Commander konnte nicht installiert werden. Prüfe die Netzwerkverbindung und verbinde dann erneut.",

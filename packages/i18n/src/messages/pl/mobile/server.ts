@@ -708,7 +708,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Wypełniaj loginy w przeglądarce na {host} z Bitwarden lub Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} loguje się własnym Bitwarden CLI. W sejfie utwórz folder o nazwie Shared with Pokebots i umieść w nim tylko loginy, których agenci mogą używać. W sejfie internetowym otwórz Ustawienia › Zabezpieczenia › Klucze i wyświetl klucz API.",
+    "{host} loguje się własnym Bitwarden CLI. W sejfie utwórz folder o nazwie Pokebots i umieść w nim tylko loginy, których agenci mogą używać. W sejfie internetowym otwórz Ustawienia › Zabezpieczenia › Klucze i wyświetl klucz API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Adres serwera",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden albo adres Twojego serwera Vaultwarden. {host} musi łączyć się z nim przez HTTPS.",
@@ -722,7 +722,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} loguje się do Bitwarden. Pierwsze logowanie może potrwać kilka minut.",
   "mobile.server.connectors.bitwarden.folderTitle": "Udostępniony folder",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Folder w Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Przenieś login do tego folderu w Bitwarden, aby agenci mogli się nim logować. Usuń go z folderu, aby cofnąć dostęp.",

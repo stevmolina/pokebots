@@ -651,7 +651,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Preencha logins do navegador em {host} a partir do Bitwarden ou do Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} entra com a própria CLI do Bitwarden. No seu cofre, crie uma pasta chamada Shared with Pokebots e coloque nela apenas os logins que os agentes podem usar. No cofre web, abra Configurações › Segurança › Chaves e veja sua chave de API.",
+    "{host} entra com a própria CLI do Bitwarden. No seu cofre, crie uma pasta chamada Pokebots e coloque nela apenas os logins que os agentes podem usar. No cofre web, abra Configurações › Segurança › Chaves e veja sua chave de API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Endereço do servidor",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, ou o endereço do seu servidor Vaultwarden. {host} precisa acessá-lo por HTTPS.",
@@ -665,7 +665,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} está entrando no Bitwarden. A primeira entrada pode levar alguns minutos.",
   "mobile.server.connectors.bitwarden.folderTitle": "Pasta compartilhada",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Pasta no Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Mova um login para esta pasta no Bitwarden para que os agentes possam usá-lo. Remova-o para parar.",

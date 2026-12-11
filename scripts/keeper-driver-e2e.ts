@@ -220,7 +220,7 @@ try {
   assert.equal(wrongCode.error, sourceText("error.connector.keeperCode"));
   await runCauseEffect(engine.connect({ manager: "keeper", method: { kind: "code", code: FAKE_KEEPER_CODE } }));
   const connected = await waitFor(driver, "the connection", (status) => status.state === "connected");
-  assert.deepEqual(connected.vaultNames, ["Shared with Pokebots"]);
+  assert.deepEqual(connected.vaultNames, ["Pokebots"]);
   const counted = await waitFor(driver, "the login count", (status) => status.loginCount !== null);
   assert.equal(counted.loginCount, 1, "The login with an id that is not a Keeper uid is left out.");
   pass(
@@ -354,8 +354,8 @@ try {
   const mac = makeDriver();
   await signIn(mac);
   assert.equal(readKsmState(state).made.folder, 1, "The sign-in made the shared folder.");
-  assert.equal(await runCauseEffect(mac.prepareSharing()), "Shared with Pokebots");
-  assert.equal(await runCauseEffect(mac.prepareSharing()), "Shared with Pokebots");
+  assert.equal(await runCauseEffect(mac.prepareSharing()), "Pokebots");
+  assert.equal(await runCauseEffect(mac.prepareSharing()), "Pokebots");
   const prepared = readKsmState(state);
   assert.deepEqual(prepared.made, { folder: 1, app: 1, share: 1 });
   assert.equal(prepared.share, "read");
@@ -384,7 +384,7 @@ try {
   );
   assert.ok(!JSON.stringify(keyStarted).includes(resorsiToken));
   const keyConnected = await waitFor(resorsi, "the key connection", (status) => status.state === "connected");
-  assert.deepEqual(keyConnected.vaultNames, ["Shared with Pokebots"]);
+  assert.deepEqual(keyConnected.vaultNames, ["Pokebots"]);
   assert.equal(keyConnected.loginCount, 1, "The note with no password and the bad uid are left out.");
   assert.ok(!(await exists(resorsiHost.store)), "A token connection keeps no Commander session.");
   assert.deepEqual(await runCauseEffect(resorsi.loginsFor("https://www.example.com")), [
@@ -473,7 +473,7 @@ try {
   await writeFile(join(state, "private-folder"), "");
   assert.equal(
     await runCauseEffect(macAgain.prepareSharing()).catch(failureText),
-    sourceText("error.connector.keeperKsmPrivateFolder", { folder: "Shared with Pokebots" }),
+    sourceText("error.connector.keeperKsmPrivateFolder", { folder: "Pokebots" }),
   );
   await rm(join(state, "private-folder"));
   assert.equal(macAgain.status().state, "connected", "A failed Secrets Manager request leaves the connection.");

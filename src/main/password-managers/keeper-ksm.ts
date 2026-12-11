@@ -1,5 +1,5 @@
 // Keeper Secrets Manager (KSM) as the read path of one machine. The Mac that signed in to Keeper with
-// the account makes a KSM application "Pokebots", shares the folder "Shared with Pokebots" to it
+// the account makes a KSM application "Pokebots", shares the folder "Pokebots" to it
 // read-only, and makes a one-time access token for each machine (`keeper-helper-script.ts`). A machine
 // redeems its token here into a KSM device config. That config reads only what is shared to the
 // application, and Keeper can remove one device without the others. The machine never holds the

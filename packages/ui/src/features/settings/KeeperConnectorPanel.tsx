@@ -108,7 +108,7 @@ export function keeperStatus(props: Pick<KeeperConnectorPanelProps, "status" | "
  * The Keeper page of one OpenBot computer or joined server. The user enters the account email and
  * master password. The host gives them to Keeper Commander once and keeps no copy of them. Keeper can
  * then ask for a two-step code or for approval of this device. The host makes the folder
- * "Shared with Pokebots" in the vault and reads the logins in it.
+ * "Pokebots" in the vault and reads the logins in it.
  *
  * Connect opens a dialog with the steps. × closes the dialog and the sign-in goes on: the page shows
  * the current step, and "Show steps" opens the dialog again. Cancel stops the sign-in.

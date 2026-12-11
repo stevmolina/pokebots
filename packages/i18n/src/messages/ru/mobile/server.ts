@@ -709,7 +709,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Заполнять логины в браузере на {host} из Bitwarden или Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} входит через свой Bitwarden CLI. В хранилище создайте папку с именем Shared with Pokebots и положите в неё только логины, которые могут использовать агенты. В веб-хранилище откройте Настройки › Безопасность › Ключи и посмотрите ключ API.",
+    "{host} входит через свой Bitwarden CLI. В хранилище создайте папку с именем Pokebots и положите в неё только логины, которые могут использовать агенты. В веб-хранилище откройте Настройки › Безопасность › Ключи и посмотрите ключ API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Адрес сервера",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden или адрес вашего сервера Vaultwarden. {host} должен подключаться к нему по HTTPS.",
@@ -723,7 +723,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} входит в Bitwarden. Первый вход может занять несколько минут.",
   "mobile.server.connectors.bitwarden.folderTitle": "Общая папка",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Папка в Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Переместите логин в эту папку в Bitwarden, чтобы агенты могли входить с его помощью. Уберите его оттуда, чтобы прекратить доступ.",

@@ -650,7 +650,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.description":
     "Remplir les identifiants du navigateur sur {host} depuis Bitwarden ou Vaultwarden.",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} se connecte avec sa propre CLI Bitwarden. Dans votre coffre, créez un dossier nommé « Shared with Pokebots » et placez-y uniquement les identifiants que les agents peuvent utiliser. Dans le coffre web, ouvrez Paramètres › Sécurité › Clés et affichez votre clé d’API.",
+    "{host} se connecte avec sa propre CLI Bitwarden. Dans votre coffre, créez un dossier nommé « Pokebots » et placez-y uniquement les identifiants que les agents peuvent utiliser. Dans le coffre web, ouvrez Paramètres › Sécurité › Clés et affichez votre clé d’API.",
   "mobile.server.connectors.bitwarden.serverUrl": "Adresse du serveur",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden, ou l’adresse de votre serveur Vaultwarden. {host} doit la joindre en HTTPS.",
@@ -664,7 +664,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connectingBody":
     "{host} se connecte à Bitwarden. La première connexion peut prendre quelques minutes.",
   "mobile.server.connectors.bitwarden.folderTitle": "Dossier partagé",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Dossier dans Bitwarden",
   "mobile.server.connectors.bitwarden.folderFooter":
     "Déplacez un identifiant dans ce dossier dans Bitwarden pour permettre aux agents de se connecter avec. Retirez-le pour arrêter.",

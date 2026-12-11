@@ -80,7 +80,7 @@ environment values, `src/backend/mcp-redaction.ts` removes them from logs, and O
 `safeStorage`.
 
 The 1Password connector is built in and has no SQLite row. `src/main/onepassword-connector-service.ts`
-runs the user's `op` CLI once to create the vault "Shared with Pokebots" and a `read_items` service
+runs the user's `op` CLI once to create the vault "Pokebots" and a `read_items` service
 account, or takes a pasted service account token. Before Connect, the page shows three setup steps
 that `checkSetup()` reads: a CLI of 2.18 or later (the user's own on `PATH`, else the copy that
 `src/main/onepassword-cli-installer.ts` downloads, with a SHA-256 pinned per target, into
@@ -122,7 +122,7 @@ configuration. Each operation has a 30-second deadline and an output limit. Erro
 CLI output. Disconnect cancels active calls, and a late call cannot return a credential from an
 old session. Eight hours without a successful vault call ends the connection.
 
-Connect requires exactly one folder named `Shared with Pokebots`, or, when there is none, one folder named `Shared with OpenBot` (the name before the rename). Its id scopes later reads.
+Connect requires exactly one folder named `Pokebots`, or, when there is none, one folder named `Shared with OpenBot` (the name before the rename). Its id scopes later reads.
 Each fill syncs and checks the current item, its folder, its saved URI, its deleted state,
 and its master-password prompt setting. Only an HTTPS saved URI and an HTTPS page match; a URI with
 no scheme counts as HTTPS. The default and base domain URI rules compare the registrable domain, as

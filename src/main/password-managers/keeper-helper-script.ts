@@ -42,13 +42,13 @@ from keepercommander.record import get_totp_code  # noqa: E402
 from keepercommander.commands.utils import ThisDeviceCommand  # noqa: E402
 from keepercommander.loginv3 import LoginV3API  # noqa: E402
 
-SHARED_FOLDER = "Shared with Pokebots"
+SHARED_FOLDER = "Pokebots"
 # The Keeper Secrets Manager application that reads the shared folder for every machine.
 KSM_APP = "Pokebots"
 # A one-time access token works for this many minutes, then Keeper refuses it.
 KSM_TOKEN_MINUTES = 60
-# The folder name before the rename. A vault that has only this folder keeps using it.
-LEGACY_SHARED_FOLDER = "Shared with OpenBot"
+# Older folder names, newest first. A vault that has only one of these folders keeps using it.
+LEGACY_SHARED_FOLDERS = ("Shared with Pokebots", "Shared with OpenBot")
 CODE_CHANNELS = (
     login_steps.TwoFactorChannel.Authenticator,
     login_steps.TwoFactorChannel.TextMessage,
@@ -229,7 +229,7 @@ def login_failure(error):
 def find_shared_folder(params):
     root = params.root_folder
     folders = [params.folder_cache.get(uid) for uid in (root.subfolders if root else [])]
-    for name in (SHARED_FOLDER, LEGACY_SHARED_FOLDER):
+    for name in (SHARED_FOLDER,) + LEGACY_SHARED_FOLDERS:
         for folder in folders:
             if folder and folder.name == name:
                 return folder
@@ -404,12 +404,15 @@ def root_folder(params, name):
 def ksm_prepare(params):
     """Finds or makes the shared folder, the application and the read-only share of the folder to the
     application. Each part that is there already stays, so a second call changes nothing. As Commander
-    commands: 'mkdir -sf "Shared with Pokebots"', 'secrets-manager app create Pokebots' and
+    commands: 'mkdir -sf "Pokebots"', 'secrets-manager app create Pokebots' and
     'secrets-manager share add --app Pokebots --secret <folder uid>' (read-only without --editable)."""
     from keepercommander.commands.ksm import KSMCommand
     from keepercommander.subfolder import BaseFolderNode
 
-    folder = root_folder(params, SHARED_FOLDER)
+    folder = next(
+        (found for found in (root_folder(params, name) for name in (SHARED_FOLDER,) + LEGACY_SHARED_FOLDERS) if found),
+        None,
+    )
     if folder and folder.type != BaseFolderNode.SharedFolderType:
         raise Failure("folder-private")
     if not folder:

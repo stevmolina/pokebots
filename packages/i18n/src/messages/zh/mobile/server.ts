@@ -600,7 +600,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.title": "Bitwarden",
   "mobile.server.connectors.bitwarden.description": "在 {host} 上用 Bitwarden 或 Vaultwarden 填充浏览器登录信息。",
   "mobile.server.connectors.bitwarden.howItWorks":
-    "{host} 使用自己的 Bitwarden CLI 登录。请在你的保险库中创建一个名为 Shared with Pokebots 的文件夹，只把允许助手使用的登录信息放进去。在网页版保险库中打开“设置 › 安全 › 密钥”，查看你的 API 密钥。",
+    "{host} 使用自己的 Bitwarden CLI 登录。请在你的保险库中创建一个名为 Pokebots 的文件夹，只把允许助手使用的登录信息放进去。在网页版保险库中打开“设置 › 安全 › 密钥”，查看你的 API 密钥。",
   "mobile.server.connectors.bitwarden.serverUrl": "服务器地址",
   "mobile.server.connectors.bitwarden.serverUrlHint":
     "Bitwarden，或你的 Vaultwarden 服务器地址。{host} 必须能通过 HTTPS 访问它。",
@@ -613,7 +613,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.connecting": "正在连接…",
   "mobile.server.connectors.bitwarden.connectingBody": "{host} 正在登录 Bitwarden。首次登录可能需要几分钟。",
   "mobile.server.connectors.bitwarden.folderTitle": "共享文件夹",
-  "mobile.server.connectors.bitwarden.folderName": "Shared with Pokebots",
+  "mobile.server.connectors.bitwarden.folderName": "Pokebots",
   "mobile.server.connectors.bitwarden.folderKind": "Bitwarden 中的文件夹",
   "mobile.server.connectors.bitwarden.folderFooter":
     "在 Bitwarden 中把登录信息移入该文件夹，助手即可用它登录。移出后即停止。",

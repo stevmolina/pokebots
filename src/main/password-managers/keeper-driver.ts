@@ -7,8 +7,8 @@
 // on its persistent login for this device. The host then keeps only Commander's config (the device
 // key and the session's clone code), encrypted by the operating system. The master password is not
 // kept. Later calls sign in with that config alone. The browser reads only the logins in the folder
-// "Shared with Pokebots", which the connection makes when it is not there. A vault that has only the
-// older folder "Shared with OpenBot" keeps using that folder.
+// "Pokebots", which the connection makes when it is not there. A vault that has only an older
+// folder, "Shared with Pokebots" or "Shared with OpenBot", keeps using that folder.
 //
 // A `key` connection is a Keeper Secrets Manager one-time access token (`keeper-ksm.ts`). The Mac that
 // keeps a Commander session makes one token per machine: Commander makes the shared folder, the KSM
@@ -65,9 +65,11 @@ const logger = createOpenBotLogger("keeper");
 const { io } = causeHelpers(PasswordManagerError);
 
 /** The folder that the browser reads. The user moves the logins that Pokebots may use into it. */
-const KEEPER_SHARED_FOLDER = "Shared with Pokebots";
-/** The folder name before the rename. A vault that has only this folder keeps using it. */
-const LEGACY_KEEPER_SHARED_FOLDER = "Shared with OpenBot";
+const KEEPER_SHARED_FOLDER = "Pokebots";
+/** Older folder names, newest first. A vault that has only one of these folders keeps using it. */
+const LEGACY_KEEPER_SHARED_FOLDERS: readonly string[] = ["Shared with Pokebots", "Shared with OpenBot"];
+/** Every shared folder name, the new name first. */
+const KEEPER_SHARED_FOLDERS: readonly string[] = [KEEPER_SHARED_FOLDER, ...LEGACY_KEEPER_SHARED_FOLDERS];
 const COMMAND_MS = 2 * 60_000;
 /**
  * The user can take some time to find a code or to approve the device. The limit counts from the last
@@ -187,9 +189,9 @@ function parseLine(line: string): KeeperHelperEvent | null {
   }
 }
 
-/** The shared folder that the bridge named, when it is one of the two known names; else null. */
+/** The shared folder that the bridge named, when it is one of the known names; else null. */
 function knownFolder(value: unknown): string | null {
-  return value === KEEPER_SHARED_FOLDER || value === LEGACY_KEEPER_SHARED_FOLDER ? value : null;
+  return typeof value === "string" && KEEPER_SHARED_FOLDERS.includes(value) ? value : null;
 }
 
 function parseEvent(value: unknown): KeeperHelperEvent | null {
@@ -346,11 +348,7 @@ const listSchema = Schema.Struct({ logins: Schema.Array(indexedLoginSchema) });
 
 /** The first known shared folder name, the new name first. */
 function folderOf(names: readonly string[]): string | null {
-  return (
-    names.find((name) => name === KEEPER_SHARED_FOLDER) ??
-    names.find((name) => name === LEGACY_KEEPER_SHARED_FOLDER) ??
-    null
-  );
+  return KEEPER_SHARED_FOLDERS.find((name) => names.includes(name)) ?? null;
 }
 
 function parseKsmConfig(text: string): DynamicRecord {

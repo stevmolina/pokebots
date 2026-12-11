@@ -44,15 +44,15 @@ export const messages = {
     "Pokebots kan de server niet bereiken. Controleer of hij online is en probeer het opnieuw.",
   "error.connector.onePasswordMachineNotConnected": "De server heeft geen verbinding gemaakt met 1Password.",
   "error.connector.bitwardenFailed":
-    "Kan Bitwarden niet lezen. Installeer de bw-CLI, log in, ontgrendel deze en maak één map met de naam Shared with Pokebots. Verbind met een nieuwe sessiesleutel.",
+    "Kan Bitwarden niet lezen. Installeer de bw-CLI, log in, ontgrendel deze en maak één map met de naam Pokebots. Verbind met een nieuwe sessiesleutel.",
   "error.connector.bitwardenCliMissing":
     "Pokebots kan de Bitwarden CLI niet vinden. Installeer bw, controleer dat het in een nieuwe terminal werkt en maak daarna opnieuw verbinding.",
   "error.connector.bitwardenFolderMissing":
-    "Bitwarden moet precies één map met de naam Shared with Pokebots hebben. Maak die map of verwijder de extra map en maak daarna opnieuw verbinding.",
+    "Bitwarden moet precies één map met de naam Pokebots hebben. Maak die map of verwijder de extra map en maak daarna opnieuw verbinding.",
   "error.connector.bitwardenHostInput":
     "Voer een HTTPS-serveradres, de client_id en client_secret van de API-sleutel en het hoofdwachtwoord in.",
   "error.connector.bitwardenHostFailed":
-    "Kan Bitwarden niet openen op deze server. Controleer het serveradres, de API-sleutel en het hoofdwachtwoord, en zorg dat één map de naam Shared with Pokebots heeft. Verbind daarna opnieuw.",
+    "Kan Bitwarden niet openen op deze server. Controleer het serveradres, de API-sleutel en het hoofdwachtwoord, en zorg dat één map de naam Pokebots heeft. Verbind daarna opnieuw.",
   "error.connector.bitwardenCliInstallFailed":
     "Kan de Bitwarden-CLI niet installeren op deze server. Controleer de netwerkverbinding en verbind opnieuw.",
   "error.connector.bitwardenFileUnreadable": "Het verbindingsbestand van Bitwarden is onleesbaar.",
@@ -73,7 +73,7 @@ export const messages = {
   "error.connector.protonPassFileUnreadable": "Het Proton Pass-verbindingsbestand is onleesbaar.",
   "error.connector.protonPassSignInTimeout": "Het aanmelden bij Proton duurde te lang. Verbind opnieuw.",
   "error.connector.protonPassSetupFailed":
-    "Kan de kluis Shared with Pokebots of de toegangssleutel ervan niet maken in Proton Pass. Verbind opnieuw.",
+    "Kan de kluis Pokebots of de toegangssleutel ervan niet maken in Proton Pass. Verbind opnieuw.",
   "error.connector.keeperFailed": "Kan Keeper niet verbinden. Verbind opnieuw.",
   "error.connector.keeperCliInstallFailed":
     "Kan Keeper Commander niet installeren. Controleer de netwerkverbinding en verbind daarna opnieuw.",
