@@ -28,10 +28,12 @@ import {
 
 /**
  * The frozen `agent-tasks-v1` snapshot carries a limit of 1 to 4. A higher host default goes out as 4:
- * no client starts a turn from it.
+ * no client starts a turn from it. It carries no `runOn`: a client reads where each session runs from
+ * `agent-thread-placement-v1`.
  */
 export function agentTasksWireSnapshot(snapshot: AgentTasksSnapshot): AgentTasksSnapshot {
-  return snapshot.limit <= AGENT_TASK_LIMIT_MAX ? snapshot : { ...snapshot, limit: AGENT_TASK_LIMIT_MAX };
+  const tasks = snapshot.tasks.map(({ runOn: _runOn, ...task }) => task);
+  return { ...snapshot, tasks, limit: Math.min(snapshot.limit, AGENT_TASK_LIMIT_MAX) };
 }
 
 /**
