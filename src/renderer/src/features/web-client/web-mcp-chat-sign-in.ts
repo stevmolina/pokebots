@@ -11,14 +11,14 @@ import { startChatMcpSignIn } from "../conversation/mcp-chat-sign-in";
 import { type WebMcpRelay, webMcpRelay } from "./web-mcp-relay";
 
 /** The relayed sign-in that waits for the pasted address. */
-export interface WebMcpChatSignInWait {
+interface WebMcpChatSignInWait {
   url: string;
   name: string;
   page: McpSignInRelayPage;
 }
 
 /** The tab that the click opened. */
-export interface PendingTab {
+interface PendingTab {
   goTo: (address: string) => void;
   close: () => void;
 }
