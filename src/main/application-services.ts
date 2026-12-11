@@ -65,6 +65,7 @@ import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-sto
 import { feedbackFacts, feedbackSender } from "./feedback";
 import { HostReleaseService, readInstallationMode } from "./host-release-service";
 import {
+  CONTAINER_INSTALL_TIMEOUT_MS,
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
   currentServerImageBuild,
@@ -807,7 +808,7 @@ export interface ApplicationServiceContext {
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
-  prepareForUpdateInstall: () => Promise<void>;
+  prepareForUpdateInstall: (deadlineMs?: number) => Promise<void>;
   /** True once a quit starts, also before this function returns. See `CuaDriverRuntimeOptions.quitting`. */
   quitting: () => boolean;
 }
@@ -5231,7 +5232,10 @@ export async function createApplicationServices({
     currentVersion: updaterVersion,
     enabled: updaterEnabled,
     autoDownload: updatePreference.autoDownload,
-    beforeInstall: prepareForUpdateInstall,
+    // A container server waits for its host to copy the data and stop the container. It does not exit
+    // at the 5 minute limit, because Docker would start the old build again in the middle of the copy.
+    beforeInstall: () => prepareForUpdateInstall(containerInstaller ? CONTAINER_INSTALL_TIMEOUT_MS : undefined),
+    ...(containerInstaller ? { installTimeoutMs: CONTAINER_INSTALL_TIMEOUT_MS } : {}),
     // Packaged runs share one application bundle across macOS users. Installing while another
     // login session runs OpenBot from that bundle would replace it underneath that session, so
     // the service refuses the install until every sibling session stopped. Unpackaged runs never

@@ -6993,6 +6993,7 @@
   "status.agent.vaultUpdated": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "status.device.limrunName": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "status.device.limrunNamed": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
+  "status.update.preparingBackup": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "uiBlock.choice.shortcutHint": ["de", "es", "fr", "it", "ja", "pt", "tr"],
   "uiBlock.choice.submit": ["de", "es", "fr", "it", "ja", "pt", "tr"],
   "uiBlock.confirm.accept": ["de", "es", "fr", "it", "ja", "pt", "tr"],
