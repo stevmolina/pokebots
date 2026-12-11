@@ -210,6 +210,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     port: () => (placeable() ? port().placement : undefined),
     scopeIsCurrent,
   });
+  // A reconnect or a start of the agent can change the machines (a runner that came online), and a read
+  // that failed while the server was away should not wait for its retry.
+  createEffect(options.reloadKey, () => placements.invalidate());
   const [taskSends, setTaskSends] = createSignal<ReadonlyMap<string, symbol>>(new Map());
   function finishTaskSend(taskId: string, token?: symbol): void {
     setTaskSends((current) => {

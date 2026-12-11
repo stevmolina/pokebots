@@ -724,7 +724,13 @@ interface SideThreads {
  * The Run on menu of one session: the machines that the member may choose, and the machine that the
  * session runs on now. Missing where the host cannot place sessions.
  */
-export type ThreadPlacement = ComposerRunOnProps;
+export type ThreadPlacement = ComposerRunOnProps & {
+  /**
+   * The row shows this agent: read its machines once (a fresh or running read is shared), and again slowly
+   * or after a failure while the row stays. Gives the function that ends the watch.
+   */
+  onWatch: () => () => void;
+};
 
 export interface SideThread {
   task: AgentTask;

@@ -122,7 +122,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       current: draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId),
       busy,
       fresh: draft,
-      onRefresh: () => void placements.refresh(agentId),
+      // Opening the menu reads the machines now; the row's watch reads them once per agent.
+      onRefresh: () => void placements.refresh(agentId, true),
+      onWatch: () => placements.watch(agentId),
       onChange: (runOn) => {
         if (draft) tabs.setDraftRunOn(agentId, runOn);
         else void placements.move(agentId, taskId, runOn);

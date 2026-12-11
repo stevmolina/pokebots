@@ -223,6 +223,11 @@ export function ConversationThread() {
   /** The composer parts that every chat has, for this thread. */
   const surface = useConversationSurface("thread");
   /**
+   * The Run on row, made once: the thread view reads `surface` many times on each change, and a row made
+   * on each read would start a new watch of the machines each time. Its props follow the open thread.
+   */
+  const runOnRow = surface.below();
+  /**
    * Tab sends the draft into the thread's running turn, as in the agent's own chat: a host that steers
    * each message does it itself, and else the message is steered from the queue. An agent whose provider
    * cannot steer, a queued edit, an empty draft or a voice recording keep Tab as it is.
@@ -247,7 +252,7 @@ export function ConversationThread() {
         {extras.aboveComposer()}
       </>
     ),
-    below: surface.below(),
+    below: runOnRow,
     notices: (
       <>
         {surface.waitsCard()}
