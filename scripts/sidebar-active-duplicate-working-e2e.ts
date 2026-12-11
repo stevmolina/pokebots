@@ -28,7 +28,6 @@ const {
   sidebarMainThreadActivity: (input: {
     state: undefined;
     updatedAt: string;
-    hasHistory: boolean;
     lastMessageAt?: string;
     messages: readonly {
       author: string;
@@ -57,7 +56,6 @@ const shownAt = Date.parse("2026-12-08T00:27:23.000Z");
 const mainChat = {
   state: undefined,
   updatedAt: profileUpdatedAt,
-  hasHistory: true,
   userAuthor: "you",
   unread: false,
 } as const;

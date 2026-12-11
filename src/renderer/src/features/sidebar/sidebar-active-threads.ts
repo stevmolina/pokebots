@@ -114,7 +114,6 @@ export function sidebarThreadMessageActivity(
 export function sidebarMainThreadActivity(input: {
   state: SidebarAgentState | undefined;
   updatedAt: string | null | undefined;
-  hasHistory: boolean;
   failed?: boolean | undefined;
   limited?: boolean | undefined;
   workId?: string | undefined;
@@ -130,16 +129,6 @@ export function sidebarMainThreadActivity(input: {
   );
   const workId = input.workId ?? delivery?.id;
   const messageActivity = sidebarThreadMessageActivity(input.messages, input.userAuthor, workId, queue);
-  const phase = (() => {
-    if (state?.kind === "waiting") return "waiting";
-    if (input.limited || state?.kind === "limited") return "limited";
-    if (workId || messageActivity.background || (state?.kind === "routine" && state.phase !== "failed"))
-      return "working";
-    if (input.failed || messageActivity.failed || (state?.kind === "routine" && state.phase === "failed"))
-      return "failed";
-    if (messageActivity.completed || input.hasHistory || input.unread || state?.kind === "responded") return "done";
-    return "idle";
-  })();
   // The time of the chat itself: its messages and its own queue. The agent's `updatedAt`
   // also moves for its side threads and its settings, so it names the chat only when the
   // chat gives no time of its own.
@@ -150,6 +139,19 @@ export function sidebarMainThreadActivity(input: {
     ...input.messages.map((message) => sidebarEventTime(message.createdAt)),
     ...queue.map((item) => sidebarEventTime(item.createdAt)),
   );
+  // A chat that has a message time of its own has history. The preview text is not a signal: a new
+  // chat shows "No messages yet", and a saved frame shows no preview at all for every chat.
+  const hasHistory = threadAt > 0;
+  const phase = (() => {
+    if (state?.kind === "waiting") return "waiting";
+    if (input.limited || state?.kind === "limited") return "limited";
+    if (workId || messageActivity.background || (state?.kind === "routine" && state.phase !== "failed"))
+      return "working";
+    if (input.failed || messageActivity.failed || (state?.kind === "routine" && state.phase === "failed"))
+      return "failed";
+    if (messageActivity.completed || hasHistory || input.unread || state?.kind === "responded") return "done";
+    return "idle";
+  })();
   return {
     ...messageActivity,
     phase,

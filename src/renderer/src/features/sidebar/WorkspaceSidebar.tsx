@@ -152,7 +152,6 @@ export function WorkspaceSidebar(props: {
           sidebarMainThreadActivity({
             state: sidebarAgentStates()[agent.id],
             updatedAt: agent.updatedAt,
-            hasHistory: Boolean(agent.preview),
             workId:
               activeTurns()[agent.id] ??
               subagentTurns()[agent.id] ??
