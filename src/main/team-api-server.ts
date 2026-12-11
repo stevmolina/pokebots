@@ -63,11 +63,6 @@ import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
-import {
-  SESSION_RUNNER_CAPABILITY,
-  type SessionRunnerCallEvent,
-} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
@@ -274,6 +269,10 @@ import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
+import {
+  SESSION_RUNNER_CAPABILITY,
+  type SessionRunnerCallEvent,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -388,6 +387,7 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
 import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
 import { routeAgentThreadRuntime } from "./team-api/route-agent-thread-runtime";
@@ -484,8 +484,6 @@ import { routeProviderUse } from "./team-api/route-provider-use";
 import { routeProviders } from "./team-api/route-providers";
 import { routePushNotifications } from "./team-api/route-push-notifications";
 import { routeRemoteComputer } from "./team-api/route-remote-computer";
-import { routeSessionRunner } from "./team-api/route-session-runner";
-import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeRemoteScreen } from "./team-api/route-remote-screen";
 import { routeRooms } from "./team-api/route-rooms";
 import { routeRoomsListening } from "./team-api/route-rooms-listening";
@@ -496,6 +494,7 @@ import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
 import { routeServerAudit } from "./team-api/route-server-audit";
+import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
 import { routeSharedTables } from "./team-api/route-shared-tables";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
@@ -3148,9 +3147,8 @@ export class TeamApiServer {
         // The same host also hands those agents the terminal and file tools that the computer lists.
         if (capability === REMOTE_COMPUTER_TERMINAL_CAPABILITY) return this.#options.remoteComputers !== undefined;
         // Sessions of a member's agents that run on that member's own computer.
-        if (capability === SESSION_RUNNER_CAPABILITY) return this.#options.sessionRunners !== undefined;
-        if (capability === AGENT_THREAD_PLACEMENT_CAPABILITY)
-          return this.#options.sessionRunners !== undefined && this.#options.agentTasks !== undefined;
+        const placement = sessionPlacementServed(capability, this.#options);
+        if (placement !== null) return placement;
         if (capability === SKILLS_ADMIN_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === GITHUB_SKILLS_CAPABILITY) return this.#options.admin?.skills !== undefined;
         if (capability === SKILLS_EVENTS_CAPABILITY) return this.#options.skills !== undefined;

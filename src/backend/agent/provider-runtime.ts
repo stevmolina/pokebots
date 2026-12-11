@@ -1,6 +1,4 @@
 import { spawn } from "node:child_process";
-import { type SessionRunnerPlacement, sessionPlacementOf } from "../agent-tasks/thread-runtime";
-import type { SessionRunnerPort } from "../session-runner/session-runner-port";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { basename } from "node:path";
@@ -50,6 +48,7 @@ import {
   type AgentProvider,
   PROCESSOR_FEATURE_MISSING,
 } from "./../agent-client";
+import { type SessionRunnerPlacement, sessionPlacementOf } from "../agent-tasks/thread-runtime";
 import { AppServerError, CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
@@ -94,6 +93,7 @@ import {
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
+import type { SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
@@ -1236,7 +1236,10 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#clientFactory) return this.#clientFactory(provider, cli);
     return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, {
       ...this.#credentials,
+      // A session that a home runs here gets none of this computer's MCP servers, Claude setup or claude.ai connectors.
       mcpServers: () => [],
+      claudeUserSetup: () => false,
+      claudeAiTools: () => false,
     });
   }
 
@@ -3303,6 +3306,9 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerUnknown")) });
     const refusal = runners.refusal(placement.runOn, agent.id);
     if (refusal !== null) return yield* new ProviderOperationFailed({ cause: new Error(refusal) });
+    // Access can change after the session moved: a Workspace only agent never runs on a runner, which has no such limit.
+    if (agent.access === "workspace")
+      return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerNeedsFullAccess")) });
     const provider = providerForAgent(agent);
     const open = runners.client(placement.runOn, placement.session);
     if (open?.running && open.provider === provider) return open;

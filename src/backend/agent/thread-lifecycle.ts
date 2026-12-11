@@ -54,6 +54,7 @@ import {
   usableMcpServers,
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
+import { RemoteSessionClient } from "../session-runner/remote-session-client";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import type { AgentMemories } from "./agent-memories";
 import { agentScreenDisplay } from "./agent-screens";
@@ -1162,7 +1163,8 @@ export class ThreadLifecycle {
     configs: readonly McpServerConfig[],
     toolRuntimes: McpToolRuntimes,
   ): Effect.fn.Return<CodexOwnServers, ThreadOperationFailed> {
-    if (client.provider !== "codex") return NO_CODEX_OWN_SERVERS;
+    // A session on a member's computer gets no MCP servers, and its Codex file there is not the home's to read or change.
+    if (client.provider !== "codex" || client instanceof RemoteSessionClient) return NO_CODEX_OWN_SERVERS;
     // Register only the servers selected by the runtime adapter, including name collisions.
     const usable = yield* usableMcpServers(configs, toolRuntimes).pipe(toThreadOperationFailed);
     const servers = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;

@@ -323,22 +323,33 @@ flowchart LR
 
 - **Desktop app** (`SessionRunnerClient`, `src/main/session-runner-client.ts`). While the switch is on and the
   server is connected, it posts `state` with a runner id, the computer name and the providers it can start. It
-  repeats `state` every 30 seconds. The runner id is a random UUID in the file `session-runner-id` of the app data
-  folder, the same for every server. Each `session-runner-call` names a session key. `open` starts the provider CLI
+  repeats `state` every 30 seconds. The app keeps a random UUID in the file `session-runner-id` of the app data
+  folder. Each server gets a different runner id, made from that UUID and the server id with SHA-256. So the
+  operator of one server cannot learn the id that another server uses. Each `session-runner-call` names a session key. `open` starts the provider CLI
   on this computer with this computer's own sign-ins. Later calls send provider requests and answers. The app sends
   the replies, the provider's notifications and requests, redacted stderr lines and the end of the process to
   `out`. A call from a server whose switch is off is refused.
 - **Work folder.** The provider runs in `~/Pokebots/Sessions/<server id>/<agent id>/<session>`, made with mode
-  0700. Each part is limited to letters, digits, `_` and `-`.
-- **What the app changes in a request** (`src/main/session-runner-params.ts`). The home may ask for turns, but it
-  does not name folders, MCP servers or files of this computer. For `thread/start`, `thread/resume`, `turn/start`
-  and `turn/steer`, the app drops every MCP server and every parameter with "mcp" in its name. It drops the agent
-  and thread ids, `workspaceOnly` and `excludedFolders`. It sets the working folder and the writable roots to the
-  work folder, turns Computer Use off, and replaces each file of the home with a short note. The runner never
-  receives the keys of the home.
+  0700. Each part is limited to letters, digits, `_` and `-`, and ends with a short hash of the id, so two ids
+  never share a folder. One server can run at most 16 sessions on a computer at the same time.
+- **What a request may carry** (`src/backend/session-runner/runner-requests.ts`, applied on both ends). Only
+  session methods run on a runner: start, resume, read and compact a thread, and start, steer and interrupt a turn.
+  The home and the app both refuse other methods, such as the provider's sign-in, its configuration or its
+  commands. In `thread/start` and `thread/resume`, the home removes every MCP server, every parameter with "mcp"
+  in its name, the environment, the agent and thread ids, `workspaceOnly` and `excludedFolders`. Of the Codex
+  configuration, only the tool, feature and prompt settings stay. MCP servers, environment variables, model
+  providers, `notify` and the sandbox folders of the home stay on the home. So the runner never receives the keys
+  of the home, and the home cannot send the runner's sign-in to another address. The home also does not read or
+  write the Codex configuration file of the runner.
+- **What the app changes in a request** (`src/main/session-runner-params.ts`). The app applies the same filter. It
+  sets the working folder of each request and the writable roots to the work folder, turns Computer Use off, and
+  replaces each file of the home with a short note. A request whose parameters are not an object is refused. The
+  provider gets none of the computer's own MCP servers, its Claude Code setup or its claude.ai connectors.
 - **Host** (`SessionRunnerHost`, `src/main/session-runner-host.ts`). The host offers a runner only for the agents
   that its member manages, and only while that member is the only enabled member of the server. This is the rule
-  of `remote-computer-use-v1`. A runner id belongs to the member who announced it first. Another member who
+  of `remote-computer-use-v1`. The host checks the rule again at each call. So when a second member joins, or the
+  agent's access changes, the next call ends the session on the runner. A Workspace only agent never starts on a
+  runner. A runner id belongs to the member who announced it first. Another member who
   announces the same id gets 409. Each call goes to the event connections of the session that sent `state`, and a
   message back is taken only from the same member and session. A server never sees a runner that is enabled only
   for another server, because each server has its own switch and its own `state`. The host keeps the runners it
@@ -355,9 +366,11 @@ flowchart LR
 #### Moving the work of a session
 
 `src/main/session-runner-work.ts` moves a work folder through git. It uses no shell and no prompt
-(`GIT_TERMINAL_PROMPT=0`), and git may use only HTTPS and SSH.
+(`GIT_TERMINAL_PROMPT=0`), and git may use only HTTPS and SSH. An address with a query, a fragment or a host
+that starts with `-` is refused.
 
-- **Save** (`work-push`). The folder must be the top of a git repository that has an `origin` remote. The app
+- **Save** (`work-push`). The folder must be the top of a git repository that has an `origin` remote. Each file
+  in the folder that `.gitignore` does not exclude goes to that remote, also a file that git does not track yet. The app
   builds a commit from the folder with a temporary index, so the user's index, branch and files stay as they are. It
   pushes that commit to the branch `pokebots/session-<session>` of `origin`. It removes a user name or password
   from an HTTPS address and a password from an SSH address before it sends the address to the new machine.

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { SessionRunnerFailure, SessionRunnerOpened } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { Effect } from "effect";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../agent-client";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "../protocol";
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
+import { isRunnerRequestMethod, withoutHomeValues } from "./runner-requests";
 
 // The home end of one session that runs on a runner (`session-runner-v1`): an `AgentClient` whose
 // requests go to the member's desktop app and whose notifications and provider requests come back from
@@ -36,8 +38,8 @@ export class SessionRunnerCallFailed extends Error {
 }
 
 /** The error that a local client would have failed with, so the drain and the lifecycle treat it alike. */
-function localError(providerName: string, method: string, error: unknown, threadId: string | null): unknown {
-  if (!(error instanceof SessionRunnerCallFailed)) return error;
+function localError(providerName: string, method: string, error: unknown, threadId: string | null): Error {
+  if (!(error instanceof SessionRunnerCallFailed)) return error instanceof Error ? error : new Error(String(error));
   const { kind, message } = error.failure;
   if (kind === "timeout") return new RequestTimeoutError(providerName, method);
   if (kind === "stopped") return new ProviderStoppedError(providerName, message);
@@ -119,8 +121,7 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
       if (typeof value === "string") this.emit("diagnostic", value, { duringStop: false, stderr: true });
       return;
     }
-    if (typeof value !== "object" || value === null || !("method" in value) || typeof value.method !== "string")
-      return;
+    if (typeof value !== "object" || value === null || !("method" in value) || typeof value.method !== "string") return;
     const params = "params" in value ? value.params : undefined;
     if (kind === "notification") {
       this.emit("notification", { method: value.method, params } satisfies AppServerNotification);
@@ -155,6 +156,14 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
           cause: new ProviderStoppedError(this.provider, `${this.provider} on the runner stopped.`),
         }),
       );
+    // Only session methods go to the computer, without the home's tool servers, bearers or environment.
+    if (!isRunnerRequestMethod(method))
+      return Effect.fail(
+        new ProviderClientOperationError({
+          cause: new Error(`${method} does not run on a member's computer.`),
+        }),
+      );
+    const sent = isDynamicRecord(params) ? withoutHomeValues(method, params) : params;
     const wait = timeoutMs ?? this.#timeoutMs;
     const threadId =
       typeof params === "object" && params !== null && "threadId" in params && typeof params.threadId === "string"
@@ -162,7 +171,7 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
         : null;
     return Effect.tryPromise({
       // The runner has its own timeout of `wait`; the host waits a little longer for the answer to come back.
-      try: () => this.#transport.call("request", { method, params, timeoutMs: wait }, wait + 15_000),
+      try: () => this.#transport.call("request", { method, params: sent, timeoutMs: wait }, wait + 15_000),
       catch: (error) => providerFailure(localError(this.provider, method, error, threadId)),
     }).pipe(Effect.flatMap((result) => Effect.try({ try: () => decoder(result), catch: providerFailure })));
   }

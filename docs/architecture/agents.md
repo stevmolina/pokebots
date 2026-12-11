@@ -890,7 +890,10 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   turn. It takes the optional runtime of `agent-thread-runtime-v1`. If the placement fails, the host discards the
   new thread.
 - **Limits.** An attachment of the home (an image or a file) is not available on the runner. The runner replaces it
-  with a short note. The model list that the menu shows is the home's list.
+  with a short note. The model list that the menu shows is the home's list. The handoff after a switch carries the
+  messages of the session, but not the tool steps of a session that ran on a runner, because the home cannot read
+  the provider history there. The runner's provider gets no MCP servers, so it uses only the OpenBot tools and its
+  own built-in tools. Voice and other methods outside a session do not run on a runner.
 
 `scripts/session-runner-e2e.ts`, `scripts/session-runner-switch-e2e.ts` and
 `scripts/session-runner-isolation-e2e.ts` test the runner, the switch and the isolation between servers. Run them

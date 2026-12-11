@@ -4,7 +4,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
-import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import {
   isSessionRunnerFailure,
   SESSION_RUNNER_CALL_EVENT,
@@ -98,7 +98,10 @@ function failure(kind: "stopped" | "timeout" | "refused" | "other", message: str
   return new SessionRunnerCallFailed({ kind, message });
 }
 
-function parseJson(text: string): unknown {
+/** A JSON value from the computer. The provider client of the session decodes it, as it does a local answer. */
+type RunnerPayload = DynamicRecord | readonly RunnerPayload[] | string | number | boolean | null | undefined;
+
+function parseJson(text: string): RunnerPayload {
   try {
     return JSON.parse(text);
   } catch {
@@ -202,7 +205,11 @@ export class SessionRunnerHost implements SessionRunnerPort {
     if (known && known.memberId !== memberId) return false;
     const live = this.#live.get(state.runnerId);
     if (!state.available) {
-      if (live && live.sessionId === sessionId) this.#offline(state.runnerId, sourceText("error.agent.runnerOffline", { machine: known?.name ?? state.machineName }));
+      if (live && live.sessionId === sessionId)
+        this.#offline(
+          state.runnerId,
+          sourceText("error.agent.runnerOffline", { machine: known?.name ?? state.machineName }),
+        );
       return true;
     }
     // A runner that comes back on another session (a reconnect) loses what waited on the old one.
@@ -249,7 +256,9 @@ export class SessionRunnerHost implements SessionRunnerPort {
         if (message.ok === true) pending.resolve(value);
         else
           pending.reject(
-            isSessionRunnerFailure(value) ? new SessionRunnerCallFailed(value) : failure("other", "The computer failed."),
+            isSessionRunnerFailure(value)
+              ? new SessionRunnerCallFailed(value)
+              : failure("other", "The computer failed."),
           );
         continue;
       }
@@ -326,6 +335,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
         const opened = decodeOpened(
           await this.#call(
             runOn,
+            input.agentId,
             sessionKey,
             "open",
             {
@@ -339,13 +349,25 @@ export class SessionRunnerHost implements SessionRunnerPort {
             OPEN_TIMEOUT_MS,
           ),
         );
+        // A member who joined later, or an access change, ends the session: the provider there stops.
+        const end = () => {
+          this.#post(runOn, sessionKey, "close", {});
+          const current = this.#sessions.get(key);
+          if (current?.sessionKey !== sessionKey) return;
+          this.#sessions.delete(key);
+          current.client.lost(sourceText("error.agent.runnerNotAllowed"));
+        };
         const client = new RemoteSessionClient({
           provider: input.provider,
           runnerId: runOn,
           opened,
           transport: {
-            call: (operation, payload, timeoutMs) => this.#call(runOn, sessionKey, operation, payload, timeoutMs),
+            call: (operation, payload, timeoutMs) => {
+              if (this.#notAllowed(runOn, input.agentId)) end();
+              return this.#call(runOn, input.agentId, sessionKey, operation, payload, timeoutMs);
+            },
             post: (operation, payload) => {
+              if (operation !== "close" && this.#notAllowed(runOn, input.agentId)) return end();
               this.#post(runOn, sessionKey, operation, payload);
               if (operation === "close") {
                 const current = this.#sessions.get(key);
@@ -387,6 +409,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
         decodePushed(
           await this.#call(
             runOn,
+            input.agentId,
             randomUUID(),
             "work-push",
             { agentId: input.agentId, threadId: input.threadId, branch: input.branch },
@@ -407,6 +430,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
         decodeFetched(
           await this.#call(
             runOn,
+            input.agentId,
             randomUUID(),
             "work-fetch",
             { agentId: input.agentId, threadId: input.threadId, remoteUrl: input.remoteUrl, branch: input.branch },
@@ -429,8 +453,15 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return { type: SESSION_RUNNER_CALL_EVENT, callId: randomUUID(), sessionKey, operation, payload: text };
   }
 
+  /** The runner's member may no longer use the agent there: another member joined, or access changed. */
+  #notAllowed(runnerId: string, agentId: string): boolean {
+    const known = this.#known.get(runnerId);
+    return !known || !this.#link?.agentsOnlyFor(known.memberId).includes(agentId);
+  }
+
   #call(
     runnerId: string,
+    agentId: string,
     sessionKey: string,
     operation: SessionRunnerOperation,
     payload: unknown,
@@ -444,14 +475,18 @@ export class SessionRunnerHost implements SessionRunnerPort {
         reject(failure("stopped", sourceText("error.agent.runnerOffline", { machine: name })));
         return;
       }
+      // Checked at each call, not only when the session opened.
+      if (this.#notAllowed(runnerId, agentId)) {
+        reject(failure("refused", sourceText("error.agent.runnerNotAllowed")));
+        return;
+      }
       const event = this.#event(sessionKey, operation, payload);
       if (!event) {
         reject(failure("other", "The request is too large for the computer."));
         return;
       }
       const timer = setTimeout(() => {
-        if (this.#pending.delete(event.callId))
-          reject(failure("timeout", `${name} did not answer in time.`));
+        if (this.#pending.delete(event.callId)) reject(failure("timeout", `${name} did not answer in time.`));
       }, timeoutMs);
       timer.unref?.();
       this.#pending.set(event.callId, { runnerId, resolve, reject, timer });
@@ -499,7 +534,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   #load(): void {
     if (!this.#storePath) return;
     try {
-      const value: unknown = JSON.parse(readFileSync(this.#storePath, "utf8"));
+      const value: RunnerPayload = JSON.parse(readFileSync(this.#storePath, "utf8"));
       if (!isDynamicRecord(value) || !Array.isArray(value.runners)) return;
       for (const entry of value.runners) {
         if (

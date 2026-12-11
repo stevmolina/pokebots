@@ -58,7 +58,7 @@ export const { runCauseEffect } = await import("../src/backend/effect-boundary")
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 export const { SessionRunnerHost: HostClass } = await import("../src/main/session-runner-host");
-export const { SessionRunnerClient: ClientClass } = await import("../src/main/session-runner-client");
+export const { SessionRunnerClient: ClientClass, serverRunnerId } = await import("../src/main/session-runner-client");
 export const { sessionWorkFolder } = await import("../src/main/session-runner-work");
 export const { sourceText } = await import("@pokebots/i18n/source");
 
@@ -442,7 +442,17 @@ export async function createHome(): Promise<Home> {
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
     });
-    const link: RunnerLink = { runnerId: options.runnerId, sessionId, workRoot, client, out, states, flags, created };
+    // The id the host knows: each server gets its own.
+    const link: RunnerLink = {
+      runnerId: serverRunnerId(options.runnerId, SERVER),
+      sessionId,
+      workRoot,
+      client,
+      out,
+      states,
+      flags,
+      created,
+    };
     links.set(sessionId, link);
     client.start();
     return link;

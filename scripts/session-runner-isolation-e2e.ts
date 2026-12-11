@@ -30,6 +30,7 @@ import {
   pass,
   root,
   runCauseEffect,
+  serverRunnerId,
   sessionWorkFolder,
   settle,
   sourceText,
@@ -42,6 +43,9 @@ const S1 = "server-one";
 const S2 = "server-two";
 const S3 = "server-three";
 const RUNNER = "runner-iso-0001";
+/** The ids that each server knows the runner by. */
+const ID1 = serverRunnerId(RUNNER, S1);
+const ID2 = serverRunnerId(RUNNER, S2);
 const AGENT = "agent-iso";
 const workRoot = join(root, "work");
 const cipher = { encrypt: (value: string) => Buffer.from(value), decrypt: (value: Buffer) => value.toString() };
@@ -139,7 +143,7 @@ try {
   assert.equal(states[S1]?.length, 0, "Nothing is announced while every switch is off.");
   await runCauseEffect(store.setSessionSharing(S1, true));
   client.reconcile();
-  await waitFor("host 1 to see the runner", () => hosts[S1].refusal(RUNNER, AGENT) === null);
+  await waitFor("host 1 to see the runner", () => hosts[S1].refusal(ID1, AGENT) === null);
   assert.deepEqual(
     states[S1]?.map((state) => state.available),
     [true],
@@ -159,11 +163,12 @@ try {
     ["home"],
     "Host 2 lists only its home.",
   );
-  assert.equal(hosts[S2].ownerOf(RUNNER), null);
-  assert.equal(hosts[S2].refusal(RUNNER, AGENT), sourceText("error.agent.runnerUnknown"));
-  assert.ok(
-    (await failureOf(hosts[S2].open(RUNNER, openInput("t-x")))).includes(sourceText("error.agent.runnerUnknown")),
-  );
+  assert.equal(hosts[S2].ownerOf(ID2), null);
+  // The id that server 1 knows is not the id of this computer on server 2.
+  assert.notEqual(ID1, ID2);
+  assert.equal(hosts[S2].refusal(ID1, AGENT), sourceText("error.agent.runnerUnknown"));
+  assert.equal(hosts[S2].refusal(ID2, AGENT), sourceText("error.agent.runnerUnknown"));
+  assert.ok((await failureOf(hosts[S2].open(ID2, openInput("t-x")))).includes(sourceText("error.agent.runnerUnknown")));
   assert.equal(
     hosts[S2].receive(MEMBER, sessionOf(S1), []),
     false,
@@ -189,7 +194,7 @@ try {
   pass("a call from the server whose switch is off is refused with kind 'refused' and starts nothing");
 
   // ---- sessions on S1 only, and folders under the server id ----
-  const c1 = await Effect.runPromise(hosts[S1].open(RUNNER, openInput("same-thread")));
+  const c1 = await Effect.runPromise(hosts[S1].open(ID1, openInput("same-thread")));
   assert.equal(created.count, 1);
   assert.equal(c1.workFolder, sessionWorkFolder(workRoot, S1, AGENT, "same-thread"));
   assert.ok(c1.workFolder.startsWith(join(workRoot, S1)));
@@ -202,8 +207,8 @@ try {
   // ---- S2 on as well ----
   await runCauseEffect(store.setSessionSharing(S2, true));
   client.reconcile();
-  await waitFor("host 2 to see the runner", () => hosts[S2].refusal(RUNNER, AGENT) === null);
-  const c2 = await Effect.runPromise(hosts[S2].open(RUNNER, openInput("same-thread")));
+  await waitFor("host 2 to see the runner", () => hosts[S2].refusal(ID2, AGENT) === null);
+  const c2 = await Effect.runPromise(hosts[S2].open(ID2, openInput("same-thread")));
   assert.equal(c2.workFolder, sessionWorkFolder(workRoot, S2, AGENT, "same-thread"));
   assert.notEqual(c2.workFolder, c1.workFolder, "The same session name gets a folder per server.");
   assert.ok(c2.workFolder.startsWith(join(workRoot, S2)) && !c2.workFolder.startsWith(join(workRoot, S1)));
@@ -226,8 +231,8 @@ try {
   );
   await waitFor("the S1 session to be lost on host 1", () => !c1.running);
   assert.equal(c2.running, true, "The S2 session still runs.");
-  await waitFor("host 1 to see the runner gone", () => hosts[S1].refusal(RUNNER, AGENT) !== null);
-  assert.equal(hosts[S2].refusal(RUNNER, AGENT), null, "Host 2 still sees the runner.");
+  await waitFor("host 1 to see the runner gone", () => hosts[S1].refusal(ID1, AGENT) !== null);
+  assert.equal(hosts[S2].refusal(ID2, AGENT), null, "Host 2 still sees the runner.");
   assert.equal(lastAvailable(S1), false);
   assert.equal(lastAvailable(S2), true);
   client.handleCall(S1, openEvent("after-stop", "again"));
@@ -235,7 +240,7 @@ try {
     outs[S1]?.find((message) => message.callId === "after-stop"),
   );
   assert.equal(JSON.parse(refused.payload).kind, "refused");
-  const again = await failureOf(hosts[S1].open(RUNNER, openInput("again")));
+  const again = await failureOf(hosts[S1].open(ID1, openInput("again")));
   assert.ok(again.length > 0);
   assert.deepEqual(
     client.sessions().map((session) => session.serverId),
@@ -248,8 +253,8 @@ try {
   client.resume(S1);
   await runCauseEffect(store.setSessionSharing(S2, false));
   client.reconcile();
-  await waitFor("host 1 to see the runner again", () => hosts[S1].refusal(RUNNER, AGENT) === null);
-  await waitFor("host 2 to see the runner gone", () => hosts[S2].refusal(RUNNER, AGENT) !== null);
+  await waitFor("host 1 to see the runner again", () => hosts[S1].refusal(ID1, AGENT) === null);
+  await waitFor("host 2 to see the runner gone", () => hosts[S2].refusal(ID2, AGENT) !== null);
   await waitFor("the S2 session to end", () => !c2.running);
   assert.deepEqual(client.sessions(), []);
   assert.equal(lastAvailable(S1), true);

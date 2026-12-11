@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ const NETWORK_ONLY = [
   "-c",
   "protocol.ssh.allow=always",
 ];
-const SCP_REMOTE = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+$/u;
+const SCP_REMOTE = /^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~/-]+$/u;
 
 /** An HTTPS or SSH remote address. A local path, `file:`, `ext::` and an option are refused. */
 export function isNetworkRemote(remoteUrl: unknown): remoteUrl is string {
@@ -30,7 +30,14 @@ export function isNetworkRemote(remoteUrl: unknown): remoteUrl is string {
   if (SCP_REMOTE.test(remoteUrl)) return true;
   try {
     const url = new URL(remoteUrl);
-    return (url.protocol === "https:" || url.protocol === "ssh:") && url.hostname !== "";
+    // No host that git could read as an option, and no query or fragment that could carry a token.
+    return (
+      (url.protocol === "https:" || url.protocol === "ssh:") &&
+      url.hostname !== "" &&
+      !url.hostname.startsWith("-") &&
+      url.search === "" &&
+      url.hash === ""
+    );
   } catch {
     return false;
   }
@@ -48,8 +55,10 @@ function withoutCredentials(remoteUrl: string): string | null {
   return url.toString();
 }
 
+/** A folder name for an id: readable, and with a short hash, so two ids never share a folder. */
 function safe(part: string): string {
-  return part.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 80) || "_";
+  const readable = part.replace(/[^A-Za-z0-9_-]/gu, "_").slice(0, 60) || "_";
+  return `${readable}-${createHash("sha256").update(part).digest("hex").slice(0, 8)}`;
 }
 
 /** The work folder of one session: `<root>/<server>/<agent>/<thread>`. */

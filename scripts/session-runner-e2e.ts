@@ -16,6 +16,7 @@ import {
   SESSION_RUNNER_CALL_EVENT,
   type SessionRunnerCallEvent,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { Effect } from "effect";
 import {
   createAgent,
   createHome,
@@ -46,13 +47,15 @@ const h = await createHome();
 let error: string | undefined;
 try {
   const runner = h.addRunner({ runnerId: RUNNER, machineName: MACHINE });
+  // The id that this server knows the runner by.
+  const RUNNER_ID = runner.runnerId;
   await waitFor(
     "the runner to announce itself",
     () => h.host.machines(MEMBER, "x").length === 1 || runner.states.length > 0,
   );
   const agent = await createAgent(h, "Runner Bot");
   await waitFor("the runner to be online", () =>
-    h.host.machines(MEMBER, agent.id).some((m) => m.id === RUNNER && m.online),
+    h.host.machines(MEMBER, agent.id).some((m) => m.id === RUNNER_ID && m.online),
   );
   const machines = h.host.machines(MEMBER, agent.id);
   assert.deepEqual(
@@ -68,7 +71,7 @@ try {
   // ---- a side thread that starts on the runner ----
   const homeTurns = turnLog().length;
   const task = await runCauseEffect(
-    h.service.startTask({ agentId: agent.id, text: "[turn:t1] Work on the runner.", runOn: RUNNER }),
+    h.service.startTask({ agentId: agent.id, text: "[turn:t1] Work on the runner.", runOn: RUNNER_ID }),
   );
   const answered = await waitFor("the thread answer", () =>
     h.service.readTask(agent.id, task.id).messages.find((message) => message.text === "Done: t1"),
@@ -88,7 +91,7 @@ try {
 
   const placements = h.service.listSessionPlacements(agent.id);
   assert.equal(placements.chat, null);
-  assert.deepEqual(placements.threads, [{ taskId: task.id, runOn: RUNNER }]);
+  assert.deepEqual(placements.threads, [{ taskId: task.id, runOn: RUNNER_ID }]);
   const stored = h.service.readTask(agent.id, task.id).messages.map((message) => message.text);
   assert.ok(
     stored.some((text) => text.includes("[turn:t1]")),
@@ -107,10 +110,10 @@ try {
 
   // ---- the own chat moves to the runner ----
   const moved = await runCauseEffect(
-    h.service.updateSessionPlacement({ agentId: agent.id, taskId: null, runOn: RUNNER }),
+    h.service.updateSessionPlacement({ agentId: agent.id, taskId: null, runOn: RUNNER_ID }),
   );
   assert.equal(moved.work, "not-git", "The home workspace is not a git repository.");
-  assert.deepEqual(h.service.listSessionPlacements(agent.id).chat, RUNNER);
+  assert.deepEqual(h.service.listSessionPlacements(agent.id).chat, RUNNER_ID);
   const chatTurn = await h.send(agent.id, "[turn:c1] Chat on the runner.");
   assert.equal(chatTurn.status, "completed", chatTurn.error ?? "");
   const c1 = turnLog().find((entry) => entry.tag === "c1");
@@ -131,7 +134,7 @@ try {
   // ---- refusals ----
   assert.equal(
     h.host.setState(OTHER_MEMBER, "session-intruder", {
-      runnerId: RUNNER,
+      runnerId: RUNNER_ID,
       available: true,
       machineName: "Evil",
       providers: ["claude"],
@@ -139,10 +142,10 @@ try {
     false,
     "Another member cannot take the id of a runner.",
   );
-  assert.equal(h.host.machines(MEMBER, agent.id).find((machine) => machine.id === RUNNER)?.name, MACHINE);
+  assert.equal(h.host.machines(MEMBER, agent.id).find((machine) => machine.id === RUNNER_ID)?.name, MACHINE);
   assert.equal(
     h.host.setState(OTHER_MEMBER, "session-intruder", {
-      runnerId: RUNNER,
+      runnerId: RUNNER_ID,
       available: false,
       machineName: "Evil",
       providers: [],
@@ -150,7 +153,7 @@ try {
     false,
     "Another member cannot set it unavailable.",
   );
-  assert.equal(h.host.refusal(RUNNER, agent.id), null, "The runner stays available.");
+  assert.equal(h.host.refusal(RUNNER_ID, agent.id), null, "The runner stays available.");
   pass("setState from another member for the same runnerId returns false and changes nothing");
 
   const OTHER_RUNNER = "runner-other-0001";
@@ -196,14 +199,14 @@ try {
   const before = { turns: turnLog().length, starts: startLog().length };
   assert.equal(
     h.host.setState(MEMBER, runner.sessionId, {
-      runnerId: RUNNER,
+      runnerId: RUNNER_ID,
       available: false,
       machineName: MACHINE,
       providers: ["claude"],
     }),
     true,
   );
-  assert.equal(h.host.machines(MEMBER, agent.id).find((machine) => machine.id === RUNNER)?.online, false);
+  assert.equal(h.host.machines(MEMBER, agent.id).find((machine) => machine.id === RUNNER_ID)?.online, false);
   const offlineText = sourceText("error.agent.runnerOffline", { machine: MACHINE });
   const offlineTurn = await h.send(agent.id, "[turn:o1] While offline.", task.id);
   assert.equal(offlineTurn.status, "failed", "A turn for an offline runner must fail.");
@@ -214,21 +217,21 @@ try {
   await settle();
   assert.equal(turnLog().length, before.turns, "Nothing ran while the runner was offline.");
   assert.equal(startLog().length, before.starts, "No provider process started on the home.");
-  assert.equal(h.service.listSessionPlacements(agent.id).chat, RUNNER, "The placement stays on the runner.");
+  assert.equal(h.service.listSessionPlacements(agent.id).chat, RUNNER_ID, "The placement stays on the runner.");
   pass("an offline runner fails the next turn with the offline sentence and runs nothing on the home");
 
   // ---- the runner comes back, then Stop ----
   runner.client.reconcile();
   assert.equal(
     h.host.setState(MEMBER, runner.sessionId, {
-      runnerId: RUNNER,
+      runnerId: RUNNER_ID,
       available: true,
       machineName: MACHINE,
       providers: ["claude"],
     }),
     true,
   );
-  await waitFor("the runner to be online again", () => h.host.refusal(RUNNER, agent.id) === null);
+  await waitFor("the runner to be online again", () => h.host.refusal(RUNNER_ID, agent.id) === null);
   const back = await h.send(agent.id, "[turn:b1] Back online.", task.id);
   assert.equal(back.status, "completed", back.error ?? "");
   assert.equal(turnLog().find((entry) => entry.tag === "b1")?.cwd, threadFolder);
@@ -260,7 +263,7 @@ try {
     1,
     "The stopped turn ran once and was not started again.",
   );
-  await waitFor("the host to know the runner is gone", () => h.host.refusal(RUNNER, agent.id) !== null);
+  await waitFor("the host to know the runner is gone", () => h.host.refusal(RUNNER_ID, agent.id) !== null);
   pass("Stop ends the running turn, the process and the session list, and the host sees the runner gone");
 
   // Later calls: the host cannot reach a stopped runner, and the runner refuses a call on its own.
@@ -299,12 +302,33 @@ try {
   // A stopped runner can be turned on again by the user.
   runner.flags.enabled = true;
   runner.client.resume(SERVER);
-  await waitFor("the runner to announce again", () => h.host.refusal(RUNNER, agent.id) === null);
+  await waitFor("the runner to announce again", () => h.host.refusal(RUNNER_ID, agent.id) === null);
   const resumed = await h.send(agent.id, "[turn:r2] After resume.", task.id);
   assert.equal(resumed.status, "completed", resumed.error ?? "");
   assert.equal(turnLog().find((entry) => entry.tag === "r2")?.cwd, threadFolder);
   releaseTurn();
   pass("turning the switch on again lets the runner take sessions again");
+
+  // Access that changes while a session is open ends it at the next call, not only at the next turn.
+  const openClient = h.host.client(RUNNER_ID, task.threadId ?? "");
+  assert.ok(openClient?.running, "The thread session is open on the runner.");
+  // Methods outside a session, such as the provider's sign-in or configuration, never reach the runner.
+  const outBefore = runner.out.length;
+  const refusedMethod = await Effect.runPromise(
+    openClient.request("config/read", { includeLayers: true }, (value) => value).pipe(Effect.flip),
+  );
+  assert.ok(String(refusedMethod.cause).includes("does not run on a member's computer"), String(refusedMethod.cause));
+  assert.equal(runner.out.length, outBefore, "The runner got no call.");
+  pass("a method outside a session is refused on the home");
+  h.agentIds.delete(agent.id);
+  const refusedCall = await Effect.runPromise(
+    openClient.request("thread/read", { threadId: "x" }, (value) => value).pipe(Effect.flip),
+  );
+  assert.ok(String(refusedCall.cause).includes(sourceText("error.agent.runnerNotAllowed")), String(refusedCall.cause));
+  await waitFor("the runner to close the session", () => runner.client.sessions().length === 0);
+  assert.equal(openClient.running, false, "The home sees the session end.");
+  h.agentIds.add(agent.id);
+  pass("an access change ends an open session at its next call");
 
   // The work folder stays under the server id and the session.
   assert.ok(threadFolder.startsWith(join(runner.workRoot, SERVER)));

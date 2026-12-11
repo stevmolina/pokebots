@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -33,6 +33,7 @@ import {
   RequestTimeoutError,
 } from "../backend/agent-client";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
+import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sanitizeRunnerRequest } from "./session-runner-params";
 import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-runner-work";
@@ -50,6 +51,8 @@ const logger = createOpenBotLogger("session-runner-client");
 const OUT_BODY_MAX_LENGTH = 800_000;
 const GOODBYE_TIMEOUT_MS = 2_000;
 const TOO_LARGE = "The answer is too large.";
+/** The most sessions of one server that run here at the same time. */
+const MAX_SESSIONS_PER_SERVER = 16;
 
 /** The id of this computer as a runner: a random UUID kept in `path`, the same for every server. */
 export function readOrCreateRunnerId(path: string): string {
@@ -71,6 +74,14 @@ export function readOrCreateRunnerId(path: string): string {
     // Another call wrote it first, or the file was unreadable: use what is there, else a single-run id.
     return read() ?? id;
   }
+}
+
+/**
+ * The id that one server knows this computer by. Each server gets its own, so the operator of one
+ * server cannot learn the id that another server uses, nor claim it there before the user does.
+ */
+export function serverRunnerId(runnerId: string, serverId: string): string {
+  return createHash("sha256").update(`${runnerId}\n${serverId}`).digest("base64url").slice(0, 32);
 }
 
 export const defaultSessionWorkRoot = (): string => join(homedir(), "Pokebots", "Sessions");
@@ -209,7 +220,7 @@ export class SessionRunnerClient {
     const flushes = [...this.#queues.values()].map((queue) => queue.flushing ?? Promise.resolve());
     const goodbyes = [...this.#announced].map((serverId) =>
       Effect.runPromise(
-        this.#options.send(serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(false)).pipe(
+        this.#options.send(serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(serverId, false)).pipe(
           Effect.timeoutOrElse({ duration: GOODBYE_TIMEOUT_MS, orElse: () => Effect.void }),
           Effect.catchCause(() => Effect.void),
         ),
@@ -228,9 +239,9 @@ export class SessionRunnerClient {
     return server?.enabled && server.supported && server.connected ? server : null;
   }
 
-  #stateBody(available: boolean) {
+  #stateBody(serverId: string, available: boolean) {
     return {
-      runnerId: this.#options.runnerId(),
+      runnerId: serverRunnerId(this.#options.runnerId(), serverId),
       available,
       machineName: this.#options.machineName().slice(0, SESSION_RUNNER_NAME_MAX_LENGTH),
       providers: this.#options
@@ -253,7 +264,7 @@ export class SessionRunnerClient {
       if (wanted) this.#announced.add(server.serverId);
       else this.#announced.delete(server.serverId);
       void Effect.runPromise(
-        this.#options.send(server.serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(wanted)).pipe(
+        this.#options.send(server.serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(server.serverId, wanted)).pipe(
           Effect.catch((failure) =>
             Effect.sync(() => {
               // Sent again at the next change or heartbeat.
@@ -481,8 +492,18 @@ export class SessionRunnerClient {
     const { provider, agentId, threadId } = payload;
     if (!server || !isAgentProvider(provider) || !isString(agentId) || !isString(threadId))
       return this.#fail(serverId, event, "other", "The session cannot start here.");
+    if ((this.#sessions.get(serverId)?.size ?? 0) >= MAX_SESSIONS_PER_SERVER && !this.#find(serverId, event.sessionKey))
+      return this.#fail(serverId, event, "refused", "Too many sessions of this server run on this computer.");
     const workFolder = this.#folder(serverId, agentId, threadId);
     await mkdir(workFolder, { recursive: true, mode: 0o700 });
+    // The user can press Stop while the folder is made.
+    if (!this.#allowed(serverId))
+      return this.#fail(
+        serverId,
+        event,
+        "refused",
+        "This computer does not let the bots of this server run sessions now.",
+      );
     // The same key opened again replaces the old client.
     const old = this.#find(serverId, event.sessionKey);
     if (old) {
@@ -550,9 +571,12 @@ export class SessionRunnerClient {
     const session = this.#find(serverId, event.sessionKey);
     if (!session) return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
     if (!isString(payload.method)) return this.#fail(serverId, event, "other", "The request has no method.");
-    const params = isDynamicRecord(payload.params)
-      ? sanitizeRunnerRequest(payload.method, payload.params, session.workFolder)
-      : payload.params;
+    // Only session methods run here: never the provider's sign-in, configuration or commands.
+    if (!isRunnerRequestMethod(payload.method))
+      return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
+    const raw = payload.params ?? {};
+    if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
+    const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
     if (session.running === 1) this.#emitSessions();
