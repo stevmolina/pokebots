@@ -37,6 +37,13 @@ export type UpdateCheckOutcome = {
 };
 
 /**
+ * The result of `UpdateAdapter.prepareInstall`. `ready`: the host made its backup copy fresh while
+ * the server served. `failed`: it did not, and the install still works. `unsupported`: this host
+ * does not prepare, and the install works as it did before.
+ */
+export type InstallPreparation = "ready" | "unsupported" | "failed";
+
+/**
  * The subset of electron-updater this service drives. Four behaviours of the installed version are
  * load bearing here, none of them public API, all verified against 6.8.11. Verify them again when
  * electron-updater changes:
@@ -76,6 +83,11 @@ export type UpdateAdapter = {
    * (`HostedUpdateAdapter.readyVersion`). Only an adapter that can tell has it.
    */
   readyVersion?: () => Promise<string | null>;
+  /**
+   * Makes the backup copy of the host fresh while the server still serves, before `quitAndInstall`
+   * (`HostedUpdateAdapter.prepareInstall`). Only an adapter whose host copies data has it.
+   */
+  prepareInstall?: () => Promise<InstallPreparation>;
 };
 
 export function createDisabledUpdateAdapter(): UpdateAdapter {
@@ -768,6 +780,29 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.restartFailed")) });
       }
     }).pipe(Effect.uninterruptible);
+  }
+
+  /**
+   * Lets the host of a VPS server copy its data before the server stops (`UpdateAdapter.prepareInstall`).
+   * It runs while the server serves, so it changes the message of the status and nothing else: the
+   * phase stays "ready", and no member sees a restart yet. A failed prepare is `failed`; the install
+   * then works as it did before. An adapter without a prepare answers `unsupported` at once.
+   */
+  prepareInstall(): Effect.Effect<InstallPreparation> {
+    return Effect.gen({ self: this }, function* () {
+      const prepare = this.#updater.prepareInstall?.bind(this.#updater);
+      if (!prepare || !this.#canInstall() || this.#installStarted || this.#managedByHost) return "unsupported";
+      const message = this.#status.message;
+      this.#setStatus({ message: sourceText("status.update.preparingBackup") });
+      const outcome = yield* Effect.promise(() =>
+        prepare().catch((error: unknown) => {
+          logger.warn("The update prepare failed.", toLogValue(error));
+          return "failed" as const;
+        }),
+      );
+      if (this.#status.phase === "ready" && !this.#installStarted) this.#setStatus({ message });
+      return outcome;
+    });
   }
 
   /**

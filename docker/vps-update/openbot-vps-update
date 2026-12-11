@@ -9,11 +9,26 @@
 #   build than the container, writes "<version> <commit> <commit time>" to status/staged.ready.
 # - The app writes an empty request file to the requests folder, which the container can write.
 #   openbot-vps-update.path sees it and runs `request` as root. `update-stage` stages now, and
+#   `update-prepare` makes the mirror fresh while the server still serves (see "Prepare" below).
 #   `update-install` also installs: it stops the container, copies the last changes of its data
 #   volume to the mirror, makes the container again from the staged image, and waits until it is
 #   online. When it does not come back, it restores the data from the mirror and the old image.
 #   An install takes the image that staged.ready names, without a new download, so the app installs
 #   the build that its update window shows.
+#
+# Prepare: the app writes `update-prepare` first, while it still serves clients. `request` then runs
+# one pre-copy when the mirror is older than MIRROR_INSTALL_SECONDS and reports in the status folder:
+# `state` says "preparing" while it runs, and `prepare` says "ready <time>" or "failed <time>" after
+# it. The app waits for that, checks again that no work runs, and only then shuts down and writes
+# `update-install`, which finds a fresh mirror and runs only the stopped final sync. A failed or
+# missing prepare does not stop the install: the old order (install request, then an inline
+# pre-copy) still works. `setup` writes the word "update-prepare-v1" to status/capabilities, after
+# the path unit watches the new request file. An app reads it to know that this script prepares.
+# An app without prepare writes only `update-install`, and this script treats it as before.
+#
+# The app does not exit while it waits for the host to stop it, and the host stops the container
+# itself (`docker stop --time 60`) once the mirror is ready. An install records in installs.log how
+# long the app was unavailable (`unavailableSeconds`), from the time of the install request file.
 #
 # The mirror is a copy of the data volume next to the backups. While a staged build waits, a
 # background job copies the volume to the mirror with rsync while the server runs ("pre-copy").
@@ -36,7 +51,8 @@
 #
 #   openbot-vps-update setup [--recreate]   Installs the units, folders and Compose file (as root).
 #   openbot-vps-update stage                Pulls and stages a newer build.
-#   openbot-vps-update request              Acts on the requests of the app (the path unit runs it).
+#   openbot-vps-update request              Acts on the requests of the app (the path unit runs it): stage,
+#                                           prepare or install.
 #   openbot-vps-update install              Installs the staged build now, as an Install in the app.
 #   openbot-vps-update precopy              Fills the mirror while the server runs (a background job).
 #   openbot-vps-update archive              Archives a stopped mirror (a background job).
@@ -95,6 +111,8 @@ MIRROR_REFRESH_SECONDS=${MIRROR_REFRESH_SECONDS:-21600}
 # An install runs one pre-copy first when the mirror is older than this. A younger mirror skips
 # it, and the final sync is the only copy. Both values can be set in the environment.
 MIRROR_INSTALL_SECONDS=${MIRROR_INSTALL_SECONDS:-600}
+# What setup writes to status/capabilities when this script and its path unit handle `update-prepare`.
+PREPARE_CAPABILITY=update-prepare-v1
 # The disk must keep this much free space after a copy to the mirror.
 MIRROR_MIN_FREE_BYTES=${MIRROR_MIN_FREE_BYTES:-1073741824}
 # A pull needs this much free space in PULL_SPACE_DIR, where Docker and containerd keep images. One
@@ -816,7 +834,7 @@ install_staged() {
 
   if [ "$result" = installed ]; then
     rm -f "$STATUS/staged.ready" "$HOST/staged-image" "$HOST/failed-image"
-    log "Installed $to in $(seconds $((t_online - t_stop))) s from stop to $([ "$online" = 1 ] && echo online || echo answering), $(seconds $((t_online - REQUEST_MS))) s from the request."
+    log "Installed $to in $(seconds $((t_online - t_stop))) s from stop to $([ "$online" = 1 ] && echo online || echo answering), $(seconds $((t_online - REQUEST_MS))) s from the request, $(seconds $((t_online - INSTALL_REQUEST_MS))) s unavailable (from the install request file)."
     # The image before the previous one has no use now. A tag or a container that still uses it keeps it.
     if [ -n "$old_previous" ] && [ "$old_previous" != "$running_id" ] && [ "$old_previous" != "$staged_id" ]; then
       "$DOCKER" image rm "$old_previous" >/dev/null 2>&1 || true
@@ -841,9 +859,9 @@ install_staged() {
   fi
   phases=$(printf '{"stop":%s,"finalSync":%s,"start":%s,"online":%s}' "$(seconds $((t_stopped - t_stop)))" \
     "$(seconds $((t_synced - t_stopped)))" "$(seconds $((t_started - t_synced)))" "$(seconds $((t_online - t_started)))")
-  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"phases":%s,"mirror":"%s"}\n' \
+  printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%s,"fromRequestSeconds":%s,"unavailableSeconds":%s,"phases":%s,"mirror":"%s"}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$from" "$to" "$result" "$(seconds $((t_online - t_stop)))" \
-    "$(seconds $((t_online - REQUEST_MS)))" "$phases" "$stamp" >>"$HOST/installs.log"
+    "$(seconds $((t_online - REQUEST_MS)))" "$(seconds $((t_online - INSTALL_REQUEST_MS)))" "$phases" "$stamp" >>"$HOST/installs.log"
   # The archive of the copy from before the install, in the background.
   exec 8>&-
   start_job archive
@@ -864,26 +882,84 @@ staged_ready() {
   ! { [ -f "$HOST/failed-image" ] && [ "$(cat "$HOST/failed-image")" = "$staged_id" ]; }
 }
 
-# The app writes `update-stage` or `update-install`. It waits while the request is there, then reads
-# the state, so the state comes first. The time of the state changes while the request runs.
+# The time of file $1 in milliseconds, from its metadata only: root never reads or follows a request
+# file. Prints nothing when it cannot tell.
+file_time_ms() {
+  local text
+  text=$(stat -c %y -- "$1" 2>/dev/null) || return 0
+  date -d "$text" +%s%3N 2>/dev/null || true
+}
+
+# Makes the mirror fresh while the server still serves, for an install that follows. The app asks for
+# it with `update-prepare` before it stops anything. Runs one pre-copy when the mirror is older than
+# MIRROR_INSTALL_SECONDS (the same rule as the install), then reports "ready <time>" or "failed <time>"
+# in status/prepare. It never fails the request: the install works without a prepare, with an inline
+# pre-copy while the app is stopped, as before.
+prepare_install() {
+  local started elapsed age outcome=failed
+  started=$(now_ms)
+  if ! staged_ready; then (stage 0) || true; fi
+  if staged_ready; then
+    consider_precopy install "$MIRROR_INSTALL_SECONDS"
+    age=$(mirror_age)
+    elapsed=$((($(now_ms) - started) / 1000))
+    # Fresh: it was young already, or this run just filled it.
+    if [ "$age" != never ] && { [ "$age" -lt "$MIRROR_INSTALL_SECONDS" ] || [ "$age" -le "$elapsed" ]; }; then
+      outcome=ready
+    fi
+  else
+    log "Prepare: there is no staged image to prepare for."
+  fi
+  set_state "$STATUS/prepare" "$outcome $(date +%s)"
+  log "Prepare $outcome in $(seconds $(($(now_ms) - started))) s. The server kept serving."
+  printf '{"at":"%s","result":"%s","seconds":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$outcome" \
+    "$(seconds $(($(now_ms) - started)))" >>"$HOST/prepares.log"
+}
+
+# The app writes `update-stage`, `update-prepare` or `update-install`. It waits while the request is
+# there, then reads the state, so the state comes first. The time of the state changes while the
+# request runs. A prepare reports its result in status/prepare after it removes status/state.
 # `request install` installs without a request file, so the path unit does not take it at the same time.
 request() {
-  local install=0 result=0 keeper
+  local install=0 prepare=0 result=0 keeper
   REQUEST_MS=$(now_ms)
+  INSTALL_REQUEST_MS=$REQUEST_MS
   lock
-  if [ "${1:-}" = install ] || [ -e "$REQUESTS/update-install" ] || [ -L "$REQUESTS/update-install" ]; then install=1; fi
-  if [ "$install" -eq 1 ]; then set_state "$STATUS/state" installing; else set_state "$STATUS/state" waiting; fi
-  rm -rf -- "$REQUESTS/update-stage" "$REQUESTS/update-install"
-  (while sleep 5; do touch -c "$STATUS/state"; done) >/dev/null 2>&1 &
+  if [ "${1:-}" = install ] || [ -e "$REQUESTS/update-install" ] || [ -L "$REQUESTS/update-install" ]; then
+    install=1
+    # The app is unavailable from its shutdown, which comes just before it writes this file. The file
+    # is older than this run when the script waited for the lock.
+    INSTALL_REQUEST_MS=$(file_time_ms "$REQUESTS/update-install")
+    INSTALL_REQUEST_MS=${INSTALL_REQUEST_MS:-$REQUEST_MS}
+    [ "$INSTALL_REQUEST_MS" -le "$REQUEST_MS" ] || INSTALL_REQUEST_MS=$REQUEST_MS
+  elif [ -e "$REQUESTS/update-prepare" ] || [ -L "$REQUESTS/update-prepare" ]; then
+    prepare=1
+  fi
+  if [ "$install" -eq 1 ]; then
+    set_state "$STATUS/state" installing
+  elif [ "$prepare" -eq 1 ]; then
+    # Before the request file goes, so the app never reads the result of an earlier prepare.
+    set_state "$STATUS/prepare" "running $(date +%s)"
+    set_state "$STATUS/state" preparing
+  else
+    set_state "$STATUS/state" waiting
+  fi
+  rm -rf -- "$REQUESTS/update-stage" "$REQUESTS/update-prepare" "$REQUESTS/update-install"
+  # The keeper must not hold the lock (fd 9): its `sleep` would outlive the request by up to 5 s, and
+  # the next request, an install after a prepare, would wait for it while the app is down.
+  (exec 9>&-; while sleep 5; do touch -c "$STATUS/state"; done) >/dev/null 2>&1 &
   keeper=$!
-  if [ "$install" -eq 1 ] && staged_ready; then
+  if [ "$prepare" -eq 1 ]; then
+    prepare_install
+  elif [ "$install" -eq 1 ] && staged_ready; then
     log "Installing the staged image $(cat "$HOST/staged-image") without a new download."
   else
     (stage $((1 - install))) || result=$?
   fi
   if [ "$install" -eq 1 ]; then
     if [ "$result" -eq 0 ] && [ -e "$STATUS/staged.ready" ]; then
-      # One live copy when the mirror is older than the short limit, then the stopped final sync.
+      # One live copy when the mirror is older than the short limit (a prepare made it fresh before,
+      # while the server served), then the stopped final sync.
       consider_precopy install "$MIRROR_INSTALL_SECONDS"
       (install_staged) || result=$?
     else
@@ -1012,6 +1088,10 @@ setup() {
 
   systemctl daemon-reload
   systemctl enable --now openbot-vps-update.path openbot-vps-update-stage.timer
+  # A running path unit keeps the files it watched before. Restart it, so that it also watches
+  # `update-prepare`, and only then tell the app that this host prepares.
+  systemctl restart openbot-vps-update.path
+  set_state "$STATUS/capabilities" "$PREPARE_CAPABILITY"
   log "Installed. The timer stages new images; Install in Server Settings > Updates installs them."
   if [ "$recreate" -eq 1 ]; then
     log "Making $CONTAINER_NAME again once, with the update folders. Clients reconnect."
@@ -1044,7 +1124,7 @@ main() {
     archive) archive_job ;;
     status) show_status ;;
     *)
-      sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'
       [ -z "$command" ] || exit 2
       ;;
   esac

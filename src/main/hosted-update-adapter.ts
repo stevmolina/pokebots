@@ -1,12 +1,12 @@
 import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { compareReleaseVersions, isNewerRelease, parseReleaseVersion } from "@pokebots/contracts/release-version";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import { fetchLatestLinuxRelease } from "./host-release-service";
-import type { UpdateAdapter, UpdateCancellationToken, UpdateCheckOutcome } from "./update-service";
+import type { InstallPreparation, UpdateAdapter, UpdateCancellationToken, UpdateCheckOutcome } from "./update-service";
 
 /** The path unit that starts `openbot-hosted-update request`. Without it, no request is acted on. */
 export const HOSTED_UPDATE_TRIGGER = "/etc/systemd/system/openbot-update-request.path";
@@ -19,7 +19,28 @@ export interface HostedUpdatePaths {
   readonly state: string;
   /** The version of a complete staged release. */
   readonly stagedReady: string;
+  /** The host lists here what it can do. A host with the word `update-prepare-v1` prepares an install. */
+  readonly capabilities?: string;
+  /** The host writes "ready <time>" or "failed <time>" here when it ends a prepare request. */
+  readonly prepareResult?: string;
 }
+
+/** The word in the capabilities file of a host that handles `update-prepare` (`openbot-vps-update setup`). */
+export const PREPARE_CAPABILITY = "update-prepare-v1";
+
+/**
+ * The longest time that a prepare can take. A pre-copy of a large volume takes minutes (448 s on
+ * the Personal VPS). It is below the 45 minutes that the host allows a whole request.
+ */
+export const PREPARE_WAIT_MS = 30 * 60_000;
+
+/**
+ * How long a container server stays up while it waits for its host to stop it after it asked for an
+ * install. The host stops the container itself, after the backup copy. A process that exited at the
+ * old limit of 5 minutes was started again by Docker on the old build while the host still copied. This
+ * limit only frees a server whose host never answered. It equals the time that the host allows a request.
+ */
+export const CONTAINER_INSTALL_TIMEOUT_MS = 45 * 60_000;
 
 /** The runtime directory of openbot.service (`RuntimeDirectory=openbot`). */
 export const HOSTED_RUNTIME_DIRECTORY = "/run/openbot";
@@ -38,6 +59,8 @@ export const CONTAINER_UPDATE_PATHS: HostedUpdatePaths = {
   requests: "/var/lib/openbot-update/requests",
   state: "/var/lib/openbot-update/status/state",
   stagedReady: "/var/lib/openbot-update/status/staged.ready",
+  capabilities: "/var/lib/openbot-update/status/capabilities",
+  prepareResult: "/var/lib/openbot-update/status/prepare",
 };
 
 /** The host writes this file when its path unit acts on the requests of the container. */
@@ -136,6 +159,8 @@ interface HostedUpdateOptions {
   imageBuild?: ServerImageBuild;
   /** The longest time that a check waits for the host to stage. */
   checkWaitMs?: number;
+  /** The longest time that a prepare waits for the host. */
+  prepareWaitMs?: number;
 }
 
 type HostedUpdateEvents = {
@@ -162,9 +187,11 @@ class RequestCancellation implements UpdateCancellationToken {
  * UpdateService drives this as it drives electron-updater, so its deadlines apply. While root works,
  * the time of the state file changes, and each change is a progress event. When root stops without
  * a staged release, or never takes the request, the download fails. An install request has no
- * answer: shutdown preparation exits OpenBot after its deadline, and when root did not take the
- * request, systemd starts the same release again. Each start of openbot.service starts the path
- * unit, so this happens only when an administrator stopped it.
+ * answer: root stops this process itself, and when root did not take the request, shutdown
+ * preparation exits OpenBot after its deadline and systemd or Docker starts the same release again.
+ * Each start of openbot.service starts the path unit, so this happens only when an administrator
+ * stopped it. A container server waits `CONTAINER_INSTALL_TIMEOUT_MS`, because its host copies the
+ * data before it stops the container, and an earlier exit restarted the old build in the middle.
  */
 export class HostedUpdateAdapter implements UpdateAdapter {
   allowPrerelease = false;
@@ -250,6 +277,39 @@ export class HostedUpdateAdapter implements UpdateAdapter {
    */
   async readyVersion(): Promise<string | null> {
     return this.#options.imageBuild ? this.#stagedVersion() : null;
+  }
+
+  /**
+   * Asks the host to make its backup copy fresh now, while this server still serves. The host runs
+   * the pre-copy that an install would run after the server stopped, and reports in the status
+   * folder. Waits for the answer, at most `prepareWaitMs`. A host that has no `update-prepare-v1`
+   * capability, such as one that runs an older script, is `unsupported`: the caller installs as
+   * before. A request that the host does not take in time is removed, so that it cannot run after
+   * the install request.
+   */
+  async prepareInstall(): Promise<InstallPreparation> {
+    const { capabilities, prepareResult, state, requests } = this.#paths;
+    if (!this.#options.imageBuild || !capabilities || !prepareResult) return "unsupported";
+    const listed = await readFile(capabilities, "utf8").then(
+      (text) => text.split(/\s+/u),
+      (): string[] => [],
+    );
+    if (!listed.includes(PREPARE_CAPABILITY)) return "unsupported";
+    const request = join(requests, "update-prepare");
+    await writeFile(request, "", { mode: 0o600 });
+    const deadline = Date.now() + (this.#options.prepareWaitMs ?? PREPARE_WAIT_MS);
+    while (Date.now() < deadline) {
+      await delay(this.#options.pollIntervalMs ?? 2_000);
+      // Root removes the request after it wrote "running", and the state when it is done.
+      if ((await this.#exists(request)) || (await this.#exists(state))) continue;
+      const result = await readFile(prepareResult, "utf8").then(
+        (text) => text.trim().split(/\s+/u)[0],
+        () => "",
+      );
+      return result === "ready" ? "ready" : "failed";
+    }
+    await rm(request, { force: true });
+    return "failed";
   }
 
   /** Root stops this process when it takes the request. */
