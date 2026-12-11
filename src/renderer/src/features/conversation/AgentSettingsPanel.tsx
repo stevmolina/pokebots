@@ -63,6 +63,7 @@ import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-s
 import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesSettings";
 import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
+import { isServerAwayError } from "../servers/server-away";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
@@ -147,6 +148,13 @@ interface AgentSettingsPanelProps
   skillsMarketplaceOpen?: boolean | undefined;
   /** Another page of the window covers the conversation. */
   workspaceCovered?: boolean | undefined;
+  /**
+   * Whether the joined server is connected. While it is away, the profiles are not loaded yet, so they
+   * load again when it is back, without an alert. Absent: the server is always reachable.
+   */
+  serverOnline?: boolean | undefined;
+  /** Changes with each connection of the server, so a reconnect reads the profiles again. */
+  connectionSequence?: number | undefined;
   /** The shared data lives on the computer that runs the agents. A joined server shows it to an admin only. */
   tablesVisible?: boolean | undefined;
   /** Names the agent that keeps each set of records. Threaded like `customProviders`, for the same reason. */
@@ -272,13 +280,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       calls: props.browserProfileCalls,
       agentId: props.agent.id,
       local: props.localHost === true,
+      online: props.serverOnline !== false,
+      // Read again at each new connection of the server.
+      sequence: props.connectionSequence,
     }),
-    ({ store, calls, agentId, local }) => {
+    ({ store, calls, agentId, local, online }) => {
       // A read that an earlier agent or server started does not show.
       ++choiceRequest;
       setHostChoice(undefined);
-      if (!store || !calls) return;
-      const failed = (error: unknown) => actionToast.error(errorMessage(error, t("browser.profiles.loadFailed")));
+      if (!store || !calls || !online) return;
+      // A server that is away, or restarts into an update, is not an error: the read loads when it is
+      // back. A real error shows once, also when both reads fail with it.
+      let reported = false;
+      const failed = (error: unknown) => {
+        if (isServerAwayError(error) || reported) return;
+        reported = true;
+        actionToast.error(errorMessage(error, t("browser.profiles.loadFailed")));
+      };
       const readChoice = (report: (error: unknown) => void) => {
         const request = ++choiceRequest;
         calls

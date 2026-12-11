@@ -138,6 +138,7 @@ import type { CentralAuthOperationError } from "./central-auth-effects";
 import { ComputerActivityReport } from "./computer-activity-report";
 import { contentDispositionFileName } from "./content-disposition";
 import type { HostedServerDesktopService } from "./hosted-server-service";
+import { PlannedRestartWindow } from "./planned-restart-window";
 import type { PreferenceFileFailure } from "./preference-file";
 import {
   decodeAgentNotificationLevelsFromHost,
@@ -361,6 +362,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #duplicateIds = retryOperationIds(randomUUID);
   /** When Signal first missed each host that restarts into an update. */
   readonly #hostRestartAway = new Map<string, number>();
+  /** The planned restart of each host, which lasts through a short return on the old build. */
+  readonly #plannedRestarts = new PlannedRestartWindow();
   readonly #webrtcTransport: TeamWebRtcClientTransport | null;
   readonly #getLocalHostId: () => string | null;
   /** From the last host list. Null before one, or when this computer hosts nothing that the account lists. */
@@ -544,7 +547,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         this.#connectTrace?.hostedStart(serverId, Math.max(0, Date.now() - hostedStartAt));
       this.#clearHostedStart(serverId);
       this.#hostedStartExpired.delete(serverId);
+      // A host that restarted into an update can be back on the old build for a while. It says nothing
+      // more, so the notice stays until the build changes.
+      const plannedRestart = this.#plannedRestarts.onConnected(serverId);
       this.#connections.markConnected(serverId);
+      if (plannedRestart) this.#connections.setHostRestart(serverId, plannedRestart);
       const server = this.#store.find(serverId);
       const capabilityRead = server ? this.#connections.startCapabilityRead(serverId) : null;
       this.#emitChanged();
@@ -564,6 +571,15 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 ),
               );
             this.#connectTrace?.mark(serverId, "compatibility");
+            if (
+              plannedRestart &&
+              !this.#plannedRestarts.onBuild(
+                serverId,
+                this.#connections.statusFor(serverId).compatibility?.hostAppVersion ?? null,
+              ) &&
+              this.#connections.setHostRestart(serverId, null)
+            )
+              this.#emitChanged();
             if (capabilityRead === null) this.#emitChanged();
             yield* Effect.all(
               [
@@ -3165,11 +3181,19 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#hostRestartAway.set(serverId, since);
     if (now - since < HOST_RESTART_RETRY_MS) return true;
     this.#hostRestartAway.delete(serverId);
+    this.#plannedRestarts.end(serverId);
     if (this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
     return false;
   }
 
   #applyHostRestart(serverId: string, { state, version }: HostRestartEvent): void {
+    if (state === "restarting")
+      this.#plannedRestarts.announce(
+        serverId,
+        this.#connections.statusFor(serverId).compatibility?.hostAppVersion ?? null,
+        version,
+      );
+    else this.#plannedRestarts.end(serverId);
     if (this.#connections.setHostRestart(serverId, state === "none" ? null : { state, version })) this.#emitChanged();
   }
 

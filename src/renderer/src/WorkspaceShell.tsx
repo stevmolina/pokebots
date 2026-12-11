@@ -220,7 +220,8 @@ export function WorkspaceShell(props: {
   // is already translated.
   const connectionFailure = () => {
     // A host that restarts into an update drops the connection on purpose. That error is not news.
-    if (activeServer()?.hostRestart?.state === "restarting") return null;
+    // Once it is connected again, a failure is real and shows.
+    if (activeServer()?.hostRestart?.state === "restarting" && activeServer()?.state !== "online") return null;
     const issue = activeServer()?.issue;
     if (issue) return { message: sourceText(issue.message), reference: issue.reference ?? null };
     return scope.connection.failed ? scope.connection.failure : null;
