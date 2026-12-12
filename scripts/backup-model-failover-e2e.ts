@@ -1270,6 +1270,49 @@ try {
     return { taskId: task.id, threadId: snapshot.threadId };
   });
 
+  for (const text of ["usage-work", "usage-chain-empty"]) {
+    await check(
+      `a thread on its own model that a usage limit refuses moves along the backup order (${text})`,
+      async () => {
+        await restart();
+        const agent = await createCodex(`Pinned ${text}`, automaticBackups);
+        const before = turns().length;
+        // The thread picked Claude's default model for itself, which is the first model of the order.
+        const task = await runCauseEffect(
+          service.startTask({
+            agentId: agent.id,
+            text,
+            runtime: { provider: "claude", model: PRIMARY, reasoningEffort: agentOf(agent.id).reasoningEffort },
+          }),
+        );
+        const answered = () => service.readTask(agent.id, task.id).messages.some((message) => message.text === "Done.");
+        await waitFor("the thread to complete on the next backup", answered);
+        assert.deepEqual(
+          turns()
+            .slice(before)
+            .map((turn) => turn.model),
+          [PRIMARY, BACKUP],
+          "The thread ran on its own model, was refused, and ran on the next backup.",
+        );
+        const read = service.listTasks(agent.id).tasks.find((one) => one.id === task.id);
+        assert.equal(read?.runtime?.model, BACKUP, "The thread's own model is now the backup.");
+        assert.equal(agentOf(agent.id).model, CODEX_MODEL, "The agent keeps its own model.");
+        const notes = service
+          .readTask(agent.id, task.id)
+          .messages.filter((message) => message.itemType === MODEL_SWITCH_ITEM_TYPES["usage-limit"])
+          .map((message) => message.text);
+        assert.deepEqual(notes, [sourceText("status.agent.modelSwitchedForLimit", { model: modelName(BACKUP) })]);
+        assert.notEqual(read?.outcome, "failed", "The thread did not fail.");
+        // The next message goes to the model that the thread moved to.
+        const next = turns().length;
+        await runCauseEffect(service.sendMessage({ agentId: agent.id, taskId: task.id, text: "once more" }));
+        await waitFor("the next message to run", () => turns().length > next);
+        assert.equal(turns()[next]?.model, BACKUP, "The next message runs on the new model.");
+        return { notes };
+      },
+    );
+  }
+
   for (const mode of ["unreadable", "slow-history"]) {
     await check(`unavailable ${mode} history does not block continuation`, async () => {
       await restart();

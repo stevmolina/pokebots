@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot } from "@pokebots/contracts/ipc";
+import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@pokebots/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -55,6 +55,9 @@ export interface UsageLimitKey {
   accountId: string | null;
   model: string;
 }
+
+/** The provider and account that a side thread with its own provider runs on. */
+export type ThreadAccount = Pick<UsageLimitKey, "provider" | "accountId">;
 
 interface ProviderFailure extends UsageLimitKey {
   /** Epoch milliseconds when the hold ends. */
@@ -120,6 +123,14 @@ export class UsageLimitGate {
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+  }
+
+  /**
+   * Whether a limit holds the runtime of `agent` as given. A side thread with its own provider and
+   * model asks it with the agent as the thread runs it, so the agent's own limit does not hold the thread.
+   */
+  holdsRuntime(agent: AgentSummary): boolean {
+    return this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
   }
 
   /**
@@ -269,19 +280,21 @@ export class UsageLimitGate {
 
   /**
    * The plan refused a turn of this agent. `resetsAt` is in epoch seconds. `model` is the one the
-   * turn ran on; the agent's current model when null.
+   * turn ran on; the agent's current model when null. `on` is the provider account of a side thread
+   * that runs on its own provider; the agent's own when null.
    */
   readonly reached = Effect.fn("UsageLimitGate.reached")(function* (
     this: UsageLimitGate,
     agentId: string,
     resetsAt: number | null,
     model: string | null = null,
+    on: ThreadAccount | null = null,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const provider = providerForAgent(agent);
+    const provider = on?.provider ?? providerForAgent(agent);
     const turnModel = model ?? agent.model;
-    const accountId = accountOf(agent);
+    const accountId = on ? on.accountId : accountOf(agent);
     const key = limitKey(provider, accountId, turnModel);
     const limit = this.#limits.get(key) ?? {
       provider,
@@ -326,11 +339,12 @@ export class UsageLimitGate {
     this: UsageLimitGate,
     agentId: string,
     model: string | null = null,
+    on: ThreadAccount | null = null,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const provider = providerForAgent(agent);
-    const key = limitKey(provider, accountOf(agent), model ?? agent.model);
+    const provider = on?.provider ?? providerForAgent(agent);
+    const key = limitKey(provider, on ? on.accountId : accountOf(agent), model ?? agent.model);
     this.#readReleased.delete(key);
     if (this.#limits.has(key)) yield* this.#release(key);
     if (this.#failures.has(key)) yield* this.#releaseFailure(key);

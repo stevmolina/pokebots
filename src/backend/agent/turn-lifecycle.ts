@@ -33,7 +33,7 @@ import { userErrorMessage } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { threadRuntime } from "../agent-tasks/thread-runtime";
+import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
@@ -103,9 +103,11 @@ import {
 } from "./subagent-updates";
 import { shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-file-history";
 import {
+  agentProviderAccount,
   isNonActionableCodexWarning,
   isToolItem,
   openBotTool,
+  providerForAgent,
   refusedSessionFailure,
   type ToolUsageSignal,
   toolActivity,
@@ -118,7 +120,7 @@ import {
 } from "./thread-items";
 import { TurnTraces, traceMessage } from "./turn-traces";
 import { collectProviderUsage } from "./usage-collection";
-import { USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
+import { type ThreadAccount, USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
 
 const logger = createOpenBotLogger("turn-lifecycle");
 /** The retry of one turn after which the user gets a notice. A single retry is a normal network error. */
@@ -1271,15 +1273,28 @@ export class TurnLifecycle {
 
   /**
    * A side thread with its own provider, model or effort does not move its agent to a backup model, and
-   * a usage limit on its model does not hold the agent: the limit gate and the backup order are the
-   * agent's, and they key on the agent's provider and model. The turn of such a thread fails with the
-   * provider's text, and the person picks another model for that thread or returns it to the agent.
+   * a usage limit on its model does not hold the agent. A provider error on such a thread fails its turn
+   * with the provider's text. A plan limit holds the thread: the gate keeps the limit for the
+   * provider account and model that the thread ran on (`#limitedRuntime`), and the drain moves the
+   * thread's own model along the agent's backup order (`AgentService.#threadLimitMove`).
    */
   #threadOwnsRuntime(agentId: string, threadId: string | null | undefined): boolean {
     return (
       threadId != null &&
       threadRuntime(this.#store.database, this.#conversation.publicThreadId(agentId, threadId)) !== null
     );
+  }
+
+  /**
+   * The provider account that a thread with its own runtime runs on, for the limit gate, or null for
+   * a thread that follows its agent: the gate then reads the agent's own.
+   */
+  #limitedRuntime(agentId: string, threadId: string | null | undefined): ThreadAccount | null {
+    if (!this.#threadOwnsRuntime(agentId, threadId)) return null;
+    const agent = this.#store.get(agentId);
+    if (!agent) return null;
+    const own = agentForThread(this.#store.database, agent, this.#conversation.publicThreadId(agentId, threadId ?? ""));
+    return { provider: providerForAgent(own), accountId: agentProviderAccount(own) };
   }
 
   #mayFailOver(agentId: string, threadId: string | null | undefined): boolean {
@@ -1781,8 +1796,7 @@ export class TurnLifecycle {
       case USAGE_LIMIT_METHOD: {
         const turnId = getString(params, "turnId");
         const resetsAt = isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null;
-        if (turnId && this.#runningTurns.has(turnId) && !this.#threadOwnsRuntime(agentId ?? "", threadId))
-          this.#limitedTurns.set(turnId, resetsAt);
+        if (turnId && this.#runningTurns.has(turnId)) this.#limitedTurns.set(turnId, resetsAt);
         return;
       }
       case "error":
@@ -1869,14 +1883,7 @@ export class TurnLifecycle {
           const planLimit =
             isPlanLimitDiagnostic(message) ||
             (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message));
-          const ownRuntime = agentId !== undefined && this.#threadOwnsRuntime(agentId, threadId);
-          if (
-            planLimit &&
-            !ownRuntime &&
-            notification.method === "error" &&
-            errorTurnId &&
-            this.#runningTurns.has(errorTurnId)
-          ) {
+          if (planLimit && notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
             // Cline has no usage reading and names the wait only in its text: "The limit resets in 8h
             // 30m" (#10674). With no reset, the hold lets one turn try again each 15 minutes. A provider
             // with a reading gets the exact reset from it. The text rounds down to the minute.
@@ -1911,7 +1918,7 @@ export class TurnLifecycle {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
           // A thread shows no usage notice, so its failed turn keeps the provider's text (#5220). A turn
           // that a plan limit holds waits in the queue for the reset, so it has not failed.
-          const held = !ownRuntime && (planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId)));
+          const held = planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId));
           const taskId =
             !held && notification.method === "error" && agentId && threadId
               ? this.#taskForThread(agentId, threadId)
@@ -2594,7 +2601,7 @@ export class TurnLifecycle {
           if (launch && !launch.stopping && resumed.continuations.has(launch.delivery.delivery.id))
             this.#backgroundLaunches.delete(snapshot.threadId);
         }
-        yield* this.#usageLimits.reached(agentId, resetsAt, model);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, this.#limitedRuntime(agentId, threadId));
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -2609,7 +2616,7 @@ export class TurnLifecycle {
           running?.failureReports,
         );
         // After the requeue, so a routine set to skip finds its run back in the queue.
-        yield* this.#usageLimits.reached(agentId, resetsAt, model);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, this.#limitedRuntime(agentId, threadId));
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -2651,8 +2658,9 @@ export class TurnLifecycle {
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
       else if (compactionFailure && status === "failed" && !failover)
         this.#showFailoverError(agentId, threadId, compactionFailure);
-      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model);
-      else if (status === "completed") yield* this.#usageLimits.completed(agentId, model);
+      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model, this.#limitedRuntime(agentId, threadId));
+      else if (status === "completed")
+        yield* this.#usageLimits.completed(agentId, model, this.#limitedRuntime(agentId, threadId));
       // After the limit is recorded, so the channel does not assign the task to this agent again
       // before the reset. A channel that took the task back ends this turn as interrupted.
       let requeued = repeatable && channelTurn;
