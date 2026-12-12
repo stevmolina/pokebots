@@ -546,7 +546,8 @@ export class DrainScheduler {
     if (!this.#routines.mayDrain(agentId)) return "routine";
     // A side thread with its own provider and model waits for a limit on that model, not for the agent's.
     if (ownTaskId !== null && laneAgent && this.#threadOwnsRuntime(ownTaskId)) {
-      if (this.#usageLimits.holdsRuntime(laneAgent)) return "usage-limit";
+      // Only an agent that switches without asking holds its thread; the others' threads fail as before.
+      if (laneAgent.backupModels?.automatic && this.#usageLimits.holdsRuntime(laneAgent)) return "usage-limit";
     } else if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
     return null;
   }
@@ -920,6 +921,13 @@ export class DrainScheduler {
       }
       // One message from the user lets one turn try a limit, so the other lanes stay held.
       this.#usageLimits.tryStarted(agentId);
+      if (taskId !== null && laneTaskId({ agentId, taskId }) !== null) {
+        const owner = this.#store.list().find((candidate) => candidate.id === agentId);
+        if (owner)
+          this.#usageLimits.runtimeTryStarted(
+            agentForThread(this.#store.database, owner, this.#tasks.threadId(taskId)),
+          );
+      }
       yield* this.startDelivery(context, planNote ?? undefined);
     }).pipe(
       Effect.ensuring(
@@ -1030,6 +1038,8 @@ export class DrainScheduler {
     let requestedModel: string | null = null;
     // The provider account of a thread with its own runtime, which a plan limit of this start belongs to.
     let requestedRuntime: ThreadAccount | null = null;
+    // A thread with its own model whose agent has no automatic backups fails at a limit, with the provider's text.
+    let failsAtLimit = false;
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1065,6 +1075,7 @@ export class DrainScheduler {
       // Once for the turn: its process, its session and its sandbox roots read the result.
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
+      failsAtLimit = ownRuntime && !agent.backupModels?.automatic;
       requestedRuntime = ownRuntime
         ? { provider: providerForAgent(agent), accountId: agentProviderAccount(agent) }
         : null;
@@ -1615,7 +1626,7 @@ export class DrainScheduler {
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
           // A spent plan window refused the start, so nothing ran. The messages wait for the reset, and
           // a channel task goes back to its channel, so that its assignment does not reserve the host.
-          if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
+          if (!messagingDelivery && !failsAtLimit && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);

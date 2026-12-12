@@ -117,6 +117,8 @@ export class UsageLimitGate {
   readonly #failures = new Map<string, ProviderFailure>();
   /** The agents that may start one turn while a limit or a provider error holds their model, with its key. */
   readonly #tries = new Map<string, string>();
+  /** The limit keys that a message to a side thread with its own model lets one turn try. */
+  readonly #runtimeTries = new Set<string>();
   /** The limits that a reading ended before the reset a refusal named, with that reset in epoch seconds. */
   readonly #readReleased = new Map<string, number>();
 
@@ -174,7 +176,19 @@ export class UsageLimitGate {
    * model asks it with the agent as the thread runs it, so the agent's own limit does not hold the thread.
    */
   holdsRuntime(agent: AgentSummary): boolean {
-    return this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+    const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
+    return this.#limits.has(key) && !this.#runtimeTries.has(key);
+  }
+
+  /** The user sent a message to a thread on this runtime: one turn may try a limit that holds it. */
+  retryRuntime(agent: AgentSummary): void {
+    const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
+    if (this.#limits.has(key)) this.#runtimeTries.add(key);
+  }
+
+  /** A turn of a thread on this runtime starts, so its try ends. */
+  runtimeTryStarted(agent: AgentSummary): void {
+    this.#runtimeTries.delete(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
   }
 
   /**
@@ -417,6 +431,7 @@ export class UsageLimitGate {
     for (const failure of this.#failures.values()) clearTimeout(failure.timer);
     this.#failures.clear();
     this.#tries.clear();
+    this.#runtimeTries.clear();
     this.#readReleased.clear();
     this.#announced.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -520,6 +535,7 @@ export class UsageLimitGate {
     if (!limit) return;
     if (limit.timer) clearTimeout(limit.timer);
     this.#limits.delete(key);
+    this.#runtimeTries.delete(key);
     this.#persist();
     for (const [agentId, tryKey] of this.#tries) if (tryKey === key) this.#tries.delete(agentId);
     if (reset && ![...this.#limits.values()].some((other) => other.provider === limit.provider))

@@ -1297,6 +1297,14 @@ export class TurnLifecycle {
     return { provider: providerForAgent(own), accountId: agentProviderAccount(own) };
   }
 
+  /**
+   * Whether a plan limit holds the turn. A thread with its own model is held only when its agent switches
+   * without asking; otherwise its turn fails with the provider's text.
+   */
+  #heldAtLimit(agentId: string, threadId: string | null | undefined): boolean {
+    return !this.#threadOwnsRuntime(agentId, threadId) || this.#store.get(agentId)?.backupModels?.automatic === true;
+  }
+
   #mayFailOver(agentId: string, threadId: string | null | undefined): boolean {
     return !this.#threadOwnsRuntime(agentId, threadId) && this.#hooks.mayFailOver(agentId);
   }
@@ -1796,7 +1804,8 @@ export class TurnLifecycle {
       case USAGE_LIMIT_METHOD: {
         const turnId = getString(params, "turnId");
         const resetsAt = isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null;
-        if (turnId && this.#runningTurns.has(turnId)) this.#limitedTurns.set(turnId, resetsAt);
+        if (turnId && this.#runningTurns.has(turnId) && this.#heldAtLimit(agentId ?? "", threadId))
+          this.#limitedTurns.set(turnId, resetsAt);
         return;
       }
       case "error":
@@ -1883,7 +1892,14 @@ export class TurnLifecycle {
           const planLimit =
             isPlanLimitDiagnostic(message) ||
             (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message));
-          if (planLimit && notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
+          const holds = this.#heldAtLimit(agentId ?? "", threadId);
+          if (
+            planLimit &&
+            holds &&
+            notification.method === "error" &&
+            errorTurnId &&
+            this.#runningTurns.has(errorTurnId)
+          ) {
             // Cline has no usage reading and names the wait only in its text: "The limit resets in 8h
             // 30m" (#10674). With no reset, the hold lets one turn try again each 15 minutes. A provider
             // with a reading gets the exact reset from it. The text rounds down to the minute.
@@ -1918,7 +1934,7 @@ export class TurnLifecycle {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
           // A thread shows no usage notice, so its failed turn keeps the provider's text (#5220). A turn
           // that a plan limit holds waits in the queue for the reset, so it has not failed.
-          const held = planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId));
+          const held = holds && (planLimit || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId)));
           const taskId =
             !held && notification.method === "error" && agentId && threadId
               ? this.#taskForThread(agentId, threadId)

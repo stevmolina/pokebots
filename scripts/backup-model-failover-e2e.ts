@@ -1316,6 +1316,34 @@ try {
     );
   }
 
+  await check("a thread on its own model fails at a limit when its agent has no automatic backups", async () => {
+    await restart();
+    const agent = await createCodex("Pinned without backups");
+    assert.equal(agentOf(agent.id).backupModels, undefined, "The agent has no backup models.");
+    const before = turns().length;
+    const task = await runCauseEffect(
+      service.startTask({
+        agentId: agent.id,
+        text: "usage-work",
+        runtime: { provider: "claude", model: PRIMARY, reasoningEffort: agentOf(agent.id).reasoningEffort },
+      }),
+    );
+    const failed = await waitFor("the thread to fail", () => {
+      const read = service.listTasks(agent.id).tasks.find((one) => one.id === task.id);
+      return read?.outcome === "failed" ? read : null;
+    });
+    assert.deepEqual(
+      turns()
+        .slice(before)
+        .map((turn) => turn.model),
+      [PRIMARY],
+      "The thread ran once, on its own model.",
+    );
+    assert.ok(failed.error?.includes("hit your limit"), `The thread keeps the provider's text: ${failed.error}`);
+    assert.equal(failed.runtime?.model, PRIMARY, "The thread keeps its own model.");
+    return { error: failed.error };
+  });
+
   for (const mode of ["unreadable", "slow-history"]) {
     await check(`unavailable ${mode} history does not block continuation`, async () => {
       await restart();

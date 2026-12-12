@@ -43,9 +43,10 @@ describe("defaultBackupModels", () => {
     expect(backups?.order.map((choice) => choice.provider)).toEqual(["claude", "grok"]);
   });
 
-  it("puts other ready providers after the four", () => {
+  it("never adds another provider, even a ready one", () => {
     const backups = defaultBackupModels("codex", modelsOf, readyOn("cursor", "claude", "opencode"));
-    expect(backups?.order.map((choice) => choice.provider)).toEqual(["claude", "opencode", "cursor"]);
+    expect(backups?.order.map((choice) => choice.provider)).toEqual(["claude"]);
+    expect(defaultBackupModels("codex", modelsOf, readyOn("cursor", "opencode"))).toBeNull();
   });
 
   it("gives no backups when no other provider is ready", () => {
@@ -62,8 +63,8 @@ describe("defaultBackupModels", () => {
     expect(backups?.order.map((choice) => choice.provider)).toEqual(["grok"]);
   });
 
-  it("keeps at most eight models", () => {
-    const backups = defaultBackupModels("codex", modelsOf, (choice) => AGENT_PROVIDERS.includes(choice.provider));
-    expect(backups?.order.length).toBe(8);
+  it("keeps at most the four default providers", () => {
+    const backups = defaultBackupModels("pi", modelsOf, (choice) => AGENT_PROVIDERS.includes(choice.provider));
+    expect(backups?.order.length).toBe(4);
   });
 });

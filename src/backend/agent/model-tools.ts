@@ -403,12 +403,12 @@ export function requestedBackupModels(
   return request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null;
 }
 
-/** The providers that a new agent's default backups try first, in this order. Other ready providers follow. */
+/** The only providers that a new agent's default backups use, in this order. Pay-per-token providers are never added by default. */
 const BACKUP_PROVIDER_ORDER: readonly AgentProvider[] = ["codex", "claude", "grok", "antigravity"];
 
 /**
  * The backup models of a new agent that was given none: the default model of each other provider that
- * is ready on this computer, switching without asking. The own provider is left out, because its
+ * of codex, claude, grok and antigravity that is ready on this computer, switching without asking. The own provider is left out, because its
  * models are the ones that hit the limit. Null when no other provider is ready, so the agent keeps
  * asking first. `modelsOf` lists the models of one provider, and `ready` is the check of the settings page.
  */
@@ -417,12 +417,8 @@ export function defaultBackupModels(
   modelsOf: (provider: AgentProvider) => AgentModelOption[],
   ready: (choice: AgentModelChoice) => boolean,
 ): AgentBackupModels | null {
-  const providers = [
-    ...BACKUP_PROVIDER_ORDER,
-    ...AGENT_PROVIDERS.filter((provider) => !BACKUP_PROVIDER_ORDER.includes(provider)),
-  ];
   const order: AgentModelChoice[] = [];
-  for (const provider of providers) {
+  for (const provider of BACKUP_PROVIDER_ORDER) {
     if (provider === own || order.length >= AGENT_BACKUP_MODEL_LIMIT) continue;
     const model = providerDefault(provider, modelsOf(provider));
     const choice = model ? { provider, model: model.id } : null;

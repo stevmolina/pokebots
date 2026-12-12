@@ -93,4 +93,15 @@ describe("UsageLimitGate persistence", () => {
     await vi.waitFor(() => expect(saved.current).toEqual([]));
     await Effect.runPromise(gate.dispose());
   });
+
+  it("lets a message to a thread try a held model once", async () => {
+    const gate = gateOn(memoryStorage().storage);
+    await Effect.runPromise(gate.reached("agent-1", inAnHour()));
+    expect(gate.holdsRuntime(agent)).toBe(true);
+    gate.retryRuntime(agent);
+    expect(gate.holdsRuntime(agent)).toBe(false);
+    gate.runtimeTryStarted(agent);
+    expect(gate.holdsRuntime(agent)).toBe(true);
+    await Effect.runPromise(gate.dispose());
+  });
 });

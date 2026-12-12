@@ -1992,10 +1992,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.andThen(Effect.sync(() => this.#retryHeldMoves())),
             // A thread with its own model waits for a limit on that model, which no agent's model names.
             Effect.andThen(
-              Effect.sync(() => {
-                for (const agent of this.#store.list())
-                  if (this.#mailbox.queuedTaskIds(agent.id).length > 0) this.#drain.scheduleDrain(agent.id);
-              }),
+              Effect.sync(() =>
+                this.#drain.scheduleDrains(
+                  this.#store
+                    .list()
+                    .filter((agent) => this.#mailbox.queuedTaskIds(agent.id).length > 0)
+                    .map((agent) => agent.id),
+                ),
+              ),
             ),
             Effect.forkIn(this.#scope, { startImmediately: true }),
             Effect.asVoid,
@@ -3830,21 +3834,29 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Gives a new agent that has no backup models the default order: a ready model of each other
    * provider, switching without asking. Only a new agent gets it: no agent that exists changes.
    */
-  #giveDefaultBackups(agent: AgentSummary): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
+  #giveDefaultBackups(agent: AgentSummary): Effect.Effect<AgentSummary> {
     if (agent.backupModels) return Effect.succeed(agent);
-    const backupModels = defaultBackupModels(
-      agent.provider,
-      (provider) => this.#agentModels({ provider }),
-      (choice) => this.#modelChoiceReady(choice),
+    // Best effort: a failure here is logged, and the agent is created as it is.
+    return Effect.try(() =>
+      defaultBackupModels(
+        agent.provider,
+        (provider) => this.#agentModels({ provider }),
+        (choice) => this.#modelChoiceReady(choice),
+      ),
+    ).pipe(
+      Effect.flatMap((backupModels) =>
+        backupModels ? this.#store.updateAgent({ agentId: agent.id, backupModels }) : Effect.succeed(agent),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          logger.warn("Could not give a new agent default backup models.", {
+            agentId: agent.id,
+            cause: Cause.pretty(cause),
+          });
+          return this.#store.get(agent.id) ?? agent;
+        }),
+      ),
     );
-    if (!backupModels) return Effect.succeed(agent);
-    return this.#store
-      .updateAgent({ agentId: agent.id, backupModels })
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "set default backups", cause: failure.cause }),
-        ),
-      );
   }
 
   #assignNewAgentModel(agent: AgentSummary, input: Omit<CreateAgentInput, "initialMessage">, needsModel: boolean) {
@@ -4847,6 +4859,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#threadLimitMoves.add(moveKey);
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
+        // The task can be deleted between the check of the drain and this move.
+        if (!this.#tasks.has(agentId, taskId)) return;
         const task = this.#tasks.require(agentId, taskId);
         yield* this.#applyTaskRuntime(task, move.runtime, false);
         this.#appendThreadMessage(
@@ -4864,7 +4878,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           "thread.model-switched",
         );
       }).pipe(
-        Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_switch_failed", failure, agentId))),
+        // A failure or a defect never escapes, and the move is not tried again by itself.
+        Effect.catchCause((cause) =>
+          Effect.sync(() => this.#emitError("usage_limit_switch_failed", Cause.squash(cause), agentId)),
+        ),
         Effect.ensuring(Effect.sync(() => this.#threadLimitMoves.delete(moveKey))),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
@@ -8099,6 +8116,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#mailboxSync.emitQueue(agent.id);
     this.#usageLimits.retry(agent.id);
+    // A message to a thread with its own model lets one turn try that model's limit, as the agent path does.
+    if (task) this.#usageLimits.retryRuntime(turnAgent);
     this.#drain.scheduleDrain(agent.id);
     return receipt;
   }, Effect.uninterruptible).bind(this);
