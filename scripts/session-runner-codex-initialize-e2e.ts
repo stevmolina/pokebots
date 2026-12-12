@@ -31,6 +31,7 @@ const seen: { initialize: number; initialized: number; beforeInitialize: string[
   beforeInitialize: [],
 };
 const behavior = { failInitialize: false };
+let schemaSeen = false;
 
 /** An app-server that, like Codex, refuses each request before `initialize`. */
 function fakeAppServer(real: AgentClient): AgentClient {
@@ -38,6 +39,20 @@ function fakeAppServer(real: AgentClient): AgentClient {
   const request = real.request.bind(real);
   const notify = real.notify.bind(real);
   real.request = (method, params, decoder, timeoutMs) => {
+    if (
+      method === "thread/start" &&
+      typeof params === "object" &&
+      params !== null &&
+      "dynamicTools" in params &&
+      "testSchema" in params
+    ) {
+      const text = JSON.stringify(params);
+      assert.ok(text.includes('"isSecret":{"type":"boolean"'));
+      assert.ok(!text.includes("sample-password-123"));
+      assert.ok(text.includes("[redacted]"));
+      schemaSeen = true;
+      return Effect.succeed(decoder({}));
+    }
     if (method === "initialize") {
       seen.initialize += 1;
       if (behavior.failInitialize) return Effect.fail(providerFailure(new Error("initialize timed out")));
@@ -82,6 +97,32 @@ try {
   assert.equal(seen.initialize, 1, "A second turn must not initialize again.");
   assert.equal(seen.initialized, 1);
   pass("a second turn on the open session does not initialize again");
+
+  const remote = h.host.client(runner.runnerId, first.threadId ?? "");
+  assert.ok(remote);
+  await runCauseEffect(
+    remote.request(
+      "thread/start",
+      {
+        testSchema: true,
+        dynamicTools: [
+          {
+            name: "ask_user",
+            inputSchema: {
+              type: "object",
+              properties: {
+                isSecret: { type: "boolean", description: "password=sample-password-123" },
+              },
+            },
+          },
+        ],
+        password: "sample-password-123",
+      },
+      (result) => result,
+    ),
+  );
+  assert.ok(schemaSeen, "The runner received the redacted schema.");
+  pass("the schema stays valid and its description and request secrets are redacted");
 
   // ---- a handshake that fails ends the open ----
   behavior.failInitialize = true;

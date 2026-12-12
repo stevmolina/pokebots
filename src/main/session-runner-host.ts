@@ -38,6 +38,45 @@ import { fetchSessionBranch, pushSessionWork } from "./session-runner-work";
 
 const logger = createOpenBotLogger("session-runner-host");
 
+// A JSON Schema property is a name, not a value. Protect this one name while the
+// redactor scans the schema itself, including descriptions and nested values.
+function redactRunnerPayload(operation: SessionRunnerOperation, payload: unknown): string | null {
+  const serialized = JSON.stringify(payload ?? {});
+  const value = parseJson(serialized);
+  let marker: string;
+  do {
+    marker = `schemaProperty${randomUUID().replaceAll("-", "")}`;
+  } while (serialized.includes(marker));
+  const rename = (node: unknown, from: string, to: string): void => {
+    if (Array.isArray(node)) {
+      for (const entry of node) rename(entry, from, to);
+    } else if (isDynamicRecord(node)) {
+      if (isDynamicRecord(node.properties) && Object.hasOwn(node.properties, from)) {
+        node.properties[to] = node.properties[from];
+        delete node.properties[from];
+      }
+      for (const entry of Object.values(node)) rename(entry, from, to);
+    }
+  };
+  const tools =
+    operation === "request" &&
+    isDynamicRecord(value) &&
+    value.method === "thread/start" &&
+    isDynamicRecord(value.params)
+      ? value.params.dynamicTools
+      : undefined;
+  if (Array.isArray(tools)) rename(tools, "isSecret", marker);
+  try {
+    const safe = parseJson(redactSecrets(JSON.stringify(value)));
+    if (safe === undefined) return null;
+    if (isDynamicRecord(safe) && isDynamicRecord(safe.params) && Array.isArray(safe.params.dynamicTools))
+      rename(safe.params.dynamicTools, marker, "isSecret");
+    return JSON.stringify(safe);
+  } catch {
+    return null;
+  }
+}
+
 /** A runner that sent no state for three intervals has gone to sleep or lost the network. */
 const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 3;
 const SWEEP_INTERVAL_MS = 10_000;
@@ -475,8 +514,8 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   #event(sessionKey: string, operation: SessionRunnerOperation, payload: unknown): SessionRunnerCallEvent | null {
-    const text = redactSecrets(JSON.stringify(payload ?? {}));
-    if (text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
+    const text = redactRunnerPayload(operation, payload);
+    if (text === null || text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
     return { type: SESSION_RUNNER_CALL_EVENT, callId: randomUUID(), sessionKey, operation, payload: text };
   }
 
