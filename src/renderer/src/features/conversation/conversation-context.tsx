@@ -1167,8 +1167,10 @@ const Conversation = createSimpleContext({
           result: "failed",
           failure_code: "send_failed",
         });
-        const { t, errorMessage } = currentText();
-        return { error: errorMessage(error, t("chat.errorStatus.send")) };
+        const { t, errorDetails } = currentText();
+        const details = errorDetails(error, t("chat.errorStatus.send"));
+        // The reference tells the pending message whether the request left this computer.
+        return { error: details.message, reference: details.reference };
       } finally {
         finishSending?.();
       }

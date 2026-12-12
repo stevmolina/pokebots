@@ -867,7 +867,9 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   `sessionPlacementOf` and gives the turn a `RemoteSessionClient`
   (`src/backend/session-runner/remote-session-client.ts`) in place of a local provider process. The client sends the
   provider protocol of the session to the runner and receives the replies and notifications back. The home still
-  runs the OpenBot tools (the dynamic tools), approvals and the conversation store. A routine run and a session
+  runs the OpenBot tools (the dynamic tools), approvals and the conversation store. The home also sends the provider handshake (`initialize`, then `initialized`) once over a new runner
+  session, before its first request, as it does for a local process; the runner reports a session open when its process
+  starts, and Codex refuses each request before the handshake. A handshake that fails closes the session and fails the turn. A routine run and a session
   with no thread, such as a channel or a messaging conversation, always run on the home.
 - **No silent fallback.** The home never starts the provider for a session that has a runner. When the runner is
   offline, or may no longer run that agent, the turn fails with a clear sentence (`SessionRunnerHost.refusal`). The

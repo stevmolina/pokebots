@@ -1046,7 +1046,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!target || deps.currentEditingDeliveryId()) return;
     const current = deps.currentDraft();
     if (current.text.trim() || current.attachments.length > 0) return;
-    const removed = deps.pendingSends.remove(target, clientMessageId);
+    const removed = deps.pendingSends.remove(target, clientMessageId, true);
     if (!removed) return;
     discardVoiceRecording(removed);
     deps.setDrafts((drafts) => ({ ...drafts, [composerDraftKey(target)]: removed.draft }));

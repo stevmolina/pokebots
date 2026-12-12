@@ -4,7 +4,9 @@ import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 export interface PendingSendStatusProps {
-  state: "waiting" | "sending" | "failed";
+  state: "waiting" | "offline" | "sending" | "failed";
+  /** The server that an `offline` message waits for. */
+  serverName?: string | undefined;
   /** Why the send failed, when the host or the connection said. */
   error?: string | null;
   /** The support reference of the failure, when it has one. */
@@ -29,9 +31,13 @@ export interface PendingSendStatusProps {
 export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
   const { t } = useText();
   const failed = () => props.state === "failed";
+  const offline = () => props.state === "offline";
   return (
     <div class="pending-send-status" data-state={props.state}>
       <span role="status" class="pending-send-label">
+        <Show when={offline()}>
+          {t("chat.send.offline", { server: props.serverName ?? t("app.page.serverFallback") })}
+        </Show>
         <Show when={failed() && !props.updateRequired}>
           <TriangleAlert aria-hidden="true" />
           {props.retrySafe ? t("chat.send.failed") : t("chat.send.unconfirmed")}
@@ -39,6 +45,20 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
           <ErrorReference reference={props.errorReference ?? null} />
         </Show>
       </span>
+      <Show when={offline()}>
+        <IconButton
+          variant="ghost"
+          size="icon-xs"
+          label={t("chat.send.edit")}
+          disabled={!props.canEdit}
+          onClick={() => props.onEdit()}
+        >
+          <Pencil aria-hidden="true" />
+        </IconButton>
+        <IconButton variant="ghost" size="icon-xs" label={t("chat.send.cancel")} onClick={() => props.onDismiss()}>
+          <X aria-hidden="true" />
+        </IconButton>
+      </Show>
       <Show when={failed()}>
         <Show when={props.retrySafe && !props.updateRequired}>
           <IconButton variant="ghost" size="icon-xs" label={t("common.retry")} onClick={() => props.onRetry()}>

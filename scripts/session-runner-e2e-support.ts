@@ -353,6 +353,8 @@ export interface Home {
     workRoot?: string;
     memberId?: string;
     readHistory?: ReadProviderHistory;
+    /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
+    wrapClient?: (client: AgentClient) => AgentClient;
   }): RunnerLink;
   /** Sends a message and waits for its delivery to end. */
   send(agentId: string, text: string, taskId?: string): Promise<{ status: string; error: string | null }>;
@@ -447,7 +449,8 @@ export async function createHome(): Promise<Home> {
         }),
       createClient: () => {
         created.count += 1;
-        return new ClaudeStandIn(claudeCli, options.readHistory);
+        const made = new ClaudeStandIn(claudeCli, options.readHistory);
+        return options.wrapClient ? options.wrapClient(made) : made;
       },
       providers: () => ["claude"],
       machineName: () => options.machineName,

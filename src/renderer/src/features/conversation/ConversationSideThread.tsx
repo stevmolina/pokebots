@@ -129,6 +129,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     draftKey,
     hostMessages: () => messages,
     queuedDeliveries: () => thread()?.task.queue ?? [],
+    serverName: () => view.server?.name,
     canEdit: () => {
       const key = draftKey();
       const taskId = thread()?.task.id;
