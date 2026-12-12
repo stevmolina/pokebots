@@ -839,18 +839,15 @@ function SidePanelTabRow(
             </Show>
           </Button>
         </Show>
-        {/* A maximized panel covers the chat header and its panel button, so Collapse takes its place. */}
-        <Show when={props.maximized}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("conversation.sidePanel.close")}
-            title={t("conversation.sidePanel.close")}
-            onClick={() => props.onCollapse()}
-          >
-            <PanelRight aria-hidden="true" />
-          </Button>
-        </Show>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("conversation.sidePanel.close")}
+          title={t("conversation.sidePanel.close")}
+          onClick={() => props.onCollapse()}
+        >
+          <PanelRight aria-hidden="true" />
+        </Button>
       </div>
       <Show when={hasTabs()}>
         <TabShape
