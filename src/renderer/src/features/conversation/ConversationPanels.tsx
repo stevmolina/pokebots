@@ -958,6 +958,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               skillCatalog={props.runtime?.skillCatalog}
               skillsMarketplaceOpen={props.skillsMarketplaceOpen}
               workspaceCovered={props.workspaceCovered}
+              serverOnline={props.server?.kind === "remote" ? props.server.state === "online" : undefined}
+              connectionSequence={props.server?.connectionSequence}
               onAddFromMarketplace={
                 serverCanAdminister(props.server, "skills-admin-v1") ? props.onOpenMarketplace : undefined
               }

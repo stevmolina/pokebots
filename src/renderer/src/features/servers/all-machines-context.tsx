@@ -257,7 +257,11 @@ const AllMachines = createSimpleContext({
           lists,
         });
         const state = machineState(server);
-        const reconnecting = state === "connecting" || state === "reconnecting" || entry.stale;
+        const reconnecting =
+          state === "connecting" ||
+          state === "reconnecting" ||
+          entry.stale ||
+          server.hostRestart?.state === "restarting";
         sources.set(server.id, {
           serverId: server.id,
           agents,

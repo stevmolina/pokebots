@@ -5,6 +5,7 @@ import {
   type RemoteTeamHost,
   remoteRecoveryMessage,
 } from "@pokebots/team-client";
+import { isHostDisconnect } from "@pokebots/team-client/planned-restart-window";
 import { serverAccent } from "./server-order";
 import type { MobileServer, MobileServerState } from "./workspace-types";
 
@@ -33,6 +34,16 @@ export function showsConnectionStatus(
   server: Pick<MobileServer, "state" | "resuming" | "initialConnectionPending"> | undefined,
 ): server is NonNullable<typeof server> {
   return server !== undefined && !server.initialConnectionPending && !showsOnline(server);
+}
+
+/** Only a planned transport interruption gets the update label. */
+export function showsPlannedRestart(server: MobileServer): boolean {
+  return (
+    server.hostRestart?.state === "restarting" &&
+    server.state !== "error" &&
+    server.recoveryStatus?.phase !== "suspended" &&
+    (!server.connectionFailure || isHostDisconnect(server.connectionFailure.reference))
+  );
 }
 
 /** Chat actions can wait for an active recovery. A suspended recovery needs user action first. */
@@ -164,6 +175,7 @@ export function serverFromHost(
     state: previous?.state ?? "unknown",
     initialConnectionPending: previous?.initialConnectionPending ?? true,
     connectionMessage: previous?.connectionMessage ?? null,
+    hostRestart: previous?.hostRestart ?? null,
     ...(previous?.connectionFailure !== undefined ? { connectionFailure: previous.connectionFailure } : {}),
     ...(previous?.recoveryStatus !== undefined ? { recoveryStatus: previous.recoveryStatus } : {}),
     ...(previous?.resuming !== undefined ? { resuming: previous.resuming } : {}),

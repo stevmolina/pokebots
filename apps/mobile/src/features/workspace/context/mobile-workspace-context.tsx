@@ -1,6 +1,7 @@
 import {
   type AvatarColor,
   canAdministerServer,
+  decodeHostUpdateStatus,
   isQueuedMessageReceipt,
   MCP_SERVERS_CAPABILITY,
   type RespondToApprovalInput,
@@ -56,13 +57,16 @@ import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/h
 import { HOST_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/host-admin-v1";
 import { HOST_APPEARANCE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { HOST_KEY_ROTATION_CAPABILITY } from "@pokebots/contracts/team-protocol/host-key-rotation-v1";
-import { HOST_MEMBER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-member-update-v1";
+import {
+  HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_MEMBER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
 import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-timezone-v1";
-import { HOST_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_CAPABILITY } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "@pokebots/contracts/team-protocol/live-activity-push-v1";
@@ -130,6 +134,7 @@ import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { createHostedServerWake, WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type {
   RemoteDownloadWatch,
   RemoteFileUpload,
@@ -432,6 +437,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const directoryGeneration = useRef(0);
   const foreground = useAppForeground();
   const [servers, setServers] = useState<MobileServer[]>([]);
+  const hostBuilds = useRef(new Map<string, string>());
+  const plannedRestarts = useMemo(
+    () =>
+      new PlannedRestartWindow(Date.now, (serverId) => {
+        setServers((current) =>
+          current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+        );
+      }),
+    [],
+  );
+  useEffect(() => () => plannedRestarts.dispose(), [plannedRestarts]);
   const [serverDirectoryState, setServerDirectoryState] = useState<MobileServerDirectoryState>("loading");
   const [serverDirectoryError, setServerDirectoryError] = useState<string | null>(null);
   const serversRef = useRef(servers);
@@ -665,6 +681,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       deleteServerSideQuestions(serverIds);
       const removedAgentIds = new Set<string>();
       for (const serverId of serverIds) {
+        plannedRestarts.end(serverId);
+        hostBuilds.current.delete(serverId);
         removedServers.current.add(serverId);
         clearTimeout(firstConnectionTimers.current.get(serverId));
         firstConnectionTimers.current.delete(serverId);
@@ -710,7 +728,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (kept?.some((host) => serverIds.has(host.hostId)))
         keepHosts(kept.filter((host) => !serverIds.has(host.hostId)));
     },
-    [connectionWaits, readRefresh, queryClient, queryScope, conversationStore, liveState, workspaceCache, keepHosts],
+    [
+      connectionWaits,
+      readRefresh,
+      queryClient,
+      queryScope,
+      conversationStore,
+      liveState,
+      workspaceCache,
+      keepHosts,
+      plannedRestarts,
+    ],
   );
 
   /**
@@ -1398,6 +1426,29 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const early = known ? { capabilities: known, reads: startWorkspaceReads(client, known) } : null;
       const { support: compatibility, negotiated } = await compatibilityRead;
       if (!context.isCurrent()) return;
+      hostBuilds.current.set(serverId, compatibility.appVersion);
+      if (!plannedRestarts.onBuild(serverId, compatibility.appVersion))
+        setServers((current) =>
+          current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+        );
+      else {
+        const memberUpdate = compatibility.capabilities.includes(HOST_MEMBER_UPDATE_CAPABILITY);
+        const role = serversRef.current.find((server) => server.id === serverId)?.role;
+        const adminUpdate =
+          role !== undefined && role !== "member" && compatibility.capabilities.includes(HOST_UPDATE_CAPABILITY);
+        if (memberUpdate || adminUpdate) {
+          const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
+          void client
+            .request("POST", path, decodeHostUpdateStatus, {})
+            .then((status) => {
+              if (context.isCurrent() && !plannedRestarts.onReleaseVersion(serverId, status.currentVersion))
+                setServers((current) =>
+                  current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+                );
+            })
+            .catch(() => undefined);
+        }
+      }
       supportLog.add(
         "info",
         "connection",
@@ -1506,6 +1557,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       context.stage = "connection";
     },
     [
+      plannedRestarts,
       replaceServerAgents,
       applyHostHidden,
       applyHostColors,
@@ -1739,6 +1791,21 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         publishLiveVoiceEvent(serverId, event);
         return;
       }
+      if (event.type === "host-restart") {
+        if (event.state === "restarting")
+          plannedRestarts.announce(serverId, hostBuilds.current.get(serverId) ?? null, event.version);
+        else plannedRestarts.end(serverId);
+        setServers((current) =>
+          current.map((server) =>
+            server.id === serverId
+              ? {
+                  ...server,
+                  hostRestart: event.state === "restarting" ? { state: "restarting", version: event.version } : null,
+                }
+              : server,
+          ),
+        );
+      }
       publishTeamEvent(serverId, event);
       applyLiveActivityEvent(serverId, event);
       liveState.update("approvalRequests", (current) => {
@@ -1892,6 +1959,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
     },
     [
+      plannedRestarts,
       liveState,
       applyLiveActivityEvent,
       channelStore,

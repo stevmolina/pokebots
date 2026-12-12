@@ -220,8 +220,14 @@ export function WorkspaceShell(props: {
   // is already translated.
   const connectionFailure = () => {
     // A host that restarts into an update drops the connection on purpose. That error is not news.
-    if (activeServer()?.hostRestart?.state === "restarting") return null;
+    // Once it is connected again, a failure is real and shows.
     const issue = activeServer()?.issue;
+    if (
+      activeServer()?.hostRestart?.state === "restarting" &&
+      activeServer()?.state !== "online" &&
+      (!issue || issue.code === "network_unavailable")
+    )
+      return null;
     if (issue) return { message: sourceText(issue.message), reference: issue.reference ?? null };
     return scope.connection.failed ? scope.connection.failure : null;
   };
@@ -258,14 +264,15 @@ export function WorkspaceShell(props: {
     scope.connection.hasContent &&
     !scope.loaded() &&
     !activeServer()?.hostedIssue &&
-    (isQuietServerPhase(connectionPhase()) || isToolbarReconnectPhase(connectionPhase(), undefined));
+    !connectionFailure() &&
+    (isQuietServerPhase(connectionPhase()) || isToolbarReconnectPhase(connectionPhase(), connectionFailure()));
   const reconnectingServers = createMemo(() =>
     toolbarReconnectServers(servers(), activeServer()?.id, quietReconnect()),
   );
   const connectionPhase = () =>
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
-      updating: activeServer()?.hostRestart?.state === "restarting",
+      updating: activeServer()?.hostRestart?.state === "restarting" && !connectionFailure(),
       blocked: serversLoadFailed(),
       waiting: scope.connection.failed,
       loading: activeServer()?.state === "online",
@@ -375,7 +382,13 @@ export function WorkspaceShell(props: {
     );
   if (!chatWindow) {
     // The update dialog explains the restart of the update that it follows.
-    createHostRestartToasts(() => remoteHosts().filter((host) => !followsServerUpdate(host.id)));
+    createHostRestartToasts(() =>
+      remoteHosts().filter(
+        (host) =>
+          !followsServerUpdate(host.id) &&
+          !(host.id === activeServer()?.id && !host.online && host.restart === "restarting"),
+      ),
+    );
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
 

@@ -52,6 +52,7 @@ import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sideb
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type { RemoteTeamHost } from "@pokebots/team-client/remote-directory";
 import {
   createRemoteConnectionRecovery,
@@ -87,6 +88,7 @@ import {
   saveRemoteFrameUnreadCounts,
   saveRemoteWorkspaceFrame,
 } from "../servers/remote-workspace-frame";
+import { isServerAwayError } from "../servers/server-away";
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
@@ -418,6 +420,13 @@ export function createWebWorkspace(
   let queuedDeltas: QueuedDelta[] = [];
   let cancelDeltaFrame: (() => void) | undefined;
   const hostEventListeners = new Set<(event: AgentEvent | TeamRealtimeEvent) => void>();
+  const hostBuilds = new Map<string, string>();
+  const plannedRestarts = new PlannedRestartWindow(Date.now, (id) => {
+    if (hostId === id && !disposed)
+      setState((draft) => {
+        draft.hostRestart = null;
+      });
+  });
   let connectionPromise: { hostId: string; opened: boolean; promise: Promise<void> } | null = null;
   let recoveryBlocked = false;
   let recovery = makeRecovery();
@@ -643,6 +652,10 @@ export function createWebWorkspace(
         });
         if (update.state === "offline") generation += 1;
         if (update.code) {
+          plannedRestarts.end(update.hostId);
+          setState((draft) => {
+            draft.hostRestart = null;
+          });
           hostLifecycle.endSleep();
           recoveryBlocked = true;
           recovery.suspend();
@@ -685,10 +698,13 @@ export function createWebWorkspace(
           setState((draft) => {
             draft.presence = presenceWithChatColors(event.snapshot, draft.chatColors.members);
           });
-        if (event.type === "host-restart")
+        if (event.type === "host-restart") {
+          if (event.state === "restarting") plannedRestarts.announce(id, hostBuilds.get(id) ?? null, event.version);
+          else plannedRestarts.end(id);
           setState((draft) => {
             draft.hostRestart = event.state === "none" ? null : { state: event.state, version: event.version };
           });
+        }
         // The host sends it at connect and after each change (`host-appearance-v1`).
         if (event.type === "host-appearance") setHostAppearance(id, event.appearance);
         if (event.type === "status") applyHostStatus(event.status);
@@ -1192,6 +1208,8 @@ export function createWebWorkspace(
         if (!activeGeneration) return;
         if (refreshHostId && !hosts.some((host) => host.hostId === refreshHostId)) {
           generation += 1;
+          plannedRestarts.end(refreshHostId);
+          hostBuilds.delete(refreshHostId);
           hostId = null;
           recovery.dispose();
           recovery = makeRecovery();
@@ -1598,7 +1616,7 @@ export function createWebWorkspace(
         }
       }
       if (!sameHost) draft.lastMainMessageAt = {};
-      draft.hostRestart = null;
+      draft.hostRestart = plannedRestarts.onConnected(host.hostId);
       draft.approvals = [];
       draft.contextStates = {};
       draft.backgroundWork = {};
@@ -1621,6 +1639,22 @@ export function createWebWorkspace(
       const readGate = () => Promise.all([runtime.listAgents(), runtime.status(), runtime.models()]);
       const connecting = runtime.connect(host, {
         takeOver,
+        onBuild: (build) => {
+          if (disposed || current !== generation) return false;
+          hostBuilds.set(host.hostId, build);
+          const pending = plannedRestarts.onBuild(host.hostId, build);
+          if (!pending)
+            setState((draft) => {
+              if (draft.hostRestart?.state === "restarting") draft.hostRestart = null;
+            });
+          return pending;
+        },
+        onReleaseVersion: (version) => {
+          if (!disposed && current === generation && !plannedRestarts.onReleaseVersion(host.hostId, version))
+            setState((draft) => {
+              if (draft.hostRestart?.state === "restarting") draft.hostRestart = null;
+            });
+        },
         early: {
           start: () => {
             early.gate = readGate();
@@ -1756,6 +1790,16 @@ export function createWebWorkspace(
     } catch (error) {
       releaseFirstScreen();
       if (disposed || current !== generation) return;
+      if (
+        (errorReference(error) && !isServerAwayError(error)) ||
+        error instanceof WebHostIncompatibleError ||
+        error instanceof WebHostConnectionError
+      ) {
+        plannedRestarts.end(host.hostId);
+        setState((draft) => {
+          draft.hostRestart = null;
+        });
+      }
       setState((draft) => {
         draft.status = "offline";
         draft.otherTab = error instanceof WebHostOtherTabError;
@@ -2530,7 +2574,9 @@ export function createWebWorkspace(
         ]
       : [];
   // The update dialog explains the restart of the update that it follows.
-  createHostRestartToasts(() => hostViews().filter((host) => !followsServerUpdate(host.id)));
+  createHostRestartToasts(() =>
+    hostViews().filter((host) => !followsServerUpdate(host.id) && (host.online || host.restart !== "restarting")),
+  );
   onSettled(() => {
     // The saved server connects beside the server list read, not after it: the read takes a round trip
     // to the account service. The list then confirms the server, or removes it as it does when access ends.
@@ -2577,6 +2623,7 @@ export function createWebWorkspace(
     window.addEventListener("blur", pageFocus);
     return () => {
       disposed = true;
+      plannedRestarts.dispose();
       generation += 1;
       cancelDeltaFrame?.();
       cancelDeltaFrame = undefined;

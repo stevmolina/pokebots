@@ -73,8 +73,10 @@ export function WorkspaceSidebar(props: {
   const serverScope = useServerScope();
   const activeServerReloading = () =>
     activeServer()?.kind === "remote" &&
-    !serverScope.loaded() &&
-    (serverScope.connection.hasContent || props.reconnect.some((server) => server.id === activeServerId()));
+    // A planned update keeps its label while the host is back on the old build for a short time.
+    (activeServer()?.hostRestart?.state === "restarting" ||
+      (!serverScope.loaded() &&
+        (serverScope.connection.hasContent || props.reconnect.some((server) => server.id === activeServerId()))));
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   // The chats that main shows in a window of their own. Main sends the list on each change.
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);

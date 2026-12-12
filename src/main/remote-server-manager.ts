@@ -58,6 +58,7 @@ import {
   type Channel,
   decodeBrowserProxyComputer,
   decodeChannel,
+  decodeHostUpdateStatus,
   decodeRemoteAgentImportPreview,
   decodeRemoteInstanceTransferPreview,
   EMPTY_AGENT_NOTIFICATION_LEVELS,
@@ -98,7 +99,12 @@ import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@pokeb
 import { DEVICE_VIEW_ROUTES, decodeDeviceViewSession } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
+import {
+  HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_MEMBER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import type { HostRestartEvent } from "@pokebots/contracts/team-protocol/host-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
@@ -132,6 +138,7 @@ import {
   hostedStartStep,
   WAKE_RECONNECT_STATES,
 } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -361,6 +368,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #duplicateIds = retryOperationIds(randomUUID);
   /** When Signal first missed each host that restarts into an update. */
   readonly #hostRestartAway = new Map<string, number>();
+  /** The planned restart of each host, which lasts through a short return on the old build. */
+  readonly #plannedRestarts = new PlannedRestartWindow(Date.now, (serverId) => {
+    if (this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
+  });
   readonly #webrtcTransport: TeamWebRtcClientTransport | null;
   readonly #getLocalHostId: () => string | null;
   /** From the last host list. Null before one, or when this computer hosts nothing that the account lists. */
@@ -544,7 +555,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         this.#connectTrace?.hostedStart(serverId, Math.max(0, Date.now() - hostedStartAt));
       this.#clearHostedStart(serverId);
       this.#hostedStartExpired.delete(serverId);
+      // A host that restarted into an update can be back on the old build for a while. It says nothing
+      // more, so the notice stays until the build changes.
+      const plannedRestart = this.#plannedRestarts.onConnected(serverId);
       this.#connections.markConnected(serverId);
+      if (plannedRestart) this.#connections.setHostRestart(serverId, plannedRestart);
       const server = this.#store.find(serverId);
       const capabilityRead = server ? this.#connections.startCapabilityRead(serverId) : null;
       this.#emitChanged();
@@ -564,6 +579,30 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 ),
               );
             this.#connectTrace?.mark(serverId, "compatibility");
+            if (
+              plannedRestart &&
+              !this.#plannedRestarts.onBuild(
+                serverId,
+                this.#connections.statusFor(serverId).compatibility?.hostAppVersion ?? null,
+              ) &&
+              this.#connections.setHostRestart(serverId, null)
+            )
+              this.#emitChanged();
+            const memberUpdate = this.supportsCapability(serverId, HOST_MEMBER_UPDATE_CAPABILITY);
+            const adminUpdate = server?.role !== "member" && this.supportsCapability(serverId, HOST_UPDATE_CAPABILITY);
+            if (this.#plannedRestarts.onConnected(serverId) && (memberUpdate || adminUpdate)) {
+              const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
+              const status = yield* this.request(serverId, path, decodeHostUpdateStatus, {
+                method: "POST",
+                body: {},
+              }).pipe(Effect.catch(() => Effect.succeed(null)));
+              if (
+                status &&
+                !this.#plannedRestarts.onReleaseVersion(serverId, status.currentVersion) &&
+                this.#connections.setHostRestart(serverId, null)
+              )
+                this.#emitChanged();
+            }
             if (capabilityRead === null) this.#emitChanged();
             yield* Effect.all(
               [
@@ -1935,6 +1974,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   #clearServerConnectionState(serverId: string): void {
+    this.#plannedRestarts.end(serverId);
+    this.#hostRestartAway.delete(serverId);
     this.#hostedStartRevision.set(serverId, (this.#hostedStartRevision.get(serverId) ?? 0) + 1);
     this.#clearHostedStart(serverId);
     this.#hostedStartExpired.delete(serverId);
@@ -3038,6 +3079,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#stopping = done;
     return yield* Effect.gen({ self: this }, function* () {
       for (const serverId of [...this.#hostedStartAt.keys()]) this.#clearHostedStart(serverId);
+      this.#plannedRestarts.dispose();
       this.#focusUse.dispose();
       this.#computerActivity?.dispose();
       yield* this.#events.stop();
@@ -3165,11 +3207,19 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#hostRestartAway.set(serverId, since);
     if (now - since < HOST_RESTART_RETRY_MS) return true;
     this.#hostRestartAway.delete(serverId);
+    this.#plannedRestarts.end(serverId);
     if (this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
     return false;
   }
 
   #applyHostRestart(serverId: string, { state, version }: HostRestartEvent): void {
+    if (state === "restarting")
+      this.#plannedRestarts.announce(
+        serverId,
+        this.#connections.statusFor(serverId).compatibility?.hostAppVersion ?? null,
+        version,
+      );
+    else this.#plannedRestarts.end(serverId);
     if (this.#connections.setHostRestart(serverId, state === "none" ? null : { state, version })) this.#emitChanged();
   }
 
