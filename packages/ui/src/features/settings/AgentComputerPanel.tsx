@@ -8,21 +8,18 @@ import type { AgentComputerAccountAllowance, AgentComputerStatus } from "@pokebo
 import {
   Alert,
   Button,
+  ChevronDown,
+  Cloud,
   ExternalLink,
   Field,
   Input,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
+  KeyRound,
   Plus,
   RefreshCw,
-  SettingsSection,
   Text,
+  UserRound,
 } from "@pokebots/ui";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { BuiltInLine, BuiltInState } from "../marketplace/BuiltInIntegrations";
 import type { MarketplaceBuiltIn } from "../marketplace/marketplace-built-ins";
@@ -36,7 +33,7 @@ export interface AgentComputerPanelProps {
   allowance?: AgentComputerAccountAllowance | null;
   accountMachines?: boolean;
   onManage?: ComputerAction | undefined;
-  screenshot?: string | null | undefined;
+  screenshot?: { machineId: string; image: string } | null | undefined;
   /** Why the status could not be read. */
   statusError: string | null;
   /** Null until the list is read, or while the list is unavailable. */
@@ -67,220 +64,248 @@ export function AgentComputerPanel(props: AgentComputerPanelProps) {
   const [newComputer, setNewComputer] = createSignal(false);
   const connected = () => props.status?.connected === true;
   const allowance = () => (connected() ? null : props.allowance);
-  const allowanceDescription = () => {
-    const current = allowance();
-    return current
-      ? t("server.cloudComputers.allowance", {
-          count: current.minutes_remaining,
-          time: format.date(new Date(current.resets_at), { timeStyle: "short" }),
-        })
-      : t("server.cloudComputers.listDescription");
-  };
-  const canList = () => connected() || props.accountMachines;
+  const canList = () => connected() || Boolean(allowance() && props.accountMachines);
   const filtered = () => {
     const machines = props.machines ?? [];
     const search = query().trim().toLowerCase();
     return search ? machines.filter((machine) => machine.context.toLowerCase().includes(search)) : machines;
   };
-  const refresh = () => (
-    <Button
-      type="button"
-      size={props.standalone ? "default" : "sm"}
-      variant="ghost"
-      loading={props.busy === "refresh"}
-      disabled={Boolean(props.busy)}
-      onClick={props.onRefresh}
-    >
-      <RefreshCw aria-hidden="true" />
-      {t("server.cloudComputers.refresh")}
-    </Button>
-  );
-  const machinesList = () => (
-    <>
-      <Show when={props.screenshot}>
-        {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
+
+  return (
+    <div class={props.standalone ? "cloud-computers-page" : "cloud-computers-settings"}>
+      <Show when={props.standalone}>
+        <h1 class="cloud-computers-heading">{t("server.computers.title")}</h1>
       </Show>
-      <Show when={canList()}>
-        <Show when={props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-        <Show when={props.machines}>
-          <Show
-            when={filtered().length > 0}
-            fallback={
-              <Text variant="caption" tone="muted" role="status">
-                {t(props.machines?.length ? "server.cloudComputers.noMatch" : "server.cloudComputers.empty")}
-              </Text>
-            }
-          >
+      <section class="cloud-computers-section">
+        <div class="cloud-computers-section-header">
+          <h2>{t("server.cloudComputers.inventory")}</h2>
+          <div class="cloud-computers-tools">
+            <Show when={props.machines?.length}>
+              <Input
+                class="cloud-computers-filter"
+                type="search"
+                size="sm"
+                aria-label={t("server.cloudComputers.search")}
+                placeholder={t("server.cloudComputers.search")}
+                value={query()}
+                onValueChange={setQuery}
+              />
+            </Show>
+            <Show when={canList() || props.statusError}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                loading={props.busy === "refresh"}
+                disabled={Boolean(props.busy)}
+                onClick={props.onRefresh}
+              >
+                <RefreshCw aria-hidden="true" />
+                {t("server.cloudComputers.refresh")}
+              </Button>
+            </Show>
+          </div>
+        </div>
+        <Show when={props.statusError || props.machinesError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+        <Switch>
+          <Match when={filtered().length > 0}>
             <CloudComputerList
               machines={filtered()}
               busy={Boolean(props.busy)}
               onManage={props.onManage}
               onOpenLiveView={props.onOpenLiveView}
+              screenshot={props.screenshot}
             />
-          </Show>
-        </Show>
-      </Show>
-    </>
-  );
-  return (
-    <div class={props.standalone ? "cloud-computers-page" : "cloud-computers-settings"}>
-      <Show when={props.standalone}>
-        <h1 class="cloud-computers-heading">{t("server.cloudComputers.title")}</h1>
-      </Show>
-      <Show when={props.standalone && (connected() || allowance())}>
-        <div class="cloud-computers-toolbar">
-          <Show when={canList()}>
-            <Input
-              class="cloud-computers-filter"
-              type="search"
-              size="lg"
-              aria-label={t("server.cloudComputers.search")}
-              placeholder={t("server.cloudComputers.search")}
-              value={query()}
-              onValueChange={setQuery}
-            />
-          </Show>
-          {refresh()}
-          <Show when={props.onManage}>
-            <Button
-              type="button"
-              size="default"
-              aria-expanded={newComputer() ? "true" : "false"}
-              onClick={() => setNewComputer((open) => !open)}
-            >
-              <Plus aria-hidden="true" />
-              {t("server.cloudComputers.new")}
-            </Button>
-          </Show>
-        </div>
-        <Show when={newComputer() && props.onManage}>
-          {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
-        </Show>
-        {machinesList()}
-        <Show when={allowance()}>
-          <Text variant="caption" tone="muted">
-            {allowanceDescription()} {t("server.cloudComputers.accountMinutes")}
-          </Text>
-        </Show>
-      </Show>
-      <Show when={props.standalone && !props.status && !props.statusError}>
-        <Text variant="caption" tone="muted" role="status">
-          {t("common.loading")}
-        </Text>
-      </Show>
-      <Show when={props.builtIn}>
-        {(entry) => (
-          <SettingsSection title={t("marketplace.builtIn.title")} description={t("marketplace.builtIn.description")}>
-            <ItemGroup class="settings-modal-card">
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <ItemTitle>{t("marketplace.builtIn.computer.name")}</ItemTitle>
-                  <ItemDescription>
-                    <BuiltInLine entry={entry()} remote={props.builtInRemote === true} />
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <BuiltInState entry={entry()} />
-                </ItemActions>
-              </Item>
-            </ItemGroup>
-          </SettingsSection>
-        )}
-      </Show>
-      <Show when={!props.standalone && (connected() || allowance())}>
-        <SettingsSection
-          title={t("server.cloudComputers.title")}
-          description={allowanceDescription()}
-          actions={refresh()}
-        >
-          <Show when={allowance()}>
-            <Text variant="caption" tone="muted">
-              {t("server.cloudComputers.accountMinutes")}
+          </Match>
+          <Match when={props.machines}>
+            <Text variant="body-sm" tone="muted" role="status">
+              {t(props.machines?.length ? "server.cloudComputers.noMatch" : "server.cloudComputers.empty")}
             </Text>
-          </Show>
-          <Show when={connected() && props.onManage}>
-            {(manage) => <ComputerStartForm busy={Boolean(props.busy)} onManage={manage()} />}
-          </Show>
-          {machinesList()}
-        </SettingsSection>
-      </Show>
-      <details class="cloud-computer-account" open={!connected() || Boolean(props.statusError || props.status?.error)}>
-        <summary>{t("server.cloudComputers.accountTitle")}</summary>
-        <Text variant="caption" tone="muted">
-          {t("server.cloudComputers.accountDescription")}
-        </Text>
-        <ItemGroup class="settings-modal-card">
-          <Show when={props.statusError}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-          <Show
-            when={connected()}
-            fallback={
-              <form
-                class="agent-computer-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const value = key().trim();
-                  if (!value || props.busy) return;
-                  setKey("");
-                  props.onConnect(value);
-                }}
-              >
-                <Field label={t("server.cloudComputers.apiKey")} description={t("server.cloudComputers.apiKeyHint")}>
-                  <Input
-                    type="password"
+          </Match>
+          <Match when={!props.statusError && !props.machinesError && (!props.status || canList())}>
+            <Text variant="body-sm" tone="muted" role="status">
+              {t("common.loading")}
+            </Text>
+          </Match>
+          <Match when={props.status && !canList() && !props.statusError}>
+            <Text variant="body-sm" tone="muted" role="status">
+              {t(allowance() ? "server.cloudComputers.listUnavailable" : "server.cloudComputers.noConnection")}
+            </Text>
+          </Match>
+        </Switch>
+      </section>
+
+      <section class="cloud-computers-section">
+        <h2>{t("server.cloudComputers.options")}</h2>
+        <div class="cloud-computer-options">
+          <Show when={props.onManage}>
+            {(manage) => (
+              <div class="cloud-computer-option">
+                <div class="cloud-computer-option-head">
+                  <Cloud aria-hidden="true" />
+                  <div class="cloud-computer-option-copy">
+                    <h3>{t("server.cloudComputers.new")}</h3>
+                    <Text variant="body-sm" tone="muted">
+                      {format.list([t("server.computers.standard"), t("server.computers.large")])}
+                    </Text>
+                  </div>
+                  <Button
+                    type="button"
                     size="sm"
-                    autocomplete="off"
-                    spellcheck={false}
-                    placeholder={t("server.cloudComputers.apiKeyPlaceholder")}
-                    value={key()}
-                    onInput={(event) => setKey(event.currentTarget.value)}
-                  />
-                </Field>
-                <div class="agent-computer-actions">
-                  <Button type="submit" size="sm" loading={props.busy === "connect"} disabled={!key().trim()}>
-                    {t("server.cloudComputers.connect")}
-                  </Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => props.onGetKey()}>
-                    <ExternalLink aria-hidden="true" />
-                    {t("server.cloudComputers.getKey")}
+                    variant={newComputer() ? "ghost" : "default"}
+                    aria-expanded={newComputer() ? "true" : "false"}
+                    onClick={() => setNewComputer((open) => !open)}
+                  >
+                    <Show when={!newComputer()}>
+                      <Plus aria-hidden="true" />
+                    </Show>
+                    {t(newComputer() ? "common.cancel" : "server.cloudComputers.create")}
                   </Button>
                 </div>
-              </form>
-            }
-          >
-            <Item>
-              <ItemContent>
-                <ItemTitle>{t("server.cloudComputers.connected")}</ItemTitle>
-                <ItemDescription>
-                  {t("server.cloudComputers.keyHint", { hint: props.status?.keyHint ?? "" })}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={props.busy === "test"}
-                  disabled={Boolean(props.busy)}
-                  onClick={() => props.onTest()}
-                >
-                  {t("server.cloudComputers.test")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  loading={props.busy === "disconnect"}
-                  disabled={Boolean(props.busy)}
-                  onClick={() => props.onDisconnect()}
-                >
-                  {t("server.cloudComputers.disconnect")}
-                </Button>
-              </ItemActions>
-            </Item>
+                <Show when={newComputer()}>
+                  <ComputerStartForm
+                    busy={Boolean(props.busy)}
+                    onManage={async (input) => {
+                      await manage()(input);
+                      if (!props.machinesError && props.machines?.some((machine) => machine.context === input.target)) {
+                        setQuery("");
+                        setNewComputer(false);
+                      }
+                    }}
+                  />
+                </Show>
+              </div>
+            )}
           </Show>
-          <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
-        </ItemGroup>
-      </details>
+          <Show when={props.builtIn || allowance()}>
+            <div class="cloud-computer-option">
+              <div class="cloud-computer-option-head">
+                <UserRound aria-hidden="true" />
+                <div class="cloud-computer-option-copy">
+                  <h3>{t("server.cloudComputers.pokebotsAccount")}</h3>
+                  <Show
+                    when={allowance()}
+                    fallback={
+                      <Show when={props.builtIn}>
+                        {(entry) => (
+                          <Text variant="body-sm" tone="muted">
+                            <BuiltInLine entry={entry()} remote={props.builtInRemote === true} />
+                          </Text>
+                        )}
+                      </Show>
+                    }
+                  >
+                    {(current) => (
+                      <>
+                        <Text variant="body-sm" tone="muted">
+                          {t("server.cloudComputers.allowance", {
+                            count: current().minutes_remaining,
+                            time: format.date(new Date(current().resets_at), { timeStyle: "short" }),
+                          })}
+                        </Text>
+                        <Text variant="body-sm" tone="muted">
+                          {t("server.cloudComputers.accountMinutes")}
+                        </Text>
+                      </>
+                    )}
+                  </Show>
+                </div>
+                <Show when={props.builtIn}>{(entry) => <BuiltInState entry={entry()} />}</Show>
+              </div>
+            </div>
+          </Show>
+          <details
+            class="cloud-computer-option cloud-computer-account"
+            open={Boolean(props.statusError || props.status?.error || (props.status && !connected() && !allowance()))}
+          >
+            <summary class="cloud-computer-option-head">
+              <KeyRound aria-hidden="true" />
+              <span class="cloud-computer-option-copy">
+                <strong>{t("server.cloudComputers.keyConnection")}</strong>
+                <Text as="span" variant="body-sm" tone="muted">
+                  {connected() ? t("server.cloudComputers.connected") : t("server.cloudComputers.connect")}
+                </Text>
+              </span>
+              <ChevronDown class="cloud-computer-disclosure" aria-hidden="true" />
+            </summary>
+            <div class="cloud-computer-account-body">
+              <Text variant="body-sm" tone="muted">
+                {t("server.cloudComputers.accountDescription")}
+              </Text>
+              <Show when={props.status?.error}>{(error) => <Alert tone="danger">{error()}</Alert>}</Show>
+              <Show
+                when={connected()}
+                fallback={
+                  <form
+                    class="agent-computer-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const value = key().trim();
+                      if (!value || props.busy) return;
+                      setKey("");
+                      props.onConnect(value);
+                    }}
+                  >
+                    <Field
+                      label={t("server.cloudComputers.apiKey")}
+                      description={t("server.cloudComputers.apiKeyHint")}
+                    >
+                      <Input
+                        type="password"
+                        autocomplete="off"
+                        spellcheck={false}
+                        placeholder={t("server.cloudComputers.apiKeyPlaceholder")}
+                        value={key()}
+                        onInput={(event) => setKey(event.currentTarget.value)}
+                      />
+                    </Field>
+                    <div class="agent-computer-actions">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        loading={props.busy === "connect"}
+                        disabled={!key().trim() || Boolean(props.busy)}
+                      >
+                        {t("server.cloudComputers.connect")}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={props.onGetKey}>
+                        <ExternalLink aria-hidden="true" />
+                        {t("server.cloudComputers.getKey")}
+                      </Button>
+                    </div>
+                  </form>
+                }
+              >
+                <Text variant="body-sm" tone="muted">
+                  {t("server.cloudComputers.keyHint", { hint: props.status?.keyHint ?? "" })}
+                </Text>
+                <div class="agent-computer-actions">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={props.busy === "test"}
+                    disabled={Boolean(props.busy)}
+                    onClick={props.onTest}
+                  >
+                    {t("server.cloudComputers.test")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    loading={props.busy === "disconnect"}
+                    disabled={Boolean(props.busy)}
+                    onClick={props.onDisconnect}
+                  >
+                    {t("server.cloudComputers.disconnect")}
+                  </Button>
+                </div>
+              </Show>
+            </div>
+          </details>
+        </div>
+      </section>
     </div>
   );
 }

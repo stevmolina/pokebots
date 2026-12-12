@@ -71,7 +71,7 @@ export function ServerCloudComputersPanel(props: {
 }) {
   const { t, errorMessage } = useText();
   const api = () => props.api;
-  const [screenshot, setScreenshot] = createSignal<string | null>(null);
+  const [screenshot, setScreenshot] = createSignal<{ machineId: string; image: string } | null>(null);
   const [allowance, setAllowance] = createSignal<AgentComputerAccountAllowance | null>(null);
   const [status, setStatus] = createSignal<AgentComputerStatus | null>(null);
   const [statusError, setStatusError] = createSignal<string | null>(null);
@@ -108,7 +108,9 @@ export function ServerCloudComputersPanel(props: {
       if (current !== generation) return;
       const metadata =
         connected && props.management
-          ? await api().manage({ operation: "list", target: "registry", size: "standard", confirm: "no" }, serverId)
+          ? await api()
+              .manage({ operation: "list", target: "registry", size: "standard", confirm: "no" }, serverId)
+              .catch(() => null)
           : null;
       if (current !== generation) return;
       setMachines(
@@ -189,7 +191,9 @@ export function ServerCloudComputersPanel(props: {
     try {
       const result = await api().manage(input, serverId);
       if (current !== generation) return;
-      setScreenshot(result.screenshot);
+      if (input.operation === "screenshot" && result.screenshot) {
+        setScreenshot({ machineId: input.target, image: result.screenshot });
+      }
       await loadMachines(serverId, current, true);
     } catch (error) {
       if (current === generation) setMachinesError(errorMessage(error, t("server.cloudComputers.loadFailed")));

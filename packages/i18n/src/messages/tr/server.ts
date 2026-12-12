@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.cloudComputers.inventory": "Bilgisayarların",
+  "server.cloudComputers.options": "Bilgisayar seçenekleri",
+  "server.cloudComputers.create": "Kur",
+  "server.cloudComputers.pokebotsAccount": "Pokebots hesabı",
+  "server.cloudComputers.keyConnection": "Agent Computer API anahtarı",
+  "server.cloudComputers.listUnavailable": "Bilgisayar listesi kullanılamıyor.",
+  "server.cloudComputers.noConnection": "Bilgisayarları burada görmek için Agent Computer’ı bağla.",
+  "server.computers.resume": "Devam et",
+
   "server.connection.planEnded": "{name} için plan sona erdi",
   "server.connection.wakeFailed": "{name} başlatılamadı",
   "server.connection.startTimeout": "{name} zamanında başlamadı",

@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.cloudComputers.inventory": "내 컴퓨터",
+  "server.cloudComputers.options": "컴퓨터 옵션",
+  "server.cloudComputers.create": "설정",
+  "server.cloudComputers.pokebotsAccount": "Pokebots 계정",
+  "server.cloudComputers.keyConnection": "Agent Computer API 키",
+  "server.cloudComputers.listUnavailable": "컴퓨터 목록을 볼 수 없습니다.",
+  "server.cloudComputers.noConnection": "Agent Computer를 연결하면 여기에 컴퓨터가 표시됩니다.",
+  "server.computers.resume": "재개",
+
   "server.connection.planEnded": "{name}의 요금제가 종료되었어요",
   "server.connection.wakeFailed": "{name}을(를) 시작하지 못했어요",
   "server.connection.startTimeout": "{name}이(가) 제때 시작되지 않았어요",

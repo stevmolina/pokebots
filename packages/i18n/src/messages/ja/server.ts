@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.cloudComputers.inventory": "自分のコンピューター",
+  "server.cloudComputers.options": "コンピューターのオプション",
+  "server.cloudComputers.create": "設定",
+  "server.cloudComputers.pokebotsAccount": "Pokebots アカウント",
+  "server.cloudComputers.keyConnection": "Agent Computer API キー",
+  "server.cloudComputers.listUnavailable": "コンピューター一覧を表示できません。",
+  "server.cloudComputers.noConnection": "Agent Computer を接続すると、ここにコンピューターが表示されます。",
+  "server.computers.resume": "再開",
+
   "server.connection.planEnded": "{name} のプランが終了しました",
   "server.connection.wakeFailed": "{name} を起動できませんでした",
   "server.connection.startTimeout": "{name} が時間内に起動しませんでした",

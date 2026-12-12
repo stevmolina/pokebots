@@ -1,6 +1,15 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("server", {
+  "server.cloudComputers.inventory": "Your computers",
+  "server.cloudComputers.options": "Computer options",
+  "server.cloudComputers.create": "Set up",
+  "server.cloudComputers.pokebotsAccount": "Pokebots account",
+  "server.cloudComputers.keyConnection": "Agent Computer API key",
+  "server.cloudComputers.listUnavailable": "Computer list unavailable.",
+  "server.cloudComputers.noConnection": "Connect Agent Computer to list computers here.",
+  "server.computers.resume": "Resume",
+
   "server.computers.title": "Computers",
   "server.computers.context": "Computer name",
   "server.computers.contextHint": "Use lowercase letters, digits and hyphens. Reuse a name to resume its computer.",
@@ -847,7 +856,7 @@ export const messages = defineMessages("server", {
   "server.settings.personalityLoadFailed": "Could not load the server personality.",
   "server.settings.cloudComputersTitle": "Cloud computers",
   "server.settings.cloudComputersDescription": "Let the agents start cloud Ubuntu computers with Agent Computer.",
-  "server.cloudComputers.accountMinutes": "Your Pokebots account gives you daily minutes. You do not need an API key.",
+  "server.cloudComputers.accountMinutes": "Ask an agent to start a cloud computer with your daily Pokebots minutes.",
   "server.cloudComputers.allowance": {
     one: "{count} minute left. Resets at {time}.",
     other: "{count} minutes left. Resets at {time}.",

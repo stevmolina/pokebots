@@ -110,8 +110,8 @@
 }
 
 .machines-state-dot {
-  width: 8px;
-  height: 8px;
+  width: var(--openbot-space-1-5);
+  height: var(--openbot-space-1-5);
   flex: none;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-text-muted);
@@ -288,8 +288,8 @@
 }
 
 .cloud-computer-dot {
-  width: 8px;
-  height: 8px;
+  width: var(--openbot-space-1-5);
+  height: var(--openbot-space-1-5);
   flex: none;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-text-muted);
@@ -322,38 +322,42 @@
   font-size: var(--openbot-text-sm);
 }
 
+.cloud-computer-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}
+
 .cloud-computer-meta-item + .cloud-computer-meta-item::before {
-  margin-inline-end: var(--openbot-space-2);
   content: "·";
+}
+
+.cloud-computer-icon {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  flex: none;
+  color: var(--openbot-text-secondary);
+}
+
+.cloud-computer-actions,
+.agent-computer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
 }
 
 .agent-computer-form {
   display: grid;
   gap: var(--openbot-space-3);
-  padding: var(--openbot-space-3);
 }
 
-.agent-computer-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
-.computer-details {
-  padding: var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-}
-.computer-details summary {
-  cursor: pointer;
-}
 .computer-screenshot {
   display: block;
   max-width: 100%;
   height: auto;
-}
-.agent-computer-actions {
-  flex-wrap: wrap;
+  margin-block-end: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-md);
 }
 
 @media (min-width: 721px) {
@@ -362,120 +366,183 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   }
 
-  .cloud-computer {
+  .machines-cloud .cloud-computer {
     padding: var(--openbot-space-3) var(--openbot-space-4);
     border-radius: var(--openbot-radius-lg);
     background: var(--openbot-bg-control);
   }
 }
 
-.cloud-computer-account {
-  border-top: 1px solid var(--openbot-border);
-  padding-block-start: var(--openbot-space-3);
-}
-
-.cloud-computer-account summary {
-  cursor: pointer;
-  color: var(--openbot-text-secondary);
-}
-
-.cloud-computer-account[open] summary {
-  margin-block-end: var(--openbot-space-3);
-}
-
+.cloud-computers-page,
 .cloud-computers-settings {
-  display: contents;
+  display: grid;
+  gap: var(--openbot-space-6);
 }
 
 .cloud-computers-page {
-  display: grid;
-  gap: var(--openbot-space-4);
+  width: min(100%, 45rem);
+  margin-inline: auto;
 }
 
 .cloud-computers-heading {
-  margin: 0 0 var(--openbot-space-6);
-  font-size: var(--openbot-text-display);
-  line-height: var(--openbot-leading-display);
+  margin: 0;
+  font-size: var(--openbot-text-3xl);
+  line-height: var(--openbot-leading-3xl);
   font-weight: var(--openbot-weight-semibold);
 }
 
-.cloud-computers-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+.cloud-computers-section {
+  display: grid;
+  min-width: 0;
   gap: var(--openbot-space-3);
 }
 
-.cloud-computers-toolbar .cloud-computers-filter {
-  flex: 1;
-  min-inline-size: 15ch;
+.cloud-computers-section h2 {
+  margin: 0;
   font-size: var(--openbot-text-xl);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-xl);
 }
 
-.cloud-computers-toolbar :is(.cloud-computers-filter, .ui-button) {
-  min-block-size: calc(var(--openbot-control-xl) + var(--openbot-space-1));
-  border-radius: var(--openbot-radius-lg);
+.cloud-computers-section-header,
+.cloud-computers-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
 }
 
-.cloud-computers-page .cloud-computers {
+.cloud-computers-section-header {
+  justify-content: space-between;
+}
+
+.cloud-computers-tools {
+  max-width: 100%;
+}
+
+.cloud-computers-tools .cloud-computers-filter {
+  min-width: 0;
+  width: 18ch;
+  flex: 1;
+}
+
+.cloud-computers-section .cloud-computers {
   gap: 0;
   border-block-start: 1px solid var(--openbot-border-grouped);
 }
 
-.cloud-computers-page .cloud-computers > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+.cloud-computers-section .cloud-computers > li {
+  min-width: 0;
   border-block-end: 1px solid var(--openbot-border-grouped);
 }
 
-.cloud-computers-page .cloud-computer {
-  min-block-size: calc(var(--openbot-space-8) * 2);
+.cloud-computers-section .cloud-computer {
+  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-3));
+  flex-wrap: wrap;
   padding: var(--openbot-space-2) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.cloud-computers-page .cloud-computer .ui-button {
+.cloud-computers-section .cloud-computer-copy {
+  min-width: min(100%, 9ch);
+}
+
+.cloud-computers-section .cloud-computer-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.cloud-computers-section .cloud-computer-actions {
+  margin-inline-start: auto;
+}
+
+.cloud-computers-section .ui-button {
   border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
 }
 
-.cloud-computers-page .cloud-computer .ui-button:hover {
-  background: var(--openbot-bg-control-hover);
+.cloud-computer-options {
+  border-block-start: 1px solid var(--openbot-border-grouped);
 }
 
-.cloud-computers-page .computer-details {
-  padding-block: calc(var(--openbot-space-6) - var(--openbot-space-0-5)) var(--openbot-space-3);
-  padding-inline-end: 0;
+.cloud-computer-option {
+  border-block-end: 1px solid var(--openbot-border-grouped);
 }
 
-.cloud-computers-page > .agent-computer-form {
-  border: 1px solid var(--openbot-border-grouped);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-control);
+.cloud-computer-option-head {
+  display: flex;
+  min-width: 0;
+  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-3));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  padding-block: var(--openbot-space-2);
 }
 
-@media (max-width: 720px) {
-  .cloud-computers-heading {
-    margin-block-end: 0;
+.cloud-computer-option-head > svg {
+  flex: none;
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  color: var(--openbot-text-secondary);
+}
+
+.cloud-computer-option-copy {
+  display: grid;
+  min-width: min(100%, 9ch);
+  flex: 1;
+  gap: var(--openbot-space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.cloud-computer-option-copy :is(h3, strong) {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.cloud-computer-account summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.cloud-computer-account summary::-webkit-details-marker {
+  display: none;
+}
+
+.cloud-computer-account[open] .cloud-computer-disclosure {
+  transform: rotate(180deg);
+}
+
+.cloud-computer-option > .agent-computer-form,
+.cloud-computer-account-body {
+  display: grid;
+  gap: var(--openbot-space-3);
+  max-width: 30rem;
+  padding-block: var(--openbot-space-2) var(--openbot-space-4);
+}
+
+.cloud-computer-options .agent-computer-form .ui-button[aria-pressed="true"] {
+  border-color: var(--openbot-border);
+}
+
+@media (max-width: 600px) {
+  .cloud-computer-meta {
+    row-gap: 0;
   }
 
-  .cloud-computers-toolbar .cloud-computers-filter {
-    flex-basis: 100%;
+  .cloud-computer-meta-item + .cloud-computer-meta-item::before {
+    content: none;
   }
 
-  .cloud-computers-toolbar .cloud-computers-filter + .ui-button {
-    margin-inline-start: auto;
+  .cloud-computers-tools {
+    width: 100%;
   }
+}
 
-  .cloud-computers-page .cloud-computers > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cloud-computers-page .computer-details {
-    padding-block-start: 0;
-    padding-inline-start: calc(var(--openbot-space-2) + var(--openbot-space-3));
+@media (pointer: coarse) {
+  .cloud-computers-section .ui-button,
+  .cloud-computers-section .cloud-computers-filter {
+    min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
   }
 }

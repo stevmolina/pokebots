@@ -3,6 +3,7 @@ import type { CloudComputer } from "@pokebots/ui/features/servers/CloudComputerL
 import { AgentComputerPanel } from "@pokebots/ui/features/settings/AgentComputerPanel";
 import { createStore } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { StandaloneToolPage } from "../src/features/window/StandaloneToolPage";
 
 function ComputersStory(props: {
   management: boolean;
@@ -27,72 +28,89 @@ function ComputersStory(props: {
     ],
   });
   return (
-    <div class="agent-computer-form">
-      <AgentComputerPanel
-        builtIn={props.builtIn}
-        status={{ connected: state.connected, keyHint: "cmk_preview", error: null }}
-        accountMachines={props.account === true}
-        allowance={
-          props.account ? { seconds_remaining: 600, minutes_remaining: 10, resets_at: "2030-01-01T14:30:00Z" } : null
-        }
-        statusError={null}
-        machines={props.empty ? [] : state.machines}
-        machinesError={null}
-        busy={null}
-        onConnect={() =>
-          setState((state) => {
-            state.connected = true;
-          })
-        }
-        onDisconnect={() =>
-          setState((state) => {
-            state.connected = false;
-          })
-        }
-        onTest={() => {}}
-        onRefresh={() => {}}
-        onOpenLiveView={() => {}}
-        onGetKey={() => {}}
-        onManage={
-          props.management
-            ? async (input) =>
-                setState((state) => {
-                  const row = state.machines.find((machine) =>
-                    input.operation === "start" ? machine.context === input.target : machine.id === input.target,
-                  );
-                  if (input.operation === "start") {
-                    if (row) row.status = "running";
-                    else
-                      state.machines.push({
-                        id: input.target,
-                        context: input.target,
-                        size: input.size,
-                        status: "running",
-                        deadlineAt: null,
-                        liveViewUrl: null,
-                      });
-                  }
-                  if (row && input.operation === "stop") row.status = "paused";
-                  if (row && input.operation === "destroy")
-                    state.machines = state.machines.filter((machine) => machine.id !== row.id);
-                })
-            : undefined
-        }
-      />
-    </div>
+    <AgentComputerPanel
+      standalone
+      builtIn={props.builtIn}
+      status={{ connected: state.connected, keyHint: "cmk_preview", error: null }}
+      accountMachines={props.account === true}
+      allowance={
+        props.account ? { seconds_remaining: 600, minutes_remaining: 10, resets_at: "2030-01-01T14:30:00Z" } : null
+      }
+      statusError={null}
+      machines={state.connected || props.account ? (props.empty ? [] : state.machines) : null}
+      machinesError={null}
+      busy={null}
+      onConnect={() =>
+        setState((state) => {
+          state.connected = true;
+        })
+      }
+      onDisconnect={() =>
+        setState((state) => {
+          state.connected = false;
+        })
+      }
+      onTest={() => {}}
+      onRefresh={() => {}}
+      onOpenLiveView={() => {}}
+      onGetKey={() => {}}
+      onManage={
+        props.management && state.connected
+          ? async (input) =>
+              setState((state) => {
+                const row = state.machines.find((machine) =>
+                  input.operation === "start" ? machine.context === input.target : machine.id === input.target,
+                );
+                if (input.operation === "start") {
+                  if (row) row.status = "running";
+                  else
+                    state.machines.push({
+                      id: input.target,
+                      context: input.target,
+                      size: input.size,
+                      status: "running",
+                      deadlineAt: null,
+                      liveViewUrl: null,
+                    });
+                }
+                if (row && input.operation === "stop") {
+                  row.status = "paused";
+                  row.liveViewUrl = null;
+                }
+                if (row && input.operation === "destroy")
+                  state.machines = state.machines.filter((machine) => machine.id !== row.id);
+              })
+          : undefined
+      }
+    />
   );
 }
 const meta = {
+  decorators: [
+    (Story) => (
+      <StandaloneToolPage onClose={() => {}}>
+        <Story />
+      </StandaloneToolPage>
+    ),
+  ],
+
   title: "Servers/Computers",
   component: ComputersStory,
   args: { management: true },
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    viewport: {
+      options: {
+        computersPhone: { name: "Phone — 390 × 844", styles: { width: "390px", height: "844px" } },
+      },
+    },
+  },
 } satisfies Meta<typeof ComputersStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Before: Story = { args: { management: false } };
 export const Desktop: Story = {};
-export const Phone: Story = { globals: { viewport: { value: "mobile1", isRotated: false } } };
+export const Phone: Story = { globals: { viewport: { value: "computersPhone", isRotated: false } } };
 export const Disconnected: Story = { args: { connected: false } };
 /** The state line of the built-in Agent Computer at the top, as the Apps tab shows it. */
 export const BuiltInConnected: Story = { args: { builtIn: { id: "computer", state: "connected" } } };
