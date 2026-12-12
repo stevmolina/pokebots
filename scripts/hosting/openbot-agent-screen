@@ -42,17 +42,15 @@ driver_bin() {
 
 lock() {
   mkdir -p "$STATE"
-  local i=0
-  while ! mkdir "$STATE/lock" 2>/dev/null; do
-    i=$((i + 1))
-    [ "$i" -lt 100 ] || fail "The screen lock stayed busy."
-    sleep 0.05
-  done
-  trap 'rmdir "$STATE/lock" 2>/dev/null || true' EXIT
+  # The kernel releases the lock if a provider stops the launcher during startup.
+  # Close descriptor 9 in both long-lived children so they cannot keep the lock.
+  exec 9>>"$STATE/.screen.lock"
+  python3 -I -c 'import fcntl, signal; signal.alarm(5); fcntl.flock(9, fcntl.LOCK_EX)' \
+    || fail "Cannot lock the agent screens."
 }
 
 unlock() {
-  rmdir "$STATE/lock" 2>/dev/null || true
+  exec 9>&-
 }
 
 display_taken() {
@@ -92,10 +90,43 @@ wait_for_display() {
   fail "The virtual display $display did not start."
 }
 
+# Exit 0 for a listener, 3 for a missing or refused socket. Treat all other errors as unsafe.
+# Remove only a socket that refused a connection and still has the same inode.
+probe_socket() {
+  python3 -I - "$1" "${2:-check}" <<'PYPROBE'
+import errno, os, socket, stat, sys
+path, action = sys.argv[1:]
+try:
+    before = os.lstat(path)
+except FileNotFoundError:
+    sys.exit(3)
+if not stat.S_ISSOCK(before.st_mode):
+    sys.exit(2)
+try:
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(1)
+        client.connect(path)
+except OSError as error:
+    if error.errno != errno.ECONNREFUSED:
+        sys.exit(2)
+    if action == "remove":
+        try:
+            after = os.lstat(path)
+            if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                sys.exit(2)
+            os.unlink(path)
+        except OSError:
+            sys.exit(2)
+    sys.exit(3)
+sys.exit(0)
+PYPROBE
+}
+
 socket_ready() {
-  local socket=$1 i
+  local socket=$1 i status
   for i in $(seq 1 50); do
-    [ -S "$socket" ] && return 0
+    if probe_socket "$socket"; then return 0; else status=$?; fi
+    [ "$status" -eq 3 ] || return 1
     sleep 0.1
   done
   return 1
@@ -105,7 +136,7 @@ start_xvfb() {
   local display=$1 dir=$2 size
   size=${OPENBOT_DISPLAY_SIZE:-1280x800}
   # A white root (`-wr`): remote desktop shows it, and the default black root looks like no video.
-  nohup Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp -wr >/dev/null 2>&1 &
+  nohup Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp -wr 9>&- >/dev/null 2>&1 &
   echo $! >"$dir/xvfb.pid"
   wait_for_display "$display"
 }
@@ -116,7 +147,7 @@ start_driver() {
   [ -n "$driver" ] || fail "The computer-use driver is not installed."
   mkdir -p "$(dirname -- "$socket")"
   DISPLAY=$display CUA_DRIVER_RS_TELEMETRY_ENABLED=0 CUA_DRIVER_RS_UPDATE_CHECK=0 CUA_DRIVER_EMBEDDED=1 \
-    nohup "$driver" serve --socket "$socket" --no-overlay >/dev/null 2>&1 &
+    nohup "$driver" serve --socket "$socket" --no-overlay 9>&- >/dev/null 2>&1 &
   echo $! >"$dir/driver.pid"
   socket_ready "$socket" || fail "The computer-use driver did not open $socket."
 }
@@ -126,16 +157,21 @@ ensure_screen() {
   agent=$(agent_id "$1")
   lock
   display=$(assign_display "$agent")
-  unlock
   dir=$STATE/$agent
   socket=$RUNTIME/$agent/driver.sock
   if ! xdpyinfo -display "$display" >/dev/null 2>&1; then
     start_xvfb "$display" "$dir"
   fi
-  if [ ! -S "$socket" ]; then
+  local status
+  if probe_socket "$socket" remove; then
+    : # Reuse the listening driver.
+  else
+    status=$?
+    [ "$status" -eq 3 ] || fail "Cannot check the computer-use socket $socket."
     start_driver "$display" "$dir" "$socket"
   fi
   date +%s >"$dir/last-used"
+  unlock
   printf '%s\n' "$display"
 }
 
@@ -199,9 +235,11 @@ case $command in
     ;;
   stop)
     agent=$(agent_id "${2:-}")
-    [ -d "$STATE/$agent" ] && stop_runtime "$STATE/$agent"
+    lock
+    [ ! -d "$STATE/$agent" ] || stop_runtime "$STATE/$agent"
+    unlock
     ;;
-  reap) reap_screens ;;
+  reap) lock; reap_screens; unlock ;;
   viewer) viewer_display || true ;;
   *) fail "Use assign, ensure, mcp, stop, reap, or viewer." ;;
 esac
