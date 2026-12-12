@@ -11,6 +11,7 @@ import type {
   UpdateAgentInput,
 } from "@pokebots/contracts/ipc";
 import {
+  AGENT_BACKUP_MODEL_LIMIT,
   AGENT_PROVIDERS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
@@ -400,6 +401,34 @@ export function requestedBackupModels(
     if (![own, ...order].some((other) => sameAgentModelChoice(other, choice))) order.push(choice);
   }
   return request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null;
+}
+
+/** The providers that a new agent's default backups try first, in this order. Other ready providers follow. */
+const BACKUP_PROVIDER_ORDER: readonly AgentProvider[] = ["codex", "claude", "grok", "antigravity"];
+
+/**
+ * The backup models of a new agent that was given none: the default model of each other provider that
+ * is ready on this computer, switching without asking. The own provider is left out, because its
+ * models are the ones that hit the limit. Null when no other provider is ready, so the agent keeps
+ * asking first. `modelsOf` lists the models of one provider, and `ready` is the check of the settings page.
+ */
+export function defaultBackupModels(
+  own: AgentProvider,
+  modelsOf: (provider: AgentProvider) => AgentModelOption[],
+  ready: (choice: AgentModelChoice) => boolean,
+): AgentBackupModels | null {
+  const providers = [
+    ...BACKUP_PROVIDER_ORDER,
+    ...AGENT_PROVIDERS.filter((provider) => !BACKUP_PROVIDER_ORDER.includes(provider)),
+  ];
+  const order: AgentModelChoice[] = [];
+  for (const provider of providers) {
+    if (provider === own || order.length >= AGENT_BACKUP_MODEL_LIMIT) continue;
+    const model = providerDefault(provider, modelsOf(provider));
+    const choice = model ? { provider, model: model.id } : null;
+    if (choice && ready(choice)) order.push(choice);
+  }
+  return order.length > 0 ? { automatic: true, order } : null;
 }
 
 /**

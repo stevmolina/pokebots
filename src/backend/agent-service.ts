@@ -249,6 +249,7 @@ import {
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
+import { defaultBackupModels } from "./agent/model-tools";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
@@ -3785,6 +3786,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         yield* this.#prepareAgentWorkspace(agent);
         agent = yield* this.#assignNewAgentModel(agent, input, true);
         if (configure) agent = yield* configure(agent);
+        agent = yield* this.#giveDefaultBackups(agent);
         // The delivery would make the chat thread only when the turn starts, and no agent update
         // follows that. Clients key a question of the first turn, such as the welcome question, by
         // this thread, so the agent update that the first message sends must hold it.
@@ -3819,6 +3821,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : result.failure.cause,
     });
   }, Effect.uninterruptible).bind(this);
+
+  /**
+   * Gives a new agent that has no backup models the default order: a ready model of each other
+   * provider, switching without asking. Only a new agent gets it: no agent that exists changes.
+   */
+  #giveDefaultBackups(agent: AgentSummary): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
+    if (agent.backupModels) return Effect.succeed(agent);
+    const backupModels = defaultBackupModels(
+      agent.provider,
+      (provider) => this.#agentModels({ provider }),
+      (choice) => this.#modelChoiceReady(choice),
+    );
+    if (!backupModels) return Effect.succeed(agent);
+    return this.#store
+      .updateAgent({ agentId: agent.id, backupModels })
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "set default backups", cause: failure.cause }),
+        ),
+      );
+  }
 
   #assignNewAgentModel(agent: AgentSummary, input: Omit<CreateAgentInput, "initialMessage">, needsModel: boolean) {
     return this.#endpoints

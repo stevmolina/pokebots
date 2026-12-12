@@ -637,7 +637,8 @@ async function createCodex(name: string, backupModels?: AgentBackupModels) {
   await waitFor("the initial Codex turn to end", () =>
     service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
   );
-  if (backupModels) await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels }));
+  // A new agent gets default backups: the checks that name none clear them.
+  await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: backupModels ?? null }));
   return agentOf(agent.id);
 }
 
@@ -723,6 +724,8 @@ try {
       backupModels: { automatic: true, order: [{ provider: "claude", model: BACKUP }] },
     }),
   );
+  // A new agent gets default backups, and this one is to have none.
+  await runCauseEffect(service.updateAgent({ agentId: stayer.id, backupModels: null }));
   failing([PRIMARY]);
 
   await check("an agent with no backup models fails as before", async () => {
@@ -1372,6 +1375,11 @@ try {
     await waitFor("the first turn to end", () =>
       service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
     );
+    // A new agent gets default backups, and its first turn can have moved to one. This check is for
+    // an agent on Claude with none.
+    await runCauseEffect(
+      service.updateAgent({ agentId: agent.id, provider: "claude", model: PRIMARY, backupModels: null }),
+    );
     const before = turns().length;
     const outcome = await send(agent.id, "session-holds");
     assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
@@ -1384,6 +1392,11 @@ try {
     const agent = await create("Skipper");
     await waitFor("the first turn to end", () =>
       service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    // A new agent gets default backups, and its first turn can have moved to one. This check is for
+    // an agent on Claude with none.
+    await runCauseEffect(
+      service.updateAgent({ agentId: agent.id, provider: "claude", model: PRIMARY, backupModels: null }),
     );
     const before = turns().length;
     const outcome = await send(agent.id, "session-skips");
@@ -1559,6 +1572,51 @@ try {
     assert.equal(agent.model, PRIMARY, "The agent stays on the chosen model.");
     assert.equal(agent.usageLimitReturn, undefined, "Nothing is left to go back to.");
     return { failedModels, workedModels };
+  });
+
+  await check("a new agent gets the default model of each other ready provider as its backups", async () => {
+    await restart();
+    failing([]);
+    const created = (provider: "codex" | "claude", configure?: Parameters<typeof service.createAgent>[1]) =>
+      runCauseEffect(
+        service.createAgent(
+          {
+            name: `Default ${provider}`,
+            description: "Checks default backups.",
+            avatarSeed: randomUUID(),
+            avatarHue: null,
+            provider,
+            model: provider === "codex" ? CODEX_MODEL : PRIMARY,
+            initialMessage: "Hello.",
+          },
+          configure,
+        ),
+      );
+    const codex = await created("codex");
+    assert.deepEqual(
+      agentOf(codex.id).backupModels,
+      { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+      "A Codex agent gets Claude's default model, and not its own provider.",
+    );
+    const claude = await created("claude");
+    assert.deepEqual(
+      agentOf(claude.id).backupModels,
+      { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      "A Claude agent gets Codex's default model.",
+    );
+    // Backups that the create set itself stay.
+    const own: AgentBackupModels = { automatic: false, order: [{ provider: "claude", model: BACKUP }] };
+    const kept = await created("codex", (agent) =>
+      Effect.tryPromise({
+        try: async () => {
+          await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: own }));
+          return agentOf(agent.id);
+        },
+        catch: (cause) => cause,
+      }).pipe(Effect.orDie),
+    );
+    assert.deepEqual(agentOf(kept.id).backupModels, own, "Given backups are kept.");
+    return { codex: agentOf(codex.id).backupModels, claude: agentOf(claude.id).backupModels };
   });
 
   report.passed = true;
