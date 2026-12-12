@@ -294,6 +294,7 @@ import { TurnContext } from "./agent/turn-context";
 import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
+import { UsageLimitFile } from "./agent/usage-limit-store";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
@@ -422,6 +423,8 @@ interface AgentServiceEvents {
 }
 
 export interface AgentServiceOptions {
+  /** The file that keeps plan limits over a restart. Without it they are kept in memory only. */
+  usageLimitsPath?: string;
   homeAgentRules?: () => HomeAgentRulesPreference;
   /** The Second Brain context for the first message of a chat. See `brain-start-context.ts`. */
   brainStartContext?: BrainStartContextSource;
@@ -1945,6 +1948,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#usageLimits = new UsageLimitGate({
       store,
+      ...(options.usageLimitsPath ? { storage: new UsageLimitFile(options.usageLimitsPath) } : {}),
       hooks: {
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
@@ -5765,6 +5769,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "initialize mailbox", cause: failure.cause }),
         ),
       );
+    // Before any drain, so an agent does not go back to a model that its plan still refuses.
+    yield* this.#usageLimits.restore();
     yield* lifecycleStep("restore channel links", () => {
       // Before any drain. A conversation whose thread is also the agent's own chat (#2120) runs its turns
       // there, and a provider that runs one turn at a time keeps one queue: both keep the own chat's lane.

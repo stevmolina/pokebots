@@ -1,3 +1,4 @@
+import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@pokebots/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
@@ -5,6 +6,7 @@ import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
+import type { PersistedLimit, UsageLimitStorage } from "./usage-limit-store";
 
 /** A provider client's report that the plan refused this turn, with the reset in epoch seconds when it gave one. */
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
@@ -45,8 +47,10 @@ export interface UsageLimitHooks {
 }
 
 export interface UsageLimitGateOptions {
-  store: AgentStore;
+  store: Pick<AgentStore, "list">;
   hooks: UsageLimitHooks;
+  /** Keeps the limits that name a reset over a restart. Without it they are kept in memory only. */
+  storage?: UsageLimitStorage;
 }
 
 export interface UsageLimitKey {
@@ -102,8 +106,9 @@ interface UsageLimit extends UsageLimitKey {
  * move agents set to switch without asking to a backup, and keep them there for a while.
  */
 export class UsageLimitGate {
-  readonly #store: AgentStore;
+  readonly #store: Pick<AgentStore, "list">;
   readonly #hooks: UsageLimitHooks;
+  readonly #storage: UsageLimitStorage | undefined;
   readonly #limits = new Map<string, UsageLimit>();
   /** Owns the usage reads and the timer runs, so `dispose` stops them. */
   #scope = Scope.makeUnsafe();
@@ -118,6 +123,45 @@ export class UsageLimitGate {
   constructor(options: UsageLimitGateOptions) {
     this.#store = options.store;
     this.#hooks = options.hooks;
+    this.#storage = options.storage;
+  }
+
+  /**
+   * Loads the saved limits and holds each one that has not reset yet. The reset is the one that the
+   * refusal named, so the limit keeps until then, and the usual reading of the account can end it early.
+   * Run it before the agents drain, so a restart does not send each agent back to a limited model.
+   */
+  readonly restore = Effect.fn("UsageLimitGate.restore")(function* (this: UsageLimitGate) {
+    if (!this.#storage) return;
+    const saved = yield* this.#storage.load();
+    for (const entry of saved) {
+      if (!isAgentProvider(entry.provider) || entry.resetsAt * 1_000 <= Date.now()) continue;
+      const key = limitKey(entry.provider, entry.accountId, entry.model);
+      const limit: UsageLimit = {
+        provider: entry.provider,
+        accountId: entry.accountId,
+        model: entry.model,
+        resetsAt: entry.resetsAt,
+        // A reading of the account can end it early, as it ends a limit that a reading named.
+        resetFromUsage: true,
+        readBlind: false,
+        timer: null,
+      };
+      this.#limits.set(key, limit);
+      this.#arm(key, limit);
+    }
+    if (this.#limits.size > 0) this.#hooks.emitRuntimeSnapshot();
+  }).bind(this);
+
+  /** Saves the limits that name a reset. A limit with no reset is not saved: only a reading ends it. */
+  #persist(): void {
+    if (!this.#storage) return;
+    const limits: PersistedLimit[] = [...this.#limits.values()].flatMap((limit) =>
+      limit.resetsAt === null
+        ? []
+        : [{ provider: limit.provider, accountId: limit.accountId, model: limit.model, resetsAt: limit.resetsAt }],
+    );
+    Effect.runFork(this.#storage.save(limits).pipe(Effect.forkIn(this.#scope)));
   }
 
   mayDrain(agentId: string): boolean {
@@ -317,6 +361,7 @@ export class UsageLimitGate {
     else if (limit.resetsAt === null) limit.readBlind = false;
     this.#limits.set(key, limit);
     this.#arm(key, limit);
+    this.#persist();
     yield* this.#hooks.held(this.#heldAgents(limit).map((held) => held.id));
     this.#hooks.emitRuntimeSnapshot();
     if (limit.resetsAt !== null) {
@@ -458,7 +503,10 @@ export class UsageLimitGate {
     limit.resetsAt = resetsAt;
     limit.resetFromUsage = true;
     this.#arm(key, limit);
-    if (changed) this.#hooks.emitRuntimeSnapshot();
+    if (changed) {
+      this.#persist();
+      this.#hooks.emitRuntimeSnapshot();
+    }
     return resetsAt;
   });
 
@@ -472,6 +520,7 @@ export class UsageLimitGate {
     if (!limit) return;
     if (limit.timer) clearTimeout(limit.timer);
     this.#limits.delete(key);
+    this.#persist();
     for (const [agentId, tryKey] of this.#tries) if (tryKey === key) this.#tries.delete(agentId);
     if (reset && ![...this.#limits.values()].some((other) => other.provider === limit.provider))
       this.#announced.delete(limit.provider);
