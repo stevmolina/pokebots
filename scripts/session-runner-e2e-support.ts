@@ -313,6 +313,18 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 }
 
+/** The home's own Codex client for a check with a real runner: it answers the account reads and starts no Codex. */
+class LocalCodexStandIn extends ClaudeStandIn {
+  override readonly provider = "codex" as never;
+  override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
+    if (method === "account/read")
+      return providerSync(() => decoder({ account: { type: "chatgpt", email: "codex@example.com", planType: "plus" } }));
+    if (method === "model/list")
+      return providerSync(() => decoder({ data: [{ model: "gpt-5.5", displayName: "GPT" }] }));
+    return super.request(method, params, decoder, timeoutMs);
+  }
+}
+
 /** A new client of the real Claude client class, on the stand-in executable. */
 export function newClaudeClient(): AgentClient {
   return new ClaudeStandIn(claudeCli);
@@ -355,6 +367,10 @@ export interface Home {
     readHistory?: ReadProviderHistory;
     /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
     wrapClient?: (client: AgentClient) => AgentClient;
+    /** Makes the provider client instead of the Claude stand-in, for a check on a real provider. */
+    makeClient?: () => AgentClient;
+    /** The providers that the runner offers. Claude by default. */
+    providers?: string[];
   }): RunnerLink;
   /** Sends a message and waits for its delivery to end. */
   send(agentId: string, text: string, taskId?: string): Promise<{ status: string; error: string | null }>;
@@ -385,7 +401,7 @@ const browser: AgentBrowserHost = {
  * The real service on the temporary profile, and a host. `agentsOnlyFor(MEMBER)` names the agents in
  * `agentIds`; any other member gets none. Runners are added with `addRunner`.
  */
-export async function createHome(): Promise<Home> {
+export async function createHome(options: { extraProviders?: string[] } = {}): Promise<Home> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -394,8 +410,11 @@ export async function createHome(): Promise<Home> {
     mailbox,
     browser,
     preferredProvider: "claude",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    offProviders: AGENT_PROVIDERS.filter(
+      (provider) => provider !== "claude" && !options.extraProviders?.includes(provider),
+    ),
+    clientFactory: (provider, cli) =>
+      provider === "codex" ? new LocalCodexStandIn(claudeCli) : new ClaudeStandIn(cli as ClaudeCliInfo),
   });
   await runCauseEffect(service.initialize());
   const host = new HostClass();
@@ -449,10 +468,10 @@ export async function createHome(): Promise<Home> {
         }),
       createClient: () => {
         created.count += 1;
-        const made = new ClaudeStandIn(claudeCli, options.readHistory);
+        const made = options.makeClient?.() ?? new ClaudeStandIn(claudeCli, options.readHistory);
         return options.wrapClient ? options.wrapClient(made) : made;
       },
-      providers: () => ["claude"],
+      providers: () => options.providers ?? ["claude"],
       machineName: () => options.machineName,
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
