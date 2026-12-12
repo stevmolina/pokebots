@@ -66,18 +66,14 @@ function redactRunnerPayload(operation: SessionRunnerOperation, payload: unknown
   const properties = askUserProperties(value);
   const declaration = properties?.isSecret;
   if (!properties || !isDynamicRecord(declaration) || declaration.type !== "boolean") return redactSecrets(serialized);
-  let marker: string;
-  do {
-    marker = `schemaProperty${randomUUID().replaceAll("-", "")}`;
-  } while (serialized.includes(marker));
-  properties[marker] = declaration;
-  delete properties.isSecret;
-  const safe = parseJson(redactSecrets(JSON.stringify(value)));
+  // Redact both documents. Only the schema declaration has a different parent key during the scan.
+  const safe = parseJson(redactSecrets(serialized));
   const safeProperties = askUserProperties(safe);
-  if (!safeProperties || !Object.hasOwn(safeProperties, marker)) return null;
-  safeProperties.isSecret = safeProperties[marker];
-  delete safeProperties[marker];
-  return JSON.stringify(safe);
+  const safeDeclaration = parseJson(redactSecrets(JSON.stringify(declaration)));
+  if (!safeProperties || !isDynamicRecord(safeDeclaration) || safeDeclaration.type !== "boolean") return null;
+  return JSON.stringify(safe, (_key, entry: unknown) =>
+    entry === safeProperties ? { ...safeProperties, isSecret: safeDeclaration } : entry,
+  );
 }
 
 /** A runner that sent no state for three intervals has gone to sleep or lost the network. */
