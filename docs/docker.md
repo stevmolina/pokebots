@@ -460,7 +460,9 @@ When a person selects Install, the server keeps serving until the backup copy is
    than `MIRROR_INSTALL_SECONDS` (600) and reports in the status folder: `state` says `preparing`
    while it runs, and `prepare` says `ready <time>` or `failed <time>` after. The app shows "Preparing
    a backup copy for the update. The server keeps working." and tells no client about a restart yet.
-   It waits at most 30 minutes. A failed, missing or late prepare does not stop the install;
+   It waits at most 30 minutes. If a background copy or archive holds the mirror lock, the host
+   waits up to 25 minutes for it and checks the mirror again. If preparation fails or times out,
+   the server stays online, reports an install failure and waits for a new request.
 2. checks again that no work runs, as it did before it asked (a copy of minutes gives work time to
    start). When work started, the restart waits for idle again and never interrupts a turn. For an
    admin who chose "restart now", it does not wait;
@@ -479,7 +481,6 @@ is stopped. It is slower, but it works, and the app now waits for the host inste
 older app writes only `update-install`, and the new host handles it as before.
 
 The host then:
-
 
 1. takes the staged image without a new download, so it installs the build that the app showed
    (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
@@ -528,13 +529,15 @@ Roll out a new script to each VPS, as root, from an updated checkout of this rep
 
 ```sh
 cd /path/to/pokebots && git pull
-sudo BACKUP_NAME=resorsi docker/vps-update/openbot-vps-update setup
+sudo BACKUP_NAME="<existing backup name>" docker/vps-update/openbot-vps-update setup
+sudo openbot-vps-update status
 ```
 
 This installs the new script and units, restarts `openbot-vps-update.path` and writes
 `status/capabilities`. The app and the host roll out in any order: a new app with an old host installs
 in the old order, and an old app with a new host sends only `update-install`. The slow, double
-disconnect is gone only when both are new.
+disconnect is gone only when both are new. Before reverting to a script without prepare support,
+remove `status/capabilities` so the app uses the old install order.
 
 To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-stage.timer`, remove
 `COMPOSE_FILE` from the `.env` of the stack and the requests line from `/etc/fstab`, then

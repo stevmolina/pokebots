@@ -319,7 +319,7 @@ async function main(): Promise<void> {
   // look at the server during a prepare. Only the path unit loop has this folder in its PATH.
   await writeFile(
     join(work, "bin", "rsync"),
-    '#!/bin/bash\nif [ -e /work/slow-rsync ] && [[ " $* " == *" --stats "* ]]; then sleep 4; fi\nexec /usr/bin/rsync "$@"\n',
+    '#!/bin/bash\nif [ -e /work/fail-rsync ]; then exit 23; fi\nif [ -e /work/slow-rsync ] && [[ " $* " == *" --stats "* ]]; then sleep 4; fi\nexec /usr/bin/rsync "$@"\n',
   );
   await chmod(join(work, "bin", "rsync"), 0o755);
   await writeFile(join(fake, "docker"), FAKE_DOCKER);
@@ -740,6 +740,23 @@ async function main(): Promise<void> {
       pollMs: 200,
       graceMs: 50,
     });
+    // A failed copy must end the request before shutdown, even for an immediate install.
+    shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/fail-rsync`);
+    await Effect.runPromise(requested.start({ id: "member-1", name: "Renzo" }, "now"));
+    const failed = await waitFor("the failed prepare", async () => requested.snapshot().errorCode === "install_failed");
+    const failedStatus = requested.snapshot();
+    check(
+      "a failed backup cancels the restart and leaves the server online for another request",
+      failed &&
+        failedStatus.restart === null &&
+        failedStatus.phase === "ready" &&
+        shutdowns.length === 0 &&
+        !announced.includes("restarting") &&
+        (await read(join(fake, "running"))) === "true" &&
+        (await read(join(work, "update/status/prepare"))).startsWith("failed "),
+      `shutdowns ${shutdowns.length}, error ${failedStatus.errorCode}, announced ${announced.join(",")}`,
+    );
+    shell("rm -f /work/fail-rsync");
     // The mirror is old, and the live copy is slow, as on a large volume.
     shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/slow-rsync`);
     const pathLogAtPrepare = (await read(join(work, "path-unit.log"))).split("\n").length;
@@ -775,7 +792,7 @@ async function main(): Promise<void> {
       40_000,
     );
     shell("rm -f /work/slow-rsync");
-    const prepareRecord = JSON.parse((await read(join(work, "update/host/prepares.log"))).split("\n")[0] ?? "{}");
+    const prepareRecord = JSON.parse((await read(join(work, "update/host/prepares.log"))).split("\n").at(-1) ?? "{}");
     check(
       "the prepare copies the mirror live and reports ready",
       prepared &&
@@ -790,7 +807,10 @@ async function main(): Promise<void> {
       `${JSON.stringify(prepareRecord)}, mirror "${readIn(`${MIRROR}/state`)}"`,
     );
     // Work started during the copy. The restart waits for idle again, and shuts nothing down.
-    await delay(1_500);
+    await waitFor(
+      "the idle recheck",
+      async () => requested.snapshot().restart?.waitingFor.includes("agent-turn") === true,
+    );
     const held = requested.snapshot();
     check(
       "work that starts during the copy makes the restart wait for idle again",

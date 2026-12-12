@@ -309,6 +309,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   readonly dispose = Effect.fn("RequestedUpdate.dispose")(function* (this: RequestedUpdate) {
     this.#updater.off("status", this.#onStatus);
+    this.#schedule = null;
     this.#clearTimer();
     yield* Scope.close(this.#workScope, Exit.void);
   }).bind(this);
@@ -330,7 +331,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
-      if (!this.#timer && !this.#preparing) this.#scheduleAttempt(this.#graceMs);
+      if (!this.#timer && !this.#installing) this.#scheduleAttempt(this.#graceMs);
     } else if (status.phase === "up-to-date" || status.phase === "error" || status.phase === "unsupported") {
       // Nothing to install, or the step failed: the admin reads the outcome and asks again.
       this.#clear();
@@ -347,6 +348,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
+      this.#installError = null;
       this.#schedule = { memberId: null, requestedBy: null, mode: "when-idle", waitingFor: [] };
       this.#log(`Scheduled the automatic restart into ${status.availableVersion}.`);
       this.#publish();
@@ -356,6 +358,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   #scheduleAttempt(delayMs: number): void {
     this.#clearTimer();
+    if (this.#preparing) return;
     this.#timer = setTimeout(() => {
       this.#timer = null;
       void runCauseEffect(this.#attemptEffect());
@@ -383,12 +386,24 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         ),
       );
       this.#log(`The backup copy is ${prepared}.`);
-      // A cancel, a newer download or an error in that time ends this attempt.
-      if (this.#schedule !== schedule || this.#updater.getStatus().phase !== "ready") return;
-      // Work that started in those minutes is not interrupted: the restart waits for idle again.
-      if (prepared !== "unsupported" && !this.#holdIfBusy(schedule)) return;
+      // A second request can replace this one. Do not let two attempts share the host's request file.
+      if (this.#updater.getStatus().phase !== "ready") return;
+      if (this.#schedule !== schedule) {
+        if (this.#schedule) this.#scheduleAttempt(this.#graceMs);
+        return;
+      }
+      if (prepared === "failed") {
+        // The path unit may be down. Shutting down now would leave nobody to restart the server.
+        this.#installError = "install_failed";
+        this.#declinedVersion = this.#updater.getStatus().availableVersion;
+        this.#clear();
+        return;
+      }
     }
     if (this.#updater.refreshReadyVersion) yield* this.#updater.refreshReadyVersion();
+    // The last host read can also race a cancellation or new work.
+    if (this.#schedule !== schedule || this.#updater.getStatus().phase !== "ready" || !this.#holdIfBusy(schedule))
+      return;
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;

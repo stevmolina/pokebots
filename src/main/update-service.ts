@@ -38,7 +38,7 @@ export type UpdateCheckOutcome = {
 
 /**
  * The result of `UpdateAdapter.prepareInstall`. `ready`: the host made its backup copy fresh while
- * the server served. `failed`: it did not, and the install still works. `unsupported`: this host
+ * the server served. `failed`: it did not, so the server stays online. `unsupported`: this host
  * does not prepare, and the install works as it did before.
  */
 export type InstallPreparation = "ready" | "unsupported" | "failed";
@@ -785,8 +785,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   /**
    * Lets the host of a VPS server copy its data before the server stops (`UpdateAdapter.prepareInstall`).
    * It runs while the server serves, so it changes the message of the status and nothing else: the
-   * phase stays "ready", and no member sees a restart yet. A failed prepare is `failed`; the install
-   * then works as it did before. An adapter without a prepare answers `unsupported` at once.
+   * phase stays "ready", and no member sees a restart yet. On failure the caller cancels the restart.
+   * An adapter without a prepare answers `unsupported` at once.
    */
   prepareInstall(): Effect.Effect<InstallPreparation> {
     return Effect.gen({ self: this }, function* () {
@@ -794,10 +794,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!prepare || !this.#canInstall() || this.#installStarted || this.#managedByHost) return "unsupported";
       const message = this.#status.message;
       this.#setStatus({ message: sourceText("status.update.preparingBackup") });
-      const outcome = yield* Effect.promise(() =>
-        prepare().catch((error: unknown) => {
-          logger.warn("The update prepare failed.", toLogValue(error));
-          return "failed" as const;
+      const outcome = yield* updateIO(prepare).pipe(
+        Effect.catch(({ cause }) => {
+          logger.warn("The update prepare failed.", toLogValue(cause));
+          return Effect.succeed("failed" as const);
         }),
       );
       if (this.#status.phase === "ready" && !this.#installStarted) this.#setStatus({ message });

@@ -21,8 +21,7 @@
 # `state` says "preparing" while it runs, and `prepare` says "ready <time>" or "failed <time>" after
 # it. The app waits for that, checks again that no work runs, and only then shuts down and writes
 # `update-install`, which finds a fresh mirror and runs only the stopped final sync. A failed or
-# missing prepare does not stop the install: the old order (install request, then an inline
-# pre-copy) still works. `setup` writes the word "update-prepare-v1" to status/capabilities, after
+# missing prepare cancels the restart. Older hosts keep the old install order. `setup` writes the word "update-prepare-v1" to status/capabilities, after
 # the path unit watches the new request file. An app reads it to know that this script prepares.
 # An app without prepare writes only `update-install`, and this script treats it as before.
 #
@@ -550,9 +549,9 @@ consider_precopy() {
     log "Pre-copy skipped ($why): the mirror is ${age} s old, younger than ${limit} s."
     return 0
   fi
-  if [ "$why" = install ]; then
+  if [ "$why" = install ] || [ "$why" = prepare ]; then
     log "Pre-copy before install: the mirror is ${age} s old (limit ${limit} s)."
-    run_precopy inline
+    run_precopy inline "$why"
     release_inline_mirror
     return 0
   fi
@@ -566,6 +565,8 @@ mirror_lock() {
   local deadline=$((SECONDS + 30)) pid kind
   exec 8>"$MIRROR_LOCK"
   if flock -n 8; then return 0; fi
+  # A prepare can wait for a background archive or live copy while the server serves.
+  if [ "${1:-}" = prepare ]; then flock -w 1500 8; return $?; fi
   [ "${1:-}" = stop-jobs ] || return 1
   while [ "$SECONDS" -lt "$deadline" ]; do
     read -r pid kind <"$MIRROR_JOB" 2>/dev/null || true
@@ -685,7 +686,11 @@ archive_job() {
 # priority, and only the live rsync yields. A failed inline copy does not stop the install.
 run_precopy() {
   local kind=$1 data started result=0
-  mirror_lock || { log "Another mirror job is running."; return 0; }
+  mirror_lock "${2:-}" || { log "Another mirror job is running."; return 0; }
+  if [ "${2:-}" = prepare ] && ! mirror_older_than "$MIRROR_INSTALL_SECONDS"; then
+    log "The background copy made the mirror fresh."
+    return 0
+  fi
   printf '%s precopy\n' "$$" >"$MIRROR_JOB"
   if [ "$kind" = job ]; then
     lower_priority
@@ -893,14 +898,13 @@ file_time_ms() {
 # Makes the mirror fresh while the server still serves, for an install that follows. The app asks for
 # it with `update-prepare` before it stops anything. Runs one pre-copy when the mirror is older than
 # MIRROR_INSTALL_SECONDS (the same rule as the install), then reports "ready <time>" or "failed <time>"
-# in status/prepare. It never fails the request: the install works without a prepare, with an inline
-# pre-copy while the app is stopped, as before.
+# in status/prepare. A failed prepare leaves the app online.
 prepare_install() {
   local started elapsed age outcome=failed
   started=$(now_ms)
   if ! staged_ready; then (stage 0) || true; fi
   if staged_ready; then
-    consider_precopy install "$MIRROR_INSTALL_SECONDS"
+    consider_precopy prepare "$MIRROR_INSTALL_SECONDS"
     age=$(mirror_age)
     elapsed=$((($(now_ms) - started) / 1000))
     # Fresh: it was young already, or this run just filled it.
@@ -918,7 +922,7 @@ prepare_install() {
 
 # The app writes `update-stage`, `update-prepare` or `update-install`. It waits while the request is
 # there, then reads the state, so the state comes first. The time of the state changes while the
-# request runs. A prepare reports its result in status/prepare after it removes status/state.
+# request runs. A prepare writes its result before it removes status/state.
 # `request install` installs without a request file, so the path unit does not take it at the same time.
 request() {
   local install=0 prepare=0 result=0 keeper
@@ -944,7 +948,14 @@ request() {
   else
     set_state "$STATUS/state" waiting
   fi
-  rm -rf -- "$REQUESTS/update-stage" "$REQUESTS/update-prepare" "$REQUESTS/update-install"
+  # Leave a different request that arrived after the selection for the next path activation.
+  if [ "$install" -eq 1 ]; then
+    rm -rf -- "$REQUESTS/update-install"
+  elif [ "$prepare" -eq 1 ]; then
+    rm -rf -- "$REQUESTS/update-prepare"
+  else
+    rm -rf -- "$REQUESTS/update-stage"
+  fi
   # The keeper must not hold the lock (fd 9): its `sleep` would outlive the request by up to 5 s, and
   # the next request, an install after a prepare, would wait for it while the app is down.
   (exec 9>&-; while sleep 5; do touch -c "$STATUS/state"; done) >/dev/null 2>&1 &
