@@ -2571,6 +2571,7 @@ export async function createApplicationServices({
     store,
     mailbox,
     browser,
+    usageLimitsPath: join(app.getPath("userData"), "usage-limits.json"),
     visualPreview: new ChatVisualPreviewer(),
     // `agentDefaultsSettings` is built after the service; a tool call reads it.
     setCommitCoAuthor: (enabled) => agentDefaultsSettings.update({ commitCoAuthor: enabled }),

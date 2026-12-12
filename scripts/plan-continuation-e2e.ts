@@ -295,6 +295,8 @@ async function createAgent(name: string) {
   await waitFor(`${name}'s first turn`, () =>
     service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
   );
+  // A new agent gets default backups, and these checks are for an agent with none.
+  await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: null }));
   return agent;
 }
 
