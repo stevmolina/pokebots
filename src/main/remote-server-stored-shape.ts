@@ -38,8 +38,11 @@ import {
   optionalServerAppearanceField,
   type ServerAppearance,
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
+import type { PlannedRestart } from "@pokebots/team-client/planned-restart-window";
 
 export interface StoredRemoteServer {
+  /** A host update in progress when the desktop closed. */
+  plannedRestart?: PlannedRestart;
   id: string;
   name: string;
   apiUrl: string;
@@ -294,7 +297,18 @@ function readStoredRemoteServer(value: unknown): StoredRemoteServer | null {
   ) {
     return null;
   }
+  // Ignore an invalid notice without losing the server or its credentials.
+  const restart = value.plannedRestart;
+  const plannedRestart =
+    isDynamicRecord(restart) &&
+    isPositiveInteger(restart.since) &&
+    (restart.build === null || isString(restart.build)) &&
+    (restart.version === null ||
+      (isString(restart.version) && restart.version.length > 0 && restart.version.length <= 64))
+      ? { since: restart.since, build: restart.build, version: restart.version }
+      : null;
   return {
+    ...(plannedRestart ? { plannedRestart } : {}),
     id: value.id,
     name: value.name,
     apiUrl: value.apiUrl,

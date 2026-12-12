@@ -384,7 +384,7 @@ export class RemoteEventStream {
     // so it keeps the normal backoff, and Signal holds the next attempts until the host is back.
     const now = Date.now();
     this.#seenOnlineAt.set(serverId, now);
-    this.#hostReturnUntil.set(serverId, now + REMOTE_HOST_RECENTLY_ONLINE_MS);
+    this.waitForHostReturn(serverId, now + REMOTE_HOST_RECENTLY_ONLINE_MS);
     if (now - connectedAt >= REMOTE_EVENT_HEALTHY_MS) {
       this.#transportDrops.delete(serverId);
       this.#reconnectAttempts.delete(serverId);
@@ -437,9 +437,14 @@ export class RemoteEventStream {
     this.#seenOnlineAt.set(serverId, Date.now());
   }
 
+  /** Restore the same retry timing when the desktop restarts during an announced host update. */
+  waitForHostReturn(serverId: string, until: number): void {
+    this.#hostReturnUntil.set(serverId, until);
+  }
+
   /**
-   * Until when an attempt to this host asks Signal to hold it until the host connects, or null. It starts
-   * when a connected host drops and ends at its next connection, or after `REMOTE_HOST_RECENTLY_ONLINE_MS`.
+   * Until when an attempt to this host asks Signal to hold it until the host connects, or null. It ends
+   * on connection, after the recent drop interval, or at the restored update deadline.
    * Then the offline delay applies, as for a host that went away for good.
    */
   hostReturnDeadline(serverId: string): number | null {

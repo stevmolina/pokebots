@@ -138,7 +138,7 @@ import {
   hostedStartStep,
   WAKE_RECONNECT_STATES,
 } from "@pokebots/team-client/hosted-server-wake";
-import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
+import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -752,6 +752,24 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       yield* this.#store.load();
       this.#scheduleMuteExpiry();
       this.#initializeConnectionStates();
+      // Consume a clean shutdown's notices before the first connection attempt. Only
+      // updates still in progress at the next shutdown will be saved again.
+      if (this.#store.servers.some((server) => server.plannedRestart)) {
+        const servers = this.#store.servers.map(({ plannedRestart, ...server }) => {
+          if (plannedRestart) {
+            this.#plannedRestarts.restore(server.id, plannedRestart);
+            const restart = this.#plannedRestarts.onConnected(server.id);
+            if (restart) {
+              this.#connections.setHostRestart(server.id, restart);
+              const until = plannedRestart.since + PLANNED_RESTART_WINDOW_MS;
+              this.#events.waitForHostReturn(server.id, until);
+              transport?.setHostReturnWait(server.id, until);
+            }
+          }
+          return server;
+        });
+        yield* this.#store.replaceServers(servers).pipe(Effect.catch(() => Effect.void));
+      }
       if (!transport) {
         Deferred.doneUnsafe(this.#initialDirectory, Effect.void);
         return;
@@ -3079,7 +3097,6 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#stopping = done;
     return yield* Effect.gen({ self: this }, function* () {
       for (const serverId of [...this.#hostedStartAt.keys()]) this.#clearHostedStart(serverId);
-      this.#plannedRestarts.dispose();
       this.#focusUse.dispose();
       this.#computerActivity?.dispose();
       yield* this.#events.stop();
@@ -3094,6 +3111,14 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
       yield* this.#selections.withPermit(Effect.void);
       this.#stopped = true;
+      // Wait for directory and selection writes to finish before saving the final list.
+      const servers = this.#store.servers.map((server) => {
+        const plannedRestart = this.#plannedRestarts.snapshot(server.id);
+        return plannedRestart ? { ...server, plannedRestart } : server;
+      });
+      this.#plannedRestarts.dispose();
+      if (servers.some((server) => server.plannedRestart))
+        yield* this.#store.replaceServers(servers).pipe(Effect.catch(() => Effect.void));
     }).pipe(Effect.onExit((exit) => Deferred.done(done, exit)));
   }).bind(this);
 
