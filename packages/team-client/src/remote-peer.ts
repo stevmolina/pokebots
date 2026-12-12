@@ -2776,7 +2776,8 @@ export function createRemoteTeamPeer(
       state.preparedSocket = null;
       state.connection?.close();
       for (const decoder of Object.values(state.decoders)) decoder?.reset();
-      rejectRequests(new Error(sourceText("error.remote.serverDisconnected")));
+      // Match the desktop disconnect reference. A host rejection keeps its own code.
+      rejectRequests(referenced(sourceText("error.remote.serverDisconnected"), "http/503/remote_disconnected"));
       rejectConnection(state, new Error(sourceText("error.remote.serverDisconnected")));
       if (retainSession) {
         retainedSession = { hostId: state.hostId, sessionId: state.sessionId };
