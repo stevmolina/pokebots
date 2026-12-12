@@ -38,11 +38,18 @@ export function showsConnectionStatus(
 /** Only a planned transport interruption gets the update label. */
 export function showsPlannedRestart(server: MobileServer): boolean {
   const reference = server.connectionFailure?.reference;
-  const away = !server.connectionFailure || reference === "signal/host_unavailable" ||
-    reference === "transport/connect_failed" || reference === "http/503/remote_disconnected" ||
+  const away =
+    !server.connectionFailure ||
+    reference === "signal/host_unavailable" ||
+    reference === "transport/connect_failed" ||
+    reference === "http/503/remote_disconnected" ||
     Boolean(reference?.startsWith("network/"));
-  return server.hostRestart?.state === "restarting" && server.state !== "error" &&
-    server.recoveryStatus?.phase !== "suspended" && away;
+  return (
+    server.hostRestart?.state === "restarting" &&
+    server.state !== "error" &&
+    server.recoveryStatus?.phase !== "suspended" &&
+    away
+  );
 }
 
 /** Chat actions can wait for an active recovery. A suspended recovery needs user action first. */

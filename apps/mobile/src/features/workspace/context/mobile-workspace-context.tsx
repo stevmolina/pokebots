@@ -9,7 +9,6 @@ import {
   type SidebarPin,
   type UpdateAgentInput,
 } from "@pokebots/contracts/ipc";
-import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
 import { AGENT_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-admin-v1";
@@ -58,7 +57,10 @@ import { HOME_AGENT_RULES_CAPABILITY } from "@pokebots/contracts/team-protocol/h
 import { HOST_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/host-admin-v1";
 import { HOST_APPEARANCE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { HOST_KEY_ROTATION_CAPABILITY } from "@pokebots/contracts/team-protocol/host-key-rotation-v1";
-import { HOST_MEMBER_UPDATE_CAPABILITY, HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-member-update-v1";
+import {
+  HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_MEMBER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
 import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
@@ -132,6 +134,7 @@ import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { createHostedServerWake, WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type {
   RemoteDownloadWatch,
   RemoteFileUpload,
@@ -435,9 +438,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const foreground = useAppForeground();
   const [servers, setServers] = useState<MobileServer[]>([]);
   const hostBuilds = useRef(new Map<string, string>());
-  const plannedRestarts = useMemo(() => new PlannedRestartWindow(Date.now, (serverId) => {
-    setServers((current) => current.map((server) => server.id === serverId ? { ...server, hostRestart: null } : server));
-  }), []);
+  const plannedRestarts = useMemo(
+    () =>
+      new PlannedRestartWindow(Date.now, (serverId) => {
+        setServers((current) =>
+          current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+        );
+      }),
+    [],
+  );
   useEffect(() => () => plannedRestarts.dispose(), [plannedRestarts]);
   const [serverDirectoryState, setServerDirectoryState] = useState<MobileServerDirectoryState>("loading");
   const [serverDirectoryError, setServerDirectoryError] = useState<string | null>(null);
@@ -719,7 +728,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (kept?.some((host) => serverIds.has(host.hostId)))
         keepHosts(kept.filter((host) => !serverIds.has(host.hostId)));
     },
-    [connectionWaits, readRefresh, queryClient, queryScope, conversationStore, liveState, workspaceCache, keepHosts, plannedRestarts],
+    [
+      connectionWaits,
+      readRefresh,
+      queryClient,
+      queryScope,
+      conversationStore,
+      liveState,
+      workspaceCache,
+      keepHosts,
+      plannedRestarts,
+    ],
   );
 
   /**
@@ -1409,17 +1428,25 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       if (!context.isCurrent()) return;
       hostBuilds.current.set(serverId, compatibility.appVersion);
       if (!plannedRestarts.onBuild(serverId, compatibility.appVersion))
-        setServers((current) => current.map((server) => server.id === serverId ? { ...server, hostRestart: null } : server));
+        setServers((current) =>
+          current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+        );
       else {
         const memberUpdate = compatibility.capabilities.includes(HOST_MEMBER_UPDATE_CAPABILITY);
         const role = serversRef.current.find((server) => server.id === serverId)?.role;
-        const adminUpdate = role !== undefined && role !== "member" && compatibility.capabilities.includes(HOST_UPDATE_CAPABILITY);
+        const adminUpdate =
+          role !== undefined && role !== "member" && compatibility.capabilities.includes(HOST_UPDATE_CAPABILITY);
         if (memberUpdate || adminUpdate) {
           const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
-          void client.request("POST", path, decodeHostUpdateStatus, {}).then((status) => {
-            if (context.isCurrent() && !plannedRestarts.onReleaseVersion(serverId, status.currentVersion))
-              setServers((current) => current.map((server) => server.id === serverId ? { ...server, hostRestart: null } : server));
-          }).catch(() => undefined);
+          void client
+            .request("POST", path, decodeHostUpdateStatus, {})
+            .then((status) => {
+              if (context.isCurrent() && !plannedRestarts.onReleaseVersion(serverId, status.currentVersion))
+                setServers((current) =>
+                  current.map((server) => (server.id === serverId ? { ...server, hostRestart: null } : server)),
+                );
+            })
+            .catch(() => undefined);
         }
       }
       supportLog.add(
@@ -1765,11 +1792,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       if (event.type === "host-restart") {
-        if (event.state === "restarting") plannedRestarts.announce(serverId, hostBuilds.current.get(serverId) ?? null, event.version);
+        if (event.state === "restarting")
+          plannedRestarts.announce(serverId, hostBuilds.current.get(serverId) ?? null, event.version);
         else plannedRestarts.end(serverId);
-        setServers((current) => current.map((server) => server.id === serverId
-          ? { ...server, hostRestart: event.state === "restarting" ? { state: "restarting", version: event.version } : null }
-          : server));
+        setServers((current) =>
+          current.map((server) =>
+            server.id === serverId
+              ? {
+                  ...server,
+                  hostRestart: event.state === "restarting" ? { state: "restarting", version: event.version } : null,
+                }
+              : server,
+          ),
+        );
       }
       publishTeamEvent(serverId, event);
       applyLiveActivityEvent(serverId, event);

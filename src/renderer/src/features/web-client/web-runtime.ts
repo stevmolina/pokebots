@@ -1,6 +1,3 @@
-import { decodeHostUpdateStatus } from "@pokebots/contracts/ipc";
-import { HOST_MEMBER_UPDATE_CAPABILITY, HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-member-update-v1";
-import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import {
   assertSupportedAttachmentName,
   isSupportedAttachmentNameFor,
@@ -78,6 +75,7 @@ import {
   decodeAgentFastModels,
   decodeAgentModelListings,
   decodeAgentSteeringModels,
+  decodeHostUpdateStatus,
   decodeProviderModelSources,
   decodeUsageCredits,
   decodeWorkspaceDirectory,
@@ -188,6 +186,11 @@ import {
 } from "@pokebots/contracts/team-protocol/current";
 import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
+import {
+  HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_MEMBER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-member-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import {
   decodeMessagePinsResponse,
@@ -1369,7 +1372,10 @@ export function createWebWorkspaceRuntime(
     // An attempt for another host already let this host go.
     if (lockedHostId === hostId) await closeOpenedHost();
   }
-  async function connectHost(host: RemoteTeamHost, { takeOver = false, early, onBuild, onReleaseVersion }: WebConnectOptions): Promise<string[]> {
+  async function connectHost(
+    host: RemoteTeamHost,
+    { takeOver = false, early, onBuild, onReleaseVersion }: WebConnectOptions,
+  ): Promise<string[]> {
     try {
       await peer.cancelUpload().catch(() => undefined);
       const switchingHost = lockedHostId !== host.hostId;
@@ -1481,9 +1487,11 @@ export function createWebWorkspaceRuntime(
       const adminUpdate = host.role !== "member" && support.capabilities.includes(HOST_UPDATE_CAPABILITY);
       if (pendingRestart && (memberUpdate || adminUpdate)) {
         const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
-        void request("POST", path, {}).then((value) => {
-          onReleaseVersion?.(decodeHostUpdateStatus(value).currentVersion);
-        }).catch(() => undefined);
+        void request("POST", path, {})
+          .then((value) => {
+            onReleaseVersion?.(decodeHostUpdateStatus(value).currentVersion);
+          })
+          .catch(() => undefined);
       }
       if (retryDraftCleanup) await discardCompletedDrafts(host.hostId);
       return capabilities;

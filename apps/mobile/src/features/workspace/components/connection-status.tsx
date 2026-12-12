@@ -22,10 +22,13 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
   const recovery = server.recoveryStatus;
   // A host that Signal says is not connected shows as offline, not as an attempt count.
   const updating = showsPlannedRestart(server);
-  const reconnecting = !updating && recovery && recovery.phase !== "online" && recovery.phase !== "suspended" && !server.hostOffline;
+  const reconnecting =
+    !updating && recovery && recovery.phase !== "online" && recovery.phase !== "suspended" && !server.hostOffline;
   const title = updating
     ? t("mobile.server.update.status.installing", { name: server.name })
-    : reconnecting ? t("mobile.workspace.status.reconnecting") : serverStatusLabel(server, t);
+    : reconnecting
+      ? t("mobile.workspace.status.reconnecting")
+      : serverStatusLabel(server, t);
   const detail = reconnecting
     ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
     : !updating && server.connectionMessage && sourceText(server.connectionMessage);

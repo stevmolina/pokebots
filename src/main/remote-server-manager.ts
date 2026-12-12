@@ -1,6 +1,3 @@
-import { decodeHostUpdateStatus } from "@pokebots/contracts/ipc";
-import { HOST_MEMBER_UPDATE_CAPABILITY, HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-member-update-v1";
-import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { open } from "node:fs/promises";
@@ -61,6 +58,7 @@ import {
   type Channel,
   decodeBrowserProxyComputer,
   decodeChannel,
+  decodeHostUpdateStatus,
   decodeRemoteAgentImportPreview,
   decodeRemoteInstanceTransferPreview,
   EMPTY_AGENT_NOTIFICATION_LEVELS,
@@ -101,7 +99,12 @@ import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@pokeb
 import { DEVICE_VIEW_ROUTES, decodeDeviceViewSession } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
+import {
+  HOST_MEMBER_UPDATE_CAPABILITY,
+  HOST_MEMBER_UPDATE_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import type { HostRestartEvent } from "@pokebots/contracts/team-protocol/host-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
@@ -135,13 +138,13 @@ import {
   hostedStartStep,
   WAKE_RECONNECT_STATES,
 } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import { ComputerActivityReport } from "./computer-activity-report";
 import { contentDispositionFileName } from "./content-disposition";
 import type { HostedServerDesktopService } from "./hosted-server-service";
-import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type { PreferenceFileFailure } from "./preference-file";
 import {
   decodeAgentNotificationLevelsFromHost,
@@ -593,8 +596,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 method: "POST",
                 body: {},
               }).pipe(Effect.catch(() => Effect.succeed(null)));
-              if (status && !this.#plannedRestarts.onReleaseVersion(serverId, status.currentVersion) &&
-                  this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
+              if (
+                status &&
+                !this.#plannedRestarts.onReleaseVersion(serverId, status.currentVersion) &&
+                this.#connections.setHostRestart(serverId, null)
+              )
+                this.#emitChanged();
             }
             if (capabilityRead === null) this.#emitChanged();
             yield* Effect.all(

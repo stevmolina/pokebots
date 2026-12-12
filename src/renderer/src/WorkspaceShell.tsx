@@ -226,7 +226,8 @@ export function WorkspaceShell(props: {
       activeServer()?.hostRestart?.state === "restarting" &&
       activeServer()?.state !== "online" &&
       (!issue || issue.code === "network_unavailable")
-    ) return null;
+    )
+      return null;
     if (issue) return { message: sourceText(issue.message), reference: issue.reference ?? null };
     return scope.connection.failed ? scope.connection.failure : null;
   };
@@ -383,7 +384,9 @@ export function WorkspaceShell(props: {
     // The update dialog explains the restart of the update that it follows.
     createHostRestartToasts(() =>
       remoteHosts().filter(
-        (host) => !followsServerUpdate(host.id) && !(host.id === activeServer()?.id && !host.online && host.restart === "restarting"),
+        (host) =>
+          !followsServerUpdate(host.id) &&
+          !(host.id === activeServer()?.id && !host.online && host.restart === "restarting"),
       ),
     );
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));

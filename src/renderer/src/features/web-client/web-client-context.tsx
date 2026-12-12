@@ -52,6 +52,7 @@ import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sideb
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type { RemoteTeamHost } from "@pokebots/team-client/remote-directory";
 import {
   createRemoteConnectionRecovery,
@@ -87,11 +88,10 @@ import {
   saveRemoteFrameUnreadCounts,
   saveRemoteWorkspaceFrame,
 } from "../servers/remote-workspace-frame";
+import { isServerAwayError } from "../servers/server-away";
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
-import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
-import { isServerAwayError } from "../servers/server-away";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import {
@@ -1790,7 +1790,11 @@ export function createWebWorkspace(
     } catch (error) {
       releaseFirstScreen();
       if (disposed || current !== generation) return;
-      if ((errorReference(error) && !isServerAwayError(error)) || error instanceof WebHostIncompatibleError || error instanceof WebHostConnectionError) {
+      if (
+        (errorReference(error) && !isServerAwayError(error)) ||
+        error instanceof WebHostIncompatibleError ||
+        error instanceof WebHostConnectionError
+      ) {
         plannedRestarts.end(host.hostId);
         setState((draft) => {
           draft.hostRestart = null;
