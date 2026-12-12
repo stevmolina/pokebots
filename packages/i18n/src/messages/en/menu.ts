@@ -11,6 +11,7 @@ export const messages = defineMessages("menu", {
   "menu.zoomIn": "Zoom In",
   "menu.zoomOut": "Zoom Out",
   "menu.openLinkInPanel": "Open Link in Side Panel",
+  "menu.openLinkExternally": "Open Link in External Browser",
   "menu.copyLink": "Copy Link",
   "menu.copyImage": "Copy Image",
   "menu.quit": "Quit Pokebots",

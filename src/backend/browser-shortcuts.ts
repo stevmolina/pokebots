@@ -80,6 +80,7 @@ export type ChatEditAction = "undo" | "redo" | "cut" | "copy" | "paste" | "paste
 
 export type ChatContextMenuItem =
   | { kind: "open-link-in-panel" }
+  | { kind: "open-link-externally" }
   | { kind: "copy-link" }
   | { kind: "copy-image" }
   | { kind: "separator" }
@@ -111,9 +112,8 @@ export interface ChatContextMenuParams {
 /**
  * The native items a right-click offers in chat. An editable field gets spelling suggestions and
  * the full edit menu, each entry enabled from the field's edit state. Selected text elsewhere gets
- * copy and select-all, a link gets a copy-link entry first (after "Open Link in Side Panel" for an
- * http or https page), and a loaded image gets a copy-image
- * entry. Anywhere else keeps no menu, so the window does not pop a menu with nothing useful in it.
+ * copy and select-all. A web link can open in the panel or an external browser. Any link and
+ * any loaded image can be copied. Anywhere else keeps no menu, so the window does not pop a menu with nothing useful in it.
  */
 /** An http or https address: the only links that the built-in browser opens from the menu. */
 function webPageLink(url: string): boolean {
@@ -127,7 +127,9 @@ export function chatContextMenuItems(params: ChatContextMenuParams): ChatContext
     if (items.length > 0) items.push({ kind: "separator" });
   };
   const edit = (action: ChatEditAction, enabled: boolean) => items.push({ kind: "edit", action, enabled });
-  if (params.linkURL && webPageLink(params.linkURL)) items.push({ kind: "open-link-in-panel" });
+  if (params.linkURL && webPageLink(params.linkURL)) {
+    items.push({ kind: "open-link-in-panel" }, { kind: "open-link-externally" });
+  }
   if (params.linkURL) items.push({ kind: "copy-link" });
   if (params.mediaType === "image" && params.hasImageContents) items.push({ kind: "copy-image" });
   const flags = params.editFlags;

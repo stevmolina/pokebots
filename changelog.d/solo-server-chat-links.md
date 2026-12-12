@@ -1,0 +1,1 @@
+Chat links now open in the Pokebots side panel by default when you are the only member of a joined server. Right-click a link to open it in an external browser or copy it. Shared servers keep the existing privacy rule.

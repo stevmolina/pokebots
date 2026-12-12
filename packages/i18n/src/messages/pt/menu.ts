@@ -9,6 +9,7 @@ export const messages = {
   "menu.zoomIn": "Ampliar",
   "menu.zoomOut": "Reduzir",
   "menu.openLinkInPanel": "Abrir link no painel lateral",
+  "menu.openLinkExternally": "Abrir link em um navegador externo",
   "menu.copyLink": "Copiar link",
   "menu.copyImage": "Copiar imagem",
   "menu.quit": "Sair do Pokebots",

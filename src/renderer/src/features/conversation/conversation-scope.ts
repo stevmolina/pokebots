@@ -40,6 +40,7 @@ import { holdNativeBrowserPage } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { appendVoiceTranscript } from "../../voice-recording";
 import { serverSupportsCapability } from "../servers/server-capabilities";
+import { serverAdminPort } from "../servers/servers-port";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -59,7 +60,7 @@ import type {
   SidePanelPane,
 } from "./conversation-types";
 import { lastAgentReply, lastCodeBlock } from "./last-reply";
-import { onOpenLinkInPanel } from "./link-panel-handlers";
+import { onOpenLinkInPanel, soleServerOwner } from "./link-panel-handlers";
 import { openSettingsModelPicker } from "./open-model-picker";
 import { isPhoneWeb } from "./phone-web";
 import {
@@ -2544,8 +2545,7 @@ export function createConversationViewScope(props: ConversationProps) {
 
   /**
    * Opens the link in a new tab of the built-in browser and shows the browser panel. False when no tab
-   * opened. On a joined server the tab runs on the host, and the members who see the agent's browser
-   * see it too, so the automatic link setting does not use this there; a person's explicit choice does.
+   * opened. A joined server runs the tab on the host. Other members with access can see it.
    */
   async function openInBuiltInBrowser(url: string): Promise<boolean> {
     if (!canOpenInBuiltInBrowser(url)) return false;
@@ -2566,16 +2566,19 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = currentTarget();
     const runtime = conversationRuntime(props);
     try {
-      // A relayed sign-in page must open on this computer, so it does not go to the built-in browser.
-      // A joined server's browser runs on its host, and the other members see its tabs.
-      // When no tab opens, the link opens as it does with no setting.
-      if (
-        !options.ownBrowser &&
-        props.openLinksInBrowser &&
-        props.server?.kind !== "remote" &&
-        (await openInBuiltInBrowser(url))
-      ) {
-        return;
+      // A relayed sign-in always uses this computer. Only desktop chat views set openLinksInBrowser.
+      if (!options.ownBrowser && props.openLinksInBrowser && canOpenInBuiltInBrowser(url)) {
+        const server = props.server;
+        const agentId = props.agent?.id;
+        const usePanel =
+          server?.kind !== "remote" || (await soleServerOwner(server, serverAdminPort(server).listMembers));
+        // The directory request can outlive this chat. Never open its URL in a different agent's tab.
+        if (!viewIsMounted() || props.server?.id !== server?.id || props.agent?.id !== agentId) return;
+        if (usePanel) {
+          // The browser reports a failed tab. Do not send the same URL to a second browser.
+          await openInBuiltInBrowser(url);
+          return;
+        }
       }
       if (target && runtime.agent.openMessageLink) {
         const page = await runtime.agent.openMessageLink({ agentId: target.agentId, url }, target.serverId);

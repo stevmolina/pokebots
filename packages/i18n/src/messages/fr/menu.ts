@@ -11,6 +11,7 @@ export const messages = {
   "menu.zoomIn": "Zoom avant",
   "menu.zoomOut": "Zoom arrière",
   "menu.openLinkInPanel": "Ouvrir le lien dans le panneau latéral",
+  "menu.openLinkExternally": "Ouvrir le lien dans un navigateur externe",
   "menu.copyLink": "Copier le lien",
   "menu.copyImage": "Copier l’image",
   "menu.quit": "Quitter Pokebots",

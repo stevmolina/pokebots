@@ -1,8 +1,10 @@
+import { toast } from "@pokebots/ui";
 import { focusComposerEditor } from "@pokebots/ui/features/conversation/composer-focus";
 import { ShortcutPeek, type ShortcutPeekExtra } from "@pokebots/ui/features/shortcuts/ShortcutPeek";
 import { ShortcutSheet } from "@pokebots/ui/features/shortcuts/ShortcutSheet";
 import type { ShortcutId, ShortcutPlatform } from "@pokebots/ui/features/shortcuts/shortcut-registry";
 import { sidebarChatStep } from "@pokebots/ui/features/sidebar/sidebar-chat-step";
+import { useText } from "@pokebots/ui/text";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import { playActionSound } from "../../action-sounds";
 import { appPort } from "../../app-port";
@@ -25,6 +27,7 @@ export function AppShortcuts(props: {
   nativeMenu: boolean;
 }) {
   const layout = useLayout();
+  const { t } = useText();
   const [open, setOpen] = createSignal(false);
   /** The list that shows while the primary key is held alone. */
   const [peek, setPeek] = createSignal(false);
@@ -90,9 +93,10 @@ export function AppShortcuts(props: {
     if (props.nativeMenu) {
       removals.push(
         appPort().onRunShortcut(runMenuCommand),
-        // No chat on screen can show the page, so it opens as a chat link does with no setting.
         appPort().onOpenLinkInPanel((url) => {
-          void openLinkInPanel(url).then((opened) => (opened ? undefined : appPort().openUrl(url)));
+          void openLinkInPanel(url).then((opened) => {
+            if (!opened) toast.error(t("browser.error.openAddress"));
+          });
         }),
       );
     }
