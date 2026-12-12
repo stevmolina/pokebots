@@ -481,6 +481,7 @@ export class ProviderRuntime implements ProviderPort {
   #sessionRunners: SessionRunnerPort | null;
   /** The clients of the sessions that run on a runner, with their agent. Their exit restarts nothing. */
   readonly #runnerClients = new Map<AgentClient, string>();
+  readonly #runnerStarts = new Map<AgentClient, Deferred.Deferred<void, ProviderOperationFailed>>();
   readonly #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
@@ -3288,7 +3289,12 @@ export class ProviderRuntime implements ProviderPort {
   /** The open client of a session on a runner, when it runs this agent's provider. */
   #runnerClientFor(agent: AgentSummary, placement: SessionRunnerPlacement): AgentClient | null {
     const client = this.#sessionRunners?.client(placement.runOn, placement.session) ?? null;
-    return client?.running && client.provider === providerForAgent(agent) ? client : null;
+    return client?.running &&
+      client.provider === providerForAgent(agent) &&
+      this.#runnerClients.has(client) &&
+      !this.#runnerStarts.has(client)
+      ? client
+      : null;
   }
 
   /**
@@ -3311,22 +3317,49 @@ export class ProviderRuntime implements ProviderPort {
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.agent.runnerNeedsFullAccess")) });
     const provider = providerForAgent(agent);
     const open = runners.client(placement.runOn, placement.session);
-    if (open?.running && open.provider === provider) return open;
-    // A thread that changed provider closes its process on the runner before the new one starts.
-    if (open) yield* this.#stopRunnerClient(open);
-    const client = yield* runners
-      .open(placement.runOn, {
-        session: placement.session,
-        agentId: agent.id,
-        agentName: agent.name,
-        threadId: placement.session,
-        title: agent.name,
-        provider,
-      })
-      .pipe(Effect.mapError((cause) => new ProviderOperationFailed({ cause })));
+    const reuse = open?.running && open.provider === provider;
+    if (open && !reuse) yield* this.#stopRunnerClient(open);
+    const client = reuse
+      ? open
+      : yield* runners
+          .open(placement.runOn, {
+            session: placement.session,
+            agentId: agent.id,
+            agentName: agent.name,
+            threadId: placement.session,
+            title: agent.name,
+            provider,
+          })
+          .pipe(Effect.mapError((cause) => new ProviderOperationFailed({ cause })));
+    // The host shares a concurrent open. All callers must also wait for the same handshake.
+    const starting = this.#runnerStarts.get(client);
+    if (starting) {
+      yield* Deferred.await(starting);
+      return client;
+    }
     if (!this.#runnerClients.has(client)) {
       this.#runnerClients.set(client, agent.id);
       this.#bindClient(client);
+      const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
+      this.#runnerStarts.set(client, completion);
+      const exit = yield* Effect.exit(
+        this.#initializeProviderClient(client, this.#defaultStartTimeoutMs(provider)).pipe(
+          Effect.tapError((failure) =>
+            Effect.gen({ self: this }, function* () {
+              logger.warn("A provider on a runner did not start.", {
+                provider,
+                stage: "initialize",
+                message: shortenDiagnostic(this.#redactMcp(failure.message)),
+              });
+              // Never report a session that did not start: the next turn opens it again.
+              yield* this.#stopRunnerClient(client);
+            }),
+          ),
+        ),
+      );
+      Deferred.doneUnsafe(completion, exit);
+      this.#runnerStarts.delete(client);
+      return yield* Effect.as(exit, client);
     }
     return client;
   });

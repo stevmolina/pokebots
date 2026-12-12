@@ -38,6 +38,44 @@ import { fetchSessionBranch, pushSessionWork } from "./session-runner-work";
 
 const logger = createOpenBotLogger("session-runner-host");
 
+// A JSON Schema property is a name, not a value. Protect this one name while the
+// redactor scans the schema itself, including descriptions and nested values.
+function askUserProperties(value: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.params) || !Array.isArray(value.params.dynamicTools))
+    return null;
+  const namespace = value.params.dynamicTools.find(
+    (item) => isDynamicRecord(item) && item.name === "openbot" && item.type === "namespace",
+  );
+  if (!isDynamicRecord(namespace) || !Array.isArray(namespace.tools)) return null;
+  const tool = namespace.tools.find(
+    (item) => isDynamicRecord(item) && item.name === "ask_user" && item.type === "function",
+  );
+  if (!isDynamicRecord(tool) || !isDynamicRecord(tool.inputSchema) || !isDynamicRecord(tool.inputSchema.properties))
+    return null;
+  const questions = tool.inputSchema.properties.questions;
+  if (!isDynamicRecord(questions) || !isDynamicRecord(questions.items) || !isDynamicRecord(questions.items.properties))
+    return null;
+  return questions.items.properties;
+}
+
+function redactRunnerPayload(operation: SessionRunnerOperation, payload: unknown): string | null {
+  const serialized = JSON.stringify(payload ?? {});
+  if (operation !== "request" || !isDynamicRecord(payload) || payload.method !== "thread/start")
+    return redactSecrets(serialized);
+  const value = parseJson(serialized);
+  const properties = askUserProperties(value);
+  const declaration = properties?.isSecret;
+  if (!properties || !isDynamicRecord(declaration) || declaration.type !== "boolean") return redactSecrets(serialized);
+  // Redact both documents. Only the schema declaration has a different parent key during the scan.
+  const safe = parseJson(redactSecrets(serialized));
+  const safeProperties = askUserProperties(safe);
+  const safeDeclaration = parseJson(redactSecrets(JSON.stringify(declaration)));
+  if (!safeProperties || !isDynamicRecord(safeDeclaration) || safeDeclaration.type !== "boolean") return null;
+  return JSON.stringify(safe, (_key, entry: unknown) =>
+    entry === safeProperties ? { ...safeProperties, isSecret: safeDeclaration } : entry,
+  );
+}
+
 /** A runner that sent no state for three intervals has gone to sleep or lost the network. */
 const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 3;
 const SWEEP_INTERVAL_MS = 10_000;
@@ -475,8 +513,8 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   #event(sessionKey: string, operation: SessionRunnerOperation, payload: unknown): SessionRunnerCallEvent | null {
-    const text = redactSecrets(JSON.stringify(payload ?? {}));
-    if (text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
+    const text = redactRunnerPayload(operation, payload);
+    if (text === null || text.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) return null;
     return { type: SESSION_RUNNER_CALL_EVENT, callId: randomUUID(), sessionKey, operation, payload: text };
   }
 
