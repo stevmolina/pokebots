@@ -26,7 +26,7 @@ import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { useText } from "@/shared/lib/text";
 
-type ListedComputer = AgentComputerMachine & { size?: string | undefined };
+type ListedComputer = AgentComputerMachine & { size: string | null };
 
 export function CloudComputersSection({ serverId }: { serverId: string }) {
   const { t } = useText();
@@ -168,7 +168,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
         machines:
           machines?.map((machine) => ({
             ...machine,
-            size: metadata?.sizes.find((row) => row.id === machine.id)?.size,
+            size: metadata?.sizes.find((row) => row.id === machine.id)?.size ?? null,
           })) ?? null,
         error: status.error,
         busy: false,
