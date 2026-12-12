@@ -97,6 +97,7 @@ export function machineState(server: ServerSummary): MachineState {
  * again cannot answer: a message for it waits. Other states send as before, so their failures show.
  */
 export function serverAcceptsSends(server: ServerSummary): boolean {
+  if (server.capabilitiesPending) return false;
   const state = machineState(server);
   return state !== "offline" && state !== "connecting" && state !== "reconnecting";
 }

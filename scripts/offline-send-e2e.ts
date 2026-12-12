@@ -42,7 +42,7 @@ const report: { name: string; ok: boolean; detail: Detail }[] = [];
 type Failure = { error: string; reference: string };
 const DRAFT = (text: string) => ({ text, attachments: [], replyToMessageId: null });
 const tick = async () => {
-  await new Promise((done) => setTimeout(done, 5));
+  await new Promise<void>((done) => setImmediate(done));
   flush();
 };
 
