@@ -892,11 +892,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   // A message for a server that is not connected waits for it, and goes out when it connects again.
   createEffect(
     // Background tabs report presence only. Only this tab's open connection can deliver a send.
-    () => servers().map((server) => ({
-      id: server.id,
-      ready: server.active && !workspace.state.otherTab && serverAcceptsSends(server),
-      retrySafe: server.active && workspace.state.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
-    })),
+    () =>
+      servers().map((server) => ({
+        id: server.id,
+        ready: server.active && !workspace.state.otherTab && serverAcceptsSends(server),
+        retrySafe: server.active && workspace.state.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
+      })),
     (states) => controller.pendingSends.syncServers(states),
   );
   const server = createMemo(() => servers().find((item) => item.active));

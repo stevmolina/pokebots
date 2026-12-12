@@ -1792,7 +1792,11 @@ export function ConversationTimeline() {
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
-                                    canEdit={!composerHasContent() && !editingDeliveryId() && !pendingSend()?.deliveryUnconfirmed}
+                                    canEdit={
+                                      !composerHasContent() &&
+                                      !editingDeliveryId() &&
+                                      !pendingSend()?.deliveryUnconfirmed
+                                    }
                                     onRetry={() => {
                                       const send = pendingSend();
                                       if (send) retryPendingSend(send.clientMessageId);

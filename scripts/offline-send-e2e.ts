@@ -132,7 +132,11 @@ await scenario("known offline server: message waits for that server, others keep
   assert.deepEqual(states(store, "B", "agent"), ["to B:sent"]);
   assert.deepEqual(states(store, "local", "agent"), ["to local:sent"]);
   a.up = true;
-  store.syncServers([{ id: "A", ready: true }, { id: "B", ready: true }, { id: "local", ready: true }]);
+  store.syncServers([
+    { id: "A", ready: true },
+    { id: "B", ready: true },
+    { id: "local", ready: true },
+  ]);
   await tick();
   detail.afterA = states(store, "A", "agent");
   detail.stored = [...a.stored.values()];
@@ -237,12 +241,18 @@ await scenario("reconnect before the in-flight failure resolves sends once", asy
   store.syncServers([{ id: "A", ready: true }]);
   let rejectFirst: (failure: Failure) => void = () => {};
   let calls = 0;
-  store.add({ serverId: "A", agentId: "agent" }, { draft: DRAFT("race"), text: "race", retrySafe: true },
+  store.add(
+    { serverId: "A", agentId: "agent" },
+    { draft: DRAFT("race"), text: "race", retrySafe: true },
     async (pending) => {
       calls++;
-      if (calls === 1) return new Promise<Failure>((resolve) => { rejectFirst = resolve; });
+      if (calls === 1)
+        return new Promise<Failure>((resolve) => {
+          rejectFirst = resolve;
+        });
       return a.deliver("race")(pending);
-    });
+    },
+  );
   store.syncServers([{ id: "A", ready: false }]);
   store.syncServers([{ id: "A", ready: true }]);
   rejectFirst({ error: "offline", reference: "signal/host_unavailable" });

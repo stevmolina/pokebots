@@ -370,10 +370,11 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       const server = deps.props.server;
       // Older hosts can deduplicate a message but cannot deduplicate a new thread.
       const retrySafe =
-        target.serverId === LOCAL_SERVER_ID || (task !== null &&
-        (server?.id === target.serverId &&
+        target.serverId === LOCAL_SERVER_ID ||
+        (task !== null &&
+          server?.id === target.serverId &&
           (server.kind !== "remote" ||
-            Boolean(server.compatibility?.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY)))));
+            Boolean(server.compatibility?.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY))));
       const sentDraft: ComposerDraft = {
         text: before,
         attachments: keptAttachments,

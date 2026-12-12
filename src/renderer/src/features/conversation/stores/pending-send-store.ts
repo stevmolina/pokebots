@@ -161,9 +161,11 @@ export function createPendingSendStore(
       publish(key);
       return;
     }
-    const generation = next.serverId ? serverGenerations.get(next.serverId) ?? 0 : 0;
-    if (next.deliveryUnconfirmed && (!pendingSendRetrySafe(next) ||
-      (next.serverId !== null && serverRetrySafe.get(next.serverId) === false))) {
+    const generation = next.serverId ? (serverGenerations.get(next.serverId) ?? 0) : 0;
+    if (
+      next.deliveryUnconfirmed &&
+      (!pendingSendRetrySafe(next) || (next.serverId !== null && serverRetrySafe.get(next.serverId) === false))
+    ) {
       next.retrySafe = false;
       next.state = "failed";
       publish(key);
@@ -196,7 +198,11 @@ export function createPendingSendStore(
               next.starting = false;
               publish(live.key);
             }, START_GRACE_MS);
-        } else if (next.serverId && serverRetrySafe.get(next.serverId) === false && !serverReadiness.has(next.serverId)) {
+        } else if (
+          next.serverId &&
+          serverRetrySafe.get(next.serverId) === false &&
+          !serverReadiness.has(next.serverId)
+        ) {
           next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
           next.state = "failed";
           next.retrySafe = false;
@@ -206,8 +212,8 @@ export function createPendingSendStore(
           next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
           next.error = result.error;
           next.errorReference = result.reference ?? null;
-          const reconnected = next.serverId && serverReady(next.serverId) &&
-            (serverGenerations.get(next.serverId) ?? 0) !== generation;
+          const reconnected =
+            next.serverId && serverReady(next.serverId) && (serverGenerations.get(next.serverId) ?? 0) !== generation;
           next.state = reconnected ? "waiting" : "offline";
           if (!reconnected) watchOffline(next);
         } else {
