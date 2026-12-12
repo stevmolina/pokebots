@@ -1406,6 +1406,11 @@
   gap: var(--openbot-space-1);
   padding: var(--openbot-space-1);
 }
+.machine-dock:has(.machine-palette) .machine-shortcuts {
+  border-top: 1px solid var(--openbot-border);
+  margin-top: var(--openbot-space-1);
+  padding-top: var(--openbot-space-2);
+}
 .machine-dock .machine-shortcuts [role="menuitem"],
 .machine-dock .machine-palette [role="menuitem"] {
   justify-content: center;

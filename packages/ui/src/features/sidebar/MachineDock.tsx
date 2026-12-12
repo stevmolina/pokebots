@@ -36,11 +36,20 @@ const choices = [
   { key: "server", icon: Server, label: "sidebar.icon.server", match: /server|host/i },
 ] as const;
 type Choice = (typeof choices)[number];
-function suggestion(server: ServerSummary) {
-  return choices.find((choice) => choice.match.test(server.name)) ?? choices[7];
-}
-function shortName(server: ServerSummary) {
-  return server.name.replace(/\s+VPS$/i, "").trim() || server.name;
+// Keep duplicate names distinct without showing host addresses or changing a server's name.
+function machineLabels(servers: readonly ServerSummary[]) {
+  const groups = new Map<string, string[]>();
+  for (const server of servers) {
+    const group = groups.get(server.name) ?? [];
+    group.push(server.id);
+    groups.set(server.name, group);
+  }
+  const labels = new Map<string, string>();
+  for (const [name, ids] of groups) {
+    if (ids.length < 2) continue;
+    for (const [index, id] of ids.sort().entries()) labels.set(id, `${name} (${index + 1})`);
+  }
+  return labels;
 }
 
 export function MachineDock(props: {
@@ -55,6 +64,12 @@ export function MachineDock(props: {
   const [editId, setEditId] = createSignal<string | null>(null);
   const [preview, setPreview] = createSignal<Choice | null>(null);
   const servers = () => props.menu.servers;
+  const duplicates = createMemo(() => machineLabels(servers()));
+  const nameOf = (server: ServerSummary) => duplicates().get(server.id) ?? server.name;
+  const shortName = (server: ServerSummary) =>
+    nameOf(server)
+      .replace(/\s+VPS$/i, "")
+      .trim() || server.name;
   const editing = createMemo(() => servers().find((s) => s.id === editId()));
   const selected = (server: ServerSummary) => !props.allSelected && server.active;
   const expanded = (server: ServerSummary) => (editing() ? editing()?.id === server.id : selected(server));
@@ -65,11 +80,34 @@ export function MachineDock(props: {
     return first;
   });
   const results = createMemo(() =>
-    servers().filter((s) => s.name.toLowerCase().includes(query().trim().toLowerCase())),
+    servers().filter((s) => nameOf(s).toLowerCase().includes(query().trim().toLowerCase())),
   );
   const search = createMenuSearch({ row: ".machine-result", enter: () => true });
-  const custom = (server: ServerSummary) => choices.find((choice) => choice.key === props.icons?.read(server.id));
-  const automatic = (server: ServerSummary) => (server.logoUrl || server.appearance ? null : suggestion(server));
+  function custom(server: ServerSummary) {
+    const key = props.icons?.read(server.id);
+    return choices.find((choice) => choice.key === key);
+  }
+  // Match names on the device. Give unrecognized names different marks in sidebar order.
+  const suggestions = createMemo(() => {
+    const icons = new Map<string, Choice>();
+    const unused = new Set(choices);
+    for (const server of servers()) {
+      if (server.logoUrl || server.appearance) continue;
+      const match = choices.find((choice) => choice.match.test(server.name));
+      if (match) {
+        icons.set(server.id, match);
+        unused.delete(match);
+      }
+    }
+    for (const server of servers()) {
+      if (server.logoUrl || server.appearance || icons.has(server.id)) continue;
+      const next = unused.values().next().value ?? choices[7];
+      icons.set(server.id, next);
+      unused.delete(next);
+    }
+    return icons;
+  });
+  const automatic = (server: ServerSummary) => suggestions().get(server.id) ?? null;
   const choice = (server: ServerSummary) => custom(server) ?? automatic(server);
   const display = (server: ServerSummary) => (editing()?.id === server.id ? preview() : null) ?? choice(server);
   const mark = (server: ServerSummary) => (
@@ -101,7 +139,7 @@ export function MachineDock(props: {
           <>
             <DropdownMenu.Item closeOnSelect={false} onSelect={() => edit(null)} aria-label={t("common.back")}>
               <ArrowLeft size={15} />
-              <span class="sidebar-footer-menu-label">{server().name}</span>
+              <span class="sidebar-footer-menu-label">{nameOf(server())}</span>
               <span class="ui-menu-trailing">{t("sidebar.icon.choose")}</span>
             </DropdownMenu.Item>
             <div class="machine-palette" onPointerLeave={() => setPreview(null)}>
@@ -129,7 +167,6 @@ export function MachineDock(props: {
                 {(item) => <span class="ui-menu-trailing">{t(item().label)}</span>}
               </Show>
             </DropdownMenu.Item>
-            <DropdownMenu.Separator />
           </>
         )}
       </Show>
@@ -156,7 +193,8 @@ export function MachineDock(props: {
             <For each={shortcuts()} keyed={(s) => s.id}>
               {(server) => {
                 const editable = () => Boolean(props.icons && (selected(server()) || editing()));
-                const title = () => (editable() ? t("sidebar.icon.change", { name: server().name }) : server().name);
+                const title = () =>
+                  editable() ? t("sidebar.icon.change", { name: nameOf(server()) }) : nameOf(server());
                 return (
                   <DropdownMenu.Item
                     aria-label={title()}
@@ -236,11 +274,11 @@ export function MachineDock(props: {
               <div class="machine-directory">
                 <DropdownMenu.Item
                   class="machine-result"
-                  title={server().name}
+                  title={nameOf(server())}
                   onSelectAfterClose={() => select(server().id)}
                 >
                   <span class="machine-status" data-online={server().state === "online" ? "" : undefined} />
-                  <span class="sidebar-footer-menu-label">{server().name}</span>
+                  <span class="sidebar-footer-menu-label">{nameOf(server())}</span>
                   <Show when={selected(server())}>
                     <Check size={14} />
                   </Show>
@@ -248,8 +286,8 @@ export function MachineDock(props: {
                 <Show when={props.icons}>
                   <DropdownMenu.Item
                     closeOnSelect={false}
-                    title={t("sidebar.icon.change", { name: server().name })}
-                    aria-label={t("sidebar.icon.change", { name: server().name })}
+                    title={t("sidebar.icon.change", { name: nameOf(server()) })}
+                    aria-label={t("sidebar.icon.change", { name: nameOf(server()) })}
                     onSelect={() => edit(server().id)}
                   >
                     {mark(server())}
