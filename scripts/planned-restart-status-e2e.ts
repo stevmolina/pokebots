@@ -6,11 +6,15 @@
 // 2. The planned-restart window keeps the "updating" status through a short return on the old build and a
 //    second drop, and ends it when the host runs another build, says "none", or after 30 minutes.
 //
+// 3. Relaunch the desktop during a backup. Keep the update and the original retry deadline.
 // Run: `bun scripts/planned-restart-status-e2e.ts`
+import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@pokebots/logging";
+import { plugin } from "bun";
+import { Effect } from "effect";
 
 // Load the phone model at runtime. Its Expo aliases are outside the Node type project.
 const mobileStatus = "../apps/mobile/src/features/workspace/model/server-status";
@@ -210,7 +214,137 @@ minutes = 100;
 planned.announce("slow", "b1", null);
 minutes = 100 + PLANNED_RESTART_WINDOW_MS / 60_000 + 1;
 assert.equal(planned.onConnected("slow"), null);
+
+// The desktop updated itself while the host was still making its backup. Reopen the
+// same profile with a new manager and deliver Signal's error before the directory loads.
+const profile = resolve(OUT, "desktop");
+mkdirSync(profile, { recursive: true });
+const path = resolve(profile, "servers.json");
+writeFileSync(
+  path,
+  JSON.stringify({
+    version: 3,
+    activeServerId: "vps",
+    servers: [
+      {
+        id: "vps",
+        name: "VPS",
+        role: "owner",
+        transport: "webrtc-v2",
+        apiUrl: "webrtc://vps",
+        fingerprint: "",
+        username: "owner",
+        encryptedToken: "",
+        plannedRestart: { since: "invalid" },
+      },
+    ],
+  }),
+);
+plugin({
+  name: "planned-restart-electron",
+  setup(build) {
+    build.module("electron", () => ({
+      loader: "object",
+      exports: {
+        app: { getPath: () => profile, getVersion: () => "1.0.0", on: () => undefined },
+        BrowserWindow: class {},
+        ipcMain: {},
+        net: {},
+        safeStorage: {},
+        session: {},
+        shell: {},
+        nativeImage: {},
+        webContents: {},
+        screen: {},
+        clipboard: {},
+        desktopCapturer: {},
+        dialog: {},
+        systemPreferences: {},
+        powerMonitor: { on: () => undefined },
+        Notification: class {},
+        MessageChannelMain: class {},
+      },
+    }));
+  },
+});
+const { RemoteServerManager } = await import("../src/main/remote-server-manager");
+const { TeamWebRtcBridge } = await import("../src/main/team-webrtc-bridge");
+const { TeamWebRtcClientTransport } = await import("../src/main/team-webrtc-client-transport");
+const unused = () => Effect.die(new Error("Unexpected network call"));
+class DesktopTransport extends TeamWebRtcClientTransport {
+  returnDeadline: number | null = null;
+  override setHostReturnWait(id: string, until: number | null): void {
+    super.setHostReturnWait(id, until);
+    if (id === "vps") this.returnDeadline = until;
+  }
+}
+async function openDesktop() {
+  const transport = new DesktopTransport({
+    bridge: new TeamWebRtcBridge(),
+    listHosts: unused,
+    startSession: unused,
+    issueTicket: unused,
+    endSession: unused,
+    createInvite: unused,
+    listInvites: unused,
+    previewInvite: unused,
+    acceptInvite: unused,
+    revokeInvite: unused,
+    listMembers: unused,
+    updateMember: unused,
+    removeMember: unused,
+    removeOwnedHost: unused,
+    getPrincipalId: () => "owner",
+    controlPlaneUrl: "https://example.invalid",
+    downloadHostLogo: unused,
+    transferDirectory: profile,
+  });
+  const manager = new RemoteServerManager(
+    path,
+    { encrypt: (value) => Buffer.from(value), decrypt: (value) => value.toString() },
+    { createTeamAuthTicket: unused, getEmail: () => "owner@example.invalid" },
+    { webrtcTransport: transport, accountReady: Effect.never },
+  );
+  await Effect.runPromise(manager.initialize());
+  return { transport, manager, current: () => manager.list().find((server) => server.id === "vps") };
+}
+const started = Date.now();
+setSystemTime(started);
+const restart = { state: "restarting", version: "1.0+new" } as const;
+const first = await openDesktop();
+assert.equal(first.current()?.hostRestart, null, "An invalid notice must leave the server usable");
+first.transport.emit("event", "vps", { type: "host-restart", ...restart });
+assert.deepEqual(first.current()?.hostRestart, restart);
+await Effect.runPromise(first.manager.stop());
+setSystemTime(started + 3 * 60_000);
+const second = await openDesktop();
+second.transport.emit("error", "vps", "host_unavailable", "The host is offline.");
+const during = second.current();
+assert.equal(during?.issue?.reference, "signal/host_unavailable");
+assert.deepEqual(during.hostRestart, restart, "Desktop relaunch lost the planned restart during the backup");
+assert.equal(second.transport.returnDeadline, started + PLANNED_RESTART_WINDOW_MS);
+assert.equal(during.issue.code, "network_unavailable");
+second.transport.emit("error", "vps", "protocol_error", "Invalid frame");
+assert.equal(second.current()?.issue?.code, "protocol_error");
+await Effect.runPromise(second.manager.stop());
+setSystemTime(started + PLANNED_RESTART_WINDOW_MS + 1000);
+const third = await openDesktop();
+assert.equal(third.transport.returnDeadline, null);
+assert.equal(third.current()?.hostRestart, null, "A relaunch must not extend the original deadline");
+third.transport.emit("event", "vps", { type: "host-restart", ...restart });
+third.transport.emit("event", "vps", { type: "host-restart", state: "none", version: null });
+await Effect.runPromise(third.manager.stop());
+const fourth = await openDesktop();
+assert.equal(fourth.current()?.hostRestart, null, "A cancelled update must stay cancelled");
+await Effect.runPromise(fourth.manager.stop());
+setSystemTime();
 const report = {
+  desktopRelaunch: {
+    reference: during.issue.reference,
+    status: during.hostRestart.state,
+    expired: true,
+    cancelled: true,
+  },
   alerts,
   awayErrors,
   window: timeline,

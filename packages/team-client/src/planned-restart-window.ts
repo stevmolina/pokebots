@@ -24,7 +24,7 @@ export function isHostDisconnect(reference: string | null | undefined): boolean 
   return Boolean(reference && (disconnects.has(reference) || reference.startsWith("network/")));
 }
 
-interface Window {
+export interface PlannedRestart {
   readonly since: number;
   /** The build that the host ran when it announced the restart. Null when the app did not know it. */
   build: string | null;
@@ -41,7 +41,7 @@ interface Window {
  * that no restart is planned, or after `PLANNED_RESTART_WINDOW_MS`.
  */
 export class PlannedRestartWindow {
-  readonly #windows = new Map<string, Window>();
+  readonly #windows = new Map<string, PlannedRestart>();
   readonly #now: () => number;
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #onExpire: ((serverId: string) => void) | undefined;
@@ -55,18 +55,28 @@ export class PlannedRestartWindow {
   announce(serverId: string, build: string | null, version: string | null): void {
     const current = this.#windows.get(serverId);
     if (current && !this.#expired(current)) current.version = version;
-    else {
-      this.end(serverId);
-      this.#windows.set(serverId, { since: this.#now(), build, version });
-      if (this.#onExpire)
-        this.#timers.set(
-          serverId,
-          setTimeout(() => {
-            this.end(serverId);
-            this.#onExpire?.(serverId);
-          }, PLANNED_RESTART_WINDOW_MS),
-        );
-    }
+    else this.restore(serverId, { since: this.#now(), build, version });
+  }
+
+  /** A desktop update can restart the client while its host is still away. */
+  snapshot(serverId: string): PlannedRestart | null {
+    const current = this.#windows.get(serverId);
+    return current && !this.#expired(current) ? { ...current } : null;
+  }
+
+  restore(serverId: string, saved: PlannedRestart): void {
+    this.end(serverId);
+    const elapsed = this.#now() - saved.since;
+    if (elapsed < 0 || elapsed >= PLANNED_RESTART_WINDOW_MS) return;
+    this.#windows.set(serverId, { ...saved });
+    if (this.#onExpire)
+      this.#timers.set(
+        serverId,
+        setTimeout(() => {
+          this.end(serverId);
+          this.#onExpire?.(serverId);
+        }, PLANNED_RESTART_WINDOW_MS - elapsed),
+      );
   }
 
   /** The host said that no restart is planned, or the server is gone. */
@@ -116,7 +126,7 @@ export class PlannedRestartWindow {
     return this.onConnected(serverId) !== null;
   }
 
-  #expired(window: Window): boolean {
+  #expired(window: PlannedRestart): boolean {
     return this.#now() - window.since >= PLANNED_RESTART_WINDOW_MS;
   }
 }
