@@ -12,6 +12,7 @@
     "./integration-authorization": "./src/integration-authorization.ts",
     "./remote-directory": "./src/remote-directory.ts",
     "./remote-peer": "./src/remote-peer.ts",
+    "./planned-restart-window": "./src/planned-restart-window.ts",
     "./remote-recovery": "./src/remote-recovery.ts",
     "./connection-log": "./src/connection-log.ts",
     "./request-id": "./src/request-id.ts",

@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "../src/main/planned-restart-window";
+import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "../packages/team-client/src/planned-restart-window";
+import { toolbarReconnectServers } from "../src/renderer/src/features/servers/toolbar-reconnect";
 import { isServerAwayError } from "../src/renderer/src/features/servers/server-away";
 
 const logger = createOpenBotLogger("planned-restart-status-e2e");
@@ -114,7 +115,22 @@ note("new build online (18:59)", null);
 assert.equal(planned.onConnected("vps"), null);
 
 planned.announce("noBuild", null, null);
-assert.equal(planned.onConnected("noBuild"), null, "an unknown build cannot end the window, so it is not kept");
+assert.equal(planned.onConnected("noBuild")?.state, "restarting");
+assert.equal(planned.onBuild("noBuild", "b1"), true);
+assert.equal(planned.onBuild("noBuild", "b1"), true);
+assert.equal(planned.onBuild("noBuild", "b2"), false);
+
+planned.announce("sameVersion", "b1", "b1");
+assert.equal(planned.onBuild("sameVersion", "b1"), true);
+assert.equal(planned.onConnected("sameVersion")?.state, "restarting");
+planned.end("sameVersion");
+assert.equal(planned.onConnected("sameVersion"), null);
+
+const errors = [
+  { id: "away", name: "Away", state: "connecting", hostRestart: { state: "restarting" }, issue: { code: "network_unavailable" } },
+  { id: "protocol", name: "Error", state: "connecting", hostRestart: { state: "restarting" }, issue: { code: "protocol_error" } },
+];
+assert.deepEqual(toolbarReconnectServers(errors, undefined, false).map((server) => server.id), ["away"]);
 
 planned.announce("none", "b1", null);
 planned.end("none");
@@ -128,7 +144,7 @@ const report = {
   alerts,
   awayErrors,
   window: timeline,
-  windowCases: ["unknown build is not kept", "none ends it", "30 minutes ends it"],
+  windowCases: ["unknown build is backfilled", "same version remains until removal", "real errors remain visible", "none ends it", "30 minutes ends it"],
 };
 
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -11,7 +11,7 @@ export const PLANNED_RESTART_WINDOW_MS = 30 * 60_000;
 interface Window {
   readonly since: number;
   /** The build that the host ran when it announced the restart. Null when the app did not know it. */
-  readonly build: string | null;
+  build: string | null;
   version: string | null;
 }
 
@@ -27,21 +27,41 @@ interface Window {
 export class PlannedRestartWindow {
   readonly #windows = new Map<string, Window>();
   readonly #now: () => number;
+  readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #onExpire: ((serverId: string) => void) | undefined;
 
-  constructor(now: () => number = Date.now) {
+  constructor(now: () => number = Date.now, onExpire?: (serverId: string) => void) {
     this.#now = now;
+    this.#onExpire = onExpire;
   }
 
   /** The host said that it restarts. A second message keeps the first start and the first build. */
   announce(serverId: string, build: string | null, version: string | null): void {
     const current = this.#windows.get(serverId);
     if (current && !this.#expired(current)) current.version = version;
-    else this.#windows.set(serverId, { since: this.#now(), build, version });
+    else {
+      this.end(serverId);
+      this.#windows.set(serverId, { since: this.#now(), build, version });
+      if (this.#onExpire)
+        this.#timers.set(
+          serverId,
+          setTimeout(() => {
+            this.end(serverId);
+            this.#onExpire?.(serverId);
+          }, PLANNED_RESTART_WINDOW_MS),
+        );
+    }
   }
 
   /** The host said that no restart is planned, or the server is gone. */
   end(serverId: string): void {
     this.#windows.delete(serverId);
+    clearTimeout(this.#timers.get(serverId));
+    this.#timers.delete(serverId);
+  }
+
+  dispose(): void {
+    for (const serverId of this.#windows.keys()) this.end(serverId);
   }
 
   /** A new connection. What to keep showing until the build of the host is known, or null. */
@@ -49,11 +69,9 @@ export class PlannedRestartWindow {
     const current = this.#windows.get(serverId);
     if (!current) return null;
     if (this.#expired(current)) {
-      this.#windows.delete(serverId);
+      this.end(serverId);
       return null;
     }
-    // Without a known first build, nothing says that the host runs another one later.
-    if (current.build === null) return null;
     return { state: "restarting", version: current.version };
   }
 
@@ -61,8 +79,13 @@ export class PlannedRestartWindow {
   onBuild(serverId: string, hostAppVersion: string | null): boolean {
     const current = this.#windows.get(serverId);
     if (!current) return false;
-    if (hostAppVersion === null || hostAppVersion === current.build) return !this.#expired(current);
-    this.#windows.delete(serverId);
+    if (this.#expired(current)) {
+      this.end(serverId);
+      return false;
+    }
+    if (current.build === null && hostAppVersion !== null) current.build = hostAppVersion;
+    if (hostAppVersion === null || hostAppVersion === current.build) return true;
+    this.end(serverId);
     return false;
   }
 

@@ -138,7 +138,7 @@ import type { CentralAuthOperationError } from "./central-auth-effects";
 import { ComputerActivityReport } from "./computer-activity-report";
 import { contentDispositionFileName } from "./content-disposition";
 import type { HostedServerDesktopService } from "./hosted-server-service";
-import { PlannedRestartWindow } from "./planned-restart-window";
+import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import type { PreferenceFileFailure } from "./preference-file";
 import {
   decodeAgentNotificationLevelsFromHost,
@@ -363,7 +363,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   /** When Signal first missed each host that restarts into an update. */
   readonly #hostRestartAway = new Map<string, number>();
   /** The planned restart of each host, which lasts through a short return on the old build. */
-  readonly #plannedRestarts = new PlannedRestartWindow();
+  readonly #plannedRestarts = new PlannedRestartWindow(Date.now, (serverId) => {
+    if (this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
+  });
   readonly #webrtcTransport: TeamWebRtcClientTransport | null;
   readonly #getLocalHostId: () => string | null;
   /** From the last host list. Null before one, or when this computer hosts nothing that the account lists. */
@@ -1951,6 +1953,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   #clearServerConnectionState(serverId: string): void {
+    this.#plannedRestarts.end(serverId);
+    this.#hostRestartAway.delete(serverId);
     this.#hostedStartRevision.set(serverId, (this.#hostedStartRevision.get(serverId) ?? 0) + 1);
     this.#clearHostedStart(serverId);
     this.#hostedStartExpired.delete(serverId);
@@ -3054,6 +3058,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#stopping = done;
     return yield* Effect.gen({ self: this }, function* () {
       for (const serverId of [...this.#hostedStartAt.keys()]) this.#clearHostedStart(serverId);
+      this.#plannedRestarts.dispose();
       this.#focusUse.dispose();
       this.#computerActivity?.dispose();
       yield* this.#events.stop();

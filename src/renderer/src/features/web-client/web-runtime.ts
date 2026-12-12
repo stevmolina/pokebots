@@ -353,6 +353,7 @@ interface WebEarlyReads {
 }
 
 interface WebConnectOptions {
+  onBuild?: (build: string) => void;
   takeOver?: boolean;
   early?: WebEarlyReads;
 }
@@ -1364,7 +1365,7 @@ export function createWebWorkspaceRuntime(
     // An attempt for another host already let this host go.
     if (lockedHostId === hostId) await closeOpenedHost();
   }
-  async function connectHost(host: RemoteTeamHost, { takeOver = false, early }: WebConnectOptions): Promise<string[]> {
+  async function connectHost(host: RemoteTeamHost, { takeOver = false, early, onBuild }: WebConnectOptions): Promise<string[]> {
     try {
       await peer.cancelUpload().catch(() => undefined);
       const switchingHost = lockedHostId !== host.hostId;
@@ -1450,6 +1451,7 @@ export function createWebWorkspaceRuntime(
       const { support, negotiated } = await readWebHostCompatibility(() =>
         request("GET", TEAM_API_ROUTES.compatibility),
       );
+      onBuild?.(support.appVersion);
       saveHint(() =>
         localStorage.setItem(hostCapabilitiesKey(accountId, host.hostId), JSON.stringify(support.capabilities)),
       );

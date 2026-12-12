@@ -13,7 +13,7 @@ export interface ToolbarReconnectServer {
   state: string;
   hostedSleep?: string | null | undefined;
   hostedIssue?: string | null | undefined;
-  issue?: unknown;
+  issue?: { code?: string } | null;
   hostRestart?: { state: string } | null | undefined;
 }
 
@@ -34,7 +34,8 @@ export function toolbarReconnectServers<T extends ToolbarReconnectServer>(
   return servers.filter((server) => {
     if (server.hostedSleep || server.hostedIssue) return false;
     // A host that restarts into an update drops the connection on purpose; its transport issue is not news.
-    if (server.issue && server.hostRestart?.state !== "restarting") return false;
+    if (server.issue && !(server.hostRestart?.state === "restarting" && server.issue.code === "network_unavailable"))
+      return false;
     if (server.state === "incompatible") return false;
     if (server.id === activeId) return activeWaiting;
     return server.state === "connecting";
