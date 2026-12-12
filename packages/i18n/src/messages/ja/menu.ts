@@ -9,6 +9,7 @@ export const messages = {
   "menu.zoomIn": "拡大",
   "menu.zoomOut": "縮小",
   "menu.openLinkInPanel": "リンクをサイドパネルで開く",
+  "menu.openLinkExternally": "外部ブラウザーでリンクを開く",
   "menu.copyLink": "リンクをコピー",
   "menu.copyImage": "画像をコピー",
   "menu.quit": "Pokebots を終了",

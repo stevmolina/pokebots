@@ -9,6 +9,7 @@ export const messages = {
   "menu.zoomIn": "הגדלה",
   "menu.zoomOut": "הקטנה",
   "menu.openLinkInPanel": "פתיחת הקישור בחלונית הצד",
+  "menu.openLinkExternally": "פתיחת הקישור בדפדפן חיצוני",
   "menu.copyLink": "העתקת קישור",
   "menu.copyImage": "העתקת תמונה",
   "menu.quit": "יציאה מ-Pokebots",

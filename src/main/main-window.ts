@@ -103,6 +103,7 @@ interface MainWindowApplicationServices {
   centralAuth: { getState(): CentralAuthState };
   host: { getStatus(): HostStatus };
   remoteServers: RemoteServerManager;
+  openLink: (url: string) => Promise<void>;
   interfaceSize: InterfaceSizeService;
 }
 
@@ -675,6 +676,20 @@ function attachAppInput(
           return {
             label: t("menu.openLinkInPanel"),
             click: () => sendToRenderer(window, IPC_ENDPOINTS.app.openLinkInPanel, params.linkURL),
+          };
+        if (item.kind === "open-link-externally")
+          return {
+            label: t("menu.openLinkExternally"),
+            click: () => {
+              // chatContextMenuItems only offers this action for HTTP and HTTPS.
+              void getServices()
+                ?.openLink(params.linkURL)
+                .catch(() => {
+                  if (!window.isDestroyed()) {
+                    void dialog.showMessageBox(window, { type: "error", message: t("composer.error.openLink") });
+                  }
+                });
+            },
           };
         if (item.kind === "copy-link")
           return {

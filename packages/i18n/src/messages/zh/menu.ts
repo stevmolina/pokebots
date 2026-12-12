@@ -11,6 +11,7 @@ export const messages = {
   "menu.zoomIn": "放大",
   "menu.zoomOut": "缩小",
   "menu.openLinkInPanel": "在侧边栏中打开链接",
+  "menu.openLinkExternally": "在外部浏览器中打开链接",
   "menu.copyLink": "复制链接",
   "menu.copyImage": "复制图片",
   "menu.quit": "退出 Pokebots",

@@ -598,6 +598,7 @@ import {
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
 import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
+import { decodeTeamMembers } from "../src/main/remote-team-decoding";
 import { RequestedUpdate } from "../src/main/requested-update";
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { SkillLearningPreferenceStore } from "../src/main/skill-learning-preference-store";
@@ -620,6 +621,7 @@ import { TeamStore } from "../src/main/team-store";
 import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
+import { soleServerOwner } from "../src/renderer/src/features/conversation/link-panel-handlers";
 import {
   FIXTURE_ACCOUNT_KEY,
   FIXTURE_ACCOUNT_LIVE,
@@ -3681,6 +3683,12 @@ async function runRouteChecks() {
   }
 
   // ---- Join with an invitation and with an account ticket ----
+  const ownerCanOpenChatLinksOnHost = () =>
+    soleServerOwner({ role: "owner", state: "online" }, async () => {
+      const response = await call("GET", TEAM_API_ROUTES.team.members, { token: owner.sessionToken });
+      return decodeTeamMembers(response.body);
+    });
+  check("the sole owner can open chat links on the host by default", await ownerCanOpenChatLinksOnHost());
   const adminInvite = await runCauseEffect(store.createInvite("admin"));
   const memberInvite = await runCauseEffect(store.createInvite("member"));
   const ADA_PASSWORD = "ada-password-e2e-1";
@@ -3695,6 +3703,8 @@ async function runRouteChecks() {
     { status: adaJoin.status, role: field(adaJoin.body, "member", "role") },
   );
   assert.ok(typeof adaToken === "string" && typeof adaId === "string", "ada did not join.");
+
+  check("a second member keeps automatic chat links off the host", !(await ownerCanOpenChatLinksOnHost()));
 
   const roomsAdmin = await call("POST", ROOMS_ROUTE, {
     token: adaToken,
