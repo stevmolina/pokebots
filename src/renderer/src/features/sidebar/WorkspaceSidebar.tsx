@@ -39,6 +39,7 @@ import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-fl
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
+import { createMachineIcons } from "../sidebar/machine-icons";
 import { usePresence } from "../team/team-context";
 import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
@@ -67,6 +68,7 @@ export function WorkspaceSidebar(props: {
   onRetryReconnect: () => void;
 }) {
   const { t } = useText();
+  const machineIcons = createMachineIcons();
   const layout = useLayout();
   const platform = usePlatform();
   const channels = useChannels();
@@ -413,6 +415,7 @@ export function WorkspaceSidebar(props: {
   return (
     <>
       <Sidebar
+        machineIcons={machineIcons}
         channels={allMachinesOn() ? [] : visibleChannels()}
         deletedChannels={allMachinesOn() ? [] : sidebarChannels().filter((channel) => channel.archived)}
         activeChannelId={channels.state.selectedId}
