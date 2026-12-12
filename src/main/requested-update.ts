@@ -27,6 +27,7 @@ import { Effect, Exit, Schema, Scope } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import type { RestartReadiness } from "./update-readiness";
+import type { InstallPreparation } from "./update-service";
 
 export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
 
@@ -52,6 +53,11 @@ interface RequestedUpdateUpdater {
   installUpdate(): Effect.Effect<void, UpdateOperationFailure>;
   /** Names the version that the install installs now, before members hear of the restart. */
   refreshReadyVersion?(): Effect.Effect<void>;
+  /**
+   * Lets the host copy the data while the server still serves. Only a host that does so has it. It
+   * can take minutes, and work can start in that time, so the restart checks again after it.
+   */
+  prepareInstall?(): Effect.Effect<InstallPreparation>;
   setScheduledRestart(restart: ScheduledUpdateRestart | null): void;
   getAutoDownload(): boolean;
   setAutoDownload(enabled: boolean): Effect.Effect<void>;
@@ -120,6 +126,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
    * cancel in that time would report a restart that then happens.
    */
   #installing = false;
+  /** The host makes its backup copy while the server serves. The status changes then are not a step of the update. */
+  #preparing = false;
   #publishing = false;
   readonly #workScope = Scope.makeUnsafe();
   readonly #onStatus = (status: UpdateStatus) => {
@@ -301,6 +309,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   readonly dispose = Effect.fn("RequestedUpdate.dispose")(function* (this: RequestedUpdate) {
     this.#updater.off("status", this.#onStatus);
+    this.#schedule = null;
     this.#clearTimer();
     yield* Scope.close(this.#workScope, Exit.void);
   }).bind(this);
@@ -322,7 +331,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
-      if (!this.#timer) this.#scheduleAttempt(this.#graceMs);
+      if (!this.#timer && !this.#installing) this.#scheduleAttempt(this.#graceMs);
     } else if (status.phase === "up-to-date" || status.phase === "error" || status.phase === "unsupported") {
       // Nothing to install, or the step failed: the admin reads the outcome and asks again.
       this.#clear();
@@ -339,6 +348,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
+      this.#installError = null;
       this.#schedule = { memberId: null, requestedBy: null, mode: "when-idle", waitingFor: [] };
       this.#log(`Scheduled the automatic restart into ${status.availableVersion}.`);
       this.#publish();
@@ -348,6 +358,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   #scheduleAttempt(delayMs: number): void {
     this.#clearTimer();
+    if (this.#preparing) return;
     this.#timer = setTimeout(() => {
       this.#timer = null;
       void runCauseEffect(this.#attemptEffect());
@@ -358,25 +369,41 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #attemptEffect = Effect.fn("RequestedUpdate.attempt")(function* (this: RequestedUpdate) {
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready") return;
-    if (schedule.mode === "when-idle") {
-      const { safeToRestart, reasons } = this.#describeReadiness();
-      // A member who asks for the restart is a client too, so only the automatic one waits for clients.
-      const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
-      if (!safeToRestart || clientUse) {
-        const waitingFor = [...new Set(clientUse ? [...reasons, "client-use"] : reasons)];
-        if (waitingFor.join() !== schedule.waitingFor.join()) {
-          schedule.waitingFor = waitingFor;
-          this.#publish();
-        }
-        this.#scheduleAttempt(this.#pollMs);
-        return;
-      }
-    }
+    if (!this.#holdIfBusy(schedule)) return;
     if (schedule.waitingFor.length > 0) {
       schedule.waitingFor = [];
       this.#publish();
     }
+    if (this.#updater.prepareInstall) {
+      // The server keeps serving while the host copies its data. Members hear of a restart only after.
+      this.#log("Preparing the backup copy while the server serves.");
+      this.#preparing = true;
+      const prepared = yield* this.#updater.prepareInstall().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#preparing = false;
+          }),
+        ),
+      );
+      this.#log(`The backup copy is ${prepared}.`);
+      // A second request can replace this one. Do not let two attempts share the host's request file.
+      if (this.#updater.getStatus().phase !== "ready") return;
+      if (this.#schedule !== schedule) {
+        if (this.#schedule) this.#scheduleAttempt(this.#graceMs);
+        return;
+      }
+      if (prepared === "failed") {
+        // The path unit may be down. Shutting down now would leave nobody to restart the server.
+        this.#installError = "install_failed";
+        this.#declinedVersion = this.#updater.getStatus().availableVersion;
+        this.#clear();
+        return;
+      }
+    }
     if (this.#updater.refreshReadyVersion) yield* this.#updater.refreshReadyVersion();
+    // The last host read can also race a cancellation or new work.
+    if (this.#schedule !== schedule || this.#updater.getStatus().phase !== "ready" || !this.#holdIfBusy(schedule))
+      return;
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
@@ -405,6 +432,25 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         ),
       );
   });
+
+  /**
+   * For a restart that waits for idle: when work runs or a client uses the server, publishes what the
+   * restart waits for, tries again later and answers false.
+   */
+  #holdIfBusy(schedule: Schedule): boolean {
+    if (schedule.mode !== "when-idle") return true;
+    const { safeToRestart, reasons } = this.#describeReadiness();
+    // A member who asks for the restart is a client too, so only the automatic one waits for clients.
+    const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
+    if (safeToRestart && !clientUse) return true;
+    const waitingFor = [...new Set(clientUse ? [...reasons, "client-use"] : reasons)];
+    if (waitingFor.join() !== schedule.waitingFor.join()) {
+      schedule.waitingFor = waitingFor;
+      this.#publish();
+    }
+    this.#scheduleAttempt(this.#pollMs);
+    return false;
+  }
 
   #installsAutomatically(): boolean {
     return this.#autoInstall || this.#clientInUse !== null;

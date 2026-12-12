@@ -5,6 +5,7 @@ Description=Update requests of the Pokebots VPS container
 
 [Path]
 PathExists=/var/lib/openbot-vps-update/requests/update-stage
+PathExists=/var/lib/openbot-vps-update/requests/update-prepare
 PathExists=/var/lib/openbot-vps-update/requests/update-install
 
 [Install]

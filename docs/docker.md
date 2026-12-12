@@ -431,9 +431,10 @@ it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes th
 | Part | What it does |
 | --- | --- |
 | `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
-| `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
+| `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage`, `update-prepare` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
 | `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. |
 | `status/enabled` | Pokebots offers updates from the app only when this file is there. |
+| `status/capabilities` | `setup` writes `update-prepare-v1` here, after it restarts the path unit so that it watches `update-prepare`. The app asks for a prepare only when it reads that word. |
 
 All Pokebots images of one release have the same version, such as `0.73.0-custom`. So the host and
 the app compare builds: a newer version is newer; with the same version, the commit must differ and
@@ -453,10 +454,32 @@ later copies take only the changes. The mirror leaves out download caches, such 
 caches and the Chromium caches (`BACKUP_EXCLUDES` in the script has the list and the reasons). It
 keeps all user data: agent folders, databases, provider state, sessions and browser logins.
 
-When a person selects Install, the app tells the clients that the server restarts, stops its work and
-writes `update-install`. Before the host stops the container, and when the mirror is older than
-`MIRROR_INSTALL_SECONDS` (600), it runs one pre-copy while the server still runs. A younger mirror
-skips that copy and logs the reason.
+When a person selects Install, the server keeps serving until the backup copy is fresh. The app:
+
+1. writes `update-prepare` while it still serves. The host runs one pre-copy when the mirror is older
+   than `MIRROR_INSTALL_SECONDS` (600) and reports in the status folder: `state` says `preparing`
+   while it runs, and `prepare` says `ready <time>` or `failed <time>` after. The app shows "Preparing
+   a backup copy for the update. The server keeps working." and tells no client about a restart yet.
+   It waits at most 30 minutes. If a background copy or archive holds the mirror lock, the host
+   waits up to 25 minutes for it and checks the mirror again. If preparation fails or times out,
+   the server stays online, reports an install failure and waits for a new request.
+2. checks again that no work runs, as it did before it asked (a copy of minutes gives work time to
+   start). When work started, the restart waits for idle again and never interrupts a turn. For an
+   admin who chose "restart now", it does not wait;
+3. tells the clients that the server restarts, stops its work and writes `update-install`. The host
+   finds a fresh mirror, skips the second pre-copy and logs the reason. The server is offline from
+   this step only, for the stopped final sync and the start.
+
+The app does not exit while it waits for the host (`CONTAINER_INSTALL_TIMEOUT_MS`, 45 minutes, the
+time that the host allows a request). The host stops the container itself (`docker stop --time 60`).
+Before 2026-12-11 the app exited after 5 minutes, and Docker started the old build in the middle of a
+long pre-copy, so clients reconnected and were dropped again.
+
+A host without `status/capabilities` (an older script) does not get `update-prepare`. The app then
+installs in the old order: shut down, `update-install`, and the host runs its pre-copy while the app
+is stopped. It is slower, but it works, and the app now waits for the host instead of exiting. An
+older app writes only `update-install`, and the new host handles it as before.
+
 The host then:
 
 1. takes the staged image without a new download, so it installs the build that the app showed
@@ -471,8 +494,9 @@ The host then:
    one for the rest, `SYNC_JOBS` (the CPU count) at once. It leaves out the `node_modules` folders in
    agent folders: only a package manager that an agent runs writes them, never Pokebots, and they are
    most of the files. A failed sync starts the old container again and changes nothing;
-4. moves `openbot-vps:current` to the new image, makes the container again and waits until it answers,
-   and is online when it was online before;
+4. moves `openbot-vps:current` to the new image, makes the container again and waits until that
+   container runs the staged image (it compares the image ID, not only the status) and answers, and
+   is online when it was online before;
 5. when it does not come back, restores the data from the mirror (the caches and the agent
    `node_modules` folders on the volume stay) and the old image, and skips that image until a newer
    one is published;
@@ -489,11 +513,31 @@ starting container every 0.25 s (`POLL_SECONDS`).
 `sudo openbot-vps-update status` shows the running and the staged build, the mirror, and the last
 install and archive. `sudo openbot-vps-update install` installs the staged build from the shell. Each
 install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with the seconds from the
-stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`) and of each phase.
+stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`), from the time of the
+install request file to online (`unavailableSeconds`) and of each phase. The app stops its work just
+before it writes that file, so `unavailableSeconds` leaves out those few seconds of shutdown. Each
+prepare writes one line to `host/prepares.log`. A rolled back install has `"result":"rolled-back"`;
+the app then runs the old build again, and nothing reports a success.
 `journalctl -u openbot-vps-update -u openbot-vps-update-stage -u 'openbot-vps-update-precopy*' -u
 'openbot-vps-update-archive*'` shows what the host did. To restore an archive by hand, stop the
 container, empty the volume folder and extract the archive into it with `tar --numeric-owner`.
-`scripts/vps-update-e2e.ts` checks the request flow, the build rule, the mirror and the rollback.
+`scripts/vps-update-e2e.ts` checks the request flow, the prepare step, the build rule, the mirror and
+the rollback.
+
+Roll out a new script to each VPS, as root, from an updated checkout of this repository, without
+`--recreate` (the container keeps running):
+
+```sh
+cd /path/to/pokebots && git pull
+sudo BACKUP_NAME="<existing backup name>" docker/vps-update/openbot-vps-update setup
+sudo openbot-vps-update status
+```
+
+This installs the new script and units, restarts `openbot-vps-update.path` and writes
+`status/capabilities`. The app and the host roll out in any order: a new app with an old host installs
+in the old order, and an old app with a new host sends only `update-install`. The slow, double
+disconnect is gone only when both are new. Before reverting to a script without prepare support,
+remove `status/capabilities` so the app uses the old install order.
 
 To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-stage.timer`, remove
 `COMPOSE_FILE` from the `.env` of the stack and the requests line from `/etc/fstab`, then

@@ -19,7 +19,15 @@
 //   the mirror to an archive, and only the newest archives stay;
 // - an image that does not come back is rolled back to the old image and the data of the mirror,
 //   and the caches and the agent node_modules folders on the volume stay;
-// - an install request with nothing newer only restarts the container.
+// - an install request with nothing newer only restarts the container;
+// - the prepare step: the app asks the host for `update-prepare` while the server still serves, and
+//   the host makes the mirror fresh with a slow live copy. The container is not stopped, and the app
+//   does not shut down before the host reports "ready". Work that starts during the copy makes the
+//   restart wait for idle again. The install that follows runs no second pre-copy, and its record
+//   in installs.log has the time that the app was unavailable;
+// - an old host (no capability) and an old app (no prepare request) install as before, a prepare
+//   that the host never takes ends and removes its request, and the wait for the new build compares
+//   the image, not only "online".
 //
 //   bun scripts/vps-update-e2e.ts
 //
@@ -33,13 +41,16 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
 import {
+  CONTAINER_INSTALL_TIMEOUT_MS,
   HostedUpdateAdapter,
   isNewerServerBuild,
+  PREPARE_CAPABILITY,
   parseStagedBuild,
   type ServerImageBuild,
   serverBuildVersion,
   serverImageBuild,
 } from "../src/main/hosted-update-adapter";
+import { RequestedUpdate } from "../src/main/requested-update";
 import { UpdateService } from "../src/main/update-service";
 
 const root = resolve(import.meta.dirname, "..");
@@ -56,6 +67,8 @@ const BROKEN = { id: "sha256:dddd", labels: "0.73.0-custom|e0e0e0e0e|2026-11-27T
 const NEXT = { id: "sha256:eeee", labels: "0.74.0-custom|f1f1f1f1f|2026-11-28T08:00:00Z" };
 /** A build that the timer stages after the app downloaded NEW. */
 const LATER = { id: "sha256:ffff", labels: "0.73.0-custom|a1b2c3d4e|2026-11-26T20:00:00Z" };
+/** The build of the prepare scenario: newer than LATER, older than BROKEN. */
+const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z" };
 /** A package that an agent installs after the pre-copy. The final sync leaves it out. */
 const LATE_PACKAGE = "OpenBot/Agents/alpha/node_modules/late-pkg/index.js";
 
@@ -295,12 +308,20 @@ async function main(): Promise<void> {
     "data",
   ])
     await mkdir(join(work, folder), { recursive: true });
-  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER])
+  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER, PREP])
     await writeFile(join(fake, "images", image.id), `${image.labels}\n`);
   await writeFile(join(fake, "container"), `${OLD.id}\n`);
   await writeFile(join(fake, "running"), "true\n");
   await writeFile(join(fake, "offline-images"), `${BROKEN.id}\n`);
   await writeFile(join(fake, "tags", "openbot-vps_current"), `${OLD.id}\n`);
+  await mkdir(join(work, "bin"), { recursive: true });
+  // A live copy (rsync with --stats) takes 4 s while /work/slow-rsync exists, so that the test can
+  // look at the server during a prepare. Only the path unit loop has this folder in its PATH.
+  await writeFile(
+    join(work, "bin", "rsync"),
+    '#!/bin/bash\nif [ -e /work/fail-rsync ]; then exit 23; fi\nif [ -e /work/slow-rsync ] && [[ " $* " == *" --stats "* ]]; then sleep 4; fi\nexec /usr/bin/rsync "$@"\n',
+  );
+  await chmod(join(work, "bin", "rsync"), 0o755);
   await writeFile(join(fake, "docker"), FAKE_DOCKER);
   await chmod(join(fake, "docker"), 0o755);
   await writeFile(join(work, "data", "marker"), "original\n");
@@ -442,7 +463,7 @@ async function main(): Promise<void> {
 
     // The app side: the real adapter, through the folders only. A loop acts as the path unit.
     shell(
-      "nohup bash -c 'while [ ! -e /work/stop-watcher ] && sleep 0.2; do if [ -e /work/update/requests/update-stage ] || [ -e /work/update/requests/update-install ]; then OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update request >>/work/path-unit.log 2>&1 || true; fi; done; touch /work/watcher-stopped' >/dev/null 2>&1 &",
+      "nohup bash -c 'while [ ! -e /work/stop-watcher ] && sleep 0.2; do if [ -e /work/update/requests/update-stage ] || [ -e /work/update/requests/update-prepare ] || [ -e /work/update/requests/update-install ]; then PATH=/work/bin:$PATH OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update request >>/work/path-unit.log 2>&1 || true; fi; done; touch /work/watcher-stopped' >/dev/null 2>&1 &",
     );
     const running: ServerImageBuild | null = serverImageBuild("0.73.0", "5dfb288b7", "2026-11-26T02:29:12Z");
     if (!running) throw new Error("The running build is not valid.");
@@ -458,6 +479,12 @@ async function main(): Promise<void> {
       pollIntervalMs: 200,
       checkWaitMs: 20_000,
     });
+    const oldHost = await adapter.prepareInstall();
+    check(
+      "an app with a host that has no capability does not ask for a prepare",
+      oldHost === "unsupported" && !(await readdir(join(work, "update/requests"))).includes("update-prepare"),
+      `prepareInstall ${oldHost}, requests ${(await readdir(join(work, "update/requests"))).join(",") || "none"}`,
+    );
     const older = await adapter.checkForUpdates();
     check(
       "app offers no older build",
@@ -647,12 +674,234 @@ async function main(): Promise<void> {
       JSON.stringify(staged),
     );
 
+    // The prepare step. A new host says so in status/capabilities, after its path unit watches
+    // `update-prepare`. The app asks first and installs after, so the server serves during the copy.
+    await setRegistry(PREP);
+    result = script("stage");
+    await writeFile(join(work, "update/status/capabilities"), `${PREPARE_CAPABILITY}\n`);
+    const prepareStatePaths = {
+      requests: join(work, "update/requests"),
+      state: join(work, "update/status/state"),
+      stagedReady: join(work, "update/status/staged.ready"),
+      capabilities: join(work, "update/status/capabilities"),
+      prepareResult: join(work, "update/status/prepare"),
+    };
+    const prepAdapter = new HostedUpdateAdapter({
+      currentVersion: "0.73.0",
+      arch: "x64",
+      paths: prepareStatePaths,
+      imageBuild: nowRunning,
+      pollIntervalMs: 200,
+      checkWaitMs: 20_000,
+    });
+    const logAtPrepare = (await fakeLog()).length;
+    const shutdowns: Array<{ stops: number; running: string; prepared: string; prepares: number }> = [];
+    const announced: string[] = [];
+    let busy = false;
+    const prepService = new UpdateService(prepAdapter, {
+      currentVersion: "0.73.0",
+      enabled: true,
+      autoDownload: false,
+      // What the app has done when it shuts down: the host must not have stopped the container, and
+      // the prepare must be over.
+      beforeInstall: async () => {
+        shutdowns.push({
+          stops: (await fakeLog()).slice(logAtPrepare).filter((line) => line.startsWith("stop")).length,
+          running: await read(join(fake, "running")),
+          prepared: await read(join(work, "update/status/prepare")),
+          prepares: (await read(join(work, "update/host/prepares.log"))).split("\n").filter(Boolean).length,
+        });
+      },
+      platform: "linux",
+      initialCheckDelayMs: 3_600_000,
+      checkIntervalMs: 3_600_000,
+    });
+    prepService.start(false);
+    await Effect.runPromise(prepService.checkForUpdates());
+    await Effect.runPromise(prepService.downloadUpdate());
+    const prepReady = await waitFor(
+      "the download of the prepare service",
+      async () => prepService.getStatus().phase === "ready",
+    );
+    const requested = new RequestedUpdate({
+      updater: prepService,
+      describeReadiness: () => ({ safeToRestart: !busy, reasons: busy ? ["agent-turn"] : [] }),
+      preference: { autoDownload: false, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false },
+      savePreference: (change) =>
+        Effect.succeed({
+          autoDownload: false,
+          allowRemoteUpdates: true,
+          autoInstall: false,
+          autoUpdateProviders: false,
+          ...change,
+        }),
+      log: () => undefined,
+      announce: (state) => announced.push(state),
+      pollMs: 200,
+      graceMs: 50,
+    });
+    // A failed copy must end the request before shutdown, even for an immediate install.
+    shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/fail-rsync`);
+    await Effect.runPromise(requested.start({ id: "member-1", name: "Renzo" }, "now"));
+    const failed = await waitFor("the failed prepare", async () => requested.snapshot().errorCode === "install_failed");
+    const failedStatus = requested.snapshot();
+    check(
+      "a failed backup cancels the restart and leaves the server online for another request",
+      failed &&
+        failedStatus.restart === null &&
+        failedStatus.phase === "ready" &&
+        shutdowns.length === 0 &&
+        !announced.includes("restarting") &&
+        (await read(join(fake, "running"))) === "true" &&
+        (await read(join(work, "update/status/prepare"))).startsWith("failed "),
+      `shutdowns ${shutdowns.length}, error ${failedStatus.errorCode}, announced ${announced.join(",")}`,
+    );
+    shell("rm -f /work/fail-rsync");
+    // The mirror is old, and the live copy is slow, as on a large volume.
+    shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/slow-rsync`);
+    const pathLogAtPrepare = (await read(join(work, "path-unit.log"))).split("\n").length;
+    await Effect.runPromise(requested.start({ id: "member-1", name: "Renzo" }, "when-idle"));
+    const preparing = await waitFor(
+      "the prepare to start",
+      async () => (await read(join(work, "update/status/state"))) === "preparing",
+    );
+    busy = true;
+    const whilePreparing = {
+      running: await read(join(fake, "running")),
+      stops: (await fakeLog()).slice(logAtPrepare).filter((line) => line.startsWith("stop")).length,
+      shutdowns: shutdowns.length,
+      announced: [...announced],
+      message: prepService.getStatus().message,
+      phase: prepService.getStatus().phase,
+    };
+    check(
+      "while the host copies, the server serves and the app has not shut down",
+      prepReady &&
+        preparing &&
+        whilePreparing.running === "true" &&
+        whilePreparing.stops === 0 &&
+        whilePreparing.shutdowns === 0 &&
+        !whilePreparing.announced.includes("restarting") &&
+        whilePreparing.phase === "ready" &&
+        whilePreparing.message === "Preparing a backup copy for the update. The server keeps working.",
+      JSON.stringify(whilePreparing),
+    );
+    const prepared = await waitFor(
+      "the prepare to end",
+      async () => (await read(join(work, "update/status/prepare"))).startsWith("ready "),
+      40_000,
+    );
+    shell("rm -f /work/slow-rsync");
+    const prepareRecord = JSON.parse((await read(join(work, "update/host/prepares.log"))).split("\n").at(-1) ?? "{}");
+    check(
+      "the prepare copies the mirror live and reports ready",
+      prepared &&
+        prepareRecord.result === "ready" &&
+        prepareRecord.seconds >= 3 &&
+        readIn(`${MIRROR}/state`).startsWith("live ") &&
+        (await read(join(work, "path-unit.log")))
+          .split("\n")
+          .slice(pathLogAtPrepare)
+          .join("\n")
+          .includes("Pre-copy before install:"),
+      `${JSON.stringify(prepareRecord)}, mirror "${readIn(`${MIRROR}/state`)}"`,
+    );
+    // Work started during the copy. The restart waits for idle again, and shuts nothing down.
+    await waitFor(
+      "the idle recheck",
+      async () => requested.snapshot().restart?.waitingFor.includes("agent-turn") === true,
+    );
+    const held = requested.snapshot();
+    check(
+      "work that starts during the copy makes the restart wait for idle again",
+      shutdowns.length === 0 &&
+        held.phase === "ready" &&
+        held.restart?.waitingFor.join() === "agent-turn" &&
+        (await read(join(fake, "running"))) === "true" &&
+        (await read(join(fake, "container"))) === LATER.id,
+      `shutdowns ${shutdowns.length}, phase ${held.phase}, waiting for ${held.restart?.waitingFor.join()}`,
+    );
+    busy = false;
+    const prepInstalled = await waitFor(
+      "the install after the prepare",
+      async () =>
+        (await read(join(fake, "container"))) === PREP.id &&
+        (await read(join(work, "update/host/installs.log"))).split("\n").at(-1)?.includes('"installed"') === true,
+      60_000,
+    );
+    const afterLog = (await fakeLog()).slice(logAtPrepare);
+    const prepInstall = JSON.parse((await read(join(work, "update/host/installs.log"))).split("\n").at(-1) ?? "{}");
+    const pathLog = (await read(join(work, "path-unit.log"))).split("\n").slice(pathLogAtPrepare).join("\n");
+    check(
+      "the app shuts down only after the prepare, and the host stops the container once",
+      prepInstalled &&
+        shutdowns.length === 1 &&
+        shutdowns[0]?.stops === 0 &&
+        shutdowns[0]?.running === "true" &&
+        shutdowns[0]?.prepared.startsWith("ready ") &&
+        afterLog.filter((line) => line.startsWith("stop")).length === 1 &&
+        announced.at(-1) === "restarting",
+      `shutdowns ${JSON.stringify(shutdowns)}, stops ${afterLog.filter((line) => line.startsWith("stop")).length}, announced ${announced.join(",")}`,
+    );
+    check(
+      "the install after a prepare runs no second pre-copy",
+      (pathLog.match(/Pre-copy before install:/gu) ?? []).length === 1 &&
+        pathLog.includes("Pre-copy skipped (install):"),
+      `${(pathLog.match(/Pre-copy before install:/gu) ?? []).length} copy, skipped ${pathLog.includes("Pre-copy skipped (install):")}`,
+    );
+    check(
+      "the install after a prepare records the time that the app was unavailable",
+      prepInstall.to === "0.73.0 7a7a7a7a7" &&
+        typeof prepInstall.unavailableSeconds === "number" &&
+        prepInstall.unavailableSeconds >= prepInstall.downtimeSeconds &&
+        prepInstall.unavailableSeconds < 3,
+      JSON.stringify(prepInstall),
+    );
+    check(
+      "a container server does not exit before its host stops it",
+      CONTAINER_INSTALL_TIMEOUT_MS > 300_000 &&
+        /installTimeoutMs: CONTAINER_INSTALL_TIMEOUT_MS/u.test(
+          await readFile(join(root, "src/main/application-services.ts"), "utf8"),
+        ),
+      `${CONTAINER_INSTALL_TIMEOUT_MS} ms in application-services.ts`,
+    );
+    const wrongImage = shell(
+      [
+        "export OPENBOT_VPS_UPDATE_CONFIG=/work/env HEALTH_TIMEOUT_SECONDS=2",
+        "source <(sed '/^main \"\\$@\"$/d' /opt/vps-update/openbot-vps-update)",
+        "if wait_healthy sha256:zzzz 0 2>/dev/null; then echo healthy; else echo refused; fi",
+        'if wait_healthy "$(cat /work/fake/container)" 1 2>/dev/null; then echo healthy; else echo refused; fi',
+      ].join("\n"),
+    );
+    check(
+      "the wait for the new build checks the image, not only that the server is online",
+      wrongImage.stdout.trim() === "refused\nhealthy",
+      wrongImage.stdout.trim().replaceAll("\n", ","),
+    );
+
     // The script runs directly from here on, so the path unit stops.
     await writeFile(join(work, "stop-watcher"), "");
     await waitFor(
       "the path unit loop to stop",
       async () =>
         (await read(join(work, "watcher-stopped"))) !== "" || (await readdir(work)).includes("watcher-stopped"),
+    );
+
+    // A host that does not take the prepare request (its path unit is off): the app gives up and
+    // removes the request, so it cannot run after the install request.
+    const silentHost = new HostedUpdateAdapter({
+      currentVersion: "0.73.0",
+      arch: "x64",
+      paths: prepareStatePaths,
+      imageBuild: nowRunning,
+      pollIntervalMs: 100,
+      prepareWaitMs: 800,
+    });
+    const silent = await silentHost.prepareInstall();
+    check(
+      "a prepare that the host never takes fails and removes its request",
+      silent === "failed" && !(await readdir(join(work, "update/requests"))).includes("update-prepare"),
+      `prepareInstall ${silent}, requests ${(await readdir(join(work, "update/requests"))).join(",") || "none"}`,
     );
 
     // An image that does not come back online is rolled back with the data from before. An agent
@@ -685,7 +934,7 @@ async function main(): Promise<void> {
         .slice(0, 3)
         .join(" | "),
     );
-    const rolledBack = (await read(join(fake, "container"))) === LATER.id;
+    const rolledBack = (await read(join(fake, "container"))) === PREP.id;
     const marker = await read(join(work, "data", "marker"));
     check(
       "a failed install rolls back image and data",
