@@ -1,13 +1,21 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("mobile.server", {
+  "mobile.server.cloudComputers.inventory": "Your computers",
+  "mobile.server.cloudComputers.options": "Computer options",
+  "mobile.server.cloudComputers.create": "Set up",
+  "mobile.server.cloudComputers.pokebotsAccount": "Pokebots account",
+  "mobile.server.cloudComputers.keyConnection": "Agent Computer API key",
+  "mobile.server.cloudComputers.listUnavailable": "Computer list unavailable.",
+  "mobile.server.cloudComputers.noConnection": "Connect Agent Computer to list computers here.",
+  "mobile.server.cloudComputers.until": "until {time}",
+
   "mobile.server.computers.liveView": "Open live view",
   "mobile.server.computers.running": "Running",
   "mobile.server.computers.paused": "Paused",
   "mobile.server.computers.resume": "Resume",
   "mobile.server.computers.actions": "Computer actions",
   "mobile.server.computers.new": "New computer",
-  "mobile.server.computers.connection": "Connection settings",
   "mobile.server.computers.context": "Computer name",
   "mobile.server.computers.standard": "Standard \u00b7 2 vCPU",
   "mobile.server.computers.large": "Large \u00b7 8 vCPU",
@@ -19,7 +27,7 @@ export const messages = defineMessages("mobile.server", {
     "This permanently deletes the computer and all its files. Stop it to keep its data.",
 
   "mobile.server.cloudComputers.accountMinutes":
-    "Your Pokebots account gives you daily minutes. You do not need an API key.",
+    "Ask an agent to start a cloud computer with your daily Pokebots minutes.",
   "mobile.server.cloudComputers.allowance": {
     one: "{count} minute left. Resets at {time}.",
     other: "{count} minutes left. Resets at {time}.",

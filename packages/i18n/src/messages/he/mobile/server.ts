@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.cloudComputers.inventory": "המחשבים שלך",
+  "mobile.server.cloudComputers.options": "אפשרויות מחשב",
+  "mobile.server.cloudComputers.create": "הגדרה",
+  "mobile.server.cloudComputers.pokebotsAccount": "חשבון Pokebots",
+  "mobile.server.cloudComputers.keyConnection": "מפתח API של Agent Computer",
+  "mobile.server.cloudComputers.listUnavailable": "רשימת המחשבים אינה זמינה.",
+  "mobile.server.cloudComputers.noConnection": "יש לחבר את Agent Computer כדי לראות כאן מחשבים.",
+  "mobile.server.cloudComputers.until": "עד {time}",
+
   "mobile.server.drawer.local": "מקומי",
   "mobile.server.remoteDesktop.title": "שליטה במחשב",
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",

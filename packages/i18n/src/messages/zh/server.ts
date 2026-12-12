@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.cloudComputers.inventory": "你的电脑",
+  "server.cloudComputers.options": "电脑选项",
+  "server.cloudComputers.create": "设置",
+  "server.cloudComputers.pokebotsAccount": "Pokebots 账号",
+  "server.cloudComputers.keyConnection": "Agent Computer API 密钥",
+  "server.cloudComputers.listUnavailable": "电脑列表不可用。",
+  "server.cloudComputers.noConnection": "连接 Agent Computer 后即可在这里查看电脑。",
+  "server.computers.resume": "继续运行",
+
   "server.connection.planEnded": "{name} 的套餐已结束",
   "server.connection.wakeFailed": "无法启动 {name}",
   "server.connection.startTimeout": "{name} 未能在预期时间内启动",

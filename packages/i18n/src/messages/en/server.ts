@@ -1,6 +1,15 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("server", {
+  "server.cloudComputers.inventory": "Your computers",
+  "server.cloudComputers.options": "Computer options",
+  "server.cloudComputers.create": "Set up",
+  "server.cloudComputers.pokebotsAccount": "Pokebots account",
+  "server.cloudComputers.keyConnection": "Agent Computer API key",
+  "server.cloudComputers.listUnavailable": "Computer list unavailable.",
+  "server.cloudComputers.noConnection": "Connect Agent Computer to list computers here.",
+  "server.computers.resume": "Resume",
+
   "server.computers.title": "Computers",
   "server.computers.context": "Computer name",
   "server.computers.contextHint": "Use lowercase letters, digits and hyphens. Reuse a name to resume its computer.",
@@ -11,7 +20,6 @@ export const messages = defineMessages("server", {
   "server.computers.destroy": "Destroy",
   "server.computers.actions": "Details and actions",
   "server.computers.screenshot": "Latest screenshot",
-  "server.computers.agentUnknown": "Agent use is not reported by this service.",
   "server.computers.destroyTitle": "Destroy {name}?",
   "server.computers.destroyDescription":
     "This permanently deletes the computer and all its files. Stop it to keep its data.",
@@ -847,13 +855,12 @@ export const messages = defineMessages("server", {
   "server.settings.personalityLoadFailed": "Could not load the server personality.",
   "server.settings.cloudComputersTitle": "Cloud computers",
   "server.settings.cloudComputersDescription": "Let the agents start cloud Ubuntu computers with Agent Computer.",
-  "server.cloudComputers.accountMinutes": "Your Pokebots account gives you daily minutes. You do not need an API key.",
+  "server.cloudComputers.accountMinutes": "Ask an agent to start a cloud computer with your daily Pokebots minutes.",
   "server.cloudComputers.allowance": {
     one: "{count} minute left. Resets at {time}.",
     other: "{count} minutes left. Resets at {time}.",
   },
   "server.cloudComputers.title": "Cloud computers",
-  "server.cloudComputers.accountTitle": "Agent Computer",
   "server.cloudComputers.accountDescription":
     "Requests from owners and admins use this API key and its Agent Computer plan. Other members use the daily minutes of their account.",
   "server.cloudComputers.apiKey": "API key",
@@ -865,7 +872,6 @@ export const messages = defineMessages("server", {
   "server.cloudComputers.keyHint": "Key {hint}…",
   "server.cloudComputers.test": "Test",
   "server.cloudComputers.disconnect": "Disconnect",
-  "server.cloudComputers.listDescription": "The computers of this account. The agents start, pause and delete them.",
   "server.cloudComputers.refresh": "Refresh",
   "server.cloudComputers.search": "Find a computer",
   "server.cloudComputers.new": "New computer",

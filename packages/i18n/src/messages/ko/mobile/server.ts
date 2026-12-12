@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.cloudComputers.inventory": "내 컴퓨터",
+  "mobile.server.cloudComputers.options": "컴퓨터 옵션",
+  "mobile.server.cloudComputers.create": "설정",
+  "mobile.server.cloudComputers.pokebotsAccount": "Pokebots 계정",
+  "mobile.server.cloudComputers.keyConnection": "Agent Computer API 키",
+  "mobile.server.cloudComputers.listUnavailable": "컴퓨터 목록을 볼 수 없습니다.",
+  "mobile.server.cloudComputers.noConnection": "Agent Computer를 연결하면 여기에 컴퓨터가 표시됩니다.",
+  "mobile.server.cloudComputers.until": "{time}까지",
+
   "mobile.server.drawer.local": "로컬",
   "mobile.server.drawer.remote": "원격",
   "mobile.server.drawer.usage": "사용량",

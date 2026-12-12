@@ -2,6 +2,15 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.cloudComputers.inventory": "Deine Computer",
+  "mobile.server.cloudComputers.options": "Computeroptionen",
+  "mobile.server.cloudComputers.create": "Einrichten",
+  "mobile.server.cloudComputers.pokebotsAccount": "Pokebots-Konto",
+  "mobile.server.cloudComputers.keyConnection": "Agent Computer API-Schlüssel",
+  "mobile.server.cloudComputers.listUnavailable": "Computerliste nicht verfügbar.",
+  "mobile.server.cloudComputers.noConnection": "Verbinde Agent Computer, um hier Computer anzuzeigen.",
+  "mobile.server.cloudComputers.until": "bis {time}",
+
   "mobile.server.drawer.local": "Lokal",
   "mobile.server.drawer.remote": "Remote",
   "mobile.server.drawer.usage": "Nutzung",

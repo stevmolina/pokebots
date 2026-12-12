@@ -4,7 +4,7 @@
  * in the user's browser and the list never shows it as text.
  */
 
-import { Button, ExternalLink } from "@pokebots/ui";
+import { Button, ExternalLink, Monitor } from "@pokebots/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { type ComputerAction, ComputerControls } from "./ComputerControls";
@@ -24,6 +24,7 @@ export interface CloudComputerListProps {
   busy?: boolean | undefined;
   onManage?: ComputerAction | undefined;
   onOpenLiveView: (url: string) => void;
+  screenshot?: { machineId: string; image: string } | null | undefined;
 }
 
 export function CloudComputerList(props: CloudComputerListProps) {
@@ -32,10 +33,13 @@ export function CloudComputerList(props: CloudComputerListProps) {
       <For each={props.machines} keyed={(machine) => machine.id}>
         {(machine) => (
           <li>
-            <CloudComputerRow machine={machine()} onOpenLiveView={props.onOpenLiveView} />
-            <Show when={props.onManage}>
-              {(manage) => <ComputerControls machine={machine()} busy={Boolean(props.busy)} onManage={manage()} />}
-            </Show>
+            <CloudComputerRow
+              machine={machine()}
+              busy={props.busy}
+              onManage={props.onManage}
+              onOpenLiveView={props.onOpenLiveView}
+              screenshot={props.screenshot?.machineId === machine().id ? props.screenshot?.image : undefined}
+            />
           </li>
         )}
       </For>
@@ -43,7 +47,13 @@ export function CloudComputerList(props: CloudComputerListProps) {
   );
 }
 
-function CloudComputerRow(props: { machine: CloudComputer; onOpenLiveView: (url: string) => void }) {
+function CloudComputerRow(props: {
+  machine: CloudComputer;
+  busy?: boolean | undefined;
+  onManage?: ComputerAction | undefined;
+  onOpenLiveView: (url: string) => void;
+  screenshot?: string | undefined;
+}) {
   const { t, format } = useText();
   const running = () => props.machine.status === "running";
   const state = () =>
@@ -59,45 +69,85 @@ function CloudComputerRow(props: { machine: CloudComputer; onOpenLiveView: (url:
     return Number.isNaN(time) ? null : format.date(time, { hour: "numeric", minute: "2-digit" });
   };
   return (
-    <div class="cloud-computer" data-state={running() ? "running" : "paused"}>
-      <span class="cloud-computer-dot" aria-hidden="true" />
-      <span class="cloud-computer-copy">
-        <strong class="cloud-computer-name">{props.machine.context}</strong>
-        <span class="cloud-computer-meta">
-          <span class="cloud-computer-meta-item">{state()}</span>
-          <Show when={props.machine.size}>
+    <>
+      <div class="cloud-computer" data-state={running() ? "running" : "paused"}>
+        <Monitor class="cloud-computer-icon" aria-hidden="true" />
+        <span class="cloud-computer-copy">
+          <strong class="cloud-computer-name">{props.machine.context}</strong>
+          <span class="cloud-computer-meta">
             <span class="cloud-computer-meta-item">
-              {props.machine.size === "large"
-                ? t("server.computers.large")
-                : props.machine.size === "standard"
-                  ? t("server.computers.standard")
-                  : props.machine.size}
+              <span class="cloud-computer-dot" aria-hidden="true" />
+              {state()}
             </span>
-          </Show>
-          <Show when={until()}>
-            {(time) => (
-              <span class="cloud-computer-meta-item">{t("server.cloudComputers.until", { time: time() })}</span>
+            <Show when={props.machine.size}>
+              <span class="cloud-computer-meta-item">
+                {props.machine.size === "large"
+                  ? t("server.computers.large")
+                  : props.machine.size === "standard"
+                    ? t("server.computers.standard")
+                    : props.machine.size}
+              </span>
+            </Show>
+            <Show when={until()}>
+              {(time) => (
+                <span class="cloud-computer-meta-item">{t("server.cloudComputers.until", { time: time() })}</span>
+              )}
+            </Show>
+          </span>
+        </span>
+        <div class="cloud-computer-actions">
+          <Show when={props.machine.liveViewUrl}>
+            {(url) => (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                aria-label={t("server.cloudComputers.openLiveViewOf", { name: props.machine.context })}
+                onClick={() => {
+                  const target = URL.parse(url());
+                  if (target?.protocol === "https:" || target?.protocol === "http:") props.onOpenLiveView(url());
+                }}
+              >
+                <ExternalLink aria-hidden="true" />
+                {t("server.cloudComputers.liveView")}
+              </Button>
             )}
           </Show>
-        </span>
-      </span>
-      <Show when={props.machine.liveViewUrl}>
-        {(url) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={t("server.cloudComputers.openLiveViewOf", { name: props.machine.context })}
-            onClick={() => {
-              const target = new URL(url());
-              if (target.protocol === "https:" || target.protocol === "http:") props.onOpenLiveView(url());
-            }}
-          >
-            <ExternalLink aria-hidden="true" />
-            {t("server.cloudComputers.liveView")}
-          </Button>
-        )}
+          <Show when={props.onManage}>
+            {(manage) => (
+              <>
+                <Show when={!running() && !props.machine.liveViewUrl}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={props.busy}
+                    onClick={() =>
+                      void manage()({
+                        operation: "start",
+                        target: props.machine.context,
+                        size: props.machine.size === "large" ? "large" : "standard",
+                        confirm: "no",
+                      })
+                    }
+                  >
+                    {t(props.machine.status === "paused" ? "server.computers.resume" : "server.computers.start")}
+                  </Button>
+                </Show>
+                <ComputerControls
+                  machine={props.machine}
+                  busy={Boolean(props.busy)}
+                  showStart={!props.machine.liveViewUrl}
+                  onManage={manage()}
+                />
+              </>
+            )}
+          </Show>
+        </div>
+      </div>
+      <Show when={props.screenshot}>
+        {(image) => <img class="computer-screenshot" src={image()} alt={t("server.computers.screenshot")} />}
       </Show>
-    </div>
+    </>
   );
 }
