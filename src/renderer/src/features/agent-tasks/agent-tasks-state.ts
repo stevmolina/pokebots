@@ -223,7 +223,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return next;
     });
   }
-  const listRequests = new Map<string, number>();
+  const listRequests = new Map<string, { progressChanged: boolean }>();
   const readRequests = new Map<string, number>();
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
@@ -342,7 +342,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   function applySnapshot(snapshot: AgentTasksSnapshot): boolean {
-    listRequests.set(snapshot.agentId, (listRequests.get(snapshot.agentId) ?? 0) + 1);
+    const request = listRequests.get(snapshot.agentId);
+    if (request) {
+      if (snapshot.tasks.some((task) => task.runtime !== undefined)) listRequests.delete(snapshot.agentId);
+      else request.progressChanged = true;
+    }
     return setSnapshot(snapshot);
   }
 
@@ -588,17 +592,34 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Reads an agent's thread list only. Resolves true when this read is the newest list. */
   function readList(agentId: string): Promise<boolean> {
-    const request = (listRequests.get(agentId) ?? 0) + 1;
+    const request = { progressChanged: false };
     listRequests.set(agentId, request);
     return port()
       .listTasks(agentId)
       .then((snapshot) => {
         if (!scopeIsCurrent() || listRequests.get(agentId) !== request) return false;
+        if (request.progressChanged) {
+          // Joined server events omit runtimes. Keep the newer task list and queue.
+          const runtimes = new Map(snapshot.tasks.map((task) => [task.id, task.runtime]));
+          setLists((current) => {
+            for (const task of current.snapshots[agentId]?.tasks ?? []) {
+              const runtime = runtimes.get(task.id);
+              if (runtime !== undefined) task.runtime = runtime;
+            }
+          });
+          return false;
+        }
         setSnapshot(snapshot);
         return true;
       })
       .catch((error) => {
-        if (!scopeIsCurrent() || listRequests.get(agentId) !== request || agentId !== activeAgentId()) return false;
+        if (
+          !scopeIsCurrent() ||
+          listRequests.get(agentId) !== request ||
+          request.progressChanged ||
+          agentId !== activeAgentId()
+        )
+          return false;
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
         return false;
