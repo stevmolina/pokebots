@@ -2407,9 +2407,9 @@ export function createWebWorkspace(
     clientMessageId?: string,
     createArtifact?: boolean,
     queueOnly?: boolean,
-  ): Promise<{ messageId: string } | { error: string }> {
+  ): Promise<{ messageId: string } | { error: string; reference?: string | null }> {
     const { t, errorMessage } = currentText();
-    if (state.status !== "online") return { error: t("chat.errorStatus.send") };
+    if (state.status !== "online") return { error: t("chat.errorStatus.send"), reference: "transport/connect_failed" };
     if (text.length > INPUT_LIMITS.messageText) return { error: t("webClient.error.messageTooLong") };
     const current = generation;
     let messageId: string;
@@ -2424,7 +2424,7 @@ export function createWebWorkspace(
         queueOnly,
       );
     } catch (error) {
-      return { error: errorMessage(error, t("webClient.error.deliveryUnconfirmed")) };
+      return { error: errorMessage(error, t("webClient.error.deliveryUnconfirmed")), reference: errorReference(error) };
     }
     // The next pending send of the chat waits for this answer, so the history reload runs beside it.
     if (current === generation && !disposed)

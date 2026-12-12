@@ -82,6 +82,7 @@ import {
   AGENT_HIDDEN_WORK_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
+  TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
 import { DISCORD_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/discord-access-v1";
 import { EVENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/events-v1";
@@ -336,6 +337,7 @@ import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
 import type { AddServerOverlay as AddServerOverlayView, AddServerResume } from "../servers/AddServerOverlay";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
+import { serverAcceptsSends } from "../servers/machines-store";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
@@ -886,6 +888,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           : null,
       };
     }),
+  );
+  // A message for a server that is not connected waits for it, and goes out when it connects again.
+  createEffect(
+    // Background tabs report presence only. Only this tab's open connection can deliver a send.
+    () =>
+      servers().map((server) => ({
+        id: server.id,
+        ready: server.active && !workspace.state.otherTab && serverAcceptsSends(server),
+        retrySafe: server.active && workspace.state.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY),
+      })),
+    (states) => controller.pendingSends.syncServers(states),
   );
   const server = createMemo(() => servers().find((item) => item.active));
   const blockedServer = createMemo(() => {

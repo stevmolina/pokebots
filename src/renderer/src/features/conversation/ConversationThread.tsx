@@ -125,6 +125,7 @@ export function ConversationThread() {
     draftKey: () => threadComposer.openDraftKey(),
     hostMessages: hostShownMessages,
     queuedDeliveries: () => props.threads?.open?.queue ?? [],
+    serverName: () => props.server?.name,
     canEdit: () => {
       const key = threadComposer.openDraftKey();
       if (!key || threadQueue.editOf(props.threads?.open?.id)) return false;

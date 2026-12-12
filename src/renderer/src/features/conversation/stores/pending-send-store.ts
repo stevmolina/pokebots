@@ -1,7 +1,4 @@
-import type { AgentMessage } from "@pokebots/ui/data";
-import { currentText } from "@pokebots/ui/text";
 import { createStore } from "solid-js";
-import { formatMessageTime } from "../../../app-message-projection";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft, ConversationTarget, SendMessageResult } from "../conversation-types";
 
@@ -9,13 +6,19 @@ import type { ComposerDraft, ConversationTarget, SendMessageResult } from "../co
 export const PENDING_SEND_ID_PREFIX = "pending:";
 
 /**
+ * `offline` waits for its server to connect again. The send goes out once, after that reconnect, and
+ * only when the first try did not reach the host, or when the host drops a repeated `clientMessageId`.
+ * A failure that the host itself answered never becomes `offline`: that one stays `failed` with its error.
+ *
  * `waiting` stands behind an earlier send of the same chat that has not finished, or failed: the
  * host stores messages in the order it receives them, so a later one never overtakes.
  */
-type PendingSendState = "waiting" | "sending" | "failed" | "sent";
+type PendingSendState = "waiting" | "offline" | "sending" | "failed" | "sent";
 
 export interface PendingSend {
   clientMessageId: string;
+  /** The server that this message is for. `offline` waits for this server alone. Null: not known. */
+  serverId: string | null;
   /** What the composer held, for Edit. */
   draft: ComposerDraft;
   /** The text sent, with mentions expanded. */
@@ -29,6 +32,8 @@ export interface PendingSend {
   errorReference: string | null;
   /** The host drops a second send with the same `clientMessageId`, so Retry cannot store it twice. */
   retrySafe: boolean;
+  /** The host may have stored this message without answering. */
+  deliveryUnconfirmed: boolean;
   /** What the user said, for a voice message: a local draft that Retry sends again and Dismiss discards. */
   voiceRecordingDraftId: string | null;
   /**
@@ -67,6 +72,24 @@ function pendingSendKey(target: PendingSendTarget): string {
  */
 const RETRY_WINDOW_MS = 12 * 60 * 60 * 1000;
 
+/**
+ * Failures that prove the request never left this computer: the connection was not up. The send is
+ * safe to make once, after the server connects again.
+ */
+const NOT_SENT_REFERENCES = new Set(["signal/host_unavailable", "transport/connect_failed"]);
+
+/**
+ * The link dropped while the host may have been storing the message. Only a host that drops a repeated
+ * `clientMessageId` makes a second send safe, so the send waits for the reconnect only then.
+ */
+const LINK_DROPPED_REFERENCE = "http/503/remote_disconnected";
+
+/**
+ * A send that waits for a reconnect that the server list does not show. The server list can lag
+ * behind the failure, so a wait that nothing ends in this time becomes a normal failure with Retry.
+ */
+const OFFLINE_WATCHDOG_MS = 20_000;
+
 /** How long a send made while the agent was idle may wait to start before the queue panel shows it. */
 const START_GRACE_MS = 3000;
 
@@ -85,7 +108,21 @@ export function pendingSendRetrySafe(send: PendingSend, now = Date.now()): boole
  * Messages the user sent that the host has not drawn yet, per chat (`composerDraftKey`). They live
  * in memory only: after a reload the host transcript is the truth.
  */
-export function createPendingSendStore() {
+export function createPendingSendStore(
+  options: {
+    /** The words and the support reference of a failure that a delivery threw. */
+    describeError?: (error: unknown) => { message: string | null; reference: string | null };
+  } = {},
+) {
+  const describeError =
+    options.describeError ??
+    ((error: unknown) => ({ message: error instanceof Error ? error.message : null, reference: null }));
+  // Whether each joined server is connected, from the server list. An unknown server counts as ready.
+  const serverReadiness = new Map<string, boolean>();
+  const serverGenerations = new Map<string, number>();
+  const serverRetrySafe = new Map<string, boolean>();
+  const serverReady = (serverId: string | null) => serverId === null || serverReadiness.get(serverId) !== false;
+
   // The sends themselves. A store write shows on the next flush, and the next send must start from
   // the queue as it is now, so the logic reads this map and the store only draws a copy of it.
   const queues = new Map<string, PendingSend[]>();
@@ -118,6 +155,22 @@ export function createPendingSendStore() {
     const next = queue.find((send) => send.state !== "sent");
     const deliver = next ? deliverers.get(next.clientMessageId) : undefined;
     if (next?.state !== "waiting" || !deliver) return;
+    // The server is known to be down: keep the message for it, and try nothing.
+    if (!serverReady(next.serverId)) {
+      next.state = "offline";
+      publish(key);
+      return;
+    }
+    const generation = next.serverId ? (serverGenerations.get(next.serverId) ?? 0) : 0;
+    if (
+      next.deliveryUnconfirmed &&
+      (!pendingSendRetrySafe(next) || (next.serverId !== null && serverRetrySafe.get(next.serverId) === false))
+    ) {
+      next.retrySafe = false;
+      next.state = "failed";
+      publish(key);
+      return;
+    }
     next.state = "sending";
     next.error = null;
     next.errorReference = null;
@@ -125,10 +178,8 @@ export function createPendingSendStore() {
     void deliver({ ...next })
       .catch((error: unknown) => {
         // An error with no message of its own leaves the reason empty; the status label says enough.
-        const { t, errorDetails } = currentText();
-        const fallback = t("chat.send.failed");
-        const details = errorDetails(error, fallback);
-        return { error: details.message === fallback ? null : details.message, reference: details.reference };
+        const details = describeError(error);
+        return { error: details.message, reference: details.reference };
       })
       .then((result) => {
         // Dismissed while in flight: nothing is left to update.
@@ -147,7 +198,26 @@ export function createPendingSendStore() {
               next.starting = false;
               publish(live.key);
             }, START_GRACE_MS);
+        } else if (
+          next.serverId &&
+          serverRetrySafe.get(next.serverId) === false &&
+          !serverReadiness.has(next.serverId)
+        ) {
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.state = "failed";
+          next.retrySafe = false;
+          next.error = result.error;
+          next.errorReference = result.reference ?? null;
+        } else if (waitsForReconnect(next, result.reference ?? null)) {
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.error = result.error;
+          next.errorReference = result.reference ?? null;
+          const reconnected =
+            next.serverId && serverReady(next.serverId) && (serverGenerations.get(next.serverId) ?? 0) !== generation;
+          next.state = reconnected ? "waiting" : "offline";
+          if (!reconnected) watchOffline(next);
         } else {
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
           next.state = "failed";
           next.error = result.error;
           next.errorReference = result.reference ?? null;
@@ -158,17 +228,78 @@ export function createPendingSendStore() {
       });
   }
 
+  /** Whether a failure leaves the message safe to send once more after the server connects again. */
+  function waitsForReconnect(send: PendingSend, reference: string | null): boolean {
+    if (!send.serverId || !reference) return false;
+    if (NOT_SENT_REFERENCES.has(reference)) return true;
+    return reference === LINK_DROPPED_REFERENCE && pendingSendRetrySafe(send);
+  }
+
+  /** Turns an `offline` send into a failure with Retry when no reconnect ends the wait. */
+  function watchOffline(send: PendingSend): void {
+    window.setTimeout(() => {
+      const live = locate(send.clientMessageId);
+      if (!live || live.send !== send || send.state !== "offline" || !serverReady(send.serverId)) return;
+      send.state = "failed";
+      publish(live.key);
+      pump(live.key);
+    }, OFFLINE_WATCHDOG_MS);
+  }
+
+  /**
+   * Tells the store which joined servers are connected. When a server connects again, each message
+   * that waited for it goes out, oldest first and once.
+   */
+  function syncServers(servers: readonly { id: string; ready: boolean; retrySafe?: boolean }[]): void {
+    const ids = new Set(servers.map((server) => server.id));
+    for (const id of serverReadiness.keys()) {
+      if (ids.has(id)) continue;
+      serverReadiness.delete(id);
+      serverRetrySafe.set(id, false);
+      for (const [key, queue] of queues) {
+        for (const send of queue) {
+          if (send.serverId === id && (send.state === "offline" || send.state === "waiting")) {
+            send.state = "failed";
+            send.retrySafe = false;
+          }
+        }
+        publish(key);
+      }
+    }
+    for (const server of servers) {
+      const was = serverReady(server.id);
+      serverReadiness.set(server.id, server.ready);
+      if (server.retrySafe !== undefined) serverRetrySafe.set(server.id, server.retrySafe);
+      if (server.ready && !was) serverGenerations.set(server.id, (serverGenerations.get(server.id) ?? 0) + 1);
+      if (!server.ready || was) continue;
+      for (const [key, queue] of queues) {
+        let resumed = false;
+        for (const send of queue)
+          if (send.state === "offline" && send.serverId === server.id) {
+            send.state = "waiting";
+            resumed = true;
+          }
+        if (resumed) {
+          publish(key);
+          pump(key);
+        }
+      }
+    }
+  }
+
   function add(
     target: PendingSendTarget,
     input: Pick<PendingSend, "draft" | "text" | "retrySafe"> &
-      Partial<Pick<PendingSend, "voiceRecordingDraftId" | "queued">>,
+      Partial<Pick<PendingSend, "voiceRecordingDraftId" | "queued" | "serverId">>,
     deliver: DeliverPendingSend,
   ): void {
     const key = pendingSendKey(target);
     const send: PendingSend = {
       voiceRecordingDraftId: null,
       queued: false,
+      serverId: typeof target === "string" ? null : target.serverId,
       ...input,
+      deliveryUnconfirmed: false,
       starting: false,
       late: false,
       clientMessageId: crypto.randomUUID(),
@@ -208,11 +339,12 @@ export function createPendingSendStore() {
     pump(key);
   }
 
-  /** Drops a failed send, for Edit or Dismiss, and lets the sends behind it go. */
-  function remove(target: PendingSendTarget, clientMessageId: string): PendingSend | undefined {
+  /** Drops a failed or offline send, for Edit, Dismiss or Cancel, and lets the sends behind it go. */
+  function remove(target: PendingSendTarget, clientMessageId: string, forEdit = false): PendingSend | undefined {
     const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
-    if (send?.state !== "failed") return undefined;
+    if (send?.state !== "failed" && send?.state !== "offline") return undefined;
+    if (forEdit && send.deliveryUnconfirmed) return undefined;
     deliverers.delete(clientMessageId);
     queues.set(
       key,
@@ -277,6 +409,7 @@ export function createPendingSendStore() {
     list: (target: PendingSendTarget | undefined): readonly PendingSend[] =>
       target ? (sends[pendingSendKey(target)] ?? []) : [],
     unsentTexts,
+    syncServers,
     add,
     retry,
     remove,
@@ -286,18 +419,3 @@ export function createPendingSendStore() {
 }
 
 export type PendingSendStore = ReturnType<typeof createPendingSendStore>;
-
-/** The row a pending send draws in the timeline, until the host's own row replaces it. */
-export function pendingSendMessage(send: PendingSend): AgentMessage {
-  return {
-    id: `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}`,
-    author: "you",
-    body: send.text,
-    time: formatMessageTime(send.createdAt),
-    createdAt: send.createdAt,
-    replyToMessageId: send.draft.replyToMessageId,
-    attachments: send.draft.attachments,
-    // The user's own message rises into the chat when it is sent, as Grok Bot's does. Each id enters once.
-    animate: true,
-  };
-}

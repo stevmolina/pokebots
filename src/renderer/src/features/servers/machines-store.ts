@@ -93,6 +93,16 @@ export function machineState(server: ServerSummary): MachineState {
 }
 
 /**
+ * Whether a message for this server can go out now. A server that is offline, connecting or trying
+ * again cannot answer: a message for it waits. Other states send as before, so their failures show.
+ */
+export function serverAcceptsSends(server: ServerSummary): boolean {
+  if (server.capabilitiesPending) return false;
+  const state = machineState(server);
+  return state !== "offline" && state !== "connecting" && state !== "reconnecting";
+}
+
+/**
  * The agents of every server, for the Machines page and the "All machines" view of the sidebar. Main
  * keeps one connection to each joined server, so the store reads each one without a switch. A server
  * is read when it comes online and again when its agents change; one that does not answer keeps its

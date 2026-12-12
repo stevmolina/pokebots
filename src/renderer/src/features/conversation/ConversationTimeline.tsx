@@ -1152,7 +1152,7 @@ export function ConversationTimeline() {
                 const replySpeedChange = () => (playerKind() === "reply" ? cycleSpeechSpeed : undefined);
                 const pendingState = () => {
                   const state = pendingSend()?.state;
-                  return state === "failed" || state === "waiting" ? state : "sending";
+                  return state === "failed" || state === "waiting" || state === "offline" ? state : "sending";
                 };
                 const pendingRetrySafe = () => {
                   const send = pendingSend();
@@ -1787,11 +1787,16 @@ export function ConversationTimeline() {
                                 <Show when={pending()}>
                                   <PendingSendStatus
                                     state={pendingState()}
+                                    serverName={props.server?.name}
                                     updateRequired={Boolean(providerUpdateRequired())}
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
-                                    canEdit={!composerHasContent() && !editingDeliveryId()}
+                                    canEdit={
+                                      !composerHasContent() &&
+                                      !editingDeliveryId() &&
+                                      !pendingSend()?.deliveryUnconfirmed
+                                    }
                                     onRetry={() => {
                                       const send = pendingSend();
                                       if (send) retryPendingSend(send.clientMessageId);
