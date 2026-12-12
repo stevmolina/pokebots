@@ -292,7 +292,10 @@ export class HostedUpdateAdapter implements UpdateAdapter {
     if (!this.#options.imageBuild || !capabilities || !prepareResult) return "unsupported";
     const listed = await readFile(capabilities, "utf8").then(
       (text) => text.split(/\s+/u),
-      (): string[] => [],
+      (error: NodeJS.ErrnoException): string[] => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      },
     );
     if (!listed.includes(PREPARE_CAPABILITY)) return "unsupported";
     const request = join(requests, "update-prepare");
