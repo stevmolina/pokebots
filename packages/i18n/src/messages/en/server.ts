@@ -20,7 +20,6 @@ export const messages = defineMessages("server", {
   "server.computers.destroy": "Destroy",
   "server.computers.actions": "Details and actions",
   "server.computers.screenshot": "Latest screenshot",
-  "server.computers.agentUnknown": "Agent use is not reported by this service.",
   "server.computers.destroyTitle": "Destroy {name}?",
   "server.computers.destroyDescription":
     "This permanently deletes the computer and all its files. Stop it to keep its data.",
@@ -862,7 +861,6 @@ export const messages = defineMessages("server", {
     other: "{count} minutes left. Resets at {time}.",
   },
   "server.cloudComputers.title": "Cloud computers",
-  "server.cloudComputers.accountTitle": "Agent Computer",
   "server.cloudComputers.accountDescription":
     "Requests from owners and admins use this API key and its Agent Computer plan. Other members use the daily minutes of their account.",
   "server.cloudComputers.apiKey": "API key",
@@ -874,7 +872,6 @@ export const messages = defineMessages("server", {
   "server.cloudComputers.keyHint": "Key {hint}…",
   "server.cloudComputers.test": "Test",
   "server.cloudComputers.disconnect": "Disconnect",
-  "server.cloudComputers.listDescription": "The computers of this account. The agents start, pause and delete them.",
   "server.cloudComputers.refresh": "Refresh",
   "server.cloudComputers.search": "Find a computer",
   "server.cloudComputers.new": "New computer",

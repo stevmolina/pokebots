@@ -17,7 +17,6 @@ export const messages = {
   "mobile.server.computers.resume": "Reanudar",
   "mobile.server.computers.actions": "Acciones",
   "mobile.server.computers.new": "Nueva computadora",
-  "mobile.server.computers.connection": "Ajustes de conexión",
   "mobile.server.drawer.local": "Local",
   "mobile.server.drawer.remote": "Remoto",
   "mobile.server.drawer.usage": "Uso",
