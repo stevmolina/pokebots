@@ -1,19 +1,44 @@
 .rooms-panel {
+  container: rooms / inline-size;
   min-inline-size: 0;
   color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+  overflow-wrap: anywhere;
+}
+
+.rooms-panel[data-room-open="false"] {
+  max-inline-size: 720px;
+  margin-inline: auto;
+}
+
+.rooms-panel[data-room-open="true"] {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 360px;
+}
+
+.rooms-panel h1,
+.rooms-panel h2,
+.rooms-panel p {
+  margin: 0;
 }
 
 .rooms-panel h1 {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--openbot-text-display);
-  line-height: var(--openbot-leading-display);
+  font-size: var(--openbot-text-3xl);
+  line-height: var(--openbot-leading-3xl);
   font-weight: var(--openbot-weight-semibold);
 }
 
 .rooms-panel h2 {
-  font-size: var(--openbot-text-md);
+  font-size: var(--openbot-text-xl);
   font-weight: var(--openbot-weight-medium);
+}
+
+.rooms-panel .ui-button {
+  border-radius: var(--openbot-radius-pill);
+  max-inline-size: 100%;
 }
 
 .rooms-header,
@@ -22,17 +47,31 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--openbot-space-3);
+  gap: var(--openbot-space-2);
 }
 
 .rooms-header {
   justify-content: space-between;
-  padding-block-end: var(--openbot-space-4);
-  border-block-end: 1px solid var(--openbot-border-grouped);
+  gap: var(--openbot-space-3);
+  margin-block-end: var(--openbot-space-2);
 }
 
-.rooms-account {
-  margin-block: var(--openbot-space-3) var(--openbot-space-4);
+.rooms-summary,
+.rooms-muted,
+.rooms-message-meta time,
+.rooms-panel small {
+  color: var(--openbot-text-muted);
+}
+
+.rooms-muted,
+.rooms-message-meta time,
+.rooms-panel small {
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.rooms-panel .rooms-account {
+  margin-block-start: var(--openbot-space-2);
 }
 
 .rooms-account .ui-native-select {
@@ -41,18 +80,23 @@
   max-inline-size: 100%;
 }
 
-.rooms-muted,
-.rooms-message-meta time,
-.rooms-panel small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+.rooms-panel > p:not(.rooms-summary, .rooms-account) {
+  margin-block: var(--openbot-space-4);
+}
+
+.rooms-panel > .ui-button,
+.rooms-back {
+  align-self: flex-start;
 }
 
 .rooms-form {
   display: grid;
   gap: var(--openbot-space-4);
-  max-inline-size: 640px;
-  margin-block: var(--openbot-space-4);
+  margin-block: var(--openbot-space-6);
+}
+
+.rooms-form > .ui-button {
+  justify-self: end;
 }
 
 .rooms-panel label {
@@ -62,79 +106,221 @@
   font-size: var(--openbot-text-sm);
 }
 
-.rooms-panel textarea {
-  min-block-size: calc(var(--openbot-space-8) * 2);
-  resize: vertical;
+.rooms-layout,
+.rooms-list,
+.rooms-conversation {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.rooms-layout {
+  flex: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .rooms-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  margin-block-start: var(--openbot-space-6);
 }
 
-.rooms-layout[data-room-open="true"] .rooms-list {
-  display: none;
-}
-
-.rooms-list-row.ui-button {
-  justify-content: space-between;
-  gap: var(--openbot-space-2);
-  min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-6));
-  block-size: auto;
-  padding: var(--openbot-space-3) var(--openbot-space-2);
-  border-radius: 0;
-  border-block-end: 1px solid var(--openbot-border);
-  overflow-wrap: anywhere;
-  white-space: normal;
-  text-align: start;
-  font-size: var(--openbot-text-lg);
-}
-
-.rooms-room-count {
+.rooms-list > .ui-input {
+  margin-block-end: var(--openbot-space-2);
   flex: none;
 }
 
-.rooms-conversation {
+.rooms-list-row.ui-button {
+  justify-content: flex-start;
+  gap: var(--openbot-space-3);
+  min-block-size: calc(var(--openbot-control-lg) + var(--openbot-leading-sm));
+  block-size: auto;
+  padding: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-lg);
+  text-align: start;
+  color: var(--openbot-text-primary);
+}
+
+.rooms-list-row.ui-button[aria-current="true"] {
+  background: var(--openbot-bg-control-active);
+}
+
+.rooms-initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: calc(var(--openbot-space-8) + var(--openbot-space-0-5));
+  aspect-ratio: 1;
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--room-color) 30%, var(--openbot-bg-canvas));
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.rooms-row-copy {
+  flex: 1;
+  display: grid;
   min-inline-size: 0;
+  line-height: var(--openbot-leading-md);
 }
 
-.rooms-messages {
-  margin-block: var(--openbot-space-2) var(--openbot-space-8);
+.rooms-row-copy strong,
+.rooms-row-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.rooms-messages article {
-  padding: var(--openbot-space-4);
+.rooms-row-copy strong {
+  font-weight: var(--openbot-weight-medium);
+}
+
+.rooms-row-copy small {
+  font-weight: var(--openbot-weight-regular);
+}
+
+.rooms-next {
+  color: var(--openbot-text-muted);
+}
+
+.rooms-next:dir(rtl),
+.rooms-back svg:dir(rtl),
+.rooms-back-compact svg:dir(rtl) {
+  transform: scaleX(-1);
+}
+
+.rooms-unread {
+  background: var(--openbot-unread-surface);
+  color: var(--openbot-unread-text);
+  min-inline-size: var(--openbot-icon-lg);
+  padding-inline: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-pill);
+  line-height: var(--openbot-leading-md);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
+}
+
+.rooms-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--openbot-space-3);
+  text-align: center;
+  padding-block: calc(2 * var(--openbot-space-8));
+  color: var(--openbot-text-muted);
+}
+
+.rooms-panel[data-room-open="true"] .rooms-list {
+  display: none;
+}
+
+.rooms-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+}
+
+.rooms-conversation .rooms-header {
+  margin-block-end: 0;
+  gap: var(--openbot-space-2);
+}
+
+.rooms-conversation h1 {
+  flex: 1 1 100px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.rooms-conversation > nav {
+  padding-block-end: var(--openbot-space-3);
   border-block-end: 1px solid var(--openbot-border-grouped);
 }
 
-.rooms-messages article p {
-  margin: var(--openbot-space-1) 0 0;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  font-size: var(--openbot-text-xl);
-  line-height: var(--openbot-leading-xl);
+.rooms-conversation > :where(nav) .ui-button {
+  padding-inline: var(--openbot-space-3);
 }
 
-.rooms-conversation > .rooms-muted p {
-  margin-block: var(--openbot-space-1);
+.rooms-details {
+  max-block-size: 25dvh;
+  flex: none;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.rooms-details :where(p) + p {
+  margin-block-start: var(--openbot-space-2);
+}
+
+.rooms-messages {
+  flex: 1;
+  min-block-size: var(--openbot-space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rooms-messages article {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--openbot-space-3);
+  padding-block: var(--openbot-space-2);
+}
+
+.rooms-message {
+  min-inline-size: 0;
+  max-inline-size: 65ch;
+  border-radius: var(--openbot-radius-bubble);
+  background: var(--openbot-bg-control);
+  padding: var(--openbot-space-2) var(--openbot-space-4) var(--openbot-space-3);
+}
+
+.rooms-message-meta strong {
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.rooms-message-meta .ui-button {
+  margin-inline-start: auto;
+}
+
+.rooms-message p {
+  margin-block-start: var(--openbot-space-1);
+  white-space: pre-wrap;
+  font-size: var(--openbot-text-lg);
+  line-height: var(--openbot-leading-lg);
 }
 
 .rooms-composer {
-  position: sticky;
-  inset-block-end: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-3);
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2);
   border: 1px solid var(--openbot-border-grouped);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-control);
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-canvas);
+}
+
+.rooms-composer:focus-within {
+  border-color: var(--openbot-border-focus);
+}
+
+.rooms-composer .ui-textarea {
+  field-sizing: content;
+  min-block-size: var(--openbot-control-lg);
+  max-block-size: 20dvh;
+  resize: none;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--openbot-text-lg);
 }
 
 .rooms-board {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--openbot-space-6);
+  padding-block-end: var(--openbot-space-6);
 }
 
 .rooms-board article {
@@ -142,12 +328,73 @@
   border-block-end: 1px solid var(--openbot-border);
 }
 
-@media (max-width: 720px) {
-  .rooms-list-row.ui-button {
-    min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-4));
+@container rooms (width >= 760px) {
+  .rooms-panel[data-room-open="true"] .rooms-layout {
+    grid-template-columns: minmax(220px, 28%) minmax(0, 1fr);
+    gap: var(--openbot-space-6);
   }
 
-  .rooms-messages article {
+  .rooms-panel[data-room-open="true"] .rooms-list {
+    display: flex;
+    overflow-y: auto;
+    margin-block-start: 0;
+    border-inline-end: 1px solid var(--openbot-border-grouped);
+    padding-inline-end: var(--openbot-space-4);
+  }
+
+  .rooms-list > .rooms-back {
+    margin-block-end: var(--openbot-space-4);
+  }
+
+  .rooms-back-compact.ui-button {
+    display: none;
+  }
+}
+
+@container rooms (width < 480px) {
+  .rooms-panel > .rooms-header > .rooms-actions:last-child:not(:only-child) {
+    flex-basis: 100%;
+  }
+
+  .rooms-invite.ui-button {
+    inline-size: var(--openbot-control-xl);
+    padding-inline: 0;
+  }
+
+  .rooms-invite > span[aria-live] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .rooms-conversation h1 {
+    font-size: var(--openbot-text-2xl);
+    line-height: var(--openbot-leading-2xl);
+  }
+
+  .rooms-conversation > nav {
+    gap: var(--openbot-space-1);
+  }
+
+  .rooms-conversation > :where(nav) .ui-button {
     padding-inline: var(--openbot-space-2);
+    font-size: var(--openbot-text-sm);
+  }
+
+  .rooms-composer .ui-textarea,
+  .rooms-panel .ui-input {
+    font-size: var(--openbot-text-xl);
+  }
+}
+
+@media (pointer: coarse) {
+  .rooms-panel .ui-button {
+    min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
+  }
+
+  .rooms-panel .ui-icon-button {
+    min-inline-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
   }
 }

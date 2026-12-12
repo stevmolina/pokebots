@@ -1,18 +1,35 @@
 import { BrainPanel, BrainUpdateRequired } from "@pokebots/ui/features/brain/BrainPanel";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { IntegrationProfiles } from "../src/features/integrations/IntegrationProfiles";
+import { StandaloneToolPage } from "../src/features/window/StandaloneToolPage";
 import { mockBrainRequest } from "../src/preview/mock-brain";
 
-const meta = { title: "Workspace/Brain", parameters: { layout: "fullscreen" } } satisfies Meta;
+const meta = {
+  decorators: [
+    (Story) => (
+      <StandaloneToolPage onClose={() => {}}>
+        <Story />
+      </StandaloneToolPage>
+    ),
+  ],
+  title: "Workspace/Brain",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Connected: Story = {
   render: () => (
-    <BrainPanel
-      connectionId="demo-brain"
-      request={mockBrainRequest}
-      onConnect={() => undefined}
-      onOpenLink={() => undefined}
-    />
+    <IntegrationProfiles builtIn manual openUrl={() => {}}>
+      {(_, controls) => (
+        <BrainPanel
+          accountControls={controls}
+          connectionId="demo-brain"
+          request={mockBrainRequest}
+          onConnect={() => undefined}
+          onOpenLink={() => undefined}
+        />
+      )}
+    </IntegrationProfiles>
   ),
 };
 export const Disconnected: Story = {
