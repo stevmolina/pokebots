@@ -500,8 +500,8 @@
 }
 
 .agent-thread-empty-avatar.agent-avatar {
-  width: calc(var(--openbot-control-xl) * 1.2);
-  height: calc(var(--openbot-control-xl) * 1.2);
+  width: calc(var(--openbot-control-xl) * 1.65);
+  height: calc(var(--openbot-control-xl) * 1.65);
   margin-bottom: var(--openbot-space-2);
 }
 
