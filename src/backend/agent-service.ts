@@ -249,6 +249,7 @@ import {
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
+import { defaultBackupModels } from "./agent/model-tools";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
@@ -293,6 +294,7 @@ import { TurnContext } from "./agent/turn-context";
 import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
+import { UsageLimitFile } from "./agent/usage-limit-store";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
@@ -320,7 +322,7 @@ import {
   taskTitle,
 } from "./agent-tasks/task-title";
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
-import { agentForThread, agentWithThreadRuntime, ownChatSession } from "./agent-tasks/thread-runtime";
+import { agentForThread, agentWithThreadRuntime, ownChatSession, threadRuntime } from "./agent-tasks/thread-runtime";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
@@ -421,6 +423,8 @@ interface AgentServiceEvents {
 }
 
 export interface AgentServiceOptions {
+  /** The file that keeps plan limits over a restart. Without it they are kept in memory only. */
+  usageLimitsPath?: string;
   homeAgentRules?: () => HomeAgentRulesPreference;
   /** The Second Brain context for the first message of a chat. See `brain-start-context.ts`. */
   brainStartContext?: BrainStartContextSource;
@@ -784,6 +788,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /** The agents that asked for a new chat with `start_new_chat`. A restart forgets the request. */
   readonly #requestedNewChats = new Set<string>();
+  /** The tasks whose thread moves to a backup model for a usage limit now, by agent and task id. */
+  readonly #threadLimitMoves = new Set<string>();
   /** A turn that ends with open plan steps runs again, at most 3 times for one request. */
   readonly #planContinuation = new PlanContinuation({ limit: 8 });
   /** When the service last asked for each pool's usage, in epoch milliseconds, and the pools whose read runs. */
@@ -1942,6 +1948,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#usageLimits = new UsageLimitGate({
       store,
+      ...(options.usageLimitsPath ? { storage: new UsageLimitFile(options.usageLimitsPath) } : {}),
       hooks: {
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
@@ -1983,6 +1990,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             ),
             Effect.andThen(Effect.sync(() => this.#retryHeldMoves())),
+            // A thread with its own model waits for a limit on that model, which no agent's model names.
+            Effect.andThen(
+              Effect.sync(() =>
+                this.#drain.scheduleDrains(
+                  this.#store
+                    .list()
+                    .filter((agent) => this.#mailbox.queuedTaskIds(agent.id).length > 0)
+                    .map((agent) => agent.id),
+                ),
+              ),
+            ),
             Effect.forkIn(this.#scope, { startImmediately: true }),
             Effect.asVoid,
           ),
@@ -2033,6 +2051,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         ...(options.brainStartContext ? { brainStartContext: options.brainStartContext } : {}),
         followPendingRuntime: (agentId) => this.#startPendingRuntime(agentId),
+        followThreadUsageLimit: (agentId, taskId) => this.#followThreadUsageLimit(agentId, taskId),
         followUsageLimit: (agentId) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId)) return false;
@@ -3775,6 +3794,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         yield* this.#prepareAgentWorkspace(agent);
         agent = yield* this.#assignNewAgentModel(agent, input, true);
         if (configure) agent = yield* configure(agent);
+        agent = yield* this.#giveDefaultBackups(agent);
         // The delivery would make the chat thread only when the turn starts, and no agent update
         // follows that. Clients key a question of the first turn, such as the welcome question, by
         // this thread, so the agent update that the first message sends must hold it.
@@ -3809,6 +3829,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : result.failure.cause,
     });
   }, Effect.uninterruptible).bind(this);
+
+  /**
+   * Gives a new agent that has no backup models the default order: a ready model of each other
+   * provider, switching without asking. Only a new agent gets it: no agent that exists changes.
+   */
+  #giveDefaultBackups(agent: AgentSummary): Effect.Effect<AgentSummary> {
+    if (agent.backupModels) return Effect.succeed(agent);
+    // Best effort: a failure here is logged, and the agent is created as it is.
+    return Effect.try(() =>
+      defaultBackupModels(
+        agent.provider,
+        (provider) => this.#agentModels({ provider }),
+        (choice) => this.#modelChoiceReady(choice),
+      ),
+    ).pipe(
+      Effect.flatMap((backupModels) =>
+        backupModels ? this.#store.updateAgent({ agentId: agent.id, backupModels }) : Effect.succeed(agent),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          logger.warn("Could not give a new agent default backup models.", {
+            agentId: agent.id,
+            cause: Cause.pretty(cause),
+          });
+          return this.#store.get(agent.id) ?? agent;
+        }),
+      ),
+    );
+  }
 
   #assignNewAgentModel(agent: AgentSummary, input: Omit<CreateAgentInput, "initialMessage">, needsModel: boolean) {
     return this.#endpoints
@@ -4797,6 +4846,94 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
+   * Starts the move of a task's thread to a backup model, when the thread runs on its own model, a
+   * usage limit holds that model, and its agent switches without asking. True when a move started. The
+   * agent's own model does not change: the limit gate keeps the thread's model, and the first
+   * ready model of the agent's order takes the thread's next turn, with the note that the chat shows.
+   */
+  #followThreadUsageLimit(agentId: string, taskId: string): boolean {
+    const moveKey = `${agentId}\u0000${taskId}`;
+    if (this.#threadLimitMoves.has(moveKey)) return true;
+    const move = this.#threadLimitMove(agentId, taskId);
+    if (!move) return false;
+    this.#threadLimitMoves.add(moveKey);
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        // The task can be deleted between the check of the drain and this move.
+        if (!this.#tasks.has(agentId, taskId)) return;
+        const task = this.#tasks.require(agentId, taskId);
+        yield* this.#applyTaskRuntime(task, move.runtime, false);
+        this.#appendThreadMessage(
+          agentId,
+          task.threadId,
+          {
+            id: `model-switch-${randomUUID()}`,
+            author: "system",
+            source: "system",
+            text: sourceText(MODEL_SWITCH_TEXT["usage-limit"], { model: move.name }),
+            createdAt: new Date().toISOString(),
+            status: "completed",
+            itemType: MODEL_SWITCH_ITEM_TYPES["usage-limit"],
+          },
+          "thread.model-switched",
+        );
+      }).pipe(
+        // A failure or a defect never escapes, and the move is not tried again by itself.
+        Effect.catchCause((cause) =>
+          Effect.sync(() => this.#emitError("usage_limit_switch_failed", Cause.squash(cause), agentId)),
+        ),
+        Effect.ensuring(Effect.sync(() => this.#threadLimitMoves.delete(moveKey))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
+    return true;
+  }
+
+  /**
+   * The runtime that a task's thread moves to for a usage limit: the first model of its agent's backup
+   * order that is ready as the thread would run it, and the name that the note shows. Null when the
+   * thread follows its agent, no limit holds its model, or no backup is ready.
+   */
+  #threadLimitMove(agentId: string, taskId: string): { runtime: AgentTaskRuntime; name: string } | null {
+    const agent = this.#store.get(agentId);
+    if (!agent?.backupModels?.automatic || !this.#tasks.has(agentId, taskId)) return null;
+    const task = this.#tasks.require(agentId, taskId);
+    if (threadRuntime(this.#store.database, task.threadId) === null) return null;
+    const current = agentForThread(this.#store.database, agent, task.threadId);
+    if (!this.#usageLimits.holdsRuntime(current)) return null;
+    // A thread keeps the agent's account on the agent's provider and has the default account on another.
+    const asRun = (choice: AgentModelChoice): AgentModelChoice => ({
+      provider: choice.provider,
+      model: choice.model,
+      ...(choice.provider === agent.provider && agent.providerAccountId
+        ? { providerAccountId: agent.providerAccountId }
+        : {}),
+    });
+    const running = agentModelChoice(current);
+    for (const backup of agent.backupModels.order) {
+      const choice = asRun(backup);
+      // A Workspace only agent cannot run a thread on another provider (`#applyTaskRuntime` refuses it).
+      if (backup.provider !== agent.provider && agent.access === "workspace") continue;
+      if (sameAgentModelChoice(choice, running) || !this.#usageLimitReady(choice)) continue;
+      if (workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)) continue;
+      const option = this.#agentModels(choice).find(
+        (candidate) => candidate.provider === choice.provider && candidate.id === choice.model,
+      );
+      const effort = current.reasoningEffort;
+      return {
+        runtime: {
+          provider: choice.provider,
+          model: choice.model,
+          reasoningEffort:
+            option && !option.supportedReasoningEfforts.includes(effort) ? option.defaultReasoningEffort : effort,
+        },
+        name: option?.name ?? choice.model,
+      };
+    }
+    return null;
+  }
+
+  /**
    * Whether a ready model continues work that a usage limit stopped after it started: a backup in the
    * agent's order, or the model the agent left, once no limit holds it. The move after the turn goes
    * back to that model first, so the work goes with it (#6022).
@@ -5650,6 +5787,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "initialize mailbox", cause: failure.cause }),
         ),
       );
+    // Before any drain, so an agent does not go back to a model that its plan still refuses.
+    yield* this.#usageLimits.restore();
     yield* lifecycleStep("restore channel links", () => {
       // Before any drain. A conversation whose thread is also the agent's own chat (#2120) runs its turns
       // there, and a provider that runs one turn at a time keeps one queue: both keep the own chat's lane.
@@ -7977,6 +8116,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#mailboxSync.emitQueue(agent.id);
     this.#usageLimits.retry(agent.id);
+    // A message to a thread with its own model lets one turn try that model's limit, as the agent path does.
+    if (task) this.#usageLimits.retryRuntime(turnAgent);
     this.#drain.scheduleDrain(agent.id);
     return receipt;
   }, Effect.uninterruptible).bind(this);
