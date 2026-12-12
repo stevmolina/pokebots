@@ -4866,6 +4866,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }).pipe(
         Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_switch_failed", failure, agentId))),
         Effect.ensuring(Effect.sync(() => this.#threadLimitMoves.delete(moveKey))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
     return true;
