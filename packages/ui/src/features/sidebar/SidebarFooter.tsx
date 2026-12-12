@@ -11,7 +11,6 @@ import {
   Brain,
   BriefcaseBusiness,
   Button,
-  Check,
   ChevronRight,
   CircleQuestionMark,
   Compass,
@@ -24,7 +23,6 @@ import {
   MessageSquare,
   Monitor,
   MotionTooltip,
-  Plus,
   RefreshCw,
   Settings,
   Smartphone,
@@ -43,6 +41,7 @@ import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
 import { shortcutText } from "../shortcuts/shortcut-registry";
 import { HelpMenuItems } from "../updates/HelpMenu";
+import { MachineDock } from "./MachineDock";
 import { usePillPages } from "./SidebarPill";
 import type { SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
@@ -143,88 +142,12 @@ export function SidebarProfileMenu(props: {
             {(menu) => (
               <>
                 <DropdownMenu.Separator />
-                <div class="sidebar-footer-machines-header">
-                  <span class="ui-menu-label" aria-hidden="true">
-                    {t("sidebar.footer.machines")}
-                  </span>
-                  <Show when={menu().onAdd}>
-                    {(add) => (
-                      <DropdownMenu.Item
-                        class="sidebar-footer-machines-add"
-                        aria-label={t("sidebar.footer.addMachine")}
-                        title={t("sidebar.footer.addMachine")}
-                        onSelectAfterClose={() => add()()}
-                      >
-                        <Plus class="size-3.5" aria-hidden="true" />
-                      </DropdownMenu.Item>
-                    )}
-                  </Show>
-                </div>
-                <div class="sidebar-footer-machines-grid">
-                  <Show when={menu().servers.length > 1 && (menu().allMachines || sidebar.machineChips)}>
-                    {(() => {
-                      return (
-                        <DropdownMenu.Item
-                          class="sidebar-footer-machine-tile"
-                          data-active={allSelected() ? "" : undefined}
-                          onSelectAfterClose={() => {
-                            if (menu().allMachines) menu().allMachines?.onSelect();
-                            else sidebar.machineChips?.onChoose(null);
-                          }}
-                        >
-                          <span class="sidebar-footer-machine-icon" aria-hidden="true">
-                            <AllMachinesMark />
-                          </span>
-                          <span class="sidebar-footer-menu-label">{t("files.type.all")}</span>
-                          <Show when={allSelected()}>
-                            <Check class="sidebar-footer-machine-check size-3.5" aria-hidden="true" />
-                          </Show>
-                        </DropdownMenu.Item>
-                      );
-                    })()}
-                  </Show>
-                  <For each={menu().servers} keyed={(server) => server.id}>
-                    {(server) => {
-                      const selected = () => !allSelected() && server().active;
-                      const isOnline = () => server().state === "online";
-                      return (
-                        <DropdownMenu.Item
-                          class="sidebar-footer-machine-tile"
-                          data-active={selected() ? "" : undefined}
-                          title={server().name}
-                          onSelectAfterClose={() => {
-                            if (sidebar.machineChips) sidebar.machineChips.onChoose(server().id);
-                            else menu().onSelect(server().id);
-                          }}
-                        >
-                          <span class="sidebar-footer-machine-icon" aria-hidden="true">
-                            <svg
-                              aria-hidden="true"
-                              width="13"
-                              height="13"
-                              viewBox="0 0 16 16"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="1.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <rect x="2" y="2.5" width="12" height="4.5" rx="1.2" />
-                              <rect x="2" y="9" width="12" height="4.5" rx="1.2" />
-                              <circle cx="4.5" cy="4.75" r="0.6" fill="currentColor" stroke="none" />
-                              <circle cx="4.5" cy="11.25" r="0.6" fill="currentColor" stroke="none" />
-                            </svg>
-                            <span class="sidebar-footer-machine-dot" data-online={isOnline() ? "" : undefined} />
-                          </span>
-                          <span class="sidebar-footer-menu-label">{server().name}</span>
-                          <Show when={selected()}>
-                            <Check class="sidebar-footer-machine-check size-3.5" aria-hidden="true" />
-                          </Show>
-                        </DropdownMenu.Item>
-                      );
-                    }}
-                  </For>
-                </div>
+                <MachineDock
+                  menu={menu()}
+                  allSelected={allSelected()}
+                  chips={sidebar.machineChips}
+                  icons={sidebar.machineIcons}
+                />
               </>
             )}
           </Show>

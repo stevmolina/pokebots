@@ -253,6 +253,7 @@ import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
+import { createMachineIcons } from "../sidebar/machine-icons";
 import { decodeRoomsResultFromHost } from "./web-rooms";
 // Copying a selection with a formula in it gives its LaTeX source, as on desktop.
 import "katex/contrib/copy-tex";
@@ -650,6 +651,7 @@ export function WebWorkspace(props: WebWorkspaceProps) {
 function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const text = useText();
   const { t, sourceText } = text;
+  const machineIcons = createMachineIcons();
   const layout = useLayout();
   const [status, setStatus] = createSignal<AgentStatus>(CONNECTING_STATUS);
   const [models, setModels] = createSignal<ClientAgentModelOption[]>([]);
@@ -4161,6 +4163,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     />
                   </Show>
                   <Sidebar
+                    machineIcons={machineIcons}
                     agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
                     channels={sidebarChannels().filter((channel) => !channel.archived)}
                     deletedChannels={sidebarChannels().filter((channel) => channel.archived)}

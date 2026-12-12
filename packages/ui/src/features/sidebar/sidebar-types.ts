@@ -224,6 +224,7 @@ export interface SidebarProps {
   allMachines?: SidebarAllMachines | undefined;
   onOpenServerSettings?: ((trigger: HTMLElement) => void) | undefined;
   /** The desktop server menu. Without it, the server name opens the server settings. */
+  machineIcons?: { read: (id: string) => string | null; write: (id: string, icon: string | null) => void } | undefined;
   serverMenu?: Omit<ServerMenuProps, "serverName" | "compact"> | undefined;
   /**
    * Back and Forward between the chats this window opened. The top bar shows the two arrows only when
