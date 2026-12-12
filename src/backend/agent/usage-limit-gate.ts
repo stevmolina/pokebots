@@ -1,10 +1,12 @@
+import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot } from "@pokebots/contracts/ipc";
+import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@pokebots/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
+import type { PersistedLimit, UsageLimitStorage } from "./usage-limit-store";
 
 /** A provider client's report that the plan refused this turn, with the reset in epoch seconds when it gave one. */
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
@@ -45,8 +47,10 @@ export interface UsageLimitHooks {
 }
 
 export interface UsageLimitGateOptions {
-  store: AgentStore;
+  store: Pick<AgentStore, "list">;
   hooks: UsageLimitHooks;
+  /** Keeps the limits that name a reset over a restart. Without it they are kept in memory only. */
+  storage?: UsageLimitStorage;
 }
 
 export interface UsageLimitKey {
@@ -55,6 +59,9 @@ export interface UsageLimitKey {
   accountId: string | null;
   model: string;
 }
+
+/** The provider and account that a side thread with its own provider runs on. */
+export type ThreadAccount = Pick<UsageLimitKey, "provider" | "accountId">;
 
 interface ProviderFailure extends UsageLimitKey {
   /** Epoch milliseconds when the hold ends. */
@@ -99,8 +106,9 @@ interface UsageLimit extends UsageLimitKey {
  * move agents set to switch without asking to a backup, and keep them there for a while.
  */
 export class UsageLimitGate {
-  readonly #store: AgentStore;
+  readonly #store: Pick<AgentStore, "list">;
   readonly #hooks: UsageLimitHooks;
+  readonly #storage: UsageLimitStorage | undefined;
   readonly #limits = new Map<string, UsageLimit>();
   /** Owns the usage reads and the timer runs, so `dispose` stops them. */
   #scope = Scope.makeUnsafe();
@@ -109,17 +117,78 @@ export class UsageLimitGate {
   readonly #failures = new Map<string, ProviderFailure>();
   /** The agents that may start one turn while a limit or a provider error holds their model, with its key. */
   readonly #tries = new Map<string, string>();
+  /** The limit keys that a message to a side thread with its own model lets one turn try. */
+  readonly #runtimeTries = new Set<string>();
   /** The limits that a reading ended before the reset a refusal named, with that reset in epoch seconds. */
   readonly #readReleased = new Map<string, number>();
 
   constructor(options: UsageLimitGateOptions) {
     this.#store = options.store;
     this.#hooks = options.hooks;
+    this.#storage = options.storage;
+  }
+
+  /**
+   * Loads the saved limits and holds each one that has not reset yet. The reset is the one that the
+   * refusal named, so the limit keeps until then, and the usual reading of the account can end it early.
+   * Run it before the agents drain, so a restart does not send each agent back to a limited model.
+   */
+  readonly restore = Effect.fn("UsageLimitGate.restore")(function* (this: UsageLimitGate) {
+    if (!this.#storage) return;
+    const saved = yield* this.#storage.load();
+    for (const entry of saved) {
+      if (!isAgentProvider(entry.provider) || entry.resetsAt * 1_000 <= Date.now()) continue;
+      const key = limitKey(entry.provider, entry.accountId, entry.model);
+      const limit: UsageLimit = {
+        provider: entry.provider,
+        accountId: entry.accountId,
+        model: entry.model,
+        resetsAt: entry.resetsAt,
+        // A reading of the account can end it early, as it ends a limit that a reading named.
+        resetFromUsage: true,
+        readBlind: false,
+        timer: null,
+      };
+      this.#limits.set(key, limit);
+      this.#arm(key, limit);
+    }
+    if (this.#limits.size > 0) this.#hooks.emitRuntimeSnapshot();
+  }).bind(this);
+
+  /** Saves the limits that name a reset. A limit with no reset is not saved: only a reading ends it. */
+  #persist(): void {
+    if (!this.#storage) return;
+    const limits: PersistedLimit[] = [...this.#limits.values()].flatMap((limit) =>
+      limit.resetsAt === null
+        ? []
+        : [{ provider: limit.provider, accountId: limit.accountId, model: limit.model, resetsAt: limit.resetsAt }],
+    );
+    Effect.runFork(this.#storage.save(limits).pipe(Effect.forkIn(this.#scope)));
   }
 
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+  }
+
+  /**
+   * Whether a limit holds the runtime of `agent` as given. A side thread with its own provider and
+   * model asks it with the agent as the thread runs it, so the agent's own limit does not hold the thread.
+   */
+  holdsRuntime(agent: AgentSummary): boolean {
+    const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
+    return this.#limits.has(key) && !this.#runtimeTries.has(key);
+  }
+
+  /** The user sent a message to a thread on this runtime: one turn may try a limit that holds it. */
+  retryRuntime(agent: AgentSummary): void {
+    const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
+    if (this.#limits.has(key)) this.#runtimeTries.add(key);
+  }
+
+  /** A turn of a thread on this runtime starts, so its try ends. */
+  runtimeTryStarted(agent: AgentSummary): void {
+    this.#runtimeTries.delete(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
   }
 
   /**
@@ -269,19 +338,21 @@ export class UsageLimitGate {
 
   /**
    * The plan refused a turn of this agent. `resetsAt` is in epoch seconds. `model` is the one the
-   * turn ran on; the agent's current model when null.
+   * turn ran on; the agent's current model when null. `on` is the provider account of a side thread
+   * that runs on its own provider; the agent's own when null.
    */
   readonly reached = Effect.fn("UsageLimitGate.reached")(function* (
     this: UsageLimitGate,
     agentId: string,
     resetsAt: number | null,
     model: string | null = null,
+    on: ThreadAccount | null = null,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const provider = providerForAgent(agent);
+    const provider = on?.provider ?? providerForAgent(agent);
     const turnModel = model ?? agent.model;
-    const accountId = accountOf(agent);
+    const accountId = on ? on.accountId : accountOf(agent);
     const key = limitKey(provider, accountId, turnModel);
     const limit = this.#limits.get(key) ?? {
       provider,
@@ -304,6 +375,7 @@ export class UsageLimitGate {
     else if (limit.resetsAt === null) limit.readBlind = false;
     this.#limits.set(key, limit);
     this.#arm(key, limit);
+    this.#persist();
     yield* this.#hooks.held(this.#heldAgents(limit).map((held) => held.id));
     this.#hooks.emitRuntimeSnapshot();
     if (limit.resetsAt !== null) {
@@ -326,11 +398,12 @@ export class UsageLimitGate {
     this: UsageLimitGate,
     agentId: string,
     model: string | null = null,
+    on: ThreadAccount | null = null,
   ) {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const provider = providerForAgent(agent);
-    const key = limitKey(provider, accountOf(agent), model ?? agent.model);
+    const provider = on?.provider ?? providerForAgent(agent);
+    const key = limitKey(provider, on ? on.accountId : accountOf(agent), model ?? agent.model);
     this.#readReleased.delete(key);
     if (this.#limits.has(key)) yield* this.#release(key);
     if (this.#failures.has(key)) yield* this.#releaseFailure(key);
@@ -358,6 +431,7 @@ export class UsageLimitGate {
     for (const failure of this.#failures.values()) clearTimeout(failure.timer);
     this.#failures.clear();
     this.#tries.clear();
+    this.#runtimeTries.clear();
     this.#readReleased.clear();
     this.#announced.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -444,7 +518,10 @@ export class UsageLimitGate {
     limit.resetsAt = resetsAt;
     limit.resetFromUsage = true;
     this.#arm(key, limit);
-    if (changed) this.#hooks.emitRuntimeSnapshot();
+    if (changed) {
+      this.#persist();
+      this.#hooks.emitRuntimeSnapshot();
+    }
     return resetsAt;
   });
 
@@ -458,6 +535,8 @@ export class UsageLimitGate {
     if (!limit) return;
     if (limit.timer) clearTimeout(limit.timer);
     this.#limits.delete(key);
+    this.#runtimeTries.delete(key);
+    this.#persist();
     for (const [agentId, tryKey] of this.#tries) if (tryKey === key) this.#tries.delete(agentId);
     if (reset && ![...this.#limits.values()].some((other) => other.provider === limit.provider))
       this.#announced.delete(limit.provider);

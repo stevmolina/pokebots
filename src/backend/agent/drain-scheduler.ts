@@ -57,6 +57,7 @@ import type { RoutineScheduler } from "./routine-scheduler";
 import { RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
+  agentProviderAccount,
   isCodexCompactionRefusal,
   isCodexThreadInUse,
   isMissingProviderSessionError,
@@ -67,7 +68,7 @@ import {
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
-import type { UsageLimitGate } from "./usage-limit-gate";
+import type { ThreadAccount, UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from "./workspace-sandbox";
 
 /** Shown to the user when a message names a model of an endpoint that was taken out. */
@@ -161,6 +162,12 @@ export interface DrainHooks {
    * started; it schedules the drain again when it ends.
    */
   followPendingRuntime(agentId: string): boolean;
+  /**
+   * Starts the move of a task's thread, which runs on its own model and which a usage limit holds, to
+   * the first ready model of its agent's backup order. True when a move started; it schedules the
+   * drain again when it ends.
+   */
+  followThreadUsageLimit(agentId: string, taskId: string): boolean;
   /** Whether this turn already ended. A provider can end a turn before its `turn/start` answer is read. */
   turnEnded(turnId: string): boolean;
   /** Forgets the end of an earlier turn with this id: a requeued delivery starts again under the same turn id. */
@@ -537,8 +544,17 @@ export class DrainScheduler {
     if (!this.#duplication.mayDrain(agentId)) return "duplication";
     if (this.#compactionHolds(lane)) return "compaction";
     if (!this.#routines.mayDrain(agentId)) return "routine";
-    if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
+    // A side thread with its own provider and model waits for a limit on that model, not for the agent's.
+    if (ownTaskId !== null && laneAgent && this.#threadOwnsRuntime(ownTaskId)) {
+      // Only an agent that switches without asking holds its thread; the others' threads fail as before.
+      if (laneAgent.backupModels?.automatic && this.#usageLimits.holdsRuntime(laneAgent)) return "usage-limit";
+    } else if (!this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId)) return "usage-limit";
     return null;
+  }
+
+  /** Whether the thread of this task runs on its own provider and model. */
+  #threadOwnsRuntime(taskId: string): boolean {
+    return threadRuntime(this.#store.database, this.#tasks.threadId(taskId)) !== null;
   }
 
   /**
@@ -712,6 +728,10 @@ export class DrainScheduler {
     if (followUsageLimit && hold === "sign-in" && this.#hooks.followPendingRuntime(lane.agentId)) return true;
     if (followUsageLimit && (!hold || hold === "usage-limit") && this.#hooks.followUsageLimit(lane.agentId))
       return true;
+    // A thread with its own model that a limit holds moves along the agent's backup order. The move
+    // schedules the drain again when it ends.
+    const heldTask = hold === "usage-limit" ? laneTaskId(lane) : null;
+    if (heldTask !== null && this.#hooks.followThreadUsageLimit(lane.agentId, heldTask)) return false;
     if (hold) return false;
     this.#scheduledDrains.add(key);
     const completion = Deferred.makeUnsafe<void, DeliveryStartFailed>();
@@ -901,6 +921,13 @@ export class DrainScheduler {
       }
       // One message from the user lets one turn try a limit, so the other lanes stay held.
       this.#usageLimits.tryStarted(agentId);
+      if (taskId !== null && laneTaskId({ agentId, taskId }) !== null) {
+        const owner = this.#store.list().find((candidate) => candidate.id === agentId);
+        if (owner)
+          this.#usageLimits.runtimeTryStarted(
+            agentForThread(this.#store.database, owner, this.#tasks.threadId(taskId)),
+          );
+      }
       yield* this.startDelivery(context, planNote ?? undefined);
     }).pipe(
       Effect.ensuring(
@@ -989,7 +1016,7 @@ export class DrainScheduler {
       planNote !== undefined || delivery.sender.kind === "user" ? [context, ...laterMessages] : [context, ...replies];
     let confirmedTurnId: string | null = null;
     // A thread with its own runtime does not move its agent to a backup model or hold the agent at a
-    // usage limit: its message fails with the provider's text (see `TurnLifecycle`).
+    // usage limit: a plan limit holds the thread's own model instead (see `TurnLifecycle`).
     const ownRuntime = taskId !== null && threadRuntime(this.#store.database, this.#tasks.threadId(taskId)) !== null;
     // The session of a routine run in its own session. Closed here when no turn starts on it.
     let routineThreadId: string | null = null;
@@ -1009,6 +1036,10 @@ export class DrainScheduler {
     // The model this start asks for. The agent can move to another one while `turn/start` waits, and
     // a plan limit belongs to the model the provider refused.
     let requestedModel: string | null = null;
+    // The provider account of a thread with its own runtime, which a plan limit of this start belongs to.
+    let requestedRuntime: ThreadAccount | null = null;
+    // A thread with its own model whose agent has no automatic backups fails at a limit, with the provider's text.
+    let failsAtLimit = false;
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1044,6 +1075,10 @@ export class DrainScheduler {
       // Once for the turn: its process, its session and its sandbox roots read the result.
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
+      failsAtLimit = ownRuntime && !agent.backupModels?.automatic;
+      requestedRuntime = ownRuntime
+        ? { provider: providerForAgent(agent), accountId: agentProviderAccount(agent) }
+        : null;
       // The endpoint was removed while this agent was busy, so no other model could be given to it
       // then. The old process would still answer on the removed endpoint, with the credentials it
       // started with, until it restarts. Thrown rather than failed here: the catch below also ends
@@ -1591,17 +1626,17 @@ export class DrainScheduler {
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
           // A spent plan window refused the start, so nothing ran. The messages wait for the reset, and
           // a channel task goes back to its channel, so that its assignment does not reserve the host.
-          if (!messagingDelivery && !ownRuntime && isPlanLimitDiagnostic(reason)) {
+          if (!messagingDelivery && !failsAtLimit && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
               // After the restore, so a routine set to skip finds its run back in the queue.
-              yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+              yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel, requestedRuntime);
               return;
             }
             // Before the requeue, so the channel does not assign the task to this agent again at once.
-            yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+            yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel, requestedRuntime);
             // A ready backup continues earlier work in the same assignment, so the work is not lost.
             if (
               context.resumeAfterUsageLimit &&
