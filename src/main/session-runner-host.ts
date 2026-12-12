@@ -40,41 +40,44 @@ const logger = createOpenBotLogger("session-runner-host");
 
 // A JSON Schema property is a name, not a value. Protect this one name while the
 // redactor scans the schema itself, including descriptions and nested values.
+function askUserProperties(value: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.params) || !Array.isArray(value.params.dynamicTools))
+    return null;
+  const namespace = value.params.dynamicTools.find(
+    (item) => isDynamicRecord(item) && item.name === "openbot" && item.type === "namespace",
+  );
+  if (!isDynamicRecord(namespace) || !Array.isArray(namespace.tools)) return null;
+  const tool = namespace.tools.find(
+    (item) => isDynamicRecord(item) && item.name === "ask_user" && item.type === "function",
+  );
+  if (!isDynamicRecord(tool) || !isDynamicRecord(tool.inputSchema) || !isDynamicRecord(tool.inputSchema.properties))
+    return null;
+  const questions = tool.inputSchema.properties.questions;
+  if (!isDynamicRecord(questions) || !isDynamicRecord(questions.items) || !isDynamicRecord(questions.items.properties))
+    return null;
+  return questions.items.properties;
+}
+
 function redactRunnerPayload(operation: SessionRunnerOperation, payload: unknown): string | null {
   const serialized = JSON.stringify(payload ?? {});
+  if (operation !== "request" || !isDynamicRecord(payload) || payload.method !== "thread/start")
+    return redactSecrets(serialized);
   const value = parseJson(serialized);
+  const properties = askUserProperties(value);
+  const declaration = properties?.isSecret;
+  if (!properties || !isDynamicRecord(declaration) || declaration.type !== "boolean") return redactSecrets(serialized);
   let marker: string;
   do {
     marker = `schemaProperty${randomUUID().replaceAll("-", "")}`;
   } while (serialized.includes(marker));
-  const rename = (node: unknown, from: string, to: string): void => {
-    if (Array.isArray(node)) {
-      for (const entry of node) rename(entry, from, to);
-    } else if (isDynamicRecord(node)) {
-      if (isDynamicRecord(node.properties) && Object.hasOwn(node.properties, from)) {
-        node.properties[to] = node.properties[from];
-        delete node.properties[from];
-      }
-      for (const entry of Object.values(node)) rename(entry, from, to);
-    }
-  };
-  const tools =
-    operation === "request" &&
-    isDynamicRecord(value) &&
-    value.method === "thread/start" &&
-    isDynamicRecord(value.params)
-      ? value.params.dynamicTools
-      : undefined;
-  if (Array.isArray(tools)) rename(tools, "isSecret", marker);
-  try {
-    const safe = parseJson(redactSecrets(JSON.stringify(value)));
-    if (safe === undefined) return null;
-    if (isDynamicRecord(safe) && isDynamicRecord(safe.params) && Array.isArray(safe.params.dynamicTools))
-      rename(safe.params.dynamicTools, marker, "isSecret");
-    return JSON.stringify(safe);
-  } catch {
-    return null;
-  }
+  properties[marker] = declaration;
+  delete properties.isSecret;
+  const safe = parseJson(redactSecrets(JSON.stringify(value)));
+  const safeProperties = askUserProperties(safe);
+  if (!safeProperties || !Object.hasOwn(safeProperties, marker)) return null;
+  safeProperties.isSecret = safeProperties[marker];
+  delete safeProperties[marker];
+  return JSON.stringify(safe);
 }
 
 /** A runner that sent no state for three intervals has gone to sleep or lost the network. */

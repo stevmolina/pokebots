@@ -107,13 +107,28 @@ try {
         testSchema: true,
         dynamicTools: [
           {
-            name: "ask_user",
-            inputSchema: {
-              type: "object",
-              properties: {
-                isSecret: { type: "boolean", description: "password=sample-password-123" },
+            name: "openbot",
+            type: "namespace",
+            tools: [
+              {
+                name: "ask_user",
+                type: "function",
+                inputSchema: {
+                  type: "object",
+                  properties: {
+                    questions: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          isSecret: { type: "boolean", description: "password=sample-password-123" },
+                        },
+                      },
+                    },
+                  },
+                },
               },
-            },
+            ],
           },
         ],
         password: "sample-password-123",
