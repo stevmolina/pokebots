@@ -274,6 +274,7 @@ export interface MobileServer {
   state: MobileServerState;
   initialConnectionPending: boolean;
   connectionMessage: string | null;
+  hostRestart?: { state: "restarting"; version: string | null } | null;
   /** The last failed connection step and its code, until the server is online again. */
   connectionFailure?: RemoteConnectionFailure | null;
   recoveryStatus?: RemoteRecoveryStatus;

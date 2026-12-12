@@ -35,6 +35,16 @@ export function showsConnectionStatus(
   return server !== undefined && !server.initialConnectionPending && !showsOnline(server);
 }
 
+/** Only a planned transport interruption gets the update label. */
+export function showsPlannedRestart(server: MobileServer): boolean {
+  const reference = server.connectionFailure?.reference;
+  const away = !server.connectionFailure || reference === "signal/host_unavailable" ||
+    reference === "transport/connect_failed" || reference === "http/503/remote_disconnected" ||
+    Boolean(reference?.startsWith("network/"));
+  return server.hostRestart?.state === "restarting" && server.state !== "error" &&
+    server.recoveryStatus?.phase !== "suspended" && away;
+}
+
 /** Chat actions can wait for an active recovery. A suspended recovery needs user action first. */
 export function canUseChatActions(server: Pick<MobileServer, "state"> | undefined, writable: boolean): boolean {
   return writable && server !== undefined && server.state !== "error";
@@ -164,6 +174,7 @@ export function serverFromHost(
     state: previous?.state ?? "unknown",
     initialConnectionPending: previous?.initialConnectionPending ?? true,
     connectionMessage: previous?.connectionMessage ?? null,
+    hostRestart: previous?.hostRestart ?? null,
     ...(previous?.connectionFailure !== undefined ? { connectionFailure: previous.connectionFailure } : {}),
     ...(previous?.recoveryStatus !== undefined ? { recoveryStatus: previous.recoveryStatus } : {}),
     ...(previous?.resuming !== undefined ? { resuming: previous.resuming } : {}),

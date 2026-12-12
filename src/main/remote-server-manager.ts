@@ -1,3 +1,6 @@
+import { decodeHostUpdateStatus } from "@pokebots/contracts/ipc";
+import { HOST_MEMBER_UPDATE_CAPABILITY, HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-member-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { open } from "node:fs/promises";
@@ -582,6 +585,17 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
               this.#connections.setHostRestart(serverId, null)
             )
               this.#emitChanged();
+            const memberUpdate = this.supportsCapability(serverId, HOST_MEMBER_UPDATE_CAPABILITY);
+            const adminUpdate = server?.role !== "member" && this.supportsCapability(serverId, HOST_UPDATE_CAPABILITY);
+            if (this.#plannedRestarts.onConnected(serverId) && (memberUpdate || adminUpdate)) {
+              const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
+              const status = yield* this.request(serverId, path, decodeHostUpdateStatus, {
+                method: "POST",
+                body: {},
+              }).pipe(Effect.catch(() => Effect.succeed(null)));
+              if (status && !this.#plannedRestarts.onReleaseVersion(serverId, status.currentVersion) &&
+                  this.#connections.setHostRestart(serverId, null)) this.#emitChanged();
+            }
             if (capabilityRead === null) this.#emitChanged();
             yield* Effect.all(
               [

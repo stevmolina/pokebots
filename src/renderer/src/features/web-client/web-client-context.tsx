@@ -1640,9 +1640,17 @@ export function createWebWorkspace(
       const connecting = runtime.connect(host, {
         takeOver,
         onBuild: (build) => {
-          if (disposed || current !== generation) return;
+          if (disposed || current !== generation) return false;
           hostBuilds.set(host.hostId, build);
-          if (!plannedRestarts.onBuild(host.hostId, build))
+          const pending = plannedRestarts.onBuild(host.hostId, build);
+          if (!pending)
+            setState((draft) => {
+              if (draft.hostRestart?.state === "restarting") draft.hostRestart = null;
+            });
+          return pending;
+        },
+        onReleaseVersion: (version) => {
+          if (!disposed && current === generation && !plannedRestarts.onReleaseVersion(host.hostId, version))
             setState((draft) => {
               if (draft.hostRestart?.state === "restarting") draft.hostRestart = null;
             });

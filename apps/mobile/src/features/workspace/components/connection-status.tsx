@@ -11,6 +11,7 @@ import {
   recoveryCountdown,
   serverStatusLabel,
   showsConnectionStatus,
+  showsPlannedRestart,
 } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
@@ -20,11 +21,14 @@ function ConnectionStatusText({ server: shown, note }: { server: MobileServer; n
   const server = useLiveServerRecovery(shown);
   const recovery = server.recoveryStatus;
   // A host that Signal says is not connected shows as offline, not as an attempt count.
-  const reconnecting = recovery && recovery.phase !== "online" && recovery.phase !== "suspended" && !server.hostOffline;
-  const title = reconnecting ? t("mobile.workspace.status.reconnecting") : serverStatusLabel(server, t);
+  const updating = showsPlannedRestart(server);
+  const reconnecting = !updating && recovery && recovery.phase !== "online" && recovery.phase !== "suspended" && !server.hostOffline;
+  const title = updating
+    ? t("mobile.server.update.status.installing", { name: server.name })
+    : reconnecting ? t("mobile.workspace.status.reconnecting") : serverStatusLabel(server, t);
   const detail = reconnecting
     ? t("mobile.workspace.status.attempt", { attempt: recoveryAttempt(recovery), limit: REMOTE_RETRY_LIMIT })
-    : server.connectionMessage && sourceText(server.connectionMessage);
+    : !updating && server.connectionMessage && sourceText(server.connectionMessage);
   const remainingSeconds = reconnecting ? recoveryCountdown(recovery) : null;
   // The chat keeps to the attempt and the countdown. The failure that caused a retry is in the support log.
 
@@ -92,7 +96,7 @@ export function ConnectionStatus({
   return (
     <ConnectionStatusReveal value={shown ? server : null} collapseOnHide>
       {(displayed) =>
-        usable && displayed.recoveryStatus?.phase !== "suspended" ? (
+        usable && !showsPlannedRestart(displayed) && displayed.recoveryStatus?.phase !== "suspended" ? (
           <Typography.Paragraph type="body-xs" align="center" className="px-5 py-1 text-text-secondary">
             {t("mobile.workspace.status.reconnecting")}
           </Typography.Paragraph>

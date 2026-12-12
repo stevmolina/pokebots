@@ -1,3 +1,6 @@
+import { decodeHostUpdateStatus } from "@pokebots/contracts/ipc";
+import { HOST_MEMBER_UPDATE_CAPABILITY, HOST_MEMBER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-member-update-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import {
   assertSupportedAttachmentName,
   isSupportedAttachmentNameFor,
@@ -353,7 +356,8 @@ interface WebEarlyReads {
 }
 
 interface WebConnectOptions {
-  onBuild?: (build: string) => void;
+  onBuild?: (build: string) => boolean;
+  onReleaseVersion?: (version: string) => void;
   takeOver?: boolean;
   early?: WebEarlyReads;
 }
@@ -1365,7 +1369,7 @@ export function createWebWorkspaceRuntime(
     // An attempt for another host already let this host go.
     if (lockedHostId === hostId) await closeOpenedHost();
   }
-  async function connectHost(host: RemoteTeamHost, { takeOver = false, early, onBuild }: WebConnectOptions): Promise<string[]> {
+  async function connectHost(host: RemoteTeamHost, { takeOver = false, early, onBuild, onReleaseVersion }: WebConnectOptions): Promise<string[]> {
     try {
       await peer.cancelUpload().catch(() => undefined);
       const switchingHost = lockedHostId !== host.hostId;
@@ -1451,7 +1455,7 @@ export function createWebWorkspaceRuntime(
       const { support, negotiated } = await readWebHostCompatibility(() =>
         request("GET", TEAM_API_ROUTES.compatibility),
       );
-      onBuild?.(support.appVersion);
+      const pendingRestart = onBuild?.(support.appVersion);
       saveHint(() =>
         localStorage.setItem(hostCapabilitiesKey(accountId, host.hostId), JSON.stringify(support.capabilities)),
       );
@@ -1473,6 +1477,14 @@ export function createWebWorkspaceRuntime(
           ),
         );
       capabilities = support.capabilities;
+      const memberUpdate = support.capabilities.includes(HOST_MEMBER_UPDATE_CAPABILITY);
+      const adminUpdate = host.role !== "member" && support.capabilities.includes(HOST_UPDATE_CAPABILITY);
+      if (pendingRestart && (memberUpdate || adminUpdate)) {
+        const path = memberUpdate ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status;
+        void request("POST", path, {}).then((value) => {
+          onReleaseVersion?.(decodeHostUpdateStatus(value).currentVersion);
+        }).catch(() => undefined);
+      }
       if (retryDraftCleanup) await discardCompletedDrafts(host.hostId);
       return capabilities;
     } catch (error) {

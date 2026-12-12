@@ -89,6 +89,17 @@ export class PlannedRestartWindow {
     return false;
   }
 
+  /** A release status can prove the target build only when it includes its commit. */
+  onReleaseVersion(serverId: string, version: string): boolean {
+    const current = this.#windows.get(serverId);
+    if (!current) return false;
+    if (current.version?.includes("+") && current.version === version) {
+      this.end(serverId);
+      return false;
+    }
+    return this.onConnected(serverId) !== null;
+  }
+
   #expired(window: Window): boolean {
     return this.#now() - window.since >= PLANNED_RESTART_WINDOW_MS;
   }

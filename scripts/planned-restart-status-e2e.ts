@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "../packages/team-client/src/planned-restart-window";
+import { showsPlannedRestart } from "../apps/mobile/src/features/workspace/model/server-status";
 import { toolbarReconnectServers } from "../src/renderer/src/features/servers/toolbar-reconnect";
 import { isServerAwayError } from "../src/renderer/src/features/servers/server-away";
 
@@ -90,6 +91,16 @@ assert.equal(alerts.real_error_while_connected, 1);
 assert.equal(alerts.both_reads_succeed, 0);
 assert.deepEqual(Object.values(awayErrors), [true, true, true, false]);
 
+const mobileServer = {
+  id: "vps", name: "VPS", logoKey: null, kind: "remote" as const, state: "offline" as const,
+  initialConnectionPending: false, connectionMessage: null, address: null, accent: "blue",
+  publicKey: "key", membershipId: "member", role: "member" as const,
+  hostRestart: { state: "restarting" as const, version: "v1" },
+};
+assert.equal(showsPlannedRestart(mobileServer), true);
+assert.equal(showsPlannedRestart({ ...mobileServer, state: "error" }), false);
+assert.equal(showsPlannedRestart({ ...mobileServer, connectionFailure: { message: "Bad frame", reference: "protocol/invalid_json" } }), false);
+
 // 2. The window. Clock in minutes after 18:48 Buenos Aires.
 let minutes = 0;
 const planned = new PlannedRestartWindow(() => minutes * 60_000);
@@ -120,8 +131,12 @@ assert.equal(planned.onBuild("noBuild", "b1"), true);
 assert.equal(planned.onBuild("noBuild", "b1"), true);
 assert.equal(planned.onBuild("noBuild", "b2"), false);
 
+planned.announce("targetBuild", "0.1", "0.1+new");
+assert.equal(planned.onReleaseVersion("targetBuild", "0.1+old"), true);
+assert.equal(planned.onReleaseVersion("targetBuild", "0.1+new"), false);
 planned.announce("sameVersion", "b1", "b1");
 assert.equal(planned.onBuild("sameVersion", "b1"), true);
+assert.equal(planned.onReleaseVersion("sameVersion", "b1"), true);
 assert.equal(planned.onConnected("sameVersion")?.state, "restarting");
 planned.end("sameVersion");
 assert.equal(planned.onConnected("sameVersion"), null);
@@ -144,7 +159,7 @@ const report = {
   alerts,
   awayErrors,
   window: timeline,
-  windowCases: ["unknown build is backfilled", "same version remains until removal", "real errors remain visible", "none ends it", "30 minutes ends it"],
+  windowCases: ["unknown build is backfilled", "same version remains until removal", "target commit ends it", "real errors remain visible", "none ends it", "30 minutes ends it"],
 };
 
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
