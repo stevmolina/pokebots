@@ -1,4 +1,5 @@
 import { MOBILE_ATTACHMENT_BYTES } from "@pokebots/team-client/remote-peer";
+import { errorReference } from "@pokebots/user-errors/reference";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import {
@@ -121,6 +122,9 @@ export class OutboxStore {
   private readonly holds = new Set<string>();
   /** Messages that a composer has after Edit. They stay saved and stopped, and nothing sends them. */
   private editing: ReadonlySet<string> = new Set();
+  private readonly connections = new Map<string, number>();
+  // A dropped request can arrive before the connection list changes. Wait for that server's next connection.
+  private readonly disconnected = new Map<string, number>();
   private online: ReadonlySet<string> = new Set();
   private storageFailed = false;
   /** Saves wait for the load: a save before it would replace messages that the phone kept. */
@@ -202,22 +206,12 @@ export class OutboxStore {
     this.pump();
   }
 
-  /** The servers online now. A server that comes back retries its failed messages that are safe to repeat. */
+  /** Only waiting messages resume. A failed message needs an explicit Retry. */
   setOnline(serverIds: ReadonlySet<string>): void {
-    const reconnected = new Set([...serverIds].filter((id) => !this.online.has(id)));
-    this.online = serverIds;
-    if (reconnected.size) {
-      const now = this.now();
-      this.messages = this.messages.map((message) =>
-        message.state === "failed" &&
-        !message.returned &&
-        !message.stopped &&
-        reconnected.has(message.target.serverId) &&
-        outboxRetrySafe(message, now)
-          ? { ...message, state: "waiting", error: null }
-          : message,
-      );
+    for (const id of serverIds) {
+      if (!this.online.has(id)) this.connections.set(id, (this.connections.get(id) ?? 0) + 1);
     }
+    this.online = serverIds;
     this.publish();
     this.pump();
   }
@@ -410,6 +404,7 @@ export class OutboxStore {
   }
 
   private async forget(clientMessageId: string): Promise<void> {
+    this.disconnected.delete(clientMessageId);
     this.memoryFiles.delete(clientMessageId);
     await this.persist();
     await this.options.storage?.removeFiles(clientMessageId).catch(() => undefined);
@@ -494,7 +489,8 @@ export class OutboxStore {
       if (
         current?.state === "waiting" &&
         !this.holds.has(current.clientMessageId) &&
-        this.online.has(current.target.serverId)
+        this.online.has(current.target.serverId) &&
+        this.disconnected.get(current.clientMessageId) !== this.connections.get(current.target.serverId)
       )
         void this.start(current);
     }
@@ -507,6 +503,8 @@ export class OutboxStore {
       void this.persist();
       return;
     }
+    this.disconnected.delete(clientMessageId);
+    const connection = this.connections.get(queued.target.serverId);
     const sending = this.update(clientMessageId, { state: "sending", error: null });
     if (!sending) return;
     this.cancelRequests.delete(clientMessageId);
@@ -534,7 +532,7 @@ export class OutboxStore {
       });
     } catch (error) {
       this.finishUpload(clientMessageId);
-      this.fail(clientMessageId, error);
+      this.fail(clientMessageId, error, connection);
       return;
     }
     this.finishUpload(clientMessageId);
@@ -550,7 +548,7 @@ export class OutboxStore {
     this.pump();
   }
 
-  private fail(clientMessageId: string, error: unknown): void {
+  private fail(clientMessageId: string, error: unknown, connection: number | undefined): void {
     const message = this.find(clientMessageId);
     if (!message) return;
     if (error instanceof ChatUploadCancelledError || this.cancelRequests.has(clientMessageId)) {
@@ -558,8 +556,9 @@ export class OutboxStore {
       this.update(clientMessageId, { state: "failed", error: null, returned: true });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
-    } else if (!this.online.has(message.target.serverId)) {
-      // The connection went: the message waits for it and goes again on its own.
+    } else if (connection !== undefined && errorReference(error) === "http/503/remote_disconnected") {
+      // If a new connection already arrived, pump can resume right away with the same id.
+      this.disconnected.set(clientMessageId, connection);
       this.update(clientMessageId, { state: "waiting", error: null });
     } else {
       this.options.reportFailure?.(error, message);
