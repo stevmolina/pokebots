@@ -685,6 +685,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   );
   const sideThreadTabs = () => props.threads?.side.tabs ?? [];
   const moveSideThread = (id: string, index: number) => props.threads?.side.onMove(id, index);
+  const settingsFiles = createMemo(() => (props.agent ? agentFiles(props.server, props.agent.id) : undefined));
   const toolsTitleId = createUniqueId();
   const browserOpenable = () => sidePanelPanes().includes("browser");
   const filesOpenable = () => sidePanelPanes().includes("files");
@@ -1161,7 +1162,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onOpenRoutineThread={props.threads ? openRoutineThread : undefined}
               // These props read `props.agent`, not `agent()`: a part of the pane can read them once more
               // while the pane closes, and a read of `agent()` then throws and halts the UI.
-              files={props.agent ? agentFiles(props.server, props.agent.id) : undefined}
+              files={settingsFiles()}
               eventRoutines={desktopChatEventRoutinesApi(props.server, props.runtime)}
               routines={props.runtime?.routines}
               memoriesApi={props.runtime?.agentMemories}
