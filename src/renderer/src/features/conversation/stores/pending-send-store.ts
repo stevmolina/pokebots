@@ -32,6 +32,8 @@ export interface PendingSend {
   errorReference: string | null;
   /** The host drops a second send with the same `clientMessageId`, so Retry cannot store it twice. */
   retrySafe: boolean;
+  /** The host may have stored this message without answering. */
+  deliveryUnconfirmed: boolean;
   /** What the user said, for a voice message: a local draft that Retry sends again and Dismiss discards. */
   voiceRecordingDraftId: string | null;
   /**
@@ -117,6 +119,8 @@ export function createPendingSendStore(
     ((error: unknown) => ({ message: error instanceof Error ? error.message : null, reference: null }));
   // Whether each joined server is connected, from the server list. An unknown server counts as ready.
   const serverReadiness = new Map<string, boolean>();
+  const serverGenerations = new Map<string, number>();
+  const serverRetrySafe = new Map<string, boolean>();
   const serverReady = (serverId: string | null) => serverId === null || serverReadiness.get(serverId) !== false;
 
   // The sends themselves. A store write shows on the next flush, and the next send must start from
@@ -157,6 +161,14 @@ export function createPendingSendStore(
       publish(key);
       return;
     }
+    const generation = next.serverId ? serverGenerations.get(next.serverId) ?? 0 : 0;
+    if (next.deliveryUnconfirmed && (!pendingSendRetrySafe(next) ||
+      (next.serverId !== null && serverRetrySafe.get(next.serverId) === false))) {
+      next.retrySafe = false;
+      next.state = "failed";
+      publish(key);
+      return;
+    }
     next.state = "sending";
     next.error = null;
     next.errorReference = null;
@@ -184,12 +196,22 @@ export function createPendingSendStore(
               next.starting = false;
               publish(live.key);
             }, START_GRACE_MS);
+        } else if (next.serverId && serverRetrySafe.get(next.serverId) === false && !serverReadiness.has(next.serverId)) {
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.state = "failed";
+          next.retrySafe = false;
+          next.error = result.error;
+          next.errorReference = result.reference ?? null;
         } else if (waitsForReconnect(next, result.reference ?? null)) {
-          next.state = "offline";
-          next.error = null;
-          next.errorReference = null;
-          watchOffline(next);
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.error = result.error;
+          next.errorReference = result.reference ?? null;
+          const reconnected = next.serverId && serverReady(next.serverId) &&
+            (serverGenerations.get(next.serverId) ?? 0) !== generation;
+          next.state = reconnected ? "waiting" : "offline";
+          if (!reconnected) watchOffline(next);
         } else {
+          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
           next.state = "failed";
           next.error = result.error;
           next.errorReference = result.reference ?? null;
@@ -222,10 +244,27 @@ export function createPendingSendStore(
    * Tells the store which joined servers are connected. When a server connects again, each message
    * that waited for it goes out, oldest first and once.
    */
-  function syncServers(servers: readonly { id: string; ready: boolean }[]): void {
+  function syncServers(servers: readonly { id: string; ready: boolean; retrySafe?: boolean }[]): void {
+    const ids = new Set(servers.map((server) => server.id));
+    for (const id of serverReadiness.keys()) {
+      if (ids.has(id)) continue;
+      serverReadiness.delete(id);
+      serverRetrySafe.set(id, false);
+      for (const [key, queue] of queues) {
+        for (const send of queue) {
+          if (send.serverId === id && (send.state === "offline" || send.state === "waiting")) {
+            send.state = "failed";
+            send.retrySafe = false;
+          }
+        }
+        publish(key);
+      }
+    }
     for (const server of servers) {
       const was = serverReady(server.id);
       serverReadiness.set(server.id, server.ready);
+      if (server.retrySafe !== undefined) serverRetrySafe.set(server.id, server.retrySafe);
+      if (server.ready && !was) serverGenerations.set(server.id, (serverGenerations.get(server.id) ?? 0) + 1);
       if (!server.ready || was) continue;
       for (const [key, queue] of queues) {
         let resumed = false;
@@ -254,6 +293,7 @@ export function createPendingSendStore(
       queued: false,
       serverId: typeof target === "string" ? null : target.serverId,
       ...input,
+      deliveryUnconfirmed: false,
       starting: false,
       late: false,
       clientMessageId: crypto.randomUUID(),
@@ -294,10 +334,11 @@ export function createPendingSendStore(
   }
 
   /** Drops a failed or offline send, for Edit, Dismiss or Cancel, and lets the sends behind it go. */
-  function remove(target: PendingSendTarget, clientMessageId: string): PendingSend | undefined {
+  function remove(target: PendingSendTarget, clientMessageId: string, forEdit = false): PendingSend | undefined {
     const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
     if (send?.state !== "failed" && send?.state !== "offline") return undefined;
+    if (forEdit && send.deliveryUnconfirmed) return undefined;
     deliverers.delete(clientMessageId);
     queues.set(
       key,

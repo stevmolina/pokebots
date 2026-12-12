@@ -419,6 +419,7 @@ export interface AgentThreadPendingSends {
         error: string | null;
         errorReference: string | null;
         retrySafe: boolean;
+        deliveryUnconfirmed?: boolean;
         clientMessageId: string;
       }
     | undefined;
@@ -797,7 +798,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           error={pendingStatus.error}
           errorReference={pendingStatus.errorReference}
           retrySafe={pendingStatus.retrySafe}
-          canEdit={pending.canEdit}
+          canEdit={pending.canEdit && !pendingStatus.deliveryUnconfirmed}
           onRetry={() => pending.onRetry(pendingStatus.clientMessageId)}
           onEdit={() => pending.onEdit(pendingStatus.clientMessageId)}
           onDismiss={() => pending.onDismiss(pendingStatus.clientMessageId)}

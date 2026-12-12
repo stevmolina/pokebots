@@ -445,7 +445,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (!deps.pendingSends || deps.draftLocked?.(key)) return;
     const current = draft(key);
     if (current.text.trim() || current.attachments.length > 0) return;
-    const removed = deps.pendingSends.remove(key, clientMessageId);
+    const removed = deps.pendingSends.remove(key, clientMessageId, true);
     if (!removed) return;
     updateDraft(key, () => removed.draft);
     if (key === openDraftKey()) deps.requestFocus?.();

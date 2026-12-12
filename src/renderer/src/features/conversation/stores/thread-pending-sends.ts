@@ -175,6 +175,7 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
         error: send.error,
         errorReference: send.errorReference,
         retrySafe: pendingSendRetrySafe(send),
+        deliveryUnconfirmed: send.deliveryUnconfirmed,
         clientMessageId: send.clientMessageId,
       };
     },

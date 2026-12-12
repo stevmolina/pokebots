@@ -27,8 +27,8 @@ interface Store {
     deliver: Delivery,
   ): void;
   list(target: StoreTarget): readonly { text: string; state: string; clientMessageId: string; error: string | null }[];
-  remove(target: StoreTarget, clientMessageId: string): { text: string } | undefined;
-  syncServers(servers: readonly { id: string; ready: boolean }[]): void;
+  remove(target: StoreTarget, clientMessageId: string, forEdit?: boolean): { text: string } | undefined;
+  syncServers(servers: readonly { id: string; ready: boolean; retrySafe?: boolean }[]): void;
   unsentTexts(): Record<string, string[]>;
 }
 const storePath = "../src/renderer/src/features/conversation/stores/pending-send-store";
@@ -132,7 +132,7 @@ await scenario("known offline server: message waits for that server, others keep
   assert.deepEqual(states(store, "B", "agent"), ["to B:sent"]);
   assert.deepEqual(states(store, "local", "agent"), ["to local:sent"]);
   a.up = true;
-  store.syncServers([{ id: "A", ready: true }]);
+  store.syncServers([{ id: "A", ready: true }, { id: "B", ready: true }, { id: "local", ready: true }]);
   await tick();
   detail.afterA = states(store, "A", "agent");
   detail.stored = [...a.stored.values()];
@@ -229,6 +229,58 @@ await scenario("a message the host answered with a failure is never sent again b
   detail.calls = a.calls;
   assert.deepEqual(states(store, "A", "agent"), ["refused:failed"]);
   assert.equal(a.calls.length, 1);
+});
+
+await scenario("reconnect before the in-flight failure resolves sends once", async () => {
+  const store = createPendingSendStore();
+  const a = fakeHost("A");
+  store.syncServers([{ id: "A", ready: true }]);
+  let rejectFirst: (failure: Failure) => void = () => {};
+  let calls = 0;
+  store.add({ serverId: "A", agentId: "agent" }, { draft: DRAFT("race"), text: "race", retrySafe: true },
+    async (pending) => {
+      calls++;
+      if (calls === 1) return new Promise<Failure>((resolve) => { rejectFirst = resolve; });
+      return a.deliver("race")(pending);
+    });
+  store.syncServers([{ id: "A", ready: false }]);
+  store.syncServers([{ id: "A", ready: true }]);
+  rejectFirst({ error: "offline", reference: "signal/host_unavailable" });
+  await tick();
+  assert.deepEqual(states(store, "A", "agent"), ["race:sent"]);
+  assert.equal(calls, 2);
+  assert.equal(a.stored.size, 1);
+});
+
+await scenario("removed server keeps the pending text and does not send", async () => {
+  const store = createPendingSendStore();
+  const a = fakeHost("A");
+  store.syncServers([{ id: "A", ready: false }]);
+  send(store, "A", "agent", "keep", a);
+  store.syncServers([]);
+  await tick();
+  assert.deepEqual(states(store, "A", "agent"), ["keep:failed"]);
+  assert.deepEqual(Object.values(store.unsentTexts()).flat(), ["keep"]);
+  assert.equal(a.calls.length, 0);
+});
+
+await scenario("a lost reply cannot be edited or retried on a downgraded host", async () => {
+  const store = createPendingSendStore();
+  const a = fakeHost("A");
+  store.syncServers([{ id: "A", ready: true, retrySafe: true }]);
+  a.loseReply = true;
+  send(store, "A", "agent", "maybe stored", a);
+  await tick();
+  const target = { serverId: "A", agentId: "agent" };
+  const id = store.list(target)[0]?.clientMessageId ?? "";
+  assert.equal(store.remove(target, id, true), undefined);
+  store.syncServers([{ id: "A", ready: false, retrySafe: true }]);
+  a.up = true;
+  store.syncServers([{ id: "A", ready: true, retrySafe: false }]);
+  await tick();
+  assert.deepEqual(states(store, "A", "agent"), ["maybe stored:failed"]);
+  assert.equal(a.calls.length, 1);
+  assert.equal(a.stored.size, 1);
 });
 
 await scenario("cancel while offline: the message is never sent", async () => {
