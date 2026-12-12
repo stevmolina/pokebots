@@ -56,6 +56,11 @@
   color: var(--openbot-text-primary);
 }
 
+/* Give the conversation a definite height so its messages can scroll above the composer. */
+.standalone-tool-column:has(> .rooms-panel[data-room-open="true"]) {
+  block-size: 100%;
+}
+
 .standalone-tool-close.ui-icon-button {
   position: absolute;
   z-index: 1;

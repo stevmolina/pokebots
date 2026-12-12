@@ -1,3 +1,4 @@
+import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import type {
   RoomMemory,
   RoomMessage,
@@ -7,9 +8,21 @@ import type {
   RoomsResult,
 } from "@pokebots/contracts/rooms";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createStore, For, onCleanup, Show } from "solid-js";
-import { Button } from "../../button";
+import { createEffect, createMemo, createStore, For, onCleanup, onSettled, Show } from "solid-js";
+import { Button, IconButton } from "../../button";
 import { Input, Textarea } from "../../form";
+import {
+  ArrowLeft,
+  ArrowUp,
+  Check,
+  ChevronRight,
+  Info,
+  Link2,
+  MessageCircle,
+  MessageSquareReply,
+  Plus,
+  UserRound,
+} from "../../icons";
 import { useText } from "../../text";
 import "./rooms.css";
 
@@ -17,6 +30,11 @@ import "./rooms.css";
 export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; accountControls?: JSX.Element }) {
   const { t, format, errorMessage } = useText();
   const [state, setState] = createStore<{
+    query: string;
+    showAccount: boolean;
+    showDetails: boolean;
+    copiedInvite: boolean;
+    reading: boolean;
     pollVersion: number;
     connected: boolean;
     loaded: boolean;
@@ -37,6 +55,11 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
     tab: "messages" | "memory" | "tasks";
     form: "create" | "join" | null;
   }>({
+    query: "",
+    showAccount: false,
+    showDetails: false,
+    copiedInvite: false,
+    reading: false,
     pollVersion: 0,
     connected: false,
     loaded: false,
@@ -57,6 +80,13 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
     tab: "messages",
     form: null,
   });
+  const filtered = createMemo(() => {
+    const query = state.query.trim().toLowerCase();
+    return query ? state.rooms.filter((item) => item.name.toLowerCase().includes(query)) : state.rooms;
+  });
+  let log: HTMLDivElement | undefined;
+  let composer: HTMLTextAreaElement | undefined;
+  let follow = true;
   let disposed = false;
   let generation = 0;
   onCleanup(() => {
@@ -113,11 +143,25 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
       });
   }
   async function open(room: RoomSummary) {
+    follow = true;
     setState((draft) => {
       draft.pollVersion++;
-    });
-    setState((draft) => {
-      Object.assign(draft, { room, messages: [], thread: undefined, tab: "messages", body: "", error: "" });
+      Object.assign(draft, {
+        room,
+        messages: [],
+        reading: true,
+        thread: undefined,
+        tab: "messages",
+        body: "",
+        error: "",
+        showDetails: false,
+        copiedInvite: false,
+        detail: { connected: true },
+        task: "",
+        reason: "",
+        form: null,
+        showAccount: false,
+      });
     });
     await detail(room.id);
   }
@@ -129,6 +173,23 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
       );
     });
   }
+  function selectThread(thread: number | undefined) {
+    follow = true;
+    setState((draft) => {
+      if (draft.thread !== thread) {
+        draft.thread = thread;
+        draft.messages = [];
+        draft.reading = true;
+      }
+    });
+    onSettled(() => composer?.focus());
+  }
+  createEffect(
+    () => [state.messages.at(-1)?.id, state.tab] as const,
+    ([, tab]) => {
+      if (follow && tab === "messages" && log) log.scrollTop = log.scrollHeight;
+    },
+  );
   // One long poll per visible room. A switch or unmount discards its pending reply.
   createEffect(
     () => [state.room?.id, state.thread, state.pollVersion] as const,
@@ -145,6 +206,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
           if (stopped || disposed || version !== generation) return;
           setState((draft) => {
             draft.messages = first.messages ?? [];
+            draft.reading = false;
           });
           for (const message of first.messages ?? []) cursor = Math.max(cursor, message.id);
           while (!stopped && !disposed && version === generation) {
@@ -174,9 +236,20 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
       };
     },
   );
+  onSettled(() => void action(list));
   createEffect(
-    () => true,
-    () => void action(list),
+    () => state.copiedInvite,
+    (copied) => {
+      if (!copied) return;
+      const handle = window.setTimeout(
+        () =>
+          setState((draft) => {
+            draft.copiedInvite = false;
+          }),
+        2000,
+      );
+      return () => window.clearTimeout(handle);
+    },
   );
   const mutate = (input: RoomsRequest) =>
     action(async () => {
@@ -184,13 +257,41 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
       const roomId = state.room?.id;
       if (roomId) await detail(roomId);
     });
+  function back() {
+    generation++;
+    setState((draft) => {
+      draft.room = null;
+      draft.thread = undefined;
+    });
+    void action(list);
+  }
   return (
-    <section class="rooms-panel" aria-label={t("rooms.title")}>
-      <header class="rooms-header">
-        <h1>{state.room?.name ?? t("rooms.title")}</h1>
-        <Show
-          when={state.room}
-          fallback={
+    <section
+      class="rooms-panel"
+      aria-label={t("rooms.title")}
+      data-room-open={state.room && state.connected ? "true" : "false"}
+    >
+      <Show when={!state.room || !state.connected}>
+        <header class="rooms-header">
+          <div class="rooms-actions">
+            <h1>{t("rooms.title")}</h1>
+            <Show when={props.accountControls}>
+              <IconButton
+                variant="ghost"
+                label={t("common.integrationProfile")}
+                disabled={!state.connected}
+                aria-expanded={state.showAccount || !state.connected ? "true" : "false"}
+                onClick={() =>
+                  setState((draft) => {
+                    draft.showAccount = !draft.showAccount;
+                  })
+                }
+              >
+                <UserRound aria-hidden="true" />
+              </IconButton>
+            </Show>
+          </div>
+          <Show when={state.connected && !state.form}>
             <div class="rooms-actions">
               <Button
                 variant="ghost"
@@ -200,6 +301,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                   })
                 }
               >
+                <Link2 aria-hidden="true" />
                 {t("rooms.join")}
               </Button>
               <Button
@@ -209,35 +311,35 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                   })
                 }
               >
+                <Plus aria-hidden="true" />
                 {t("rooms.create")}
               </Button>
             </div>
-          }
-        >
-          <Button
-            variant="ghost"
-            onClick={() => {
-              generation++;
-              setState((draft) => {
-                draft.room = null;
-              });
-              void action(list);
-            }}
-          >
-            {t("rooms.back")}
-          </Button>
+          </Show>
+        </header>
+        <Show when={state.connected && !state.form}>
+          <p class="rooms-summary">{t("rooms.summary")}</p>
         </Show>
-      </header>
-      <Show when={props.accountControls} fallback={<p class="rooms-muted">{t("rooms.hostAccount")}</p>}>
-        <div class="rooms-actions rooms-account">{props.accountControls}</div>
+        <Show when={props.accountControls} fallback={<p class="rooms-muted rooms-account">{t("rooms.hostAccount")}</p>}>
+          <Show when={state.showAccount || (!state.connected && (state.loaded || state.error))}>
+            <div class="rooms-actions rooms-account">{props.accountControls}</div>
+          </Show>
+        </Show>
+        <Show when={!state.loaded && !state.error}>
+          <p role="status">{t("common.loading")}</p>
+        </Show>
       </Show>
       <Show when={state.error}>
         <p role="alert">{state.error}</p>
         <Button
           onClick={() =>
             void action(async () => {
-              if (state.room) await open(state.room);
-              else await list();
+              if (state.room) {
+                setState((draft) => {
+                  draft.pollVersion++;
+                });
+                await detail(state.room.id);
+              } else await list();
             })
           }
         >
@@ -260,14 +362,16 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                     ? { kind: "create", name: state.name, notice: state.notice }
                     : { kind: "join", invite: state.invite },
                 );
+                if (!result.connected) return;
                 setState((draft) => {
-                  draft.form = null;
+                  Object.assign(draft, { form: null, name: "", notice: "", invite: "", query: "" });
                 });
                 await list();
                 if (result.room) await open(result.room);
               });
             }}
           >
+            <h2>{t(state.form === "create" ? "rooms.create" : "rooms.join")}</h2>
             <Show
               when={state.form === "create"}
               fallback={
@@ -311,50 +415,153 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                 />
               </label>
             </Show>
-            <Button type="submit" disabled={state.busy}>
-              {t(state.form === "create" ? "rooms.create" : "rooms.join")}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                setState((draft) => {
-                  draft.form = null;
-                })
-              }
-            >
-              {t("common.cancel")}
-            </Button>
+            <div class="rooms-actions">
+              <Button
+                type="submit"
+                disabled={state.busy || !(state.form === "create" ? state.name.trim() : state.invite.trim())}
+              >
+                {t(state.form === "create" ? "rooms.create" : "rooms.join")}
+              </Button>
+              <Button
+                type="button"
+                disabled={state.busy}
+                variant="ghost"
+                onClick={() =>
+                  setState((draft) => {
+                    draft.form = null;
+                  })
+                }
+              >
+                {t("common.cancel")}
+              </Button>
+            </div>
           </form>
         </Show>
-        <div class="rooms-layout" data-room-open={state.room ? "true" : "false"}>
-          <div class="rooms-list">
-            <Show when={state.rooms.length === 0}>
-              <p>{t("rooms.empty")}</p>
-            </Show>
-            <For each={state.rooms}>
-              {(room) => (
-                <Button
-                  variant="ghost"
-                  class="rooms-list-row"
-                  disabled={state.busy}
-                  aria-current={state.room?.id === room.id ? "true" : undefined}
-                  onClick={() => void action(() => open(room))}
-                >
-                  <span>{room.name}</span>
-                  <span class="rooms-room-count">
-                    {room.unread || ""}{" "}
-                    {room.needs_you ? `${t("rooms.needsYou")} ${format.number(room.needs_you)}` : ""}
-                  </span>
+        <div class="rooms-layout">
+          <Show when={!state.form}>
+            <div class="rooms-list">
+              <Show when={state.room}>
+                <Button class="rooms-back" variant="ghost" disabled={state.busy} onClick={back}>
+                  <ArrowLeft aria-hidden="true" />
+                  {t("rooms.back")}
                 </Button>
-              )}
-            </For>
-          </div>
+              </Show>
+              <Show when={state.rooms.length > 6 || state.query}>
+                <Input
+                  type="search"
+                  aria-label={t("common.search")}
+                  placeholder={t("common.search")}
+                  value={state.query}
+                  onInput={(event) =>
+                    setState((draft) => {
+                      draft.query = event.currentTarget.value;
+                    })
+                  }
+                />
+              </Show>
+              <Show when={filtered().length === 0}>
+                <div class="rooms-empty">
+                  <MessageCircle aria-hidden="true" />
+                  <p>{t(state.query ? "common.noMatches" : "rooms.empty")}</p>
+                </div>
+              </Show>
+              <For each={filtered()}>
+                {(room) => (
+                  <Button
+                    variant="ghost"
+                    class="rooms-list-row"
+                    disabled={state.busy}
+                    aria-current={state.room?.id === room.id ? "true" : undefined}
+                    onClick={() => {
+                      if (state.room?.id !== room.id) void action(() => open(room));
+                    }}
+                  >
+                    <span
+                      class="rooms-initial"
+                      aria-hidden="true"
+                      style={{ "--room-color": avatarHeadColor(room.id, null) }}
+                    >
+                      {Array.from(room.name.trim())[0]?.toUpperCase()}
+                    </span>
+                    <span class="rooms-row-copy">
+                      <strong>{room.name}</strong>
+                      <Show when={room.paused || room.needs_you || room.notice}>
+                        <small>
+                          {room.paused
+                            ? t("rooms.paused")
+                            : room.needs_you
+                              ? `${t("rooms.needsYou")} ${format.number(room.needs_you)}`
+                              : room.notice}
+                        </small>
+                      </Show>
+                    </span>
+                    <Show
+                      when={room.unread && state.room?.id !== room.id}
+                      fallback={<ChevronRight class="rooms-next" aria-hidden="true" />}
+                    >
+                      <span class="rooms-unread">{format.number(room.unread ?? 0)}</span>
+                    </Show>
+                  </Button>
+                )}
+              </For>
+            </div>
+          </Show>
           <Show when={state.room}>
             {(room) => (
               <div class="rooms-conversation">
-                <Show when={room().notice}>
-                  <p>{room().notice}</p>
-                </Show>
+                <header class="rooms-header">
+                  <IconButton
+                    class="rooms-back-compact"
+                    label={t("rooms.back")}
+                    variant="ghost"
+                    disabled={state.busy}
+                    onClick={back}
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                  </IconButton>
+                  <h1 title={room().name}>{room().name}</h1>
+                  <Show when={room().role === "owner"}>
+                    <Button
+                      class="rooms-invite"
+                      title={t(state.copiedInvite ? "common.copied" : "rooms.invite")}
+                      variant="secondary"
+                      disabled={state.busy}
+                      onClick={() =>
+                        void action(async () => {
+                          setState((draft) => {
+                            draft.copiedInvite = false;
+                          });
+                          const result = await call({ kind: "invite", roomId: room().id });
+                          if (!result.invite) return;
+                          await navigator.clipboard.writeText(result.invite);
+                          if (!disposed)
+                            setState((draft) => {
+                              draft.copiedInvite = true;
+                            });
+                        })
+                      }
+                    >
+                      <Show when={state.copiedInvite} fallback={<Link2 aria-hidden="true" />}>
+                        <Check aria-hidden="true" />
+                      </Show>
+                      <span aria-live="polite">{t(state.copiedInvite ? "common.copied" : "rooms.invite")}</span>
+                    </Button>
+                  </Show>
+                  <Show when={room().notice || state.detail.agents?.length}>
+                    <IconButton
+                      label={t("rooms.details")}
+                      variant="ghost"
+                      aria-expanded={state.showDetails ? "true" : "false"}
+                      onClick={() =>
+                        setState((draft) => {
+                          draft.showDetails = !draft.showDetails;
+                        })
+                      }
+                    >
+                      <Info aria-hidden="true" />
+                    </IconButton>
+                  </Show>
+                </header>
                 <Show when={room().paused}>
                   <div class="rooms-actions" role="status">
                     <p>{t("rooms.paused")}</p>
@@ -382,74 +589,89 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                       </Button>
                     )}
                   </For>
-                  <Show when={room().role === "owner"}>
-                    <Button
-                      variant="ghost"
-                      disabled={state.busy}
-                      onClick={() =>
-                        void action(async () => {
-                          const result = await call({ kind: "invite", roomId: room().id });
-                          if (result.invite) await navigator.clipboard.writeText(result.invite);
-                        })
-                      }
-                    >
-                      {t("rooms.invite")}
-                    </Button>
-                  </Show>
                 </nav>
-                <div class="rooms-muted">
-                  <For each={state.detail.agents}>
-                    {(agent) => (
-                      <p>
-                        {agent.label} ·{" "}
-                        {agent.status === "working"
-                          ? t("rooms.working")
-                          : agent.status === "needs_you"
-                            ? t("rooms.needsYou")
-                            : agent.status === "done"
-                              ? t("rooms.done")
-                              : ""}{" "}
-                        {agent.status_note}
-                      </p>
-                    )}
-                  </For>
-                </div>
+                <Show when={state.showDetails}>
+                  <div class="rooms-muted rooms-details">
+                    <Show when={room().notice}>
+                      <p>{room().notice}</p>
+                    </Show>
+                    <For each={state.detail.agents}>
+                      {(agent) => (
+                        <p>
+                          {agent.label} ·{" "}
+                          {agent.status === "working"
+                            ? t("rooms.working")
+                            : agent.status === "needs_you"
+                              ? t("rooms.needsYou")
+                              : agent.status === "done"
+                                ? t("rooms.done")
+                                : ""}{" "}
+                          {agent.status_note}
+                        </p>
+                      )}
+                    </For>
+                  </div>
+                </Show>
                 <Show when={state.tab === "messages"}>
                   <Show when={state.thread !== undefined}>
-                    <Button
-                      variant="ghost"
-                      onClick={() =>
-                        setState((draft) => {
-                          draft.thread = undefined;
-                        })
-                      }
-                    >
+                    <Button class="rooms-back" variant="ghost" onClick={() => selectThread(undefined)}>
+                      <ArrowLeft aria-hidden="true" />
                       {t("rooms.all")}
                     </Button>
                   </Show>
-                  <div class="rooms-messages" role="log" aria-label={t("rooms.messages")}>
+                  <div
+                    class="rooms-messages"
+                    role="log"
+                    aria-label={t("rooms.messages")}
+                    ref={log}
+                    onScroll={(event) => {
+                      const node = event.currentTarget;
+                      follow = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
+                    }}
+                  >
+                    <Show when={!state.error && !state.messages.length}>
+                      <div class="rooms-empty">
+                        <MessageCircle aria-hidden="true" />
+                        <p>{t(state.reading ? "common.loading" : "rooms.firstMessage")}</p>
+                      </div>
+                    </Show>
                     <For each={state.messages}>
                       {(message) => (
                         <article>
-                          <div class="rooms-message-meta">
-                            <strong>{message.author}</strong>
-                            <time>{message.at ? format.date(new Date(message.at), { timeStyle: "short" }) : ""}</time>
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              onClick={() =>
-                                setState((draft) => {
-                                  draft.thread = message.thread ?? message.id;
-                                })
-                              }
-                            >
-                              {t("rooms.reply")}
-                            </Button>
+                          <span
+                            class="rooms-initial"
+                            aria-hidden="true"
+                            style={{ "--room-color": avatarHeadColor(message.author, null) }}
+                          >
+                            {Array.from(message.author.trim())[0]?.toUpperCase()}
+                          </span>
+                          <div class="rooms-message">
+                            <div class="rooms-message-meta">
+                              <strong>{message.author}</strong>
+                              <time>
+                                {message.at && Number.isFinite(Date.parse(message.at))
+                                  ? format.date(new Date(message.at), { timeStyle: "short" })
+                                  : ""}
+                              </time>
+                              <IconButton
+                                label={t("rooms.reply")}
+                                size="icon-xs"
+                                variant="ghost"
+                                onClick={() => selectThread(message.thread ?? message.id)}
+                              >
+                                <MessageSquareReply aria-hidden="true" />
+                              </IconButton>
+                            </div>
+                            <p>{message.body}</p>
+                            <Show when={message.mentions.some((mention) => !message.body.includes(`@${mention}`))}>
+                              <small>
+                                {message.mentions
+                                  .filter((mention) => !message.body.includes(`@${mention}`))
+                                  .map((mention) => `@${mention}`)
+                                  .join(" ")}
+                              </small>
+                            </Show>
                           </div>
-                          <p>{message.body}</p>
-                          <Show when={message.mentions.length}>
-                            <small>{message.mentions.map((mention) => `@${mention}`).join(" ")}</small>
-                          </Show>
                         </article>
                       )}
                     </For>
@@ -459,35 +681,56 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                     onSubmit={(event) => {
                       event.preventDefault();
                       void action(async () => {
+                        const body = state.body;
                         const result = await call({
                           kind: "send",
                           roomId: room().id,
-                          body: state.body,
+                          body,
                           ...(state.thread === undefined ? {} : { thread: state.thread }),
                         });
-                        if (!result.connected) return;
+                        if (!result.connected || disposed) return;
+                        follow = true;
                         setState((draft) => {
-                          draft.body = "";
+                          if (draft.body === body) draft.body = "";
                         });
+                        composer?.focus();
                       });
                     }}
                   >
-                    <label>
-                      {t("rooms.message")}
-                      <Textarea
-                        required
-                        maxlength={10000}
-                        value={state.body}
-                        onInput={(event) =>
-                          setState((draft) => {
-                            draft.body = event.currentTarget.value;
-                          })
+                    <Textarea
+                      ref={composer}
+                      aria-label={t("rooms.message")}
+                      placeholder={t("rooms.message")}
+                      required
+                      rows={1}
+                      maxlength={10000}
+                      value={state.body}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          !event.shiftKey &&
+                          !event.isComposing &&
+                          !event.repeat &&
+                          (event.metaKey || event.ctrlKey)
+                        ) {
+                          event.preventDefault();
+                          if (!state.busy && state.body.trim()) event.currentTarget.form?.requestSubmit();
                         }
-                      />
-                    </label>
-                    <Button type="submit" disabled={state.busy || !state.body.trim()}>
-                      {t("rooms.send")}
-                    </Button>
+                      }}
+                      onInput={(event) =>
+                        setState((draft) => {
+                          draft.body = event.currentTarget.value;
+                        })
+                      }
+                    />
+                    <IconButton
+                      type="submit"
+                      label={t("rooms.send")}
+                      size="icon-lg"
+                      disabled={state.busy || !state.body.trim()}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </IconButton>
                   </form>
                 </Show>
                 <Show when={state.tab === "memory"}>
@@ -545,7 +788,7 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                         }
                       />
                     </label>
-                    <Button type="submit" disabled={state.busy}>
+                    <Button type="submit" disabled={state.busy || !state.task.trim()}>
                       {t("rooms.addTask")}
                     </Button>
                   </form>
