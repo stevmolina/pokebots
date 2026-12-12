@@ -8,6 +8,22 @@ type HostRestart = NonNullable<ServerSummary["hostRestart"]>;
  */
 export const PLANNED_RESTART_WINDOW_MS = 30 * 60_000;
 
+// The peer can report a closed channel before Signal reports the host offline.
+// Keep protocol failures and access refusals visible.
+const disconnects = new Set([
+  "http/503/remote_disconnected",
+  "signal/host_unavailable",
+  "signal/disconnect",
+  "transport/connect_failed",
+  "webrtc/channel/closed",
+  "webrtc/ice/closed",
+  "webrtc/ice/disconnected",
+]);
+
+export function isHostDisconnect(reference: string | null | undefined): boolean {
+  return Boolean(reference && (disconnects.has(reference) || reference.startsWith("network/")));
+}
+
 interface Window {
   readonly since: number;
   /** The build that the host ran when it announced the restart. Null when the app did not know it. */

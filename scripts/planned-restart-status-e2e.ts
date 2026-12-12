@@ -119,6 +119,19 @@ const mobileServer = {
   hostRestart: { state: "restarting" as const, version: "v1" },
 };
 assert.equal(showsPlannedRestart(mobileServer), true);
+for (const reference of [
+  "signal/disconnect",
+  "webrtc/channel/closed",
+  "webrtc/ice/closed",
+  "webrtc/ice/disconnected",
+]) {
+  assert.equal(
+    showsPlannedRestart({ ...mobileServer, connectionFailure: { message: "Disconnected", reference } }),
+    true,
+  );
+  assert.equal(await alertsFor(Object.assign(new Error("Disconnected"), { reference })), 0);
+}
+assert.equal(await alertsFor(Object.assign(new Error("Access ended"), { reference: "signal/session_revoked" })), 1);
 assert.equal(showsPlannedRestart({ ...mobileServer, state: "error" }), false);
 assert.equal(
   showsPlannedRestart({
