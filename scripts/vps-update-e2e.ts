@@ -6,6 +6,8 @@
 //
 // It checks that:
 // - the bash rule (`newer_build`) and the app rule (`isNewerServerBuild`) give the same answers;
+// - a pre-copy runs for a newly staged build, not again for the same build, and again only after
+//   `MIRROR_REFRESH_SECONDS`; an install makes one when the mirror is old and none when it is fresh;
 // - `stage` writes the version, commit and time of a newer build, and nothing for an older one;
 // - `stage` starts the pre-copy, which fills the mirror while the container runs, without the
 //   download caches and with the user data;
@@ -221,6 +223,75 @@ function bashRule(cases: string[][]): boolean[] {
     .map((line) => line === "yes");
 }
 
+/**
+ * The pre-copy rules of the real script, run against temp folders in the container: when a copy is
+ * due (`precopy_due`), and when an install makes one (`install_precopy`). It writes one line per
+ * case: "<due|skip>|<reason>" for the decision, "copied|<mirror state>" or "kept|<mirror state>"
+ * for the install.
+ */
+function precopyRules(): Array<{ name: string; ok: boolean; detail: string }> {
+  const now = "now=$(( $(date +%s) ))";
+  const result = shell(
+    [
+      "OPENBOT_VPS_UPDATE_CONFIG=/dev/null",
+      "source <(sed '/^main \"$@\"$/d' /opt/vps-update/openbot-vps-update)",
+      "UPDATE_DIR=/work/decision HOST=/work/decision/host PRECOPY_MARK=/work/decision/host/precopy.mark",
+      "MIRROR_DIR=/work/decision/mirror MIRROR_DATA=/work/decision/mirror/data MIRROR_STATE=/work/decision/mirror/state",
+      "MIRROR_MIN_FREE_BYTES=1 MIRROR_REFRESH_SECONDS=21600 MIRROR_INSTALL_MAX_AGE_SECONDS=900",
+      "mkdir -p /work/decision/host /work/decision/data/.config",
+      "echo one >/work/decision/data/.config/file",
+      now,
+      "decide() {",
+      "  rm -f \"$PRECOPY_MARK\"",
+      "  if [ -n \"$2\" ]; then printf '%s\\n' \"$2\" >\"$PRECOPY_MARK\"; fi",
+      "  if [ -n \"$1\" ]; then printf '%s\\n' \"$1\" >\"$HOST/staged-image\"; else rm -f \"$HOST/staged-image\"; fi",
+      '  if precopy_due; then echo "due|$PRECOPY_REASON"; else echo "skip|$PRECOPY_REASON"; fi',
+      "}",
+      'decide "" ""',
+      'decide sha256:a ""',
+      'decide sha256:a "sha256:a $now"',
+      'decide sha256:a "sha256:a $(( now - 21600 ))"',
+      'decide sha256:b "sha256:a $now"',
+      'decide "" "sha256:a $now"',
+      // An install with a fresh mirror copies nothing.
+      'install -d "$MIRROR_DATA"',
+      'set_state "$MIRROR_STATE" "live $now"',
+      'install_precopy /work/decision/data 2>/dev/null && echo "kept|$(cat "$MIRROR_STATE")"',
+      // An install with a mirror older than the short limit copies while the server runs.
+      'set_state "$MIRROR_STATE" "live $(( now - 1000 ))"',
+      'install_precopy /work/decision/data 2>/dev/null && echo "copied|$(cat "$MIRROR_STATE")"',
+      'cat "$MIRROR_DATA/.config/file"',
+      // An install with a mirror that has no complete copy copies too.
+      'rm -f "$MIRROR_DATA/.config/file"',
+      'set_state "$MIRROR_STATE" "partial $now"',
+      'install_precopy /work/decision/data 2>/dev/null && echo "copied|$(cat "$MIRROR_STATE")"',
+      'cat "$MIRROR_DATA/.config/file"',
+    ].join("\n"),
+  );
+  if (result.status !== 0) throw new Error(`the pre-copy rules failed: ${result.stderr}`);
+  const lines = result.stdout.trim().split("\n");
+  const expected = [
+    { name: "pre-copy is due on a host that never made one", starts: "due|no pre-copy has started" },
+    { name: "pre-copy is due for a newly staged build", starts: "due|the staged build sha256:a has no pre-copy yet" },
+    { name: "no second pre-copy for the same build", starts: "skip|the last pre-copy started" },
+    { name: "pre-copy is due again after MIRROR_REFRESH_SECONDS", starts: "due|the last pre-copy started" },
+    { name: "pre-copy is due for the next staged build", starts: "due|the staged build sha256:b has no pre-copy yet" },
+    { name: "no pre-copy without a staged build inside the interval", starts: "skip|the last pre-copy started" },
+    { name: "an install with a fresh mirror copies nothing", starts: "kept|live " },
+    { name: "an install with an old mirror pre-copies", starts: "copied|live " },
+    { name: "the install pre-copy reaches the mirror", starts: "one" },
+    { name: "an install without a complete mirror pre-copies", starts: "copied|live " },
+    { name: "the install pre-copy reaches the mirror again", starts: "one" },
+  ];
+  if (lines.length !== expected.length) {
+    throw new Error(`the pre-copy rules printed ${lines.length} lines: ${JSON.stringify(lines)}`);
+  }
+  return expected.map(({ name, starts }, index) => {
+    const line = lines[index] ?? "";
+    return { name, ok: line.startsWith(starts), detail: line };
+  });
+}
+
 async function ruleParity(): Promise<void> {
   // version, commit, time of the candidate, then of the running image.
   const cases: Array<{ fields: string[]; newer: boolean; note: string }> = [
@@ -361,6 +432,7 @@ async function main(): Promise<void> {
     // A whole second plus 0.1 s, so that the change before the install is in the same second.
     shell(`touch -d @1764000000.100000000 /work/data/${DATABASE}`);
     await ruleParity();
+    for (const rule of precopyRules()) check(rule.name, rule.ok, rule.detail);
 
     // `stage` downloads nothing when the disk is nearly full.
     await setRegistry(NEW);
@@ -406,11 +478,24 @@ async function main(): Promise<void> {
     );
     const mirroredCaches = present(`${MIRROR}/data`, CACHE_FILES);
     check("the mirror leaves out the download caches", mirroredCaches.length === 0, `in the mirror: ${mirroredCaches}`);
+    const mirrorStateBefore = readIn(`${MIRROR}/state`);
     const mirroredData = present(`${MIRROR}/data`, [...USER_FILES, DATABASE]);
     check(
       "the mirror keeps the user data",
       mirroredData.length === USER_FILES.length + 1,
       `${mirroredData.length} of ${USER_FILES.length + 1} files`,
+    );
+
+    // The same build again: one pre-copy per newly staged build, and a line that says why not.
+    const markBefore = readIn("/work/update/host/precopy.mark");
+    result = script("stage");
+    check(
+      "a build that waits gets no second pre-copy",
+      result.status === 0 &&
+        result.stderr.includes("No pre-copy: the last pre-copy started") &&
+        readIn("/work/update/host/precopy.mark") === markBefore &&
+        readIn(`${MIRROR}/state`) === mirrorStateBefore,
+      `exit ${result.status}, mark "${markBefore}", ${result.stderr.trim().split("\n").at(-1)}`,
     );
 
     // `stage` with an older build removes the offer.
@@ -558,6 +643,11 @@ async function main(): Promise<void> {
       `in the mirror: ${agentFolders}`,
     );
     const installRecord = JSON.parse((await read(join(work, "update/host/installs.log"))).split("\n").at(-1) ?? "{}");
+    check(
+      "an install with a fresh mirror makes no pre-copy",
+      (await read(join(work, "path-unit.log"))).includes("No pre-copy before the install"),
+      (await read(join(work, "path-unit.log"))).split("\n").find((line) => line.includes("pre-copy")) ?? "no pre-copy line",
+    );
     check(
       "install records the downtime and its phases",
       typeof installRecord.downtimeSeconds === "number" &&
