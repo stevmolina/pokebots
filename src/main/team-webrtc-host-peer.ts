@@ -132,6 +132,7 @@ import {
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
+import type { DevicePeerCloseReason, DevicePeerStage } from "./team-webrtc-device-peer-log";
 import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
@@ -162,6 +163,10 @@ export interface TeamWebRtcHostPeerOptions {
   verifyClientTicket?:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | undefined;
+  /** The step that a device connection attempt reached. The gateway logs the lifecycle of the device. */
+  devicePeerStage?: (peerId: string, stage: DevicePeerStage) => void;
+  /** The host ended this device connection. The gateway logs it once. */
+  devicePeerEnded?: (peerId: string, reason: DevicePeerCloseReason) => void;
 }
 
 export interface IncomingConnection {
@@ -200,6 +205,8 @@ export class TeamWebRtcHostPeer {
   readonly #verifyClientTicket:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | null;
+  readonly #devicePeerStage: (peerId: string, stage: DevicePeerStage) => void;
+  readonly #devicePeerEnded: (peerId: string, reason: DevicePeerCloseReason) => void;
   /** Encoded response frames, so a retry sends the same bytes and an oversized result is not kept. */
   readonly #responses = new Map<string, string>();
   readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
@@ -269,6 +276,8 @@ export class TeamWebRtcHostPeer {
     this.#unknownMemberConnected = options.unknownMemberConnected ?? (() => undefined);
     this.#peerMemberChanged = options.peerMemberChanged ?? (() => undefined);
     this.#verifyClientTicket = options.verifyClientTicket ?? null;
+    this.#devicePeerStage = options.devicePeerStage ?? (() => undefined);
+    this.#devicePeerEnded = options.devicePeerEnded ?? (() => undefined);
     this.#bridge.on("connected", this.#onConnected);
     this.#bridge.on("data", this.#onData);
     this.#bridge.on("disconnected", this.#onDisconnected);
@@ -282,6 +291,7 @@ export class TeamWebRtcHostPeer {
   ) {
     if (sessionId !== this.#localSessionId && sessionId !== this.#pendingConnection?.sessionId) return;
     const peerId = this.#peerId;
+    if (peerId) this.#devicePeerEnded(peerId, "session-revoked");
     // An RPC can revoke itself. Start disposal without waiting for that RPC's response.
     yield* this.#beginDisposal();
     if (peerId) yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));
@@ -348,6 +358,7 @@ export class TeamWebRtcHostPeer {
 
   readonly #onConnected = (peerId: string, binding?: { localFingerprint: string; remoteFingerprint: string }): void => {
     if (peerId !== this.#peerId) return;
+    this.#devicePeerStage(peerId, "channels-open");
     this.#peerBinding = binding ?? null;
     if (
       !this.#pendingConnection ||
@@ -415,12 +426,14 @@ export class TeamWebRtcHostPeer {
     if (peerId !== this.#peerId) return;
     const authFrame = channel === "rpc" && isString(data) ? authenticationFrame(data) : null;
     if (authFrame?.type === "auth-init") {
+      this.#devicePeerStage(peerId, "auth-init");
       this.#dispatch(
         this.#handleAuthentication(peerId, authFrame).pipe(Effect.catchCause(() => this.#failProtocol(peerId))),
       );
       return;
     }
     if (authFrame?.type === "auth-complete") {
+      this.#devicePeerStage(peerId, "auth-complete");
       const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
       this.#sessionReady = ready;
       this.#dispatch(
@@ -571,6 +584,7 @@ export class TeamWebRtcHostPeer {
         }),
       ),
     );
+    this.#devicePeerStage(peerId, "auth-ready");
   });
 
   readonly #completeAuthentication = Effect.fn("TeamHostPeer.completeAuthentication")(function* (
@@ -613,6 +627,7 @@ export class TeamWebRtcHostPeer {
       ),
     );
     this.#pendingConnection = null;
+    this.#devicePeerStage(peerId, "authenticated");
   });
 
   readonly #handleRpc = Effect.fn("TeamHostPeer.handleRpc")(function* (
@@ -1119,6 +1134,9 @@ export class TeamWebRtcHostPeer {
 
   readonly #failProtocol = Effect.fn("TeamHostPeer.failProtocol")(function* (this: TeamWebRtcHostPeer, peerId: string) {
     if (peerId !== this.#peerId) return;
+    // A frame that the host cannot read ends a connection that was authenticated, and an attempt
+    // that never got a session.
+    this.#devicePeerEnded(peerId, this.#localSessionId === null ? "auth-failed" : "protocol-error");
     this.#setPeerAuthenticated(peerId, false);
     yield* this.#closeLocalSession();
     yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));

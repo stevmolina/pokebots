@@ -9,6 +9,18 @@ import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
 import { z } from "zod";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import {
+  DEVICE_PEER_CLOSE_REASONS,
+  DEVICE_PEER_ICE_RECOVERY_TRIGGERS,
+  type DevicePeerCloseReason,
+  type DevicePeerIceRecoveryTrigger,
+  ICE_CANDIDATE_TYPES,
+  ICE_CONNECTION_STATES,
+  type IceCandidateType,
+  type IceConnectionState,
+  PEER_CONNECTION_STATES,
+  type PeerConnectionState,
+} from "./team-webrtc-device-peer-log";
 
 export type TeamWebRtcChannel = "rpc" | "events" | "files" | "desktop";
 
@@ -49,7 +61,26 @@ interface TeamWebRtcBridgeEvents {
   egressClosed: [peerId: string];
   /** A frame on the egress channel: control as a string, data as binary. */
   egressData: [peerId: string, data: string | ArrayBuffer];
-  path: [peerId: string, path: "p2p" | "relay"];
+  path: [peerId: string, path: "p2p" | "relay", candidates?: { local: IceCandidateType; remote: IceCandidateType }];
+  /** A host received the offer of a device connection. */
+  devicePeerOffer: [peerId: string];
+  /** The ICE and connection state of a device connection of a host changed. */
+  devicePeerState: [
+    peerId: string,
+    state: { iceRestarts: number; iceState: IceConnectionState; connectionState: PeerConnectionState },
+  ];
+  /** A device connection of a host entered recovery. */
+  devicePeerIceRecovery: [peerId: string, trigger: DevicePeerIceRecoveryTrigger];
+  /** A device connection of a host ended in the bridge window. */
+  devicePeerClosed: [
+    peerId: string,
+    closed: {
+      reason: DevicePeerCloseReason;
+      iceRestarts: number;
+      iceState: IceConnectionState;
+      connectionState: PeerConnectionState;
+    },
+  ];
   error: [peerId: string, code: string, message: string, terminal?: boolean];
   iceServers: [peerId: string, servers: RemoteDesktopIceServer[]];
 }
@@ -99,6 +130,15 @@ const bridgeMessageSchema = z
     localFingerprint: z.string().min(1).max(256).optional(),
     remoteFingerprint: z.string().min(1).max(256).optional(),
     iceServers: z.array(iceServerSchema).optional(),
+    // The lifecycle of a device connection. Each value is a fixed word or a count, so a device
+    // cannot put free text, an address or a credential into the host log through this envelope.
+    reason: z.enum(DEVICE_PEER_CLOSE_REASONS).optional(),
+    trigger: z.enum(DEVICE_PEER_ICE_RECOVERY_TRIGGERS).optional(),
+    iceRestarts: z.number().int().min(0).max(1_000).optional(),
+    iceState: z.enum(ICE_CONNECTION_STATES).optional(),
+    connectionState: z.enum(PEER_CONNECTION_STATES).optional(),
+    localCandidateType: z.enum(ICE_CANDIDATE_TYPES).optional(),
+    remoteCandidateType: z.enum(ICE_CANDIDATE_TYPES).optional(),
   })
   .loose();
 type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
@@ -466,7 +506,42 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     else if (message.type === "peer-disconnected") this.emit("disconnected", message.peerId);
     else if (message.type === "peer-path-lost") this.emit("pathLost", message.peerId);
     else if (message.type === "peer-path-restored") this.emit("pathRestored", message.peerId);
-    else if (message.type === "ice-path" && message.path) this.emit("path", message.peerId, message.path);
+    else if (message.type === "ice-path" && message.path)
+      this.emit(
+        "path",
+        message.peerId,
+        message.path,
+        message.localCandidateType && message.remoteCandidateType
+          ? { local: message.localCandidateType, remote: message.remoteCandidateType }
+          : undefined,
+      );
+    else if (message.type === "device-peer-offer") this.emit("devicePeerOffer", message.peerId);
+    else if (
+      message.type === "device-peer-state" &&
+      message.iceRestarts !== undefined &&
+      message.iceState &&
+      message.connectionState
+    )
+      this.emit("devicePeerState", message.peerId, {
+        iceRestarts: message.iceRestarts,
+        iceState: message.iceState,
+        connectionState: message.connectionState,
+      });
+    else if (message.type === "device-peer-ice-recovery" && message.trigger)
+      this.emit("devicePeerIceRecovery", message.peerId, message.trigger);
+    else if (
+      message.type === "device-peer-closed" &&
+      message.reason &&
+      message.iceRestarts !== undefined &&
+      message.iceState &&
+      message.connectionState
+    )
+      this.emit("devicePeerClosed", message.peerId, {
+        reason: message.reason,
+        iceRestarts: message.iceRestarts,
+        iceState: message.iceState,
+        connectionState: message.connectionState,
+      });
     else if (message.type === "ice-servers" && message.iceServers) {
       this.#iceServers.set(message.peerId, message.iceServers);
       this.emit("iceServers", message.peerId, structuredClone(message.iceServers));

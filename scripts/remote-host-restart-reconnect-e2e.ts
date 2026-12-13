@@ -11,7 +11,9 @@
 //   - when the client showed the host online again;
 //   - the connect attempts, new sessions and tickets that the client asked the account service for
 //     from the stop, from the `remote-connect:*` spans of its trace file.
-// It passes when the client is online within 10 s after the host is online on Signal.
+// It passes when the client is online within 10 s after the host is online on Signal, and when the
+// log of the host process shows the lifecycle lines of the device connection: at least one
+// `[device-peer] A device peer connected.` and one `[device-peer] A device peer closed.`.
 //
 // Run: bun scripts/remote-host-restart-reconnect-e2e.ts [--pause=90] [--signal=SIGKILL] [--timeout=420] [--label=after] [--keep]
 // No dev stack of this worktree can run. `--timeout` is how long the script waits for the client after
@@ -89,7 +91,18 @@ interface Report {
   /** What the client asked the account service for from the host stop: one ticket for each attempt. */
   requests?: { attempts: number; newSessions: number; tickets: number; failedAttempts: number };
   connectSpans?: { atMs: number; name: string; outcome: string }[];
+  /** The device peer lifecycle lines that the host process wrote, one list for each line type. */
+  devicePeerLog?: DevicePeerLog;
   error?: string;
+}
+
+interface DevicePeerLog {
+  connected: string[];
+  closed: string[];
+  iceRecovery: string[];
+  attemptFailed: string[];
+  /** A connected line and a closed line are both there. */
+  passed: boolean;
 }
 
 const report: Report = {
@@ -127,6 +140,21 @@ function connect(record: DevInstanceRecord): Promise<AutomationSession> {
 async function hostState(client: Page, serverId: string): Promise<string | null> {
   const servers = await client.evaluate(() => window.openbot.servers.list());
   return servers.find((server) => server.id === serverId)?.state ?? null;
+}
+
+/** The `[device-peer]` lines of the host process, which the supervisor wrote to the stack log. */
+function readDevicePeerLog(path: string): DevicePeerLog {
+  const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [];
+  const of = (text: string) => lines.filter((line) => line.includes(`[device-peer] ${text}`));
+  const connected = of("A device peer connected.");
+  const closed = of("A device peer closed.");
+  return {
+    connected,
+    closed,
+    iceRecovery: of("A device peer started ICE recovery."),
+    attemptFailed: of("A device peer attempt failed."),
+    passed: connected.length > 0 && closed.length > 0,
+  };
 }
 
 function readTrace(path: string): TraceSpan[] {
@@ -254,11 +282,16 @@ try {
 } finally {
   await clientSession?.close().catch(() => undefined);
   await hostSession?.close().catch(() => undefined);
+  // The host process writes its log to the stack log, which the supervisor inherits.
+  report.devicePeerLog = readDevicePeerLog(resolve(OUT, `${label}-stack.log`));
   const path = resolve(OUT, `${label}.json`);
   writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
   logger.info(
     `${report.passed ? "Passed" : "Failed"}: the client was online ${report.reconnectAfterHostOnlineMs ?? "-"} ms after the host. Wrote ${path}.`,
   );
+  logger.info(
+    `${report.devicePeerLog.passed ? "Passed" : "Failed"}: the host log has ${report.devicePeerLog.connected.length} connected and ${report.devicePeerLog.closed.length} closed device peer lines.`,
+  );
   if (!keep) execFileSync(process.execPath, ["scripts/dev-stack.ts", "stop"], { cwd: ROOT, stdio: "inherit" });
 }
-process.exitCode = report.passed ? 0 : 1;
+process.exitCode = report.passed && report.devicePeerLog?.passed === true ? 0 : 1;

@@ -4,6 +4,20 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from "effect";
 import { RemoteWorkflowError } from "./remote-service-effects";
+import {
+  type DevicePeerCloseReason,
+  type DevicePeerIceRecoveryTrigger,
+  type DevicePeerStage,
+  devicePeerId,
+  type IceCandidateType,
+  type IceConnectionState,
+  laterDevicePeerStage,
+  logDevicePeerAttemptFailed,
+  logDevicePeerClosed,
+  logDevicePeerConnected,
+  logDevicePeerIceRecovery,
+  type PeerConnectionState,
+} from "./team-webrtc-device-peer-log";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { type IncomingConnection, TeamWebRtcHostPeer, type TeamWebRtcHostPeerOptions } from "./team-webrtc-host-peer";
 
@@ -110,6 +124,26 @@ class HostSignal extends Context.Service<
   }
 }
 
+/**
+ * What the host knows about one device connection while it is open. The log lines read it, so it
+ * holds no id of a device, no ticket and no address: only counts, fixed words and times.
+ */
+interface DevicePeerRecord {
+  id: string;
+  connectionId: string;
+  startedAt: number;
+  offerAt: number | null;
+  stage: DevicePeerStage;
+  authenticatedAt: number | null;
+  /** Whether this attempt already wrote its connected line. */
+  connectedLogged: boolean;
+  iceRestarts: number | null;
+  iceState: IceConnectionState | null;
+  connectionState: PeerConnectionState | null;
+  localCandidate: IceCandidateType | null;
+  remoteCandidate: IceCandidateType | null;
+}
+
 /** One Signal registration, with independently authenticated device connections. */
 export class TeamWebRtcHostGateway {
   readonly #options: TeamWebRtcHostGatewayOptions;
@@ -120,6 +154,8 @@ export class TeamWebRtcHostGateway {
   readonly #pendingConnections = new Set<Fiber.Fiber<void, RemoteWorkflowError>>();
   readonly #retiring = new Set<Fiber.Fiber<void>>();
   readonly #peers = new Map<string, TeamWebRtcHostPeer>();
+  /** One record for each device connection that is open, for the lifecycle log. */
+  readonly #devicePeers = new Map<string, DevicePeerRecord>();
   #hostId: string | null = null;
   // The last close or error code of the host's own Signal socket, such as `close 4000`.
   #lastSignalEnd: string | null = null;
@@ -161,6 +197,11 @@ export class TeamWebRtcHostGateway {
     this.#bridge.on("error", this.#onError);
     this.#bridge.on("signalClosed", this.#onSignalClosed);
     this.#bridge.on("signalReady", this.#onSignalReady);
+    this.#bridge.on("path", this.#onPath);
+    this.#bridge.on("devicePeerOffer", this.#onDevicePeerOffer);
+    this.#bridge.on("devicePeerState", this.#onDevicePeerState);
+    this.#bridge.on("devicePeerIceRecovery", this.#onDevicePeerIceRecovery);
+    this.#bridge.on("devicePeerClosed", this.#onDevicePeerClosed);
   }
 
   #provide<A>(operation: Effect.Effect<A, RemoteWorkflowError, HostSignal>): Effect.Effect<A, RemoteWorkflowError> {
@@ -224,7 +265,7 @@ export class TeamWebRtcHostGateway {
       this.#cancelSignalLostReport();
       if (this.#connecting) yield* Fiber.interrupt(this.#connecting);
       if (this.#signalRecovery) yield* Fiber.interrupt(this.#signalRecovery);
-      yield* this.#clearPeers();
+      yield* this.#clearPeers("host-shutdown");
       yield* Fiber.awaitAll([...this.#pendingConnections]);
       if (hostId) yield* this.#bridge.disconnect(hostId);
     }).pipe(
@@ -266,6 +307,11 @@ export class TeamWebRtcHostGateway {
           this.#bridge.off("error", this.#onError);
           this.#bridge.off("signalClosed", this.#onSignalClosed);
           this.#bridge.off("signalReady", this.#onSignalReady);
+          this.#bridge.off("path", this.#onPath);
+          this.#bridge.off("devicePeerOffer", this.#onDevicePeerOffer);
+          this.#bridge.off("devicePeerState", this.#onDevicePeerState);
+          this.#bridge.off("devicePeerIceRecovery", this.#onDevicePeerIceRecovery);
+          this.#bridge.off("devicePeerClosed", this.#onDevicePeerClosed);
           yield* Fiber.awaitAll([...this.#operations]);
           yield* Scope.close(this.#connectionScope, Exit.void);
           yield* this.#runtime.disposeEffect;
@@ -282,9 +328,132 @@ export class TeamWebRtcHostGateway {
     fiber.addObserver(() => this.#retiring.delete(fiber));
   }
 
-  readonly #clearPeers = Effect.fn("HostGateway.clearPeers")(function* (this: TeamWebRtcHostGateway) {
+  /** Signal named a device connection, so the host starts to follow its attempt. */
+  #beginDevicePeerAttempt(peerId: string, connectionId: string): void {
+    const existing = this.#devicePeers.get(peerId);
+    if (existing?.connectionId === connectionId) return;
+    this.#devicePeers.set(peerId, {
+      id: devicePeerId(peerId),
+      connectionId,
+      startedAt: Date.now(),
+      offerAt: null,
+      stage: "signal-ready",
+      // A device that comes back on the same peer id keeps the lifetime of its first authentication.
+      authenticatedAt: existing?.authenticatedAt ?? null,
+      connectedLogged: false,
+      iceRestarts: existing?.iceRestarts ?? null,
+      iceState: existing?.iceState ?? null,
+      connectionState: existing?.connectionState ?? null,
+      localCandidate: existing?.localCandidate ?? null,
+      remoteCandidate: existing?.remoteCandidate ?? null,
+    });
+  }
+
+  #noteDevicePeerStage(peerId: string, stage: DevicePeerStage): void {
+    const record = this.#devicePeers.get(peerId);
+    if (!record) return;
+    record.stage = laterDevicePeerStage(record.stage, stage);
+    if (stage !== "authenticated" || record.connectedLogged) return;
+    record.connectedLogged = true;
+    record.authenticatedAt ??= Date.now();
+    logDevicePeerConnected({
+      id: record.id,
+      msToConnected: Date.now() - (record.offerAt ?? record.startedAt),
+      openDevicePeers: this.#devicePeers.size,
+      localCandidate: record.localCandidate,
+      remoteCandidate: record.remoteCandidate,
+    });
+  }
+
+  /** Writes the one line of this connection, then forgets it. A second end for it writes nothing. */
+  #endDevicePeer(
+    peerId: string,
+    closed: {
+      reason: DevicePeerCloseReason;
+      iceRestarts?: number;
+      iceState?: IceConnectionState;
+      connectionState?: PeerConnectionState;
+    },
+  ): void {
+    const record = this.#devicePeers.get(peerId);
+    if (!record) return;
+    this.#devicePeers.delete(peerId);
+    const openDevicePeers = this.#devicePeers.size;
+    if (record.authenticatedAt === null) {
+      logDevicePeerAttemptFailed({
+        id: record.id,
+        stage: record.stage,
+        durationMs: Date.now() - record.startedAt,
+        reason: closed.reason,
+        openDevicePeers,
+      });
+      return;
+    }
+    logDevicePeerClosed({
+      id: record.id,
+      lifetimeMs: Date.now() - record.authenticatedAt,
+      reason: closed.reason,
+      iceRestarts: closed.iceRestarts ?? record.iceRestarts,
+      iceState: closed.iceState ?? record.iceState,
+      connectionState: closed.connectionState ?? record.connectionState,
+      openDevicePeers,
+    });
+  }
+
+  readonly #onPath = (
+    peerId: string,
+    _path: "p2p" | "relay",
+    candidates?: { local: IceCandidateType; remote: IceCandidateType },
+  ): void => {
+    const record = this.#devicePeers.get(peerId);
+    if (!record || !candidates) return;
+    record.localCandidate = candidates.local;
+    record.remoteCandidate = candidates.remote;
+  };
+
+  readonly #onDevicePeerOffer = (peerId: string): void => {
+    const record = this.#devicePeers.get(peerId);
+    if (!record) return;
+    record.offerAt ??= Date.now();
+    record.stage = laterDevicePeerStage(record.stage, "offer");
+  };
+
+  readonly #onDevicePeerState = (
+    peerId: string,
+    state: { iceRestarts: number; iceState: IceConnectionState; connectionState: PeerConnectionState },
+  ): void => {
+    const record = this.#devicePeers.get(peerId);
+    if (!record) return;
+    record.iceRestarts = state.iceRestarts;
+    record.iceState = state.iceState;
+    record.connectionState = state.connectionState;
+  };
+
+  readonly #onDevicePeerIceRecovery = (peerId: string, trigger: DevicePeerIceRecoveryTrigger): void => {
+    const record = this.#devicePeers.get(peerId);
+    if (!record) return;
+    logDevicePeerIceRecovery({ id: record.id, trigger });
+  };
+
+  readonly #onDevicePeerClosed = (
+    peerId: string,
+    closed: {
+      reason: DevicePeerCloseReason;
+      iceRestarts: number;
+      iceState: IceConnectionState;
+      connectionState: PeerConnectionState;
+    },
+  ): void => {
+    this.#endDevicePeer(peerId, closed);
+  };
+
+  readonly #clearPeers = Effect.fn("HostGateway.clearPeers")(function* (
+    this: TeamWebRtcHostGateway,
+    reason: DevicePeerCloseReason = "host-shutdown",
+  ) {
     const peers = [...this.#peers.values()];
     this.#peers.clear();
+    for (const peerId of [...this.#devicePeers.keys()]) this.#endDevicePeer(peerId, { reason });
     yield* Effect.forEach(peers, (peer) => peer.dispose(), { concurrency: "unbounded", discard: true });
     yield* Fiber.awaitAll([...this.#retiring]);
   });
@@ -293,13 +462,21 @@ export class TeamWebRtcHostGateway {
     if (connection.hostId !== this.#hostId || this.#localApiPort === null || peerId === this.#hostId) return;
     let peer = this.#peers.get(peerId);
     if (!peer) {
-      peer = new TeamWebRtcHostPeer(this.#options, {
-        peerId,
-        hostId: connection.hostId,
-        localApiPort: this.#localApiPort,
-      });
+      peer = new TeamWebRtcHostPeer(
+        {
+          ...this.#options,
+          devicePeerStage: (id, stage) => this.#noteDevicePeerStage(id, stage),
+          devicePeerEnded: (id, reason) => this.#endDevicePeer(id, { reason }),
+        },
+        {
+          peerId,
+          hostId: connection.hostId,
+          localApiPort: this.#localApiPort,
+        },
+      );
       this.#peers.set(peerId, peer);
     }
+    this.#beginDevicePeerAttempt(peerId, connection.connectionId);
     const fiber = this.#runtime.runFork(peer.incoming(connection));
     this.#operations.add(fiber);
     fiber.addObserver(() => this.#operations.delete(fiber));
@@ -310,7 +487,7 @@ export class TeamWebRtcHostGateway {
       this.#signalEnded = true;
       this.#cancelSignalMove();
       this.#cancelSignalLostReport();
-      const fiber = this.#runtime.runFork(this.#clearPeers());
+      const fiber = this.#runtime.runFork(this.#clearPeers("signal-replaced"));
       this.#operations.add(fiber);
       fiber.addObserver(() => this.#operations.delete(fiber));
       // The bridge does not reconnect a host peer that Signal closed for good, such as with code
@@ -325,6 +502,8 @@ export class TeamWebRtcHostGateway {
       const peer = this.#peers.get(peerId);
       if (peer) this.#retire(peer);
       this.#peers.delete(peerId);
+      // The hidden window reports its own cause first; a connection that ended without one is unknown.
+      this.#endDevicePeer(peerId, { reason: "unknown" });
     }
   };
 
@@ -510,7 +689,7 @@ export class TeamWebRtcHostGateway {
     if (this.#hostId !== hostId) return;
     // No other machine is configured. The device peers stay, and the hidden window connects again.
     if (failedSignalUrl !== undefined && bootstrap.signalUrl === failedSignalUrl && !this.#signalEnded) return;
-    yield* this.#clearPeers();
+    yield* this.#clearPeers("signal-replaced");
     yield* HostSignal.use((signal) => signal.disconnect(hostId)).pipe(Effect.catch(() => Effect.void));
     if (this.#hostId !== hostId) return;
     this.#signalUrl = bootstrap.signalUrl;
