@@ -30,8 +30,10 @@ import { createEd25519Identity, type Ed25519Identity, signEd25519 } from "@pokeb
 import {
   createRemoteTeamPeer,
   type RemoteTeamCommandResult,
+  type RemoteTeamConnectionUpdate,
   type RemoteTeamPeerActions,
 } from "@pokebots/team-client/remote-peer";
+import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@pokebots/team-client/remote-recovery";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@pokebots/team-client/webrtc-framing";
 import { Effect } from "effect";
 import { KEPT_PATH_PROBE_MS } from "../apps/mobile/src/features/workspace/model/connection-waits";
@@ -80,6 +82,17 @@ const realNow = Date.now.bind(Date);
 let clockSkew = 0;
 Date.now = () => realNow() + clockSkew;
 
+/** How long the phone has no network in the network-loss scenarios. */
+const NETWORK_LOSS_MS = 3_000;
+/** The person sends a message this long after the drop, while the phone reconnects. */
+const QUEUED_AFTER_MS = 1_000;
+/** A run that has not come back by then is reported as it stands. */
+const DROP_DEADLINE_MS = 45_000;
+/** While the phone has no network, its sockets lose every frame and no close arrives. */
+let networkDown = false;
+/** Every socket of the phone, so that a drop can make the ones from before it dead for good. */
+const sockets = new Set<FarWebSocket>();
+
 const later = (ms: number, run: () => void) => {
   setTimeout(run, Math.max(0, ms));
 };
@@ -115,6 +128,11 @@ class FarWebSocket {
   static readonly CLOSED = 3;
   readonly url: string;
   readyState = FarWebSocket.CONNECTING;
+  /**
+   * A socket from before a network loss. Its frames are lost for good and no close arrives, as on a
+   * half-open socket: only a new socket gets the connection back.
+   */
+  dead = false;
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
@@ -123,6 +141,7 @@ class FarWebSocket {
 
   constructor(url: string) {
     this.url = url;
+    sockets.add(this);
     later(3 * rt, () => {
       if (this.readyState !== FarWebSocket.CONNECTING) return;
       this.readyState = FarWebSocket.OPEN;
@@ -133,6 +152,7 @@ class FarWebSocket {
 
   send(data: string): void {
     if (this.readyState !== FarWebSocket.OPEN) throw new Error("The socket is not open.");
+    if (this.dead || networkDown) return;
     const link = this.#link;
     later(rt / 2, () => link?.receive(data));
   }
@@ -140,6 +160,7 @@ class FarWebSocket {
   close(code = 1000): void {
     if (this.readyState === FarWebSocket.CLOSED) return;
     this.readyState = FarWebSocket.CLOSED;
+    sockets.delete(this);
     const link = this.#link;
     this.#link = null;
     if (link) later(rt / 2, () => link.closed());
@@ -148,6 +169,7 @@ class FarWebSocket {
 
   /** A frame from Signal. */
   deliver(data: string): void {
+    if (this.dead || networkDown) return;
     later(rt / 2, () => {
       if (this.readyState === FarWebSocket.OPEN) this.onmessage?.(new MessageEvent("message", { data }));
     });
@@ -155,15 +177,25 @@ class FarWebSocket {
 }
 
 const nativeLocalDescription = Object.getOwnPropertyDescriptor(NativePeerConnection.prototype, "localDescription");
+const nativeConnectionState = Object.getOwnPropertyDescriptor(NativePeerConnection.prototype, "connectionState")?.get;
+/** Every connection the phone made, so that a drop can find the one that carries the data. */
+const phoneConnections = new Set<FarPeerConnection>();
 
 /** The phone's connection. Its candidates come 2 RT after its gathering starts, as relay candidates do. */
 class FarPeerConnection extends NativePeerConnection {
   gatherAt = performance.now();
   ufrag: string | null = null;
   iceHandler: ((event: RTCPeerConnectionIceEvent) => unknown) | null = null;
+  /** The state this connection reports while a model holds its path down. Null reads the real state. */
+  forcedState: RTCPeerConnectionState | null = null;
 
   constructor(configuration?: RTCConfiguration) {
     super(configuration);
+    phoneConnections.add(this);
+    Object.defineProperty(this, "connectionState", {
+      configurable: true,
+      get: () => this.forcedState ?? nativeConnectionState?.call(this) ?? "new",
+    });
     const deliver = (event: RTCPeerConnectionIceEvent) => {
       const wait = this.gatherAt + 2 * rt - performance.now();
       later(wait, () => this.iceHandler?.call(this, event));
@@ -185,6 +217,20 @@ class FarPeerConnection extends NativePeerConnection {
     }
     return super.setLocalDescription(description);
   }
+}
+
+/** Reports a state on the phone's connection, as the browser does when its path changes. */
+function reportConnectionState(connection: FarPeerConnection, state: RTCPeerConnectionState | null): void {
+  connection.forcedState = state;
+  connection.dispatchEvent(new Event("connectionstatechange"));
+}
+
+/** The connection that carries the data now: the last one the browser reports as connected. */
+function currentPhoneConnection(): FarPeerConnection | null {
+  const connected = [...phoneConnections].filter(
+    (connection) => nativeConnectionState?.call(connection) === "connected",
+  );
+  return connected.at(-1) ?? null;
 }
 
 Object.defineProperty(FarPeerConnection.prototype, "localDescription", {
@@ -218,6 +264,8 @@ class HostConnection {
   /** Set when the phone was away for more than 30 s: the frames wait for the ICE restart. */
   held: (() => void)[] | null = null;
   restarting = false;
+  /** Runs when the host has used the candidate of an ICE restart, so a model can bring the phone's path back. */
+  onRestartUsed: (() => void) | null = null;
   hostNonce: string | null = null;
   authComplete = false;
   capabilityLists = new Map<string, string[]>();
@@ -265,6 +313,7 @@ class HostConnection {
       const held = this.held;
       this.held = null;
       for (const run of held ?? []) run();
+      this.onRestartUsed?.();
     });
   }
 
@@ -502,7 +551,7 @@ function emptySteps(): StepTimes {
   };
 }
 
-function openPage(hostId: string, mode: Mode): PhonePage {
+function openPage(hostId: string, mode: Mode, overrides: Partial<RemoteTeamPeerActions> = {}): PhonePage {
   const page = { steps: emptySteps() };
   const mark = (step: keyof StepTimes) => {
     page.steps[step] ??= at();
@@ -539,6 +588,7 @@ function openPage(hostId: string, mode: Mode): PhonePage {
         else if (step === "authenticated") mark("auth");
         else if (step === "failed" || step === "signal-error") report(`${hostId} ${step}: ${detail ?? ""}`);
       },
+      ...overrides,
     },
   };
   const peer = createRemoteTeamPeer(actions, {
@@ -756,9 +806,244 @@ async function runForeground(scenario: "stale" | "healthy" | "network-moved", mo
   return { scenario, mode, keptBeforeProbe, probeAnswered: probe.ok, firstProbeMs, firstReadMs, firstSendMs };
 }
 
+// ---------------------------------------------------------------------------------------------
+// A drop while the phone is online: how long until the path is back, until the phone says online
+// again, and until the message the person sent during the drop is answered by the host.
+//
+// The phone is the released one: it keeps its hints, its recovery loop is
+// `createRemoteConnectionRecovery`, and its outbox sends a queued message in the task after the
+// server is online again.
+
+export type DropScenario =
+  | "network-loss-3s"
+  | "network-loss-3s-online"
+  | "data-channel-close"
+  | "signal-socket-close";
+
+export interface DropResult {
+  scenario: DropScenario;
+  rt: number;
+  /** ms from the drop until the phone's path is usable again. Null when the phone never lost it. */
+  pathMs: number | null;
+  /** ms from the drop until the phone's recovery reports the server online again. Null when it never left online. */
+  onlineMs: number | null;
+  /** ms from the drop until the peer reported the server offline. Null when the peer kept its connection. */
+  offlineMs: number | null;
+  /** ms from the drop until the message the person sent during the drop was put to the peer. */
+  queuedStartMs: number | null;
+  /** ms from the drop until the host answered that message. Null when it was not answered. */
+  queuedSendMs: number | null;
+  attempts: number;
+  steps: { at: number; step: string; detail?: string }[];
+  errors: string[];
+}
+
+/** One measured drop. Each run is in a new page, so no state of another run is left. */
+async function runDrop(options: { scenario: DropScenario; rt: number }): Promise<DropResult> {
+  rt = options.rt;
+  Object.defineProperty(globalThis, "WebSocket", { value: FarWebSocket, configurable: true, writable: true });
+  globalThis.RTCPeerConnection = FarPeerConnection;
+  networkDown = false;
+  const { scenario } = options;
+  const [hostId] = await prepareHosts(1);
+  const host = hostId === undefined ? undefined : hosts.get(hostId);
+  if (!host) throw new Error("Missing test host.");
+
+  const steps: DropResult["steps"] = [];
+  const runErrors: string[] = [];
+  let offlineAt: number | null = null;
+  let onlineAt: number | null = null;
+  let pathAt: number | null = null;
+  let pathDown = false;
+  let lost = false;
+  let queuedStartAt: number | null = null;
+  let queuedSendAt: number | null = null;
+  let queuedSettled = false;
+  let queued = false;
+  let started = false;
+  let attempts = 0;
+  let phoneOnline = false;
+  let resolveOnline: (() => void) | null = null;
+  let resolveFinished: (() => void) | null = null;
+  const finished = new Promise<void>((resolve) => {
+    resolveFinished = () => resolve();
+  });
+  const online = new Promise<void>((resolve) => {
+    resolveOnline = () => resolve();
+  });
+  const mark = (step: string, detail?: string) => {
+    steps.push({ at: at(), step, ...(detail === undefined ? {} : { detail }) });
+  };
+  /** The run ends when the message is settled and the phone has its path or its online status back. */
+  const settle = () => {
+    if (queuedSettled && (!lost || pathAt !== null || onlineAt !== null)) resolveFinished?.();
+  };
+
+  let recovery: ReturnType<typeof createRemoteConnectionRecovery> | null = null;
+  const page = openPage(host.hostId, "after", {
+    onConnectionUpdate: async (update: RemoteTeamConnectionUpdate) => {
+      mark(`update ${update.state}`, update.message ?? undefined);
+      if (update.state === "offline") {
+        lost = true;
+        offlineAt ??= at();
+        recovery?.offline(new Error(update.message ?? "offline"));
+      }
+      if (update.resync) recovery?.refresh();
+    },
+    onDiagnostic: async ({ step, detail }) => {
+      mark(`peer ${step}`, detail);
+      if (step !== "peer-state") return;
+      if (detail === "connected") {
+        if (pathDown) {
+          pathDown = false;
+          pathAt = at();
+          mark("path back");
+          settle();
+        }
+      } else {
+        pathDown = true;
+        lost = true;
+      }
+    },
+    onNetworkRestored: async () => {
+      mark("platform: network restored");
+      recovery?.networkRestored();
+    },
+  });
+
+  /** The outbox: it sends a waiting message in the task after its server is online again. */
+  const flushQueue = () => {
+    if (started || !queued || !phoneOnline) return;
+    started = true;
+    queuedStartAt = at();
+    mark("queued message put to the peer");
+    page.peer
+      .execute({
+        id: commandId(),
+        type: "request",
+        method: "POST",
+        path: TEAM_API_ROUTES.agent.messages("synthetic-agent"),
+        body: { text: "Sent during the drop", attachmentDraftIds: [], replyToMessageId: null },
+      })
+      .then((result) => {
+        checked(result, "queued send");
+        queuedSendAt = at();
+        mark("queued message answered");
+      })
+      .catch((error: unknown) => {
+        runErrors.push(`queued send: ${String(error)}`);
+        mark("queued message failed", String(error));
+      })
+      .finally(() => {
+        queuedSettled = true;
+        settle();
+      });
+  };
+
+  recovery = createRemoteConnectionRecovery(
+    (check) => {
+      attempts += 1;
+      mark(`attempt ${attempts}`, check ? "check" : "load");
+      return connectAndLoad(page);
+    },
+    (error) => {
+      mark("recovery error", String(error));
+    },
+    (status: RemoteRecoveryStatus) => {
+      mark(`recovery ${status.phase}`, `attempt ${status.attempt}`);
+      phoneOnline = status.phase === "online";
+      if (!phoneOnline) return;
+      onlineAt = at();
+      resolveOnline?.();
+      later(0, flushQueue);
+      settle();
+    },
+    undefined,
+    true,
+  );
+  recovery.setActive(true);
+  await Promise.race([
+    online,
+    sleep(30_000).then(() => {
+      throw new Error(`The first connection did not finish: ${runErrors.join("; ")}`);
+    }),
+  ]);
+
+  // The measured part starts here.
+  runErrors.length = 0;
+  errors.length = 0;
+  steps.length = 0;
+  offlineAt = null;
+  onlineAt = null;
+  pathAt = null;
+  pathDown = false;
+  lost = false;
+  queuedStartAt = null;
+  queuedSendAt = null;
+  attempts = 0;
+  t0 = performance.now();
+  mark("drop", scenario);
+  later(QUEUED_AFTER_MS, () => {
+    queued = true;
+    mark("person sends a message");
+    flushQueue();
+  });
+
+  const dropped = currentPhoneConnection();
+  if (scenario === "data-channel-close") {
+    for (const connection of signal.connections.values())
+      connection.channels.get(TEAM_PROTOCOL_V2_CHANNELS.rpc)?.close();
+  } else if (scenario === "signal-socket-close") {
+    for (const connection of signal.connections.values()) connection.client?.close(1001);
+  } else {
+    // The phone has no network: its sockets lose every frame, no close arrives, and its path is down
+    // until an ICE restart has used a new candidate. The socket from before the loss stays dead.
+    networkDown = true;
+    for (const socket of sockets) socket.dead = true;
+    holdFramesOfOldPaths();
+    for (const connection of signal.connections.values())
+      connection.onRestartUsed = () => {
+        if (dropped && dropped.forcedState !== null) {
+          mark("path back after the ICE restart");
+          reportConnectionState(dropped, null);
+        }
+      };
+    if (dropped) reportConnectionState(dropped, "disconnected");
+    later(NETWORK_LOSS_MS, () => {
+      networkDown = false;
+      mark("network back");
+      // A phone that reports the network to its web view renews Signal at once.
+      if (scenario === "network-loss-3s-online") page.peer.networkRestored();
+    });
+  }
+
+  later(DROP_DEADLINE_MS, () => {
+    runErrors.push("deadline");
+    resolveFinished?.();
+  });
+  await finished;
+  const result: DropResult = {
+    scenario,
+    rt: options.rt,
+    pathMs: pathAt,
+    onlineMs: onlineAt,
+    offlineMs: offlineAt,
+    queuedStartMs: queuedStartAt,
+    queuedSendMs: queuedSendAt,
+    attempts,
+    steps: [...steps],
+    errors: [...runErrors, ...errors],
+  };
+  killPage(page);
+  recovery.dispose();
+  globalThis.WebSocket = NativeWebSocket;
+  globalThis.RTCPeerConnection = NativePeerConnection;
+  return result;
+}
+
 declare global {
   interface Window {
-    mobileReconnect?: { run: typeof run; runForeground: typeof runForeground };
+    mobileReconnect?: { run: typeof run; runForeground: typeof runForeground; runDrop: typeof runDrop };
   }
 }
-window.mobileReconnect = { run, runForeground };
+window.mobileReconnect = { run, runForeground, runDrop };
