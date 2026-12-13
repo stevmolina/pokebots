@@ -676,9 +676,7 @@ function AgentTaskChat({
               className="max-w-[92%] self-end rounded-[30px] bg-control/40 px-4 py-3"
               style={{ borderCurve: "circular" }}
             >
-              <Typography.Paragraph numberOfLines={3} className="text-text-secondary">
-                {queued.text}
-              </Typography.Paragraph>
+              <Typography.Paragraph className="text-text-secondary">{queued.text}</Typography.Paragraph>
             </View>
           ))}
         </View>
