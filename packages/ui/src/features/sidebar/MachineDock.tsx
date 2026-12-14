@@ -19,8 +19,8 @@ import {
   Search,
   Server,
 } from "@pokebots/ui";
-import { Dynamic } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Dynamic, type JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { createMenuSearch } from "../../components/createMenuSearch";
 import { useText } from "../../text";
 import { ServerMark } from "../servers/ServerRail";
@@ -53,6 +53,50 @@ function machineLabels(servers: readonly ServerSummary[]) {
   return labels;
 }
 
+/** Only the machines scroll. All and the directory stay in reach at the ends of the menu. */
+function MachineStrip(props: { currentId: string | undefined; children: JSX.Element }) {
+  let view: HTMLDivElement | undefined;
+  let icons: HTMLDivElement | undefined;
+  function measure() {
+    if (!view) return;
+    const offset = Math.abs(view.scrollLeft);
+    view.toggleAttribute("data-fade-start", offset > 1);
+    view.toggleAttribute("data-fade-end", offset + view.clientWidth < view.scrollWidth - 1);
+  }
+  onSettled(() => {
+    if (!view || !icons) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    observer.observe(icons);
+    return () => observer.disconnect();
+  });
+  createEffect(
+    () => props.currentId,
+    () => {
+      view?.querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+    },
+  );
+  function wheel(event: WheelEvent) {
+    if (!view || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    if (view.scrollWidth <= view.clientWidth) return;
+    const unit =
+      event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? view.clientWidth
+        : event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? view.clientHeight
+          : 1;
+    event.preventDefault();
+    view.scrollLeft += (view.matches(":dir(rtl)") ? -1 : 1) * event.deltaY * unit;
+  }
+  return (
+    <div class="machine-strip" ref={view} onScroll={measure} onWheel={wheel}>
+      <div class="machine-strip-icons" ref={icons}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 export function MachineDock(props: {
   menu: NonNullable<SidebarProps["serverMenu"]>;
   chips: SidebarProps["machineChips"];
@@ -74,12 +118,7 @@ export function MachineDock(props: {
   const editing = createMemo(() => servers().find((s) => s.id === editId()));
   const selected = (server: ServerSummary) => !props.allSelected && server.active;
   const expanded = (server: ServerSummary) => (editing() ? editing()?.id === server.id : selected(server));
-  const shortcuts = createMemo(() => {
-    const first = servers().slice(0, 3);
-    const current = servers().find(expanded);
-    if (current && !first.some((s) => s.id === current.id)) first[2] = current;
-    return first;
-  });
+  const currentId = createMemo(() => servers().find(expanded)?.id);
   const results = createMemo(() =>
     servers().filter((s) => nameOf(s).toLowerCase().includes(query().trim().toLowerCase())),
   );
@@ -192,37 +231,39 @@ export function MachineDock(props: {
                 </DropdownMenu.Item>
               </MotionTooltip>
             </Show>
-            <For each={shortcuts()} keyed={(s) => s.id}>
-              {(server) => {
-                const editable = () => Boolean(props.icons && (selected(server()) || editing()));
-                const title = () =>
-                  editable() ? t("sidebar.icon.change", { name: nameOf(server()) }) : nameOf(server());
-                return (
-                  <MotionTooltip content={title()} placement="top" suppressed={editing()?.id === server().id}>
-                    <DropdownMenu.Item
-                      aria-label={title()}
-                      data-current={expanded(server()) ? "" : undefined}
-                      closeOnSelect={!editable()}
-                      onContextMenu={(event) => {
-                        if (props.icons) {
-                          event.preventDefault();
-                          edit(server().id);
-                        }
-                      }}
-                      onSelectAfterClose={() => {
-                        if (editable()) edit(editing()?.id === server().id ? null : server().id);
-                        else select(server().id);
-                      }}
-                    >
-                      {mark(server())}
-                      <Show when={expanded(server())}>
-                        <span>{shortName(server())}</span>
-                      </Show>
-                    </DropdownMenu.Item>
-                  </MotionTooltip>
-                );
-              }}
-            </For>
+            <MachineStrip currentId={currentId()}>
+              <For each={servers()} keyed={(s) => s.id}>
+                {(server) => {
+                  const editable = () => Boolean(props.icons && (selected(server()) || editing()));
+                  const title = () =>
+                    editable() ? t("sidebar.icon.change", { name: nameOf(server()) }) : nameOf(server());
+                  return (
+                    <MotionTooltip content={title()} placement="top" suppressed={editing()?.id === server().id}>
+                      <DropdownMenu.Item
+                        aria-label={title()}
+                        data-current={expanded(server()) ? "" : undefined}
+                        closeOnSelect={!editable()}
+                        onContextMenu={(event) => {
+                          if (props.icons) {
+                            event.preventDefault();
+                            edit(server().id);
+                          }
+                        }}
+                        onSelectAfterClose={() => {
+                          if (editable()) edit(editing()?.id === server().id ? null : server().id);
+                          else select(server().id);
+                        }}
+                      >
+                        {mark(server())}
+                        <Show when={expanded(server())}>
+                          <span>{shortName(server())}</span>
+                        </Show>
+                      </DropdownMenu.Item>
+                    </MotionTooltip>
+                  );
+                }}
+              </For>
+            </MachineStrip>
             <DropdownMenu.Item
               title={t("sidebar.footer.machines")}
               aria-label={t("sidebar.footer.machines")}
