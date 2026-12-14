@@ -176,20 +176,21 @@ export function MachineDock(props: {
         fallback={
           <div class="machine-shortcuts">
             <Show when={hasAll()}>
-              <DropdownMenu.Item
-                aria-label={t("server.allMachines.title")}
-                title={t("server.allMachines.title")}
-                data-current={props.allSelected && !editing() ? "" : undefined}
-                onSelectAfterClose={() => {
-                  if (props.menu.allMachines) props.menu.allMachines.onSelect();
-                  else props.chips?.onChoose(null);
-                }}
-              >
-                <Layers size={19} />
-                <Show when={props.allSelected && !editing()}>
-                  <span>{t("files.type.all")}</span>
-                </Show>
-              </DropdownMenu.Item>
+              <MotionTooltip content={t("server.allMachines.all")} placement="top">
+                <DropdownMenu.Item
+                  aria-label={t("server.allMachines.title")}
+                  data-current={props.allSelected && !editing() ? "" : undefined}
+                  onSelectAfterClose={() => {
+                    if (props.menu.allMachines) props.menu.allMachines.onSelect();
+                    else props.chips?.onChoose(null);
+                  }}
+                >
+                  <Layers size={19} />
+                  <Show when={props.allSelected && !editing()}>
+                    <span>{t("files.type.all")}</span>
+                  </Show>
+                </DropdownMenu.Item>
+              </MotionTooltip>
             </Show>
             <For each={shortcuts()} keyed={(s) => s.id}>
               {(server) => {
