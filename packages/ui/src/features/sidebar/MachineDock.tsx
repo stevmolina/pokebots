@@ -13,6 +13,7 @@ import {
   Heart,
   Input,
   Layers,
+  MotionTooltip,
   Plus,
   RotateCcw,
   Search,
@@ -196,27 +197,28 @@ export function MachineDock(props: {
                 const title = () =>
                   editable() ? t("sidebar.icon.change", { name: nameOf(server()) }) : nameOf(server());
                 return (
-                  <DropdownMenu.Item
-                    aria-label={title()}
-                    title={title()}
-                    data-current={expanded(server()) ? "" : undefined}
-                    closeOnSelect={!editable()}
-                    onContextMenu={(event) => {
-                      if (props.icons) {
-                        event.preventDefault();
-                        edit(server().id);
-                      }
-                    }}
-                    onSelectAfterClose={() => {
-                      if (editable()) edit(editing()?.id === server().id ? null : server().id);
-                      else select(server().id);
-                    }}
-                  >
-                    {mark(server())}
-                    <Show when={expanded(server())}>
-                      <span>{shortName(server())}</span>
-                    </Show>
-                  </DropdownMenu.Item>
+                  <MotionTooltip content={title()} placement="top">
+                    <DropdownMenu.Item
+                      aria-label={title()}
+                      data-current={expanded(server()) ? "" : undefined}
+                      closeOnSelect={!editable()}
+                      onContextMenu={(event) => {
+                        if (props.icons) {
+                          event.preventDefault();
+                          edit(server().id);
+                        }
+                      }}
+                      onSelectAfterClose={() => {
+                        if (editable()) edit(editing()?.id === server().id ? null : server().id);
+                        else select(server().id);
+                      }}
+                    >
+                      {mark(server())}
+                      <Show when={expanded(server())}>
+                        <span>{shortName(server())}</span>
+                      </Show>
+                    </DropdownMenu.Item>
+                  </MotionTooltip>
                 );
               }}
             </For>
