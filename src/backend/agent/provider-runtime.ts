@@ -1232,7 +1232,7 @@ export class ProviderRuntime implements ProviderPort {
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
     const cli = this.#cli.get(provider);
-    if (!cli || !this.#clients.has(provider))
+    if (!cli || !this.sessionRunnerProviders().includes(provider))
       throw new Error(sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) }));
     if (this.#clientFactory) return this.#clientFactory(provider, cli);
     return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, {
@@ -1246,11 +1246,11 @@ export class ProviderRuntime implements ProviderPort {
 
   /** The providers that this computer can start for a home server now: on, installed and signed in. */
   sessionRunnerProviders(): AgentProvider[] {
-    return (this.status().providers ?? []).flatMap((entry) =>
-      isAgentProvider(entry.id) && !entry.off && entry.state === "available" && this.#clients.has(entry.id)
-        ? [entry.id]
-        : [],
-    );
+    // Each session starts its own process. Idle cleanup keeps the sign-in and CLI for that process.
+    return (this.status().providers ?? []).flatMap((entry) => {
+      if (!isAgentProvider(entry.id) || entry.off || entry.state !== "available") return [];
+      return this.#clients.has(entry.id) || this.#released.has(entry.id) ? [entry.id] : [];
+    });
   }
 
   /** A client that makes one image or video with the provider's media tools, and runs no other tool. */

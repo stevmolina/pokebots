@@ -1,6 +1,7 @@
 // Starts the real `ProviderRuntime` with two providers on fake CLIs, Pi (the provider that chat uses)
 // and Codex, and checks the order of a launch: Pi starts first and alone, chat is ready before the
 // Codex process starts, and Codex is available when the start ends.
+// After idle release a joined server can still start its own Codex process.
 // `bun scripts/provider-launch-order-e2e.ts`. Writes .openbot-build/provider-launch-order-e2e/report.json.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { decodeAccountReadResult, decodeRecordResponse } from "../src/backend/protocol";
 import {
   BUILT_IN_PROVIDER_DRIVERS,
   NO_PROVIDER_CREDENTIALS,
@@ -78,6 +80,7 @@ interface Report {
   /** The Codex row at each call of the ready hook, which settles the turns of a restart. */
   codexAtReadyHook?: (string | null)[];
   atEnd?: { phase: string; pi: string | null; codex: string | null };
+  runnerAfterRelease?: { advertised: boolean; account: string | null };
   error?: string;
 }
 
@@ -169,6 +172,22 @@ try {
     "the ready hook does not run while a provider of the launch has no client",
   );
   assert.deepEqual(report.atEnd, { phase: "ready", pi: "available", codex: "available" });
+  // Use the same release as the idle timer. Only the separate runner process should start.
+  await runCauseEffect(providers.releaseSharedProcess("codex"));
+  assert.equal(providers.currentClient("codex"), null);
+  const advertised = providers.sessionRunnerProviders().includes("codex");
+  const runner = providers.createSessionRunnerClient("codex");
+  runner.start();
+  try {
+    await runCauseEffect(runner.request("initialize", {}, decodeRecordResponse));
+    runner.notify("initialized", {});
+    const { account } = await runCauseEffect(runner.request("account/read", {}, decodeAccountReadResult));
+    report.runnerAfterRelease = { advertised, account: account?.type ?? null };
+    assert.deepEqual(report.runnerAfterRelease, { advertised: true, account: "chatgpt" });
+    assert.equal(providers.currentClient("codex"), null);
+  } finally {
+    await runCauseEffect(runner.stop());
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
