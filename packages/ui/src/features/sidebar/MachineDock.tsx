@@ -198,7 +198,7 @@ export function MachineDock(props: {
                 const title = () =>
                   editable() ? t("sidebar.icon.change", { name: nameOf(server()) }) : nameOf(server());
                 return (
-                  <MotionTooltip content={title()} placement="top">
+                  <MotionTooltip content={title()} placement="top" suppressed={editing()?.id === server().id}>
                     <DropdownMenu.Item
                       aria-label={title()}
                       data-current={expanded(server()) ? "" : undefined}
