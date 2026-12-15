@@ -46,7 +46,9 @@ applyDevicePeerNotice({
 });
 
 const failedId = "peer-failed-e2e";
-noteDevicePeerAuthFailed(failedId);
+applyDevicePeerNotice({ peerId: failedId, deviceEvent: "channels", remoteCandidate: "relay" });
+noteDevicePeerAuthFailed(failedId, "verify-proof");
+noteDevicePeerAuthFailed(failedId, "unexpected-frame");
 applyDevicePeerNotice({
   peerId: failedId,
   deviceEvent: "closed",
@@ -73,6 +75,9 @@ assert.match(text, /"remoteCandidate":"host"/);
 assert.match(text, /"client":"mobile"/);
 assert.match(text, /"reason":"remote-close"/);
 assert.match(text, /"stage":"auth"/);
+assert.match(text, /"authStep":"verify-proof"/);
+assert.doesNotMatch(text, /unexpected-frame/);
+assert.match(text, /"remoteCandidate":"relay"/);
 assert.match(text, /WARN \[device-peer\]/);
 
 mkdirSync(OUT, { recursive: true });

@@ -67,13 +67,30 @@ export interface DevicePeerNotice {
   client?: DevicePeerClient;
 }
 
+// Only host code can set this field. Never derive it from an exception or a client frame.
+export type DevicePeerAuthStep =
+  | "missing-incoming"
+  | "missing-binding"
+  | "missing-verifier"
+  | "overlapping-init"
+  | "verify-ticket"
+  | "connection-changed"
+  | "match-claims"
+  | "verify-proof"
+  | "send-challenge"
+  | "check-completion"
+  | "open-session"
+  | "session-expired"
+  | "send-confirmation"
+  | "unexpected-frame";
+
 interface Attempt {
   startedAt: number;
   channelsAt: number | null;
   msSinceOffer: number | null;
   authenticatedAt: number | null;
   connectedLogged: boolean;
-  authFailed: boolean;
+  authStep?: DevicePeerAuthStep;
   iceRestarts: number;
   iceState?: (typeof DEVICE_PEER_ICE_STATES)[number];
   connectionState?: (typeof DEVICE_PEER_CONNECTION_STATES)[number];
@@ -98,7 +115,6 @@ function attempt(peerId: string): Attempt {
       msSinceOffer: null,
       authenticatedAt: null,
       connectedLogged: false,
-      authFailed: false,
       iceRestarts: 0,
     };
     attempts.set(peerId, current);
@@ -164,25 +180,30 @@ export function noteDevicePeerAuthenticated(peerId: string): void {
   });
 }
 
-/** The handshake failed. The close that follows uses `auth-failed` when the peer never signed in. */
-export function noteDevicePeerAuthFailed(peerId: string): void {
-  attempt(peerId).authFailed = true;
+/** Keep the first failed check if more frames arrive during teardown. */
+export function noteDevicePeerAuthFailed(peerId: string, step: DevicePeerAuthStep): void {
+  attempt(peerId).authStep ??= step;
 }
 
 function finish(peerId: string, current: Attempt, notice: DevicePeerNotice): void {
   const id = shortDevicePeerId(peerId);
+  const auth = current.authStep ? { authStep: current.authStep } : {};
   if (current.authenticatedAt === null) {
     logger.info("A device peer attempt failed.", {
       id,
-      stage: current.authFailed ? "auth" : (notice.stage ?? "signal"),
+      ...auth,
+      ...(current.localCandidate ? { localCandidate: current.localCandidate } : {}),
+      ...(current.remoteCandidate ? { remoteCandidate: current.remoteCandidate } : {}),
+      stage: current.authStep ? "auth" : (notice.stage ?? "signal"),
       ...(clampMs(notice.durationMs) === undefined ? {} : { durationMs: clampMs(notice.durationMs) }),
       ...(current.iceState ? { iceState: current.iceState } : {}),
       ...(current.connectionState ? { connectionState: current.connectionState } : {}),
     });
   } else {
-    const reason: DevicePeerCloseReason = current.authFailed ? "auth-failed" : (notice.reason ?? "unknown");
+    const reason: DevicePeerCloseReason = current.authStep ? "auth-failed" : (notice.reason ?? "unknown");
     logger.info("A device peer closed.", {
       id,
+      ...auth,
       lifetimeMs: clampMs(Date.now() - current.authenticatedAt) ?? 0,
       reason,
       iceRestarts: current.iceRestarts,

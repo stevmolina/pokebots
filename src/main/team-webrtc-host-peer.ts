@@ -124,7 +124,7 @@ import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "e
 import type * as Ws from "ws";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
-import { noteDevicePeerAuthenticated, noteDevicePeerAuthFailed } from "./device-peer-log";
+import { type DevicePeerAuthStep, noteDevicePeerAuthenticated, noteDevicePeerAuthFailed } from "./device-peer-log";
 import {
   decodeRemoteDesktopSignalBinary,
   decodeRemoteDesktopSignalControl,
@@ -418,18 +418,22 @@ export class TeamWebRtcHostPeer {
     if (peerId !== this.#peerId) return;
     const authFrame = channel === "rpc" && isString(data) ? authenticationFrame(data) : null;
     if (authFrame?.type === "auth-init") {
+      const check: { step: DevicePeerAuthStep } = { step: "overlapping-init" };
       this.#dispatch(
-        this.#handleAuthentication(peerId, authFrame).pipe(Effect.catchCause(() => this.#failProtocol(peerId))),
+        this.#handleAuthentication(peerId, authFrame, check).pipe(
+          Effect.catchCause(() => this.#failProtocol(peerId, check.step)),
+        ),
       );
       return;
     }
     if (authFrame?.type === "auth-complete") {
+      const check: { step: DevicePeerAuthStep } = { step: "check-completion" };
       const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
       this.#sessionReady = ready;
       this.#dispatch(
-        this.#completeAuthentication(peerId, authFrame).pipe(
+        this.#completeAuthentication(peerId, authFrame, check).pipe(
           Effect.onExit((exit) => Effect.sync(() => Deferred.doneUnsafe(ready, exit))),
-          Effect.catchCause(() => this.#failProtocol(peerId)),
+          Effect.catchCause(() => this.#failProtocol(peerId, check.step)),
         ),
       );
       return;
@@ -509,17 +513,24 @@ export class TeamWebRtcHostPeer {
     this: TeamWebRtcHostPeer,
     peerId: string,
     frame: Extract<TeamProtocolV2AuthFrame, { type: "auth-init" }>,
+    check: { step: DevicePeerAuthStep },
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
     const pending = this.#pendingConnection;
     const binding = this.#peerBinding;
     const verifyClientTicket = this.#verifyClientTicket;
     if (!pending || !binding || !verifyClientTicket || this.#authenticationCompletion || this.#sessionPreparation) {
+      if (!pending) check.step = "missing-incoming";
+      else if (!binding) check.step = "missing-binding";
+      else if (!verifyClientTicket) check.step = "missing-verifier";
       return yield* new RemoteWorkflowError({ cause: new Error("Remote authentication is not ready.") });
     }
+    check.step = "verify-ticket";
     const claims = yield* verifyClientTicket(frame.ticket);
     if (this.#peerId !== peerId || this.#pendingConnection !== pending || this.#peerBinding !== binding) {
+      check.step = "connection-changed";
       return yield* new RemoteWorkflowError({ cause: new Error("Remote authentication was cancelled.") });
     }
+    check.step = "match-claims";
     if (
       claims.hostId !== this.#hostId ||
       claims.sessionId !== pending.sessionId ||
@@ -533,6 +544,7 @@ export class TeamWebRtcHostPeer {
         cause: new Error("The client ticket does not match the Signal connection."),
       });
     }
+    check.step = "verify-proof";
     const transcript = teamProtocolV2AuthenticationTranscript({
       hostId: this.#hostId,
       sessionId: claims.sessionId,
@@ -549,6 +561,7 @@ export class TeamWebRtcHostPeer {
     ) {
       return yield* new RemoteWorkflowError({ cause: new Error("The client proof of possession is invalid.") });
     }
+    check.step = "send-challenge";
     const hostNonce = randomBytes(32).toString("base64url");
     const responseTranscript = teamProtocolV2AuthenticationTranscript({
       hostId: this.#hostId,
@@ -580,6 +593,7 @@ export class TeamWebRtcHostPeer {
     this: TeamWebRtcHostPeer,
     peerId: string,
     frame: Extract<TeamProtocolV2AuthFrame, { type: "auth-complete" }>,
+    check: { step: DevicePeerAuthStep },
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
     const completion = this.#authenticationCompletion;
     if (
@@ -593,14 +607,20 @@ export class TeamWebRtcHostPeer {
     this.#authenticationCompletion = null;
     const preparation = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#sessionPreparation = preparation;
+    check.step = "open-session";
     yield* this.#openIncomingSession(peerId, completion.claims).pipe(
       Effect.onExit((exit) => Effect.sync(() => Deferred.doneUnsafe(preparation, exit))),
     );
     this.#sessionPreparation = null;
-    if (!this.#localSessionToken)
+    if (!this.#localSessionToken) {
+      if (completion.claims.sessionExpiresAt * 1_000 <= Date.now()) check.step = "session-expired";
       return yield* new RemoteWorkflowError({ cause: new Error("The remote session did not open.") });
-    if (!this.#peerBinding)
+    }
+    if (!this.#peerBinding) {
+      check.step = "missing-binding";
       return yield* new RemoteWorkflowError({ cause: new Error("The WebRTC fingerprint binding is unavailable.") });
+    }
+    check.step = "send-confirmation";
     this.#sessionBinding = { ...this.#peerBinding };
     this.#setPeerAuthenticated(peerId, true);
     noteDevicePeerAuthenticated(peerId);
@@ -1121,9 +1141,13 @@ export class TeamWebRtcHostPeer {
     if (this.#eventSender === sessionId) this.#eventSender = null;
   });
 
-  readonly #failProtocol = Effect.fn("TeamHostPeer.failProtocol")(function* (this: TeamWebRtcHostPeer, peerId: string) {
+  readonly #failProtocol = Effect.fn("TeamHostPeer.failProtocol")(function* (
+    this: TeamWebRtcHostPeer,
+    peerId: string,
+    step?: DevicePeerAuthStep,
+  ) {
     if (peerId !== this.#peerId) return;
-    if (this.#localSessionToken === null) noteDevicePeerAuthFailed(peerId);
+    if (step || this.#localSessionToken === null) noteDevicePeerAuthFailed(peerId, step ?? "unexpected-frame");
     this.#setPeerAuthenticated(peerId, false);
     yield* this.#closeLocalSession();
     yield* this.#bridge.disconnectPeer(peerId).pipe(Effect.catch(() => Effect.void));

@@ -17,6 +17,7 @@
 // Run: `bun scripts/team-protocol-v10-e2e.ts`. Writes .openbot-build/team-protocol-v10-e2e/report.json.
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
+import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -62,6 +63,7 @@ import {
   TEAM_PROTOCOL_V10,
 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
+import { teeLogLines } from "@pokebots/logging";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -71,6 +73,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { applyDevicePeerNotice } from "../src/main/device-peer-log";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
 import { readWebHostCompatibility } from "../src/renderer/src/features/web-client/web-host-compatibility";
 
@@ -606,8 +609,7 @@ try {
   });
   const fingerprints = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
 
-  /** A WebRTC client that Signal connected, after the signed handshake. */
-  async function connectWebRtc(peerId: string) {
+  async function prepareWebRtc(peerId: string) {
     const bridge = new LoopbackBridge();
     const ticket = `ticket-${randomUUID()}`;
     const sessionId = randomUUID();
@@ -648,7 +650,6 @@ try {
         sessionExpiresAt,
       }),
     );
-    bridge.emit("connected", peerId, fingerprints);
     const clientNonce = randomBytes(32).toString("base64url");
     const transcript = teamProtocolV2AuthenticationTranscript({
       hostId: identity.serverId,
@@ -659,19 +660,71 @@ try {
       clientFingerprint: fingerprints.remoteFingerprint,
       hostFingerprint: fingerprints.localFingerprint,
     });
-    bridge.emit(
-      "data",
-      peerId,
-      "rpc",
-      encodeTeamProtocolV2Frame({
-        version: 2,
-        type: "auth-init",
-        ticket,
-        clientPublicKey: clientKeys.publicKey,
-        clientNonce,
-        signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
-      }),
-    );
+    const init = {
+      version: 2 as const,
+      type: "auth-init" as const,
+      ticket,
+      clientPublicKey: clientKeys.publicKey,
+      clientNonce,
+      signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
+    };
+    return { bridge, init };
+  }
+
+  await step("WebRTC logs the failed handshake check without the client credentials", async () => {
+    const failures = ["missing-binding", "verify-ticket", "verify-proof", "check-completion"] as const;
+    for (const failure of failures) {
+      const peerId = randomUUID();
+      const { bridge, init } = await prepareWebRtc(peerId);
+      if (failure !== "missing-binding") bridge.emit("connected", peerId, fingerprints);
+      if (failure === "verify-ticket") init.ticket = randomUUID();
+      if (failure === "verify-proof") init.signature = randomBytes(64).toString("base64url");
+      const lines: string[] = [];
+      const stop = teeLogLines(["device-peer"], (line) => lines.push(line));
+      try {
+        const closed = once(bridge, "disconnected", { signal: AbortSignal.timeout(5_000) });
+        bridge.emit("data", peerId, "rpc", encodeTeamProtocolV2Frame(init));
+        if (failure === "check-completion") {
+          await bridge.rpcFrom(0, (data) => (authFrame(data)?.type === "auth-ready" ? true : null));
+          bridge.emit(
+            "data",
+            peerId,
+            "rpc",
+            encodeTeamProtocolV2Frame({
+              version: 2,
+              type: "auth-complete",
+              clientNonce: init.clientNonce,
+              hostNonce: randomBytes(32).toString("base64url"),
+            }),
+          );
+        }
+        await closed;
+        applyDevicePeerNotice({ peerId, deviceEvent: "closed", stage: "channels", connectionState: "connected" });
+      } finally {
+        stop();
+      }
+      const log = lines.join("\n");
+      for (const secret of [
+        peerId,
+        init.ticket,
+        init.signature,
+        init.clientNonce,
+        init.clientPublicKey,
+        "Unknown ticket.",
+      ])
+        assert.ok(!log.includes(secret), "A private value reached the peer log.");
+      assert.ok(log.includes('"stage":"auth"'));
+      assert.ok(log.includes(`"authStep":"${failure}"`), `Missing handshake detail: ${failure}`);
+    }
+    return { failures };
+  });
+
+  /** A WebRTC client that Signal connected, after the signed handshake. */
+  async function connectWebRtc(peerId: string) {
+    const { bridge, init } = await prepareWebRtc(peerId);
+    const { clientNonce } = init;
+    bridge.emit("connected", peerId, fingerprints);
+    bridge.emit("data", peerId, "rpc", encodeTeamProtocolV2Frame(init));
     const ready = await bridge.rpcFrom(0, (data) => {
       const frame = authFrame(data);
       return frame?.type === "auth-ready" ? frame : null;
