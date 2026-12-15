@@ -1,3 +1,4 @@
+import { rewriteAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import type { QueueDelivery } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { AgentThreadPendingSends } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
@@ -21,6 +22,40 @@ export interface ThreadPendingViewOptions {
   onRetry: (key: string, clientMessageId: string) => void;
   onEdit: (key: string, clientMessageId: string) => void;
   onDismiss: (key: string, clientMessageId: string) => void;
+}
+
+/**
+ * The text a host stores for a send. The host gives each committed file a new id, so an inline
+ * reference keeps its name but not its id: compare names, never ids.
+ */
+function storedTextKey(value: string): string {
+  return rewriteAttachmentReferences(value, (reference) => ({
+    attachmentId: "stored",
+    name: reference.name,
+  })).trim();
+}
+
+/** Whether the files of a stored row are the files a send held, by name and count. */
+function sameAttachmentNames(send: PendingSend, names: readonly string[] | undefined): boolean {
+  if (names === undefined) return true;
+  const expected = send.draft.attachments.map((attachment) => attachment.name).sort();
+  const actual = [...names].sort();
+  return expected.length === actual.length && expected.every((name, index) => name === actual[index]);
+}
+
+/** Whether a stored row is this send, after the host rewrote its file ids. */
+function sendMatchesStored(
+  send: PendingSend,
+  body: string,
+  attachments: readonly { name: string }[] | undefined,
+): boolean {
+  return (
+    storedTextKey(send.text) === storedTextKey(body) &&
+    sameAttachmentNames(
+      send,
+      attachments?.map((attachment) => attachment.name),
+    )
+  );
 }
 
 /**
@@ -60,9 +95,11 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
     const userMessages = hostMessages.filter((message) => message.author === "you");
     for (const send of fallbackSends) {
       const before = hostIdsBefore.get(send.clientMessageId) ?? new Set<string>();
-      const needle = send.text.trim();
       const match = userMessages.find(
-        (message) => !before.has(message.id) && !claimedHostIds.has(message.id) && message.body.trim() === needle,
+        (message) =>
+          !before.has(message.id) &&
+          !claimedHostIds.has(message.id) &&
+          sendMatchesStored(send, message.body, message.attachments),
       );
       if (!match) continue;
       matches.set(send.clientMessageId, match.id);
@@ -101,7 +138,10 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
         continue;
       }
       const match = deliveries.find(
-        (delivery) => !before.has(delivery.id) && !taken.has(delivery.id) && delivery.text.trim() === send.text.trim(),
+        (delivery) =>
+          !before.has(delivery.id) &&
+          !taken.has(delivery.id) &&
+          sendMatchesStored(send, delivery.text, delivery.attachments),
       );
       if (!match) continue;
       found.add(send.clientMessageId);
