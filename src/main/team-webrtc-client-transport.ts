@@ -39,7 +39,12 @@ import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@pokebots/i18n/source";
 import { IntegrationAuthorization, isIntegrationOperation } from "@pokebots/team-client/integration-authorization";
-import { remoteWorkspaceReadTimeout, startRemoteRequestDeadline } from "@pokebots/team-client/remote-recovery";
+import {
+  createRemoteLatency,
+  type RemoteLatency,
+  remoteWorkspaceReadTimeout,
+  startRemoteRequestDeadline,
+} from "@pokebots/team-client/remote-recovery";
 import { type RemoteRequestProfile, startRemoteRequest } from "@pokebots/team-client/sync-profile";
 import { Context, Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -269,6 +274,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   >();
   /** When each host last answered a request, as `performance.now()`. A request deadline counts from it. */
   readonly #lastAnswerAt = new Map<string, number>();
+  /** What the answers of each host say about the link, so that a read on a slow link waits longer. */
+  readonly #latency = new Map<string, RemoteLatency>();
   readonly #lastEventSequence = new Map<string, number>();
   readonly #hostPublicKeys = new Map<string, string>();
   /** Set while the account directory is read at startup. A host without a pinned key waits for it. */
@@ -611,7 +618,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       Effect.gen({ self: this }, function* () {
         if (!authorizationPeer) yield* this.#ensureConnected(hostId);
         const method = (init.method ?? "GET").toUpperCase();
-        const timeoutMs = init.timeoutMs ?? remoteWorkspaceReadTimeout(method, path);
+        const latency = this.#latencyFor(hostId);
+        const timeoutMs = init.timeoutMs ?? remoteWorkspaceReadTimeout(method, path, latency);
+        // Only the short reads measure the link. A file transfer or a long write says nothing about it.
+        const measuresLink = remoteWorkspaceReadTimeout(method, path) !== undefined;
         const startedAt = Date.now();
         // A new connection forgets the host protocol, and an unknown protocol sends the protocol 6
         // capability list. A v7 route that needs a v7 capability then refuses a request that the
@@ -734,6 +744,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // The host sends the file before the answer that names it. A stopped request refuses the file.
         const progress = init.fileProgress;
         const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
+        const exchangeStartedAt = performance.now();
         const envelope = yield* this.#exchange(
           hostId,
           requestId,
@@ -742,6 +753,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           remainingMs,
           integration || authorizing ? active : undefined,
         ).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (measuresLink) latency.record(performance.now() - exchangeStartedAt);
+            }),
+          ),
           Effect.catchIf(
             (error) => !integration && !authorizing && !bodyTransferId && isClosedChannelError(error.cause),
             () =>
@@ -855,7 +871,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     const probe = Deferred.makeUnsafe<void>();
     active.protocolProbe = probe;
     // The read must not take longer than the deadline of the request that waits for it.
-    const readTimeoutMs = remoteWorkspaceReadTimeout("GET", "/v1/compatibility");
+    const readTimeoutMs = remoteWorkspaceReadTimeout("GET", "/v1/compatibility", this.#latencyFor(hostId));
     const timeoutMs =
       requestTimeoutMs === undefined || readTimeoutMs === undefined
         ? readTimeoutMs
@@ -865,6 +881,15 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       Effect.ensuring(Effect.sync(() => Deferred.doneUnsafe(probe, Effect.void))),
     );
   }).bind(this);
+
+  #latencyFor(hostId: string): RemoteLatency {
+    let latency = this.#latency.get(hostId);
+    if (!latency) {
+      latency = createRemoteLatency();
+      this.#latency.set(hostId, latency);
+    }
+    return latency;
+  }
 
   /** Sends one request frame and waits for its response. */
   readonly #exchange = Effect.fn("TeamWebRtcClient.exchange")(function* (

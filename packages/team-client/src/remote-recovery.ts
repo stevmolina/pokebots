@@ -2,7 +2,10 @@ import type { ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_COLORS_ROUTES } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_HIDDEN_ROUTES } from "@pokebots/contracts/team-protocol/agent-hidden-v1";
+import { MACHINE_RESOURCES_ROUTES } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
+import { STORAGE_DISK_ROUTES } from "@pokebots/contracts/team-protocol/storage-disk-v1";
+import { STORAGE_USER_FILES_ROUTES } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 import { errorReference } from "@pokebots/user-errors/reference";
 import { Effect, Result, Schema } from "effect";
@@ -40,16 +43,30 @@ export const REMOTE_RETRY_LIMIT = 5;
  * A server that comes back is found within this time, without a manual reconnect (issue #4087).
  */
 export const REMOTE_RETRY_COOLDOWN_MS = 30_000;
+/**
+ * The waits of the repeating cooldown, by how many cooldowns passed without a connection: 30, 60, 120,
+ * then 300 seconds. A service that stays down is asked less often, and a link that fails each attempt
+ * stops spending a Signal ticket every half minute.
+ */
+const REMOTE_RETRY_COOLDOWN_STEPS_MS = [REMOTE_RETRY_COOLDOWN_MS, 60_000, 120_000, 300_000] as const;
 /** Up to this fraction of a wait is added at random, so phones that lost the same service do not retry together. */
 const REMOTE_RETRY_JITTER = 0.2;
 
-function remoteRetryDelay(attempt: number): number {
+/** `cooldownCycle` counts the cooldowns that ended without a connection. It only matters from the limit on. */
+export function remoteRetryDelay(attempt: number, cooldownCycle = 0): number {
   // The first retry after a drop, or after the first failed rebuild, starts at once.
   // Later attempts keep the 4, 8 and 16 second waits, and the cooldown after the limit.
   if (attempt <= 1) return 0;
+  const steps = REMOTE_RETRY_COOLDOWN_STEPS_MS;
   const delay =
-    attempt >= REMOTE_RETRY_LIMIT ? REMOTE_RETRY_COOLDOWN_MS : REMOTE_RETRY_INTERVAL_MS * 2 ** Math.max(0, attempt - 1);
-  return Math.round(delay + delay * REMOTE_RETRY_JITTER * Math.random());
+    attempt >= REMOTE_RETRY_LIMIT
+      ? (steps[Math.min(Math.max(0, cooldownCycle), steps.length - 1)] ?? REMOTE_RETRY_COOLDOWN_MS)
+      : REMOTE_RETRY_INTERVAL_MS * 2 ** Math.max(0, attempt - 1);
+  // A cooldown is spread both ways (plus or minus 20%) so that many clients that lost one service
+  // do not come back together. The shorter waits only add.
+  return attempt >= REMOTE_RETRY_LIMIT
+    ? Math.round(delay + delay * REMOTE_RETRY_JITTER * (Math.random() * 2 - 1))
+    : Math.round(delay + delay * REMOTE_RETRY_JITTER * Math.random());
 }
 
 export interface RemoteRecoveryStatus {
@@ -251,6 +268,8 @@ export function createRemoteConnectionRecovery(
   /** The next attempt is the first after a return to the app with an online connection. */
   let checkOnReturn = false;
   let attempt = 0;
+  /** Cooldowns that ended without a connection. It makes the next cooldown longer. */
+  let cooldownCycle = 0;
   let retryAt: number | null = null;
   /** Chosen when an attempt starts, so its status can show the wait that follows a failure. */
   let retryDelay: number | null = null;
@@ -269,7 +288,7 @@ export function createRemoteConnectionRecovery(
   function scheduleRetry(start: () => void = startRun) {
     if (disposed || suspended) return;
     const startingDelay = startingRetryDelay();
-    retryAt ??= Date.now() + (startingDelay ?? retryDelay ?? remoteRetryDelay(attempt));
+    retryAt ??= Date.now() + (startingDelay ?? retryDelay ?? remoteRetryDelay(attempt, cooldownCycle));
     // A host that began to start during a longer wait does not wait for the rest of it.
     if (startingDelay !== null) retryAt = Math.min(retryAt, Date.now() + startingDelay);
     retryDelay = null;
@@ -277,7 +296,10 @@ export function createRemoteConnectionRecovery(
     const remaining = Math.max(0, retryAt - Date.now());
     if (remaining === 0 && !running) {
       retryAt = null;
-      if (attempt >= REMOTE_RETRY_LIMIT) attempt = 0;
+      if (attempt >= REMOTE_RETRY_LIMIT) {
+        attempt = 0;
+        cooldownCycle += 1;
+      }
       start();
       return;
     }
@@ -319,7 +341,7 @@ export function createRemoteConnectionRecovery(
     attempt += 1;
     const attemptStartedAt = Date.now();
     const attemptNumber = attempt;
-    retryDelay = remoteRetryDelay(attempt);
+    retryDelay = remoteRetryDelay(attempt, cooldownCycle);
     // A foreground read is not a lost connection. Keep the workspace usable
     // until the transport reports a failure or the read fails.
     if (!online || (check && reportCheckAsConnecting))
@@ -396,6 +418,7 @@ export function createRemoteConnectionRecovery(
                 cached: diagnostics?.cached?.() ?? false,
               });
               attempt = 0;
+              cooldownCycle = 0;
               retryAt = null;
               onStatus({ phase: "online", attempt: 0, remainingSeconds: 0 });
             }
@@ -465,6 +488,7 @@ export function createRemoteConnectionRecovery(
       if (disposed || suspended || online || running || retryAt === null) return;
       retryAt = null;
       attempt = 0;
+      cooldownCycle = 0;
       cancelTimer();
       if (active) startRun();
     },
@@ -490,6 +514,7 @@ export function createRemoteConnectionRecovery(
       suspended = false;
       retryAt = null;
       attempt = 0;
+      cooldownCycle = 0;
       cancelTimer();
       if (running || !active) refreshRequested = true;
       else startRun();
@@ -588,15 +613,70 @@ export function startRemoteRequestDeadline(
   return setTimeout(check, timeoutMs);
 }
 
-/** Bound the reads that make a workspace usable; file transfers and writes retain their own limits. */
-export function remoteWorkspaceReadTimeout(method: string, path: string): number | undefined {
+/** The wait for a read that is not adaptive: the limit on a good link. */
+export const REMOTE_READ_TIMEOUT_MS = 15_000;
+/** A read never waits longer than this, however slow the link measured. */
+export const REMOTE_READ_TIMEOUT_MAX_MS = 60_000;
+/** Reads of a machine's disk and load. They never ran with a limit, so a stalled one hung for ten minutes. */
+export const REMOTE_MACHINE_READ_TIMEOUT_MS = 30_000;
+
+/**
+ * What one host's answers say about the link, as TCP keeps it (RFC 6298): a smoothed round trip time
+ * and how far the times stray from it. Only answers that arrived are recorded, so a request that
+ * timed out never raises its own limit.
+ */
+export interface RemoteLatency {
+  /** One successful round trip, in milliseconds. */
+  record(ms: number): void;
+  /** `3 * SRTT + 4 * RTTVAR`, or null before the first answer. */
+  readTimeout(): number | null;
+}
+
+export function createRemoteLatency(): RemoteLatency {
+  let srtt: number | null = null;
+  let rttvar = 0;
+  return {
+    record(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return;
+      if (srtt === null) {
+        srtt = ms;
+        rttvar = ms / 2;
+        return;
+      }
+      rttvar = 0.75 * rttvar + 0.25 * Math.abs(srtt - ms);
+      srtt = 0.875 * srtt + 0.125 * ms;
+    },
+    readTimeout: () => (srtt === null ? null : 3 * srtt + 4 * rttvar),
+  };
+}
+
+/**
+ * Bound the reads that make a workspace usable; file transfers and writes retain their own limits.
+ * With a `latency` that has samples, a workspace read waits as long as the link needs, between 15 and
+ * 60 seconds. Without one, it waits 15 seconds as before.
+ */
+export function remoteWorkspaceReadTimeout(
+  method: string,
+  path: string,
+  latency?: RemoteLatency,
+): number | undefined {
   const route = path.split("?")[0];
+  const measured = latency?.readTimeout() ?? null;
+  const read =
+    measured === null
+      ? REMOTE_READ_TIMEOUT_MS
+      : Math.round(Math.min(REMOTE_READ_TIMEOUT_MAX_MS, Math.max(REMOTE_READ_TIMEOUT_MS, measured)));
   // These routes use POST to read data without changing it.
-  if (
-    method === "POST" &&
-    (route === SIDEBAR_FOLDERS_ROUTES.read || route === AGENT_HIDDEN_ROUTES.read || route === AGENT_COLORS_ROUTES.read)
-  )
-    return 15_000;
+  if (method === "POST") {
+    if (route === SIDEBAR_FOLDERS_ROUTES.read || route === AGENT_HIDDEN_ROUTES.read || route === AGENT_COLORS_ROUTES.read)
+      return read;
+    if (
+      route === STORAGE_USER_FILES_ROUTES.disk ||
+      route === STORAGE_DISK_ROUTES.disk ||
+      route === MACHINE_RESOURCES_ROUTES.metrics
+    )
+      return REMOTE_MACHINE_READ_TIMEOUT_MS;
+  }
   if (method !== "GET") return undefined;
   return route === TEAM_API_ROUTES.compatibility ||
     route === TEAM_API_ROUTES.agents.all ||
@@ -606,6 +686,6 @@ export function remoteWorkspaceReadTimeout(method: string, path: string): number
     route === TEAM_API_ROUTES.browser.tabs ||
     route === TEAM_API_ROUTES.agents.conversationReads ||
     /^\/v1\/agents\/[^/]+\/(?:conversation(?:-page)?|queue)$/.test(route ?? "")
-    ? 15_000
+    ? read
     : undefined;
 }

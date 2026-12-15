@@ -63,6 +63,44 @@ import type { RemoteServerDirectory, StoredRemoteServerView } from "./remote-ser
 const REMOTE_EVENT_RECONNECT_BASE_MS = 1_000;
 const REMOTE_EVENT_RECONNECT_MAX_MS = 60_000;
 const REMOTE_EVENT_RECONNECT_JITTER = 0.2;
+// A connect that failed at Signal, the signaling service, or timed out on the way to it. On a link that
+// loses packets each attempt takes up to 30 s and the next one fails the same way, so these attempts
+// back off longer: 2 s doubled, up to 5 minutes, each wait picked between half of that and all of it.
+const REMOTE_SIGNALING_BACKOFF_BASE_MS = 2_000;
+const REMOTE_SIGNALING_BACKOFF_MAX_MS = 300_000;
+
+/** Why a connect attempt failed, as far as the wait before the next one is concerned. */
+export type RemoteReconnectReason = "signaling";
+
+/** The wait after the `attempt`-th failed connect at Signal (counted from 1). */
+export function signalingReconnectDelay(attempt: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(
+    REMOTE_SIGNALING_BACKOFF_MAX_MS,
+    REMOTE_SIGNALING_BACKOFF_BASE_MS * 2 ** Math.max(0, attempt - 1),
+  );
+  return Math.round((0.5 + 0.5 * random()) * ceiling);
+}
+
+const SIGNALING_FAILURE_MESSAGES = new Set([
+  sourceText("error.remote.directoryTimeout"),
+  sourceText("error.remote.directoryUnreachable"),
+  sourceText("error.remote.signalClosed"),
+]);
+
+/**
+ * The reason for a failed connect. A step that did not finish in time (`connect_timeout_signal`, `_ice`
+ * or `_auth`) and an unreachable or slow Signal directory are signaling failures. Anything else, such
+ * as a host that is offline or a refused session, keeps the normal wait.
+ */
+export function reconnectReason(error: unknown): RemoteReconnectReason | undefined {
+  const cause =
+    typeof error === "object" && error !== null && "cause" in error ? (error as { cause: unknown }).cause : error;
+  if (typeof cause !== "object" || cause === null) return undefined;
+  const { code, message } = cause as { code?: unknown; message?: unknown };
+  if (typeof code === "string" && code.startsWith("connect_timeout_")) return "signaling";
+  if (typeof message === "string" && SIGNALING_FAILURE_MESSAGES.has(message)) return "signaling";
+  return undefined;
+}
 // Signal said the host is not connected. The account directory keeps hosts that went away for good,
 // so a one-minute retry ran all day against them, and each retry spent a Signal ticket. An offline
 // host retries each five minutes while an app window has focus, and each fifteen minutes without
@@ -275,7 +313,7 @@ export class RemoteEventStream {
     this.#transportAttempts.add(serverId);
     this.#attemptStartedAt.set(serverId, Date.now());
     yield* transport.connect(serverId).pipe(
-      Effect.catch(() => Effect.sync(() => this.scheduleReconnect(serverId))),
+      Effect.catch((error) => Effect.sync(() => this.scheduleReconnect(serverId, reconnectReason(error)))),
       Effect.ensuring(
         Effect.sync(() => {
           this.#transportAttempts.delete(serverId);
@@ -605,7 +643,7 @@ export class RemoteEventStream {
     yield* this.ensure(serverId);
   }).bind(this);
 
-  scheduleReconnect(serverId: string): void {
+  scheduleReconnect(serverId: string, reason?: RemoteReconnectReason): void {
     if (!this.#enabled || this.#reconnectTimers.has(serverId)) return;
     if (!this.#servers.has(serverId)) return;
     if (this.#authenticationPaused.has(serverId)) return;
@@ -629,7 +667,9 @@ export class RemoteEventStream {
       attemptStartedAt !== undefined && this.hostReturnDeadline(serverId) !== null ? Date.now() - attemptStartedAt : 0;
     const delay = this.#startingHosts.has(serverId)
       ? HOSTED_SERVER_START_RETRY_MS
-      : Math.min(
+      : reason === "signaling" && !hostOffline
+        ? signalingReconnectDelay(attempt)
+        : Math.min(
           maximumDelay,
           Math.max(REMOTE_EVENT_RECONNECT_BASE_MS, Math.round(exponentialDelay + jitter) - attemptMs),
         );

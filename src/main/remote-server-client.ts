@@ -44,7 +44,8 @@ import {
   teamProtocolUpdateDirection,
 } from "@pokebots/contracts/team-protocol/v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { Deferred, Effect, Option, Result } from "effect";
+import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
+import { Deferred, Effect, Fiber, Option, Result, Semaphore } from "effect";
 import { decodeRemoteDesktopCapabilities } from "./remote-device-decoding";
 import type { ResponseDecoder } from "./remote-host-decoding";
 import {
@@ -100,6 +101,22 @@ export interface RemoteHostRequestTransport {
   >;
 }
 
+/** At most this many reads of one joined server are on the wire at once. Writes and transfers are not counted. */
+export const REMOTE_READS_IN_FLIGHT_LIMIT = 4;
+
+/** One read on its way. Every caller of the same read waits on `result`. */
+interface SharedRead {
+  result: Deferred.Deferred<unknown, RemoteWorkflowError>;
+  fiber: Fiber.Fiber<void> | null;
+  callers: number;
+}
+
+/** What one server holds for its reads: the reads on their way and the slots that limit them. */
+interface ServerReads {
+  inFlight: Map<string, SharedRead>;
+  slots: Semaphore.Semaphore;
+}
+
 /** What the client needs from the stored server list: a server, and the token to speak for it. */
 export interface RemoteServerLookup {
   require: (serverId: string) => StoredRemoteServerView;
@@ -149,6 +166,11 @@ export class RemoteServerClient {
   // rather than one per call. Private to the client: the UI never sees this, unlike the status the
   // negotiation produces.
   readonly #compatibilityRequests = new Map<string, Deferred.Deferred<ServerCompatibility, RemoteWorkflowError>>();
+
+  // The reads of each server. Identical reads in flight share one call to the host, and a server never
+  // has more than `REMOTE_READS_IN_FLIGHT_LIMIT` of them out. On a link that loses packets, ten
+  // identical reads sent together all failed together; one call carries them all.
+  readonly #reads = new Map<string, ServerReads>();
 
   constructor(options: RemoteServerClientOptions) {
     this.#appVersion = options.appVersion;
@@ -645,10 +667,12 @@ export class RemoteServerClient {
   /** Forgets an in-flight negotiation. Called when a server is removed or the app stops. */
   forget(serverId: string): void {
     this.#compatibilityRequests.delete(serverId);
+    this.#reads.delete(serverId);
   }
 
   clear(): void {
     this.#compatibilityRequests.clear();
+    this.#reads.clear();
   }
 
   readonly #negotiateWebRtcCompatibilityEffect = Effect.fn("RemoteClient.negotiateWebRtcCompatibility")(function* (
@@ -689,9 +713,68 @@ export class RemoteServerClient {
     path: string,
     init: { method?: string; body?: unknown; preserveSemanticTags?: boolean; agentCreateModel?: boolean } = {},
   ): Effect.fn.Return<unknown, RemoteWorkflowError> {
-    return yield* Effect.gen({ self: this }, function* () {
+    const call = Effect.gen({ self: this }, function* () {
       return yield* this.#requireTransport().request(serverId, path, init);
     }).pipe(Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))));
+    // Only reads share and queue. A write, an upload or a transfer always runs by itself.
+    if (remoteWorkspaceReadTimeout(init.method ?? "GET", path) === undefined) return yield* call;
+    return yield* this.#sharedRead(serverId, path, init, call);
+  });
+
+  /**
+   * One read that every identical caller shares: the same server, method, path and body. The call runs
+   * in its own fiber, so a caller that leaves does not stop it for the others; it stops when the last
+   * caller leaves. A failure reaches every caller. The slot is held while the call runs, and the call
+   * starts its own deadline when it gets the slot, so waiting for one does not use up the time.
+   */
+  readonly #sharedRead = Effect.fn("RemoteClient.sharedRead")(function* (
+    this: RemoteServerClient,
+    serverId: string,
+    path: string,
+    init: { method?: string; body?: unknown; timeoutMs?: number },
+    call: Effect.Effect<unknown, RemoteWorkflowError>,
+  ): Effect.fn.Return<unknown, RemoteWorkflowError> {
+    let reads = this.#reads.get(serverId);
+    if (!reads) {
+      reads = { inFlight: new Map(), slots: Semaphore.makeUnsafe(REMOTE_READS_IN_FLIGHT_LIMIT) };
+      this.#reads.set(serverId, reads);
+    }
+    const { inFlight, slots } = reads;
+    const key = JSON.stringify([init.method ?? "GET", path, init.body ?? null, init.timeoutMs ?? null]);
+    let shared = inFlight.get(key);
+    const joined = shared !== undefined;
+    if (!shared) {
+      const created: SharedRead = { result: Deferred.makeUnsafe(), fiber: null, callers: 0 };
+      shared = created;
+      inFlight.set(key, created);
+      created.fiber = yield* Effect.forkDetach(
+        slots.withPermits(1)(call).pipe(
+          Effect.onExit((exit) =>
+            Effect.suspend(() => {
+              if (inFlight.get(key) === created) inFlight.delete(key);
+              return Deferred.done(created.result, exit);
+            }),
+          ),
+          Effect.ignore,
+        ),
+        { startImmediately: true },
+      );
+    }
+    const mine = shared;
+    mine.callers += 1;
+    const value = yield* Deferred.await(mine.result).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          mine.callers -= 1;
+          // The last caller left before the answer: nobody needs it, and the slot goes back.
+          if (mine.callers > 0 || mine.fiber === null) return Effect.void;
+          if (inFlight.get(key) === mine) inFlight.delete(key);
+          return Fiber.interrupt(mine.fiber);
+        }),
+      ),
+    );
+    // Each caller decodes and may change its own copy.
+    return joined ? structuredClone(value) : value;
   });
 
   /**

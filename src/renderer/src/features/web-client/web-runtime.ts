@@ -266,7 +266,7 @@ import {
   type RemoteTeamConnectionUpdate,
   type RemoteTeamPeerActions,
 } from "@pokebots/team-client/remote-peer";
-import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
+import { createRemoteLatency, remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { DirectRoomsClient } from "@pokebots/team-client/rooms-client";
 import {
@@ -961,6 +961,8 @@ export function createWebWorkspaceRuntime(
   let connectingHostId: string | null = null;
   let disposed = false;
   let generation = 0;
+  /** What the answers of the open host say about the link. A new host starts without it. */
+  let linkLatency = createRemoteLatency();
   let uploadGeneration = 0;
   const firstScreen = createFirstScreenHold();
   let capabilities: string[] = [];
@@ -1068,7 +1070,8 @@ export function createWebWorkspaceRuntime(
     }
     const requestHostId = lockedHostId;
     const timeoutMs =
-      method === "GET" && path === TEAM_API_ROUTES.me ? 15_000 : remoteWorkspaceReadTimeout(method, path);
+      method === "GET" && path === TEAM_API_ROUTES.me ? 15_000 : remoteWorkspaceReadTimeout(method, path, linkLatency);
+    const sentAt = performance.now();
     const result = await peer.execute({
       id: crypto.randomUUID(),
       type: "request",
@@ -1080,6 +1083,8 @@ export function createWebWorkspaceRuntime(
       ...(largeDownload === undefined ? {} : { largeDownload }),
     });
     if (disposed || generation !== current) throw new Error(currentText().t("webClient.error.hostChanged"));
+    // Only a short read that came back measures the link; its next limit grows with a slow one.
+    if (result.ok && remoteWorkspaceReadTimeout(method, path) !== undefined) linkLatency.record(performance.now() - sentAt);
     const membershipRead = method === "GET" && path === TEAM_API_ROUTES.me;
     // An action can be forbidden while membership remains valid. Confirm access before clearing drafts.
     if (result.status === 403 && !membershipRead && !isIntegrationOperation(path)) {
@@ -1338,6 +1343,7 @@ export function createWebWorkspaceRuntime(
       await peer.cancelUpload().catch(() => undefined);
       await discardCompletedDrafts(hostForCleanup);
       generation += 1;
+      linkLatency = createRemoteLatency();
       // The held requests were for this host: they fail now, not after the hold.
       firstScreen.clear();
       await releaseLiveView();
