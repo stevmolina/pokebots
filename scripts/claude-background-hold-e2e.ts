@@ -413,6 +413,24 @@ try {
   // #6557: a second agent's turn ends after the task ended and before the CLI's own answer.
   const worker = resumed?.pid;
   assert.ok(worker, "The resumed process has no pid.");
+  const followUp = await runCauseEffect(
+    agents.sendMessage({ agentId: agent.id, text: "Answer this question without background work." }),
+  );
+  const followUpId = followUp.deliveries[0]?.id;
+  assert.ok(followUpId, "No delivery for the follow-up.");
+  await waitFor(
+    "the same chat to answer before the task ends",
+    async () =>
+      mailbox.getDelivery(followUpId)?.delivery.status === "completed" &&
+      (await runCauseEffect(agents.readConversation(agent.id))).messages.some(
+        (message) => message.author === "assistant" && message.text === "Done.",
+      ),
+  );
+  step("the same chat answers while the background command still runs", () => {
+    assert.ok(live().includes(worker));
+    assert.equal(starts().length, 2);
+    assert.ok(!entries().some((entry) => entry.pid === worker && entry.event === "task-ended"));
+  });
   const other = await runCauseEffect(
     agents.createAgent({
       name: "Other agent",

@@ -436,6 +436,7 @@ const TURN_STYLE_START = "<openbot_turn_style>";
 export const NATURAL_TURN_REMINDER = [
   TURN_STYLE_START,
   "If you use a tool, first write one plain line: what you understood and check first, not which tool.",
+  "Answer what you can now. Keep chat free. Run long work in the background unless already in a side task.",
   "</openbot_turn_style>",
 ].join("\n");
 
@@ -650,7 +651,11 @@ export function developerInstructions(
           "Never say that you cannot add, connect, or use a saved MCP server before you test it. When its tools are missing or fail with an authorization, sign-in, or client registration error, or the user asks to add or connect it, describe and call openbot.test_mcp_server with the server name (openbot.list_mcp_servers gives the names): OpenBot then shows a Sign in card in this chat, also on the phone. Do not send the user to /mcp or Server settings to sign in. When the server connects other apps, such as Composio, use its own connect tool after the sign-in (for Composio, COMPOSIO_MANAGE_CONNECTIONS) and give the user the link that it returns.",
         ]
       : []),
-    `For a new session of long, independent work, default to openbot.start_task with a short title and full brief, unless the user asks for a fresh chat. Poll builds, deploys and other jobs up to ~15 minutes at growing intervals; ${longJobStart()}. For longer waits, use openbot.await_event, say what you wait for and end the turn. Schedule timed or repeated requests with openbot.create_routine, or external events with openbot.create_webhook_routine. If unsure or a handoff repeats, offer a routine in one sentence. Use only OpenBot scheduling, which users can see and stop; report its failures. Give times in the user's timezone.`,
+    "Answer independent questions and follow-ups before waiting. In chat, launch long independent work once with openbot.start_agent_task (full brief, result returns here). In a side task, do the work through completion.",
+    agent.provider === "claude"
+      ? "In chat, start long commands, CI watches and deploy checks with Bash run_in_background=true. Never block chat with sleep, polling or TaskOutput. Finish other requests, then end the turn. Resume on notification."
+      : `For long commands, ${longJobStart()}. Monitor in a side task, never poll in chat. End the chat turn after answering other requests.`,
+    "Over 15 min use openbot.await_event, say why and end the turn. Offer routines for repeats. Schedule only via openbot.create_routine or openbot.create_webhook_routine. Report failures. Use the user's timezone.",
     // A background task wakes Claude with the CLI's own prompt, which does not name the no-update tool, so
     // each wake of a watched job wrote a status line that the user had to read (#11090). Only the Claude
     // client tells the lifecycle which turns a wake continues, so other providers do not get this line.
