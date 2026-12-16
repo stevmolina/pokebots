@@ -1,4 +1,6 @@
 import { attachmentMimeTypeForName, playableMediaKind } from "@pokebots/contracts/attachment-files";
+import { CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT } from "@pokebots/contracts/chat-preview";
+import { isHtmlPageFile } from "@pokebots/contracts/chat-visual";
 import { type AttachmentSummary, canPreviewAttachment } from "@pokebots/contracts/ipc";
 import {
   AudioLines,
@@ -13,9 +15,10 @@ import {
   RefreshCw,
   Square,
 } from "@pokebots/ui";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { attachmentReferenceTone } from "./AttachmentReference";
+import { CodePreview } from "./CodePreview";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
 
@@ -32,6 +35,12 @@ export interface AttachmentMediaSource {
    * agent to make.
    */
   load(attachment: AttachmentSummary, limit?: "thumbnail" | "generated"): Promise<boolean>;
+  /**
+   * Reads the UTF-8 HTML source of an HTML attachment for isolated static inline preview (`srcdoc`
+   * with no scripts or network loads), without creating a same-origin blob URL. Resolves null when
+   * the file cannot be read or exceeds the inline preview limit.
+   */
+  readHtml?(attachment: AttachmentSummary): Promise<string | null>;
   /** An image up to this size loads when its card shows. */
   thumbnailLimit: number;
   /** A generated image up to this size loads when its message shows. */
@@ -39,6 +48,47 @@ export interface AttachmentMediaSource {
   /** Audio or video up to this size loads on a click. Above it, the card offers only the download. */
   mediaLimit: number;
 }
+
+/** In-memory LRU cache of decoded HTML attachment sources so virtualized chat scrolling stays instant. */
+const HTML_CACHE_MAX_ENTRIES = 24;
+const HTML_CACHE_MAX_CHARS = 4_000_000;
+const htmlPreviewCache = new Map<string, string>();
+let htmlPreviewCacheChars = 0;
+
+function readCachedHtml(key: string): string | undefined {
+  const cached = htmlPreviewCache.get(key);
+  if (cached === undefined) return undefined;
+  htmlPreviewCache.delete(key);
+  htmlPreviewCache.set(key, cached);
+  return cached;
+}
+
+function storeCachedHtml(key: string, html: string): void {
+  const previous = htmlPreviewCache.get(key);
+  if (previous !== undefined) {
+    htmlPreviewCacheChars -= previous.length;
+    htmlPreviewCache.delete(key);
+  }
+  htmlPreviewCache.set(key, html);
+  htmlPreviewCacheChars += html.length;
+  for (const [oldKey, oldHtml] of htmlPreviewCache) {
+    if (htmlPreviewCache.size <= HTML_CACHE_MAX_ENTRIES && htmlPreviewCacheChars <= HTML_CACHE_MAX_CHARS) break;
+    if (oldKey === key) break;
+    htmlPreviewCache.delete(oldKey);
+    htmlPreviewCacheChars -= oldHtml.length;
+  }
+}
+
+function htmlCacheKey(attachment: AttachmentSummary): string {
+  return attachment.previewUrl ? `url:${attachment.previewUrl}` : `id:${attachment.id}:${attachment.size}`;
+}
+
+export function isInlineHtmlAttachment(attachment: Pick<AttachmentSummary, "name" | "mimeType" | "size">): boolean {
+  const mimeType = attachment.mimeType || attachmentMimeTypeForName(attachment.name);
+  return isHtmlPageFile({ name: attachment.name, mimeType }) && attachment.size <= CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT;
+}
+
+const noopOpenLink = () => undefined;
 
 /** The download of an attachment from a joined server, from the click until the file arrives. */
 export type AttachmentDownloadState = { phase: "downloading"; received: number; total: number } | { phase: "failed" };
@@ -62,6 +112,8 @@ export function AttachmentCards(props: {
   /** `origin` is the clicked card, for a viewer that zooms out of it. */
   onPreview: (attachment: AttachmentSummary, origin: HTMLElement) => void;
   onAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
+  /** Opens external links clicked inside an inline HTML attachment preview. */
+  onOpenLink?: ((url: string) => void) | undefined;
 }) {
   const { t, format } = useText();
   // An image whose preview does not load was deleted from the host, or never arrived. The card
@@ -72,6 +124,75 @@ export function AttachmentCards(props: {
   const isMissing = (attachment: AttachmentSummary) => missing().has(attachment.id);
   const markMissing = (attachment: AttachmentSummary) => setMissing((current) => new Set(current).add(attachment.id));
   const [loadingMedia, setLoadingMedia] = createSignal<ReadonlySet<string>>(new Set());
+  // Loaded HTML source for inline static preview, keyed by attachment id. Failed loads stay absent
+  // so the attachment falls back cleanly to the file card.
+  const [htmlSources, setHtmlSources] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const [htmlFailed, setHtmlFailed] = createSignal<ReadonlySet<string>>(new Set());
+  const htmlLoading = new Set<string>();
+  const canLoadHtml = (attachment: AttachmentSummary) =>
+    !isMissing(attachment) &&
+    !htmlFailed().has(attachment.id) &&
+    isInlineHtmlAttachment(attachment) &&
+    (Boolean(attachment.previewUrl) || Boolean(props.mediaSource?.readHtml));
+  const htmlSourceFor = (attachment: AttachmentSummary) =>
+    htmlSources().get(attachment.id) ??
+    (canLoadHtml(attachment) ? readCachedHtml(htmlCacheKey(attachment)) : undefined);
+  const showsHtmlPreview = (attachment: AttachmentSummary) =>
+    !isMissing(attachment) && Boolean(htmlSourceFor(attachment));
+  const markHtmlFailed = (attachment: AttachmentSummary) =>
+    setHtmlFailed((current) => new Set(current).add(attachment.id));
+
+  createEffect(
+    () => ({ attachments: props.attachments, readHtml: props.mediaSource?.readHtml }),
+    ({ attachments, readHtml }) => {
+      let active = true;
+      for (const attachment of attachments) {
+        if (!isInlineHtmlAttachment(attachment)) continue;
+        if (missing().has(attachment.id) || htmlFailed().has(attachment.id)) continue;
+        const key = htmlCacheKey(attachment);
+        const cached = readCachedHtml(key);
+        if (cached !== undefined) {
+          if (!htmlSources().has(attachment.id)) {
+            setHtmlSources((current) => new Map(current).set(attachment.id, cached));
+          }
+          continue;
+        }
+        if (htmlLoading.has(key)) continue;
+        const loader = attachment.previewUrl
+          ? fetchHtmlPreviewUrl(attachment.previewUrl)
+          : readHtml
+            ? readHtml(attachment).then((html) =>
+                html === null ? { status: "failed" as const } : { status: "ok" as const, html },
+              )
+            : null;
+        if (!loader) continue;
+        htmlLoading.add(key);
+        void loader
+          .then((result) => {
+            if (!active) return;
+            if (result.status === "missing") {
+              markMissing(attachment);
+              return;
+            }
+            if (result.status === "ok" && result.html.trim()) {
+              storeCachedHtml(key, result.html);
+              setHtmlSources((current) => new Map(current).set(attachment.id, result.html));
+              return;
+            }
+            markHtmlFailed(attachment);
+          })
+          .catch(() => {
+            if (active) markHtmlFailed(attachment);
+          })
+          .finally(() => {
+            htmlLoading.delete(key);
+          });
+      }
+      return () => {
+        active = false;
+      };
+    },
+  );
   // Set by the click that loads a file, until the file starts. A kept `autoplay` would start the file
   // again each time its player is made again, as when the host sends the message again.
   const [playRequested, setPlayRequested] = createSignal<ReadonlySet<string>>(new Set());
@@ -196,9 +317,27 @@ export function AttachmentCards(props: {
               class="message-attachment"
               data-media={mediaKind(attachment) ?? undefined}
               data-player={showsVideo(attachment) ? "video" : undefined}
+              data-html-preview={showsHtmlPreview(attachment) ? "true" : undefined}
               data-status={isMissing(attachment) ? "missing" : undefined}
               data-download={download(attachment)?.phase}
             >
+              {/* An HTML attachment renders directly in the isolated static preview, with no duplicate file card. */}
+              <Show when={htmlSourceFor(attachment)}>
+                {(html) => (
+                  <div class="attachment-html-preview" data-attachment-id={attachment.id}>
+                    <CodePreview
+                      block={{ type: "code", code: html(), language: "html", filename: attachment.name }}
+                      kind="html"
+                      onOpenLink={props.onOpenLink ?? noopOpenLink}
+                      onExpand={
+                        canPreviewAttachment(attachment) ? (origin) => props.onPreview(attachment, origin) : undefined
+                      }
+                      onDownload={() => props.onAction(attachment, "download")}
+                      downloadLabel={t("attachment.download", { name: attachment.name })}
+                    />
+                  </div>
+                )}
+              </Show>
               {/* A video shows as a generated video does: only the player. Its row shows during a download. */}
               <Show when={showsVideo(attachment)}>{player()}</Show>
               <Button
@@ -333,6 +472,17 @@ export function fileBadge(attachment: AttachmentSummary): string {
   if (attachment.previewKind === "pdf") return "PDF";
   if (attachment.previewKind === "text") return "TXT";
   return attachment.name.split(".").at(-1)?.slice(0, 4).toUpperCase() || "FILE";
+}
+
+async function fetchHtmlPreviewUrl(
+  url: string,
+): Promise<{ status: "ok"; html: string } | { status: "missing" } | { status: "failed" }> {
+  const response = await fetch(url);
+  if (response.status === 404) return { status: "missing" };
+  if (!response.ok) return { status: "failed" };
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT) return { status: "failed" };
+  return { status: "ok", html: new TextDecoder().decode(buffer) };
 }
 
 function AttachmentFileIcon() {

@@ -163,3 +163,69 @@ export const DownloadFailed: Story = {
   name: "Failed download",
   args: { attachments: [remoteArchive], downloads: downloadsOf({ phase: "failed" }) },
 };
+
+const SYNTHETIC_TIMELINE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #18181b; }
+  .sheet { background: #fbfaf7; border: 1px solid #e4e4e7; border-radius: 14px; padding: 18px 20px; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0f766e; margin: 0 0 6px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  .steps { display: grid; gap: 8px; }
+  .step { display: flex; justify-content: space-between; align-items: center; background: #ffffff; border: 1px solid #eceae4; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #ccfbf1; color: #115e59; }
+</style>
+</head>
+<body>
+  <section class="sheet">
+    <p class="tag">Sprint 14 / Timeline</p>
+    <h2>Launch Milestones</h2>
+    <div class="steps">
+      <div class="step"><span>1. Schema migration verified</span><span class="pill">Done</span></div>
+      <div class="step"><span>2. Desktop and web preview parity</span><span class="pill">Ready</span></div>
+      <div class="step"><span>3. Staged rollout to team workspaces</span><span class="pill">Next</span></div>
+    </div>
+  </section>
+</body>
+</html>`;
+
+/** An attached HTML file auto-previews inline with compact hover/focus/tap controls and no file footer. */
+export const HtmlAttachmentInline: Story = {
+  name: "Inline HTML attachment",
+  args: {
+    attachments: [
+      {
+        id: "attachment-timeline-html",
+        name: "launch-milestones.html",
+        size: SYNTHETIC_TIMELINE_HTML.length,
+        kind: "file",
+        mimeType: "text/html",
+        previewKind: "text",
+        previewUrl: `data:text/html;charset=utf-8,${encodeURIComponent(SYNTHETIC_TIMELINE_HTML)}`,
+      },
+    ],
+  },
+  render: (storyArgs) => (
+    <div style={{ width: "620px", "max-width": "calc(100vw - 32px)" }}>
+      <AttachmentCards {...storyArgs} />
+    </div>
+  ),
+};
+
+/** An oversized or unreadable HTML attachment falls back cleanly to the file card. */
+export const HtmlAttachmentFallback: Story = {
+  name: "HTML attachment fallback to file card",
+  args: {
+    attachments: [
+      {
+        ...compactFile,
+        id: "attachment-oversized-html",
+        name: "full-archive-export.html",
+        size: 3 * 1024 * 1024,
+        previewUrl: null,
+      },
+    ],
+  },
+};

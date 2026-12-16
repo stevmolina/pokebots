@@ -492,3 +492,81 @@ export const NamedImageFiles: Story = {
   },
   render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
 };
+
+const SYNTHETIC_BRIEF_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1c1917; }
+  .card { background: #f8f7f3; border: 1px solid #e7e5de; border-radius: 14px; padding: 20px 22px; }
+  .eyebrow { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: #1f513b; margin: 0 0 8px; }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.25; }
+  .lead { margin: 0 0 16px; font-size: 14px; color: #57534e; line-height: 1.5; }
+  .callout { background: #14362b; color: #f8faf9; border-radius: 10px; padding: 14px 16px; font-size: 14px; font-weight: 500; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid #e7e5de; }
+  .stat { background: #ffffff; border: 1px solid #eceae2; border-radius: 10px; padding: 10px 12px; }
+  .stat strong { display: block; font-size: 18px; color: #14362b; }
+  .stat span { font-size: 12px; color: #78716c; }
+</style>
+</head>
+<body>
+  <article class="card">
+    <p class="eyebrow">Q4 Launch / Release Brief</p>
+    <h1>Mobile Sync Rollout Readiness</h1>
+    <p class="lead">Three services passed canary checks with zero regressions across desktop and phone clients.</p>
+    <div class="callout">Go decision: promote build 2.14 to 100% after the afternoon telemetry window closes.</div>
+    <div class="grid">
+      <div class="stat"><strong>99.94%</strong><span>Sync success</span></div>
+      <div class="stat"><strong>142 ms</strong><span>Median latency</span></div>
+      <div class="stat"><strong>0</strong><span>Blocker bugs</span></div>
+    </div>
+  </article>
+</body>
+</html>`;
+
+/** A fenced html block renders directly without app-added padding, frame, or white background. */
+export const MinimalHtmlPreview: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "minimal-html-preview",
+      body: [
+        "Here is the rollout summary for today's review:",
+        "",
+        "```html",
+        SYNTHETIC_BRIEF_HTML,
+        "```",
+        "",
+        "Hover, tab, or tap the card to inspect code, copy, or expand.",
+      ].join("\n"),
+      status: undefined,
+      attachments: [],
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="640px" />,
+};
+
+/** An attached HTML file auto-previews inline with no redundant file card underneath. */
+export const HtmlAttachmentInline: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "html-attachment-inline",
+      body: "",
+      status: undefined,
+      attachments: [
+        {
+          id: "att-synthetic-brief",
+          name: "rollout-brief.html",
+          size: SYNTHETIC_BRIEF_HTML.length,
+          kind: "file",
+          mimeType: "text/html",
+          previewKind: "text",
+          previewUrl: `data:text/html;charset=utf-8,${encodeURIComponent(SYNTHETIC_BRIEF_HTML)}`,
+        },
+      ],
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="640px" />,
+};

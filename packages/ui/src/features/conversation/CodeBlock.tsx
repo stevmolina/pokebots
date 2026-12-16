@@ -232,6 +232,7 @@ export function CodeBlock(props: {
             size="xs"
             class="message-code-copy"
             aria-label={copied() ? t("chat.code.copied") : t("chat.code.copy")}
+            title={copied() ? t("chat.code.copied") : t("chat.code.copy")}
             onClick={() => void copy()}
           >
             <span class="message-code-copy-icons" aria-hidden="true">

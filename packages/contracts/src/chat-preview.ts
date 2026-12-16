@@ -37,21 +37,33 @@ export const CHAT_HTML_PREVIEW_POLICY = [
   "base-uri 'none'",
 ].join("; ");
 
+/** Maximum size in bytes of an HTML attachment that auto-previews inline in chat. */
+export const CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT = 1_000_000;
+
+export interface ChatHtmlPreviewOptions {
+  /**
+   * Color scheme of the host iframe so transparent canvases stay transparent in both light and dark
+   * themes instead of forcing an opaque browser backdrop.
+   */
+  colorScheme?: "light" | "dark";
+}
+
 /**
- * The HTML of a fenced block as a whole document for a sandboxed iframe. The policy comes first, so
- * it covers everything the agent wrote, also a `<head>` or a second policy of its own: a second
- * policy can only add limits. A link opens in a new window, which the sandbox blocks unless the app
- * opens the link itself.
+ * The HTML of a fenced block or HTML attachment as a whole document for a sandboxed iframe. The
+ * policy comes first, so it covers everything the agent wrote, also a `<head>` or a second policy
+ * of its own: a second policy can only add limits. A link opens in a new window, which the sandbox
+ * blocks unless the app opens the link itself.
  */
-export function chatHtmlPreviewDocument(html: string): string {
+export function chatHtmlPreviewDocument(html: string, options: ChatHtmlPreviewOptions = {}): string {
+  const colorScheme = options.colorScheme === "dark" ? "dark" : "light";
   return [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${CHAT_HTML_PREVIEW_POLICY}">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<base target="_blank">',
-    // A page that sets no colours expects a white page, as in a browser, also in a dark app.
-    "<style>html{color-scheme:light;background:Canvas;color:CanvasText}body{margin:0;padding:12px;font-family:system-ui,sans-serif}</style>",
+    // Keep the frame canvas transparent with no app-added padding so the document owns its design.
+    `<style>html{color-scheme:${colorScheme};background:transparent;color:CanvasText}body{margin:0;padding:0;background:transparent;font-family:system-ui,sans-serif}</style>`,
     "</head><body>",
     html,
     "</body></html>",

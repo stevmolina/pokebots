@@ -7,6 +7,7 @@
 }
 
 /* The same icon size as Copy beside it. */
+.message-preview-action svg,
 .message-preview-expand svg {
   width: var(--openbot-icon-xs);
   height: var(--openbot-icon-xs);
@@ -52,6 +53,10 @@
   background: var(--openbot-bg-sidebar);
 }
 
+.message-preview-body[data-preview-kind="html"] {
+  background: transparent;
+}
+
 .message-preview-body[data-preview-kind="mermaid"] {
   max-height: 420px;
   overflow: auto;
@@ -60,13 +65,15 @@
 }
 
 /* The frame takes the page height that the app measures, up to the height of a code block. The
-   page scrolls inside the frame beyond that. */
+   page scrolls inside the frame beyond that. Its color-scheme matches the document inside so a
+   transparent canvas stays transparent in both light and dark themes. */
 .message-preview-frame {
   width: 100%;
   height: min(var(--message-preview-height, 160px), 420px);
   display: block;
   border: 0;
-  background: var(--openbot-bg-sidebar);
+  background: transparent;
+  color-scheme: dark;
 }
 
 .message-preview-diagram {
@@ -231,15 +238,78 @@
   height: 100%;
 }
 
-/* In the preview, the page or diagram fills the block. Its controls float over the top-right
-   corner as icons and show on hover or keyboard focus. The code view keeps the normal header, and
-   so does any device with a touch screen, where a toolbar that needs hover would stay hidden. */
+:root[data-openbot-color-scheme="light"] .message-preview-frame {
+  color-scheme: light;
+}
+
+/* HTML previews render the document directly with no app-added frame, border, or background.
+   Compact icon controls float over the top-right corner and stay hidden until hover, keyboard
+   focus, or touch tap. */
+.message-preview[data-preview-kind="html"][data-toolbar="floating"] .message-code-block {
+  position: relative;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.message-preview[data-preview-kind="html"][data-toolbar="floating"] .message-code-header {
+  position: absolute;
+  top: var(--openbot-space-2);
+  inset-inline-end: var(--openbot-space-2);
+  z-index: 2;
+  min-height: 0;
+  border-bottom: 0;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1px var(--openbot-border);
+  padding: var(--openbot-space-0-5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.message-preview[data-preview-kind="html"][data-toolbar="floating"]
+  :is(.message-code-heading, .message-code-action-label) {
+  display: none;
+}
+
+.message-preview[data-preview-kind="html"][data-toolbar="floating"] :where(.ui-button).message-code-copy {
+  width: 26px;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.message-preview[data-preview-kind="html"][data-toolbar="floating"] :where(.ui-button).message-code-copy::after {
+  inset: -2px;
+  width: auto;
+  height: auto;
+}
+
+.message-preview[data-preview-kind="html"][data-toolbar="floating"]:has(:focus-visible) .message-code-header,
+.message-preview[data-preview-kind="html"][data-toolbar="floating"][data-controls-open="true"] .message-code-header {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .message-preview[data-preview-kind="html"][data-toolbar="floating"]:hover .message-code-header {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* In a Mermaid preview, the diagram fills the block. Its controls float over the top-right corner
+   as icons and show on hover or keyboard focus. The code view keeps the normal header, and so
+   does any device with a touch screen, where a toolbar that needs hover would stay hidden. */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .message-preview[data-toolbar="floating"] .message-code-block {
+  .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"] .message-code-block {
     position: relative;
   }
 
-  .message-preview[data-toolbar="floating"] .message-code-header {
+  .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"] .message-code-header {
     position: absolute;
     top: var(--openbot-space-2);
     right: var(--openbot-space-2);
@@ -254,11 +324,13 @@
     transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
   }
 
-  .message-preview[data-toolbar="floating"]:is(:hover, :focus-within) .message-code-header {
+  .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"]:is(:hover, :focus-within)
+    .message-code-header {
     opacity: 1;
   }
 
-  .message-preview[data-toolbar="floating"] :is(.message-code-heading, .message-code-action-label) {
+  .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"]
+    :is(.message-code-heading, .message-code-action-label) {
     display: none;
   }
 }
