@@ -59,6 +59,8 @@ interface ChatView {
   waiting: boolean;
   unread: boolean;
   active: boolean;
+  /** Expansion state of a bot row whose conversation tree toggles on click. Undefined when it has no tree. */
+  treeExpanded?: boolean | undefined;
   /** The words a screen reader reads after the name and the preview, such as the state. */
   extraLabel: string;
   /** When the last message came, as the phone list shows it at the end of the row. */
@@ -145,10 +147,24 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: ()
       return wait() !== undefined;
     },
     get unread() {
-      return state()?.kind === "unread" || (props.threadLanes?.unreadAgentIds.has(agent().id) ?? false);
+      const id = agent().id;
+      const openSideId = props.agentThreads?.openId(id);
+      return (
+        state()?.kind === "unread" ||
+        (props.threadLanes?.unreadAgentIds.has(id) ?? false) ||
+        (props.unreadAgentIds?.has(id) ?? false) ||
+        (props.agentThreads?.threads(id).some((thread) => (thread.unread ?? 0) > 0 && thread.id !== openSideId) ??
+          false)
+      );
     },
     get active() {
       return chatsOnScreen() && !elsewhere() && props.activeAgentId === agent().id;
+    },
+    get treeExpanded() {
+      const id = agent().id;
+      const inTree = tree() && !props.compact && !props.largeTitle && props.agentThreads !== undefined;
+      if (!inTree || (props.agentThreads?.threads(id).length ?? 0) === 0) return undefined;
+      return agentTreeThreadsOpen(id);
     },
     get extraLabel() {
       return wait() ? "" : stateLabel();
@@ -349,6 +365,7 @@ function SidebarChatView(viewProps: {
         ]}
         aria-label={label()}
         aria-current={view.active ? "page" : undefined}
+        aria-expanded={view.treeExpanded === undefined ? undefined : view.treeExpanded ? "true" : "false"}
         data-cuelume-navigate=""
         data-sidebar-chat={view.id}
         data-unread={view.unread ? "" : undefined}

@@ -126,10 +126,17 @@ export function SidebarChatNeedsYou(needsProps: { chats: readonly SidebarChatIte
 /** Whether a chat has a reply that the user did not read. */
 function useChatUnread() {
   const { props } = useSidebarScope();
-  return (chat: SidebarChatItem) =>
-    chat.kind === "agent"
-      ? props.agentStates[chat.id]?.kind === "unread" || (props.threadLanes?.unreadAgentIds.has(chat.id) ?? false)
-      : chat.channel.unreadCount > 0;
+  return (chat: SidebarChatItem) => {
+    if (chat.kind !== "agent") return chat.channel.unreadCount > 0;
+    const openSideId = props.agentThreads?.openId(chat.id);
+    return (
+      props.agentStates[chat.id]?.kind === "unread" ||
+      (props.threadLanes?.unreadAgentIds.has(chat.id) ?? false) ||
+      (props.unreadAgentIds?.has(chat.id) ?? false) ||
+      (props.agentThreads?.threads(chat.id).some((thread) => (thread.unread ?? 0) > 0 && thread.id !== openSideId) ??
+        false)
+    );
+  };
 }
 
 /** The body of a group. It is in the DOM while closed, so it opens and closes with the section motion. */

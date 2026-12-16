@@ -18,8 +18,11 @@ import {
   SIDEBAR_DOCK_OPEN_PREFIX,
   type SidebarProps,
   sidebarChatOrderSortsSections,
+  sidebarShelfBotOpenMarker,
   sidebarSnoozeMarker,
   sidebarSnoozes,
+  sidebarThreadsOpenMarker,
+  sidebarTreeOpenMarker,
 } from "./sidebar-types";
 import { createSidebarAnnouncementStore } from "./stores/announcement-store";
 import { createSidebarDataStore } from "./stores/data-store";
@@ -41,35 +44,28 @@ export function createSidebarScope(props: SidebarProps) {
    * after a tap.
    */
   const [pointerInList, setPointerInList] = createSignal(false);
-  /** The agents whose side threads show under their rows. Only this window keeps them. */
-  const [threadsOpenIds, setThreadsOpenIds] = createSignal<ReadonlySet<string>>(new Set());
-  const agentThreadsOpen = (agentId: string) => threadsOpenIds().has(agentId);
-  const toggleAgentThreads = (agentId: string) =>
-    setThreadsOpenIds((current) => {
-      const next = new Set(current);
-      if (!next.delete(agentId)) next.add(agentId);
-      return next;
-    });
+  const collapsedIdSet = createMemo(() => new Set(props.collapsedSectionIds));
+  /** The agents whose side threads show under their rows. Collapsed by default; saved with collapsed sections. */
+  const agentThreadsOpen = (agentId: string) => collapsedIdSet().has(sidebarThreadsOpenMarker(agentId));
+  const toggleAgentThreads = (agentId: string) => props.onToggleSection(sidebarThreadsOpenMarker(agentId));
   /** Shows the sessions of an agent under its row. A row that is open stays open. */
-  const openAgentThreads = (agentId: string) =>
-    setThreadsOpenIds((current) => (current.has(agentId) ? current : new Set(current).add(agentId)));
-  /** The bots of the tree whose sessions are hidden. Bots show their sessions until the user hides them. */
-  const [treeThreadsCollapsedIds, setTreeThreadsCollapsedIds] = createSignal<ReadonlySet<string>>(new Set());
-  const agentTreeThreadsOpen = (agentId: string) => !treeThreadsCollapsedIds().has(agentId);
-  const toggleAgentTreeThreads = (agentId: string) =>
-    setTreeThreadsCollapsedIds((current) => {
-      const next = new Set(current);
-      if (!next.delete(agentId)) next.add(agentId);
-      return next;
-    });
+  const openAgentThreads = (agentId: string) => {
+    const marker = sidebarThreadsOpenMarker(agentId);
+    if (!collapsedIdSet().has(marker)) props.onToggleSection(marker);
+  };
+  /** The bots of the folder tree whose sessions are expanded. Collapsed by default; saved with collapsed sections. */
+  const agentTreeThreadsOpen = (agentId: string) => collapsedIdSet().has(sidebarTreeOpenMarker(agentId));
+  const toggleAgentTreeThreads = (agentId: string) => props.onToggleSection(sidebarTreeOpenMarker(agentId));
   /** Shows the sessions of a bot of the tree. A bot that shows them keeps them. */
-  const openAgentTreeThreads = (agentId: string) =>
-    setTreeThreadsCollapsedIds((current) => {
-      if (!current.has(agentId)) return current;
-      const next = new Set(current);
-      next.delete(agentId);
-      return next;
-    });
+  const openAgentTreeThreads = (agentId: string) => {
+    const marker = sidebarTreeOpenMarker(agentId);
+    if (!collapsedIdSet().has(marker)) props.onToggleSection(marker);
+  };
+  /** The grouped bots of a session shelf whose sessions are expanded. Collapsed by default; saved with collapsed sections. */
+  const shelfBotThreadsOpen = (shelf: string, botId: string) =>
+    collapsedIdSet().has(sidebarShelfBotOpenMarker(shelf, botId));
+  const toggleShelfBotThreads = (shelf: string, botId: string) =>
+    props.onToggleSection(sidebarShelfBotOpenMarker(shelf, botId));
   const {
     assignedSectionId,
     chatIsUnread,
@@ -344,7 +340,9 @@ export function createSidebarScope(props: SidebarProps) {
     agentTreeThreadsOpen,
     openAgentThreads,
     openAgentTreeThreads,
+    shelfBotThreadsOpen,
     toggleAgentTreeThreads,
+    toggleShelfBotThreads,
     assignChatSection,
     assignedSectionId,
     cancelSectionEditor,

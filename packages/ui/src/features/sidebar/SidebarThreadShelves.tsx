@@ -587,16 +587,18 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
 
 /**
  * A bot with multiple sessions in one shelf: one bot row on top, with its sessions hanging on the
- * same branch line used in Folders. Clicking the bot row collapses or expands its sessions.
+ * same branch line used in Folders. Groups start collapsed and expand or collapse only when clicked.
  */
 function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lead: ThreadRow; shelf: SidebarShelf }) {
-  const { props } = useSidebarScope();
+  const { props, shelfBotThreadsOpen, toggleShelfBotThreads } = useSidebarScope();
   const { t } = useText();
   const folderName = useFolderName();
-  const [open, setOpen] = createSignal(true);
   const [showAll, setShowAll] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const lead = () => groupProps.lead;
+  const botId = () => (props.allMachines ? groupProps.group.key : lead().chat.id);
+  const open = () => shelfBotThreadsOpen(groupProps.shelf, botId());
+  const toggleOpen = () => toggleShelfBotThreads(groupProps.shelf, botId());
   const leadMeta = useShelfRowMeta(lead, () => groupProps.shelf);
   const anyUnread = () => groupProps.group.rows.some((row) => row.activity.unread && !row.current);
   const subtitle = () => (open() ? undefined : lead().title);
@@ -622,7 +624,7 @@ function SidebarShelfBotGroup(groupProps: { group: ShelfBotGroup<ThreadRow>; lea
         aria-expanded={open() ? "true" : "false"}
         data-unread={anyUnread() ? "" : undefined}
         data-shelf-chat={`agent:${lead().chat.id}`}
-        onClick={() => setOpen((was) => !was)}
+        onClick={toggleOpen}
       >
         <span class="sidebar-chat-avatar">
           <AgentAvatar agent={lead().chat.agent} motion="idle" />

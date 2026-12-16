@@ -1943,7 +1943,8 @@
 }
 
 /* Keep an expanded bot group header transparent at rest; primitives.css tints ghost[aria-expanded="true"]. */
-.sidebar-chat .sidebar-shelf-bot-head.ui-button[aria-expanded="true"]:not(:hover) {
+.sidebar-chat .sidebar-shelf-bot-head.ui-button[aria-expanded="true"]:not(:hover),
+.sidebar-chat .sidebar-chat-tree.ui-button[aria-expanded="true"]:not(:hover):not(.sidebar-chat-active) {
   background: transparent;
 }
 
