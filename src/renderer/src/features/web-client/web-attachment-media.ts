@@ -1,4 +1,6 @@
 import { attachmentMimeTypeForName, playableMediaKind } from "@pokebots/contracts/attachment-files";
+import { CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT } from "@pokebots/contracts/chat-preview";
+import { isHtmlPageFile } from "@pokebots/contracts/chat-visual";
 import type { AttachmentSummary } from "@pokebots/contracts/ipc";
 import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { MOBILE_ATTACHMENT_BYTES } from "@pokebots/team-client/remote-peer";
@@ -85,12 +87,18 @@ export function createWebAttachmentMedia(
 ): WebAttachmentMedia {
   // Insertion order is the use order: the first entry is the least recently used.
   const entries = new Map<string, Entry>();
+  // Decoded HTML attachments stay as raw bytes + text without creating same-origin object URLs.
+  const htmlEntries = new Map<string, { name: string; bytes: Uint8Array<ArrayBuffer>; html: string }>();
   const [shown, setShown] = createSignal<ReadonlyMap<string, string>>(new Map());
   const loading = new Map<string, Promise<boolean>>();
+  const htmlLoading = new Map<string, Promise<string | null>>();
   const waiting: (() => void)[] = [];
   let active = 0;
   let cachedHost = "";
   let total = 0;
+  let htmlTotal = 0;
+  const HTML_CACHE_MAX_ENTRIES = 16;
+  const HTML_CACHE_MAX_BYTES = 4 * 1024 * 1024;
   // A clear makes every running download stale, so it cannot store a URL that nothing revokes.
   let generation = 0;
   let disposed = false;
@@ -101,8 +109,11 @@ export function createWebAttachmentMedia(
   const clear = () => {
     for (const entry of entries.values()) if (entry.object) urls.revoke(entry.url);
     entries.clear();
+    htmlEntries.clear();
     loading.clear();
+    htmlLoading.clear();
     total = 0;
+    htmlTotal = 0;
     generation += 1;
   };
   /** The files of another host are not shown here, so a host switch drops them. */
@@ -163,11 +174,70 @@ export function createWebAttachmentMedia(
     }
   }
 
+  const storeHtml = (key: string, entry: { name: string; bytes: Uint8Array<ArrayBuffer>; html: string }) => {
+    const previous = htmlEntries.get(key);
+    if (previous) {
+      htmlTotal -= previous.bytes.byteLength;
+      htmlEntries.delete(key);
+    }
+    htmlEntries.set(key, entry);
+    htmlTotal += entry.bytes.byteLength;
+    for (const [oldKey, old] of htmlEntries) {
+      if ((htmlEntries.size <= HTML_CACHE_MAX_ENTRIES && htmlTotal <= HTML_CACHE_MAX_BYTES) || oldKey === key) break;
+      htmlEntries.delete(oldKey);
+      htmlTotal -= old.bytes.byteLength;
+    }
+  };
+
+  async function downloadHtml(attachment: AttachmentSummary, key: string): Promise<string | null> {
+    const started = generation;
+    await slot();
+    try {
+      if (generation !== started) return null;
+      const file = await remote.download(attachment.id);
+      const bytes = base64ToBytes(file.base64);
+      if (bytes.byteLength > CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT || generation !== started) return null;
+      const html = new TextDecoder().decode(bytes);
+      if (!html.trim()) return null;
+      storeHtml(key, { name: attachment.name, bytes, html });
+      return html;
+    } catch {
+      return null;
+    } finally {
+      release();
+    }
+  }
+
   return {
     thumbnailLimit: WEB_THUMBNAIL_BYTES,
     generatedImageLimit: WEB_GENERATED_IMAGE_BYTES,
     mediaLimit: WEB_MEDIA_BYTES,
     url: (id) => (disposed ? undefined : shown().get(`${hostId()}:${id}`)),
+    readHtml(attachment) {
+      if (disposed) return Promise.resolve(null);
+      const host = currentHost();
+      const key = `${host}:${attachment.id}`;
+      const cached = htmlEntries.get(key);
+      if (cached) {
+        htmlEntries.delete(key);
+        htmlEntries.set(key, cached);
+        return Promise.resolve(cached.html);
+      }
+      const running = htmlLoading.get(key);
+      if (running) return running;
+      const mimeType = attachment.mimeType || attachmentMimeTypeForName(attachment.name);
+      if (
+        !isHtmlPageFile({ name: attachment.name, mimeType }) ||
+        attachment.size > CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT
+      ) {
+        return Promise.resolve(null);
+      }
+      const job = downloadHtml(attachment, key).finally(() => {
+        if (htmlLoading.get(key) === job) htmlLoading.delete(key);
+      });
+      htmlLoading.set(key, job);
+      return job;
+    },
     load(attachment, size = "thumbnail") {
       const host = currentHost();
       const key = `${host}:${attachment.id}`;
@@ -195,7 +265,11 @@ export function createWebAttachmentMedia(
       const running = loading.get(key);
       if (running && !(await running)) return null;
       const entry = entries.get(key);
-      return entry ? { name: entry.name, blob: entry.blob } : null;
+      if (entry) return { name: entry.name, blob: entry.blob };
+      const runningHtml = htmlLoading.get(key);
+      if (runningHtml) await runningHtml;
+      const htmlEntry = htmlEntries.get(key);
+      return htmlEntry ? { name: htmlEntry.name, blob: new Blob([htmlEntry.bytes], { type: "text/html" }) } : null;
     },
     keep(attachment, bytes) {
       if (disposed) return;

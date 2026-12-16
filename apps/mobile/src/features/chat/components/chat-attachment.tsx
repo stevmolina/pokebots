@@ -1,5 +1,11 @@
-import { playableMediaKind } from "@pokebots/contracts/attachment-files";
-import { CHAT_VISUAL_PAGE_LIMIT, chatVisualFrameHeight, isChatVisualMimeType } from "@pokebots/contracts/chat-visual";
+import { attachmentMimeTypeForName, playableMediaKind } from "@pokebots/contracts/attachment-files";
+import { CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT } from "@pokebots/contracts/chat-preview";
+import {
+  CHAT_VISUAL_PAGE_LIMIT,
+  chatVisualFrameHeight,
+  isChatVisualMimeType,
+  isHtmlPageFile,
+} from "@pokebots/contracts/chat-visual";
 import type { AttachmentSummary } from "@pokebots/contracts/ipc";
 import { requireOptionalNativeModule } from "expo";
 import { File } from "expo-file-system";
@@ -93,10 +99,71 @@ export function ChatAttachmentView(props: ChatAttachmentProps) {
     attachment.size <= CHAT_VISUAL_PAGE_LIMIT
   )
     return <ChatVisualAttachment {...props} />;
+  const htmlMimeType = attachment.mimeType || attachmentMimeTypeForName(attachment.name);
+  if (
+    !props.visual &&
+    playable &&
+    isHtmlPageFile({ name: attachment.name, mimeType: htmlMimeType }) &&
+    attachment.size <= CHAT_HTML_ATTACHMENT_PREVIEW_LIMIT
+  )
+    return <ChatHtmlAttachment {...props} />;
   return (
     <ChatFileAttachment
       {...props}
       playsAfterDownload={Boolean((chatVideo && kind === "video") || (chatAudio && kind === "audio"))}
+    />
+  );
+}
+
+/**
+ * An attached HTML file rendered inline via the isolated static preview (no scripts or network
+ * loads). Falls back to the file card when the file cannot be read or is empty.
+ */
+function ChatHtmlAttachment(props: ChatAttachmentProps) {
+  const { attachment, serverId } = props;
+  const { t } = useText();
+  const { width } = useWindowDimensions();
+  const file = useMediaFile(serverId, attachment, true);
+  const [page, setPage] = useState<{ uri: string; source: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const uri = file.data;
+    if (!uri) return;
+    let active = true;
+    new File(uri)
+      .text()
+      .then((source) => {
+        if (!active) return;
+        if (source.trim()) setPage({ uri, source });
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [file.data]);
+  if (failed || file.error) return <ChatFileAttachment {...props} />;
+  if (!page)
+    return (
+      <Skeleton
+        isLoading
+        accessible
+        accessibilityLabel={t("mobile.chat.attachment.downloading")}
+        style={{ width: width - 80, height: Math.round((width - 80) / 2), borderRadius: FRAME_RADIUS }}
+      />
+    );
+  return (
+    <ChatCodePreview
+      kind="html"
+      text={page.source}
+      language="html"
+      file={{
+        uri: page.uri,
+        name: attachment.name,
+        mimeType: attachment.mimeType || attachmentMimeTypeForName(attachment.name),
+      }}
     />
   );
 }

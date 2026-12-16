@@ -1386,6 +1386,7 @@ export function ConversationTimeline() {
                                 downloads={attachmentDownloads}
                                 onPreview={(attachment) => void previewAttachment(attachment)}
                                 onAction={attachmentAction}
+                                onOpenLink={(url) => void openExternalMessageUrl(url)}
                               />
                             </div>
                           </Show>

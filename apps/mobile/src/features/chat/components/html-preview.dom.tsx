@@ -12,6 +12,7 @@ interface HtmlPreviewProps {
   topInset?: number;
   bottomInset?: number;
   background: string;
+  colorScheme?: "light" | "dark";
   onOpenLink?: (url: string) => Promise<void>;
   dom?: import("expo/dom").DOMProps;
 }
@@ -32,6 +33,7 @@ export default function HtmlPreview({
   topInset = 0,
   bottomInset = 0,
   background,
+  colorScheme = "light",
   onOpenLink,
 }: HtmlPreviewProps) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -72,12 +74,14 @@ export default function HtmlPreview({
           title={title}
           sandbox=""
           referrerPolicy="no-referrer"
-          srcDoc={chatHtmlPreviewDocument(source)}
+          srcDoc={chatHtmlPreviewDocument(source, { colorScheme })}
           tabIndex={-1}
           style={{
             width: CARD_PAGE_WIDTH,
             height: `${100 / scale}%`,
             border: 0,
+            background: "transparent",
+            colorScheme,
             transform: `scale(${scale})`,
             transformOrigin: "0 0",
           }}
@@ -92,9 +96,9 @@ export default function HtmlPreview({
         title={title}
         sandbox="allow-same-origin"
         referrerPolicy="no-referrer"
-        srcDoc={chatHtmlPreviewDocument(source)}
+        srcDoc={chatHtmlPreviewDocument(source, { colorScheme })}
         onLoad={attachLinks}
-        style={{ flex: 1, width: "100%", height: "100%", border: 0 }}
+        style={{ flex: 1, width: "100%", height: "100%", border: 0, background: "transparent", colorScheme }}
       />
     </div>
   );

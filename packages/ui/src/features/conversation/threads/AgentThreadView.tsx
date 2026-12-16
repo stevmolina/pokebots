@@ -1248,6 +1248,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                               downloads={props.downloads}
                               onPreview={(attachment) => props.onPreview(attachment)}
                               onAction={props.onAttachmentAction}
+                              onOpenLink={props.onOpenLink}
                             />
                           </div>
                         </Show>

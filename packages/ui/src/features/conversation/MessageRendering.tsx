@@ -38,7 +38,12 @@ import {
 } from "solid-js";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { useText } from "../../text";
-import { AttachmentCards, type AttachmentDownloads, type AttachmentMediaSource } from "./AttachmentCards";
+import {
+  AttachmentCards,
+  type AttachmentDownloads,
+  type AttachmentMediaSource,
+  isInlineHtmlAttachment,
+} from "./AttachmentCards";
 import { CodeBlock } from "./CodeBlock";
 import { CodePreview } from "./CodePreview";
 import { ComparisonTable } from "./ComparisonTable";
@@ -483,12 +488,14 @@ export function MessageBody(props: {
       generatedImageShown() || generatedVideoShown() ? props.message.attachments?.[0]?.id : undefined;
     // An image that a person's message names inline also shows as a thumbnail, as a picked image does.
     const showsReferencedImages = props.message.author === "you";
-    // Audio and video play only on their card, so a message that names them keeps the card (#11453).
+    // Audio, video, and inline HTML attachments preview only on their card, so a message that names
+    // them keeps the card (#11453).
     return shownAttachments().filter(
       (attachment) =>
         (!referencedIds.has(attachment.id) ||
           (showsReferencedImages && attachment.kind === "image") ||
-          playableMediaKind(attachment.mimeType || attachmentMimeTypeForName(attachment.name)) !== null) &&
+          playableMediaKind(attachment.mimeType || attachmentMimeTypeForName(attachment.name)) !== null ||
+          isInlineHtmlAttachment(attachment)) &&
         attachment.id !== generatedAttachmentId,
     );
   });
@@ -956,6 +963,7 @@ export function MessageBody(props: {
             downloads={props.downloads}
             onPreview={openAttachment}
             onAction={props.onAttachmentAction}
+            onOpenLink={props.onOpenLink}
           />
         </div>
       </Show>

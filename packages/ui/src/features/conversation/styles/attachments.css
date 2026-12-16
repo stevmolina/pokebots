@@ -346,3 +346,44 @@
   max-width: calc(480px * (var(--media-generation-ratio)));
   border-radius: var(--openbot-radius-lg);
 }
+
+/* An HTML attachment renders directly in the isolated inline preview with no outer frame or
+   redundant file card. The file row comes back while a joined-server download runs or after it
+   fails, or when the inline preview falls back to the file card. */
+.message-attachments-group:has(.message-attachment[data-html-preview="true"]),
+.message-attachments:has(.message-attachment[data-html-preview="true"]) {
+  width: min(100%, var(--message-wide-bubble-width, 720px));
+}
+
+.message-entry .ui-bubble:has(.message-attachment[data-html-preview="true"]) {
+  width: var(--message-wide-bubble-width);
+  max-width: var(--message-wide-bubble-width);
+}
+
+.message-entry .ui-bubble:has(.message-attachment[data-html-preview="true"]) > .ui-bubble-content {
+  width: 100%;
+}
+
+.message-attachment[data-html-preview="true"]:not([data-download]) > :not(.attachment-html-preview) {
+  display: none;
+}
+
+.message-attachment[data-html-preview="true"],
+.message-attachment[data-html-preview="true"]:hover {
+  min-height: 0;
+  row-gap: var(--openbot-space-1-5);
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.message-attachment[data-html-preview="true"]:not([data-download]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.attachment-html-preview {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}

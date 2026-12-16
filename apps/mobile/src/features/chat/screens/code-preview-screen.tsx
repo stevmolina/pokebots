@@ -218,6 +218,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             topInset={headerBottom}
             bottomInset={insets.bottom}
             background={String(background)}
+            colorScheme={theme === "dark" ? "dark" : "light"}
             onOpenLink={async (href) => {
               const url = webLink(href);
               if (url) await Linking.openURL(url);

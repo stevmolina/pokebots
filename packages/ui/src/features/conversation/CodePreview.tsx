@@ -1,5 +1,5 @@
 import { type ChatPreviewKind, chatHtmlPreviewDocument } from "@pokebots/contracts/chat-preview";
-import { Button, Dialog, Maximize2, SlidingTabs } from "@pokebots/ui";
+import { Button, Code, Dialog, Download, Maximize2, SlidingTabs } from "@pokebots/ui";
 import { prefersReducedMotion } from "@pokebots/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Match, onSettled, Show, Switch } from "solid-js";
@@ -16,23 +16,33 @@ import { safeBrowserUrl } from "./RichMessageText";
 
 type DiagramState = { status: "drawing" } | MermaidDiagram;
 type PreviewView = "preview" | "code";
+/** Maximum pointer travel in pixels that still counts as a touch tap rather than a scroll or drag. */
+const TOUCH_TAP_SLOP_PX = 10;
 
 /**
- * A fenced ```html or ```mermaid block: the rendered page or diagram in the code block's frame,
- * with a switch to its code and a larger view. In the preview, these controls float over the corner
- * and show on hover or focus, so the page or diagram fills the block. While the block streams, it shows the code, because
- * half a page or diagram is not worth drawing. A diagram that Mermaid cannot draw stays code, with
- * the reason above it.
+ * A fenced ```html or ```mermaid block, or an inline HTML attachment preview: renders the page or
+ * diagram with a switch to its code and a larger view. For HTML, the rendered document shows
+ * directly with no app-added frame, background, or padding, and compact controls appear on hover,
+ * keyboard focus, or touch tap. While a block streams, it shows the code, because half a page or
+ * diagram is not worth drawing. A diagram that Mermaid cannot draw stays code, with the reason
+ * above it.
  */
 export function CodePreview(props: {
   block: MessageCodeBlock;
   kind: ChatPreviewKind;
   streaming?: boolean;
   onOpenLink: (url: string) => void;
+  /** Optional custom expand handler, such as opening an HTML attachment in the full file preview panel. */
+  onExpand?: ((origin: HTMLElement) => void) | undefined;
+  /** Optional download action, shown only when applicable (for example, an HTML attachment). */
+  onDownload?: (() => void) | undefined;
+  /** Accessible label for the download button. Defaults to the generic download label. */
+  downloadLabel?: string | undefined;
 }) {
   const { t } = useText();
   const [view, setView] = createSignal<PreviewView>("preview");
   const [expanded, setExpanded] = createSignal(false);
+  const [controlsOpen, setControlsOpen] = createSignal(false);
   const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
   const [diagramAttempt, setDiagramAttempt] = createSignal(0);
   let diagramRun = 0;
@@ -76,11 +86,58 @@ export function CodePreview(props: {
     return failure?.status === "invalid" ? failure.message : "";
   };
   const previewable = () => !props.streaming && !diagramFailure();
-  const title = () => (props.kind === "html" ? t("chat.preview.htmlTitle") : t("chat.preview.mermaidTitle"));
+  const isHtml = () => props.kind === "html";
+  const floatingToolbar = () => previewable() && view() === "preview";
+  const title = () =>
+    props.kind === "html" ? (props.block.filename ?? t("chat.preview.htmlTitle")) : t("chat.preview.mermaidTitle");
+  const downloadLabel = () => props.downloadLabel ?? t("common.download");
+
+  // Dismiss touch-toggled controls when tapping outside the preview or pressing Escape.
+  createEffect(
+    () => isHtml() && floatingToolbar() && controlsOpen(),
+    (active) => {
+      if (!active) return;
+      const onOutsidePointerDown = (event: PointerEvent) => {
+        if (event.target instanceof Node && card?.contains(event.target)) return;
+        setControlsOpen(false);
+      };
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setControlsOpen(false);
+      };
+      window.addEventListener("pointerdown", onOutsidePointerDown, true);
+      window.addEventListener("keydown", onKeyDown);
+      return () => {
+        window.removeEventListener("pointerdown", onOutsidePointerDown, true);
+        window.removeEventListener("keydown", onKeyDown);
+      };
+    },
+  );
+
+  const toggleTouchControls = () => {
+    if (!isHtml() || !floatingToolbar()) return;
+    setControlsOpen((open) => !open);
+  };
+
+  const handleExpand = () => {
+    setControlsOpen(false);
+    const origin = card ?? expandButton;
+    if (props.onExpand && origin) {
+      props.onExpand(origin);
+      return;
+    }
+    setExpanded(true);
+  };
+
   const content = (fill: boolean) => (
     <Switch>
       <Match when={props.kind === "html"}>
-        <HtmlPreviewFrame html={props.block.code} title={title()} fill={fill} onOpenLink={props.onOpenLink} />
+        <HtmlPreviewFrame
+          html={props.block.code}
+          title={title()}
+          fill={fill}
+          onOpenLink={props.onOpenLink}
+          onTouchTap={fill ? undefined : toggleTouchControls}
+        />
       </Match>
       <Match when={diagram().status === "drawing"}>
         <p class="message-preview-status" role="status">
@@ -98,7 +155,33 @@ export function CodePreview(props: {
       </Match>
     </Switch>
   );
-  const previewViews = (code: JSX.Element) => (
+
+  const htmlPreviewViews = (code: JSX.Element) => (
+    <div class="message-preview-resize" ref={(element) => (resize = element)}>
+      <div class="ui-sliding-tabs-content-slot message-preview-views" ref={(element) => (views = element)}>
+        <div
+          class="ui-sliding-tabs-content message-preview-view"
+          data-selected={view() === "preview" ? "" : undefined}
+          aria-hidden={view() === "preview" ? undefined : "true"}
+          inert={view() === "preview" ? undefined : true}
+        >
+          <div class="message-preview-body" data-preview-kind={props.kind}>
+            {content(false)}
+          </div>
+        </div>
+        <div
+          class="ui-sliding-tabs-content message-preview-view"
+          data-selected={view() === "code" ? "" : undefined}
+          aria-hidden={view() === "code" ? undefined : "true"}
+          inert={view() === "code" ? undefined : true}
+        >
+          {code}
+        </div>
+      </div>
+    </div>
+  );
+
+  const mermaidPreviewViews = (code: JSX.Element) => (
     <div class="message-preview-resize" ref={(element) => (resize = element)}>
       <SlidingTabs.ContentSlot class="message-preview-views" ref={(element) => (views = element)}>
         <SlidingTabs.Content value="preview" class="message-preview-view">
@@ -141,59 +224,166 @@ export function CodePreview(props: {
     </>
   );
 
-  return (
-    <SlidingTabs.Root
-      ref={card}
-      class="message-preview"
-      data-toolbar={previewable() && view() === "preview" ? "floating" : undefined}
-      value={view()}
-      onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
-    >
-      <CodeBlock
-        block={props.block}
-        streaming={props.streaming}
-        actions={
-          <Show when={previewable()}>
-            <SlidingTabs.List class="message-preview-switch" aria-label={t("chat.preview.switchLabel")}>
-              <SlidingTabs.Trigger value="preview">{t("chat.preview.preview")}</SlidingTabs.Trigger>
-              <SlidingTabs.Trigger value="code">{t("chat.preview.code")}</SlidingTabs.Trigger>
-            </SlidingTabs.List>
-          </Show>
-        }
-        trailingActions={
-          <Show when={previewable()}>
-            <Button
-              ref={expandButton}
-              type="button"
-              variant="ghost"
-              size="xs"
-              class="message-code-copy message-preview-expand"
-              aria-label={t("chat.preview.expandLabel")}
-              title={t("chat.preview.expandLabel")}
-              data-cuelume-open=""
-              onClick={() => setExpanded(true)}
-            >
-              <Maximize2 aria-hidden="true" />
-              <span class="message-code-action-label">{t("chat.preview.expandLabel")}</span>
-            </Button>
-          </Show>
-        }
-        body={previewable() ? previewViews : diagramFailure() ? failedDiagram : undefined}
-      />
-      <Show when={expanded() && previewable()}>
-        <PreviewDialog
-          title={title()}
-          kind={props.kind}
-          origin={() => card}
-          onClosed={() => {
-            setExpanded(false);
-            if (expandButton?.isConnected) expandButton.focus({ preventScroll: true });
-          }}
-        >
-          {content(true)}
-        </PreviewDialog>
+  const trailingActions = (
+    <Show when={previewable()}>
+      <Show when={props.onDownload}>
+        {(download) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            class="message-code-copy message-preview-action"
+            aria-label={downloadLabel()}
+            title={downloadLabel()}
+            onClick={() => download()()}
+          >
+            <Download aria-hidden="true" />
+            <span class="message-code-action-label">{t("common.download")}</span>
+          </Button>
+        )}
       </Show>
-    </SlidingTabs.Root>
+      <Button
+        ref={expandButton}
+        type="button"
+        variant="ghost"
+        size="xs"
+        class="message-code-copy message-preview-expand"
+        aria-label={t("chat.preview.expandLabel")}
+        title={t("chat.preview.expandLabel")}
+        data-cuelume-open=""
+        onClick={handleExpand}
+      >
+        <Maximize2 aria-hidden="true" />
+        <span class="message-code-action-label">{t("chat.preview.expandLabel")}</span>
+      </Button>
+    </Show>
+  );
+
+  const dialog = (
+    <Show when={expanded() && previewable()}>
+      <PreviewDialog
+        title={title()}
+        kind={props.kind}
+        origin={() => card}
+        onClosed={() => {
+          setExpanded(false);
+          if (expandButton?.isConnected) expandButton.focus({ preventScroll: true });
+        }}
+      >
+        {content(true)}
+      </PreviewDialog>
+    </Show>
+  );
+
+  // Track touch taps on the outer container in case the user taps outside the iframe document.
+  let containerTouch: { id: number; x: number; y: number } | undefined;
+  const onContainerPointerDown = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") return;
+    if (event.target instanceof Element && event.target.closest(".message-code-header")) return;
+    containerTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+  const onContainerPointerUp = (event: PointerEvent) => {
+    if (!containerTouch || event.pointerId !== containerTouch.id) return;
+    const distance = Math.hypot(event.clientX - containerTouch.x, event.clientY - containerTouch.y);
+    containerTouch = undefined;
+    if (distance < TOUCH_TAP_SLOP_PX) toggleTouchControls();
+  };
+  const onContainerPointerCancel = () => {
+    containerTouch = undefined;
+  };
+  const onContainerPointerLeave = (event: PointerEvent) => {
+    if (event.pointerType === "mouse" && controlsOpen()) setControlsOpen(false);
+  };
+
+  return (
+    <Show
+      when={isHtml()}
+      fallback={
+        <SlidingTabs.Root
+          ref={card}
+          class="message-preview"
+          data-preview-kind={props.kind}
+          data-toolbar={floatingToolbar() ? "floating" : undefined}
+          value={view()}
+          onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
+        >
+          <CodeBlock
+            block={props.block}
+            streaming={props.streaming}
+            actions={
+              <Show when={previewable()}>
+                <SlidingTabs.List class="message-preview-switch" aria-label={t("chat.preview.switchLabel")}>
+                  <SlidingTabs.Trigger value="preview">{t("chat.preview.preview")}</SlidingTabs.Trigger>
+                  <SlidingTabs.Trigger value="code">{t("chat.preview.code")}</SlidingTabs.Trigger>
+                </SlidingTabs.List>
+              </Show>
+            }
+            trailingActions={trailingActions}
+            body={previewable() ? mermaidPreviewViews : diagramFailure() ? failedDiagram : undefined}
+          />
+          {dialog}
+        </SlidingTabs.Root>
+      }
+    >
+      <div
+        ref={(element) => (card = element)}
+        class="message-preview"
+        data-preview-kind="html"
+        data-toolbar={floatingToolbar() ? "floating" : undefined}
+        data-controls-open={floatingToolbar() && controlsOpen() ? "true" : undefined}
+        onPointerDown={onContainerPointerDown}
+        onPointerUp={onContainerPointerUp}
+        onPointerCancel={onContainerPointerCancel}
+        onPointerLeave={onContainerPointerLeave}
+      >
+        <CodeBlock
+          block={props.block}
+          streaming={props.streaming}
+          actions={
+            <Show when={previewable()}>
+              <Show
+                when={view() === "preview"}
+                fallback={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    class="message-code-copy message-preview-toggle"
+                    aria-label={t("chat.preview.preview")}
+                    title={t("chat.preview.preview")}
+                    onClick={() => {
+                      setControlsOpen(false);
+                      setView("preview");
+                    }}
+                  >
+                    {t("chat.preview.preview")}
+                  </Button>
+                }
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  class="message-code-copy message-preview-action"
+                  aria-label={t("chat.preview.code")}
+                  title={t("chat.preview.code")}
+                  onClick={() => {
+                    setControlsOpen(false);
+                    setView("code");
+                  }}
+                >
+                  <Code aria-hidden="true" />
+                  <span class="message-code-action-label">{t("chat.preview.code")}</span>
+                </Button>
+              </Show>
+            </Show>
+          }
+          trailingActions={trailingActions}
+          body={previewable() ? htmlPreviewViews : undefined}
+        />
+        {dialog}
+      </div>
+    </Show>
   );
 }
 
@@ -319,20 +509,39 @@ function PreviewDialog(props: {
 /**
  * Agent HTML in a sandboxed frame. Without `allow-scripts` nothing in the page runs, and the page
  * policy blocks every request, so the page can only draw itself. `allow-same-origin` is safe
- * without scripts, and it lets the app read the page height and open its links in the browser.
+ * without scripts, and it lets the app read the page height, open its links in the browser, and
+ * toggle floating controls on touch tap.
  */
-function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; onOpenLink: (url: string) => void }) {
+function HtmlPreviewFrame(props: {
+  html: string;
+  title: string;
+  fill: boolean;
+  onOpenLink: (url: string) => void;
+  onTouchTap?: (() => void) | undefined;
+}) {
   const [height, setHeight] = createSignal<number>();
   let frame: HTMLIFrameElement | undefined;
+  let bodyObserver: ResizeObserver | undefined;
   const measure = () => {
-    const root = frame?.contentDocument?.documentElement;
-    if (root) setHeight(Math.ceil(root.getBoundingClientRect().height));
+    const page = frame?.contentDocument;
+    const root = page?.documentElement;
+    if (!root) return;
+    const bodyHeight = page.body?.getBoundingClientRect().height ?? 0;
+    const contentHeight = Math.max(root.getBoundingClientRect().height, bodyHeight);
+    const overflowHeight = root.scrollHeight > (frame?.clientHeight ?? 0) ? root.scrollHeight : 0;
+    const next = Math.ceil(Math.max(contentHeight, overflowHeight));
+    if (next > 0) setHeight(next);
+  };
+  const findLink = (event: Event): Element | undefined => {
+    const page = frame?.contentDocument;
+    if (!page) return undefined;
+    const path = event.composedPath();
+    return [...page.querySelectorAll("a, area")].find((anchor) => path.includes(anchor));
   };
   const openLink = (event: MouseEvent) => {
     const page = frame?.contentDocument;
     if (!page) return;
-    const path = event.composedPath();
-    const link = [...page.querySelectorAll("a, area")].find((anchor) => path.includes(anchor));
+    const link = findLink(event);
     if (!link) return;
     event.preventDefault();
     const href = link.getAttribute("href") ?? "";
@@ -347,7 +556,10 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     // The page reflows when the message gets narrower or wider.
     const observer = new ResizeObserver(measure);
     if (frame) observer.observe(frame);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      bodyObserver?.disconnect();
+    };
   });
   return (
     <iframe
@@ -356,11 +568,34 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
       title={props.title}
       sandbox="allow-same-origin"
       referrerpolicy="no-referrer"
-      srcdoc={chatHtmlPreviewDocument(props.html)}
+      srcdoc={chatHtmlPreviewDocument(props.html, { colorScheme: documentColorScheme() })}
       style={props.fill || height() === undefined ? undefined : `--message-preview-height: ${height()}px`}
       onLoad={() => {
         measure();
-        frame?.contentDocument?.addEventListener("click", openLink);
+        const page = frame?.contentDocument;
+        if (!page) return;
+        bodyObserver?.disconnect();
+        if (page.body) {
+          bodyObserver = new ResizeObserver(measure);
+          bodyObserver.observe(page.body);
+        }
+        page.addEventListener("click", openLink);
+        if (props.onTouchTap) {
+          let touchStart: { id: number; x: number; y: number } | undefined;
+          page.addEventListener("pointerdown", (event) => {
+            if (event.pointerType !== "touch" || findLink(event)) return;
+            touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          });
+          page.addEventListener("pointerup", (event) => {
+            if (!touchStart || event.pointerId !== touchStart.id) return;
+            const distance = Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y);
+            touchStart = undefined;
+            if (distance < TOUCH_TAP_SLOP_PX && !findLink(event)) props.onTouchTap?.();
+          });
+          page.addEventListener("pointercancel", () => {
+            touchStart = undefined;
+          });
+        }
       }}
     />
   );

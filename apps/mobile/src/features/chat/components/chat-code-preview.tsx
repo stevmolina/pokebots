@@ -74,7 +74,9 @@ export const ChatCodePreview = memo(function ChatCodePreview({
   const screen = useWindowDimensions();
   const [width, setWidth] = useState(() => knownCardWidths.get(screen.width) ?? 0);
   const previewHeight = Math.round(width / PREVIEW_ASPECT);
-  const title = kind === "html" ? t("mobile.chat.preview.htmlTitle") : t("mobile.chat.preview.mermaidTitle");
+  const title =
+    file?.name ?? (kind === "html" ? t("mobile.chat.preview.htmlTitle") : t("mobile.chat.preview.mermaidTitle"));
+  const minimalHtml = kind === "html" && !streaming;
   const lineCount = text.split("\n").length;
   const Icon = kind === "html" ? CodeXml : Workflow;
   return (
@@ -85,9 +87,9 @@ export const ChatCodePreview = memo(function ChatCodePreview({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={{ width: screen.width - CARD_SIDE_SPACE, maxWidth: "100%" }}
-      // The picture fills the card inside its 1-point border.
+      // The picture fills the card inside its border (or full width for frameless HTML previews).
       onLayout={(event) => {
-        const inner = Math.round(event.nativeEvent.layout.width) - 2;
+        const inner = Math.round(event.nativeEvent.layout.width) - (minimalHtml ? 0 : 2);
         if (inner > 0) knownCardWidths.set(screen.width, inner);
         setWidth(inner);
       }}
@@ -98,10 +100,12 @@ export const ChatCodePreview = memo(function ChatCodePreview({
       }}
     >
       <Animated.View
-        className={`overflow-hidden border ${tone ? "" : "border-separator bg-control/50"}`}
+        className={
+          minimalHtml ? "overflow-hidden" : `overflow-hidden border ${tone ? "" : "border-separator bg-control/50"}`
+        }
         style={{
-          ...line,
-          backgroundColor: tone?.panel,
+          ...(minimalHtml ? undefined : line),
+          backgroundColor: minimalHtml ? "transparent" : tone?.panel,
           borderRadius: 18,
           borderCurve: "continuous",
           transform: [{ scale: pressed && !reducedMotion ? 0.97 : 1 }],
@@ -110,31 +114,33 @@ export const ChatCodePreview = memo(function ChatCodePreview({
           transitionTimingFunction: PRESS_EASING,
         }}
       >
-        <View
-          className={`flex-row items-center gap-2.5 border-b px-3 py-2.5 ${tone ? "" : "border-separator"}`}
-          style={line}
-        >
-          <Icon size={18} color={String(foreground)} />
-          <View className="min-w-0 shrink grow flex-row items-baseline gap-2">
-            <Typography.Paragraph
-              type="body-sm"
-              className="shrink font-semibold text-foreground"
-              numberOfLines={1}
-              style={tone ? { color: tone.foreground } : undefined}
-            >
-              {title}
-            </Typography.Paragraph>
-            <Typography.Paragraph
-              type="body-xs"
-              className="text-muted"
-              numberOfLines={1}
-              style={tone ? { color: tone.muted } : undefined}
-            >
-              {t("mobile.chat.preview.lines", { count: lineCount })}
-            </Typography.Paragraph>
+        {minimalHtml ? null : (
+          <View
+            className={`flex-row items-center gap-2.5 border-b px-3 py-2.5 ${tone ? "" : "border-separator"}`}
+            style={line}
+          >
+            <Icon size={18} color={String(foreground)} />
+            <View className="min-w-0 shrink grow flex-row items-baseline gap-2">
+              <Typography.Paragraph
+                type="body-sm"
+                className="shrink font-semibold text-foreground"
+                numberOfLines={1}
+                style={tone ? { color: tone.foreground } : undefined}
+              >
+                {title}
+              </Typography.Paragraph>
+              <Typography.Paragraph
+                type="body-xs"
+                className="text-muted"
+                numberOfLines={1}
+                style={tone ? { color: tone.muted } : undefined}
+              >
+                {t("mobile.chat.preview.lines", { count: lineCount })}
+              </Typography.Paragraph>
+            </View>
+            <ChevronRight size={18} color={String(muted)} style={MIRROR_IN_RTL} />
           </View>
-          <ChevronRight size={18} color={String(muted)} style={MIRROR_IN_RTL} />
-        </View>
+        )}
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {streaming ? (
             <CodeExcerpt text={text} color={tone?.muted} />
@@ -185,18 +191,19 @@ function CodeExcerpt({ text, color }: { text: string; color?: string }) {
 
 /** The page at a phone width, scaled down to the card. It takes no touches, so the card opens it. */
 function HtmlCardPreview({ text, title, height }: { text: string; title: string; height: number }) {
-  const background = useThemeColor("background");
+  const { theme } = useUniwind();
   return (
     <View style={{ height }} pointerEvents="none">
       <HtmlPreview
         source={text}
         title={title}
         mode="card"
-        background={String(background)}
+        background="transparent"
+        colorScheme={theme === "dark" ? "dark" : "light"}
         dom={{
           ...expoGoDomOptions,
-          style: { flex: 1 },
-          containerStyle: { flex: 1 },
+          style: { flex: 1, backgroundColor: "transparent" },
+          containerStyle: { flex: 1, backgroundColor: "transparent" },
           pointerEvents: "none",
           scrollEnabled: false,
         }}
