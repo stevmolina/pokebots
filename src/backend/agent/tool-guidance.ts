@@ -92,7 +92,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "publish_site":
     case "replace_site":
     case "delete_site":
-      return "Use these tools for every OpenBot hosting request, in development and production. Never use ChatGPT Sites, the sites:sites-hosting skill, or a *.chatgpt.site address.";
+      return "These tools manage only Pokebots sites. For other hosts use their tools, CLI or SSH. Never use ChatGPT Sites, sites:sites-hosting or *.chatgpt.site.";
     case "create_agent":
     case "update_profile":
     case "update_agents":

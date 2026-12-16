@@ -7,6 +7,8 @@
 //   the Codex session. Each next turn loads the same Codex thread again (archive, unarchive, resume)
 //   with the current MCP servers, and gets no history handoff. Before, each refresh started a new
 //   Codex session, and the agent got the chat as text only.
+// - codex-hosting-instructions-upgrade: a stale adapter gets one handoff with the hosting rule and
+//   the prior chat. The next turn keeps the replacement session.
 // - codex-approval-grant-keeps-session: a tool approval granted in `~/.codex/config.toml` keeps the
 //   Codex session. A revoked approval still replaces it. Before, a grant also replaced it.
 // - antigravity-channel-delta: a channel member on Antigravity gets only the unread channel messages
@@ -17,7 +19,7 @@
 //   stayed with no owner. Each child holds a socket to this check, and the check waits for it to close.
 // `bun scripts/provider-session-reuse-e2e.ts`. Writes .openbot-build/provider-session-reuse-e2e/report.json.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -165,6 +167,7 @@ const answer = (message) => {
   log({
     method: message.method,
     threadId: params.threadId ?? null,
+    ...(message.method === "thread/start" ? { instructions: params.developerInstructions } : {}),
     ...(params.config && params.config.mcp_servers ? { servers: Object.keys(params.config.mcp_servers).sort() } : {}),
     ...(Array.isArray(params.input) ? { text: params.input.map((part) => part.text ?? "").join("") } : {}),
   });
@@ -356,6 +359,7 @@ interface CaseDetails {
   codexSessions?: string[];
   codexRequests?: { method: string; threadId: string | null; servers?: string[] }[];
   turnsHaveHandoff?: boolean[];
+  hostingRule?: string;
   threadStarts?: { afterTurn1: number; afterGrantTurn2: number; afterRevokeTurn3: number; afterPromptTurn4: number };
   prompts?: PromptReport[];
   firstPrompt?: PromptReport;
@@ -724,6 +728,41 @@ try {
     assert.deepEqual(details.turnsHaveHandoff, [false, false, false], "No turn gets a history handoff.");
   });
 
+  await runCase("codex-hosting-instructions-upgrade", "codex", async (profile, details) => {
+    const { agents, store, sqlite } = profile;
+    const agent = await createAgent(agents, "Hosting", "codex");
+    const threadId = store.list().find((a) => a.id === agent.id)?.threadId;
+    assert.ok(threadId);
+    const previous = sessionRows(sqlite, threadId)[0]?.session;
+    assert.ok(previous);
+    // Simulate a manifest from an older adapter. Both fingerprints change across this upgrade.
+    const manifest = join(
+      store.database.userDataPath,
+      "provider-toolsets",
+      createHash("sha256").update(previous).digest("hex"),
+    );
+    const saved = readFileSync(manifest, "utf8");
+    writeFileSync(manifest, saved.replace(/^[^\n]+/, "old-tools old-reload"));
+    const requests = () => entries<{ method: string; instructions?: string; text?: string }>(codexLog);
+    const offset = requests().length;
+    await sendTurn(profile, agent.id, "Publish with Vercel CLI or my VPS.");
+    await sendTurn(profile, agent.id, "Check the result.");
+    const calls = requests().slice(offset);
+    const starts = calls.filter((call) => call.method === "thread/start");
+    assert.equal(starts.length, 1, "Only the first turn after the upgrade needs a new session.");
+    const rule = starts[0]?.instructions?.split("\n").find((line) => line.includes("Pokebots hosting"));
+    assert.ok(rule);
+    assert.match(rule, /user-approved host/);
+    assert.match(rule, /CLI/);
+    assert.match(rule, /SSH/);
+    assert.match(rule, /Pokebots hosting is optional/);
+    details.hostingRule = rule;
+    const turns = calls.filter((call) => call.method === "turn/start");
+    details.turnsHaveHandoff = turns.map((call) => Boolean(call.text?.includes(HANDOFF_START)));
+    assert.deepEqual(details.turnsHaveHandoff, [true, false]);
+    assert.ok(turns[0]?.text?.includes("first-turn"), "The new session gets the prior chat.");
+  });
+
   await runCase("codex-approval-grant-keeps-session", "codex", async (profile, details) => {
     const { agents } = profile;
     const server: McpServerConfig = {
@@ -869,7 +908,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 6 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 7 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
