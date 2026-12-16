@@ -113,9 +113,10 @@ const logger = createOpenBotLogger("thread-lifecycle");
  * its MCP namespaces direct on resume and keeps working, and a new version would replace each Codex
  * session with a handoff. Such a session defers the tools from its next new session.
  * Version 9 adds `image_gen` to those namespaces. Version 10 gives a stdio server its working
- * directory as `cwd`; before, Codex did not get such a server.
+ * directory as `cwd`; before, Codex did not get such a server. Version 11 replaces the old hosting
+ * instruction. Codex ignores new developer instructions on resume, even after a server restart.
  */
-const CODEX_MCP_ADAPTER_VERSION = 10;
+const CODEX_MCP_ADAPTER_VERSION = 11;
 
 /** What a provider other than Codex, or a Codex with no file to read, has in its own files. */
 const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, read: null };
