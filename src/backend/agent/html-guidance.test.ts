@@ -25,16 +25,16 @@ describe("shared inline HTML bot guidance", () => {
   it("guides agents to prefer fenced inline HTML for visual reports while keeping ordinary replies plain text", () => {
     const prompt = developerInstructions(SAMPLE_AGENT, "/tmp/shared", [], "/tmp/auto", DEFAULT_AGENT_DEFAULTS);
     expect(prompt).toContain(
-      "Prefer a fenced html block for visual summaries, dashboards, timelines, mockups, and structured reports when visual layout helps; keep ordinary replies as plain text.",
+      "Prefer fenced html for visual summaries, dashboards, timelines, mockups, and structured reports when helpful; keep ordinary replies plain text",
     );
-    expect(prompt).toContain("inline CSS, inline SVG, and data: URLs, with no scripts or network loads");
+    expect(prompt).toContain("static inline CSS/SVG/data: URLs, no scripts/network");
   });
 
   it("includes matching inline HTML preference in html_render tool guidance", () => {
     const guidance = toolGuidance("openbot", "html_render").join("\n");
     expect(guidance).toContain(
-      "Prefer a fenced ```html block for visual summaries, dashboards, timelines, mockups, and structured reports when visual layout helps, and keep ordinary replies as plain text.",
+      "Prefer fenced ```html for visual summaries, dashboards, timelines, mockups, and structured reports when helpful; use plain text for ordinary replies.",
     );
-    expect(guidance).toContain("renders inline directly without an outer frame");
+    expect(guidance).toContain("frameless inline ```html");
   });
 });

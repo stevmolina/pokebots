@@ -156,8 +156,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "html_render":
     case "html_preview":
       return [
-        "Pokebots renders GitHub-flavored Markdown tables: a header row, a separator row with three or more dashes per column, and one or more data rows. A fenced ```mermaid block shows a diagram. Prefer a fenced ```html block for visual summaries, dashboards, timelines, mockups, and structured reports when visual layout helps, and keep ordinary replies as plain text. A fenced ```html block renders inline directly without an outer frame: inline CSS, inline SVG, and data: URLs only, with no scripts or network loads.",
-        "When a chart, a table, a diagram, an image collage, or a mockup needs scripts or a CDN library, publish a self-contained page with openbot.html_render before your final answer. OpenBot shows it above the answer, so do not announce or repeat it; add only what it does not say.",
+        "Pokebots renders GFM tables, fenced ```mermaid diagrams, and frameless inline ```html (inline CSS/SVG/data: URLs; no scripts/network). Prefer fenced ```html for visual summaries, dashboards, timelines, mockups, and structured reports when helpful; use plain text for ordinary replies.",
+        "Need scripts or CDN libraries? Publish a self-contained page with openbot.html_render before your reply; it shows above it, so do not repeat it.",
       ].join("\n");
     case "set_backdrop":
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
