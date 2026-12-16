@@ -6,7 +6,12 @@ import {
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { THREAD_CARD_OPEN_DELAY } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
-import type { SidebarAgentThreads, SidebarThreadPreferenceUpdate } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type {
+  SidebarAgentState,
+  SidebarAgentThreads,
+  SidebarChatOrder,
+  SidebarThreadPreferenceUpdate,
+} from "@pokebots/ui/features/sidebar/sidebar-types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -195,8 +200,9 @@ describe("SidebarChat bot session preview card", () => {
 
   it("opens the hover preview card while the sessions show under the bot", async () => {
     renderChatSidebar();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy());
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    fireEvent.click(builderRow);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Sidebar compact toggle/i })).toBeTruthy());
     fireEvent.pointerEnter(builderRow);
     await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
     expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Hover card timing");
@@ -206,31 +212,38 @@ describe("SidebarChat bot session preview card", () => {
 describe("SidebarChat session tree in the bot list", () => {
   async function renderFolders(threads: readonly ThreadItem[] = treeThreads) {
     const calls = renderChatSidebar(threads);
-    // Builder is in a folder, which is open at first.
-    await screen.findByRole("list", { name: /Builder/i });
+    // Builder is in a folder, which is open at first, while its conversation tree starts collapsed.
+    await screen.findByRole("button", { name: /Building the sidebar update/i });
     return calls;
   }
   const sessions = () =>
-    [...screen.getByRole("list", { name: /Builder/i }).querySelectorAll(".sidebar-tree-title")].map(
+    [...(screen.queryByRole("list", { name: /Builder/i })?.querySelectorAll(".sidebar-tree-title") ?? [])].map(
       (title) => title.textContent,
     );
 
-  it("shows the three newest sessions under the bot, with no toggle", async () => {
+  it("starts collapsed by default with unread state preserved, and expands the three newest sessions on click", async () => {
     await renderFolders();
 
-    expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
-    expect(screen.queryByRole("button", { name: /Builder/i, expanded: true })).toBeNull();
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    expect(builderRow.getAttribute("aria-expanded")).toBe("false");
+    expect(builderRow.hasAttribute("data-unread")).toBe(true);
+    expect(sessions()).toEqual([]);
+    expect(screen.queryByRole("list", { name: /Builder/i })).toBeNull();
+
+    fireEvent.click(builderRow);
+    await waitFor(() => expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]));
+    expect(builderRow.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /Screenshot pass/ }).hasAttribute("data-unread")).toBe(true);
     expect(screen.getByRole("button", { name: /Sidebar tree/ }).hasAttribute("data-unread")).toBe(false);
   });
 
-  it("hides and shows the sessions of a bot with five sessions when its row is clicked", async () => {
+  it("expands and collapses the sessions of a bot with five sessions when its row is clicked", async () => {
     const { onSelectAgent } = await renderFolders();
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
     const three = ["Sidebar tree", "Screenshot pass", "Thread shelves review"];
 
-    expect(sessions()).toEqual(three);
-    for (const want of [[], three, [], three] as const) {
+    expect(sessions()).toEqual([]);
+    for (const want of [three, [], three, []] as const) {
       fireEvent.click(builderRow);
       await waitFor(() => expect(sessions()).toEqual([...want]));
     }
@@ -238,24 +251,22 @@ describe("SidebarChat session tree in the bot list", () => {
     expect(onSelectAgent.mock.calls.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("hides and shows the sessions of a bot with two sessions when its row is clicked", async () => {
+  it("expands and collapses the sessions of a bot with two sessions when its row is clicked", async () => {
     const calls = await renderFolders(builderThreads);
-    const titles = () =>
-      [...screen.getByRole("list", { name: /Builder/i }).querySelectorAll(".sidebar-tree-title")].map(
-        (title) => title.textContent,
-      );
     const two = ["Sidebar compact toggle", "Hover card timing"];
-    expect(titles()).toEqual(two);
+    expect(sessions()).toEqual([]);
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
-    for (const want of [[], two, [], two] as const) {
+    for (const want of [two, [], two, []] as const) {
       fireEvent.click(builderRow);
-      await waitFor(() => expect(titles()).toEqual([...want]));
+      await waitFor(() => expect(sessions()).toEqual([...want]));
     }
     expect(calls.onSelectAgent).toHaveBeenCalledWith("builder");
   });
 
   it("shows every session from Show more and goes back with Show less", async () => {
     const { onOpenThread } = await renderFolders();
+    fireEvent.click(screen.getByRole("button", { name: /Building the sidebar update/i }));
+    await waitFor(() => expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]));
 
     fireEvent.click(screen.getByRole("button", { name: /Show 2 more/i }));
     await waitFor(() =>
@@ -276,30 +287,31 @@ describe("SidebarChat session tree in the bot list", () => {
     expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
   });
 
-  it("opens the card on hover while the bot sessions show, and while they are hidden", async () => {
+  it("opens the card on hover while the bot sessions are hidden, and while they show", async () => {
     await renderFolders();
     const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
-    expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]);
-    fireEvent.pointerEnter(builderRow);
-    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
-    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Rooms naming pass");
-    fireEvent.pointerLeave(builderRow);
-    fireEvent.click(builderRow);
-    await waitFor(() => expect(sessions()).toEqual([]));
+    expect(sessions()).toEqual([]);
     fireEvent.pointerEnter(builderRow);
     await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
     expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Sidebar tree");
+    fireEvent.pointerLeave(builderRow);
+    fireEvent.click(builderRow);
+    await waitFor(() => expect(sessions()).toEqual(["Sidebar tree", "Screenshot pass", "Thread shelves review"]));
+    fireEvent.pointerEnter(builderRow);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
+    expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Rooms naming pass");
   });
 
-  it("has no chevron on a bot without sessions, which keeps the same row", async () => {
+  it("has no chevron or aria-expanded on a bot without sessions, which keeps the same row", async () => {
     await renderFolders();
 
     expect(screen.queryByRole("button", { name: "Threads of Writer" })).toBeNull();
     expect(screen.queryByRole("list", { name: /Writer/i })).toBeNull();
-    const rows = [/Building the sidebar update/i, /Release notes are ready/i].map((name) =>
-      screen.getByRole("button", { name }),
-    );
-    expect(rows.map((row) => row.classList.contains("sidebar-chat-tree"))).toEqual([true, true]);
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+    const writerRow = screen.getByRole("button", { name: /Release notes are ready/i });
+    expect([builderRow, writerRow].map((row) => row.classList.contains("sidebar-chat-tree"))).toEqual([true, true]);
+    expect(builderRow.getAttribute("aria-expanded")).toBe("false");
+    expect(writerRow.hasAttribute("aria-expanded")).toBe(false);
   });
 });
 
@@ -459,7 +471,7 @@ describe("SidebarChat session shelf headers", () => {
     });
   });
 
-  it("groups multiple sessions of the same bot under one branch tree in a shelf", async () => {
+  it("groups multiple sessions of the same bot under one branch tree in a shelf, collapsed by default", async () => {
     const now = Date.now();
     const onOpen = vi.fn();
     const [firstAgent, secondAgent] = sampleAgents;
@@ -469,98 +481,334 @@ describe("SidebarChat session shelf headers", () => {
       { ...secondAgent, id: "writer", name: "Writer", preview: "Drafting release notes" },
     ];
 
-    render(() => (
-      <StaticI18nProvider locale="en">
-        <Sidebar
-          serverName="Personal"
-          onOpenServerSettings={vi.fn()}
-          agents={groupedAgents}
-          activeAgentId="writer"
-          people={[]}
-          directThreads={[]}
-          activeDirectMemberId={null}
-          agentStates={{}}
-          agentMoods={{}}
-          channels={[]}
-          layout={sampleLayout}
-          collapsedSectionIds={[]}
-          onMutateLayout={vi.fn(async () => undefined)}
-          onToggleSection={vi.fn()}
-          pinnedItems={[]}
-          peopleOrder={[]}
-          onPin={vi.fn()}
-          onUnpin={vi.fn()}
-          onReorderPinned={vi.fn()}
-          onReorderPeople={vi.fn()}
-          onSelectAgent={vi.fn()}
-          onSelectPerson={vi.fn()}
-          onCreateAgent={vi.fn()}
-          onEditAgent={vi.fn()}
-          onDeleteAgent={vi.fn(async () => undefined)}
-          compact={false}
-          onExpand={vi.fn()}
-          onOpenSearch={vi.fn()}
-          onOpenMarketplace={vi.fn()}
-          activeThreads={{
-            main: () => ({ phase: "done", eventAt: now - 5_000, unread: false }),
-            preference: () => ({}),
-            update: vi.fn(),
-            reconnecting: () => false,
-          }}
-          agentThreads={{
-            threads: () => [],
-            openId: (agentId) => (agentId === "writer" ? "side-1" : undefined),
-            load: vi.fn(),
-            onOpen,
-            activity: (agentId) =>
-              agentId === "writer"
-                ? [
-                    {
-                      id: "side-1",
-                      title: "Release notes draft",
-                      activity: { phase: "done", eventAt: now - 2_000, unread: true },
-                    },
-                    {
-                      id: "side-2",
-                      title: "Changelog polish",
-                      activity: { phase: "done", eventAt: now - 8_000, unread: false },
-                    },
-                  ]
-                : [],
-          }}
-          pages={storySidebarPages()}
-        />
-      </StaticI18nProvider>
-    ));
+    render(() => {
+      const [collapsed, setCollapsed] = createSignal<string[]>([]);
+      const toggleSection = (sectionId: string) =>
+        setCollapsed((current) =>
+          current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
+        );
+      return (
+        <StaticI18nProvider locale="en">
+          <Sidebar
+            serverName="Personal"
+            onOpenServerSettings={vi.fn()}
+            agents={groupedAgents}
+            activeAgentId="writer"
+            people={[]}
+            directThreads={[]}
+            activeDirectMemberId={null}
+            agentStates={{}}
+            agentMoods={{}}
+            channels={[]}
+            layout={sampleLayout}
+            collapsedSectionIds={collapsed()}
+            onMutateLayout={vi.fn(async () => undefined)}
+            onToggleSection={toggleSection}
+            pinnedItems={[]}
+            peopleOrder={[]}
+            onPin={vi.fn()}
+            onUnpin={vi.fn()}
+            onReorderPinned={vi.fn()}
+            onReorderPeople={vi.fn()}
+            onSelectAgent={vi.fn()}
+            onSelectPerson={vi.fn()}
+            onCreateAgent={vi.fn()}
+            onEditAgent={vi.fn()}
+            onDeleteAgent={vi.fn(async () => undefined)}
+            compact={false}
+            onExpand={vi.fn()}
+            onOpenSearch={vi.fn()}
+            onOpenMarketplace={vi.fn()}
+            activeThreads={{
+              main: () => ({ phase: "done", eventAt: now - 5_000, unread: false }),
+              preference: () => ({}),
+              update: vi.fn(),
+              reconnecting: () => false,
+            }}
+            agentThreads={{
+              threads: () => [],
+              openId: (agentId) => (agentId === "writer" ? "side-1" : undefined),
+              load: vi.fn(),
+              onOpen,
+              activity: (agentId) =>
+                agentId === "writer"
+                  ? [
+                      {
+                        id: "side-1",
+                        title: "Release notes draft",
+                        activity: { phase: "done", eventAt: now - 2_000, unread: true },
+                      },
+                      {
+                        id: "side-2",
+                        title: "Changelog polish",
+                        activity: { phase: "done", eventAt: now - 8_000, unread: false },
+                      },
+                    ]
+                  : [],
+            }}
+            pages={storySidebarPages()}
+          />
+        </StaticI18nProvider>
+      );
+    });
 
     const doneSection = document.querySelector<HTMLElement>('[data-dock-group="thread-shelf:done"]');
     expect(doneSection).toBeTruthy();
 
-    // Writer has 3 Done sessions (main + 2 side threads), so it renders as one grouped bot with a branch tree.
+    // Writer is the selected bot with 3 Done sessions and still starts collapsed until clicked.
     const groupedBots = doneSection?.querySelectorAll(".sidebar-shelf-bot-group") ?? [];
     expect(groupedBots).toHaveLength(1);
     const botHeader = groupedBots[0]?.querySelector<HTMLButtonElement>(".sidebar-shelf-bot-head");
-    expect(botHeader?.getAttribute("aria-expanded")).toBe("true");
-    const treeSessions = groupedBots[0]?.querySelectorAll(".sidebar-tree-session") ?? [];
-    expect(treeSessions).toHaveLength(3);
+    expect(botHeader?.getAttribute("aria-expanded")).toBe("false");
+    expect(groupedBots[0]?.querySelector(".sidebar-tree-list")).toBeNull();
 
     // Builder has only 1 Done session, so it stays a single flat shelf row.
     expect(doneSection?.querySelectorAll(".sidebar-shelf-row")).toHaveLength(1);
+
+    // Clicking the bot header expands its sessions.
+    if (!botHeader) throw new Error("Bot header missing");
+    fireEvent.click(botHeader);
+    await waitFor(() => expect(botHeader.getAttribute("aria-expanded")).toBe("true"));
+    expect(groupedBots[0]?.querySelectorAll(".sidebar-tree-session")).toHaveLength(3);
 
     // Clicking a grouped session opens that session.
     const releaseButton = await screen.findByRole("button", { name: /^Release notes draft/i });
     fireEvent.click(releaseButton);
     expect(onOpen).toHaveBeenCalledWith("writer", "side-1");
 
-    // Clicking the bot header collapses and re-expands its sessions.
-    if (!botHeader) throw new Error("Bot header missing");
+    // Clicking the bot header again collapses its sessions.
     fireEvent.click(botHeader);
     await waitFor(() => expect(botHeader.getAttribute("aria-expanded")).toBe("false"));
     expect(groupedBots[0]?.querySelector(".sidebar-tree-list")).toBeNull();
+  });
 
-    fireEvent.click(botHeader);
-    await waitFor(() => expect(botHeader.getAttribute("aria-expanded")).toBe("true"));
-    expect(groupedBots[0]?.querySelectorAll(".sidebar-tree-session")).toHaveLength(3);
+  it("keeps bot trees collapsed across hide/reopen, regrouping, refresh, and new unread activity", async () => {
+    const now = Date.now();
+    const [firstAgent, secondAgent] = sampleAgents;
+    if (!firstAgent || !secondAgent) throw new Error("Expected at least two test agents");
+    const bots = [
+      { ...firstAgent, id: "builder", name: "Builder", preview: "Latest build summary" },
+      { ...secondAgent, id: "writer", name: "Writer", preview: "Drafting release notes" },
+    ];
+    const [compact, setCompact] = createSignal(false);
+    const [chatOrder, setChatOrder] = createSignal<SidebarChatOrder>("manual");
+    const [agentStates, setAgentStates] = createSignal<Record<string, SidebarAgentState>>({});
+    const [builderSideCount, setBuilderSideCount] = createSignal(2);
+    const [writerUnread, setWriterUnread] = createSignal(false);
+    const [collapsed, setCollapsed] = createSignal<string[]>([]);
+    const toggleSection = (sectionId: string) =>
+      setCollapsed((current) =>
+        current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
+      );
+
+    const buildThreads = (): SidebarAgentThreads => ({
+      threads: (agentId) => {
+        if (agentId === "builder") {
+          const all: ThreadItem[] = [
+            {
+              id: "b-1",
+              kind: "side",
+              title: "Build pipeline",
+              updatedAt: new Date(now - 2_000).toISOString(),
+              status: { kind: "idle" },
+              unread: 0,
+            },
+            {
+              id: "b-2",
+              kind: "side",
+              title: "Cache check",
+              updatedAt: new Date(now - 4_000).toISOString(),
+              status: { kind: "idle" },
+              unread: 0,
+            },
+          ];
+          return all.slice(0, builderSideCount());
+        }
+        return [
+          {
+            id: "w-1",
+            kind: "side",
+            title: "Release notes draft",
+            updatedAt: new Date(now - 3_000).toISOString(),
+            status: { kind: writerUnread() ? "working" : "idle" },
+            unread: writerUnread() ? 2 : 0,
+          },
+          {
+            id: "w-2",
+            kind: "side",
+            title: "Changelog polish",
+            updatedAt: new Date(now - 6_000).toISOString(),
+            status: { kind: "idle" },
+            unread: 0,
+          },
+        ];
+      },
+      openId: () => undefined,
+      load: vi.fn(),
+      onOpen: vi.fn(),
+      activity: (agentId) => {
+        if (agentId === "builder") {
+          return [
+            {
+              id: "b-1",
+              title: "Build pipeline",
+              activity: { phase: "done" as const, eventAt: now - 2_000, unread: false },
+            },
+            {
+              id: "b-2",
+              title: "Cache check",
+              activity: { phase: "done" as const, eventAt: now - 4_000, unread: false },
+            },
+          ].slice(0, builderSideCount());
+        }
+        return [
+          {
+            id: "w-1",
+            title: "Release notes draft",
+            activity: { phase: "done" as const, eventAt: now - 3_000, unread: writerUnread() },
+          },
+          {
+            id: "w-2",
+            title: "Changelog polish",
+            activity: { phase: "done" as const, eventAt: now - 6_000, unread: false },
+          },
+        ];
+      },
+    });
+
+    const renderView = () =>
+      render(() => (
+        <StaticI18nProvider locale="en">
+          <Sidebar
+            serverName="Personal"
+            onOpenServerSettings={vi.fn()}
+            agents={bots}
+            activeAgentId="builder"
+            people={[]}
+            directThreads={[]}
+            activeDirectMemberId={null}
+            agentStates={agentStates()}
+            agentMoods={{}}
+            channels={[]}
+            layout={sampleLayout}
+            chatOrder={chatOrder()}
+            collapsedSectionIds={collapsed()}
+            onMutateLayout={vi.fn(async () => undefined)}
+            onToggleSection={toggleSection}
+            pinnedItems={[]}
+            peopleOrder={[]}
+            onPin={vi.fn()}
+            onUnpin={vi.fn()}
+            onReorderPinned={vi.fn()}
+            onReorderPeople={vi.fn()}
+            onSelectAgent={vi.fn()}
+            onSelectPerson={vi.fn()}
+            onCreateAgent={vi.fn()}
+            onEditAgent={vi.fn()}
+            onDeleteAgent={vi.fn(async () => undefined)}
+            compact={compact()}
+            onExpand={() => setCompact(false)}
+            onOpenSearch={vi.fn()}
+            onOpenMarketplace={vi.fn()}
+            activeThreads={{
+              main: () => ({ phase: "done", eventAt: now - 5_000, unread: false }),
+              preference: () => ({}),
+              update: vi.fn(),
+              reconnecting: () => false,
+            }}
+            agentThreads={buildThreads()}
+            pages={storySidebarPages()}
+          />
+        </StaticI18nProvider>
+      ));
+
+    const mounted = renderView();
+
+    const shelfHead = (agentId: string) =>
+      document.querySelector<HTMLButtonElement>(
+        `[data-dock-group="thread-shelf:done"] [data-shelf-chat="agent:${agentId}"][aria-expanded]`,
+      );
+    const requireShelfHead = (agentId: string) => {
+      const button = shelfHead(agentId);
+      if (!button) throw new Error(`Missing shelf bot header for ${agentId}`);
+      return button;
+    };
+    const folderRow = (agentId: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-sidebar-chat="agent:${agentId}"][aria-expanded]`);
+    const requireFolderRow = (agentId: string) => {
+      const button = folderRow(agentId);
+      if (!button) throw new Error(`Missing folder bot row for ${agentId}`);
+      return button;
+    };
+    const openLists = () => screen.queryAllByRole("list");
+
+    // 1. Both bots (including selected Builder) start collapsed in shelves and folders.
+    expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(openLists()).toHaveLength(0);
+
+    // 2. Clicking Builder in Done expands only Builder in Done, leaving Writer and folder trees collapsed.
+    fireEvent.click(requireShelfHead("builder"));
+    await waitFor(() => expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("true"));
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("writer").getAttribute("aria-expanded")).toBe("false");
+
+    // 3. Expand Writer in Done too, then close all.
+    fireEvent.click(requireShelfHead("writer"));
+    await waitFor(() => expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("true"));
+    fireEvent.click(requireShelfHead("builder"));
+    fireEvent.click(requireShelfHead("writer"));
+    await waitFor(() => expect(openLists()).toHaveLength(0));
+
+    // 4. Hide and reopen sidebar: all closed trees stay closed.
+    setCompact(true);
+    await waitFor(() => expect(screen.queryByRole("navigation")).toBeNull());
+    setCompact(false);
+    await waitFor(() => expect(shelfHead("builder")).toBeTruthy());
+    expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(openLists()).toHaveLength(0);
+
+    // 5. Regrouping (Builder drops from 3 Done sessions -> 1 flat row -> 3 grouped sessions) keeps it collapsed.
+    setBuilderSideCount(0);
+    await waitFor(() => expect(shelfHead("builder")).toBeNull());
+    setBuilderSideCount(2);
+    await waitFor(() => expect(shelfHead("builder")).toBeTruthy());
+    expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("false");
+
+    // 6. Change grouping order and receive new unread activity: no auto-expansion, unread indicators show.
+    setChatOrder("recent");
+    setWriterUnread(true);
+    setAgentStates({ writer: { kind: "unread", count: 2 } });
+    await waitFor(() => {
+      expect(requireShelfHead("writer").hasAttribute("data-unread")).toBe(true);
+      expect(requireFolderRow("writer").hasAttribute("data-unread")).toBe(true);
+    });
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(openLists()).toHaveLength(0);
+
+    // 7. Explicitly expand Builder in Folders, then hide/reopen and simulate a full refresh (unmount/remount):
+    //    Builder stays expanded while Writer and Done shelf trees remain collapsed.
+    fireEvent.click(requireFolderRow("builder"));
+    await waitFor(() => expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("true"));
+    setCompact(true);
+    await waitFor(() => expect(screen.queryByRole("navigation")).toBeNull());
+    setCompact(false);
+    await waitFor(() => expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("true"));
+    expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+
+    mounted.unmount();
+    renderView();
+    await waitFor(() => expect(requireFolderRow("builder").getAttribute("aria-expanded")).toBe("true"));
+    expect(requireShelfHead("builder").getAttribute("aria-expanded")).toBe("false");
+    expect(requireShelfHead("writer").getAttribute("aria-expanded")).toBe("false");
+    expect(requireFolderRow("writer").getAttribute("aria-expanded")).toBe("false");
   });
 });
 

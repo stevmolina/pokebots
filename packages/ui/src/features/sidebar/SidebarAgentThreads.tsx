@@ -1,9 +1,7 @@
 /**
- * The side threads of one agent in the sidebar, which the interface also calls sessions. The rows of
- * the bot list show the latest few under the bot, and a click on the bot shows all of them. Other
- * rows show none until the pill in their corner opens the list: the threads that need a look first,
- * then the latest others. A longer hover on a row shows all of them in a card beside the sidebar,
- * with a new thread item at the top.
+ * The side threads of one agent in the sidebar, which the interface also calls sessions. Bot trees
+ * start collapsed and expand only when the user clicks the bot row or its toggle. A longer hover on
+ * a row shows all of them in a card beside the sidebar, with a new thread item at the top.
  */
 
 import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
@@ -109,9 +107,9 @@ function InlineThreads(props: {
 }
 
 /**
- * The sessions under a bot row of the list: one flat list, newest first. A closed bot shows its latest
- * few, and a click on the bot shows them all. Titles start where the face of the bot starts, and the
- * age sits at the right edge of the row.
+ * The sessions under a bot row of the list: one flat list, newest first. A bot starts collapsed and
+ * expands its latest sessions only when the user clicks the bot row. Titles start where the face of
+ * the bot starts, and the age sits at the right edge of the row.
  */
 function SessionTree(props: {
   model: SidebarAgentThreadsModel;
@@ -127,42 +125,44 @@ function SessionTree(props: {
   const list = createMemo(() => sidebarTreeSessions({ threads: props.threads, open: props.open, showAll: all() }));
   const shown = () => list().shown;
   return (
-    <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
-      <For each={shown()} keyed={(thread) => thread.id}>
-        {(thread) => {
-          const unread = () => (thread().unread ?? 0) > 0;
-          return (
-            <li>
-              <Button
-                variant="ghost"
-                class="sidebar-tree-session"
-                data-unread={unread() ? "" : undefined}
-                aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
-                onClick={() => props.model.onOpen(props.agentId, thread().id)}
-              >
-                <ThreadTitle class="sidebar-tree-title" title={thread().title} />
-                <ThreadStatusText status={thread().status} unread={thread().unread} />
-                <time class="sidebar-tree-age" datetime={thread().updatedAt}>
-                  {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
-                </time>
-              </Button>
-            </li>
-          );
-        }}
-      </For>
-      <Show when={list().pill}>
-        <li>
-          <Button
-            variant="ghost"
-            class="sidebar-thread-more sidebar-tree-more"
-            aria-expanded={all() ? "true" : "false"}
-            onClick={() => setAll(!all())}
-          >
-            <span>{all() ? t("sidebar.threads.less") : t("sidebar.threads.more", { count: list().hidden })}</span>
-          </Button>
-        </li>
-      </Show>
-    </ul>
+    <Show when={props.open}>
+      <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
+        <For each={shown()} keyed={(thread) => thread.id}>
+          {(thread) => {
+            const unread = () => (thread().unread ?? 0) > 0;
+            return (
+              <li>
+                <Button
+                  variant="ghost"
+                  class="sidebar-tree-session"
+                  data-unread={unread() ? "" : undefined}
+                  aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
+                  onClick={() => props.model.onOpen(props.agentId, thread().id)}
+                >
+                  <ThreadTitle class="sidebar-tree-title" title={thread().title} />
+                  <ThreadStatusText status={thread().status} unread={thread().unread} />
+                  <time class="sidebar-tree-age" datetime={thread().updatedAt}>
+                    {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
+                  </time>
+                </Button>
+              </li>
+            );
+          }}
+        </For>
+        <Show when={list().pill}>
+          <li>
+            <Button
+              variant="ghost"
+              class="sidebar-thread-more sidebar-tree-more"
+              aria-expanded={all() ? "true" : "false"}
+              onClick={() => setAll(!all())}
+            >
+              <span>{all() ? t("sidebar.threads.less") : t("sidebar.threads.more", { count: list().hidden })}</span>
+            </Button>
+          </li>
+        </Show>
+      </ul>
+    </Show>
   );
 }
 

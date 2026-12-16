@@ -62,6 +62,28 @@ export const SIDEBAR_LANE_IDS = {
 export const SIDEBAR_DOCK_OPEN_PREFIX = "dock:open:";
 export const SIDEBAR_DOCK_NONE_ID = "dock:none";
 /**
+ * Bot conversation trees start collapsed. Each expanded tree is saved in `collapsedSectionIds`
+ * under its own colon-prefixed key so it stays distinct from layout section ids:
+ * - `threads:open:<agent id>`: inline thread list under a classic agent row.
+ * - `tree:open:<agent id>`: session tree under a bot row in folders.
+ * - `shelf-bot:open:<shelf>:<bot id>`: grouped bot tree inside a session shelf.
+ */
+export const SIDEBAR_THREADS_OPEN_PREFIX = "threads:open:";
+export const SIDEBAR_TREE_OPEN_PREFIX = "tree:open:";
+export const SIDEBAR_SHELF_BOT_OPEN_PREFIX = "shelf-bot:open:";
+
+export function sidebarThreadsOpenMarker(agentId: string): string {
+  return `${SIDEBAR_THREADS_OPEN_PREFIX}${agentId}`;
+}
+
+export function sidebarTreeOpenMarker(agentId: string): string {
+  return `${SIDEBAR_TREE_OPEN_PREFIX}${agentId}`;
+}
+
+export function sidebarShelfBotOpenMarker(shelf: string, botId: string): string {
+  return `${SIDEBAR_SHELF_BOT_OPEN_PREFIX}${shelf}:${botId}`;
+}
+/**
  * A snoozed agent is saved in `collapsedSectionIds` as `dock:snooze:<agent id>@<until, ms since epoch>`.
  * The snooze ends by itself when the time passes.
  */

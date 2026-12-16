@@ -9,6 +9,7 @@ import { accountUsageProviderRows } from "@pokebots/ui/features/account/account-
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
+import { SidebarToggleButton, SidebarToggleProvider } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import type { SidebarThreadPhase } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import {
   type SidebarActiveThreads,
@@ -688,4 +689,124 @@ export const BigFolderNeedsYou: Story = {
       scout: { kind: "waiting", reason: "question", detail: "Which month should the report cover?" },
     },
   },
+};
+
+const collapsedTreeProjectsId = "66666666-6666-4666-8666-666666666661";
+const collapsedTreeAgents = [
+  ["builder", "Builder", "Sidebar tree update is ready.", 3],
+  ["writer", "Writer", "Release notes draft is ready.", 8],
+  ["designer", "Designer", "Icon spacing looks clean.", 18],
+].map(([id, name, preview, minutes], index) => ({
+  ...requireFixture(STORY_AGENTS[index % STORY_AGENTS.length], "Story agent"),
+  id: String(id),
+  name: String(name),
+  title: "",
+  threadId: `thread-${String(id)}`,
+  avatarSeed: String(id),
+  preview: String(preview),
+  updatedAt: minutesAgo(Number(minutes)),
+}));
+
+const collapsedTreeLayout: SidebarLayoutSnapshot = {
+  revision: 1,
+  sections: [{ id: collapsedTreeProjectsId, name: "Projects" }],
+  order: [SIDEBAR_PEOPLE_SECTION_ID, collapsedTreeProjectsId, SIDEBAR_UNASSIGNED_SECTION_ID],
+  agentAssignments: { builder: collapsedTreeProjectsId, writer: collapsedTreeProjectsId },
+  agentOrder: [],
+};
+
+const collapsedTreeThreads: Record<string, ThreadItem[]> = {
+  builder: [
+    liveThread("bt-1", "Keep trees collapsed", 4, { kind: "idle" }),
+    liveThread("bt-2", "Keyboard focus check", 14, { kind: "idle" }),
+    liveThread("bt-3", "State persistence", 29, { kind: "idle" }),
+  ],
+  writer: [
+    liveThread("wt-1", "Release notes", 6, { kind: "idle" }, 1),
+    liveThread("wt-2", "Changelog review", 21, { kind: "idle" }),
+  ],
+};
+
+function BotTreesDefaultCollapsedDemo() {
+  const [compact, setCompact] = createSignal(false);
+  const [active, setActive] = createSignal("builder");
+  const [collapsed, setCollapsed] = createSignal<string[]>([]);
+  const toggleSection = (sectionId: string) =>
+    setCollapsed((current) =>
+      current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
+    );
+  const sampleThreads: SidebarAgentThreads = {
+    threads: (agentId) => collapsedTreeThreads[agentId] ?? [],
+    openId: () => undefined,
+    load: fn(),
+    onOpen: fn(),
+    onNew: fn(),
+    activity: (agentId) =>
+      (collapsedTreeThreads[agentId] ?? []).map((thread) => ({
+        id: thread.id,
+        title: thread.title,
+        activity: {
+          phase: "done" as const,
+          eventAt: Date.parse(thread.updatedAt),
+          unread: (thread.unread ?? 0) > 0,
+        },
+      })),
+  };
+  return (
+    <SidebarToggleProvider
+      value={() => ({
+        closed: compact(),
+        onToggle: () => setCompact((was) => !was),
+      })}
+    >
+      <div style={{ display: "flex", height: "100vh", background: "var(--openbot-bg-window)" }}>
+        <div class="app-frame" style={{ width: compact() ? "80px" : "300px", height: "100vh", flex: "none" }}>
+          <Sidebar
+            {...args}
+            serverName="Sample Workspace"
+            agents={collapsedTreeAgents}
+            activeAgentId={active()}
+            onSelectAgent={setActive}
+            agentStates={{ writer: { kind: "unread", count: 1 } }}
+            agentMoods={{}}
+            channels={[]}
+            layout={collapsedTreeLayout}
+            collapsedSectionIds={collapsed()}
+            onToggleSection={toggleSection}
+            compact={compact()}
+            onExpand={() => setCompact(false)}
+            agentThreads={sampleThreads}
+            activeThreads={{
+              main: (agentId) =>
+                agentId === "designer"
+                  ? undefined
+                  : {
+                      phase: "done",
+                      eventAt: Date.now() - (agentId === "builder" ? 180_000 : 480_000),
+                      unread: agentId === "writer",
+                    },
+              preference: (_serverId, agentId) => (agentId === "designer" ? { settledAt: Date.now() } : {}),
+              update: fn(),
+              reconnecting: () => false,
+            }}
+            pages={storySidebarPages({
+              usageRows,
+              onCollapse: () => setCompact(true),
+            })}
+          />
+        </div>
+        <div style={{ padding: "12px", display: "flex", "align-items": "flex-start" }}>
+          <SidebarToggleButton />
+        </div>
+      </div>
+    </SidebarToggleProvider>
+  );
+}
+
+/**
+ * Sample workspace proving bot conversation trees start collapsed in both shelves and folders,
+ * toggle only on explicit click, keep unread state visible, and survive hiding and reopening.
+ */
+export const BotTreesDefaultCollapsed: Story = {
+  render: () => <SettledArgs>{() => <BotTreesDefaultCollapsedDemo />}</SettledArgs>,
 };
