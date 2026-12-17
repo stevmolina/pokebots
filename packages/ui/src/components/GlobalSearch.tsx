@@ -463,6 +463,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   });
   const scrollFades = createScrollFades();
   onCleanup(scrollFades.stop);
+  onCleanup(() => input?.removeEventListener("keydown", onInputKeyDownCapture, true));
 
   const visibleTabs = createMemo(() =>
     SEARCH_TABS.filter(
@@ -855,8 +856,8 @@ export function GlobalSearch(props: GlobalSearchProps) {
                 as={Input}
                 ref={(element) => {
                   input = element;
+                  // Solid allows no onCleanup in a ref, so the component body removes the listener.
                   element.addEventListener("keydown", onInputKeyDownCapture, true);
-                  onCleanup(() => element.removeEventListener("keydown", onInputKeyDownCapture, true));
                 }}
                 class="global-search-input"
                 aria-label={
