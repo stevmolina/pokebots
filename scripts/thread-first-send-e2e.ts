@@ -22,7 +22,7 @@ interface Row {
   id: string;
   body: string;
   author: string;
-  attachments?: AttachmentSummary[];
+  attachments: AttachmentSummary[] | undefined;
 }
 interface PendingStore {
   add(
