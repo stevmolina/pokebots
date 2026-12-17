@@ -196,6 +196,11 @@ export interface AgentTask {
    * placement list and lays it over the tasks.
    */
   runOn?: string | null;
+  /**
+   * The delivery id of the first message, returned only when starting a local thread.
+   * The frozen agent-tasks-v1 response omits this field.
+   */
+  firstMessageId?: string;
 }
 
 /** Where a branch was copied from. */
@@ -364,7 +369,8 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.routineId === undefined || value.routineId === null || isIdentifier(value.routineId)) &&
     // Read with `isAgentTaskRuntime`: a provider that this build does not know must not fail the whole list.
     (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime)) &&
-    (value.runOn === undefined || value.runOn === null || isIdentifier(value.runOn))
+    (value.runOn === undefined || value.runOn === null || isIdentifier(value.runOn)) &&
+    (value.firstMessageId === undefined || isIdentifier(value.firstMessageId))
   );
 }
 

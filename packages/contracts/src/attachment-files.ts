@@ -161,6 +161,22 @@ export const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spr
 const SUPPORTED_EXTENSIONS = new Set<string>(ATTACHMENT_FILE_EXTENSIONS);
 const EXTENSIONLESS_TEXT_FILES = new Set(["dockerfile", "makefile", "procfile"]);
 
+/** Reserve one sanitized file name per transfer. Compare names without regard to case. */
+export function uniqueAttachmentName(name: string, used: Set<string>): string {
+  if (!used.has(name.toLowerCase())) {
+    used.add(name.toLowerCase());
+    return name;
+  }
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot) : "";
+  const stem = extension ? name.slice(0, -extension.length) : name;
+  let index = 2;
+  while (used.has(`${stem}-${index}${extension}`.toLowerCase())) index += 1;
+  const result = `${stem}-${index}${extension}`;
+  used.add(result.toLowerCase());
+  return result;
+}
+
 export function attachmentFileExtension(name: string): string | null {
   const basename = name.split(/[\\/]/u).at(-1)?.trim().toLowerCase() ?? "";
   const dot = basename.lastIndexOf(".");
