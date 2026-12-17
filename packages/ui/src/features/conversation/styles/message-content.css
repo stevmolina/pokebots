@@ -1033,6 +1033,7 @@
 
 /* The copy actions under the table. */
 .message-data-table-actions {
+  user-select: none;
   display: flex;
   justify-content: flex-end;
   gap: var(--openbot-space-1);

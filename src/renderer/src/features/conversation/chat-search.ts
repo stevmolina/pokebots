@@ -47,7 +47,9 @@ export function renderChatSearchHighlights(matches: ChatSearchMatch[], currentIn
   registry.set(CURRENT_HIGHLIGHT, active);
 }
 
-const HIDDEN_TEXT = '[aria-hidden="true"], .sr-only, .message-actions';
+// Skip controls that the browser omits from a quote across message blocks.
+const HIDDEN_TEXT =
+  '[aria-hidden="true"], .sr-only, .message-actions, .message-data-table-actions, .message-code-actions';
 
 /** Elements that start a new rendered line. */
 const LINE_CONTAINER_TAGS = new Set([

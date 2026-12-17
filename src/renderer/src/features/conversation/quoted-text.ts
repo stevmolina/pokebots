@@ -8,7 +8,7 @@ const QUOTE_HIGHLIGHT = "openbot-quote-target";
 let releaseHighlight: AbortController | undefined;
 let stopFileQuoteWatch: (() => void) | undefined;
 
-/** The text blocks of a sent message. A message with a table or a card has more than one. */
+/** The selectable content of a sent message. */
 export function messageTextBlocks(root: ParentNode, messageId: string): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(`[data-selection-message-id="${CSS.escape(messageId)}"]`));
 }

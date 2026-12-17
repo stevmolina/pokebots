@@ -28,6 +28,7 @@ interface Report {
   conversationSent?: QuoteResult;
   openFence?: { text: string; replyText: string; replyReachable: boolean };
   error?: string;
+  selections?: string[];
   passed: boolean;
 }
 
@@ -68,6 +69,7 @@ const browser = await chromium.launch(
 );
 try {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  page.setDefaultNavigationTimeout(90_000);
 
   await openStory(page, "conversation-messagebody--reply-markdown-original");
   report.sent = await readQuote(page.locator(".message-reply-context .message-reply-quote"));
@@ -107,6 +109,63 @@ try {
     "The composer preview and the sent message must render the quote the same way.",
   );
   await page.screenshot({ path: resolve(OUT, "conversation.png") });
+
+  await openStory(page, "conversation-conversation--data-table-in-chat");
+  const add = page.getByRole("button", { name: "Add to chat", exact: true });
+  const chips = page.locator('[contenteditable="true"] [data-quote-message-id]');
+  const selections: string[] = [];
+  report.selections = selections;
+  const checkQuote = async (messageId: string, expected: RegExp) => {
+    await add.click();
+    const chip = chips.nth(selections.length);
+    await chip.waitFor();
+    assert.equal(await chip.getAttribute("data-quote-message-id"), messageId);
+    const text = (await chip.getAttribute("data-quote-text")) ?? "";
+    assert.match(text, expected);
+    selections.push(text);
+  };
+
+  const intro = page.getByText("compact comparison based").first();
+  await intro.dblclick({ position: { x: 10, y: 10 } });
+  await checkQuote("data-table-agent", /^Here/u);
+  const cell = page.getByRole("cell", { name: "Liverpool win", exact: true }).first();
+  await cell.dblclick({ position: { x: 18, y: 14 } });
+  await checkQuote("data-table-agent", /^Liverpool$/u);
+  await intro.click({ clickCount: 3, position: { x: 10, y: 10 } });
+  await checkQuote("data-table-agent", /compact comparison based on the current market:$/u);
+  const last = page.getByText("Long values should remain readable").first();
+  await last.click({ clickCount: 3, position: { x: 10, y: 10 } });
+  await checkQuote("data-table-agent", /^Long values .*response\.$/u);
+
+  await last.click();
+  await last.evaluate((end) => {
+    const table = end.closest("[data-selection-message-id]")?.querySelector("table");
+    if (!table) throw new Error("Missing table");
+    window.getSelection()?.setBaseAndExtent(table, 0, end, end.childNodes.length);
+  });
+  await page.keyboard.press("Shift");
+  await checkQuote("data-table-agent", /^Fixture.*Brighton win\s+Long values .*response\.$/su);
+  await page.screenshot({ path: resolve(OUT, "table-quotes.png") });
+
+  // Extending a selection into the next message must dismiss the action.
+  await last.dblclick({ position: { x: 10, y: 10 } });
+  await add.waitFor();
+  await page.getByText("Add the form and the expected goals").evaluate((next) => {
+    window.getSelection()?.extend(next, next.childNodes.length);
+  });
+  await page.keyboard.press("Shift");
+  await add.waitFor({ state: "hidden" });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStory(page, "conversation-conversation--comparison-table-in-chat");
+  await page.getByText("Unlimited projects", { exact: true }).dblclick({ position: { x: 22, y: 14 } });
+  await add.waitFor();
+  await page.screenshot({ path: resolve(OUT, "comparison-phone.png") });
+  await add.click();
+  const comparison = chips.first();
+  await comparison.waitFor();
+  assert.equal(await comparison.getAttribute("data-quote-message-id"), "comparison-table-agent");
+  assert.equal(await comparison.getAttribute("data-quote-text"), "Unlimited");
 
   report.passed = true;
 } catch (error) {
