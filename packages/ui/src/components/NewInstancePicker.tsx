@@ -26,6 +26,7 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
   const [activeIndex, setActiveIndex] = createSignal(0);
   let input: HTMLInputElement | undefined;
   let results: HTMLDivElement | undefined;
+  let lastPointer: { x: number; y: number } | undefined;
 
   const focused = document.activeElement;
   const opener = focused instanceof HTMLElement && focused !== document.body ? focused : undefined;
@@ -197,7 +198,12 @@ export function NewInstancePicker(props: NewInstancePickerProps) {
                       aria-current={isActive() ? "true" : undefined}
                       class="global-search-result"
                       data-highlighted={isActive() ? "" : undefined}
-                      onMouseEnter={() => setActiveIndex(index())}
+                      // Only a real pointer move highlights: a row that slides under a resting pointer while typing fires mouseenter, or a mousemove with unchanged coordinates.
+                      onMouseMove={(event: MouseEvent) => {
+                        const moved = lastPointer?.x !== event.clientX || lastPointer?.y !== event.clientY;
+                        lastPointer = { x: event.clientX, y: event.clientY };
+                        if (moved && activeIndex() !== index()) setActiveIndex(index());
+                      }}
                       onClick={() => selectAgent(agent.id)}
                       style={{
                         width: "100%",
