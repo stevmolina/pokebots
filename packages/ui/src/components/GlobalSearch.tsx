@@ -134,7 +134,7 @@ interface GlobalSearchProps {
   /** A side thread of a bot. A bot's own chat opens with `onSelectAgent`. */
   onSelectSession?: (agentId: string, sessionId: string) => void;
   /** ⌘Enter on a row of a bot, and Enter in `newSession` mode. Omit to hide both. */
-  onNewSession?: (agentId: string) => void;
+  onNewSession?: ((agentId: string) => void) | undefined;
   /** ⌥⌘N in `newSession` mode. Omit to hide the action. */
   onNewBot?: () => void;
   /** The palette opened. The host can read the side threads of these bots, so their sessions list. */
