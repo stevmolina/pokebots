@@ -54,18 +54,33 @@ export interface SelectionActionsPosition {
 
 export function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
   if (selection?.rangeCount !== 1 || selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
+  const range = selection.getRangeAt(0).cloneRange();
   if (range.collapsed) return null;
   const startBlock = messageTextBlock(range.startContainer);
-  const endBlock = messageTextBlock(range.endContainer);
-  if (!startBlock || startBlock !== endBlock) return null;
+  if (!startBlock) return null;
+  if (startBlock !== messageTextBlock(range.endContainer)) {
+    // Selecting a paragraph can put the end at offset zero in the next message.
+    // Keep the paragraph only when no text outside this message was selected.
+    if (!startBlock.dataset.selectionMessageId || range.endOffset !== 0) return null;
+    const tail = range.cloneRange();
+    tail.setStartAfter(startBlock);
+    if (tail.toString().trim()) return null;
+    range.setEnd(startBlock, startBlock.childNodes.length);
+  }
   const messageId = startBlock.dataset.selectionMessageId ?? fileSelectionQuoteId(startBlock, range);
   const text = selection
     .toString()
     .replace(/\u00a0/gu, " ")
     .trim();
-  if (!messageId || !text || rangeIntersectsInteractiveContent(range, startBlock)) return null;
-  return { messageId, text, range: range.cloneRange() };
+  if (!messageId || !text) return null;
+  // A paragraph can include a link, and a table can have copy buttons between it and the
+  // next paragraph. Only a selection confined to a control belongs to that control.
+  if (startBlock.dataset.selectionMessageId) {
+    const common = range.commonAncestorContainer;
+    const element = common instanceof Element ? common : common.parentElement;
+    if (element?.closest(INTERACTIVE_SELECTOR)) return null;
+  } else if (rangeIntersectsInteractiveContent(range, startBlock)) return null;
+  return { messageId, text, range };
 }
 
 export function selectionActionsPosition(

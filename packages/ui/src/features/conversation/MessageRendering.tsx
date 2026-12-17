@@ -814,7 +814,11 @@ export function MessageBody(props: {
         </p>
       </Show>
       <div class="message-content-resize" ref={(element) => (messageContentResize = element)}>
-        <div class="message-content-blocks" ref={(element) => (messageContent = element)}>
+        <div
+          class="message-content-blocks"
+          ref={(element) => (messageContent = element)}
+          data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
+        >
           <StreamingRevealContext value={streamingBody.trail}>
             <Show when={props.message.author === "agent" ? streamedBody() : props.message.body}>
               {/* Unkeyed, so a growing reply keeps each block mounted and updates only the block that grew. */}
@@ -829,10 +833,7 @@ export function MessageBody(props: {
                     </Match>
                     <Match when={codeContent(block())}>
                       {(code) => (
-                        // The id lets the selection actions open for text selected in the code.
-                        <div
-                          data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
-                        >
+                        <div>
                           <Show
                             when={chatPreviewKind(code().language)}
                             fallback={
@@ -856,10 +857,7 @@ export function MessageBody(props: {
                     </Match>
                     <Match when={textContent(block())}>
                       {(text) => (
-                        <div
-                          class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}
-                          data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
-                        >
+                        <div class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}>
                           <MarkdownMessageText
                             body={text().text}
                             agents={props.agents}

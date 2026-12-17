@@ -1,5 +1,6 @@
 /* A ```html or ```mermaid block drawn in the code block's frame, and its larger dialog. */
 .message-code-actions {
+  user-select: none;
   flex: none;
   display: flex;
   align-items: center;
