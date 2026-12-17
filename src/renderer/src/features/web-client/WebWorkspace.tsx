@@ -251,6 +251,7 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
+import { paletteSessions } from "../search/search-palette-sessions";
 import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
 import { createMachineIcons } from "../sidebar/machine-icons";
@@ -261,6 +262,7 @@ import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
+import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import { actionToast } from "../../action-toast";
@@ -288,7 +290,6 @@ import {
   JoinServerOverlay,
   MarketplaceAppConnectOverlay,
   MarketplaceOverlay,
-  NewInstancePickerOverlay,
   ServerSettingsOverlay,
   SharedAgentInstallOverlay,
 } from "../../WorkspaceOverlayViews";
@@ -1172,7 +1173,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openAccountSettings();
   }
   const [searchOpen, setSearchOpen] = createSignal(false);
-  const [newInstanceOpen, setNewInstanceOpen] = createSignal(false);
+  /** How the search palette opens: everything, the sessions of the open bot, or a new session. */
+  const [searchMode, setSearchMode] = createSignal<SearchPaletteMode>("global");
+  function openSearchAs(mode: SearchPaletteMode): void {
+    setSearchMode(mode);
+    setSearchOpen(true);
+  }
   /** A new session picked on another server: it starts only after that host connects and can hold it. */
   const [pendingNewSession, setPendingNewSession] = createSignal<{ serverId: string; agentId: string } | null>(null);
   /**
@@ -1230,13 +1236,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   } | null>(null);
   onSettled(() =>
     onShortcutCommand("search", () => {
-      setSearchOpen(true);
+      openSearchAs("global");
+      return true;
+    }),
+  );
+  onSettled(() =>
+    onShortcutCommand("searchInBot", () => {
+      openSearchAs("scoped");
       return true;
     }),
   );
   onSettled(() =>
     onShortcutCommand("newInstance", () => {
-      setNewInstanceOpen((open) => !open);
+      if (searchOpen() && searchMode() === "newSession") setSearchOpen(false);
+      else openSearchAs("newSession");
       return true;
     }),
   );
@@ -1245,7 +1258,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (!isGlobalSearchShortcut(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      setSearchOpen((open) => !open);
+      if (searchOpen()) setSearchOpen(false);
+      else openSearchAs("global");
     };
     window.addEventListener("keydown", toggleSearch);
     return () => window.removeEventListener("keydown", toggleSearch);
@@ -1312,6 +1326,43 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     agentThreads()?.tabs.open(agentId, taskId);
     setMobilePane("conversation");
     void select(agentId);
+  }
+  /** The sessions of the connected host's bots. Another host's bots have none until it connects. */
+  const searchSessions = () => {
+    const current = agentThreads();
+    if (!searchOpen() || !current) return undefined;
+    const hidden = hiddenAgentIds();
+    return paletteSessions({
+      agents: workspace.profiles().filter((agent) => !hidden.has(agent.id)),
+      tasks: current.tasks,
+      hidden: current.tabs.hidden(),
+      mainTitle: t("conversation.sessions.main"),
+    });
+  };
+  function loadSearchSessions(agentIds: string[]): void {
+    const tasks = agentThreads()?.tasks;
+    if (!tasks?.available() || workspace.state.status !== "online") return;
+    const own = new Set(workspace.profiles().map((agent) => agent.id));
+    tasks.loadTasksInBackground(agentIds.filter((id) => own.has(id)));
+  }
+  /** A side thread from the search: the tab is written first, so the chat opens on it. */
+  function openSearchSession(agentId: string, sessionId: string): void {
+    agentThreads()?.tabs.open(agentId, sessionId);
+    setMobilePane("conversation");
+    void select(agentId);
+  }
+  /** A new session with a bot of the search. A bot of another server starts it after that server connects. */
+  function startSearchSession(rowId: string): void {
+    const ref = allMachinesSidebar()?.agentServers.get(rowId);
+    if (!ref || ref.serverId === workspace.state.host?.hostId) {
+      const agentId = ref?.agentId ?? rowId;
+      setMobilePane("conversation");
+      void select(agentId);
+      agentThreads()?.tabs.startNew(agentId);
+      return;
+    }
+    setPendingNewSession({ serverId: ref.serverId, agentId: ref.agentId });
+    selectServer(ref.serverId, ref.agentId);
   }
   /** Opens an agent at one message, for a global search result and a stored file's message. */
   async function openMessage(agentId: string, messageId: string) {
@@ -4370,7 +4421,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     pages={sidebarPages()}
                     onExpand={layout.expandSidebar}
                     onCollapse={collapseSidebar()}
-                    onOpenSearch={() => setSearchOpen(true)}
+                    onOpenSearch={() => openSearchAs("global")}
                     onOpenMarketplace={openMarketplace}
                     footer={
                       <SidebarAlertCards
@@ -4708,7 +4759,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <AppShortcuts platform={shortcutPlatform()} nativeMenu={false} hidden={WEB_HIDDEN_SHORTCUTS} />
                   <GlobalSearchOverlay
                     open={searchOpen()}
+                    mode={searchMode()}
+                    scopeAgentId={workspace.state.selectedId ?? undefined}
                     agents={searchAgents()}
+                    sessions={searchSessions()}
                     channels={channels.supported() ? globalSearchChannels(channels.state.channels) : undefined}
                     onSearchMessages={searchAllMessages}
                     onSearchFiles={fileSearch()}
@@ -4717,29 +4771,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onSelectRoutine={selectSearchRoutine}
                     onOpenChange={setSearchOpen}
                     onSelectAgent={openSidebarAgent}
+                    onSelectSession={openSearchSession}
+                    onNewSession={agentThreads()?.tasks.available() ? startSearchSession : undefined}
+                    onNewBot={() => setCreating(true)}
+                    onOpenSessions={loadSearchSessions}
                     onSelectChannel={openChannel}
                     onSelectMessage={openSearchHit}
-                  />
-                  <NewInstancePickerOverlay
-                    open={newInstanceOpen()}
-                    agents={searchAgents()}
-                    onOpenChange={setNewInstanceOpen}
-                    onSelectAgent={(rowId) => {
-                      const ref = allMachinesSidebar()?.agentServers.get(rowId);
-                      if (!ref || ref.serverId === workspace.state.host?.hostId) {
-                        const agentId = ref?.agentId ?? rowId;
-                        setMobilePane("conversation");
-                        void select(agentId);
-                        agentThreads()?.tabs.startNew(agentId);
-                        return;
-                      }
-                      setPendingNewSession({ serverId: ref.serverId, agentId: ref.agentId });
-                      selectServer(ref.serverId, ref.agentId);
-                    }}
-                    onNewBot={() => {
-                      setNewInstanceOpen(false);
-                      setCreating(true);
-                    }}
                   />
                 </>
               }

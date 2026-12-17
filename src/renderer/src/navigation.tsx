@@ -1,4 +1,5 @@
 import type { GlobalSearchPage } from "@pokebots/ui/components/GlobalSearch";
+import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
@@ -58,6 +59,7 @@ const Navigation = createSimpleContext({
     } = useConversation();
 
     const [globalSearchOpen, setGlobalSearchOpen] = createSignal(false);
+    const [globalSearchMode, setGlobalSearchMode] = createSignal<SearchPaletteMode>("global");
     const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
       agentId: string;
       messageId: string;
@@ -142,10 +144,12 @@ const Navigation = createSimpleContext({
     // focus to it, because the search input is gone when that dialog closes.
     let globalSearchOpener: HTMLElement | null = null;
 
-    function setGlobalSearchVisibility(open: boolean): void {
+    /** `mode` is how the palette opens: everything, the sessions of the open bot, or a new session. */
+    function setGlobalSearchVisibility(open: boolean, mode: SearchPaletteMode = "global"): void {
       if (open && !globalSearchOpen()) {
         globalSearchOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }
+      if (open) setGlobalSearchMode(mode);
       setGlobalSearchOpen(open);
     }
 
@@ -328,6 +332,7 @@ const Navigation = createSimpleContext({
       openAgentMessage,
       messageFocusRequest,
       globalSearchOpen,
+      globalSearchMode,
       setGlobalSearchVisibility,
       globalSearchOpener: () => globalSearchOpener,
       searchGlobalMessages,

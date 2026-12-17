@@ -27,6 +27,7 @@ import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
 import {
   type ActionResult,
+  type AgentResult,
   type ChannelResult,
   createRemoteSearch,
   type FileResult,
@@ -37,20 +38,41 @@ import {
   type GlobalSearchRoutine,
   indexed,
   indexSearchAgents,
+  indexSessions,
   type MessageHit,
   type MessageResult,
   matching,
   matchingAgents,
   messagePreview,
+  type Option,
   type PagedSearch,
   type RemoteSearch,
   type RoutineResult,
+  type SessionResult,
 } from "./global-search-model";
 import { playDialogExit, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
 import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
+import {
+  backspaceOnEmpty,
+  cmdEnterTarget,
+  matchingSessions,
+  openSearchPalette,
+  RECENT_SESSION_LIMIT,
+  recentSessions,
+  type SearchPaletteMode,
+  type SearchPaletteRow,
+  type SearchPaletteSession,
+  type SearchPaletteState,
+  scopeTarget,
+  sessionsForScope,
+  tabOnRow,
+} from "./search-palette-mode";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
-const SEARCH_TABS = ["all", "agents", "channels", "messages", "files", "routines"] as const;
+// Shown as the old new-session picker showed it. The key is handled in the input keydown.
+const NEW_BOT_SHORTCUT = "⌥⌘N";
+
+const SEARCH_TABS = ["all", "agents", "sessions", "channels", "messages", "files", "routines"] as const;
 type SearchTab = (typeof SEARCH_TABS)[number];
 
 export type {
@@ -61,19 +83,37 @@ export type {
   GlobalSearchRoutine,
 } from "./global-search-model";
 
-type SectionKey = "agents" | "channels" | "messages" | "files" | "routines" | "actions" | "settings";
+type SectionKey =
+  | "recentSessions"
+  | "agents"
+  | "sessions"
+  | "channels"
+  | "messages"
+  | "files"
+  | "routines"
+  | "actions"
+  | "settings";
+
+/** A row of the palette: a result of global search, or a session of a bot. */
+type PaletteResult = GlobalSearchResult | (SessionResult & Option);
 
 interface GlobalSearchSection {
   key: SectionKey;
   total: number;
   /** More results exist than `total` counts: the source loads pages and does not count them. */
   more: boolean;
-  items: GlobalSearchResult[];
+  items: PaletteResult[];
 }
 
 interface GlobalSearchProps {
   open: boolean;
+  /** `global` searches everything. `scoped` lists the sessions of one bot. `newSession` lists bots to start a new session with. */
+  mode?: SearchPaletteMode;
+  /** The bot that `scoped` mode opens on. Without it, `scoped` opens as `global`. */
+  scopeAgentId?: string | undefined;
   agents: AgentProfile[];
+  /** The sessions of the bots: side threads, and each bot's own chat. Omit to hide sessions. */
+  sessions?: SearchPaletteSession[] | undefined;
   /** Omit to hide the Channels filter, for a client or server without channels. */
   channels?: GlobalSearchChannel[] | undefined;
   /** Omit to hide the Routines filter. */
@@ -91,6 +131,14 @@ interface GlobalSearchProps {
   /** A message result, and a file result, which opens the message that carries the file. */
   onSelectMessage: (agentId: string, messageId: string) => void;
   onSelectRoutine?: (routine: GlobalSearchRoutine) => void;
+  /** A side thread of a bot. A bot's own chat opens with `onSelectAgent`. */
+  onSelectSession?: (agentId: string, sessionId: string) => void;
+  /** ⌘Enter on a row of a bot, and Enter in `newSession` mode. Omit to hide both. */
+  onNewSession?: (agentId: string) => void;
+  /** ⌥⌘N in `newSession` mode. Omit to hide the action. */
+  onNewBot?: () => void;
+  /** The palette opened. The host can read the side threads of these bots, so their sessions list. */
+  onOpenSessions?: (agentIds: string[]) => void;
 }
 
 // All shows a preview of each kind; a filter shows the full list.
@@ -104,6 +152,7 @@ const SPACED_SECTION_HEIGHT = 34;
 const TAB_LABEL = {
   all: "conversation.globalSearch.tab.all",
   agents: "conversation.globalSearch.tab.agents",
+  sessions: "conversation.globalSearch.section.sessions",
   channels: "conversation.globalSearch.tab.channels",
   messages: "conversation.globalSearch.tab.messages",
   files: "conversation.globalSearch.tab.files",
@@ -111,7 +160,9 @@ const TAB_LABEL = {
 } as const satisfies Record<SearchTab, AppTextKey>;
 
 const SECTION_LABEL = {
+  recentSessions: "conversation.globalSearch.section.recentSessions",
   agents: "conversation.globalSearch.tab.agents",
+  sessions: "conversation.globalSearch.section.sessions",
   channels: "conversation.globalSearch.tab.channels",
   messages: "conversation.globalSearch.tab.messages",
   files: "conversation.globalSearch.tab.files",
@@ -126,7 +177,7 @@ function isSearchTab(value: string): value is SearchTab {
 
 function section(
   key: SectionKey,
-  results: GlobalSearchResult[],
+  results: PaletteResult[],
   options: { limit?: number | undefined; total?: number | undefined; more?: boolean } = {},
 ): GlobalSearchSection {
   return {
@@ -138,12 +189,32 @@ function section(
 }
 
 // A Kobalte collection node holds a section or a result.
-function sectionOf(value: GlobalSearchResult | GlobalSearchSection): GlobalSearchSection | undefined {
+function sectionOf(value: PaletteResult | GlobalSearchSection): GlobalSearchSection | undefined {
   return "items" in value ? value : undefined;
 }
 
-function resultOf(value: GlobalSearchResult | GlobalSearchSection): GlobalSearchResult | undefined {
+function resultOf(value: PaletteResult | GlobalSearchSection): PaletteResult | undefined {
   return "kind" in value ? value : undefined;
+}
+
+/** What the keys need to know of a row. */
+function rowOf(result: PaletteResult | undefined): SearchPaletteRow | undefined {
+  if (!result) return undefined;
+  switch (result.kind) {
+    case "agent":
+      return { kind: "agent", agentId: result.agent.id };
+    case "session":
+      return { kind: "session", agentId: result.session.agentId };
+    case "message":
+      return { kind: "message", agentId: result.agent.id };
+    case "file":
+      return { kind: "file", agentId: result.file.agentId };
+    case "routine":
+      return { kind: "routine", agentId: result.agent?.id };
+    case "channel":
+    case "action":
+      return { kind: result.kind };
+  }
 }
 
 function Highlighted(props: { text: string; query: string }) {
@@ -271,10 +342,41 @@ function MessageResultRow(props: { result: MessageResult; query: string }) {
   );
 }
 
-function ResultRow(props: { result: GlobalSearchResult; query: string }) {
+/** The time of a session: the clock for today, the day for an earlier date. Empty when the date is unknown. */
+function sessionTime(updatedAt: string, format: ReturnType<typeof useText>["format"]): string | undefined {
+  const time = Date.parse(updatedAt);
+  if (!time) return undefined;
+  const sameDay = new Date(time).toDateString() === new Date().toDateString();
+  return format.date(time, sameDay ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
+}
+
+/** The bot of a session. A match in the last message that the title lacks shows the message too. */
+function sessionDetail(result: SessionResult, query: string): string {
+  const needle = normalizedSearchText(query);
+  const { title, lastMessage } = result.session;
+  if (needle && lastMessage && !normalizedSearchText(title).includes(needle)) {
+    return `${result.agent.name} · ${snippetAround(lastMessage, query)}`;
+  }
+  return result.agent.name;
+}
+
+function ResultRow(props: { result: PaletteResult; query: string }) {
+  const { format } = useText();
   // The row is keyed by its result, so the kind and the parts to show do not change.
   const result = untrack(() => props.result);
   switch (result.kind) {
+    case "session":
+      return (
+        <>
+          <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
+          <NamedRow
+            name={result.session.title}
+            detail={sessionDetail(result, props.query)}
+            time={sessionTime(result.session.updatedAt, format)}
+            query={props.query}
+          />
+        </>
+      );
     case "agent":
       return (
         <>
@@ -328,6 +430,19 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const { t } = useText();
   const [tab, setTab] = createSignal<SearchTab>("all");
   const [query, setQuery] = createSignal("");
+  // The mode and the scope of the palette. The query lives in its own signal: the input owns it.
+  // A scope that is not among the bots opens the palette in global mode.
+  const listedScope = () =>
+    props.scopeAgentId !== undefined && props.agents.some((agent) => agent.id === props.scopeAgentId)
+      ? props.scopeAgentId
+      : undefined;
+  const [frame, setFrame] = createSignal<Omit<SearchPaletteState, "query">>(
+    untrack(() => openSearchPalette(props.mode ?? "global", listedScope())),
+  );
+  const mode = () => frame().mode;
+  const scopeAgentId = () => frame().scopeAgentId;
+  /** The key of the row that the keyboard is on. Undefined: Enter opens the first row. */
+  const [activeKey, setActiveKey] = createSignal<string | undefined>();
   let input: HTMLInputElement | undefined;
   let retryButton: HTMLButtonElement | undefined;
   let dialog: HTMLDivElement | undefined;
@@ -352,6 +467,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const visibleTabs = createMemo(() =>
     SEARCH_TABS.filter(
       (candidate) =>
+        (candidate !== "sessions" || props.sessions !== undefined) &&
         (candidate !== "channels" || props.channels !== undefined) &&
         (candidate !== "messages" || props.onSearchMessages !== undefined) &&
         (candidate !== "files" || props.onSearchFiles !== undefined) &&
@@ -366,7 +482,8 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const search = props.onSearchMessages;
       const value = normalizedQuery();
       const category = tab();
-      if (!props.open || !search || !value || (category !== "all" && category !== "messages")) return null;
+      if (!props.open || mode() !== "global" || !search || !value || (category !== "all" && category !== "messages"))
+        return null;
       return { search, query: value };
     },
     (hit) => `${hit.agentId}:${hit.message.id}`,
@@ -377,7 +494,8 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const value = normalizedQuery();
       const category = tab();
       // The Files filter lists the newest files before the user types.
-      if (!props.open || !search || (category === "all" ? !value : category !== "files")) return null;
+      if (!props.open || mode() !== "global" || !search || (category === "all" ? !value : category !== "files"))
+        return null;
       return { search, query: value };
     },
     (file) => `${file.agentId}:${file.messageId}:${file.id}`,
@@ -385,6 +503,21 @@ export function GlobalSearch(props: GlobalSearchProps) {
 
   // Search text memoized per list change; the filter runs on every input.
   const agentItems = createMemo(() => indexSearchAgents(props.agents));
+  // New session mode keeps the order of the sidebar, so ⌘1–9 opens the bots that the user put at the top.
+  const orderedAgentItems = createMemo(() =>
+    indexed(props.agents.map((agent): AgentResult => ({ kind: "agent", agent }))),
+  );
+  const sessionItems = createMemo(() => {
+    const items = indexSessions(props.sessions ?? [], agentsById());
+    return new Map(items.map((item) => [item.session, item]));
+  });
+  /** The rows of sessions, in the order of `list`. A session of a bot that is not listed has no row. */
+  const sessionRows = (list: readonly SearchPaletteSession[]) =>
+    list.flatMap((session) => {
+      const row = sessionItems().get(session);
+      return row ? [row] : [];
+    });
+  const knownSessions = createMemo(() => [...sessionItems().keys()]);
   const channelItems = createMemo(() =>
     indexed((props.channels ?? []).map((channel): ChannelResult => ({ kind: "channel", channel }))),
   );
@@ -424,7 +557,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const sections = createMemo<GlobalSearchSection[]>(() => {
     const value = normalizedQuery();
     const category = tab();
-    const list = (key: SectionKey, items: GlobalSearchResult[]) => [section(key, items)];
+    const list = (key: SectionKey, items: PaletteResult[]) => [section(key, items)];
     // A remote section counts the results that are not loaded yet.
     const remote = (search: RemoteSearch<unknown>, limit?: number) => ({
       limit,
@@ -432,19 +565,30 @@ export function GlobalSearch(props: GlobalSearchProps) {
       more: search.hasMore() && search.total() === undefined,
     });
     let groups: GlobalSearchSection[];
-    if (category === "agents") groups = list("agents", matchingAgents(agentItems(), value));
+    if (mode() === "newSession") groups = list("agents", matchingAgents(orderedAgentItems(), value));
+    else if (mode() === "scoped") {
+      const agentId = scopeAgentId();
+      groups = list("sessions", agentId ? sessionRows(sessionsForScope(knownSessions(), agentId, value)) : []);
+    } else if (category === "sessions")
+      groups = list("sessions", sessionRows(matchingSessions(knownSessions(), value)));
+    else if (category === "agents") groups = list("agents", matchingAgents(agentItems(), value));
     else if (category === "channels") groups = list("channels", matching(channelItems(), value));
     else if (category === "messages")
       groups = [section("messages", value ? matching(messageItems(), value) : [], remote(messageSearch))];
     else if (category === "files") groups = [section("files", matching(fileItems(), value), remote(fileSearch))];
     else if (category === "routines") groups = list("routines", matching(routineItems(), value));
     else if (!value) {
-      groups = [...list("agents", agentItems()), ...list("channels", channelItems())];
+      groups = [
+        ...list("recentSessions", sessionRows(recentSessions(knownSessions(), RECENT_SESSION_LIMIT))),
+        ...list("agents", agentItems()),
+        ...list("channels", channelItems()),
+      ];
     } else {
       const actions = matching(actionItems(), value);
       const preview = { limit: ALL_SECTION_LIMIT };
       groups = [
         section("agents", matchingAgents(agentItems(), value), preview),
+        section("sessions", sessionRows(matchingSessions(knownSessions(), value)), preview),
         section("channels", matching(channelItems(), value), preview),
         section("messages", matching(messageItems(), value), remote(messageSearch, ALL_SECTION_LIMIT)),
         section("files", matching(fileItems(), value), remote(fileSearch, ALL_SECTION_LIMIT)),
@@ -491,12 +635,21 @@ export function GlobalSearch(props: GlobalSearchProps) {
   };
 
   createEffect(
-    () => props.open,
-    (open) => {
+    () => ({
+      open: props.open,
+      mode: props.mode ?? "global",
+      scopeAgentId: untrack(listedScope),
+      onOpenSessions: props.onOpenSessions,
+      agentIds: untrack(() => props.agents.map((agent) => agent.id)),
+    }),
+    ({ open, mode: next, scopeAgentId: scope, onOpenSessions, agentIds }) => {
       if (!open) return;
       setTab("all");
       setQuery("");
+      setFrame(openSearchPalette(next, scope));
       requestAnimationFrame(() => input?.focus());
+      // The side threads of a bot load when the palette first needs them.
+      onOpenSessions?.(agentIds);
     },
   );
   // A new list starts at its top. The scroll of the old list can hide the new first rows.
@@ -507,11 +660,29 @@ export function GlobalSearch(props: GlobalSearchProps) {
     },
   );
 
-  function activate(result: GlobalSearchResult | null | undefined): void {
+  /** Starts a new session with the bot of a row. Rows with no bot do nothing. */
+  function startNewSession(result: PaletteResult | undefined): void {
+    const agentId = cmdEnterTarget(rowOf(result));
+    if (agentId === undefined || !props.onNewSession) return;
+    resultOpened = true;
+    props.onOpenChange(false);
+    props.onNewSession(agentId);
+  }
+
+  function activate(result: PaletteResult | null | undefined): void {
     if (!result) return;
+    if (mode() === "newSession") {
+      // In this mode every row is a bot, and a pick starts a session with it.
+      if (result.kind === "agent") startNewSession(result);
+      return;
+    }
     resultOpened = true;
     props.onOpenChange(false);
     switch (result.kind) {
+      case "session":
+        if (result.session.main) props.onSelectAgent(result.session.agentId);
+        else props.onSelectSession?.(result.session.agentId, result.session.id);
+        return;
       case "agent":
         props.onSelectAgent(result.agent.id);
         return;
@@ -545,7 +716,28 @@ export function GlobalSearch(props: GlobalSearchProps) {
   function followActiveRow(row: HTMLElement | undefined): void {
     if (row?.id) input?.setAttribute("aria-activedescendant", row.id);
     else input?.removeAttribute("aria-activedescendant");
+    setActiveKey(row?.dataset.resultKey);
   }
+
+  /** The row that Enter opens: the active row, or the first one when the keyboard is on none. */
+  const currentResult = () => {
+    const key = activeKey();
+    const results = flatResults();
+    return (key === undefined ? undefined : results.find((result) => result.key === key)) ?? results[0];
+  };
+
+  /** Takes a new mode and scope, and clears the input when the query changes. */
+  function movePalette(next: SearchPaletteState): void {
+    setFrame({ mode: next.mode, scopeAgentId: next.scopeAgentId });
+    setTab("all");
+    if (next.query !== query() && input) {
+      input.value = next.query;
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+  }
+  const paletteState = (): SearchPaletteState => ({ ...frame(), query: query() });
+  // Tab locks the scope when the row has a bot; on any other row it cycles the filters.
+  const tabLocksScope = () => mode() === "global" && scopeTarget(rowOf(currentResult())) !== undefined;
 
   function cycleTab(step: 1 | -1): void {
     const tabs = visibleTabs();
@@ -553,13 +745,54 @@ export function GlobalSearch(props: GlobalSearchProps) {
     setTab(tabs[(index + step + tabs.length) % tabs.length] ?? "all");
   }
 
+  /**
+   * ⌘Enter (Ctrl+Enter) starts a new session with the bot of the row. It runs in the capture phase on
+   * the input, before Kobalte reads Enter and opens the row.
+   */
+  function onInputKeyDownCapture(event: KeyboardEvent): void {
+    if (event.isComposing || event.key !== "Enter") return;
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    startNewSession(currentResult());
+  }
+
   function onInputKeyDown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
+      if (mode() !== "global") return;
       // Tab cycles the filters, so a failed search's Retry is reached here and not in the tab order.
-      if (!event.shiftKey && retryButton?.isConnected) retryButton.focus();
+      if (!event.shiftKey && retryButton?.isConnected) {
+        retryButton.focus();
+        return;
+      }
+      const locked = event.shiftKey ? undefined : tabOnRow(paletteState(), rowOf(currentResult()));
+      if (locked) movePalette(locked);
       else cycleTab(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      const state = paletteState();
+      const next = backspaceOnEmpty(state);
+      if (next !== state) {
+        event.preventDefault();
+        movePalette(next);
+      }
+      return;
+    }
+    // ⌥⌘N (Alt+Ctrl+N) starts a new bot from the new session palette.
+    if (
+      mode() === "newSession" &&
+      props.onNewBot &&
+      (event.metaKey || event.ctrlKey) &&
+      event.altKey &&
+      (event.code === "KeyN" || event.key.toLowerCase() === "n")
+    ) {
+      event.preventDefault();
+      resultOpened = true;
+      props.onOpenChange(false);
+      props.onNewBot();
       return;
     }
     if (event.key === "Enter" && !input?.getAttribute("aria-activedescendant")) {
@@ -590,8 +823,10 @@ export function GlobalSearch(props: GlobalSearchProps) {
           }}
         >
           <DialogExitMotion dialog={() => dialog} />
-          <Dialog.Title class="sr-only">{t("conversation.globalSearch.title")}</Dialog.Title>
-          <Combobox.Root<GlobalSearchResult, GlobalSearchSection>
+          <Dialog.Title class="sr-only">
+            {mode() === "newSession" ? t("conversation.sessions.new") : t("conversation.globalSearch.title")}
+          </Dialog.Title>
+          <Combobox.Root<PaletteResult, GlobalSearchSection>
             options={sections()}
             optionGroupChildren="items"
             open={true}
@@ -611,19 +846,36 @@ export function GlobalSearch(props: GlobalSearchProps) {
           >
             <Combobox.Control class="global-search-control">
               <Search aria-hidden="true" />
+              <Show when={mode() === "scoped" && scopeAgentId() !== undefined}>
+                <span class="global-search-scope" dir="auto">
+                  {t("conversation.globalSearch.scope", { name: agentsById().get(scopeAgentId() ?? "")?.name ?? "" })}
+                </span>
+              </Show>
               <Combobox.Input
                 as={Input}
-                ref={(element) => (input = element)}
+                ref={(element) => {
+                  input = element;
+                  element.addEventListener("keydown", onInputKeyDownCapture, true);
+                  onCleanup(() => element.removeEventListener("keydown", onInputKeyDownCapture, true));
+                }}
                 class="global-search-input"
-                aria-label={t("conversation.globalSearch.title")}
-                placeholder={t("common.search")}
+                aria-label={
+                  mode() === "newSession" ? t("conversation.sessions.new") : t("conversation.globalSearch.title")
+                }
+                placeholder={
+                  mode() === "newSession"
+                    ? t("conversation.globalSearch.placeholder.newSession")
+                    : mode() === "scoped"
+                      ? t("conversation.globalSearch.placeholder.scoped")
+                      : t("common.search")
+                }
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck={false}
                 onKeyDown={onInputKeyDown}
               />
               {/* Filters show once the user types, or while a filter other than All is chosen. */}
-              <Show when={normalizedQuery() !== "" || tab() !== "all"}>
+              <Show when={mode() === "global" && (normalizedQuery() !== "" || tab() !== "all")}>
                 <Tabs.Root
                   value={tab()}
                   onChange={(value) => {
@@ -691,6 +943,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 item={node()}
                                 class="global-search-result"
                                 data-first={node().key === firstKey() ? "" : undefined}
+                                data-result-key={result().key}
                                 {...row}
                               >
                                 <ResultRow result={result()} query={query()} />
@@ -750,25 +1003,48 @@ export function GlobalSearch(props: GlobalSearchProps) {
               <Kbd>
                 <CornerDownLeft />
               </Kbd>
-              {t("conversation.globalSearch.hint.open")}
+              {mode() === "newSession" ? t("conversation.sessions.new") : t("conversation.globalSearch.hint.open")}
             </span>
-            <span class="global-search-hint">
-              <Kbd>
-                <ArrowRightToLine />
-              </Kbd>
-              {t("conversation.globalSearch.hint.filter")}
-            </span>
-            <span class="global-search-hint">
-              <Kbd>
-                <Command />
-              </Kbd>
-              <Kbd>1–9</Kbd>
-              {t("conversation.globalSearch.hint.jump")}
-            </span>
+            <Show when={mode() === "global"}>
+              <span class="global-search-hint">
+                <Kbd>
+                  <ArrowRightToLine />
+                </Kbd>
+                {tabLocksScope()
+                  ? t("conversation.globalSearch.hint.scope")
+                  : t("conversation.globalSearch.hint.filter")}
+              </span>
+            </Show>
+            <Show when={mode() !== "newSession" && props.onNewSession}>
+              <span class="global-search-hint">
+                <Kbd>
+                  <Command />
+                </Kbd>
+                <Kbd>
+                  <CornerDownLeft />
+                </Kbd>
+                {t("conversation.sessions.new")}
+              </span>
+            </Show>
+            <Show when={mode() === "newSession"}>
+              <span class="global-search-hint">
+                <Kbd>
+                  <Command />
+                </Kbd>
+                <Kbd>1–9</Kbd>
+                {t("conversation.globalSearch.hint.jump")}
+              </span>
+            </Show>
             <span class="global-search-hint">
               <Kbd>{t("conversation.globalSearch.hint.escapeKey")}</Kbd>
               {t("conversation.globalSearch.hint.close")}
             </span>
+            <Show when={mode() === "newSession" && props.onNewBot}>
+              <span class="global-search-hint global-search-hint-end">
+                {t("sidebar.new.agent")}
+                <Kbd>{NEW_BOT_SHORTCUT}</Kbd>
+              </span>
+            </Show>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

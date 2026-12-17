@@ -5,6 +5,7 @@ import type { Settings } from "@pokebots/ui";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { normalizedSearchText } from "./global-search-text";
+import type { SearchPaletteSession } from "./search-palette-mode";
 
 /*
  * The results of global search without their view: what each kind of result holds, how the query
@@ -56,6 +57,11 @@ export type MessageResult = { kind: "message"; agent: AgentProfile; message: Age
 export type FileResult = { kind: "file"; agent: AgentProfile; file: GlobalSearchFile };
 export type RoutineResult = { kind: "routine"; routine: GlobalSearchRoutine; agent: AgentProfile | undefined };
 export type ActionResult = { kind: "action"; action: GlobalSearchAction };
+/**
+ * A session of a bot. It is not part of `ResultData`: the phone search of the web client has no
+ * sessions, and its views list each kind of `ResultData`.
+ */
+export type SessionResult = { kind: "session"; agent: AgentProfile; session: SearchPaletteSession };
 export type ResultData = AgentResult | ChannelResult | MessageResult | FileResult | RoutineResult | ActionResult;
 /**
  * The option key, label and search text are set when the result is made. Kobalte reads them in its
@@ -150,6 +156,27 @@ export function indexed<T extends ResultData>(results: T[]): Array<T & Option> {
     label: resultLabel(result),
     text: resultSearchText(result),
   }));
+}
+
+/** The session rows of the bots in `agents`. A session of an unknown bot has no row. */
+export function indexSessions(
+  sessions: readonly SearchPaletteSession[],
+  agents: ReadonlyMap<string, AgentProfile>,
+): Array<SessionResult & Option> {
+  return sessions.flatMap((session) => {
+    const agent = agents.get(session.agentId);
+    if (!agent) return [];
+    return [
+      {
+        kind: "session" as const,
+        agent,
+        session,
+        key: `session:${session.agentId}:${session.id}`,
+        label: session.title,
+        text: normalizedSearchText(`${session.title} ${session.lastMessage ?? ""} ${agent.name}`),
+      },
+    ];
+  });
 }
 
 /** Index the most recently active chats first. Ties keep their sidebar order. */

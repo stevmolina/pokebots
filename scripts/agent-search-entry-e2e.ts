@@ -1,5 +1,5 @@
 // Checks the agent search entry points after the shared-matcher fix, with synthetic agents on two
-// servers. It drives the real shared new-session picker (Command-Shift-O on desktop and web) in
+// servers. It drives the real shared search palette in new-session mode (Command-Shift-O on desktop and web) in
 // headless Chrome, the real global-search model, the real merged "All machines" target resolution,
 // and the real native search model plus the shared mention ranker that native Home `@` now uses.
 // It does not drive the installed app, the deployed web client, or a phone.
@@ -67,7 +67,7 @@ try {
   const input = picker.getByRole("textbox");
   async function labelsFor(query: string) {
     await input.fill(query);
-    return picker.locator("button.global-search-result").allTextContents();
+    return picker.locator(".global-search-result").allTextContents();
   }
   const target = "Tools & Workflows Mapper";
   async function globalNames(query: string): Promise<string[]> {
@@ -107,7 +107,7 @@ try {
   await page.goto("http://search-fixture.local/?view=long");
   await input.fill("helper");
   await input.press("ArrowUp");
-  const keyboardScroll = await picker.locator("button[aria-current=true]").evaluate((row) => {
+  const keyboardScroll = await picker.locator(".global-search-result[data-highlighted]").evaluate((row) => {
     const box = row.getBoundingClientRect();
     const listBox = (row.parentElement ?? row).getBoundingClientRect();
     return { label: row.textContent ?? "", visible: box.top >= listBox.top && box.bottom <= listBox.bottom };
@@ -118,7 +118,7 @@ try {
 
   const report = {
     fixture:
-      "Real shared NewInstancePicker in headless Chrome, real global-search model, real merged All Machines target resolution, and real native search model; synthetic agents on two servers. Not the installed app, deployed web client, or a device.",
+      "Real shared search palette (new-session mode) in headless Chrome, real global-search model, real merged All Machines target resolution, and real native search model; synthetic agents on two servers. Not the installed app, deployed web client, or a device.",
     picker: { toolTargetPosition: 1, enterPicked: "local:mapper", crossServerPicked: "remote:mapper" },
     global: { toolFirst: global.tool?.[0], cafe: global.cafe },
     normalizedQueries: ["tools workflows", "tools and workflows", "tools & workflows", "cafe"],

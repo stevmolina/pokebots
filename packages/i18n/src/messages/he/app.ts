@@ -123,6 +123,7 @@ export const messages = {
   "app.shortcuts.group.view": "תצוגה",
   "app.shortcuts.group.browser": "דפדפן",
   "app.shortcuts.search": "חיפוש בכל מקום",
+  "app.shortcuts.searchInBot": "חיפוש בבוט הנוכחי",
   "app.shortcuts.newChat": "צ'אט חדש",
   "app.shortcuts.newInstance": "מופע חדש על בוט",
   "app.shortcuts.previousChat": "הצ'אט הקודם",

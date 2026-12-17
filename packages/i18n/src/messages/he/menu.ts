@@ -40,6 +40,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "צ'אט חדש",
   "menu.search": "חיפוש…",
+  "menu.searchInBot": "חיפוש בבוט הנוכחי…",
   "menu.findInChat": "חיפוש בצ'אט…",
   "menu.focusComposer": "מעבר לתיבת ההודעה",
   "menu.copyLastReply": "העתקת התשובה האחרונה",

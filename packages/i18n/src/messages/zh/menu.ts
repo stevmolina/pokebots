@@ -38,6 +38,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "新对话",
   "menu.search": "搜索…",
+  "menu.searchInBot": "在当前机器人中搜索…",
   "menu.findInChat": "在对话中查找…",
   "menu.focusComposer": "聚焦消息框",
   "menu.copyLastReply": "复制最后一条回复",

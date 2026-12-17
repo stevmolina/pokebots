@@ -122,6 +122,7 @@ export const messages = {
   "app.shortcuts.group.view": "表示",
   "app.shortcuts.group.browser": "ブラウザー",
   "app.shortcuts.search": "すべてを検索",
+  "app.shortcuts.searchInBot": "現在のボット内を検索",
   "app.shortcuts.newChat": "新しいチャット",
   "app.shortcuts.newInstance": "ボット上の新しいインスタンス",
   "app.shortcuts.previousChat": "前のチャット",

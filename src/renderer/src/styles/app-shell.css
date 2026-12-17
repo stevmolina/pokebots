@@ -178,6 +178,23 @@
   color: var(--openbot-text-muted);
 }
 
+/* The bot that a scoped search lists the sessions of. Backspace in an empty input removes it. */
+.global-search-scope {
+  display: inline-flex;
+  max-width: 40%;
+  flex: 0 1 auto;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control-active);
+  padding: var(--openbot-space-0-5) var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .global-search-filters {
   min-width: 0;
   flex: 0 0 100%;
@@ -523,6 +540,11 @@
   align-items: center;
   gap: var(--openbot-space-1);
   white-space: nowrap;
+}
+
+/* The new-bot hint of the new session search sits at the end of the footer. */
+.global-search-hint-end {
+  margin-inline-start: auto;
 }
 
 .global-search-hint .ui-kbd {

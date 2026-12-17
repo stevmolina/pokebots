@@ -122,6 +122,7 @@ export const messages = {
   "app.shortcuts.group.view": "Görünüm",
   "app.shortcuts.group.browser": "Tarayıcı",
   "app.shortcuts.search": "Her yerde ara",
+  "app.shortcuts.searchInBot": "Geçerli botta ara",
   "app.shortcuts.newChat": "Yeni sohbet",
   "app.shortcuts.newInstance": "Bir botta yeni örnek",
   "app.shortcuts.previousChat": "Önceki sohbet",

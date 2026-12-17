@@ -36,6 +36,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "新しいチャット",
   "menu.search": "検索…",
+  "menu.searchInBot": "現在のボット内を検索…",
   "menu.findInChat": "チャット内を検索…",
   "menu.focusComposer": "メッセージ欄にフォーカス",
   "menu.copyLastReply": "最後の返信をコピー",

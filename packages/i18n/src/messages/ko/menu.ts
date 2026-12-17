@@ -36,6 +36,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "새 채팅",
   "menu.search": "검색…",
+  "menu.searchInBot": "현재 봇에서 검색…",
   "menu.findInChat": "채팅에서 찾기…",
   "menu.focusComposer": "메시지 입력란에 포커스",
   "menu.copyLastReply": "마지막 답변 복사",

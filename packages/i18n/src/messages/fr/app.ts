@@ -123,6 +123,7 @@ export const messages = {
   "app.shortcuts.group.view": "Présentation",
   "app.shortcuts.group.browser": "Navigateur",
   "app.shortcuts.search": "Tout rechercher",
+  "app.shortcuts.searchInBot": "Rechercher dans le bot actuel",
   "app.shortcuts.newChat": "Nouvelle discussion",
   "app.shortcuts.newInstance": "Nouvelle instance sur un bot",
   "app.shortcuts.previousChat": "Discussion précédente",

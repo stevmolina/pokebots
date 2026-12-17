@@ -52,6 +52,7 @@ const OWNED_KEYS = [
   "shortcuts",
   "newChat",
   "newInstance",
+  "searchInBot",
   "toggleSidebar",
   "previousChat",
   "nextChat",

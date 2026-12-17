@@ -36,6 +36,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "Neuer Chat",
   "menu.search": "Suchen…",
+  "menu.searchInBot": "Im aktuellen Bot suchen…",
   "menu.findInChat": "Im Chat suchen…",
   "menu.focusComposer": "Nachrichtenfeld fokussieren",
   "menu.copyLastReply": "Letzte Antwort kopieren",

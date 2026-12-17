@@ -1334,6 +1334,7 @@ export function configureApplicationMenu(
           item("menu.newChat", "CommandOrControl+N", "newChat"),
           { type: "separator" },
           item("menu.search", "CommandOrControl+K", "search"),
+          item("menu.searchInBot", "CommandOrControl+Shift+K", "searchInBot"),
           item("menu.findInChat", "CommandOrControl+F", "findInChat"),
           { type: "separator" },
           item("menu.pinChat", "CommandOrControl+Shift+P", "pinChat"),

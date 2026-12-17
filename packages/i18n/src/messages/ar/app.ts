@@ -126,6 +126,7 @@ export const messages = {
   "app.shortcuts.group.view": "العرض",
   "app.shortcuts.group.browser": "المتصفح",
   "app.shortcuts.search": "البحث في كل شيء",
+  "app.shortcuts.searchInBot": "البحث في البوت الحالي",
   "app.shortcuts.newChat": "دردشة جديدة",
   "app.shortcuts.newInstance": "نسخة جديدة على بوت",
   "app.shortcuts.previousChat": "الدردشة السابقة",

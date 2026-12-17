@@ -124,6 +124,7 @@ export const messages = {
   "app.shortcuts.group.view": "Widok",
   "app.shortcuts.group.browser": "Przeglądarka",
   "app.shortcuts.search": "Szukaj wszędzie",
+  "app.shortcuts.searchInBot": "Szukaj w bieżącym bocie",
   "app.shortcuts.newChat": "Nowy czat",
   "app.shortcuts.newInstance": "Nowa instancja na bocie",
   "app.shortcuts.previousChat": "Poprzedni czat",
