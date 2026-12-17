@@ -438,7 +438,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     );
     if ("error" in result) return result;
     activateStartedDraft(agentId, result.task.id);
-    return { messageId: "", startedTaskId: result.task.id };
+    // A host that cannot name the first message leaves the id empty: the thread settles by content.
+    return { messageId: result.task.firstMessageId ?? "", startedTaskId: result.task.id };
   }
 
   /** Runs a queued message of the agent's own chat in a new thread, and opens it. */

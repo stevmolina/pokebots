@@ -14,7 +14,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
-import { attachmentMimeTypeForName, isSupportedAttachmentName } from "@pokebots/contracts/attachment-files";
+import {
+  attachmentMimeTypeForName,
+  isSupportedAttachmentName,
+  uniqueAttachmentName,
+} from "@pokebots/contracts/attachment-files";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type {
   AttachmentDataInput,
@@ -347,7 +351,7 @@ export class AttachmentFiles {
           const sourceName = sanitizeName(source.path);
           const name = yield* attachmentCall(async () => {
             while (true) {
-              const candidate = uniqueName(sourceName, usedNames);
+              const candidate = uniqueAttachmentName(sourceName, usedNames);
               try {
                 await copyFile(source.path, join(temporaryRoot, candidate), constants.COPYFILE_EXCL);
                 return candidate;
@@ -442,7 +446,7 @@ export class AttachmentFiles {
     const usedNames = new Set<string>();
     const entries = sources.map((source) => {
       const id = randomUUID();
-      const name = uniqueName(sanitizeName(source.path), usedNames);
+      const name = uniqueAttachmentName(sanitizeName(source.path), usedNames);
       const generatedRoot = join(this.#transfersRoot, "generated", id);
       return { id, name, source, generatedRoot, targetPath: join(generatedRoot, name) };
     });
@@ -699,21 +703,6 @@ function safeArchiveSegment(value: string): string {
       .replace(/^\.+/, "")
       .slice(0, 120) || "item"
   );
-}
-
-/** `used` holds lower-case names: macOS and Windows see "Report.txt" and "report.txt" as one file. */
-function uniqueName(name: string, used: Set<string>): string {
-  if (!used.has(name.toLowerCase())) {
-    used.add(name.toLowerCase());
-    return name;
-  }
-  const extension = extname(name);
-  const stem = name.slice(0, -extension.length || undefined);
-  let index = 2;
-  while (used.has(`${stem}-${index}${extension}`.toLowerCase())) index += 1;
-  const result = `${stem}-${index}${extension}`;
-  used.add(result.toLowerCase());
-  return result;
 }
 
 function attachmentMetadata(

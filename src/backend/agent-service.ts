@@ -6998,8 +6998,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const pending = this.#pendingTaskStarts.get(key);
     if (pending) return yield* Deferred.await(pending);
     const startedTaskId = this.#mailbox.taskIdForKey(key);
-    if (startedTaskId && this.#tasks.has(input.agentId, startedTaskId))
-      return this.#tasks.publicTask(this.#tasks.require(input.agentId, startedTaskId));
+    if (startedTaskId && this.#tasks.has(input.agentId, startedTaskId)) {
+      const task = this.#tasks.publicTask(this.#tasks.require(input.agentId, startedTaskId));
+      // A retry must identify the same first message.
+      const started = this.#mailbox.deliveryForKey(key);
+      return started ? { ...task, firstMessageId: started.delivery.id } : task;
+    }
     // The first start stored its message and then failed, so its task went: this start makes a new one.
     if (startedTaskId) this.#mailbox.forgetIdempotencyKey(key);
     const start = Deferred.makeUnsafe<AgentTask, AgentLifecycleFailed>();
@@ -7052,7 +7056,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     this.#tasks.changed(task.agentId);
-    yield* this.sendMessage(
+    const receipt = yield* this.sendMessage(
       {
         agentId: task.agentId,
         taskId: task.taskId,
@@ -7072,7 +7076,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ),
     );
     this.#scheduleTaskTitle(task, titleText);
-    return this.#tasks.publicTask(task);
+    // The start answer names its first message, so the client settles its pending row by that id.
+    return {
+      ...this.#tasks.publicTask(task),
+      firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
+    };
   }).bind(this);
 
   /** Moves a message that waits in the agent's own queue into a new task, so it starts beside the chat. */

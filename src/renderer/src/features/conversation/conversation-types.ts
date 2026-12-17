@@ -484,8 +484,8 @@ export interface ConversationProps {
 export type SendMessageResult = { messageId: string } | { error: string; reference?: string | null };
 
 /**
- * Outcome of sending a message to a side thread. `messageId` is empty when a new thread started
- * (`startedTaskId` is set) or an older host returned no delivery id; the thread settles by content.
+ * A joined server can return a new thread without a delivery id. In that case, `messageId` is
+ * empty and the thread matches the saved message by content.
  */
 export type ThreadSendResult =
   | { messageId: string; startedTaskId?: string | undefined }

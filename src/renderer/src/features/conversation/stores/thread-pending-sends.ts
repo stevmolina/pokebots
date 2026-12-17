@@ -1,3 +1,4 @@
+import { uniqueAttachmentName } from "@pokebots/contracts/attachment-files";
 import { rewriteAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import type { QueueDelivery } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
@@ -24,38 +25,34 @@ export interface ThreadPendingViewOptions {
   onDismiss: (key: string, clientMessageId: string) => void;
 }
 
-/**
- * The text a host stores for a send. The host gives each committed file a new id, so an inline
- * reference keeps its name but not its id: compare names, never ids.
- */
-function storedTextKey(value: string): string {
+/** Ignore the new file ids the host assigns when it saves a draft. */
+function storedTextKey(value: string, names?: ReadonlyMap<string, string>): string {
   return rewriteAttachmentReferences(value, (reference) => ({
     attachmentId: "stored",
-    name: reference.name,
+    name: names?.get(reference.attachmentId) ?? reference.name,
   })).trim();
 }
 
-/** Whether the files of a stored row are the files a send held, by name and count. */
-function sameAttachmentNames(send: PendingSend, names: readonly string[] | undefined): boolean {
-  if (names === undefined) return true;
-  const expected = send.draft.attachments.map((attachment) => attachment.name).sort();
-  const actual = [...names].sort();
-  return expected.length === actual.length && expected.every((name, index) => name === actual[index]);
-}
-
-/** Whether a stored row is this send, after the host rewrote its file ids. */
+/** Joined servers return no first message id. Match the text and files as the host saved them. */
 function sendMatchesStored(
   send: PendingSend,
   body: string,
   attachments: readonly { name: string }[] | undefined,
 ): boolean {
-  return (
-    storedTextKey(send.text) === storedTextKey(body) &&
-    sameAttachmentNames(
-      send,
-      attachments?.map((attachment) => attachment.name),
-    )
-  );
+  const actual = attachments?.map((file) => file.name).sort();
+  const files = send.draft.attachments;
+  if (actual && actual.length !== files.length) return false;
+  const stored = storedTextKey(body);
+  const matches = (names: string[], byId?: ReadonlyMap<string, string>) =>
+    storedTextKey(send.text, byId) === stored &&
+    (!actual || names.sort().every((name, index) => name === actual[index]));
+
+  // A queue can still show the draft names. A transfer renames repeats, including inline references.
+  if (matches(files.map((file) => file.name))) return true;
+  if (files.length < 2) return false;
+  const used = new Set<string>();
+  const byId = new Map(files.map((file) => [file.id, uniqueAttachmentName(file.name, used)]));
+  return matches([...byId.values()], byId);
 }
 
 /**
