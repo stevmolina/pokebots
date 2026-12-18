@@ -477,6 +477,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const pickerOptionElements = new Map<string, HTMLElement>();
   /* Set by an arrow key and read once by the highlight, so only a key press slides it. */
   let keyMove = false;
+  let lastPickerPointer: { x: number; y: number } | undefined;
   const takeKeyMove = () => {
     const moved = keyMove;
     keyMove = false;
@@ -1355,9 +1356,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
                         // The composer focuses its editor on any pointerdown that is not a control.
                         event.stopPropagation();
                       }}
-                      onMouseEnter={() => {
+                      // Only a real pointer move highlights: a row that slides under a resting pointer while typing fires mouseenter, or a mousemove with unchanged coordinates.
+                      onMouseMove={(event: MouseEvent) => {
+                        const moved = lastPickerPointer?.x !== event.clientX || lastPickerPointer?.y !== event.clientY;
+                        lastPickerPointer = { x: event.clientX, y: event.clientY };
+                        if (!moved) return;
                         keyMove = false;
-                        setActiveOption(optionIndex());
+                        if (activeOption() !== optionIndex()) setActiveOption(optionIndex());
                       }}
                     >
                       {option.type === "agent" ? (
