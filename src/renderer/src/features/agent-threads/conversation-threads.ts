@@ -117,6 +117,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const placement = (taskId: string | null, busy: boolean, draft = false): ThreadPlacement | undefined => {
     const { placements } = tasks;
     if (!placements.available()) return undefined;
+    let checkedRunOn: string | null | undefined;
     return {
       machines: placements.machines(agentId),
       current: draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId),
@@ -128,6 +129,34 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       onChange: (runOn) => {
         if (draft) tabs.setDraftRunOn(agentId, runOn);
         else void placements.move(agentId, taskId, runOn);
+      },
+      sendGuard: {
+        // Reads the machines again, so the question reflects the state at send time. A chat or
+        // thread on the home sends without a reload: there is no remote placement to re-check.
+        check: async () => {
+          const before = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
+          if (before === null) return { ok: true as const };
+          await placements.refresh(agentId, true);
+          const runOn = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
+          if (runOn === null) return { ok: true as const };
+          checkedRunOn = runOn;
+          const machine = placements.machines(agentId).find((candidate) => candidate.id === runOn);
+          if (!machine) return { ok: false as const, reason: "removed" as const, machine: runOn };
+          if (!machine.online)
+            return { ok: false as const, reason: "offline" as const, machine: placements.machineName(agentId, runOn) };
+          return { ok: true as const };
+        },
+        moveHome: async () => {
+          // The dialog stays open while the person decides: a target change since the check
+          // owns the choice now, so a stale move home sends nothing.
+          const now = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
+          if (checkedRunOn !== undefined && now !== checkedRunOn) return false;
+          if (draft) {
+            tabs.setDraftRunOn(agentId, null);
+            return true;
+          }
+          return placements.move(agentId, taskId, null);
+        },
       },
     };
   };

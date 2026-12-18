@@ -24,6 +24,7 @@ import {
 } from "@pokebots/ui/features/conversation/ComposerEditor";
 import { currentText } from "@pokebots/ui/text";
 import { playActionSound } from "../../../action-sounds";
+import { confirmPlacementSendTarget } from "../../agent-tasks/placement-send-guard";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
 import { busyOppositeAction } from "../busy-submit";
@@ -953,6 +954,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       return true;
     }
     if (!agentId || !target || deps.submitting() || (!text.trim() && draft.attachments.length === 0)) return false;
+    // The home may have lost the machine that runs this chat since the menu last read it. Ask again
+    // before anything leaves the draft: Cancel keeps the text, "Send on home" moves home, then sends.
+    // The box sends the chat only while no side thread is open, when the placement in view is the chat's.
+    if (!deps.props.channel && deps.props.threads?.open === undefined) {
+      const guard = deps.props.threads?.placement?.sendGuard;
+      if (guard && !(await confirmPlacementSendTarget(guard))) return false;
+    }
     const provider =
       deps.props.agent?.id === agentId
         ? deps.props.agent.provider

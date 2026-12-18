@@ -19,6 +19,7 @@ import {
   type SessionRunnerOpened,
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@pokebots/logging";
 import { Cause, Effect } from "effect";
 import { readCapturedSteps } from "../backend/agent/handoff-tool-steps";
@@ -37,6 +38,12 @@ import { getRecord, getString } from "../backend/protocol";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
 import type { RemoteWorkflowError } from "./remote-service-effects";
+import {
+  runnerMaxThreads,
+  SessionRunnerMetrics,
+  type SessionRunnerMetricsDeps,
+  type SessionRunnerSnapshot,
+} from "./session-runner-metrics";
 import { sanitizeRunnerRequest } from "./session-runner-params";
 import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-runner-work";
 
@@ -89,7 +96,16 @@ export function serverRunnerId(runnerId: string, serverId: string): string {
 const defaultSessionWorkRoot = (): string => join(homedir(), "Pokebots", "Sessions");
 
 type SendBody =
-  | { runnerId: string; available: boolean; machineName: string; providers: string[] }
+  | {
+      runnerId: string;
+      available: boolean;
+      machineName: string;
+      providers: string[];
+      kind?: "desktop";
+      load?: SessionRunnerSnapshot["load"];
+      readiness?: SessionRunnerSnapshot["readiness"];
+      busy?: boolean;
+    }
   | { messages: SessionRunnerOutMessage[] };
 
 export interface SessionRunnerClientOptions {
@@ -103,7 +119,16 @@ export interface SessionRunnerClientOptions {
   runnerId: () => string;
   workRoot?: () => string;
   now?: () => number;
+  /** Data dir for the heartbeat sampler. Headless runners pass their runner dir. */
+  dataPath?: string;
+  metricsDeps?: SessionRunnerMetricsDeps;
 }
+
+function isV2Server(server: SessionRunnerServer): boolean {
+  return server.v2 === true;
+}
+
+const TURN_COMPLETED_METHOD = "turn/completed";
 
 interface Session {
   readonly serverId: string;
@@ -117,6 +142,7 @@ interface Session {
   readonly startedAt: number;
   externalThreadId: string | null;
   running: number;
+  turns: number;
 }
 
 interface OutQueue {
@@ -135,6 +161,8 @@ export class SessionRunnerClient {
   readonly #listeners = new Set<(sessions: SessionRunnerSession[]) => void>();
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #disposed = false;
+  #metrics: SessionRunnerMetrics | null = null;
+  #activeTurns = 0;
 
   constructor(options: SessionRunnerClientOptions) {
     this.#options = options;
@@ -151,6 +179,7 @@ export class SessionRunnerClient {
   /** The servers or the switches changed: tell each host what is true now. */
   readonly reconcile = (): void => {
     if (this.#disposed) return;
+    this.#syncMetrics();
     this.#announce(false);
     const enabled = new Set(
       this.#options
@@ -221,11 +250,13 @@ export class SessionRunnerClient {
     this.#disposed = true;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
+    this.#metrics?.stop();
+    this.#metrics = null;
     for (const serverId of [...this.#sessions.keys()]) this.#endServer(serverId);
     const flushes = [...this.#queues.values()].map((queue) => queue.flushing ?? Promise.resolve());
     const goodbyes = [...this.#announced].map((serverId) =>
       Effect.runPromise(
-        this.#options.send(serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(serverId, false)).pipe(
+        this.#options.send(serverId, this.#statePath(serverId), this.#stateBody(serverId, false)).pipe(
           Effect.timeoutOrElse({ duration: GOODBYE_TIMEOUT_MS, orElse: () => Effect.void }),
           Effect.catchCause(() => Effect.void),
         ),
@@ -244,8 +275,32 @@ export class SessionRunnerClient {
     return !this.#disposed && server?.enabled && server.supported && server.connected ? server : null;
   }
 
+  /** The client owns the sampler while at least one enabled v2 server uses this computer. */
+  #syncMetrics(): void {
+    const wants = this.#options.servers().some((server) => server.enabled && isV2Server(server));
+    if (wants && !this.#metrics) {
+      const metrics = new SessionRunnerMetrics(this.#options.dataPath ?? defaultSessionWorkRoot(), {
+        ...this.#options.metricsDeps,
+        onFirstSample: () => {
+          this.#options.metricsDeps?.onFirstSample?.();
+          this.#announce(true);
+        },
+      });
+      metrics.start();
+      this.#metrics = metrics;
+    } else if (!wants && this.#metrics) {
+      this.#metrics.stop();
+      this.#metrics = null;
+    }
+  }
+
+  #statePath(serverId: string): string {
+    const server = this.#options.servers().find((candidate) => candidate.serverId === serverId);
+    return server && isV2Server(server) ? SESSION_RUNNER_V2_ROUTES.desktopState : SESSION_RUNNER_ROUTES.state;
+  }
+
   #stateBody(serverId: string, available: boolean) {
-    return {
+    const base = {
       runnerId: serverRunnerId(this.#options.runnerId(), serverId),
       available,
       machineName: this.#options.machineName().slice(0, SESSION_RUNNER_NAME_MAX_LENGTH),
@@ -254,9 +309,34 @@ export class SessionRunnerClient {
         .map((provider) => provider.slice(0, 64))
         .slice(0, SESSION_RUNNER_PROVIDERS_MAX),
     };
+    const server = this.#options.servers().find((candidate) => candidate.serverId === serverId);
+    if (!server || !isV2Server(server)) return base;
+    const snapshot = this.#metrics?.snapshot(this.#activeTurns, runnerMaxThreads());
+    return { ...base, kind: "desktop" as const, ...snapshot };
+  }
+
+  #releaseTurns(session: Session): void {
+    if (session.turns <= 0) return;
+    this.#activeTurns = Math.max(0, this.#activeTurns - session.turns);
+    session.turns = 0;
+    this.#announce(true);
+  }
+
+  #completeTurn(session: Session): void {
+    if (session.turns <= 0) return;
+    session.turns -= 1;
+    this.#activeTurns = Math.max(0, this.#activeTurns - 1);
+    this.#announce(true);
+  }
+
+  #startTurn(session: Session): void {
+    session.turns += 1;
+    this.#activeTurns += 1;
+    this.#announce(true);
   }
 
   #announce(repeat: boolean): void {
+    if (this.#disposed) return;
     for (const server of this.#options.servers()) {
       if (!server.supported || !server.connected) {
         if (!server.connected) this.#announced.delete(server.serverId);
@@ -268,8 +348,9 @@ export class SessionRunnerClient {
       if (wanted && announced && !repeat) continue;
       if (wanted) this.#announced.add(server.serverId);
       else this.#announced.delete(server.serverId);
+      const path = isV2Server(server) ? SESSION_RUNNER_V2_ROUTES.desktopState : SESSION_RUNNER_ROUTES.state;
       void Effect.runPromise(
-        this.#options.send(server.serverId, SESSION_RUNNER_ROUTES.state, this.#stateBody(server.serverId, wanted)).pipe(
+        this.#options.send(server.serverId, path, this.#stateBody(server.serverId, wanted)).pipe(
           Effect.catch((failure) =>
             Effect.sync(() => {
               // Sent again at the next change or heartbeat.
@@ -299,6 +380,7 @@ export class SessionRunnerClient {
     if (!sessions) return;
     this.#sessions.delete(serverId);
     for (const session of sessions.values()) {
+      this.#releaseTurns(session);
       this.#stopClient(session.client);
       this.#enqueue(serverId, {
         kind: "exit",
@@ -318,6 +400,7 @@ export class SessionRunnerClient {
     if (sessions?.get(session.sessionKey) !== session) return false;
     sessions.delete(session.sessionKey);
     if (sessions.size === 0) this.#sessions.delete(session.serverId);
+    this.#releaseTurns(session);
     this.#emitSessions();
     return true;
   }
@@ -417,7 +500,9 @@ export class SessionRunnerClient {
           return await this.#request(serverId, event, payload);
         case "notify": {
           const session = this.#find(serverId, event.sessionKey);
-          if (session && isString(payload.method)) session.client.notify(payload.method, payload.params);
+          if (session && isString(payload.method)) {
+            session.client.notify(payload.method, payload.params);
+          }
           return;
         }
         case "respond": {
@@ -537,10 +622,12 @@ export class SessionRunnerClient {
       startedAt: this.#now(),
       externalThreadId: null,
       running: 0,
+      turns: 0,
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
     client.on("notification", (notification) => {
       if (!current()) return;
+      if (notification.method === TURN_COMPLETED_METHOD) this.#completeTurn(session);
       this.#enqueue(serverId, {
         kind: "notification",
         sessionKey: event.sessionKey,
@@ -591,10 +678,16 @@ export class SessionRunnerClient {
       return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
     const raw = payload.params ?? {};
     if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
+    // v1 keeps today's behavior. On v2 a new turn is refused at the machine's thread limit.
+    const v2 = this.#options.servers().some((server) => server.serverId === serverId && isV2Server(server));
+    const startsTurn = v2 && payload.method === "turn/start";
+    if (startsTurn && this.#activeTurns >= runnerMaxThreads())
+      return this.#fail(serverId, event, "refused", "This computer runs as many threads as it allows.");
     const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
     if (session.running === 1) this.#emitSessions();
+    if (startsTurn) this.#startTurn(session);
     try {
       const outcome = await Effect.runPromise(
         session.client
@@ -614,6 +707,7 @@ export class SessionRunnerClient {
         }
         this.#reply(serverId, event, true, outcome.value ?? null);
       } else {
+        if (startsTurn) this.#completeTurn(session);
         const failure = classifyFailure(outcome.error);
         this.#fail(serverId, event, failure.kind, failure.message);
       }

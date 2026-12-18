@@ -14,12 +14,15 @@ import type {
 import {
   isRunnerPairRequest,
   isSessionRunnerV2State,
+  type RunnerMachineKind,
   type RunnerPairResponse,
   type RunnerPollResponse,
   runnerSessionId,
   SESSION_RUNNER_V2_CODECS,
   SESSION_RUNNER_V2_POLL_MS,
   SESSION_RUNNER_V2_ROUTES,
+  type SessionRunnerLoad,
+  type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import { type RunnerDialOut, RunnerPairingError, type RunnerPairingStore } from "../session-runner-pairing";
@@ -32,7 +35,16 @@ interface RunnerV2Host {
   setState(
     memberId: string,
     sessionId: string,
-    state: { runnerId: string; available: boolean; machineName: string; providers: string[] },
+    state: {
+      runnerId: string;
+      available: boolean;
+      machineName: string;
+      providers: string[];
+      kind?: RunnerMachineKind;
+      load?: SessionRunnerLoad;
+      readiness?: SessionRunnerReadiness;
+      busy?: boolean;
+    },
     opts?: { paired?: boolean },
   ): boolean;
   receive(memberId: string, sessionId: string, messages: readonly SessionRunnerOutMessage[]): boolean;
@@ -210,6 +222,10 @@ async function authedRunner(
         available: decoded.available,
         machineName: decoded.machineName,
         providers: decoded.providers,
+        kind: decoded.kind,
+        ...(decoded.load === undefined ? {} : { load: decoded.load }),
+        ...(decoded.readiness === undefined ? {} : { readiness: decoded.readiness }),
+        ...(decoded.busy === undefined ? {} : { busy: decoded.busy }),
       },
       { paired: true },
     );

@@ -14,6 +14,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createSignal } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { actionToast } from "../../../action-toast";
+import { confirmPlacementSendTarget } from "../../agent-tasks/placement-send-guard";
 import type { PastedComposerCopy } from "../composer-clipboard";
 import { EMPTY_DRAFT, insertAtSelection, insertPastedText } from "../composer-draft";
 import { threadDraftKey } from "../conversation-keys";
@@ -312,7 +313,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
    * reference the user deleted is discarded. A file that came during the send stays.
    */
   async function send(
-    threads: Pick<ConversationThreads, "onSend" | "onDeliver"> & {
+    threads: Pick<ConversationThreads, "onSend" | "onDeliver" | "placement"> & {
       open?: AgentTask | null | undefined;
       task?: AgentTask | undefined;
     },
@@ -322,6 +323,9 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     queueOnly?: boolean,
     steer?: boolean,
   ): Promise<boolean> {
+    // The machine that runs this thread may have gone offline since the menu last read it. Ask again
+    // before anything leaves the draft: Cancel keeps the text, "Send on home" moves home, then sends.
+    if (threads.placement?.sendGuard && !(await confirmPlacementSendTarget(threads.placement.sendGuard))) return false;
     // The files of the draft belong to the server on screen now; a switch during the import does not move them (#9123).
     const target = currentConversationTarget(deps.props);
     await importsEnded(key);

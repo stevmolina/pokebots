@@ -119,6 +119,7 @@ import {
   SESSION_RUNNER_CAPABILITY,
   type SessionRunnerCallEvent,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import {
   decodeThreadMessageSearchResponse,
@@ -1105,6 +1106,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         serverName: server.name,
         enabled: this.#store.sharesSessions(server.id),
         supported: this.supportsCapability(server.id, SESSION_RUNNER_CAPABILITY),
+        v2: this.supportsCapability(server.id, SESSION_RUNNER_V2_CAPABILITY),
         connected: this.#connections.stateFor(server.id) === "online",
       }));
   }

@@ -43,4 +43,6 @@ export interface SessionRunnerPort {
     runOn: string | null,
     input: { agentId: string; threadId: string; folder: string; remoteUrl: string; branch: string },
   ): Effect.Effect<SessionWorkFetched, Error>;
+  /** Local turn count of this server, so a runner knows whether this server is busy. */
+  setLocalActiveTurnCounter?(count: () => number): void;
 }

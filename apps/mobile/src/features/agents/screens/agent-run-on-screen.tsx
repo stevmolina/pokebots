@@ -1,9 +1,12 @@
 import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
+import type { MobileTranslate } from "@pokebots/i18n/mobile";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
-import { useRef, useState } from "react";
+import Laptop from "lucide-react-native/icons/laptop";
+import Server from "lucide-react-native/icons/server";
+import { Fragment, useRef, useState } from "react";
 import { useCSSVariable } from "uniwind";
 import { currentMachineId, offeredMachines, runOnOf, workMoveText } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -26,9 +29,49 @@ import { useText } from "@/shared/lib/text";
  * `DRAFT_THREAD_ID` for a new one that has not started; without it the sheet is for the agent's own chat.
  * The phone only chooses: the host moves the session, and a computer of the member runs it.
  */
+/** Free memory and disk in gigabytes with one decimal. */
+function formatFreeBytes(bytes: number): string {
+  return `${(bytes / 1073741824).toFixed(1)} GB`;
+}
+
+/** The readiness and load lines under a machine. Undefined when it reported neither yet. */
+function machineDescription(machine: SessionMachine, t: MobileTranslate): string | undefined {
+  const lines: string[] = [];
+  if (machine.readiness) {
+    const { claude, codex, github } = machine.readiness;
+    lines.push(
+      [
+        t(claude ? "mobile.agent.runOn.toolReady" : "mobile.agent.runOn.toolNotReady", { name: "Claude" }),
+        t(codex ? "mobile.agent.runOn.toolReady" : "mobile.agent.runOn.toolNotReady", { name: "Codex" }),
+        t(github ? "mobile.agent.runOn.toolReady" : "mobile.agent.runOn.toolNotReady", { name: "GitHub" }),
+      ].join(" "),
+    );
+  }
+  if (machine.load) {
+    const parts: string[] = [];
+    if (machine.load.cpuPercent !== null)
+      parts.push(t("mobile.agent.runOn.cpu", { value: `${machine.load.cpuPercent}%` }));
+    if (machine.load.memoryAvailableBytes !== null)
+      parts.push(t("mobile.agent.runOn.memoryFree", { value: formatFreeBytes(machine.load.memoryAvailableBytes) }));
+    if (machine.load.diskFreeBytes !== null)
+      parts.push(t("mobile.agent.runOn.diskFree", { value: formatFreeBytes(machine.load.diskFreeBytes) }));
+    parts.push(t("mobile.agent.runOn.threads", { running: machine.load.runningThreads, max: machine.load.maxThreads }));
+    lines.push(parts.join(" · "));
+  }
+  return lines.length > 0 ? lines.join("\n") : undefined;
+}
+
+/** A server or laptop mark for a runner. The home needs none: its name says where it runs. */
+function MachineKindIcon({ machine, muted }: { machine: SessionMachine; muted: string }) {
+  if (machine.machineKind === "server") return <Server size={18} color={muted} strokeWidth={1.5} />;
+  if (machine.machineKind === "desktop") return <Laptop size={18} color={muted} strokeWidth={1.5} />;
+  return null;
+}
+
 export function AgentRunOnScreen() {
   const { t, errorMessage } = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const {
     agentId,
     serverId: serverParam,
@@ -80,7 +123,9 @@ export function AgentRunOnScreen() {
 
   const offered = offeredMachines(machines.data?.machines);
   const currentId = isDraft ? (draftPick ?? HOME_MACHINE_ID) : currentMachineId(placements.data, session);
-  const nameOf = (machine: SessionMachine) => (machine.kind === "home" ? t("mobile.agent.runOn.home") : machine.name);
+  const nameOf = (machine: SessionMachine) =>
+    machine.id === HOME_MACHINE_ID ? t("mobile.agent.runOn.home") : machine.name;
+  const byId = new Map(offered.map((machine) => [machine.id, machine] as const));
 
   async function choose(machine: SessionMachine): Promise<void> {
     if (machine.id === currentId || !machine.online || saving || pending.current) return;
@@ -137,26 +182,51 @@ export function AgentRunOnScreen() {
           {error ? <SettingsNote>{error}</SettingsNote> : null}
           {result ? <SettingsNote>{result}</SettingsNote> : null}
           <SettingsSection>
-            {offered.map((machine) => (
-              <SettingsRow
-                key={machine.id}
-                checked={machine.id === currentId}
-                disclosure={false}
-                disabled={saving || !machine.online}
-                trailing={
-                  machine.id === currentId ? (
-                    <Check size={18} color={accent} strokeWidth={2} />
-                  ) : !machine.online ? (
-                    <Typography type="body-xs" className="text-grouped-secondary">
-                      {t("mobile.agent.runOn.offline")}
-                    </Typography>
-                  ) : null
-                }
-                onPress={() => void choose(machine)}
-              >
-                <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
-              </SettingsRow>
-            ))}
+            {offered.map((machine) => {
+              const suggested =
+                machine.id === currentId && machine.busy === true && machine.suggestedMachineId
+                  ? byId.get(machine.suggestedMachineId)
+                  : undefined;
+              const target = suggested?.online && suggested.id !== machine.id ? suggested : undefined;
+              const suggestion = target
+                ? t("mobile.agent.runOn.busySuggest", { machine: nameOf(machine), target: nameOf(target) })
+                : null;
+              return (
+                <Fragment key={machine.id}>
+                  <SettingsRow
+                    checked={machine.id === currentId}
+                    disclosure={false}
+                    disabled={saving || !machine.online}
+                    leading={<MachineKindIcon machine={machine} muted={muted} />}
+                    description={machineDescription(machine, t)}
+                    trailing={
+                      machine.id === currentId ? (
+                        <Check size={18} color={accent} strokeWidth={2} />
+                      ) : !machine.online ? (
+                        <Typography type="body-xs" className="text-grouped-secondary">
+                          {t("mobile.agent.runOn.offline")}
+                        </Typography>
+                      ) : null
+                    }
+                    onPress={() => void choose(machine)}
+                  >
+                    <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
+                  </SettingsRow>
+                  {suggestion && target ? (
+                    <SettingsRow
+                      disclosure={false}
+                      disabled={saving || busy || !target.online}
+                      accessibilityLabel={suggestion}
+                      onPress={() => void choose(target)}
+                    >
+                      <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+                        {suggestion}
+                      </Typography.Paragraph>
+                    </SettingsRow>
+                  ) : null}
+                </Fragment>
+              );
+            })}
           </SettingsSection>
           <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote>
         </>
