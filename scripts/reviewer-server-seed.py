@@ -19,7 +19,9 @@ from pathlib import Path
 MARKER_NAME = "reviewer-demo.json"
 MARKER_KIND = "pokebots-reviewer-demo"
 PROVIDER_FILE = "openbot-custom-providers-v1.json"
-CONTAINER_HOME = "/data"
+CONTAINER_HOME = Path("/data")
+PROFILE = Path(".config/OpenBot")
+WORKSPACES = Path("OpenBot/Agents")
 NOW = "2026-12-18T15:00:00.000Z"
 BASE_URL = "http://inference:8080/v1"
 MODEL = "reviewerlocal/demo"
@@ -27,8 +29,8 @@ MODEL = "reviewerlocal/demo"
 LIVE_PATHS = (
     Path("/data"),
     Path("/data/.config"),
-    Path("/data/.config/OpenBot"),
-    Path("/data/OpenBot"),
+    CONTAINER_HOME / PROFILE,
+    CONTAINER_HOME / WORKSPACES.parent,
 )
 
 
@@ -50,7 +52,7 @@ def baseline_sql(repo: Path) -> str:
 
 def refuse_live(data: Path) -> None:
     resolved = data.resolve()
-    live_profile = Path("/data/.config/OpenBot")
+    live_profile = CONTAINER_HOME / PROFILE
     for blocked in LIVE_PATHS:
         if resolved == blocked:
             fail(f"Refusing the live path {blocked}.")
@@ -72,7 +74,7 @@ def agent(agent_id: str, name: str, title: str, description: str, preview: str) 
         "computerUse": False,
         "allowAutomation": False,
         "threadId": f"openbot-thread-{agent_id}",
-        "workspacePath": f"{CONTAINER_HOME}/OpenBot/Agents/{agent_id}",
+        "workspacePath": str(CONTAINER_HOME / WORKSPACES / agent_id),
         "preview": preview[:180],
         "updatedAt": NOW,
         "avatarSeed": agent_id,
@@ -179,7 +181,7 @@ def write_files(data: Path) -> None:
             "Sunday: rest\n"
         ),
     }
-    root = data / "OpenBot" / "Agents"
+    root = data / WORKSPACES
     for relative, body in files.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -327,7 +329,7 @@ def main() -> None:
     data = Path(args.data)
     refuse_live(data)
     repo = Path(__file__).resolve().parents[1]
-    profile = data / ".config" / "OpenBot"
+    profile = data / PROFILE
     if data.is_symlink() or (data.exists() and (not data.is_dir() or any(data.iterdir()))):
         fail("The seed requires a new or empty directory.")
     data.mkdir(parents=True, exist_ok=True)
