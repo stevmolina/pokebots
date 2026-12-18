@@ -776,6 +776,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.removedSendTitle": "This machine is no longer available.",
   "mobile.agent.runOn.sendOnHomeBody": "Files on that machine stay there. Move this thread home and send the message?",
   "mobile.agent.runOn.sendOnHome": "Send on home",
+  "mobile.agent.runOn.openIndependent": "Open {name} in a browser",
+  "mobile.agent.runOn.independentNote": "Sign in to each server separately to use independent threads.",
   "mobile.agent.runOn.title": "Run on",
   "mobile.agent.runOn.home": "This server (home)",
   "mobile.agent.runOn.offline": "Offline",

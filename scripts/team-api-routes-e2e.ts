@@ -345,6 +345,7 @@ import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import { INDEPENDENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/independent-threads-v1";
 import {
   INSTANCE_TRANSFER_CHUNK_BYTES,
   INSTANCE_TRANSFER_CHUNKS_CAPABILITY,
@@ -464,6 +465,10 @@ import {
 } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { SESSION_RUNNER_CAPABILITY, SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import {
+  SESSION_RUNNER_V2_CAPABILITY,
+  SESSION_RUNNER_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { SIDE_QUESTION_CAPABILITY, SIDE_QUESTION_ROUTES } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
@@ -2939,6 +2944,13 @@ async function runRouteChecks() {
         record("runnerOut", memberId, sessionId, messages);
         return memberId === runnerOwner && sessionId === runnerSession;
       },
+      independentServers: (memberId) =>
+        memberId === runnerOwner
+          ? [
+              { id: "peer", url: "https://peer.example" },
+              { id: "bad", url: "file:///invalid" },
+            ]
+          : [],
       machines: (memberId) =>
         memberId === runnerOwner ? [{ id: "fixture-runner", name: "Fixture", kind: "computer", online: true }] : [],
     },
@@ -3782,6 +3794,30 @@ async function runRouteChecks() {
     );
 
     const placement = { agentId: "agent-ada" };
+    const discover = (token: string, extra: string[]) =>
+      call("POST", SESSION_RUNNER_V2_ROUTES.machinesV2, {
+        token,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+          AGENT_THREAD_PLACEMENT_CAPABILITY,
+          SESSION_RUNNER_V2_CAPABILITY,
+          ...extra,
+        ]),
+        json: placement,
+      });
+    const direct = await discover(adaToken, [INDEPENDENT_THREADS_CAPABILITY]);
+    const legacy = await discover(adaToken, []);
+    const differentMember = await discover(bobToken, [INDEPENDENT_THREADS_CAPABILITY]);
+    check(
+      "Only the owner with independent discovery sees a safe peer origin",
+      direct.status === 200 &&
+        JSON.stringify(field(direct.body, "independentServers")) ===
+          JSON.stringify([{ id: "peer", url: "https://peer.example" }]) &&
+        legacy.status === 200 &&
+        !field(legacy.body, "independentServers") &&
+        list(field(differentMember.body, "independentServers")).length === 0,
+      [summary(direct), summary(legacy), summary(differentMember)],
+    );
     const noCapability = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, {
       token: adaToken,
       protocol: TEAM_PROTOCOL_V10,

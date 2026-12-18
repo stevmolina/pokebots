@@ -105,7 +105,9 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
     enabled: placementScope,
     retry: false,
   });
-  const showRunOn = placementScope && offeredMachines(machines.data?.machines).length > 0;
+  const showRunOn =
+    placementScope &&
+    (offeredMachines(machines.data?.machines).length > 0 || Boolean(machines.data?.independentServers?.length));
   const [saving, setSaving] = useState(false);
   // One save at a time: a second tap before the first answer does nothing.
   const pending = useRef(false);

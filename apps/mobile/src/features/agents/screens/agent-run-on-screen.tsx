@@ -1,4 +1,4 @@
-import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
+import { HOME_MACHINE_ID, isSafeIndependentServerUrl, type SessionMachine } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -7,6 +7,7 @@ import Check from "lucide-react-native/icons/check";
 import Laptop from "lucide-react-native/icons/laptop";
 import Server from "lucide-react-native/icons/server";
 import { Fragment, useRef, useState } from "react";
+import { Alert, Linking } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { currentMachineId, offeredMachines, runOnOf, workMoveText } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -122,6 +123,9 @@ export function AgentRunOnScreen() {
   const [result, setResult] = useState<string | null>(null);
 
   const offered = offeredMachines(machines.data?.machines);
+  const independent = (machines.data?.independentServers ?? []).filter(
+    (server) => server.id !== "" && isSafeIndependentServerUrl(server.url),
+  );
   const currentId = isDraft ? (draftPick ?? HOME_MACHINE_ID) : currentMachineId(placements.data, session);
   const nameOf = (machine: SessionMachine) =>
     machine.id === HOME_MACHINE_ID ? t("mobile.agent.runOn.home") : machine.name;
@@ -181,54 +185,80 @@ export function AgentRunOnScreen() {
           {busy ? <SettingsNote>{t("mobile.agent.runOn.busy")}</SettingsNote> : null}
           {error ? <SettingsNote>{error}</SettingsNote> : null}
           {result ? <SettingsNote>{result}</SettingsNote> : null}
-          <SettingsSection>
-            {offered.map((machine) => {
-              const suggested =
-                machine.id === currentId && machine.busy === true && machine.suggestedMachineId
-                  ? byId.get(machine.suggestedMachineId)
-                  : undefined;
-              const target = suggested?.online && suggested.id !== machine.id ? suggested : undefined;
-              const suggestion = target
-                ? t("mobile.agent.runOn.busySuggest", { machine: nameOf(machine), target: nameOf(target) })
-                : null;
-              return (
-                <Fragment key={machine.id}>
-                  <SettingsRow
-                    checked={machine.id === currentId}
-                    disclosure={false}
-                    disabled={saving || !machine.online}
-                    leading={<MachineKindIcon machine={machine} muted={muted} />}
-                    description={machineDescription(machine, t)}
-                    trailing={
-                      machine.id === currentId ? (
-                        <Check size={18} color={accent} strokeWidth={2} />
-                      ) : !machine.online ? (
-                        <Typography type="body-xs" className="text-grouped-secondary">
-                          {t("mobile.agent.runOn.offline")}
-                        </Typography>
-                      ) : null
-                    }
-                    onPress={() => void choose(machine)}
-                  >
-                    <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
-                  </SettingsRow>
-                  {suggestion && target ? (
+          {offered.length > 0 ? (
+            <>
+              <SettingsSection>
+                {offered.map((machine) => {
+                  const suggested =
+                    machine.id === currentId && machine.busy === true && machine.suggestedMachineId
+                      ? byId.get(machine.suggestedMachineId)
+                      : undefined;
+                  const target = suggested?.online && suggested.id !== machine.id ? suggested : undefined;
+                  const suggestion = target
+                    ? t("mobile.agent.runOn.busySuggest", { machine: nameOf(machine), target: nameOf(target) })
+                    : null;
+                  return (
+                    <Fragment key={machine.id}>
+                      <SettingsRow
+                        checked={machine.id === currentId}
+                        disclosure={false}
+                        disabled={saving || !machine.online}
+                        leading={<MachineKindIcon machine={machine} muted={muted} />}
+                        description={machineDescription(machine, t)}
+                        trailing={
+                          machine.id === currentId ? (
+                            <Check size={18} color={accent} strokeWidth={2} />
+                          ) : !machine.online ? (
+                            <Typography type="body-xs" className="text-grouped-secondary">
+                              {t("mobile.agent.runOn.offline")}
+                            </Typography>
+                          ) : null
+                        }
+                        onPress={() => void choose(machine)}
+                      >
+                        <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
+                      </SettingsRow>
+                      {suggestion && target ? (
+                        <SettingsRow
+                          disclosure={false}
+                          disabled={saving || busy || !target.online}
+                          accessibilityLabel={suggestion}
+                          onPress={() => void choose(target)}
+                        >
+                          <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+                            {suggestion}
+                          </Typography.Paragraph>
+                        </SettingsRow>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </SettingsSection>
+              <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote>
+            </>
+          ) : null}
+          {independent.length > 0 ? (
+            <>
+              <SettingsSection>
+                {independent.map((server) => {
+                  const label = t("mobile.agent.runOn.openIndependent", { name: server.id });
+                  return (
                     <SettingsRow
-                      disclosure={false}
-                      disabled={saving || busy || !target.online}
-                      accessibilityLabel={suggestion}
-                      onPress={() => void choose(target)}
+                      key={server.id}
+                      disclosure
+                      accessibilityLabel={label}
+                      onPress={() =>
+                        Linking.openURL(server.url).catch(() => Alert.alert(t("mobile.agent.runOn.error"), label))
+                      }
                     >
-                      <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
-                        {suggestion}
-                      </Typography.Paragraph>
+                      <Typography.Paragraph numberOfLines={1}>{server.id}</Typography.Paragraph>
                     </SettingsRow>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </SettingsSection>
-          <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote>
+                  );
+                })}
+              </SettingsSection>
+              <SettingsNote>{t("mobile.agent.runOn.independentNote")}</SettingsNote>
+            </>
+          ) : null}
         </>
       )}
     </SettingsContent>

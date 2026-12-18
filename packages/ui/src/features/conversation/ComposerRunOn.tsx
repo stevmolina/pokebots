@@ -43,9 +43,19 @@ export interface RunOnMachine {
   suggestedMachineId?: string | undefined;
 }
 
+/** One paired independent server: its own host, opened in a browser, never a runner choice. */
+export interface RunOnIndependentServer {
+  id: string;
+  url: string;
+}
+
 export interface ComposerRunOnProps {
   /** The home and each runner that the member may choose. The menu shows only when there is more than the home. */
   machines: readonly RunOnMachine[];
+  /** Paired independent servers: links to their owner browser clients, not runner choices. */
+  independentServers?: readonly RunOnIndependentServer[] | undefined;
+  /** Opens an independent server in the user's browser. Only the platform adapter opens links. */
+  onOpenIndependent?: ((url: string) => void) | undefined;
   /** The id of the machine that the session runs on. Null means the home. */
   current: string | null;
   /** A turn of the session runs: the session cannot move now. */
@@ -128,8 +138,9 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
   const choose = (machine: RunOnMachine) => {
     if (!isCurrent(machine)) props.onChange(machine.kind === "home" ? null : machine.id);
   };
+  const independent = () => (props.onOpenIndependent ? (props.independentServers ?? []) : []);
   return (
-    <Show when={props.machines.length > 1}>
+    <Show when={props.machines.length > 1 || independent().length > 0}>
       <div class="composer-run-on">
         <DropdownMenu.Root
           placement="top-start"
@@ -209,6 +220,21 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
               </For>
               <DropdownMenu.Separator />
               <p class="composer-run-on-note">{t(props.fresh ? "composer.runOn.note" : "composer.runOn.switchNote")}</p>
+              <Show when={independent().length > 0}>
+                <DropdownMenu.Separator />
+                <p class="ui-menu-label" aria-hidden="true">
+                  {t("composer.runOn.independentTitle")}
+                </p>
+                <For each={independent()} keyed={(server) => server.id}>
+                  {(server) => (
+                    <DropdownMenu.Item onSelect={() => props.onOpenIndependent?.(server().url)}>
+                      <Server aria-hidden="true" />
+                      <span>{t("composer.runOn.openIndependent", { name: server().id })}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </For>
+                <p class="composer-run-on-note">{t("composer.runOn.independentNote")}</p>
+              </Show>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>

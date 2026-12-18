@@ -209,4 +209,7 @@ export const messages = defineMessages("composer", {
   "composer.runOn.removedSendTitle": "{machine} is no longer available.",
   "composer.runOn.sendOnHomeBody": "Files on that machine stay there. Move this thread home and send the message?",
   "composer.runOn.sendOnHome": "Send on home",
+  "composer.runOn.independentTitle": "Independent servers",
+  "composer.runOn.independentNote": "Each server runs its own threads. Open one in a browser.",
+  "composer.runOn.openIndependent": "Open {name} in a browser (independent)",
 });
