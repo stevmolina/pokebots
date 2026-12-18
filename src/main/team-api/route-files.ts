@@ -142,7 +142,7 @@ export async function routeFiles(
   if (previewMatch && method === "GET" && attachmentPreviews) {
     const attachmentId = pathIdentifier(previewMatch[1], "attachmentId");
     const located = mailbox.locateAttachment?.(attachmentId) ?? null;
-    if (located && !located.deleted && located.mimeType.startsWith("image/")) {
+    if (located && !located.deleted && located.mimeType.startsWith("image/") && attachmentPreviews.cachedCopy) {
       const cached = await runCauseEffect(attachmentPreviews.cachedCopy(attachmentId));
       if (cached) {
         return sendFile(response, cached.path, null, (size) => ({

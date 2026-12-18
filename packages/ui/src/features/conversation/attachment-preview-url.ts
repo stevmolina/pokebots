@@ -18,7 +18,7 @@ export function attachmentThumbnailUrl(
   attachment: Pick<AttachmentSummary, "name" | "mimeType" | "previewUrl"> | undefined,
 ): string | null | undefined {
   const url = attachment?.previewUrl;
-  if (!url?.startsWith(REMOTE_ATTACHMENT_SCHEME)) return url;
+  if (!attachment || !url?.startsWith(REMOTE_ATTACHMENT_SCHEME)) return url;
   const mimeType = (
     attachment.mimeType.split(";", 1)[0]?.trim().toLowerCase() || attachmentMimeTypeForName(attachment.name)
   ).toLowerCase();

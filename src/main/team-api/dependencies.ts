@@ -731,6 +731,11 @@ export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> & {
 export interface TeamApiAttachmentPreviews {
   /** Null when the host has no copy and the file is too large to send as its own preview. */
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
+  /**
+   * A small copy already on disk, or null. Absent on test doubles, which keep the full resolve path.
+   * It does not read the original image.
+   */
+  cachedCopy?(attachmentId: string): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,
