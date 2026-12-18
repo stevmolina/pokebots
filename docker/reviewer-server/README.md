@@ -20,7 +20,7 @@ starting. This stack does not install or change firewall rules.
    in the model volume as `demo.gguf`. Verify SHA-256
    `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e` before starting.
 3. From this folder run `docker compose config --quiet`, then `docker compose up -d`.
-   Both images are pinned. The server downloads the OpenCode runtime into its own volume.
+   Both images are pinned. The server downloads the Codex runtime into its own volume.
    Wait for inference to be healthy. Its private endpoint is `http://inference:8080/v1`.
 4. Use a fresh demo account only. Pipe the single-use claim from the
    [account service](../../docs/self-hosted-server.md#sign-in-with-a-server-claim) directly to
@@ -30,6 +30,7 @@ starting. This stack does not install or change firewall rules.
 5. Sign in normally on a clean phone. Check that the only server is Reviewer, then ask
    Field Notes how many birds it counted. The sample has 4 herons and 12 ducks.
 
+The local Codex configuration sends requests to llama.cpp. It uses workspace-only access on Linux.
 The app uses the normal account and signal services. Only the app can reach the internet.
 The model sees the private bridge and its read-only weights. No service publishes a port.
 Both containers have read-only root filesystems. The demo has no host tools or shared data.

@@ -76,7 +76,7 @@ def check_seed(results: list[dict[str, object]]) -> None:
         root = Path(temp)
         db = root / ".config/OpenBot/openbot.db"
         welcome = root / "OpenBot/Agents/guide/welcome.txt"
-        provider = (root / ".config/OpenBot/openbot-custom-providers-v1.json").read_text(encoding="utf-8") if seeded.returncode == 0 else ""
+        provider = (root / ".codex/config.toml").read_text(encoding="utf-8") if seeded.returncode == 0 else ""
         import sqlite3
 
         agents = 0
@@ -104,14 +104,15 @@ def check_seed(results: list[dict[str, object]]) -> None:
             and agents == 3
             and failed == 0
             and workspace == "/data/OpenBot/Agents/guide"
-            and model == "reviewerlocal/demo"
+            and model == "demo"
             and version == 8
             and welcome.exists()
-            and '"secret": null' in provider
+            and "requires_openai_auth = false" in provider
             and "http://inference:8080/v1" in provider
-            and '"id": "demo"' in provider
-            and '"contextWindow": 32768' in provider
-            and '"maxOutput": 256' in provider
+            and 'model = "demo"' in provider
+            and 'sandbox_mode = "workspace-write"' in provider
+            and 'model_context_window = 32768' in provider
+            and 'wire_api = "responses"' in provider
         )
         record(results, "seed", ok, f"agents={agents} failed={failed} schema={version}")
         again = subprocess.run([sys.executable, str(SEED), "--data", temp], capture_output=True, text=True)

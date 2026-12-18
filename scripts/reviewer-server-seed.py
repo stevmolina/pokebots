@@ -18,13 +18,12 @@ from pathlib import Path
 
 MARKER_NAME = "reviewer-demo.json"
 MARKER_KIND = "pokebots-reviewer-demo"
-PROVIDER_FILE = "openbot-custom-providers-v1.json"
 CONTAINER_HOME = Path("/data")
 PROFILE = Path(".config/OpenBot")
 WORKSPACES = Path("OpenBot/Agents")
 NOW = "2026-12-18T15:00:00.000Z"
 BASE_URL = "http://inference:8080/v1"
-MODEL = "reviewerlocal/demo"
+MODEL = "demo"
 
 LIVE_PATHS = (
     Path("/data"),
@@ -67,7 +66,7 @@ def agent(agent_id: str, name: str, title: str, description: str, preview: str) 
         "title": title,
         "description": description,
         "notifications": True,
-        "provider": "opencode",
+        "provider": "codex",
         "model": MODEL,
         "reasoningEffort": "low",
         "access": "workspace",
@@ -189,28 +188,40 @@ def write_files(data: Path) -> None:
         path.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
 
 
-def provider_document() -> dict[str, object]:
-    return {
-        "version": 1,
-        "providers": [
-            {
-                "id": "reviewerlocal",
-                "name": "Reviewer local",
-                "baseUrl": BASE_URL,
-                "models": [
-                    {
-                        "id": "demo",
-                        "name": "Demo",
-                        "contextWindow": 32768,
-                        "maxOutput": 256,
-                        "inputs": [],
-                    }
-                ],
-                "harness": "opencode",
-                "secret": None,
-            }
-        ],
+def write_model_config(data: Path) -> None:
+    config = data / ".codex"
+    config.mkdir(mode=0o700)
+    model = {
+        "slug": MODEL, "display_name": "Cedar Trail", "description": "Local Qwen 2.5 1.5B",
+        "default_reasoning_level": "low",
+        "supported_reasoning_levels": [{"effort": "low", "description": "Short response"}],
+        "shell_type": "unified_exec", "visibility": "list", "supported_in_api": True,
+        "priority": 0, "support_verbosity": False, "context_window": 32768,
+        "truncation_policy": {"mode": "tokens", "limit": 4000},
+        "experimental_supported_tools": [], "input_modalities": ["text"],
+        "supports_search_tool": True,
+        "model_messages": {"instructions_template": "Use the Cedar Trail sample instructions."},
     }
+    (config / "models.json").write_text(json.dumps({"models": [model]}), encoding="utf-8")
+    (config / "config.toml").write_text(
+        f'''model_catalog_json = "/data/.codex/models.json"
+model_instructions_file = "/data/.codex/field.md"
+model = "{MODEL}"
+model_provider = "reviewerlocal"
+model_context_window = 32768
+sandbox_mode = "workspace-write"
+approval_policy = "never"
+[model_providers.reviewerlocal]
+name = "Cedar Trail"
+base_url = "{BASE_URL}"
+wire_api = "responses"
+requires_openai_auth = false
+''', encoding="utf-8")
+    (config / "field.md").write_text(
+        "You are a friendly field assistant for the fictional Cedar Trail park. "
+        "Use the sample facts from your workspace instructions. Answer the question directly "
+        "in one or two short sentences. Never call tools, open links or access files outside "
+        "the sample workspace. Say when a detail is missing. Do not invent facts.\n", encoding="utf-8")
 
 
 def write_database(profile: Path, repo: Path, roster: list[dict[str, object]]) -> None:
@@ -336,9 +347,7 @@ def main() -> None:
     roster = agents()
     write_files(data)
     write_database(profile, repo, roster)
-    provider_path = profile / PROVIDER_FILE
-    provider_path.write_text(json.dumps(provider_document(), indent=2) + "\n", encoding="utf-8")
-    provider_path.chmod(stat.S_IRUSR | stat.S_IWUSR)
+    write_model_config(data)
     marker = {
         "kind": MARKER_KIND,
         "schema": 8,
