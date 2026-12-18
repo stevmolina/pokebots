@@ -128,6 +128,8 @@ export const messages = {
   "sidebar.threads.show": "스레드 보기",
   "sidebar.threads.hide": "스레드 숨기기",
   "sidebar.threads.more": { other: "{count}개 더 보기" },
+  "sidebar.threads.viewAll": { other: "스레드 {count}개 모두 보기" },
+  "sidebar.threads.search": { other: "스레드 {count}개 검색" },
   "sidebar.threads.less": "간단히 보기",
   "sidebar.channelMenu.label": "채널 작업",
   "sidebar.channelMenu.edit": "채널 편집",

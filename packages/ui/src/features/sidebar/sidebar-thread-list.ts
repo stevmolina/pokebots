@@ -18,6 +18,15 @@ export const THREAD_LIST_LIMIT = 3;
 /** A pointer that stays this long on an agent row opens its thread preview card. */
 export const THREAD_CARD_OPEN_DELAY = 250;
 
+export const THREAD_PREVIEW_SIZE = 5;
+
+/** A null query shows the preview. An empty search shows the entire history. */
+export function threadCardRows(threads: readonly ThreadItem[], query: string | null) {
+  if (query === null) return threads.slice(0, THREAD_PREVIEW_SIZE);
+  const term = query.trim().toLowerCase();
+  return term ? threads.filter((thread) => thread.title.toLowerCase().includes(term)) : threads;
+}
+
 export type SidebarThreadListMode = "live" | "all" | "closed";
 
 /**

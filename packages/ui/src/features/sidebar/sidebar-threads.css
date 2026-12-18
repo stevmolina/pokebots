@@ -242,8 +242,36 @@
 
 /* The card is a menu panel of the app, a little wider for the thread titles. */
 .sidebar-threads-card.ui-action-menu {
-  width: 304px;
-  max-width: 304px;
+  display: flex;
+  flex-direction: column;
+  width: 392px;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+}
+
+.sidebar-threads-card-search.ui-search-select-search {
+  border: 0;
+  padding-block-start: 0;
+}
+
+.sidebar-threads-card-row.sidebar-threads-card-all {
+  position: relative;
+  margin-top: calc(var(--ui-menu-padding) * 2 + 1px);
+  color: var(--openbot-accent);
+}
+
+.sidebar-threads-card-all::before {
+  position: absolute;
+  inset-inline: calc(var(--ui-menu-padding) * -1);
+  top: calc(var(--ui-menu-padding) * -1 - 1px);
+  border-top: 1px solid var(--ui-menu-edge);
+  content: "";
+}
+
+.sidebar-threads-card-all svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* The whole first row starts a new thread. A line parts it from the threads. */
@@ -260,7 +288,14 @@
   content: "";
 }
 
+:where(.sidebar-threads-card-search) + .sidebar-threads-card-list {
+  height: calc(9 * 34px);
+}
+
 .sidebar-threads-card-list {
+  max-height: calc(9 * 34px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   list-style: none;
   padding: 0;
@@ -268,8 +303,9 @@
 
 .sidebar-threads-card-row {
   display: flex;
+  flex: none;
   width: 100%;
-  height: var(--openbot-control-md);
+  height: 34px;
   align-items: center;
   gap: var(--openbot-space-2);
   border: 0;

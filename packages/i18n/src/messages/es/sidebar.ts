@@ -129,6 +129,8 @@ export const messages = {
   "sidebar.threads.show": "Mostrar hilos",
   "sidebar.threads.hide": "Ocultar hilos",
   "sidebar.threads.more": { one: "Mostrar {count} más", other: "Mostrar {count} más" },
+  "sidebar.threads.viewAll": { one: "Ver los {count} hilos", other: "Ver los {count} hilos" },
+  "sidebar.threads.search": { one: "Buscar en {count} hilos", other: "Buscar en {count} hilos" },
   "sidebar.threads.less": "Mostrar menos",
   "sidebar.channelMenu.label": "Acciones del canal",
   "sidebar.channelMenu.edit": "Editar canal",

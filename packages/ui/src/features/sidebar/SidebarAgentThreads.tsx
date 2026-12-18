@@ -1,10 +1,10 @@
 /**
  * The side threads of one agent in the sidebar, which the interface also calls sessions. Bot trees
  * start collapsed and expand only when the user clicks the bot row or its toggle. A longer hover on
- * a row shows all of them in a card beside the sidebar, with a new thread item at the top.
+ * a row shows a preview in a card beside the sidebar, with a new thread item at the top.
  */
 
-import { Button, ChevronDown, ChevronRight, MessageCirclePlus, Popover } from "@pokebots/ui";
+import { Button, ChevronDown, ChevronRight, Input, MessageCirclePlus, Popover, Search } from "@pokebots/ui";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
@@ -18,6 +18,8 @@ import {
   sidebarThreadListMode,
   sidebarTreeSessions,
   THREAD_CARD_OPEN_DELAY,
+  THREAD_PREVIEW_SIZE,
+  threadCardRows,
   threadIsLive,
 } from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
@@ -166,7 +168,7 @@ function SessionTree(props: {
   );
 }
 
-/** The card beside the sidebar: a new thread, then every thread of the agent. */
+/** Preview the newest threads or search the full list in place. */
 function ThreadCard(props: {
   model: SidebarAgentThreadsModel;
   agentId: string;
@@ -179,6 +181,14 @@ function ThreadCard(props: {
   onClose: () => void;
 }) {
   const { format, t } = useText();
+  const [query, setQuery] = createSignal<string | null>(null);
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) setQuery(null);
+    },
+  );
+  const shown = createMemo(() => threadCardRows(props.threads, query()));
   const pick = (action: () => void) => {
     props.onClose();
     action();
@@ -192,6 +202,9 @@ function ThreadCard(props: {
       anchorRef={() => props.anchor}
       placement="right-start"
       gutter={14}
+      // Slide up as the list grows. Flipping the alignment can move the card away from the pointer.
+      flip={false}
+      overlap
       modal={false}
     >
       <Popover.Portal>
@@ -217,8 +230,27 @@ function ThreadCard(props: {
               </Button>
             )}
           </Show>
+          <Show when={query() !== null}>
+            <div class="ui-search-select-search sidebar-threads-card-search">
+              <Search aria-hidden="true" />
+              <Input
+                type="search"
+                ref={(field: HTMLInputElement) => queueMicrotask(() => field.focus())}
+                class="ui-search-select-input"
+                aria-label={t("sidebar.threads.search", { count: props.threads.length })}
+                placeholder={t("sidebar.threads.search", { count: props.threads.length })}
+                value={query() ?? ""}
+                onValueChange={setQuery}
+              />
+            </div>
+          </Show>
           <ul class="sidebar-threads-card-list">
-            <For each={props.threads} keyed={(thread) => thread.id}>
+            <Show when={shown().length === 0}>
+              <li class="sidebar-threads-card-row">
+                <span role="status">{t("conversation.globalSearch.empty")}</span>
+              </li>
+            </Show>
+            <For each={shown()} keyed={(thread) => thread.id}>
               {(thread) => (
                 <li>
                   <Button
@@ -238,6 +270,19 @@ function ThreadCard(props: {
               )}
             </For>
           </ul>
+          <Show when={query() === null && props.threads.length > THREAD_PREVIEW_SIZE}>
+            <Button
+              variant="ghost"
+              class="sidebar-threads-card-row sidebar-threads-card-all"
+              onClick={() => setQuery("")}
+            >
+              <Search aria-hidden="true" />
+              <span class="sidebar-threads-card-title">
+                {t("sidebar.threads.viewAll", { count: props.threads.length })}
+              </span>
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </Show>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -281,7 +326,7 @@ export function SidebarAgentThreads(threadProps: {
     clear();
     setCard(false);
   };
-  // The card shows every session, also while the newest few show under the row.
+  createEffect(() => threadProps.agentId, close);
   const arm = () => {
     clear();
     threadProps.model.load(threadProps.agentId);
