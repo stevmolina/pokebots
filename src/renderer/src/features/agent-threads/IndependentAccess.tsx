@@ -4,7 +4,7 @@ import { createSignal, Loading, lazy, onSettled, Show } from "solid-js";
 export interface IndependentTarget {
   url?: string;
   agentId?: string;
-  taskId?: string | null;
+  taskId?: string | null | undefined;
 }
 
 const [target, setTarget] = createSignal<IndependentTarget>();
@@ -36,7 +36,13 @@ export function IndependentAccess(props: { transport?: IndependentTransport; loa
   return (
     <Loading>
       <Show keyed when={target()}>
-        {(initial) => <Chat initial={initial} transport={props.transport} close={() => setTarget(undefined)} />}
+        {(initial) => (
+          <Chat
+            initial={initial}
+            {...(props.transport ? { transport: props.transport } : {})}
+            close={() => setTarget(undefined)}
+          />
+        )}
       </Show>
     </Loading>
   );

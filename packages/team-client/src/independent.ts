@@ -114,11 +114,11 @@ export class IndependentClient {
 
 export interface IndependentView {
   directory?: IndependentState;
-  thread?: IndependentThread;
+  thread?: IndependentThread | undefined;
   entries: IndependentEntry[];
   pending: boolean;
   offline: boolean;
-  error?: "send" | "transfer" | "migrate" | "create" | "connect";
+  error?: "send" | "transfer" | "migrate" | "create" | "connect" | undefined;
 }
 
 // One instance per open view and origin. Closing the view releases the login.
@@ -126,9 +126,9 @@ export interface IndependentView {
 export class IndependentSession {
   #view: IndependentView = { entries: [], pending: false, offline: false };
   #version = 0;
-  #selected?: string;
+  #selected: string | undefined;
   #polling = false;
-  #retry?: { id: string; text: string; requestId: string };
+  #retry: { id: string; text: string; requestId: string } | undefined;
   #listeners = new Set<() => void>();
   constructor(private readonly client: IndependentClient) {}
 

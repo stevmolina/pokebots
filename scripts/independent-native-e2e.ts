@@ -230,7 +230,13 @@ async function check() {
     }
     const refused = async (taskId?: string) => {
       await assert.rejects(
-        runCauseEffect(native.service.sendMessage({ agentId: agent.id, taskId, text: "A stale write" })),
+        runCauseEffect(
+          native.service.sendMessage({
+            agentId: agent.id,
+            ...(taskId === undefined ? {} : { taskId }),
+            text: "A stale write",
+          }),
+        ),
       );
       await assert.rejects(
         runCauseEffect(
@@ -374,5 +380,5 @@ try {
   error = cause instanceof Error ? cause.stack : "Native check failed";
 } finally {
   await close();
-  await finish("independent-native", { passed: !error, error });
+  await finish("independent-native", { passed: !error, ...(error === undefined ? {} : { error }) });
 }

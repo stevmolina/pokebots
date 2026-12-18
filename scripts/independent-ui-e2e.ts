@@ -56,7 +56,9 @@ export async function captureNative(url: string, agentId: string, token: string)
     } finally {
       await app.close();
     }
-    const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE });
+    const browser = await chromium.launch(
+      process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {},
+    );
     try {
       const page = await browser.newPage({ viewport: { width: 1050, height: 720 } });
       await page.goto(fixture + "?independent");
