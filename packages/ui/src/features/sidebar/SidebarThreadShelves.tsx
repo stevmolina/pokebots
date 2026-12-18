@@ -77,6 +77,9 @@ const phaseKeys = {
   idle: "sidebar.thread.idle",
 } as const;
 
+/** The state word of a session row under a grouped bot. */
+const sessionLabelKeys = { ...phaseKeys, waiting: "sidebar.waiting.title" } as const;
+
 /** The snooze presets of the row menu and of the snooze button. */
 const snoozePresets = [
   ["hour", "sidebar.snooze.hour"],
@@ -575,7 +578,21 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
   const { props } = useSidebarScope();
   const row = () => sessionProps.row;
   const meta = useShelfRowMeta(row, () => sessionProps.shelf);
-  const { activity, status, time, subagents } = meta;
+  const { activity, status, time, subagents, snoozed, settled } = meta;
+  /** The state word of the row, as in the inline list of a bot: Needs you, Working, Idle or Done. */
+  const label = () => {
+    if (activity().reconnecting) return status();
+    if (snoozed()) return t(titleKeys.snoozed);
+    if (settled() && activity().phase !== "idle") return t(titleKeys.settled);
+    return t(sessionLabelKeys[activity().phase]);
+  };
+  /** As in the inline list of a bot, the spinning mark already says Working. */
+  const quiet = () => activity().phase === "working" && !activity().reconnecting && !subagents();
+  /** Only the selected session shows its progress line, when its thread has one. */
+  const progress = () =>
+    row().current
+      ? props.agentThreads?.threads(row().chat.id).find((thread) => thread.id === row().id)?.progress
+      : undefined;
   return (
     <ThreadPreviewCard
       model={props.agentThreads}
@@ -595,23 +612,30 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
         onClick={() => row().open()}
       >
         <span class="sidebar-session-mark" aria-hidden="true" />
-        <span class="sidebar-tree-title">{row().title}</span>
-        <Show when={status() || subagents()}>
-          <span
-            class="sidebar-thread-status sidebar-shelf-tree-status"
-            data-phase={activity().reconnecting ? undefined : activity().phase}
-          >
-            {status()}
-            <Show when={subagents()}>
-              {(count) => (
-                <>
-                  {status() ? " · " : ""}
-                  {t("sidebar.thread.subagents", { count: count() })}
-                </>
-              )}
-            </Show>
-          </span>
-        </Show>
+        <span class="sidebar-session-copy">
+          <span class="sidebar-tree-title">{row().title}</span>
+          <Show when={progress()}>
+            {(line) => (
+              <span class="sidebar-session-progress" dir="auto">
+                {line()}
+              </span>
+            )}
+          </Show>
+        </span>
+        <span
+          class={quiet() ? "sr-only" : "sidebar-session-label"}
+          data-phase={activity().reconnecting ? undefined : activity().phase}
+        >
+          {label()}
+          <Show when={subagents()}>
+            {(count) => (
+              <>
+                {" · "}
+                {t("sidebar.thread.subagents", { count: count() })}
+              </>
+            )}
+          </Show>
+        </span>
         <Show when={time()}>
           {(value) => (
             <span class="sidebar-tree-age" data-phase={activity().phase}>

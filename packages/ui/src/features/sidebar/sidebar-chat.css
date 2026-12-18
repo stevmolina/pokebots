@@ -1960,12 +1960,6 @@
   background: transparent;
 }
 
-.sidebar-shelf-tree-status {
-  flex: none;
-  font-size: var(--openbot-text-xs, 11px);
-  color: var(--openbot-text-muted);
-}
-
 .sidebar-chat
   .sidebar-shelf-tree-row:is(:hover, :has(.sidebar-thread-action[data-expanded]))
   > .sidebar-tree-session.ui-button:not([aria-current]) {
@@ -1983,14 +1977,14 @@
 .sidebar-chat
   .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
   > .sidebar-tree-session
-  > :is(.sidebar-tree-age, .sidebar-shelf-tree-status) {
+  > :is(.sidebar-tree-age, .sidebar-session-label) {
   visibility: hidden;
 }
 
 .sidebar-chat
   .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
   > .sidebar-tree-session
-  > .sidebar-tree-title {
+  > .sidebar-session-copy {
   mask-image: linear-gradient(
     to right,
     var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
@@ -2001,7 +1995,7 @@
 .sidebar-chat
   .sidebar-shelf-tree-row:dir(rtl):is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
   > .sidebar-tree-session
-  > .sidebar-tree-title {
+  > .sidebar-session-copy {
   mask-image: linear-gradient(
     to left,
     var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
@@ -2054,7 +2048,8 @@
   }
 }
 
-/* The quiet mark of a session under a grouped bot, as in the inline list of a bot. */
+/* A session under a grouped bot uses the row of the inline list of a bot (sidebar-threads.css),
+   and keeps the branch line, the time and the hover actions of the shelf. */
 .sidebar-chat .sidebar-shelf-tree-list .sidebar-tree-session.ui-button {
   gap: var(--openbot-space-2);
 }

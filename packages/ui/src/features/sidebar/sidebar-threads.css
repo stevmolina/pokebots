@@ -612,6 +612,14 @@
 .sidebar-chat .sidebar-session-list :is(.sidebar-tree-session, .sidebar-tree-more).ui-button {
   width: 100%;
   margin-inline-start: 0;
+}
+
+/* The session row: 44px, 16px title, state word. The shelf list keeps its branch indent. */
+.sidebar-chat
+:is(
+  .sidebar-session-list :is(.sidebar-tree-session, .sidebar-tree-more),
+  .sidebar-shelf-tree-list .sidebar-tree-session
+).ui-button {
   height: auto;
   min-height: 44px;
   padding: 8px 12px;
@@ -627,7 +635,7 @@
   font-size: var(--openbot-text-md);
 }
 
-.sidebar-chat .sidebar-session-list .sidebar-tree-session[aria-current] {
+.sidebar-chat :is(.sidebar-session-list, .sidebar-shelf-tree-list) .sidebar-tree-session[aria-current] {
   font-weight: var(--openbot-weight-semibold);
 }
 
@@ -671,10 +679,12 @@
   border-radius: var(--openbot-radius-logo);
   transform: rotate(45deg) scale(0.85);
 }
-.sidebar-session-list :is([data-state="waiting"], [data-state="failed"]) .sidebar-session-label {
+:is(.sidebar-session-list, .sidebar-shelf-tree-list)
+  :is([data-state="waiting"], [data-state="failed"])
+  .sidebar-session-label {
   color: var(--openbot-warning-text);
 }
-.sidebar-session-list [data-state="working"] .sidebar-session-label {
+:is(.sidebar-session-list, .sidebar-shelf-tree-list) [data-state="working"] .sidebar-session-label {
   color: var(--openbot-accent-text);
 }
 :is(.sidebar-session-list, .sidebar-shelf-tree-list) [data-state="working"] .sidebar-session-mark {
