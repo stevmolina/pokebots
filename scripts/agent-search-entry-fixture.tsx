@@ -1,13 +1,13 @@
-// Fixture for scripts/agent-search-entry-e2e.ts: the real shared new-session picker and the real
+// Fixture for scripts/agent-search-entry-e2e.ts: the real shared search palette in new-session mode and the real
 // merged "All machines" list, with synthetic agents on two servers. Both servers hold an agent
 // with the id "mapper", as a server copied from another does.
 
 import type { AgentProfile } from "@pokebots/ui/data";
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
+import { GlobalSearch } from "../packages/ui/src/components/GlobalSearch";
 import { indexSearchAgents, matchingAgents } from "../packages/ui/src/components/global-search-model";
 import { normalizedSearchText } from "../packages/ui/src/components/global-search-text";
-import { NewInstancePicker } from "../packages/ui/src/components/NewInstancePicker";
 import {
   type AllMachinesSource,
   machineAgentTarget,
@@ -67,11 +67,14 @@ function Fixture() {
             .join("|")}
         </output>
       ))}
-      <NewInstancePicker
+      <GlobalSearch
         open={open()}
+        mode="newSession"
         agents={agents}
         onOpenChange={setOpen}
-        onSelectAgent={(rowId) => {
+        onSelectAgent={() => undefined}
+        onSelectMessage={() => undefined}
+        onNewSession={(rowId) => {
           if (scenario === "long") {
             setPicked(rowId);
             return;

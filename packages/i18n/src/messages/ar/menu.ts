@@ -43,6 +43,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "دردشة جديدة",
   "menu.search": "بحث…",
+  "menu.searchInBot": "البحث في البوت الحالي…",
   "menu.findInChat": "بحث في الدردشة…",
   "menu.focusComposer": "التركيز على مربع الرسالة",
   "menu.copyLastReply": "نسخ آخر رد",

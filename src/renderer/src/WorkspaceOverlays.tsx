@@ -25,8 +25,8 @@ import { LeaveServerDialog } from "@pokebots/ui/features/servers/LeaveServerDial
 import { RestartServerDialog } from "@pokebots/ui/features/servers/RestartServerDialog";
 import type { HostedSiteDeleteResult } from "@pokebots/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
-import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal, Loading, onSettled, Show, untrack } from "solid-js";
+import { currentText, useText } from "@pokebots/ui/text";
+import { createEffect, createMemo, Loading, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
 import { desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
@@ -50,6 +50,7 @@ import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { desktopScheduleSource } from "./features/schedule/schedule-port";
+import { paletteSessions } from "./features/search/search-palette-sessions";
 import { AddServerOverlay } from "./features/servers/AddServerOverlay";
 import { useAllMachines } from "./features/servers/all-machines-context";
 import {
@@ -105,7 +106,6 @@ import {
   JoinServerOverlay,
   MarketplaceAppConnectOverlay,
   MarketplaceOverlay,
-  NewInstancePickerOverlay,
   ServerSettingsOverlay,
   SharedAgentInstallOverlay,
 } from "./WorkspaceOverlayViews";
@@ -199,6 +199,10 @@ function DesktopShortcuts() {
     const removals = [
       onShortcutCommand("search", () => {
         setGlobalSearchVisibility(true);
+        return true;
+      }),
+      onShortcutCommand("searchInBot", () => {
+        setGlobalSearchVisibility(true, "scoped");
         return true;
       }),
       onShortcutCommand("historyBack", () => {
@@ -1278,13 +1282,13 @@ function AppSettings(props: AccountProps) {
 }
 
 /**
- * Global Search and the new instance picker merge every machine in "All machines" view, with the
+ * Global Search, which is also the scoped search and the new session picker, merges every machine in "All machines" view, with the
  * last known agents of a machine that is offline or reconnects. A pick on another server switches
  * first and starts the draft there. An explicit single-machine scope keeps the picker on it.
  */
 function WorkspacePickers() {
   const { activeServerId } = useServers();
-  const { agentList, userHiddenAgentIds } = useAgents();
+  const { agentList, userHiddenAgentIds, activeAgentId } = useAgents();
   const { sidebarLayout, pinnedSidebarItems } = useSidebar();
   const allMachines = useAllMachines();
   const machineAgents = useOpenMachineAgent();
@@ -1316,20 +1320,43 @@ function WorkspacePickers() {
     const merged = allMachinesSearch();
     return merged ? allMachinesSearchAgents(merged) : activeMachineAgents();
   });
-  const { globalSearchOpen, searchGlobalMessages, setGlobalSearchVisibility, selectAgent, selectGlobalSearchMessage } =
-    useNavigation();
+  const {
+    globalSearchOpen,
+    globalSearchMode,
+    searchGlobalMessages,
+    setGlobalSearchVisibility,
+    selectAgent,
+    selectGlobalSearchMessage,
+  } = useNavigation();
   const sources = useGlobalSearchSources(globalSearchOpen);
   const platform = usePlatform();
   const tasks = useAgentTasks();
   const threads = useAgentThreads();
-  const [instanceOpen, setInstanceOpen] = createSignal(false);
+  const { t } = useText();
   onSettled(() =>
     onShortcutCommand("newInstance", () => {
       if (platform.chatWindow || !tasks.available()) return false;
-      setInstanceOpen(true);
+      setGlobalSearchVisibility(true, "newSession");
       return true;
     }),
   );
+  // Only the bots of the open server have sessions here, so another server's row has none.
+  const searchSessions = createMemo(() => {
+    if (!globalSearchOpen()) return undefined;
+    const hidden = userHiddenAgentIds();
+    return paletteSessions({
+      agents: agentList().filter((agent) => !hidden.has(agent.id)),
+      tasks,
+      hidden: threads.hidden(),
+      mainTitle: t("conversation.sessions.main"),
+    });
+  });
+  // The lists of side threads load one agent at a time, so the palette asks for them when it opens.
+  function loadSessions(agentIds: string[]): void {
+    if (!tasks.available()) return;
+    const own = new Set(agentList().map((agent) => agent.id));
+    tasks.loadTasksInBackground(agentIds.filter((id) => own.has(id)));
+  }
 
   function openSearchAgent(id: string): void {
     const ref = allMachinesSearch()?.agentServers.get(id);
@@ -1358,33 +1385,28 @@ function WorkspacePickers() {
   }
 
   return (
-    <>
-      <GlobalSearchOverlay
-        open={globalSearchOpen()}
-        agents={searchAgents()}
-        channels={sources.channels()}
-        routines={sources.routines()}
-        routinesLoading={sources.routinesLoading()}
-        actions={sources.actions()}
-        onSearchMessages={searchGlobalMessages}
-        onSearchFiles={sources.searchFiles()}
-        onOpenChange={setGlobalSearchVisibility}
-        onSelectAgent={openSearchAgent}
-        onSelectChannel={sources.openChannel}
-        onSelectMessage={selectGlobalSearchMessage}
-        onSelectRoutine={sources.selectRoutine}
-      />
-      <NewInstancePickerOverlay
-        open={instanceOpen()}
-        agents={searchAgents()}
-        onOpenChange={setInstanceOpen}
-        onSelectAgent={openNewSession}
-        onNewBot={() => {
-          setInstanceOpen(false);
-          runShortcutCommand("newChat");
-        }}
-      />
-    </>
+    <GlobalSearchOverlay
+      open={globalSearchOpen()}
+      mode={globalSearchMode()}
+      scopeAgentId={activeAgentId()}
+      agents={searchAgents()}
+      sessions={searchSessions()}
+      channels={sources.channels()}
+      routines={sources.routines()}
+      routinesLoading={sources.routinesLoading()}
+      actions={sources.actions()}
+      onSearchMessages={searchGlobalMessages}
+      onSearchFiles={sources.searchFiles()}
+      onOpenChange={setGlobalSearchVisibility}
+      onSelectAgent={openSearchAgent}
+      onSelectSession={selectAgent}
+      onNewSession={tasks.available() && !platform.chatWindow ? openNewSession : undefined}
+      onNewBot={() => runShortcutCommand("newChat")}
+      onOpenSessions={loadSessions}
+      onSelectChannel={sources.openChannel}
+      onSelectMessage={selectGlobalSearchMessage}
+      onSelectRoutine={sources.selectRoutine}
+    />
   );
 }
 

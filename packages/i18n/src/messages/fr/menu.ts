@@ -38,6 +38,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "Nouvelle discussion",
   "menu.search": "Rechercher…",
+  "menu.searchInBot": "Rechercher dans le bot actuel…",
   "menu.findInChat": "Rechercher dans la discussion…",
   "menu.focusComposer": "Cibler la zone de message",
   "menu.copyLastReply": "Copier la dernière réponse",

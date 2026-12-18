@@ -42,6 +42,7 @@ export interface KeyCombo {
 
 export type ShortcutId =
   | "search"
+  | "searchInBot"
   | "newChat"
   | "newInstance"
   | "previousChat"
@@ -101,6 +102,13 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     group: "navigation",
     label: "app.shortcuts.search",
     ...both([{ key: "k", mod: "any", inTextFields: true }]),
+  },
+  {
+    // The same palette, scoped to the open bot. `search` takes no Shift, so the two keys never overlap.
+    id: "searchInBot",
+    group: "navigation",
+    label: "app.shortcuts.searchInBot",
+    ...both([{ key: "k", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
     id: "newChat",

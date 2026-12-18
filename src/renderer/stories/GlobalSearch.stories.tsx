@@ -7,6 +7,7 @@ import {
   type GlobalSearchPage,
   type GlobalSearchRoutine,
 } from "@pokebots/ui/components/GlobalSearch";
+import type { SearchPaletteSession } from "@pokebots/ui/components/search-palette-mode";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -83,6 +84,66 @@ async function searchMessages(query: string, cursor?: string) {
   );
 }
 
+/** Sample sessions: each bot's own chat, and a few side threads. Times are relative, so the newest show a clock. */
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const sessions: SearchPaletteSession[] = [
+  {
+    id: "main",
+    agentId: "research",
+    title: "Main chat",
+    lastMessage: "All four sources check out.",
+    updatedAt: minutesAgo(12),
+    main: true,
+  },
+  {
+    id: "s1",
+    agentId: "research",
+    title: "Pricing tiers comparison",
+    lastMessage: "The three tiers differ by seat limits.",
+    updatedAt: minutesAgo(45),
+  },
+  {
+    id: "s2",
+    agentId: "research",
+    title: "Interview plan",
+    lastMessage: "Draft questions for five customers.",
+    updatedAt: minutesAgo(60 * 30),
+  },
+  { id: "s3", agentId: "research", title: "Competitor notes", updatedAt: minutesAgo(60 * 24 * 6) },
+  {
+    id: "main",
+    agentId: "chief",
+    title: "Main chat",
+    lastMessage: "Morning brief is ready.",
+    updatedAt: minutesAgo(90),
+    main: true,
+  },
+  {
+    id: "s4",
+    agentId: "chief",
+    title: "Launch checklist",
+    lastMessage: "Two items still open: docs and pricing page.",
+    updatedAt: minutesAgo(60 * 5),
+  },
+  {
+    id: "main",
+    agentId: "sales",
+    title: "Main chat",
+    lastMessage: "I added the research notes to the follow-up draft.",
+    updatedAt: minutesAgo(60 * 26),
+    main: true,
+  },
+  {
+    id: "s5",
+    agentId: "sales",
+    title: "Acme follow-up",
+    lastMessage: "Draft sent for review.",
+    updatedAt: minutesAgo(60 * 50),
+  },
+  { id: "main", agentId: "launch-planner", title: "Main chat", updatedAt: minutesAgo(60 * 24 * 9), main: true },
+  { id: "s6", agentId: "launch-planner", title: "Release date options", updatedAt: minutesAgo(60 * 24 * 12) },
+];
+
 const channels: GlobalSearchChannel[] = [
   { id: "launch", name: "launch", detail: "Launch planner: The research review moves to Thursday." },
   { id: "research-desk", name: "research-desk", detail: "You: Please share the pricing sources." },
@@ -157,6 +218,7 @@ function slowly<T>(value: T): Promise<T> {
 const args: Parameters<typeof GlobalSearch>[0] = {
   open: true,
   agents,
+  sessions,
   channels,
   routines,
   actions,
@@ -164,6 +226,10 @@ const args: Parameters<typeof GlobalSearch>[0] = {
   onSearchFiles: fn(searchFiles),
   onOpenChange: fn(),
   onSelectAgent: fn(),
+  onSelectSession: fn(),
+  onNewSession: fn(),
+  onNewBot: fn(),
+  onOpenSessions: fn(),
   onSelectChannel: fn(),
   onSelectMessage: fn(),
   onSelectRoutine: fn(),
@@ -179,8 +245,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Type "research" to see every group: agents, channels, messages, files, routines and settings. */
-export const Default: Story = {};
+/**
+ * The ⌘K search. With no query it lists the recent sessions, then the bots. Type "research" to see
+ * every group: bots, sessions, channels, messages, files, routines and settings. Tab on a bot or a
+ * session row scopes the search to that bot; ⌘Enter starts a new session with it.
+ */
+export const GlobalMixed: Story = {};
+
+/** The ⌘⇧K search of one bot: the chip shows the scope, and the list holds that bot's sessions. Backspace in the empty input removes the chip. */
+export const Scoped: Story = { args: { mode: "scoped", scopeAgentId: "research" } };
+
+/** The ⌘⇧O picker: only bots. Enter starts a new session with the bot; ⌘1–9 jumps; ⌥⌘N starts a new bot. */
+export const NewSession: Story = { args: { mode: "newSession" } };
 
 /** The message search never answers, so a query shows the searching state. */
 export const SearchingMessages: Story = {

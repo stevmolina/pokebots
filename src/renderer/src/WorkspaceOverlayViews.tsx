@@ -2,7 +2,6 @@ import type { AddedAgent, McpSignInState, ServerSummary } from "@pokebots/contra
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
 import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/mac-apps-limit-v1";
-import { NewInstancePicker } from "@pokebots/ui/components/NewInstancePicker";
 import type { BrowserViewRuntime } from "@pokebots/ui/features/browser/BrowserLiveView";
 import { BUILT_IN_IDS, type BuiltInId } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { MarketplaceAppsBlock } from "@pokebots/ui/features/marketplace/marketplace-model";
@@ -417,7 +416,10 @@ export function ServerSettingsOverlay(
   );
 }
 
-/** Search across every conversation on the active server. */
+/**
+ * Search across every conversation on the active server. Its `mode` also makes it the scoped search of
+ * one bot, and the picker of a new session.
+ */
 export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch>) {
   const search = omit(props, "open");
   return (
@@ -425,16 +427,6 @@ export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch>) 
       <Loading>
         <GlobalSearch open={true} {...search} />
       </Loading>
-    </Show>
-  );
-}
-
-/** Quick picker opened by Cmd+Shift+O to start a new instance on an existing bot. */
-export function NewInstancePickerOverlay(props: ComponentProps<typeof NewInstancePicker>) {
-  const picker = omit(props, "open");
-  return (
-    <Show when={props.open}>
-      <NewInstancePicker open={true} {...picker} />
     </Show>
   );
 }

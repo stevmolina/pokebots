@@ -9,6 +9,7 @@ export const APP_SHORTCUT_COMMANDS = [
   "newChat",
   "newInstance",
   "search",
+  "searchInBot",
   "shortcuts",
   "toggleSidebar",
   "previousChat",

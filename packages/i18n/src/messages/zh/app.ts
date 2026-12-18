@@ -124,6 +124,7 @@ export const messages = {
   "app.shortcuts.group.view": "视图",
   "app.shortcuts.group.browser": "浏览器",
   "app.shortcuts.search": "搜索全部",
+  "app.shortcuts.searchInBot": "在当前机器人中搜索",
   "app.shortcuts.newChat": "新对话",
   "app.shortcuts.newInstance": "在机器人上新建实例",
   "app.shortcuts.previousChat": "上一个对话",

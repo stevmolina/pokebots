@@ -117,6 +117,7 @@ export const messages = {
   "app.shortcuts.group.view": "보기",
   "app.shortcuts.group.browser": "브라우저",
   "app.shortcuts.search": "모두 검색",
+  "app.shortcuts.searchInBot": "현재 봇에서 검색",
   "app.shortcuts.newChat": "새 채팅",
   "app.shortcuts.newInstance": "봇에서 새 인스턴스",
   "app.shortcuts.previousChat": "이전 채팅",

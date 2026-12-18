@@ -36,6 +36,7 @@ export const messages = {
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "Yeni Sohbet",
   "menu.search": "Ara…",
+  "menu.searchInBot": "Geçerli botta ara…",
   "menu.findInChat": "Sohbette Bul…",
   "menu.focusComposer": "Mesaj Kutusuna Odaklan",
   "menu.copyLastReply": "Son Yanıtı Kopyala",
