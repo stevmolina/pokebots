@@ -322,59 +322,6 @@ function SubagentStepRow(props: { step: ConversationSubagentStep; live: boolean 
   );
 }
 
-/** The newest steps that the live bar of a side thread shows for each working subagent. */
-const LIVE_BAR_STEPS = 4;
-
-export interface SubagentLiveBarProps {
-  /** The background subagents that still work for the thread. The bar shows nothing for an empty list. */
-  subagents: readonly ConversationSubagent[];
-}
-
-/**
- * The bar under the title of a side thread while a background subagent of the thread works, after
- * its turn ended: the dock bar of the agent's chat, in the flow of the thread. A click shows the
- * newest steps of each working subagent under it, and a second click hides them.
- */
-export function SubagentLiveBar(props: SubagentLiveBarProps) {
-  const { t } = useText();
-  const stepsId = createUniqueId();
-  const [open, setOpen] = createSignal(false);
-  return (
-    <Show when={props.subagents.length > 0}>
-      <section class="subagents-live-bar" aria-label={t("chat.subagents.label")}>
-        <Button
-          type="button"
-          variant="ghost"
-          class="subagents-dock-bar subagents-live-bar-toggle no-drag"
-          aria-expanded={open() ? "true" : "false"}
-          aria-controls={open() ? stepsId : undefined}
-          onClick={() => setOpen(!open())}
-        >
-          <RunningBarContent subagents={props.subagents} />
-        </Button>
-        <Show when={open()}>
-          <div id={stepsId} class="subagents-live-bar-steps">
-            <For each={props.subagents} keyed={(subagent) => subagent.id}>
-              {(subagent) => (
-                <ol class="subagents-step-list" aria-label={t("chat.subagents.steps", { title: subagent().title })}>
-                  <For each={subagent().steps.slice(-LIVE_BAR_STEPS)} keyed={(step) => step.id}>
-                    {(step) => (
-                      <SubagentStepRow
-                        step={step()}
-                        live={subagent().status === "running" && step().id === subagent().steps.at(-1)?.id}
-                      />
-                    )}
-                  </For>
-                </ol>
-              )}
-            </For>
-          </div>
-        </Show>
-      </section>
-    </Show>
-  );
-}
-
 /** The morph between the card header in the chat and the bar under the chat header. */
 const DOCK_IN: KeyframeAnimationOptions = { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 const DOCK_OUT: KeyframeAnimationOptions = { ...DOCK_IN, duration: 260 };

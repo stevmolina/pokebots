@@ -424,6 +424,14 @@ export const messages = {
     many: "{count} رسالةً جديدة",
     other: "{count} رسالة جديدة",
   },
+  "chat.newMessages.short": {
+    zero: "0 جديد",
+    one: "1 جديد",
+    two: "2 جديد",
+    few: "{count} جديدة",
+    many: "{count} جديدة",
+    other: "{count} جديدة",
+  },
   "chat.newMessages.jump": {
     zero: "لا رسائل جديدة",
     one: "الانتقال إلى الرسالة الجديدة",

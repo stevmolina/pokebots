@@ -271,6 +271,7 @@ export const messages = {
   "chat.preview.zoomOut": "縮小",
   "chat.preview.zoomFit": "{zoom}、全体を表示",
   "chat.newMessages.count": { other: "{count} 件の新しいメッセージ" },
+  "chat.newMessages.short": { other: "新着 {count}" },
   "chat.newMessages.jump": { other: "{count} 件の新しいメッセージに移動" },
   "chat.newMessages.scrollToLatest": "最新のメッセージまでスクロール",
   "chat.newMessages.dismiss": "新しいメッセージの件数を閉じる",

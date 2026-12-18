@@ -377,6 +377,12 @@ export const messages = {
     many: "{count} nowych wiadomości",
     other: "{count} nowej wiadomości",
   },
+  "chat.newMessages.short": {
+    one: "{count} nowa",
+    few: "{count} nowe",
+    many: "{count} nowych",
+    other: "{count} nowych",
+  },
   "chat.newMessages.jump": {
     one: "Przejdź do {count} nowej wiadomości",
     few: "Przejdź do {count} nowych wiadomości",

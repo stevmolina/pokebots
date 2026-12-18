@@ -278,6 +278,7 @@ export const messages = {
   "chat.preview.zoomOut": "축소",
   "chat.preview.zoomFit": "{zoom}, 화면에 맞춤",
   "chat.newMessages.count": { other: "새 메시지 {count}개" },
+  "chat.newMessages.short": { other: "새 글 {count}" },
   "chat.newMessages.jump": { other: "새 메시지 {count}개로 이동" },
   "chat.newMessages.scrollToLatest": "최신 메시지로 스크롤",
   "chat.newMessages.dismiss": "새 메시지 수 닫기",

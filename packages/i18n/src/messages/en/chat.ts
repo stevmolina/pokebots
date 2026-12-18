@@ -312,6 +312,7 @@ export const messages = defineMessages("chat", {
   "chat.preview.zoomOut": "Zoom out",
   "chat.preview.zoomFit": "{zoom}, fit to view",
   "chat.newMessages.count": { one: "{count} new message", other: "{count} new messages" },
+  "chat.newMessages.short": { one: "{count} new", other: "{count} new" },
   "chat.newMessages.jump": { one: "Jump to {count} new message", other: "Jump to {count} new messages" },
   "chat.newMessages.scrollToLatest": "Scroll to latest message",
   "chat.newMessages.dismiss": "Dismiss new message count",
