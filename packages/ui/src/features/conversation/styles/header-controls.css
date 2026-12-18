@@ -58,6 +58,10 @@
   height: 14px;
 }
 
+.activity-header-button {
+  position: relative;
+}
+
 .conversation-header-actions {
   display: flex;
   min-width: 0;

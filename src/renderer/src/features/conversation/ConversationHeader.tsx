@@ -12,6 +12,7 @@ import { ConversationHeader as SharedConversationHeader } from "@pokebots/ui/fea
 import { ThreadMenu } from "@pokebots/ui/features/conversation/threads/ThreadMenu";
 import type { ThreadPhoneActions } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { createSignal, Show } from "solid-js";
+import { activityCompaction } from "./activity-compaction";
 import { useConversationViewScope } from "./conversation-scope";
 import { createPhoneWeb } from "./phone-web";
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
@@ -32,8 +33,10 @@ import { useText } from "@pokebots/ui/text";
 export function ConversationHeader() {
   const { t } = useText();
   const {
+    activeRightPanel,
     agentActivity,
     channel,
+    openSidePanelPane,
     props,
     runningTurnRuntime,
     setActiveRightPanel,
@@ -139,6 +142,15 @@ export function ConversationHeader() {
           : undefined
       }
       pendingModel={pendingModel()}
+      activity={
+        props.agent && !channel && !phoneMenu()
+          ? {
+              open: activeRightPanel() === "activity",
+              running: activityCompaction(props.agent, props.contextState)?.status === "running",
+              onOpen: () => openSidePanelPane("activity"),
+            }
+          : undefined
+      }
       remoteControl={remoteControl()}
       sessionsInPane={sessionsInPane()}
       phoneMenu={phoneMenu()}

@@ -155,6 +155,8 @@ export const messages = defineMessages("conversation", {
   "conversation.sidePanel.pane.question": "Side question",
   "conversation.sidePanel.pane.voice": "Voice",
   "conversation.sidePanel.pane.subagent": "Subagent",
+  "conversation.sidePanel.pane.activity": "Activity",
+  "conversation.activity.empty": "This chat has no context summary.",
   "conversation.sideQuestion.emptyTitle": "Ask about this chat",
   "conversation.sideQuestion.emptyBody": "{name} reads this chat to answer. Nothing here goes back into it.",
   "conversation.sideQuestion.messages": "Side question messages",

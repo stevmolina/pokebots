@@ -250,6 +250,55 @@ export const messages = {
     one: "{name}, {count} abgeschlossene Ausführung, {time}",
     other: "{name}, {count} abgeschlossene Ausführungen, {time}",
   },
+  "chat.daySummary.routines": { one: "{count} abgeschlossene Routine", other: "{count} abgeschlossene Routinen" },
+  "chat.daySummary.messages": { one: "{count} Nachricht mit Agenten", other: "{count} Nachrichten mit Agenten" },
+  "chat.daySummary.show": "Abgeschlossene Arbeit anzeigen",
+  "chat.daySummary.hide": "Abgeschlossene Arbeit ausblenden",
+  "chat.daySummary.accessible": "{label}",
+  "chat.daySummary.entries": "Abgeschlossene Arbeit",
+  "chat.marker.runGroup.issueCount.failed": {
+    one: "{count} fehlgeschlagener Lauf",
+    other: "{count} fehlgeschlagene Läufe",
+  },
+  "chat.marker.runGroup.issueCount.interrupted": {
+    one: "{count} unterbrochener Lauf",
+    other: "{count} unterbrochene Läufe",
+  },
+  "chat.marker.runGroup.issueCount.cancelled": {
+    one: "{count} abgebrochener Lauf",
+    other: "{count} abgebrochene Läufe",
+  },
+  "chat.marker.runGroup.issueAccessible.failed": {
+    one: "{name}, {count} fehlgeschlagener Lauf, {time}",
+    other: "{name}, {count} fehlgeschlagene Läufe, {time}",
+  },
+  "chat.marker.runGroup.issueAccessible.interrupted": {
+    one: "{name}, {count} unterbrochener Lauf, {time}",
+    other: "{name}, {count} unterbrochene Läufe, {time}",
+  },
+  "chat.marker.runGroup.issueAccessible.cancelled": {
+    one: "{name}, {count} abgebrochener Lauf, {time}",
+    other: "{name}, {count} abgebrochene Läufe, {time}",
+  },
+  "chat.marker.runGroup.issueRuns.failed": "Fehlgeschlagene Läufe",
+  "chat.marker.runGroup.issueRuns.interrupted": "Unterbrochene Läufe",
+  "chat.marker.runGroup.issueRuns.cancelled": "Abgebrochene Läufe",
+  "chat.marker.messageGroup.failed": {
+    one: "{count} fehlgeschlagene Nachricht mit",
+    other: "{count} fehlgeschlagene Nachrichten mit",
+  },
+  "chat.marker.messageGroup.interrupted": {
+    one: "{count} unterbrochene Nachricht mit",
+    other: "{count} unterbrochene Nachrichten mit",
+  },
+  "chat.marker.messageGroup.cancelled": {
+    one: "{count} abgebrochene Nachricht mit",
+    other: "{count} abgebrochene Nachrichten mit",
+  },
+  "chat.marker.messageGroup.unavailable": {
+    one: "{count} nicht verfügbare Nachricht mit",
+    other: "{count} nicht verfügbare Nachrichten mit",
+  },
   "chat.marker.accessible.named": "{label}, {name}",
   "chat.marker.accessible.message": "{label} {agent}, {status}",
   "chat.marker.accessible.routing": "{label} {agent}",

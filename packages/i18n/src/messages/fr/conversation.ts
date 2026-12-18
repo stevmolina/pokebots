@@ -150,6 +150,8 @@ export const messages = {
   "conversation.sidePanel.pane.question": "Question annexe",
   "conversation.sidePanel.pane.voice": "Voix",
   "conversation.sidePanel.pane.subagent": "Sous-agent",
+  "conversation.sidePanel.pane.activity": "Activité",
+  "conversation.activity.empty": "Ce chat n’a pas de résumé de contexte.",
   "conversation.sideQuestion.emptyTitle": "Question sur ce chat",
   "conversation.sideQuestion.emptyBody": "{name} lit ce chat pour répondre. Rien d’ici n’est ajouté au chat.",
   "conversation.sideQuestion.messages": "Messages de la question annexe",

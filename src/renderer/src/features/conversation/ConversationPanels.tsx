@@ -11,6 +11,7 @@ import { buttonVariants, DropdownMenu, Folder, Maximize2, Minimize2, Plus, Smart
 import { PanelResizer } from "@pokebots/ui/components/PanelResizer";
 import { SettingsLinkGroup, SettingsLinkRow, settingsPanelMaxWidth } from "@pokebots/ui/components/SettingsPanel";
 import { BROWSER_NEW_TAB_URL } from "@pokebots/ui/features/browser/browser-suggestions";
+import { ActivityPanel } from "@pokebots/ui/features/conversation/ActivityPanel";
 import { ComputerIcon } from "@pokebots/ui/features/conversation/ConversationIcons";
 import { SidePanelHeader, SidePanelLauncher, type SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import { SideQuestionPanel } from "@pokebots/ui/features/conversation/SideQuestionPanel";
@@ -39,6 +40,7 @@ import { serverCanAdminister, serverCanManageMcp, serverSupportsCapability } fro
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { activityCompaction } from "./activity-compaction";
 import { useAgentModelPicker } from "./agent-model-picker";
 import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
 import { ConversationSideThread } from "./ConversationSideThread";
@@ -49,6 +51,7 @@ import { type AgentNotificationLevelCalls, conversationRuntime } from "./convers
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { createPhoneWeb } from "./phone-web";
+import { summarizeRoutineRunMessages } from "./routine-run-timeline";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-live-conversation-store";
@@ -883,6 +886,17 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           agentName={props.agent?.name ?? ""}
           onClosePanel={() => closeSidePanelPane("subagent")}
           resizer={sidePanelResizer("subagent-panel")}
+        />
+      </Show>
+
+      <Show when={activeRightPanel() === "activity"}>
+        <ActivityPanel
+          messages={summarizeRoutineRunMessages(props.messages)}
+          agents={props.agents}
+          onSelectAgent={props.onSelectAgent}
+          compaction={activityCompaction(props.agent, props.contextState)}
+          onClosePanel={() => closeSidePanelPane("activity")}
+          resizer={sidePanelResizer("activity-panel")}
         />
       </Show>
 

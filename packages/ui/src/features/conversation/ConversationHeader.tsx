@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, Lock, Plus } from "@pokebots/ui";
+import { Badge, Button, Clock3, History, Lock, Plus } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
@@ -32,6 +32,11 @@ export interface ConversationHeaderProps {
   /** The "More" menu of the header, with the actions that the header does not show as buttons. */
   threads?: JSX.Element | undefined;
   /**
+   * The Activity pane of an agent chat on a computer. It holds the context summary. Absent on a
+   * phone and in a channel.
+   */
+  activity?: ConversationHeaderActivity | undefined;
+  /**
    * A phone chat. The header keeps the thread menu and hides New thread, the pin, and the side
    * panel button. Those actions are in the menu.
    */
@@ -56,6 +61,13 @@ export interface ConversationHeaderPendingModel {
   running: string;
   /** The same for the next turn. */
   next: string;
+}
+
+export interface ConversationHeaderActivity {
+  open: boolean;
+  /** True while this chat is compacting its context. */
+  running: boolean;
+  onOpen: () => void;
 }
 
 export interface ConversationHeaderRemoteControl {
@@ -145,6 +157,25 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           }}
         </Show>
         <Show when={props.agent && props.modelPicker}>{(picker) => <ProviderModelPicker {...picker()} />}</Show>
+        <Show when={props.activity}>
+          {(activity) => (
+            <Button
+              variant="ghost"
+              type="button"
+              class="header-panel-toggle activity-header-button"
+              aria-label={t("conversation.sidePanel.openPane", {
+                name: t("conversation.sidePanel.pane.activity"),
+              })}
+              aria-expanded={activity().open ? "true" : "false"}
+              onClick={() => activity().onOpen()}
+            >
+              <History aria-hidden="true" />
+              <Show when={activity().running}>
+                <span class="remote-desktop-button-dot" aria-hidden="true" />
+              </Show>
+            </Button>
+          )}
+        </Show>
         <Show when={props.remoteControl}>
           {(control) => (
             <Button
