@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "total": 710,
+  "discovery": {
+    "name": "Only the owner with independent discovery sees a safe peer origin",
+    "passed": true,
+    "detail": [
+      {
+        "status": 200,
+        "body": {
+          "agentId": "agent-ada",
+          "machines": [
+            {
+              "id": "fixture-runner",
+              "name": "Fixture",
+              "kind": "computer",
+              "online": true
+            }
+          ],
+          "independentServers": [
+            {
+              "id": "peer",
+              "url": "https://peer.example"
+            }
+          ]
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "agentId": "agent-ada",
+          "machines": [
+            {
+              "id": "fixture-runner",
+              "name": "Fixture",
+              "kind": "computer",
+              "online": true
+            }
+          ]
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "agentId": "agent-ada",
+          "machines": [],
+          "independentServers": []
+        }
+      }
+    ]
+  }
+}

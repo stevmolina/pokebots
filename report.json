@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "facts": [
+    "cross-server and cross-role credentials refused",
+    "published agent, workspace skill and native memory reached the peer",
+    "busy move refused",
+    "home killed during active turn",
+    "turn completed on OVH",
+    "fresh browser signed in, read the first reply and sent a local tool turn without home",
+    "offline history, direct send, tool, deduplication",
+    "owner restart with home down",
+    "offline transfer frozen across restart",
+    "directory, conflict and deletion catch-up",
+    "sender discovers destination after delayed transfer confirmation",
+    "lost acknowledgement, restart, retry, fencing and return",
+    "exact workspace and history",
+    "unsupported workspace file refused before fencing",
+    "live peer revocation",
+    "single owner access removed",
+    "separate process crash retains busy fence until local tool exits, no automatic replay"
+  ]
+}
