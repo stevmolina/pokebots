@@ -58,36 +58,26 @@ export const createAgentToolSchema = z
     initialMessage: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
     provider: z
       .enum(AGENT_PROVIDERS)
-      .describe(
-        "Provider for the new agent. Omit provider and model for your provider, model and account. See list_models.",
-      )
+      .describe("Omit both provider and model to inherit your setup and account.")
       .optional(),
     model: z
       .string()
       .trim()
       .min(1)
       .max(INPUT_LIMITS.modelName)
-      .describe("Model id from list_models. Omit it with a provider to use that provider's default model.")
+      .describe("list_models ID. Provider alone uses its default.")
       .optional(),
     reasoningEffort: z
       .enum(AGENT_REASONING_EFFORTS)
-      .describe(
-        "An effort of the model from list_models. Omit for your own effort when the new agent gets your model, else the model's default.",
-      )
+      .describe("From list_models. Defaults to yours for your model, else the model default.")
       .optional(),
   })
   .strict();
 
 export const listModelsToolSchema = z
   .object({
-    provider: z.enum(AGENT_PROVIDERS).describe("Show only the models of this provider.").optional(),
-    query: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      .describe("Words that a model id or name contains. Searches all models.")
-      .optional(),
+    provider: z.enum(AGENT_PROVIDERS).optional(),
+    query: z.string().trim().min(1).max(200).describe("Search all model IDs and names.").optional(),
   })
   .strict();
 
@@ -97,9 +87,7 @@ const backupModelToolSchema = z
   .object({
     provider: z.enum(AGENT_PROVIDERS),
     model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models."),
-    providerAccountId: providerAccountId
-      .describe("Account id from list_models. Omit it for the provider's own sign-in.")
-      .optional(),
+    providerAccountId: providerAccountId.describe("list_models account ID. Defaults to provider sign-in.").optional(),
   })
   .strict();
 
@@ -108,12 +96,12 @@ const backupModelsToolSchema = z
     automatic: z
       .boolean()
       .describe(
-        "true: when a usage limit holds a message, or a provider error fails a turn before it did work, the agent moves at once to the first ready model in order. false: it asks in the chat first.",
+        "On a limit or provider failure before work, true uses the first ready backup immediately. False asks first.",
       ),
     order: z
       .array(backupModelToolSchema)
       .max(AGENT_BACKUP_MODEL_LIMIT)
-      .describe("The backup models to try, first to last. They use the agent's reasoning effort where they can."),
+      .describe("Try in order. Keep effort if supported."),
   })
   .strict();
 
@@ -134,28 +122,21 @@ export const updateProfileToolSchema = z
         "Local PNG, JPEG, or WebP image up to 512 KB, absolute or relative to your workspace. It replaces the generated face; never use it for a color. Not with avatarSeed.",
       )
       .optional(),
-    provider: z
-      .enum(AGENT_PROVIDERS)
-      .describe("New provider for the agent. Pass a model with it, or omit the model to use the provider's default.")
-      .optional(),
+    provider: z.enum(AGENT_PROVIDERS).describe("Without model, use provider default.").optional(),
     model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("New model id from list_models.").optional(),
     reasoningEffort: z
       .enum(AGENT_REASONING_EFFORTS)
-      .describe(
-        "New effort of the model from list_models. Omit to keep the current effort when the model supports it, else the model's default.",
-      )
+      .describe("From list_models. If omitted, keep current if supported, else use model default.")
       .optional(),
     providerAccountId: providerAccountId
       .nullable()
       .describe(
-        "Account id from list_models ('default' is the provider's own sign-in), or null for it (also after a provider change). A runtime change during work waits as pendingRuntime for the next turn. With pooled accounts, a named account stays until a limit; null gives it to the pool.",
+        "list_models ID. default or null uses provider sign-in, also on provider change. In a pool, null restores pooling. A pinned account stays until limited. Changes during work wait in pendingRuntime until next turn.",
       )
       .optional(),
     backupModels: backupModelsToolSchema
       .nullable()
-      .describe(
-        "Replaces the agent's backup models. null removes them: the agent asks in the chat, with no saved order.",
-      )
+      .describe("Replace backups. null clears order and asks in chat.")
       .optional(),
     access: z
       .enum(AGENT_ACCESS_MODES)

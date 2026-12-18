@@ -71,9 +71,9 @@ export const START_AGENT_TASK_TOOL = "start_agent_task";
 export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 
 const threadOptions = {
-  provider: z.enum(AGENT_PROVIDERS).describe("Include model when switching providers.").optional(),
-  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model ID from list_models.").optional(),
-  reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("An effort supported by this model.").optional(),
+  provider: z.enum(AGENT_PROVIDERS).optional(),
+  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).optional(),
+  reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).optional(),
 };
 
 export const startTaskToolSchema = z.strictObject({

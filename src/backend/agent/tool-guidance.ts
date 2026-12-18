@@ -192,7 +192,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "start_task":
     case "start_agent_task":
     case "stop_agent_task":
-      return "Use openbot.start_task for a new side thread of long independent work so this chat stays free; tell the user to follow it in the chat header tab. Use openbot.start_agent_task (omit agentId for yourself) to launch a fresh side thread whose result posts back here, and openbot.stop_agent_task to stop it. Tasks share the workspace and have their own browser tabs. For either start tool, omit runtime fields to follow the target agent. To override only this thread, use provider, model and reasoningEffort from openbot.list_models. Include model when switching providers.";
+      return "Follow openbot.start_task in the chat header tab. openbot.start_agent_task posts back here. Stop it with openbot.stop_agent_task. Tasks share a workspace and have separate browser tabs. Both inherit agent settings. Override provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":
