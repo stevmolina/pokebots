@@ -895,6 +895,13 @@ a host that advertises the capability. See [Computer Use](computer-use.md#termin
 
 ### Session runner
 
+`session-runner-v2` adds a runner-only connection for [headless servers](../headless-runner.md).
+The home issues a short-lived code locally. The runner trades it for a private token at
+`/v1/runner/pair`. That token authorizes `state`, `poll` and `out` under the same prefix.
+The runner sends its state every 30 seconds. A long poll delivers the calls that desktop
+runners receive over their event connection. Both transports use the same provider client
+and session handoff. A runner token grants no member access.
+
 `session-runner-v1` adds `POST /v1/client/session-runner/state` with `{ runnerId, available, machineName,
 providers }`, `POST /v1/client/session-runner/out` with `{ messages }` (up to 256 messages, each `{ kind, payload,
 callId?, sessionKey?, ok? }`, `kind` one of `reply`, `notification`, `request`, `diagnostic` and `exit`), and the

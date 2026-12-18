@@ -836,7 +836,8 @@ type TeamApiRemoteComputers = Pick<
 type TeamApiSessionRunners = Pick<
   SessionRunnerHost,
   "attach" | "detach" | "setState" | "receive" | "sessionDisconnected" | "machines" | "onChanged"
->;
+> &
+  Partial<Pick<SessionRunnerHost, "runnerPairing" | "sendPaired" | "touchRunner" | "forgetRunner">>;
 
 export interface TeamApiOptions {
   /** `events-v1`: admin-only event source and routine management. */

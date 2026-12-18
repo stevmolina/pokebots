@@ -34,6 +34,7 @@ Usage: openbot <command>
   start | stop | restart         Control the OpenBot service (sudo).
   update                         Install the newest release now (sudo).
   uninstall                      Sign out and remove OpenBot. The data stays (sudo).
+  runner [<args>...]              Run the headless runner as the current user: needs bun.
   version                        Show the installed version.
 EOF
 }
@@ -364,6 +365,10 @@ case $command in
     ;;
   update) update_command ;;
   uninstall) uninstall_command ;;
+  runner)
+    command -v bun >/dev/null 2>&1 || fail "The runner needs bun. Install bun, then run: openbot runner --help"
+    exec bun "$INSTALL/app/resources/runner.js" "$@"
+    ;;
   version) version_of "$INSTALL/app" ;;
   "" | help | --help | -h) usage ;;
   *)
