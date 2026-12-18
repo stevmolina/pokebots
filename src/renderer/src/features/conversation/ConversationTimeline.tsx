@@ -43,7 +43,7 @@ import { PendingSendStatus } from "@pokebots/ui/features/conversation/PendingSen
 import { SubagentDock, SubagentGroup } from "@pokebots/ui/features/conversation/Subagents";
 import { TaskList } from "@pokebots/ui/features/conversation/TaskList";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
-import { UnreadMessagesBanner, UnreadMessagesDivider } from "@pokebots/ui/features/conversation/UnreadMessages";
+import { UnreadMessagesDivider } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@pokebots/ui/features/conversation/VoicePlayer";
 import { teamMemberName } from "@pokebots/ui/features/team/TeamPersonAvatar";
 import { useText } from "@pokebots/ui/text";
@@ -182,10 +182,7 @@ export function ConversationTimeline() {
     installedSkills,
     scrollFades,
     jumpToLatestMessage,
-    jumpToUnreadMessages,
     markMessageSeen,
-    markUnreadMessages,
-    markingRead,
     messageVirtualizer,
     newMessageCount,
     timelineMessages,
@@ -231,7 +228,6 @@ export function ConversationTimeline() {
     setRequiredInteractionElement,
     registerPromptComposerAnswer,
     showScrollToLatest,
-    unreadDividerVisible,
     updateScrollFade,
     updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
@@ -926,15 +922,6 @@ export function ConversationTimeline() {
         />
       </Show>
 
-      <Show when={props.unreadCount > 0 && !unreadDividerVisible() && !sideThreadOpen()}>
-        <UnreadMessagesBanner
-          count={props.unreadCount}
-          busy={markingRead()}
-          onJumpToUnread={jumpToUnreadMessages}
-          onMarkRead={() => void markUnreadMessages()}
-        />
-      </Show>
-
       <SubagentDock
         subagents={subagentDock.subagents()}
         cardHeader={subagentDock.cardHeader}
@@ -1036,6 +1023,9 @@ export function ConversationTimeline() {
                 const dayMarker = createMemo(() => {
                   const current = message();
                   if (!current) return null;
+                  // A completed run already prints its day and time in the summary.
+                  if (current.actionMarker?.kind === "routine-run" && current.actionMarker.status === "succeeded")
+                    return null;
                   const previous = previousMessage();
                   if (current.createdAt)
                     return dayMarkerLabel(previous?.createdAt, current.createdAt, {

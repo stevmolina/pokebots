@@ -220,12 +220,6 @@ export const messages = {
   "agentSettings.links.computerActive": "En uso",
   "agentSettings.links.computerAsleep": "En reposo",
   "agentSettings.links.computerOffline": "Sin conexión",
-  "agentSettings.links.routinesCount": {
-    one: "{count} configurada",
-    other: "{count} configuradas",
-  },
-  "agentSettings.links.routinesActive": { one: "{count} activa", other: "{count} activas" },
-  "agentSettings.links.routinesNone": "Ninguna",
   "agentSettings.runtime.workspaceNote":
     "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura y la red siguen disponibles.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Un comando que necesite escribir fuera te pedirá permiso primero.",
@@ -255,7 +249,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Todo el proceso de {provider} se ejecuta en un entorno aislado, por lo que la escritura fuera falla. Solo disponible en macOS.",
   "agentSettings.tabs.label": "Detalles del agente",
-  "agentSettings.tabs.activity": "Actividad",
   "agentSettings.tabs.library": "Biblioteca",
   "agentSettings.groups.tools": "Herramientas",
   "agentSettings.library.filter.label": "Filtrar biblioteca",

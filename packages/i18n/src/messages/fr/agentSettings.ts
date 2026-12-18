@@ -218,9 +218,6 @@ export const messages = {
   "agentSettings.links.computerActive": "En cours",
   "agentSettings.links.computerAsleep": "En veille",
   "agentSettings.links.computerOffline": "Hors ligne",
-  "agentSettings.links.routinesCount": { one: "{count} configurée", other: "{count} configurées" },
-  "agentSettings.links.routinesActive": { one: "{count} active", other: "{count} actives" },
-  "agentSettings.links.routinesNone": "Aucune",
   "agentSettings.runtime.workspaceNote":
     "« Espace de travail uniquement » limite les écritures à l’espace de travail de cet agent, au dossier partagé et aux dossiers temporaires. La lecture et le réseau restent disponibles.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Une commande qui doit écrire à l’extérieur vous demande d’abord.",
@@ -250,7 +247,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Tout le processus {provider} s’exécute dans un bac à sable : une écriture à l’extérieur échoue donc. Disponible sur macOS uniquement.",
   "agentSettings.tabs.label": "Détails de l’agent",
-  "agentSettings.tabs.activity": "Activité",
   "agentSettings.tabs.library": "Bibliothèque",
   "agentSettings.groups.tools": "Outils",
   "agentSettings.library.filter.label": "Filtrer la bibliothèque",

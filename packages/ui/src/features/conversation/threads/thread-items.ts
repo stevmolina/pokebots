@@ -131,7 +131,10 @@ const BRANCH_LEVELS = 4;
  * branch whose source is archived or deleted, or of the agent's own chat, stays at the top. Each
  * level keeps the order of `items`.
  */
-function nestedBranches(items: readonly ThreadItem[], sourceOf: (id: string) => string | undefined): ThreadItem[] {
+export function nestedBranches(
+  items: readonly ThreadItem[],
+  sourceOf: (id: string) => string | undefined,
+): ThreadItem[] {
   const ids = new Set(items.map((item) => item.id));
   const parent = (item: ThreadItem): string | null => {
     const sourceId = sourceOf(item.id);

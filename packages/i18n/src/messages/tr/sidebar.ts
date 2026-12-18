@@ -131,6 +131,11 @@ export const messages = {
   "sidebar.threads.show": "Dizileri göster",
   "sidebar.threads.hide": "Dizileri gizle",
   "sidebar.threads.more": { one: "{count} tane daha göster", other: "{count} tane daha göster" },
+  "sidebar.threads.viewAll": {
+    one: "{count} mesaj dizisinin tümünü göster",
+    other: "{count} mesaj dizisinin tümünü göster",
+  },
+  "sidebar.threads.search": { one: "{count} mesaj dizisinde ara", other: "{count} mesaj dizisinde ara" },
   "sidebar.threads.less": "Daha az göster",
   "sidebar.channelMenu.label": "Kanal işlemleri",
   "sidebar.channelMenu.edit": "Kanalı düzenle",

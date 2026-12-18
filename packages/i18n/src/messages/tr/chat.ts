@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "Adım {current} / {total}",
   "chat.workers.running": "Çalışıyor",
-  "chat.workers.queued": "Sırada",
-  "chat.workers.runningCount": "{count} çalışıyor",
-  "chat.workers.queuedCount": "{count} sırada",
-  "chat.workers.showAll": "{count} etkin oturumun tümünü göster",
-  "chat.workers.showOne": "Tek etkin oturuma daralt",
   "chat.activity.workingOnIt": "Üzerinde çalışılıyor…",
   "chat.activity.thinking": "Düşünülüyor…",
   "chat.activity.connectingDots": "Noktalar birleştiriliyor…",
@@ -293,6 +289,7 @@ export const messages = {
     one: "{count} yeni mesaj",
     other: "{count} yeni mesaj",
   },
+  "chat.newMessages.short": { one: "{count} yeni", other: "{count} yeni" },
   "chat.newMessages.jump": {
     one: "{count} yeni mesaja atla",
     other: "{count} yeni mesaja atla",

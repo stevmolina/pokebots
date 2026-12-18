@@ -1440,6 +1440,58 @@ button.chat-action-target:active,
   animation: ui-spin 1s linear infinite;
 }
 
+.chat-action-marker-routine-run:not(.chat-action-marker-routine-run-group) {
+  width: min(var(--openbot-chat-marker-width), 100%);
+}
+
+.chat-action-marker-routine-run:not(.chat-action-marker-routine-run-group)
+  .chat-action-marker-content:not(.chat-action-completed-run) {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Let the disclosure cover the summary while keeping the two links independent. */
+.chat-action-completed-run {
+  position: relative;
+  isolation: isolate;
+}
+
+.chat-action-completed-run .chat-action-marker-time {
+  max-width: 46%;
+  white-space: normal;
+}
+
+.chat-action-completed-run .chat-action-target {
+  min-width: min(4em, 100%);
+  padding-inline: 0;
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.chat-action-completed-run .chat-action-target,
+.chat-action-completion {
+  color: var(--openbot-text-primary);
+}
+
+.chat-action-completion {
+  text-transform: lowercase;
+}
+
+.chat-action-completed-run button.chat-action-target,
+.chat-action-completed-run .chat-action-routine-thread {
+  position: relative;
+  z-index: 1;
+}
+
+.chat-action-completed-run .chat-action-history-toggle {
+  position: static;
+}
+
+.chat-action-completed-run .chat-action-history-toggle::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
 .chat-action-avatar-stack {
   display: inline-flex;
   min-width: 0;

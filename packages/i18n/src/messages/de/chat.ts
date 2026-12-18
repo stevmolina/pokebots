@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "Schritt {current} von {total}",
   "chat.workers.running": "Läuft",
-  "chat.workers.queued": "Wartet",
-  "chat.workers.runningCount": "{count} laufen",
-  "chat.workers.queuedCount": "{count} warten",
-  "chat.workers.showAll": "Alle {count} aktiven Sitzungen zeigen",
-  "chat.workers.showOne": "Auf eine aktive Sitzung reduzieren",
   "chat.activity.workingOnIt": "Wird bearbeitet…",
   "chat.activity.thinking": "Wird durchdacht…",
   "chat.activity.connectingDots": "Zusammenhänge werden erkannt…",
@@ -303,6 +299,7 @@ export const messages = {
     one: "{count} neue Nachricht",
     other: "{count} neue Nachrichten",
   },
+  "chat.newMessages.short": { one: "{count} neu", other: "{count} neu" },
   "chat.newMessages.jump": {
     one: "Zu {count} neuer Nachricht springen",
     other: "Zu {count} neuen Nachrichten springen",

@@ -215,9 +215,11 @@ export interface AgentSettingsPanelProps {
   /** Inline muted metadata under the agent's name (model picker and computer status). */
   heroMeta?: JSX.Element;
   /**
-   * The calm Activity view under the agent's face: sessions and routines.
+   * The Sessions tab under the agent's face: the session timeline.
    */
   overview?: JSX.Element;
+  /** The Routines tab content. The tab shows only when this is set. */
+  routinesOverview?: JSX.Element;
   /** The Library tab content shown when the segmented control selects "Library". */
   libraryOverview?: JSX.Element;
   /** Tools group rendered inside the Settings tab. */
@@ -339,7 +341,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const agentDefaults = () => props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS;
   const [newChatOpen, setNewChatOpen] = createSignal(false);
   const [deleteHistoryOpen, setDeleteHistoryOpen] = createSignal(false);
-  const [detailsTab, setDetailsTab] = createSignal<"activity" | "library" | "settings">("activity");
+  const [detailsTab, setDetailsTab] = createSignal<"activity" | "routines" | "library" | "settings">("activity");
   const [draft, setDraft] = createStore<AgentSettingsDraft>({
     avatar: {
       hue: null,
@@ -406,7 +408,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       if (row.page === null) {
         setDetailsTab(
           reveal.settingId === "agent.routines"
-            ? "activity"
+            ? props.routinesOverview
+              ? "routines"
+              : "activity"
             : reveal.settingId === "agent.memories" && props.libraryOverview
               ? "library"
               : "settings",
@@ -1428,14 +1432,21 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         setDetailsTab(
                           value === "library" && props.libraryOverview
                             ? "library"
-                            : value === "settings"
-                              ? "settings"
-                              : "activity",
+                            : value === "routines" && props.routinesOverview
+                              ? "routines"
+                              : value === "settings"
+                                ? "settings"
+                                : "activity",
                         )
                       }
                     >
                       <SlidingTabs.List aria-label={t("agentSettings.tabs.label")}>
-                        <SlidingTabs.Trigger value="activity">{t("agentSettings.tabs.activity")}</SlidingTabs.Trigger>
+                        <SlidingTabs.Trigger value="activity">{t("conversation.sessions.title")}</SlidingTabs.Trigger>
+                        <Show when={props.routinesOverview}>
+                          <SlidingTabs.Trigger value="routines">
+                            {t("agentSettings.links.routines")}
+                          </SlidingTabs.Trigger>
+                        </Show>
                         <Show when={props.libraryOverview}>
                           <SlidingTabs.Trigger value="library">{t("agentSettings.tabs.library")}</SlidingTabs.Trigger>
                         </Show>
@@ -1448,6 +1459,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               <Show when={detailsTab() === "activity"}>
                 <div class="agent-settings-overview-stack">{props.overview}</div>
               </Show>
+              <Show when={detailsTab() === "routines" && props.routinesOverview}>{props.routinesOverview}</Show>
               <Show when={detailsTab() === "library" && props.libraryOverview}>{props.libraryOverview}</Show>
               <Show when={detailsTab() === "settings"}>
                 <div id="agent-settings-edit-fields" class="agent-settings-edit-fields">

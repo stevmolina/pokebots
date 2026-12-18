@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "{total}단계 중 {current}단계",
   "chat.workers.running": "실행 중",
-  "chat.workers.queued": "대기 중",
-  "chat.workers.runningCount": "{count}개 실행 중",
-  "chat.workers.queuedCount": "{count}개 대기 중",
-  "chat.workers.showAll": "활성 세션 {count}개 모두 보기",
-  "chat.workers.showOne": "활성 세션 하나로 접기",
   "chat.activity.workingOnIt": "작업 중…",
   "chat.activity.thinking": "생각을 정리하는 중…",
   "chat.activity.connectingDots": "단서를 연결하는 중…",
@@ -282,6 +278,7 @@ export const messages = {
   "chat.preview.zoomOut": "축소",
   "chat.preview.zoomFit": "{zoom}, 화면에 맞춤",
   "chat.newMessages.count": { other: "새 메시지 {count}개" },
+  "chat.newMessages.short": { other: "새 글 {count}" },
   "chat.newMessages.jump": { other: "새 메시지 {count}개로 이동" },
   "chat.newMessages.scrollToLatest": "최신 메시지로 스크롤",
   "chat.newMessages.dismiss": "새 메시지 수 닫기",

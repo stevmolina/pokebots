@@ -82,7 +82,6 @@ export const messages = {
   "conversation.threads.new": "Nowy wątek",
   "conversation.sessions.title": "Sesje",
   "conversation.sessions.new": "Nowa sesja",
-  "conversation.sessions.newShort": "Nowa",
   "conversation.sessions.main": "Główny czat",
   "conversation.sessions.allCount": {
     one: "Wszystkie ({count} sesja)",
@@ -90,6 +89,9 @@ export const messages = {
     many: "Wszystkie {count} sesji",
     other: "Wszystkie {count} sesji",
   },
+  "conversation.sessions.group.today": "Dzisiaj",
+  "conversation.sessions.group.yesterday": "Wczoraj",
+  "conversation.sessions.group.earlier": "Wcześniej",
   "conversation.sessions.actions": "Akcje dla {title}",
   "conversation.threads.all": "Wszystkie wątki",
   "conversation.threads.allUnread": "Wszystkie wątki, nowe odpowiedzi",

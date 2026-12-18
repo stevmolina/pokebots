@@ -393,6 +393,80 @@ function fixButtonsOptions(subagents: boolean): MockOpenBotOptions {
 /** A side thread whose turn ended while its background subagent works. */
 export const SUBAGENT_THREAD_OPTIONS = fixButtonsOptions(true);
 
+/**
+ * A longer side thread with both unread answers above the fold and a running background subagent.
+ * Used to verify the single-bar header with the compact unread chip and the bottom worker tree.
+ */
+export const UNREAD_SUBAGENT_THREAD_OPTIONS: MockOpenBotOptions = {
+  ...THREAD_OPTIONS,
+  tasks: { [AGENT_ID]: [FIX_BUTTONS, PRICING] },
+  taskConversations: {
+    ...THREAD_OPTIONS.taskConversations,
+    [FIX_BUTTONS.id]: snapshot(FIX_BUTTONS, [
+      ...fixButtonsMessages(true),
+      {
+        ...message(
+          "fix-4",
+          "assistant",
+          "I checked the header layout on desktop and mobile. The back button sits below the translucent header layer, so pointer events were intercepted.",
+          minutesAgo(18),
+        ),
+        turnId: "turn-fix-2",
+      },
+      {
+        ...message("fix-5", "user", "Can you verify the narrow window and light theme too?", minutesAgo(16)),
+        turnId: "turn-fix-3",
+      },
+      {
+        ...message(
+          "fix-6",
+          "assistant",
+          "Checked both themes:\n\n- **Dark theme:** contrast is clear on the pill and trailing actions.\n- **Light theme:** the hairline border separates the chip cleanly from the canvas.\n- **Narrow window:** the session title truncates before the action chip.",
+          minutesAgo(14),
+        ),
+        turnId: "turn-fix-3",
+      },
+      {
+        ...message(
+          "fix-7",
+          "assistant",
+          "Also confirmed that clicking a running worker row above the composer opens its live steps in the side panel.",
+          minutesAgo(11),
+        ),
+        turnId: "turn-fix-3",
+      },
+      {
+        ...message(
+          "fix-8",
+          "assistant",
+          "Desktop test suite is running now. I will post the final summary and open the pull request as soon as checks finish.",
+          minutesAgo(9),
+        ),
+        turnId: "turn-fix-3",
+      },
+      {
+        ...message(
+          "fix-9",
+          "assistant",
+          "Build and typechecks passed on the branch:\n\n- `bun run typecheck:renderer` — 0 errors\n- `bun run test:desktop` — 48 tests passed\n- `bunx biome check` — clean",
+          minutesAgo(7),
+        ),
+        turnId: "turn-fix-3",
+      },
+      {
+        ...message(
+          "fix-10",
+          "assistant",
+          "Captured before-and-after screenshots from Storybook and verified both light and dark themes. Ready for your review whenever you want to take a look.",
+          minutesAgo(5),
+        ),
+        turnId: "turn-fix-3",
+      },
+    ]),
+  },
+  taskUnread: { [FIX_BUTTONS.id]: 6 },
+};
+
 /** The same thread from a server without agent-task-subagents-v1: no subagent list arrives. */
 export const SUBAGENT_THREAD_FALLBACK_OPTIONS = fixButtonsOptions(false);
 
@@ -415,3 +489,31 @@ export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
     ],
   },
 };
+
+export function workerOptions(plans: boolean): MockOpenBotOptions {
+  const workers = ["Headroom", "Notch Tasks"].map((title, i) =>
+    thread(`worker-${i}`, title, new Date(Date.now() - (i ? 9 : 14) * 60000).toISOString(), {
+      state: "running",
+      origin: "agent",
+      activeTurnId: `run-${i}`,
+      outcome: null,
+      progress: i ? "Checking the app signature" : "Testing the menu bar",
+      worker: {
+        parentAgentId: AGENT_ID,
+        parentThreadId: PRICING.threadId,
+        step: plans ? 3 - i : 0,
+        total: plans ? 4 : 0,
+      },
+    }),
+  );
+  return {
+    ...THREAD_OPTIONS,
+    tasks: { [AGENT_ID]: [...workers, ...THREADS] },
+    taskConversations: {
+      ...THREAD_OPTIONS.taskConversations,
+      ...Object.fromEntries(
+        workers.map((task) => [task.id, snapshot(task, [message(task.id, "user", task.title, task.createdAt)])]),
+      ),
+    },
+  };
+}

@@ -16,24 +16,20 @@ try {
   });
   const page = await context.newPage();
   await page.goto(`${base}/iframe.html?id=conversation-background-workers--streaming&viewMode=story`);
-  await page.locator(".background-worker-row").first().waitFor();
+  await page.locator(".worker-tree li").first().waitFor();
   await page.waitForTimeout(500);
   const stats = await page.evaluate(
     () =>
       new Promise<{ removed: number; added: number; ticks: number }>((done) => {
-        const root = document.querySelector(".background-workers");
+        const root = document.querySelector(".worker-tree");
         if (!root) throw new Error("no rows");
         const first = Number(document.querySelector("output")?.dataset.tick ?? 0);
         let removed = 0;
         let added = 0;
         const observer = new MutationObserver((records) => {
           for (const record of records) {
-            removed += [...record.removedNodes].filter(
-              (node) => node instanceof Element && node.matches(".background-worker-row"),
-            ).length;
-            added += [...record.addedNodes].filter(
-              (node) => node instanceof Element && node.matches(".background-worker-row"),
-            ).length;
+            removed += [...record.removedNodes].filter((node) => node instanceof Element && node.matches("li")).length;
+            added += [...record.addedNodes].filter((node) => node instanceof Element && node.matches("li")).length;
           }
         });
         observer.observe(root, { childList: true, subtree: true });

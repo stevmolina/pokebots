@@ -212,9 +212,6 @@ export const messages = {
   "agentSettings.links.computerActive": "使用中",
   "agentSettings.links.computerAsleep": "スリープ中",
   "agentSettings.links.computerOffline": "オフライン",
-  "agentSettings.links.routinesCount": { other: "{count} 件設定済み" },
-  "agentSettings.links.routinesActive": { other: "{count}件アクティブ" },
-  "agentSettings.links.routinesNone": "なし",
   "agentSettings.runtime.workspaceNote":
     "「ワークスペースのみ」は、書き込みをこのエージェントのワークスペース、共有フォルダー、一時フォルダーに制限します。読み取りとネットワークは引き続き使用できます。",
   "agentSettings.runtime.workspaceEnforcedCommand": "外部に書き込む必要があるコマンドは、先に確認します。",
@@ -244,7 +241,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "{provider} のプロセス全体がサンドボックス内で実行されるため、外部への書き込みは失敗します。macOS でのみ利用できます。",
   "agentSettings.tabs.label": "エージェント詳細",
-  "agentSettings.tabs.activity": "アクティビティ",
   "agentSettings.tabs.library": "ライブラリ",
   "agentSettings.groups.tools": "ツール",
   "agentSettings.library.filter.label": "ライブラリを絞り込む",
