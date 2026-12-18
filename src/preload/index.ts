@@ -145,6 +145,7 @@ import {
   decodeHostAnalyticsFromMain,
   decodeHostDefaultProviderFromMain,
   decodeHostProviderAccountsFromMain,
+  decodeIndependentResponse,
   decodeMemories,
   decodeMemory,
   decodeMemorySelection,
@@ -1194,6 +1195,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   rooms: bridgeGroup(IPC_ENDPOINTS.rooms, { execute: decodeRoomsResultFromMain }),
   channelBridge: bridgeGroup(IPC_ENDPOINTS.channelBridge, { execute: decodeChannelBridgeResultFromMain }),
+  independent: bridgeGroup(IPC_ENDPOINTS.independent, { request: decodeIndependentResponse }),
   agentComputer: bridgeGroup(IPC_ENDPOINTS.agentComputer, {
     manage: decodeComputerManagementResultFromMain,
     status: decodeAgentComputerStatusFromMain,

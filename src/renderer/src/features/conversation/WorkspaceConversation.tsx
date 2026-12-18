@@ -36,6 +36,7 @@ import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
+import { openIndependent } from "../agent-threads/IndependentAccess";
 import { createThreadActivity } from "../agent-threads/thread-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
@@ -495,6 +496,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
+      onOpenIndependent: openIndependent,
       // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
       agent: {
         id: agent.id,

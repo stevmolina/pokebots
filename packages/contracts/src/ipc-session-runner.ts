@@ -45,9 +45,41 @@ export interface SessionMachine {
   busy?: boolean;
 }
 
+/** One paired independent server: its own host with its own threads, opened in a browser. */
+export interface IndependentServer {
+  /** The id of the independent server. */
+  id: string;
+  /** A safe origin only: `https://` with no credentials, path, query or fragment. */
+  url: string;
+}
+
 export interface SessionMachines {
   agentId: string;
   machines: SessionMachine[];
+  /** Paired independent servers, named only on `machinesV2` with `independent-threads-v1`. */
+  independentServers?: IndependentServer[];
+}
+
+/**
+ * Whether a URL is a safe independent server origin: `https://` with no credentials, path, query
+ * or fragment, or `http://127.0.0.1[:port]` for local tests. Anything else is dropped.
+ */
+export function isSafeIndependentServerUrl(value: unknown): value is string {
+  if (!isString(value)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.origin === value &&
+    (parsed.protocol === "https:" || (parsed.protocol === "http:" && parsed.hostname === "127.0.0.1"))
+  );
+}
+
+function isIndependentServer(value: unknown): value is IndependentServer {
+  return isDynamicRecord(value) && isString(value.id) && value.id !== "" && isSafeIndependentServerUrl(value.url);
 }
 
 /** The sessions of an agent that run on a runner. A session that is not named runs on the home. */
@@ -155,7 +187,9 @@ export function isSessionMachines(value: unknown): value is SessionMachines {
     isDynamicRecord(value) &&
     isString(value.agentId) &&
     Array.isArray(value.machines) &&
-    value.machines.every(isSessionMachine)
+    value.machines.every(isSessionMachine) &&
+    (value.independentServers === undefined ||
+      (Array.isArray(value.independentServers) && value.independentServers.every(isIndependentServer)))
   );
 }
 

@@ -21,6 +21,7 @@ import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
+import { IndependentEntryButton } from "../agent-threads/IndependentEntryButton";
 import { sidebarAgentThreads, sidebarSessionItems } from "../agent-threads/sidebar-agent-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
@@ -636,6 +637,8 @@ export function WorkspaceSidebar(props: {
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
             <SidebarUpdateIsland />
+            {/* Cold entry to independent threads: manual URL and login, works with home down. */}
+            <IndependentEntryButton />
           </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}

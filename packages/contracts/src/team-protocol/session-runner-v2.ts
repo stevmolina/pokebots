@@ -264,7 +264,10 @@ export const SESSION_RUNNER_V2_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
     SESSION_RUNNER_V2_ROUTES.machinesV2,
     adminRoute(
       fields({ agentId: identifier }),
-      fields({ agentId: identifier, machines: list(machineV2, AGENT_THREAD_PLACEMENT_LIMIT) }),
+      fields(
+        { agentId: identifier, machines: list(machineV2, AGENT_THREAD_PLACEMENT_LIMIT) },
+        { independentServers: list(fields({ id: identifier, url: string(2048) }), 2) },
+      ),
     ),
   ],
   // A desktop app on the v2 transport reports through its member session, not a runner token.

@@ -346,6 +346,7 @@ import { HostedServerDesktopService, withHostingDeveloperKey } from "./hosted-se
 import { HostedServerStartRetry } from "./hosted-server-start-retry";
 import { HostedSiteDesktopService } from "./hosted-site-service";
 import { IdleRestart } from "./idle-restart";
+import { IndependentServer } from "./independent/server";
 import { loadIngressQueueKey } from "./ingress-queue-key";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
@@ -5537,6 +5538,37 @@ export async function createApplicationServices({
         onError: (message, error) => logger.warn(message, toLogValue(error)),
       })
     : null;
+  const peerRoot = join(app.getPath("userData"), "independent");
+  if (serverMode && existsSync(join(peerRoot, "pair.json"))) {
+    try {
+      const peers = new IndependentServer(
+        peerRoot,
+        () => {
+          if (!teamStore.configured) return null;
+          const enabled = teamStore.listMembers().filter((member) => !member.disabled);
+          return enabled.length === 1 && enabled[0]?.role === "owner" ? enabled[0].id : null;
+        },
+        async (agentId) => {
+          const agent = service.listAgents().find((item) => item.id === agentId);
+          if (!agent) return null;
+          if (agent.provider !== "codex" || agent.access === "workspace") throw new Error("Unsupported peer agent");
+          return {
+            name: agent.name,
+            model: agent.model,
+            instructions: (await agentInstructions.read(agentId)).text,
+            workspace: agent.workspacePath,
+            memories: service.listMemories(agentId),
+          };
+        },
+        (agentId, taskId, stage) => service.migrateIndependentThread(agentId, taskId, stage),
+      );
+      await Effect.runPromise(peers.listen());
+      sessionRunners.independentServers = (memberId, agentId) => peers.servers(memberId, agentId);
+      teardown.push(TEARDOWN_ORDER.serverMode, "independent threads", () => Effect.runPromise(peers.close()));
+    } catch {
+      logger.warn("Independent threads could not start. Check the pairing file and listener.");
+    }
+  }
   if (serverMode) {
     // Without the socket the server still runs, and the log says why nobody can sign it in.
     await runCauseEffect(serverMode.listen()).catch((error) =>

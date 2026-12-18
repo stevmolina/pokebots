@@ -1,10 +1,16 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { HOME_MACHINE_ID, isAgentTaskRuntime, type StartAgentTaskInput } from "@pokebots/contracts/ipc";
+import {
+  HOME_MACHINE_ID,
+  isAgentTaskRuntime,
+  isSafeIndependentServerUrl,
+  type StartAgentTaskInput,
+} from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
 import {
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { INDEPENDENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/independent-threads-v1";
 import {
   SESSION_RUNNER_V2_CAPABILITY,
   SESSION_RUNNER_V2_ROUTES,
@@ -42,7 +48,7 @@ export type TeamApiSessionPlacements = Pick<
 export async function routeAgentThreadPlacement(
   context: TeamApiRequestContext,
   tasks: TeamApiSessionPlacements | undefined,
-  runners: Pick<SessionRunnerHost, "machines"> | undefined,
+  runners: Pick<SessionRunnerHost, "machines" | "independentServers"> | undefined,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, member, json } = context;
@@ -62,7 +68,15 @@ export async function routeAgentThreadPlacement(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  if (isMachinesV2) return json(200, { agentId, machines: runners.machines(member.id, agentId) });
+  if (isMachinesV2) {
+    const machines = runners.machines(member.id, agentId);
+    // Independent servers are discovery only: named here, never in the runner picker, and only for
+    // a peer with `independent-threads-v1`. Unsafe URLs are dropped.
+    if (!capabilities.has(INDEPENDENT_THREADS_CAPABILITY)) return json(200, { agentId, machines });
+    const named = runners.independentServers?.(member.id, agentId) ?? [];
+    const independentServers = named.filter((entry) => isSafeIndependentServerUrl(entry.url));
+    return json(200, { agentId, machines, independentServers });
+  }
   if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.machines) {
     const machines = runners
       .machines(member.id, agentId)

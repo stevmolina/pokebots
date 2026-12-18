@@ -361,7 +361,7 @@ export interface Home {
   close(): Promise<void>;
 }
 
-const browser: AgentBrowserHost = {
+export const browser: AgentBrowserHost = {
   listTabs: () => [],
   beginTakeover: () => Effect.die(new Error("Not used by this check.")),
   endTakeover: () => {},

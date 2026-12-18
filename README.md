@@ -135,6 +135,8 @@ sudo openbot login
 Then use it from the desktop app, the iPhone app or `openbot.run/app`. See
 [self-hosted servers](docs/self-hosted-server.md) for the options and the `openbot` commands.
 
+To keep new Codex threads available when home is offline, [pair two private servers](docs/independent-threads.md).
+
 To run Claude or Codex on a second machine, [pair a headless runner](docs/headless-runner.md).
 The home server keeps the agent and its chat history.
 

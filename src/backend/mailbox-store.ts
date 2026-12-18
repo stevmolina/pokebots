@@ -38,6 +38,7 @@ import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
+import { requireNativeWriter } from "./agent-threads/independent-migration";
 import {
   AttachmentFiles,
   type ExportedAttachmentFile,
@@ -794,6 +795,10 @@ export class MailboxStore {
             )
         : undefined;
       try {
+        // A migration can commit while attachments are being copied. Check again at the
+        // last synchronous admission point for user, agent and routine deliveries.
+        if (!input.channelId && !input.messaging)
+          for (const recipient of recipients) requireNativeWriter(this.#database, recipient, input.taskId ?? null);
         validateRecipients();
       } catch (error) {
         yield* removeTransfers;

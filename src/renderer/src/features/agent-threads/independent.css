@@ -1,0 +1,59 @@
+.ui-dialog-overlay.independent-overlay {
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+  background: var(--openbot-bg-canvas);
+}
+.independent-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 56rem);
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  gap: 0.75rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  overflow: auto;
+  color: var(--openbot-text-primary);
+}
+.independent-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.independent-panel p {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+}
+.independent-list,
+.independent-login {
+  display: grid;
+  width: min(100%, 32rem);
+  align-self: center;
+  margin-block: auto;
+  padding-block: 1rem;
+  gap: 1rem;
+}
+.independent-list button {
+  max-width: 100%;
+  overflow: hidden;
+}
+.independent-login label {
+  display: grid;
+  gap: 0.5rem;
+}
+.conversation.independent-chat {
+  display: flex;
+  flex: 1;
+  min-height: 16rem;
+  flex-direction: column;
+}
