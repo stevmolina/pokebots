@@ -197,3 +197,18 @@ export function sessionsOfAgent(input: {
   }
   return sessions;
 }
+
+/**
+ * Tells a real pointer move from a row that slides under a resting pointer. When the list changes
+ * under a pointer that did not move, the browser can send a move with the same coordinates, and the
+ * row under it would take the highlight from the top match. The first move only records where the
+ * pointer is, as a pointer that rested there when the palette opened has not moved either.
+ */
+export function createPointerMoveGuard(): (x: number, y: number) => boolean {
+  let last: { x: number; y: number } | undefined;
+  return (x, y) => {
+    const moved = last !== undefined && (last.x !== x || last.y !== y);
+    last = { x, y };
+    return moved;
+  };
+}

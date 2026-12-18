@@ -55,6 +55,7 @@ import { matchParts, normalizedSearchText, snippetAround } from "./global-search
 import {
   backspaceOnEmpty,
   cmdEnterTarget,
+  createPointerMoveGuard,
   matchingSessions,
   openSearchPalette,
   RECENT_SESSION_LIMIT,
@@ -464,6 +465,13 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const scrollFades = createScrollFades();
   onCleanup(scrollFades.stop);
   onCleanup(() => input?.removeEventListener("keydown", onInputKeyDownCapture, true));
+  // Only a real pointer move may move the highlight; typing keeps it on the top match. A row reacts
+  // to pointermove, so the results stop an unmoved one in the capture phase, before it reaches the row.
+  const pointerMoved = createPointerMoveGuard();
+  function onResultsPointerMoveCapture(event: PointerEvent): void {
+    if (!pointerMoved(event.clientX, event.clientY)) event.stopPropagation();
+  }
+  onCleanup(() => results?.removeEventListener("pointermove", onResultsPointerMoveCapture, true));
 
   const visibleTabs = createMemo(() =>
     SEARCH_TABS.filter(
@@ -900,6 +908,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
               ref={(element) => {
                 results = element;
                 scrollFades.bind(element);
+                element.addEventListener("pointermove", onResultsPointerMoveCapture, true);
               }}
               class={["global-search-results", scrollFades.classes()]}
               onScroll={scrollFades.measure}

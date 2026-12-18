@@ -3,6 +3,7 @@
 import {
   backspaceOnEmpty,
   cmdEnterTarget,
+  createPointerMoveGuard,
   lockScope,
   matchingSessions,
   matchSession,
@@ -194,5 +195,27 @@ describe("the searchInBot shortcut", () => {
     expect(shortcutMatches("searchInBot", plain, "mac")).toBe(false);
     const [combo] = shortcutCombos("search", "mac");
     expect(combo && comboMatches(combo, shifted, "mac")).toBe(false);
+  });
+});
+
+describe("pointer moves over the results", () => {
+  it("ignores the first move, which only records where a resting pointer is", () => {
+    const moved = createPointerMoveGuard();
+    expect(moved(40, 120)).toBe(false);
+  });
+
+  it("ignores a move with the same coordinates, as when rows slide under a resting pointer", () => {
+    const moved = createPointerMoveGuard();
+    moved(40, 120);
+    expect(moved(40, 120)).toBe(false);
+    expect(moved(40, 120)).toBe(false);
+  });
+
+  it("lets a real move through", () => {
+    const moved = createPointerMoveGuard();
+    moved(40, 120);
+    expect(moved(41, 120)).toBe(true);
+    expect(moved(41, 150)).toBe(true);
+    expect(moved(41, 150)).toBe(false);
   });
 });
