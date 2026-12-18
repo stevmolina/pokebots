@@ -773,7 +773,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.threads": "{running}/{max} threads",
   "mobile.agent.runOn.busySuggest": "{machine} is busy. Move to {target}?",
   "mobile.agent.runOn.offlineSendTitle": "{machine} is offline.",
-  "mobile.agent.runOn.removedSendTitle": "{machine} is no longer available.",
+  "mobile.agent.runOn.removedSendTitle": "This machine is no longer available.",
   "mobile.agent.runOn.sendOnHomeBody": "Files on that machine stay there. Move this thread home and send the message?",
   "mobile.agent.runOn.sendOnHome": "Send on home",
   "mobile.agent.runOn.title": "Run on",
