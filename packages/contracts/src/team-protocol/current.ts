@@ -206,6 +206,7 @@ import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "./routine-results-whatsapp-
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
+import { RPC_BULK_CAPABILITY } from "./rpc-bulk-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
 import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
@@ -496,6 +497,7 @@ export {
   ROUTINE_RESULTS_CAPABILITY,
   ROUTINE_RUN_PLACE_CAPABILITY,
   ROUTINES_ONCE_CAPABILITY,
+  RPC_BULK_CAPABILITY,
   SERVER_AUDIT_CAPABILITY,
   SERVER_SAFE_MODE_CAPABILITY,
   SETTING_LINK_MARKERS_CAPABILITY,
@@ -902,6 +904,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [INDEPENDENT_THREADS_CAPABILITY, V10],
   [AGENT_WORKERS_CAPABILITY, POKEBOTS],
   [THREAD_SETTLEMENT_CAPABILITY, POKEBOTS],
+  [RPC_BULK_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

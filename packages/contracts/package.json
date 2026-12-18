@@ -340,6 +340,7 @@
     "./team-protocol/attachment-preview-v1": "./src/team-protocol/attachment-preview-v1.ts",
     "./team-protocol/agent-workers-v1": "./src/team-protocol/agent-workers-v1.ts",
     "./team-protocol/thread-settlement-v1": "./src/team-protocol/thread-settlement-v1.ts",
+    "./team-protocol/rpc-bulk-v1": "./src/team-protocol/rpc-bulk-v1.ts",
     "./team-protocol/agent-thread-requests-v1": "./src/team-protocol/agent-thread-requests-v1.ts",
     "./team-protocol/agent-usage-limit-v1": "./src/team-protocol/agent-usage-limit-v1.ts",
     "./team-protocol/hermes-import-v1": "./src/team-protocol/hermes-import-v1.ts",
