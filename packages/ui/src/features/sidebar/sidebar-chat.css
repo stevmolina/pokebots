@@ -1796,6 +1796,11 @@
   position: relative;
 }
 
+/* A bot's own chat row has a fourth action, the new thread plus. */
+.sidebar-shelf-row:has(> .sidebar-thread-actions > .sidebar-thread-new) {
+  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 4 + var(--openbot-space-1) * 1.5);
+}
+
 .sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-chat-server) {
   --sidebar-shelf-server-width: calc(var(--openbot-icon-md) + 10px);
 }

@@ -514,3 +514,55 @@
     transition: transform var(--openbot-duration-slow) var(--openbot-ease-out);
   }
 }
+
+/* The plus on a bot row: a new thread with that bot. It shows on hover or keyboard focus, over the
+   time at the end of the row, so the row never shifts. */
+.sidebar-chat-item > .sidebar-chat-new-thread {
+  position: absolute;
+  top: 17px;
+  inset-inline-end: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar-chat-item:is(:hover, :focus-within) > .sidebar-chat-new-thread {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar-chat .sidebar-chat-item > .sidebar-chat-new-thread.ui-button:hover:not(:disabled) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-chat-item:has(> .sidebar-chat-new-thread):is(:hover, :focus-within)
+  > .sidebar-chat-row
+  > :is(.sidebar-chat-time, .sidebar-chat-server) {
+  visibility: hidden;
+}
+
+/* The row stays highlighted while the pointer is on its plus. */
+.sidebar-chat
+  .sidebar-chat-item:has(> .sidebar-chat-new-thread:hover)
+  > .sidebar-chat-row.ui-button:not(.sidebar-chat-active) {
+  background: var(--openbot-hover);
+}
+
+/* The name and preview fade out under the plus, as the session rows do under their actions. */
+.sidebar-chat-item:has(> .sidebar-chat-new-thread):is(:hover, :focus-within) > .sidebar-chat-row > .sidebar-chat-copy {
+  mask-image: linear-gradient(to right, var(--openbot-mask-solid) calc(100% - 40px), transparent calc(100% - 24px));
+}
+
+.sidebar-chat-item:has(> .sidebar-chat-new-thread):dir(rtl):is(:hover, :focus-within)
+  > .sidebar-chat-row
+  > .sidebar-chat-copy {
+  mask-image: linear-gradient(to left, var(--openbot-mask-solid) calc(100% - 40px), transparent calc(100% - 24px));
+}
+
+/* A touch screen has no hover, so the plus stays out of the way there. */
+@media (hover: none) {
+  .sidebar-chat-item > .sidebar-chat-new-thread {
+    display: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { Button, Check, ChevronRight, Clock3, ContextMenu, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
+import { Button, Check, ChevronRight, Clock3, ContextMenu, DropdownMenu, Ellipsis, Plus, toast } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -317,6 +317,25 @@ function SidebarShelfActions(actionProps: { row: () => ThreadRow; meta: ReturnTy
   const { preference, snoozed, settled, mainOwnAgent, wake, toggleSettled, snooze } = actionProps.meta;
   return (
     <div class="sidebar-thread-actions">
+      {/* A bot's own chat row starts a new thread with that bot from a plus, as the bot rows of the list do. */}
+      <Show when={mainOwnAgent() && props.onNewAgentThread}>
+        {(start) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action sidebar-thread-new"
+            aria-label={`${t("sidebar.agentMenu.newThread")}, ${row().chat.agent.name}`}
+            title={t("sidebar.agentMenu.newThread")}
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation();
+              start()(row().chat.id);
+            }}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        )}
+      </Show>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
         <DropdownMenu.Trigger
           as={Button}
