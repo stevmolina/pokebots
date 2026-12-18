@@ -777,5 +777,6 @@
   max-width: 88%;
   background: color-mix(in srgb, var(--openbot-accent) 18%, var(--openbot-bg-surface));
   padding: 9px 13px;
-  border-radius: 16px 16px 4px 16px;
+  border-radius: var(--openbot-radius-grouped) var(--openbot-radius-grouped) var(--openbot-radius-xs)
+    var(--openbot-radius-grouped);
 }
