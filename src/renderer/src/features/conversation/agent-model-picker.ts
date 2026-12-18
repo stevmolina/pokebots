@@ -1,9 +1,13 @@
 import { foreignProvider } from "@pokebots/contracts/agent-providers";
 import {
+  type AgentPermissionLevel,
   type AgentReasoningEffort,
   agentNextProviderAccountId,
+  agentPermissionLevel,
+  DEFAULT_AGENT_ACCESS,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import type { AppTextKey } from "@pokebots/i18n";
 import type { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { findModelOption } from "@pokebots/ui/components/provider-accounts";
 import { useText } from "@pokebots/ui/text";
@@ -12,13 +16,21 @@ import { usePlatform } from "../../platform";
 import { shortcutPlatform } from "../shortcuts/shortcut-platform";
 import { useConversationViewScope } from "./conversation-scope";
 
+const ACCESS_LABEL = {
+  workspace: "agentSettings.access.workspace",
+  ask: "agentSettings.access.ask",
+  full: "agentSettings.access.full",
+} as const satisfies Record<AgentPermissionLevel, AppTextKey>;
+
 /**
  * The model picker of the open agent, as the Model row of the details pane. A model, effort,
  * provider or account chosen during a turn applies from the next turn. While it is open, ⌘1 to ⌘9
- * choose a model, as they did in the message box chip. The pane has its own Access row, so the
- * picker shows no access footer here.
+ * choose a model, as they did in the message box chip. `"field"` is the pane row, with no access
+ * footer because the pane has its own Access row. `"composer"` is the chip in the message box.
  */
-export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModelPicker> {
+export function useAgentModelPicker(
+  surface: "field" | "composer" = "field",
+): () => ComponentProps<typeof ProviderModelPicker> {
   const { t } = useText();
   const platform = usePlatform();
   const {
@@ -28,6 +40,7 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
     props,
     selectAndConfirmModel,
     selectAndConfirmReasoning,
+    setActiveRightPanel,
     settingsModel,
     settingsProvider,
     settingsReasoning,
@@ -36,6 +49,17 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
    * The keyboard: the one that main reports on desktop. The web client has a fixed app info, so the
    * browser's guess counts there.
    */
+  const composer = surface === "composer";
+  /** The message box chip keeps the Access footer, so a click on it opens the setting in the details pane. */
+  const access = () => {
+    const agent = props.agent;
+    if (!composer || !agent || props.agentAutoApproves === undefined) return undefined;
+    const level = agentPermissionLevel({
+      access: agent.access ?? DEFAULT_AGENT_ACCESS,
+      autoApprove: props.agentAutoApproves,
+    });
+    return { label: t(ACCESS_LABEL[level]), onOpen: () => setActiveRightPanel("settings") };
+  };
   const keyboard = () => shortcutPlatform(platform.appInfoLoadedFromHost() ? platform.appInfo()?.platform : undefined);
   /**
    * While a side thread (or a new one) is open and the host lets a thread pick its own model, the
@@ -67,7 +91,7 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
         void control.onChange({ provider, model, reasoningEffort });
       };
       return {
-        variant: "field",
+        variant: surface,
         provider: current.provider,
         value: current.model,
         reasoningEffort: current.reasoningEffort,
@@ -89,7 +113,7 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
       };
     }
     return {
-      variant: "field",
+      variant: surface,
       provider: settingsProvider(),
       foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
       value: settingsModel(),
@@ -115,6 +139,7 @@ export function useAgentModelPicker(): () => ComponentProps<typeof ProviderModel
       ultrafast: ultrafast(),
       onFastModeChange: fastModeChange(),
       shortcutPlatform: keyboard(),
+      access: access(),
     };
   };
 }

@@ -19,6 +19,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { spentUsageWindow } from "@pokebots/team-client/plan-limits";
 import { Button, CopyButton, Input, toast } from "@pokebots/ui";
+import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { AwaitingReplies } from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { BackgroundWorkers } from "@pokebots/ui/features/conversation/BackgroundWorkers";
 import { ComposerAddMenu, ComposerArtifactChip } from "@pokebots/ui/features/conversation/ComposerAddMenu";
@@ -51,6 +52,7 @@ import {
 } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
+import { useAgentModelPicker } from "./agent-model-picker";
 import { backgroundWorkerItems } from "./background-worker-items";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
@@ -143,6 +145,7 @@ export function ConversationComposer() {
     channel,
     sideThreadOpen,
   } = useConversationViewScope();
+  const modelPicker = useAgentModelPicker("composer");
   const { t, sourceText: localizeSourceText } = useText();
   const messageLabel = () =>
     channel
@@ -883,6 +886,9 @@ export function ConversationComposer() {
             />
             <div class="composer-primary-actions">
               {surface.below()}
+              <Show when={props.agent && !channel && !modelPicker().foreignProvider}>
+                <ProviderModelPicker {...modelPicker()} />
+              </Show>
               <Show when={contextUsageView(context())}>
                 {(usage) => (
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />

@@ -4,6 +4,7 @@ import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/a
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
 import { Input } from "@pokebots/ui";
+import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { UsageLimitAskCard } from "@pokebots/ui/features/conversation/BackupModels";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
@@ -21,6 +22,7 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
+import { useAgentModelPicker } from "./agent-model-picker";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
@@ -91,6 +93,7 @@ export function ConversationThread() {
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
     taskId === undefined ? undefined : props.backgroundWorkSince?.(taskId);
+  const modelPicker = useAgentModelPicker("composer");
   const { t, errorMessage } = useText();
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   /** A failed answer shows here, where the person answered, and not in the agent's own chat. */
@@ -426,6 +429,12 @@ export function ConversationThread() {
             agent={current().agent}
             agents={props.agents}
             onChangeAgent={current().threads.onChangeDraftAgent}
+            composerControls={
+              // The chip sets the model of this thread. A new thread that another agent takes has no chip.
+              <Show when={props.agent && current().agent.id === props.agent.id && !modelPicker().foreignProvider}>
+                <ProviderModelPicker {...modelPicker()} />
+              </Show>
+            }
             messages={shownMessages()}
             skills={installedSkills()}
             skillsLoadFailed={installedSkillsLoadFailed()}
