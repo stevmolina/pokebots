@@ -202,6 +202,7 @@ function ThreadCard(props: {
       anchorRef={() => props.anchor}
       placement="right-start"
       gutter={14}
+      // Slide up as the list grows. Flipping the alignment can move the card away from the pointer.
       flip={false}
       overlap
       modal={false}
