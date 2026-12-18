@@ -485,7 +485,7 @@ describe("SidebarChat session shelf headers", () => {
     });
   });
 
-  it("starts a new thread from the plus on a bot's own chat row in a shelf, without opening the bot", async () => {
+  it("starts a new thread from the plus on a bot's own chat row in a shelf and keeps hover actions short", async () => {
     const now = Date.now();
     const onNewAgentThread = vi.fn();
     const onSelectAgent = vi.fn();
@@ -523,7 +523,10 @@ describe("SidebarChat session shelf headers", () => {
           onOpenSearch={vi.fn()}
           onOpenMarketplace={vi.fn()}
           activeThreads={{
-            main: () => ({ phase: "done", eventAt: now - 5_000, unread: false }),
+            main: (agentId) =>
+              agentId === "builder"
+                ? { phase: "working", eventAt: now - 5_000, startedAt: now - 5_000, unread: false }
+                : { phase: "done", eventAt: now - 5_000, unread: false },
             preference: () => ({}),
             update: vi.fn(),
             updateMany: vi.fn(),
@@ -535,9 +538,18 @@ describe("SidebarChat session shelf headers", () => {
       </StaticI18nProvider>
     ));
 
-    fireEvent.click(await screen.findByRole("button", { name: "New thread, Builder" }));
+    const builderPlus = await screen.findByRole("button", { name: "New thread, Builder" });
+    fireEvent.click(builderPlus);
     expect(onNewAgentThread).toHaveBeenCalledWith("builder");
     expect(onSelectAgent).not.toHaveBeenCalled();
+
+    // Hover stays short: snooze lives in the more menu, and only a Done row keeps its check.
+    expect(screen.queryAllByRole("button", { name: "Snooze" })).toHaveLength(0);
+    const builderActions = builderPlus.closest(".sidebar-thread-actions");
+    expect(builderActions?.querySelectorAll("button")).toHaveLength(2);
+    const writerActions = screen.getByRole("button", { name: "New thread, Writer" }).closest(".sidebar-thread-actions");
+    expect(writerActions?.querySelector('[aria-label="Settle"]')).toBeTruthy();
+    expect(writerActions?.querySelectorAll("button")).toHaveLength(3);
   });
 
   it("groups multiple sessions of the same bot under one branch tree in a shelf, collapsed by default", async () => {

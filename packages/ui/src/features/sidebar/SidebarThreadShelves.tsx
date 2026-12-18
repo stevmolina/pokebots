@@ -310,7 +310,14 @@ function useShelfRowMeta(row: () => ThreadRow, shelf: () => SidebarShelf) {
   };
 }
 
-function SidebarShelfActions(actionProps: { row: () => ThreadRow; meta: ReturnType<typeof useShelfRowMeta> }) {
+/** Shelves where settling is the main job, so the row keeps its check on hover. Settled keeps it to undo. */
+const settleShelves: ReadonlySet<SidebarShelf> = new Set(["needs", "done", "settled"]);
+
+function SidebarShelfActions(actionProps: {
+  row: () => ThreadRow;
+  meta: ReturnType<typeof useShelfRowMeta>;
+  shelf: () => SidebarShelf;
+}) {
   const { props } = useSidebarScope();
   const { t } = useText();
   const row = actionProps.row;
@@ -336,44 +343,49 @@ function SidebarShelfActions(actionProps: { row: () => ThreadRow; meta: ReturnTy
           </Button>
         )}
       </Show>
-      <DropdownMenu.Root placement="bottom-end" gutter={4}>
-        <DropdownMenu.Trigger
-          as={Button}
+      {/* Hover shows few buttons: snooze lives in the more menu, except on a snoozed row, where waking is the job. */}
+      <Show when={actionProps.shelf() === "snoozed"}>
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.snooze.menu")}
+          >
+            <Clock3 aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <Show
+                when={snoozed()}
+                fallback={
+                  <For each={snoozePresets}>
+                    {([preset, label]) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
+                    )}
+                  </For>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </Show>
+      <Show when={settleShelves.has(actionProps.shelf())}>
+        <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           class="sidebar-thread-action"
-          aria-label={t("sidebar.snooze.menu")}
+          aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+          onClick={toggleSettled}
         >
-          <Clock3 aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class="ui-action-menu agent-context-menu">
-            <Show
-              when={snoozed()}
-              fallback={
-                <For each={snoozePresets}>
-                  {([preset, label]) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
-                  )}
-                </For>
-              }
-            >
-              <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
-            </Show>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        class="sidebar-thread-action"
-        aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
-        onClick={toggleSettled}
-      >
-        <Check aria-hidden="true" />
-      </Button>
+          <Check aria-hidden="true" />
+        </Button>
+      </Show>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
         <DropdownMenu.Trigger
           as={Button}
@@ -550,7 +562,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
           />
         )}
       </Show>
-      <SidebarShelfActions row={row} meta={meta} />
+      <SidebarShelfActions row={row} meta={meta} shelf={() => rowProps.shelf} />
     </SidebarShelfRowBox>
   );
 }
@@ -599,7 +611,7 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
           <span class="sr-only">{t("sidebar.chat.unread")}</span>
         </Show>
       </Button>
-      <SidebarShelfActions row={row} meta={meta} />
+      <SidebarShelfActions row={row} meta={meta} shelf={() => sessionProps.shelf} />
     </li>
   );
 }
