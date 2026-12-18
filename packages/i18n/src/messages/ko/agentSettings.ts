@@ -203,9 +203,6 @@ export const messages = {
   "agentSettings.links.computerActive": "사용 중",
   "agentSettings.links.computerAsleep": "절전 모드",
   "agentSettings.links.computerOffline": "오프라인",
-  "agentSettings.links.routinesCount": { other: "{count}개 설정됨" },
-  "agentSettings.links.routinesActive": { other: "{count}개 활성" },
-  "agentSettings.links.routinesNone": "없음",
   "agentSettings.runtime.workspaceNote":
     "워크스페이스만 선택하면 쓰기가 이 에이전트의 워크스페이스, 공유 폴더, 임시 폴더로 제한돼요. 읽기와 네트워크는 계속 사용할 수 있어요.",
   "agentSettings.runtime.workspaceEnforcedCommand": "밖에 써야 하는 명령은 먼저 물어봐요.",
@@ -235,7 +232,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "{provider} 프로세스 전체가 샌드박스에서 실행되므로 밖에 쓰면 실패해요. macOS에서만 사용할 수 있어요.",
   "agentSettings.tabs.label": "에이전트 정보",
-  "agentSettings.tabs.activity": "활동",
   "agentSettings.tabs.library": "라이브러리",
   "agentSettings.groups.tools": "도구",
   "agentSettings.library.filter.label": "라이브러리 필터",

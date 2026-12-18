@@ -220,9 +220,6 @@ export const messages = {
   "agentSettings.links.computerActive": "בשימוש",
   "agentSettings.links.computerAsleep": "במצב שינה",
   "agentSettings.links.computerOffline": "לא מקוון",
-  "agentSettings.links.routinesCount": { one: "אחת הוגדרה", two: "שתיים הוגדרו", other: "{count} הוגדרו" },
-  "agentSettings.links.routinesActive": { one: "{count} פעיל", other: "{count} פעילים" },
-  "agentSettings.links.routinesNone": "אין",
   "agentSettings.runtime.workspaceNote":
     "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה ורשת נשארות זמינות.",
   "agentSettings.runtime.workspaceEnforcedCommand": "פקודה שחייבת לכתוב בחוץ שואלת אותך קודם.",
@@ -250,7 +247,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "כל התהליך של {provider} פועל בארגז חול, ולכן כתיבה בחוץ נכשלת. זמין רק ב-macOS.",
   "agentSettings.tabs.label": "פרטי הסוכן",
-  "agentSettings.tabs.activity": "פעילות",
   "agentSettings.tabs.library": "ספרייה",
   "agentSettings.groups.tools": "כלים",
   "agentSettings.library.filter.label": "סינון הספרייה",

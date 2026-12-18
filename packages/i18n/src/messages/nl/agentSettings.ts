@@ -211,9 +211,6 @@ export const messages = {
   "agentSettings.links.computerActive": "In gebruik",
   "agentSettings.links.computerAsleep": "In slaapstand",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": { one: "{count} ingesteld", other: "{count} ingesteld" },
-  "agentSettings.links.routinesActive": { one: "{count} actief", other: "{count} actief" },
-  "agentSettings.links.routinesNone": "Geen",
   "agentSettings.runtime.workspaceNote":
     "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen en netwerk blijven beschikbaar.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Een opdracht die buiten moet schrijven, vraagt het je eerst.",
@@ -243,7 +240,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Het hele proces van {provider} draait in een sandbox, dus schrijven buiten mislukt. Alleen beschikbaar op macOS.",
   "agentSettings.tabs.label": "Agentdetails",
-  "agentSettings.tabs.activity": "Activiteit",
   "agentSettings.tabs.library": "Bibliotheek",
   "agentSettings.groups.tools": "Hulpmiddelen",
   "agentSettings.library.filter.label": "Bibliotheek filteren",

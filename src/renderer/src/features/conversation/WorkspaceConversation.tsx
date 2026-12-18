@@ -495,7 +495,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
+      agent: {
+        id: agent.id,
+        updatedAt: conversations[agent.id]?.messages.at(-1)?.createdAt ?? agent.updatedAt ?? agent.time,
+      },
       tasks: agentTasks,
       tabs: agentThreads,
       approvals: approvals(),

@@ -82,7 +82,6 @@ export const messages = {
   "conversation.threads.new": "Новая ветка",
   "conversation.sessions.title": "Сеансы",
   "conversation.sessions.new": "Новый сеанс",
-  "conversation.sessions.newShort": "Новая",
   "conversation.sessions.main": "Основной чат",
   "conversation.sessions.allCount": {
     one: "Все {count} сессия",
@@ -90,6 +89,9 @@ export const messages = {
     many: "Все {count} сессий",
     other: "Все {count} сессий",
   },
+  "conversation.sessions.group.today": "Сегодня",
+  "conversation.sessions.group.yesterday": "Вчера",
+  "conversation.sessions.group.earlier": "Ранее",
   "conversation.sessions.actions": "Действия для {title}",
   "conversation.threads.all": "Все ветки",
   "conversation.threads.allUnread": "Все ветки, новые ответы",
