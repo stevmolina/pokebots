@@ -30,9 +30,11 @@ import {
   callMcpServerTool,
   hasCredentialHeader,
   inspectMcpServer,
+  listMcpServerTools,
   type McpProbeOutcome,
   type McpSignInPlace,
   type McpToolArguments,
+  type McpToolDescription,
 } from "../mcp-probe";
 import {
   type McpEndpoint,
@@ -542,6 +544,29 @@ export class McpGateway {
       config,
       name,
       args,
+      this.#toolRuntimes(),
+      config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
+        ? { accessToken: () => Effect.succeed(github) }
+        : (native ?? (stored ? { accessToken: (url) => stored.accessToken(url) } : undefined)),
+    ).pipe(toMcpGatewayFailed);
+  });
+
+  /**
+   * The tools of a saved server or of the GitHub connection, with their schemas, for a trusted
+   * runner session whose provider left them out. Silent like `callTool`: the sign-in of the row's
+   * address, which is also the token that the agent's own route spends. No configuration or
+   * credential leaves with the tools: each entry holds only the name, the description and the
+   * schema.
+   */
+  readonly listTools = Effect.fnUntraced(function* (
+    this: McpGateway,
+    config: McpServerConfig,
+  ): Effect.fn.Return<{ tools: McpToolDescription[] } | { error: string }, McpGatewayFailed> {
+    const github = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? yield* this.#githubAuthorization() : null;
+    const stored = this.#oauth;
+    const native = this.#nativeAuthority(config);
+    return yield* listMcpServerTools(
+      config,
       this.#toolRuntimes(),
       config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
         ? { accessToken: () => Effect.succeed(github) }

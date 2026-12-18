@@ -1,4 +1,4 @@
-import { isDynamicRecord, isString } from "./runtime-values";
+import { isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 // Where an agent session runs. The agent lives on one server, its home, and its chats, memories and
 // history stay there. Each session (the agent's own chat, or one side thread) can run its agent process
@@ -8,6 +8,22 @@ import { isDynamicRecord, isString } from "./runtime-values";
 /** The machine id of the home server itself. A stored placement of null means this machine. */
 export const HOME_MACHINE_ID = "home";
 
+/** Which programs a machine can run now: the agent runtimes and the git remote. */
+export interface SessionMachineReadiness {
+  claude: boolean;
+  codex: boolean;
+  github: boolean;
+}
+
+/** The load of a machine. Each byte count is null while the runner has not measured it yet. */
+export interface SessionMachineLoad {
+  cpuPercent: number | null;
+  memoryAvailableBytes: number | null;
+  diskFreeBytes: number | null;
+  runningThreads: number;
+  maxThreads: number;
+}
+
 /** One machine that can run a session of an agent. */
 export interface SessionMachine {
   /** `HOME_MACHINE_ID`, or the id of a runner. */
@@ -16,6 +32,17 @@ export interface SessionMachine {
   kind: "home" | "computer";
   /** False for a runner that is offline now: the menu shows it greyed, and it cannot be chosen. */
   online: boolean;
+  /** v2 only: a headless server, or a desktop app on the v2 transport. Absent from a v1 answer. */
+  machineKind?: "server" | "desktop";
+  /** v2 only: the trust the home bound at pairing. Absent from a v1 answer. */
+  trust?: "strict" | "owner-server";
+  /** v2 only: absent while the runner has not reported it yet. */
+  readiness?: SessionMachineReadiness;
+  /** v2 only: absent while the runner has not reported it yet. */
+  load?: SessionMachineLoad;
+  /** The home only suggests a move when the current machine is busy. */
+  suggestedMachineId?: string;
+  busy?: boolean;
 }
 
 export interface SessionMachines {
@@ -60,6 +87,7 @@ export interface SessionRunnerServer {
   enabled: boolean;
   /** The host can use this computer as a runner (`session-runner-v1`). False for an older host. */
   supported: boolean;
+  v2?: boolean;
   connected: boolean;
 }
 
@@ -83,19 +111,51 @@ export interface SetSessionRunnerServerInput {
   enabled: boolean;
 }
 
+const MACHINE_KINDS: readonly string[] = ["server", "desktop"];
+const MACHINE_TRUSTS: readonly string[] = ["strict", "owner-server"];
+
+export function isSessionMachineReadiness(value: unknown): value is SessionMachineReadiness {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.claude === "boolean" &&
+    typeof value.codex === "boolean" &&
+    typeof value.github === "boolean"
+  );
+}
+
+export function isSessionMachineLoad(value: unknown): value is SessionMachineLoad {
+  return (
+    isDynamicRecord(value) &&
+    (value.cpuPercent === null || isNumber(value.cpuPercent)) &&
+    (value.memoryAvailableBytes === null || isNumber(value.memoryAvailableBytes)) &&
+    (value.diskFreeBytes === null || isNumber(value.diskFreeBytes)) &&
+    isNumber(value.runningThreads) &&
+    isNumber(value.maxThreads)
+  );
+}
+
+function isSessionMachine(value: unknown): value is SessionMachine {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.id) &&
+    isString(value.name) &&
+    (value.kind === "home" || value.kind === "computer") &&
+    typeof value.online === "boolean" &&
+    (value.machineKind === undefined || (isString(value.machineKind) && MACHINE_KINDS.includes(value.machineKind))) &&
+    (value.trust === undefined || (isString(value.trust) && MACHINE_TRUSTS.includes(value.trust))) &&
+    (value.readiness === undefined || isSessionMachineReadiness(value.readiness)) &&
+    (value.load === undefined || isSessionMachineLoad(value.load)) &&
+    (value.suggestedMachineId === undefined || isString(value.suggestedMachineId)) &&
+    (value.busy === undefined || typeof value.busy === "boolean")
+  );
+}
+
 export function isSessionMachines(value: unknown): value is SessionMachines {
   return (
     isDynamicRecord(value) &&
     isString(value.agentId) &&
     Array.isArray(value.machines) &&
-    value.machines.every(
-      (machine) =>
-        isDynamicRecord(machine) &&
-        isString(machine.id) &&
-        isString(machine.name) &&
-        (machine.kind === "home" || machine.kind === "computer") &&
-        typeof machine.online === "boolean",
-    )
+    value.machines.every(isSessionMachine)
   );
 }
 

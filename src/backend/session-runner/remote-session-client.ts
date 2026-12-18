@@ -72,12 +72,21 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
   readonly #timeoutMs: number;
   #running = true;
 
+  /**
+   * Whether the home may serve one agent's MCP tools to this session: `true` only on a runner
+   * the home trusts (`owner-server`), so the runner's Claude or Codex reaches the bot's tools
+   * through the home while keys stay on it. The home wires it; absent it answers false, which
+   * keeps today's strict behavior.
+   */
+  readonly canUseHomeMcp: (agentId: string) => boolean;
+
   constructor(options: {
     provider: AgentProvider;
     runnerId: string;
     opened: SessionRunnerOpened;
     transport: RemoteSessionTransport;
     requestTimeoutMs?: number;
+    canUseHomeMcp?: ((agentId: string) => boolean) | undefined;
   }) {
     super();
     this.provider = options.provider;
@@ -90,6 +99,7 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
     this.userInputNote = options.opened.userInputNote;
     this.#transport = options.transport;
     this.#timeoutMs = options.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.canUseHomeMcp = options.canUseHomeMcp ?? (() => false);
   }
 
   get running(): boolean {

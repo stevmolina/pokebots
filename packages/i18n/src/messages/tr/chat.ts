@@ -329,6 +329,7 @@ export const messages = {
     one: "{count} yeni mesaj",
     other: "{count} yeni mesaj",
   },
+  "chat.newMessages.short": { one: "{count} yeni", other: "{count} yeni" },
   "chat.newMessages.jump": {
     one: "{count} yeni mesaja atla",
     other: "{count} yeni mesaja atla",

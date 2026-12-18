@@ -1810,6 +1810,22 @@ saved as a commit on a branch named `pokebots/session-<id>` of the `origin` remo
 machine fetches it from there. That remote receives the files. Pokebots sends no git credentials. Stop in the
 Pokebots window, or the switch, ends the sessions at once.
 
+A second server can also run a thread. Pair it with a code from the home server. The
+runner stores a private token and reports its name, machine type and providers to the
+home. The same conversation, provider and git data described above can reach that
+machine. The home keeps a hash of the token. Revoke the runner on the home to end access.
+
+With `owner-server` trust, a Claude or Codex session on the runner can ask the home
+to call MCP tools for its agent. The home applies its approval rules. Tool names,
+descriptions, schemas and results can reach the runner and its provider. Server
+credentials stay on the home. Only grant this access to a machine that you trust.
+
+Updated runners report CPU use, available memory, free disk space, the thread count,
+the thread limit and readiness to the home. The home also measures itself. Each
+machine checks the sign-in status of Claude and Codex locally. To check GitHub
+connectivity, git reads the public Pokebots repository on GitHub. This request
+exposes the machine's network address to GitHub.
+
 On its own the driver also asks GitHub for a newer release each time it starts.
 
 **OpenBot stops both calls, always.** Every copy of the driver OpenBot starts gets

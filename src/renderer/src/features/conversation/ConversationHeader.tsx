@@ -11,6 +11,7 @@ import { findModelOption, providerAccountName } from "@pokebots/ui/components/pr
 import { ConversationHeader as SharedConversationHeader } from "@pokebots/ui/features/conversation/ConversationHeader";
 import { ThreadMenu } from "@pokebots/ui/features/conversation/threads/ThreadMenu";
 import type { ThreadPhoneActions } from "@pokebots/ui/features/conversation/threads/thread-types";
+import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { createSignal, Show } from "solid-js";
 import { activityCompaction } from "./activity-compaction";
 import { useConversationViewScope } from "./conversation-scope";
@@ -37,6 +38,9 @@ export function ConversationHeader() {
     agentActivity,
     channel,
     openSidePanelPane,
+    jumpToUnreadMessages,
+    markUnreadMessages,
+    markingRead,
     props,
     runningTurnRuntime,
     setActiveRightPanel,
@@ -45,7 +49,9 @@ export function ConversationHeader() {
     settingsReasoning,
     sidePanelOpen,
     sideThreadOpen,
+    threadUnreadChip,
     toggleSidePanel,
+    unreadDividerVisible,
   } = useConversationViewScope();
   // The web client on a phone. A desktop window, including a narrow one, keeps the header buttons.
   const phoneWeb = createPhoneWeb();
@@ -126,6 +132,19 @@ export function ConversationHeader() {
     const onToggleSidePanel = channel?.readOnly() ? undefined : toggleSidePanel;
     return { onOpenPins, onToggleSidePanel, sidePanelOpen: sidePanelOpen() };
   };
+  /** Compact unread jump and mark-read chip for the active thread or main chat. */
+  const unread = (): UnreadMessagesChipProps | undefined => {
+    if (sideThreadOpen()) return threadUnreadChip();
+    if (props.unreadCount > 0 && !unreadDividerVisible()) {
+      return {
+        count: props.unreadCount,
+        busy: markingRead(),
+        onJumpToUnread: () => void jumpToUnreadMessages(),
+        onMarkRead: () => void markUnreadMessages(),
+      };
+    }
+    return undefined;
+  };
   return (
     <SharedConversationHeader
       agent={props.agent}
@@ -154,6 +173,7 @@ export function ConversationHeader() {
       remoteControl={remoteControl()}
       sessionsInPane={sessionsInPane()}
       phoneMenu={phoneMenu()}
+      unread={unread()}
       threads={
         <Show when={props.threads}>
           {(threads) => (

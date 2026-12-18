@@ -123,8 +123,25 @@ import {
   setBackdropToolSchema,
   webSearchToolSchema,
 } from "../openbot-tools";
-import { type AppServerRequest, type DynamicToolCallParams, type DynamicToolResult, isRecord } from "../protocol";
+import {
+  type AppServerRequest,
+  type DynamicToolCallParams,
+  type DynamicToolResult,
+  isRecord,
+  qualifiedToolName,
+} from "../protocol";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
+import {
+  HOME_MCP_CALL,
+  HOME_MCP_NOTE,
+  HOME_MCP_SCHEMA_CONCURRENCY,
+  type HomeMcpTool,
+  homeMcpAgentId,
+  matchHomeMcpTools,
+  parseHomeMcpSearch,
+  redactHomeMcpResult,
+  redactHomeMcpTools,
+} from "../session-runner/home-mcp";
 import type { StoredStateFailure } from "../stored-state-effects";
 import type { VaultItems } from "../vault-items";
 import {
@@ -273,6 +290,23 @@ const API_KEY_TOOLS: ReadonlySet<string> = new Set([
 /** A `#rrggbb` color from a tool call, in the lower case that a chat color uses. */
 function lowerCaseColor(color: string): AvatarColor {
   return `#${color.slice(1).toLowerCase()}`;
+}
+
+/** OpenBot's discovery tools, which `tool_describe` never describes. */
+function isCatalogDiscoveryTool(name: string): boolean {
+  return /^openbot\.tool_(?:search|describe)$/.test(qualifiedToolName(name));
+}
+
+/** The text for the describe names that neither the catalog nor the home MCP tools resolve. */
+function describeUnknownNote(names: readonly string[]): string {
+  const discovery = names.filter(isCatalogDiscoveryTool);
+  const other = names.filter((name) => !isCatalogDiscoveryTool(name));
+  return [
+    ...(other.length > 0 ? [sourceText("error.agent.toolDescribeUnknownNames", { names: other.join(", ") })] : []),
+    ...(discovery.length > 0
+      ? [sourceText("error.agent.toolDescribeDiscoveryNames", { names: discovery.join(", ") })]
+      : []),
+  ].join(" ");
 }
 
 /**
@@ -785,36 +819,64 @@ export class OpenBotToolRouter {
             if (params.tool === "tool_search" || params.tool === "tool_describe") {
               const agentId = this.#conversation.agentForThread(params.threadId);
               if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
-              let result: ReturnType<typeof discoverTools>;
+              // A trusted runner session discovers the agent's MCP tools through the home: its
+              // provider runs with the servers stripped, so its own search cannot find them.
+              const homeMcp = homeMcpAgentId(client, agentId);
+              let result: ReturnType<typeof discoverTools> | null;
+              let describeError: UnknownToolNamesError | null = null;
               try {
                 this.#requireAgent(agentId);
                 result = discoverTools(params, client.provider);
               } catch (error) {
-                client.respond(
-                  request.id,
-                  openBotToolFailure(
-                    !(error instanceof UnknownToolNamesError)
-                      ? invalid()
-                      : mayNameMcpTool(error.names)
-                        ? invalid(error.message)
-                        : error.message,
-                  ),
-                );
-                return;
+                if (!(error instanceof UnknownToolNamesError) || homeMcp === null) {
+                  client.respond(
+                    request.id,
+                    openBotToolFailure(
+                      !(error instanceof UnknownToolNamesError)
+                        ? invalid()
+                        : mayNameMcpTool(error.names)
+                          ? invalid(error.message)
+                          : error.message,
+                    ),
+                  );
+                  return;
+                }
+                result = null;
+                describeError = error;
               }
-              if (givesBrowserSchemas(result)) this.#browserSchemasGiven.add(params.threadId);
+              if (result !== null && givesBrowserSchemas(result)) this.#browserSchemasGiven.add(params.threadId);
               const signIns = yield* this.#searchSignIns(agentId, params);
               if (request.signal?.aborted || !client.running) return;
+              let found: ReturnType<typeof discoverTools> | { tools: unknown[]; [key: string]: unknown } | null =
+                result;
+              if (homeMcp !== null) {
+                found = yield* this.#withHomeMcpTools(params, agentId, result, describeError?.names ?? []);
+                if (found === null) {
+                  client.respond(
+                    request.id,
+                    openBotToolFailure(
+                      !describeError
+                        ? invalid()
+                        : mayNameMcpTool(describeError.names)
+                          ? invalid(describeError.message)
+                          : describeError.message,
+                    ),
+                  );
+                  return;
+                }
+                if (request.signal?.aborted || !client.running) return;
+              }
               // A name that tool_describe did not find can be a tool of the user's MCP servers.
               const deferredMcp =
-                params.tool === "tool_search" ||
-                ("notFound" in result && Array.isArray(result.notFound) && mayNameMcpTool(result.notFound))
+                found !== null &&
+                (params.tool === "tool_search" ||
+                  ("notFound" in found && Array.isArray(found.notFound) && mayNameMcpTool(found.notFound)))
                   ? this.#deferredMcpNote(client, threadId)
                   : null;
-              const found = deferredMcp ? { ...result, mcpTools: deferredMcp } : result;
+              const answered = deferredMcp && found ? { ...found, mcpTools: deferredMcp } : found;
               client.respond(
                 request.id,
-                openBotToolResult(signIns.length > 0 ? { ...found, mcpServers: signIns } : found),
+                openBotToolResult(signIns.length > 0 && answered ? { ...answered, mcpServers: signIns } : answered),
               );
               return;
             }
@@ -822,7 +884,9 @@ export class OpenBotToolRouter {
               const resolved = resolveDeferredTool(params, client.provider);
               if (!resolved) {
                 const mcpResult =
-                  client.provider === "antigravity" ? yield* this.#userMcpTool(client, request, params) : null;
+                  client.provider === "antigravity" || this.#homeMcpAgent(client, params.threadId) !== null
+                    ? yield* this.#userMcpTool(client, request, params)
+                    : null;
                 if (request.signal?.aborted || !client.running) return;
                 client.respond(
                   request.id,
@@ -1164,6 +1228,106 @@ export class OpenBotToolRouter {
   }).bind(this);
 
   /**
+   * The agent whose MCP tools a trusted runner session may reach through the home, or null. Null
+   * keeps today's behavior: strict runners, local runs and other providers never reach them.
+   */
+  #homeMcpAgent(client: AgentClient, threadId: string): string | null {
+    return homeMcpAgentId(client, this.#conversation.agentForThread(threadId));
+  }
+
+  /**
+   * The agent's MCP tools with their schemas, by qualified name, for a trusted runner session.
+   * Best effort per server: one that does not answer is left out, and `test_mcp_server`
+   * diagnoses it. Descriptions and schemas are redacted; configurations and credentials never leave.
+   */
+  readonly #listHomeMcpTools = Effect.fn("OpenBotToolRouter.listHomeMcpTools")(function* (
+    this: OpenBotToolRouter,
+    agentId: string,
+  ) {
+    const servers = this.#mcpServers;
+    if (!servers) return [];
+    const listed = yield* Effect.forEach(
+      servers.forAgent(agentId),
+      (config) =>
+        Effect.gen(function* () {
+          const outcome = yield* servers.listTools(config).pipe(Effect.catch(() => Effect.succeed(null)));
+          if (!outcome || "error" in outcome) return [];
+          return outcome.tools.map(
+            (tool): HomeMcpTool => ({
+              server: config.name,
+              tool: tool.name,
+              name: `${config.name}.${tool.name}`,
+              description: tool.description ?? tool.name,
+              inputSchema: tool.inputSchema,
+            }),
+          );
+        }),
+      { concurrency: HOME_MCP_SCHEMA_CONCURRENCY },
+    );
+    return redactHomeMcpTools((text) => servers.redact(text), listed.flat());
+  });
+
+  /**
+   * Adds the agent's MCP tools to a catalog search or describe for a trusted runner session.
+   * Search matches come back with names, strong matches with schemas; describe resolves the
+   * names the catalog missed. Null when a describe found nothing anywhere, so the caller
+   * answers its error.
+   */
+  readonly #withHomeMcpTools = Effect.fn("OpenBotToolRouter.homeMcpTools")(function* (
+    this: OpenBotToolRouter,
+    params: DynamicToolCallParams,
+    agentId: string,
+    result: ReturnType<typeof discoverTools> | null,
+    undescribed: readonly string[],
+  ) {
+    const tools = yield* this.#listHomeMcpTools(agentId);
+    if (params.tool === "tool_search") {
+      if (result === null || tools.length === 0) return result;
+      const search = parseHomeMcpSearch(params.arguments);
+      if (!search) return result;
+      const { strong, weak } = matchHomeMcpTools(search.queries, tools, search.limit);
+      if (strong.length === 0 && weak.length === 0) return result;
+      return {
+        ...result,
+        tools: [
+          ...result.tools,
+          ...strong.map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema,
+          })),
+          ...weak.map((tool) => ({ name: tool.name, description: tool.description })),
+        ],
+      };
+    }
+    const missing =
+      result !== null && "notFound" in result && Array.isArray(result.notFound)
+        ? result.notFound.filter((name): name is string => typeof name === "string")
+        : [...undescribed];
+    if (missing.length === 0 || tools.length === 0) return result;
+    const configs = this.#mcpServers?.forAgent(agentId) ?? [];
+    const entries: Array<{ name: string; description: string; inputSchema: unknown }> = [];
+    const remaining: string[] = [];
+    for (const name of missing) {
+      const match = findAgentMcpTool(configs, name);
+      const tool = match
+        ? tools.find((entry) => entry.server === match.config.name && entry.tool === match.tool)
+        : undefined;
+      if (tool) entries.push({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema });
+      else remaining.push(name);
+    }
+    if (entries.length === 0) return result;
+    const leftovers = remaining.length > 0 ? { notFound: remaining, note: describeUnknownNote(remaining) } : {};
+    if (result === null) return { call: HOME_MCP_CALL, tools: entries, ...leftovers };
+    return {
+      ...result,
+      tools: [...result.tools, ...entries],
+      notFound: remaining.length > 0 ? remaining : undefined,
+      note: remaining.length > 0 ? describeUnknownNote(remaining) : undefined,
+    };
+  });
+
+  /**
    * The note that sends a model from OpenBot's catalog to its provider's own MCP tools, or null when
    * the provider declares them. Pi tells this for each thread. Codex defers each MCP server except
    * Computer Use (#4468), so one saved server that is on is enough.
@@ -1178,6 +1342,13 @@ export class OpenBotToolRouter {
       const agentId = this.#conversation.agentForThread(threadId);
       return agentId && (this.#mcpServers?.forAgent(agentId).length ?? 0) > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
     }
+    // A trusted runner session finds its MCP tools in the home catalog (`#withHomeMcpTools`), so
+    // its own search, which runs with the servers stripped, must not be its next step.
+    if (client.provider === "claude" || client.provider === "codex") {
+      const agentId = this.#conversation.agentForThread(threadId);
+      if (agentId && homeMcpAgentId(client, agentId) !== null)
+        return (this.#mcpServers?.forAgent(agentId).length ?? 0) > 0 ? HOME_MCP_NOTE : null;
+    }
     if (client.provider !== "codex") return null;
     return codexDeferredMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
   }
@@ -1186,8 +1357,10 @@ export class OpenBotToolRouter {
    * A `tool_call` that names a tool of one of the agent's saved MCP servers or of the GitHub connection
    * (`forAgent`, #12035). Antigravity 1.5 leaves the tools over its schema budget out of the tool list,
    * with no `call_mcp_tool` for them (#7427), so OpenBot runs the tool itself, with the sign-in of the
-   * server's address or the GitHub connection's bearer. The user approves it as a
-   * direct MCP call: an agent with Full access is answered for. `null` when the name is no such tool.
+   * server's address or the GitHub connection's bearer. A Claude or Codex session on a runner the
+   * home trusts reaches the same tools through the home, whose runner runs with them stripped. The
+   * user approves it as a direct MCP call: an agent with Full access is answered for. `null` when
+   * the name is no such tool, or when this session may not reach the home's tools.
    */
   readonly #userMcpTool = Effect.fn("OpenBotToolRouter.userMcpTool")(function* (
     this: OpenBotToolRouter,
@@ -1200,6 +1373,8 @@ export class OpenBotToolRouter {
     const call = deferredCall(params);
     const found = servers && agentId && call ? findAgentMcpTool(servers.forAgent(agentId), call.name) : null;
     if (!servers || !agentId || !call || !found) return null;
+    // Strict runners, local runs and other providers never reach the home's tools through here.
+    if (client.provider !== "antigravity" && homeMcpAgentId(client, agentId) === null) return null;
     const decision = yield* this.#attention
       .awaitToolApproval(client, request, {
         requestId: request.id,
@@ -1217,15 +1392,19 @@ export class OpenBotToolRouter {
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const current = findAgentMcpTool(servers.forAgent(agentId), call.name);
     if (current?.config.id !== found.config.id) return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
+    // The trust may have ended while the user decided: check again before the call runs.
+    if (client.provider !== "antigravity" && homeMcpAgentId(client, agentId) === null)
+      return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     // Stop cancels the call, as it cancels the provider's own MCP call.
     const outcome = yield* Effect.result(servers.callTool(current.config, current.tool, call.arguments)).pipe(
       Effect.raceFirst(requestAborted(request.signal)),
     );
     if (Result.isFailure(outcome))
       return openBotToolFailure(servers.redact(profileToolErrorMessage(outcome.failure.cause)));
+    // The answer is redacted like the error: a tool can echo a secret back.
     return "error" in outcome.success
       ? openBotToolFailure(servers.redact(outcome.success.error))
-      : mcpToolCallResponse(outcome.success.result);
+      : redactHomeMcpResult((text) => servers.redact(text), mcpToolCallResponse(outcome.success.result));
   });
 
   /**

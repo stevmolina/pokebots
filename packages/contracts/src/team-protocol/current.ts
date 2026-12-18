@@ -208,6 +208,7 @@ import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
 import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
+import { SESSION_RUNNER_V2_CAPABILITY } from "./session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "./setting-link-markers-v1";
 import { SHARED_TABLES_CAPABILITY } from "./shared-tables-v1";
 import { SIDE_QUESTION_CAPABILITY } from "./side-question-v1";
@@ -225,6 +226,7 @@ import { STORAGE_USER_FILES_CAPABILITY } from "./storage-user-files-v1";
 import { TEAM_SUBAGENTS_CAPABILITY } from "./subagents-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "./thread-auto-archive-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "./thread-message-search-v1";
+import { THREAD_SETTLEMENT_CAPABILITY } from "./thread-settlement-v1";
 import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "./ui-block-auto-answer-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "./ui-block-preview-edit-v1";
 import { TEAM_UI_BLOCK_VAULT_CAPABILITY } from "./ui-block-vault-v1";
@@ -893,9 +895,11 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DEVICE_VIEW_CAPABILITY, POKEBOTS],
   [COMPUTER_ACCOUNT_MACHINES_CAPABILITY, V10],
   [SESSION_RUNNER_CAPABILITY, POKEBOTS],
+  [SESSION_RUNNER_V2_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_PLACEMENT_CAPABILITY, POKEBOTS],
   [HOST_PROVIDER_UPDATE_CAPABILITY, POKEBOTS],
   [AGENT_WORKERS_CAPABILITY, POKEBOTS],
+  [THREAD_SETTLEMENT_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

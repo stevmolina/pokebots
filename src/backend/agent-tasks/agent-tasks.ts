@@ -678,6 +678,19 @@ export class AgentTasks implements TaskLanes {
     return this.#store.pullRequestTexts(task.threadId);
   }
 
+  /** What the automatic settle reads about a thread: the agent's own chat or a side thread. */
+  settlementThread(threadId: string) {
+    return {
+      times: this.#store.settlementTimes(threadId),
+      unfinishedPlan: this.#store.hasUnfinishedPlan(threadId),
+    };
+  }
+
+  /** The texts of a thread's messages that name a GitHub pull request, also for the agent's own chat. */
+  pullRequestTextsOf(threadId: string): string[] {
+    return this.#store.pullRequestTexts(threadId);
+  }
+
   #awaitedTaskIds(): Set<string> {
     return new Set(this.#mailbox.awaitedThreadRequests().map((request) => request.taskId));
   }

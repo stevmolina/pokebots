@@ -211,6 +211,104 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
   return { error: boundedError(redactMcpValues(described, probeSecrets(server, null))) };
 });
 
+/** One tool of an MCP server, as a trusted runner session discovers it: no addresses or secrets. */
+export interface McpToolDescription {
+  name: string;
+  description?: string | undefined;
+  inputSchema: unknown;
+}
+
+/**
+ * The full tool list of a server with each schema. Silent like `inspectMcpServer` and
+ * `callMcpServerTool`: the stored sign-in only, never a browser. One connection for the listing,
+ * closed after it. A failure is a sentence with the secrets masked. Names are held to the same
+ * length as a probe, and descriptions to one short paragraph, so one large server does not fill
+ * the turn. The schema passes through as the server gave it: the caller never reads a secret from
+ * it, and the tool call validates the arguments again.
+ */
+export const listMcpServerTools = Effect.fnUntraced(function* (
+  config: McpServerConfig,
+  tools: McpToolRuntimes,
+  oauth?: Pick<McpOAuthAuthority, "accessToken">,
+): Effect.fn.Return<{ tools: McpToolDescription[] } | { error: string }, McpShapeFailed> {
+  const server = yield* usableMcpServer(
+    config,
+    tools,
+    oauth
+      ? (subject) =>
+          oauth
+            .accessToken(subject.url)
+            .pipe(Effect.map((authorization) => ({ url: subject.url, authorization, proxied: false })))
+      : undefined,
+  );
+  if (server.error !== undefined) return { error: boundedError(server.error) };
+  const listed = yield* Effect.result(
+    Effect.acquireUseRelease(
+      Effect.try({
+        try: () => ({
+          client: new Client({ name: "openbot", version: "1" }, { capabilities: {} }),
+          transport: createTransport(server, null, () => undefined),
+        }),
+        catch: (cause) => new McpProbeFailure({ cause }),
+      }),
+      ({ client, transport }) =>
+        probeIo((signal) => client.connect(transport, { signal })).pipe(Effect.andThen(listAllToolsEffect(client))),
+      ({ client, transport }) => closeQuietlyEffect(client, transport),
+    ),
+  );
+  if (Result.isSuccess(listed)) return { tools: listed.success };
+  const described = describeMcpError(listed.failure.cause, config);
+  return { error: boundedError(redactMcpValues(described, probeSecrets(server, null))) };
+});
+
+/**
+ * The part of a `tools/list` page that discovery reads. The probe decodes only names because one
+ * bad property schema failed the whole test (#11931); this read keeps each schema as it is, so a
+ * server the provider reads also lists here.
+ */
+const LISTED_TOOL_WITH_SCHEMA = z
+  .object({ name: z.string(), description: z.string().optional(), inputSchema: z.unknown() })
+  .catchall(z.unknown());
+const LISTED_TOOLS_WITH_SCHEMAS_PAGE = z.object({
+  tools: z.array(LISTED_TOOL_WITH_SCHEMA),
+  nextCursor: z.string().optional(),
+});
+
+/** The most tools one listing keeps, like the probe's own names: enough to see the server. */
+const MCP_LIST_TOOL_DESCRIPTIONS = 50;
+const MCP_LIST_DESCRIPTION_CHARS = 1024;
+
+/** Every page of the listing within the call deadline, without repeating a cursor. */
+const listAllToolsEffect = Effect.fnUntraced(function* (client: Pick<Client, "request">) {
+  const found: McpToolDescription[] = [];
+  let cursor: string | undefined;
+  const seen = new Set<string>();
+  for (;;) {
+    const page = yield* probeIo((signal) =>
+      client.request(
+        { method: "tools/list", params: cursor === undefined ? {} : { cursor } },
+        LISTED_TOOLS_WITH_SCHEMAS_PAGE,
+        {
+          signal,
+          timeout: MCP_TOOL_CALL_TIMEOUT_MS,
+        },
+      ),
+    );
+    for (const tool of page.tools) {
+      if (found.length >= MCP_LIST_TOOL_DESCRIPTIONS) return found;
+      found.push({
+        name: tool.name.slice(0, 128),
+        ...(tool.description ? { description: tool.description.slice(0, MCP_LIST_DESCRIPTION_CHARS) } : {}),
+        inputSchema: tool.inputSchema ?? { type: "object" },
+      });
+    }
+    const next = page.nextCursor;
+    if (next === undefined || seen.has(next)) return found;
+    seen.add(next);
+    cursor = next;
+  }
+});
+
 /** The last refusal an http server answered a connection without a sign-in provider. */
 interface McpChallenge {
   status: number;

@@ -6,6 +6,11 @@ import {
   type SessionRunnerOutKind,
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import {
+  isSessionRunnerV2State,
+  SESSION_RUNNER_V2_CAPABILITY,
+  SESSION_RUNNER_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import type { SessionRunnerHost } from "../session-runner-host";
 import { HttpError } from "./http-error";
@@ -13,14 +18,16 @@ import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
 /**
- * Whether the host serves `session-runner-v1` or `agent-thread-placement-v1`, or null for any other
- * capability. Runners need the runner host. Choosing where a session runs needs the runners and the tasks.
+ * Whether the host serves `session-runner-v1`, `session-runner-v2` or `agent-thread-placement-v1`,
+ * or null for any other capability. Runners need the runner host. Choosing where a session runs
+ * needs the runners and the tasks.
  */
 export function sessionPlacementServed(
   capability: string,
   options: { readonly sessionRunners?: unknown; readonly agentTasks?: unknown },
 ): boolean | null {
   if (capability === SESSION_RUNNER_CAPABILITY) return options.sessionRunners !== undefined;
+  if (capability === SESSION_RUNNER_V2_CAPABILITY) return options.sessionRunners !== undefined;
   if (capability === AGENT_THREAD_PLACEMENT_CAPABILITY)
     return options.sessionRunners !== undefined && options.agentTasks !== undefined;
   return null;
@@ -43,8 +50,19 @@ export async function routeSessionRunner(
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json, member, sessionId } = context;
   if (method !== "POST") return "unmatched";
-  if (url.pathname !== SESSION_RUNNER_ROUTES.state && url.pathname !== SESSION_RUNNER_ROUTES.out) return "unmatched";
+  const isDesktopStateV2 = url.pathname === SESSION_RUNNER_V2_ROUTES.desktopState;
+  if (url.pathname !== SESSION_RUNNER_ROUTES.state && url.pathname !== SESSION_RUNNER_ROUTES.out && !isDesktopStateV2)
+    return "unmatched";
   if (!runners || !capabilities.has(SESSION_RUNNER_CAPABILITY)) return "unmatched";
+  if (isDesktopStateV2) {
+    if (!capabilities.has(SESSION_RUNNER_V2_CAPABILITY)) return "unmatched";
+    // `readJson` has already run the body through the session-runner wire codec.
+    const v2Body = await readJson(request);
+    if (!isSessionRunnerV2State(v2Body) || v2Body.kind !== "desktop") return "unmatched";
+    if (!runners.setState(member.id, sessionId, v2Body))
+      throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
+    return json(200, {});
+  }
   // `readJson` has already run the body through the session-runner wire codec.
   const body = await readJson(request);
   if (url.pathname === SESSION_RUNNER_ROUTES.state) {

@@ -96,6 +96,8 @@ export const messages = {
     "لا يمكن لهذا الخادم حفظ مستوى الإشعارات الخاص بك لكل وكيل. حدّث Pokebots على الحاسوب الذي يشغّله.",
   "error.team.sidebarPinsUnsupported":
     "لا يمكن لهذا الخادم حفظ دردشاتك المثبّتة لكل أجهزتك. حدّث Pokebots على الحاسوب الذي يشغّله.",
+  "error.team.threadSettlementUnsupported":
+    "لا يمكن لهذا الخادم حفظ المحادثات المنتهية لجميع أجهزتك. حدّث Pokebots على الكمبيوتر الذي يشغّله.",
   "error.team.agentInstructionsUnsupported": "تعديل تعليمات الوكيل غير مدعوم في هذا الاتصال.",
   "error.team.agentPublishUnsupported": "نشر الوكلاء غير مدعوم في هذا الاتصال.",
   "error.team.agentUpdateUnsupported": "تحديث الوكلاء غير مدعوم في هذا الاتصال.",

@@ -492,6 +492,14 @@ const storyThreads: Record<string, ThreadItem[]> = {
 /** The side threads of the story agents. The open agent shows its first earlier thread as open. */
 function storyAgentThreads(): SidebarAgentThreads {
   return {
+    preview: async () => [
+      { mine: true, text: "What do we still need for the release?" },
+      { mine: false, text: "The build passed. We still need the screenshots and a final check on mobile." },
+      { mine: true, text: "Can we preview the changes today?" },
+      { mine: false, text: "Yes. I added the screenshots to the review and checked the layout on a small screen." },
+      { mine: true, text: "Which checks are left?" },
+      { mine: false, text: "Only the keyboard check. I’ll add the result to the release notes." },
+    ],
     threads: (agentId) => storyThreads[agentId] ?? [],
     openId: (agentId) => (agentId === "chief" ? "chief-board" : undefined),
     load: fn(),

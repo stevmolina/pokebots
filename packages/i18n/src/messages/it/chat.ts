@@ -342,6 +342,7 @@ export const messages = {
   "chat.preview.zoomOut": "Riduci",
   "chat.preview.zoomFit": "{zoom}, adatta alla vista",
   "chat.newMessages.count": { one: "{count} nuovo messaggio", other: "{count} nuovi messaggi" },
+  "chat.newMessages.short": { one: "{count} nuovo", other: "{count} nuovi" },
   "chat.newMessages.jump": { one: "Vai a {count} nuovo messaggio", other: "Vai a {count} nuovi messaggi" },
   "chat.newMessages.scrollToLatest": "Vai all'ultimo messaggio",
   "chat.newMessages.dismiss": "Nascondi il conteggio dei nuovi messaggi",

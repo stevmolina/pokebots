@@ -723,6 +723,22 @@ interface SideThreads {
 
 /** A side thread in the side panel. Each action applies to this thread. */
 /**
+ * What a send to this session checks first: it reads the machines again, then tells whether the
+ * session can run where it runs now. Never moves: the caller asks the person and moves home only
+ * on an explicit choice.
+ */
+export interface ThreadSendGuard {
+  /**
+   * Reads the machines again and checks the machine that this session runs on. `ok` when it runs
+   * on the home or on an online machine. Otherwise names the machine that cannot run it now:
+   * `offline` for one that is off, `removed` for one that the host no longer lists.
+   */
+  check: () => Promise<{ ok: true } | { ok: false; reason: "offline" | "removed"; machine: string }>;
+  /** Moves this session to the home. Gives true when it now runs there. Moves nowhere else. */
+  moveHome: () => Promise<boolean>;
+}
+
+/**
  * The Run on menu of one session: the machines that the member may choose, and the machine that the
  * session runs on now. Missing where the host cannot place sessions.
  */
@@ -732,6 +748,8 @@ export type ThreadPlacement = ComposerRunOnProps & {
    * or after a failure while the row stays. Gives the function that ends the watch.
    */
   onWatch: () => () => void;
+  /** The send guard of this session. Missing where the host cannot place sessions. */
+  sendGuard?: ThreadSendGuard | undefined;
 };
 
 export interface SideThread {

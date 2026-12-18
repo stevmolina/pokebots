@@ -93,6 +93,8 @@ export const messages = {
   "error.team.agentNotificationLevelsUnsupported":
     "此服务器无法为每个助手保存你自己的通知级别。请在运行它的电脑上更新 Pokebots。",
   "error.team.sidebarPinsUnsupported": "此服务器无法为你的所有设备保存已置顶的聊天。请在运行它的电脑上更新 Pokebots。",
+  "error.team.threadSettlementUnsupported":
+    "此服务器无法为你的所有设备保存已归置的聊天。请在运行它的电脑上更新 Pokebots。",
   "error.team.agentInstructionsUnsupported": "当前连接不支持编辑助手指令。",
   "error.team.agentPublishUnsupported": "当前连接不支持发布助手。",
   "error.team.agentUpdateUnsupported": "当前连接不支持更新助手。",

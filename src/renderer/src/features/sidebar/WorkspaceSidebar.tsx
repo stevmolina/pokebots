@@ -2,6 +2,7 @@ import type { ChatWindowTarget } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
+import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
@@ -50,6 +51,8 @@ import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards"
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "./sidebar-active-threads";
 import { useSidebar } from "./sidebar-context";
+import { sidebarPort } from "./sidebar-port";
+import { createServerThreadSettlement } from "./sidebar-thread-settlement";
 
 /**
  * The list of Agents and people. It reads the most domains of any pane, and every
@@ -147,7 +150,21 @@ export function WorkspaceSidebar(props: {
     shownAgent: () => (activeDirectMember() || channels.state.selectedId ? undefined : activeAgent()),
     working: (agentId) => sidebarAgentStates()[agentId]?.kind === "working",
   });
-  const shelfPreferences = createActiveThreadPreferences((serverId) => serverId ?? activeServerId());
+  const shelfScope = (serverId: string | undefined) => serverId ?? activeServerId();
+  // The host keeps the shelves of the open server for all devices of the user (`thread-settlement-v1`).
+  const shelfServer = createServerThreadSettlement({
+    supported: (serverId) =>
+      (serverId === undefined || serverId === activeServerId()) &&
+      activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
+    server: shelfScope,
+    servers: () => [activeServerId()],
+    connection: () => activeServer()?.connectionSequence,
+    scope: shelfScope,
+    read: (serverId) => sidebarPort().agent.getThreadSettlement(shelfScope(serverId)),
+    update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, shelfScope(serverId)),
+    seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, shelfScope(serverId)),
+  });
+  const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -390,6 +407,7 @@ export function WorkspaceSidebar(props: {
           },
         ).sort(compareThreadItems);
       },
+      preview: (id, taskId) => (other(id) ? undefined : own?.preview?.(id, taskId)),
       openId: (id) => own?.openId(id),
       load: (id) => {
         if (!other(id)) own?.load(id);

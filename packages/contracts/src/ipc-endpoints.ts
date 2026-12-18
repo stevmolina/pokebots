@@ -728,6 +728,7 @@ import type {
 } from "./license";
 import type { MarketplaceListingLink } from "./marketplace-links";
 import type { AccountSession, MobileConnectedDevice, MobileConnectLink, MobileConnectTicket } from "./mobile-connect";
+import type { ThreadSettlementSnapshot, UpdateThreadSettlementInput } from "./thread-settlement";
 
 declare const payloadType: unique symbol;
 declare const resultType: unique symbol;
@@ -1998,6 +1999,15 @@ export const IPC_ENDPOINTS = {
     getSidebarPins: scopedQuery<SidebarPinsSnapshot>()("agent:sidebar-pins:get"),
     setSidebarPins: scopedRequest<SetSidebarPinsInput, SidebarPinsSnapshot>()("agent:sidebar-pins:set"),
     seedSidebarPins: scopedRequest<SetSidebarPinsInput, SidebarPinsSnapshot>()("agent:sidebar-pins:seed"),
+    // Where the sidebar puts each chat, kept by the host for each member. A joined server answers through
+    // `thread-settlement-v1`.
+    getThreadSettlement: scopedQuery<ThreadSettlementSnapshot>()("agent:thread-settlement:get"),
+    updateThreadSettlement: scopedRequest<UpdateThreadSettlementInput, ThreadSettlementSnapshot>()(
+      "agent:thread-settlement:update",
+    ),
+    seedThreadSettlement: scopedRequest<UpdateThreadSettlementInput, ThreadSettlementSnapshot>()(
+      "agent:thread-settlement:seed",
+    ),
     // A joined server answers through `agent-hidden-v1`. A server without it has no hidden agents.
     listHiddenAgents: scopedQuery<HiddenAgentsSnapshot>()("agent:hidden:list"),
     setAgentHidden: scopedRequest<SetAgentHiddenInput, HiddenAgentsSnapshot>()("agent:hidden:set"),

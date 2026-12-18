@@ -125,6 +125,7 @@ import type {
   TestChannelRoutineInput,
   TestMcpServerInput,
   TestRoutineInput,
+  ThreadSettlementFacts,
   UpdateAgentInput,
   UpdateAgentMemoryInput,
   UpdateAgentTaskRuntimeInput,
@@ -7449,6 +7450,115 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return refs;
   }
 
+  /**
+   * What the host knows now about the agent's own chat and each open side thread, for the automatic
+   * settle of the sidebar (`thread-settlement-v1`). `agentIds` limits it to some agents.
+   * `storageThreadId` is the thread that keeps the messages and the read marks.
+   */
+  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<ThreadSettlementFacts & { storageThreadId: string }> {
+    const deleting = this.#removal.deleting();
+    const agents = this.#store
+      .list()
+      .filter((agent) => !deleting.has(agent.id) && (!agentIds || agentIds.has(agent.id)));
+    const snapshots = agents.map((agent) => ({ agent, tasks: this.#tasks.snapshot(agent.id).tasks }));
+    // A worker that runs for a chat keeps that chat at work.
+    const workingParents = new Set(
+      snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),
+    );
+    const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
+    const facts: Array<ThreadSettlementFacts & { storageThreadId: string }> = [];
+    for (const { agent, tasks } of snapshots) {
+      const limited = !this.#usageLimits.mayDrain(agent.id);
+      if (agent.threadId) {
+        const threadId = agent.threadId;
+        const { times, unfinishedPlan } = this.#tasks.settlementThread(threadId);
+        const busy =
+          this.#store.database.readActiveTurnId(agent.id, threadId) !== null ||
+          this.#mailbox.laneActive(agent.id, null) ||
+          this.#mailbox.laneQueuedIds(agent.id, null).length > 0 ||
+          this.#turn.threadHasTrackedBackgroundWork(agent.id, threadId) ||
+          workingParents.has(threadId) ||
+          unfinishedPlan;
+        const completedAt = times ? Math.max(time(times.replyAt), time(times.replyEndedAt)) : 0;
+        const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, threadId)
+          ? "needs-user"
+          : busy
+            ? "busy"
+            : limited
+              ? "limited"
+              : times?.replyStatus === "failed"
+                ? "failed"
+                : // A person's message after the last reply is not answered yet, also when no turn started.
+                  times?.replyStatus === "completed" && !times.userLast
+                  ? "completed"
+                  : "other";
+        if (times)
+          facts.push({
+            agentId: agent.id,
+            threadId: "main",
+            storageThreadId: threadId,
+            status,
+            activityAt: Math.max(time(times.lastAt), completedAt),
+            completedAt: status === "completed" ? completedAt : null,
+            userAt: time(times.userAt),
+          });
+      }
+      for (const task of tasks) {
+        if (task.state === "closed") continue;
+        const { times, unfinishedPlan } = this.#tasks.settlementThread(task.threadId);
+        const busy =
+          task.state === "running" ||
+          task.state === "queued" ||
+          (task.awaitedReplies?.length ?? 0) > 0 ||
+          this.#turn.threadHasTrackedBackgroundWork(agent.id, task.threadId) ||
+          workingParents.has(task.threadId) ||
+          unfinishedPlan;
+        const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, task.threadId)
+          ? "needs-user"
+          : busy
+            ? "busy"
+            : task.hold === "usage-limit"
+              ? "limited"
+              : task.outcome === "failed"
+                ? "failed"
+                : task.outcome === "completed" && !times?.userLast
+                  ? "completed"
+                  : "other";
+        const updatedAt = time(task.updatedAt);
+        facts.push({
+          agentId: agent.id,
+          threadId: task.id,
+          storageThreadId: task.threadId,
+          status,
+          activityAt: updatedAt,
+          completedAt: status === "completed" ? updatedAt : null,
+          userAt: Math.max(time(times?.userAt), ...task.queuedMessages.map((message) => time(message.createdAt))),
+        });
+      }
+    }
+    return facts;
+  }
+
+  /** The read marks of a thread for the automatic settle. It creates no mark. */
+  threadReadMarks(storageThreadId: string): { memberId: string; readAt: string; unread: boolean }[] {
+    return this.#reader.readMarks(storageThreadId);
+  }
+
+  /** The GitHub pull requests that a thread links, read again only after new activity in it. Null past the limit. */
+  threadSettlementPullRequests(storageThreadId: string, activityAt: number): PullRequestRef[] | null {
+    const key = `settle:${storageThreadId}`;
+    const stamp = String(activityAt);
+    const cached = this.#pullRequestScans.get(key);
+    if (cached?.updatedAt === stamp) return cached.refs;
+    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId));
+    this.#pullRequestScans.set(key, { updatedAt: stamp, refs });
+    if (this.#pullRequestScans.size > PULL_REQUEST_SCAN_CACHE_LIMIT) {
+      const oldest = this.#pullRequestScans.keys().next().value;
+      if (oldest !== undefined) this.#pullRequestScans.delete(oldest);
+    }
+    return refs;
+  }
+
   readonly reopenTask = Effect.fn("AgentService.reopenTask")(function* (this: AgentService, input: AgentTaskInput) {
     const task = yield* lifecycleStep("find task to restore", () => this.#tasks.require(input.agentId, input.taskId));
     yield* this.#tasks
@@ -7595,6 +7705,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   setSessionRunners(port: SessionRunnerPort | null): void {
     this.#sessionRunners = port;
     this.#providers.setSessionRunners(port);
+    port?.setLocalActiveTurnCounter?.(() => {
+      const seen = new Set<string>();
+      let count = 0;
+      for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+        if (!snapshot.activeTurnId) continue;
+        const key = snapshot.threadId ?? ownChatSession(agentId);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const threadKey =
+          snapshot.threadId !== null && this.#conversation.isTaskThread(snapshot.threadId) ? snapshot.threadId : null;
+        if (sessionRunOn(this.#store.database, agentId, threadKey) !== null) continue;
+        count += 1;
+      }
+      return count;
+    });
   }
 
   /** The sessions of an agent that run on a runner. A session that is not named runs on this server. */

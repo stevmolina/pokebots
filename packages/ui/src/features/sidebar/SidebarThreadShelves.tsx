@@ -35,6 +35,7 @@ import {
   sidebarThreadWakePatch,
 } from "./sidebar-thread-shelves";
 import type { SidebarActiveThreads, SidebarChatItem, SidebarThreadPreferenceUpdate } from "./sidebar-types";
+import { ThreadPreviewCard } from "./ThreadPreviewCard";
 
 type AgentChat = Extract<SidebarChatItem, { kind: "agent" }>;
 
@@ -260,7 +261,7 @@ function useShelfRowMeta(row: () => ThreadRow, shelf: () => SidebarShelf) {
   const activity = () => row().activity;
   const preference = () => row().preference;
   const shelfClock = () => row().reconnectAt ?? snoozeClock();
-  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock());
+  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock(), preference().serverDecides);
   const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, shelfClock()) === "settled";
   /**
    * The state word of the second line. The header of Working, Done and Snoozed already names
@@ -570,11 +571,19 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
 /** One session hanging on the branch line under a grouped bot row in a shelf. */
 function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarShelf }) {
   const { t } = useText();
+  const { props } = useSidebarScope();
   const row = () => sessionProps.row;
   const meta = useShelfRowMeta(row, () => sessionProps.shelf);
   const { activity, status, time, subagents } = meta;
   return (
-    <li class="sidebar-shelf-tree-row">
+    <ThreadPreviewCard
+      model={props.agentThreads}
+      agentId={row().chat.id}
+      taskId={row().id}
+      title={row().title}
+      onOpen={() => row().open()}
+      class="sidebar-shelf-tree-row"
+    >
       <Button
         variant="ghost"
         type="button"
@@ -612,7 +621,7 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
         </Show>
       </Button>
       <SidebarShelfActions row={row} meta={meta} shelf={() => sessionProps.shelf} />
-    </li>
+    </ThreadPreviewCard>
   );
 }
 
@@ -854,6 +863,7 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
         const patch = sidebarStaleThreadPatch({
           activity: row.activity,
           settledAt: row.preference.settledAt,
+          serverDecides: row.preference.serverDecides,
           snoozed: row.storedSnooze,
           now,
         });

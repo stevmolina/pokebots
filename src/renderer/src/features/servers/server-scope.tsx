@@ -3,6 +3,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@pokebots/team-client/remote-recovery";
+import { waitForNextPaint } from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { currentText } from "@pokebots/ui/text";
 import type { UserErrorDetails } from "@pokebots/user-errors";
@@ -19,6 +20,7 @@ import {
 } from "solid-js";
 import { isGlobalSearchShortcut } from "../../global-search-shortcut";
 import { useNavigation } from "../../navigation";
+import { reportSlowUiAction } from "../../renderer-timing";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
@@ -251,14 +253,25 @@ const ServerScope = createSimpleContext({
       // The panels do not wait for the agents: a starting host answers its layout at once but holds the
       // agent list until its agents load, and agents shown before their sections show ungrouped.
       void loadPanels();
+      const readsStartedAt = performance.now();
+      const stagesMs: Record<string, number> = {};
+      const trackStage = <T,>(key: string, request: Promise<T>): Promise<T> =>
+        request.finally(() => {
+          stagesMs[key] = Math.round(performance.now() - readsStartedAt);
+        });
       await loadServerWorkspaceReads({
         isCurrent,
-        getStatus: () => serversPort().agent.getStatus(serverId),
-        listModels: () => serversPort().agent.listModels(serverId),
-        listAgents: () => serversPort().agent.listAgents(serverId),
-        listConversationReads: () => serversPort().agent.listConversationReads(serverId),
+        getStatus: () => trackStage("statusMs", serversPort().agent.getStatus(serverId)),
+        listModels: () => trackStage("modelsMs", serversPort().agent.listModels(serverId)),
+        listAgents: () => trackStage("agentsMs", serversPort().agent.listAgents(serverId)),
+        listConversationReads: () => trackStage("readsMs", serversPort().agent.listConversationReads(serverId)),
         onWorkspaceReady: ({ status, agents, reads, models, readsDurationMs }) => {
-          lastConnectionStages = { reads: readsDurationMs };
+          // Indexed access is `number | undefined`. An optional stage must be omitted, not set to undefined.
+          const agentsMs = stagesMs.agentsMs;
+          lastConnectionStages = {
+            ...(agentsMs === undefined ? {} : { agents: agentsMs }),
+            reads: readsDurationMs,
+          };
           setAgentStatus(status);
           allMachines.rememberWorkspace(serverId, agents);
           if (reads) applyConversationReads(reads);
@@ -281,6 +294,17 @@ const ServerScope = createSimpleContext({
         },
       });
       if (!isCurrent()) return;
+      const dataMs = performance.now() - readsStartedAt;
+      void waitForNextPaint().then((paintMs) => {
+        if (!isCurrent()) return;
+        reportSlowUiAction({
+          action: "workspace-load",
+          totalMs: performance.now() - readsStartedAt,
+          dataMs,
+          paintMs,
+          stagesMs,
+        });
+      });
       // By id: a chat window can show a server that the main window does not.
       void serversPort()
         .servers.getPresenceFor(serverId)

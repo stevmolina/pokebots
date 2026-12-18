@@ -59,6 +59,7 @@ import {
   agentNewChatAllowed,
   agentQuickAcknowledgementEnabled,
   agentTaskLimit,
+  applyThreadSettlementPatch,
   type BackgroundProcess,
   type BrainContextSetting,
   type BrowserProfileSummary,
@@ -198,6 +199,9 @@ import {
   sameCustomProviderOrigin,
   type TeamPresenceSnapshot,
   type ThreadAutoArchiveSetting,
+  type ThreadSettlementPatch,
+  type ThreadSettlementSnapshot,
+  threadSettlementKey,
   type UpdateAgentInput,
   type UpdatePreference,
   type UpdateQueuedMessageInput,
@@ -787,6 +791,21 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     app: mcpSignInApps[mcpServerId] ?? null,
   });
   let sidebarPins: SidebarPinsSnapshot = { items: [], updatedAt: null };
+  let threadSettlement: ThreadSettlementSnapshot = { threads: [], updatedAt: null };
+  const applyMockThreadSettlement = (patches: readonly ThreadSettlementPatch[]) => {
+    const states = new Map(
+      threadSettlement.threads.map((state) => [threadSettlementKey(state.agentId, state.threadId), state]),
+    );
+    for (const patch of patches) {
+      const key = threadSettlementKey(patch.agentId, patch.threadId);
+      const next = applyThreadSettlementPatch(states.get(key), patch, Date.now(), null);
+      if (next) states.set(key, next);
+      else states.delete(key);
+    }
+    threadSettlement = { threads: [...states.values()], updatedAt: new Date().toISOString() };
+    emitAgentEvent({ type: "thread-settlement-changed", ...clone(threadSettlement) });
+    return clone(threadSettlement);
+  };
   let sidebarLayout: SidebarLayoutSnapshot = clone(
     options.sidebarLayout ?? {
       revision: 0,
@@ -2808,6 +2827,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         forgetMcpSignIn(mcpServerId);
         return mcpSignInAppState(mcpServerId);
       },
+      getThreadSettlement: async () => clone(threadSettlement),
+      updateThreadSettlement: async ({ patches }) => applyMockThreadSettlement(patches),
+      seedThreadSettlement: async ({ patches }) =>
+        threadSettlement.updatedAt === null ? applyMockThreadSettlement(patches) : clone(threadSettlement),
       getSidebarPins: async () => clone(sidebarPins),
       setSidebarPins: async ({ items }) => {
         sidebarPins = { items: clone(items), updatedAt: new Date().toISOString() };

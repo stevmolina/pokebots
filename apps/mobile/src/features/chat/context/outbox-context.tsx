@@ -1,3 +1,4 @@
+import type { AgentSessionPlacements } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -10,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Alert } from "react-native";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
@@ -34,7 +36,7 @@ import {
   type OutboxSnapshot,
   OutboxStore,
 } from "../model/outbox-store";
-import { uploadChatAttachments } from "../model/upload-chat-attachments";
+import { ChatUploadCancelledError, uploadChatAttachments } from "../model/upload-chat-attachments";
 
 const OutboxContext = createContext<{ chat: OutboxStore; task: OutboxStore } | null>(null);
 const NO_SERVERS: ReadonlySet<string> = new Set();
@@ -132,6 +134,69 @@ export function useOutbox(kind: "chat" | "task" = "chat"): { store: OutboxStore;
   return { store, snapshot };
 }
 
+/** The runner a session runs on now, or null for the home. */
+function placementRunOn(placements: AgentSessionPlacements, taskId: string | null): string | null {
+  if (taskId === null) return placements.chat;
+  return placements.threads.find((thread) => thread.taskId === taskId)?.runOn ?? null;
+}
+
+/**
+ * A manual send to a session whose runner went offline offers one confirmed move
+ * home, then sends there. Nothing moves without the tap, and a cancel keeps the
+ * message queued with its error.
+ */
+async function sendWithHomeFallback<T>(args: {
+  workspace: MobileWorkspaceContextValue;
+  serverId: string;
+  agentId: string;
+  taskId: string | null;
+  delivery: OutboxDelivery;
+  send: () => Promise<T>;
+}): Promise<T> {
+  const { workspace, serverId, agentId, taskId, delivery, send } = args;
+  // Hosts without placement keep the existing send. Check before sending: a failed
+  // send may already have stored the message, so a move after a failure could send twice.
+  if (!workspace.canChooseSessionMachine(serverId)) return send();
+  if (delivery.cancelled()) throw new ChatUploadCancelledError();
+  const placed = await Promise.all([
+    workspace.loadSessionMachines(agentId, serverId),
+    workspace.loadSessionPlacements(agentId, serverId),
+  ]).catch(() => null);
+  if (delivery.cancelled()) throw new ChatUploadCancelledError();
+  if (!placed) return send();
+  const runOn = placementRunOn(placed[1], taskId);
+  if (!runOn) return send();
+  const machine = placed[0].machines.find((candidate) => candidate.id === runOn);
+  if (machine?.online) return send();
+  if (delivery.cancelled()) throw new ChatUploadCancelledError();
+  const { t } = currentText();
+  const title = machine
+    ? t("mobile.agent.runOn.offlineSendTitle", { machine: machine.name })
+    : t("mobile.agent.runOn.removedSendTitle");
+  const confirmed = await new Promise<boolean>((resolve) => {
+    Alert.alert(
+      title,
+      t("mobile.agent.runOn.sendOnHomeBody"),
+      [
+        { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("mobile.agent.runOn.sendOnHome"), onPress: () => resolve(true) },
+      ],
+      { onDismiss: () => resolve(false) },
+    );
+  });
+  // Cancel or dismissal keeps the message queued with its draft: never send, never auto-retry.
+  if (!confirmed || delivery.cancelled()) throw new ChatUploadCancelledError();
+  const rechecked = await Promise.all([
+    workspace.loadSessionMachines(agentId, serverId),
+    workspace.loadSessionPlacements(agentId, serverId),
+  ]).catch(() => null);
+  if (!rechecked || placementRunOn(rechecked[1], taskId) !== runOn || delivery.cancelled())
+    throw new ChatUploadCancelledError();
+  await workspace.updateSessionPlacement({ agentId, taskId, runOn: null }, serverId);
+  if (delivery.cancelled()) throw new ChatUploadCancelledError();
+  return send();
+}
+
 async function deliverOutboxMessage(
   workspace: MobileWorkspaceContextValue,
   message: OutboxMessage,
@@ -144,27 +209,40 @@ async function deliverOutboxMessage(
   const control = { cancelled: delivery.cancelled, progress: delivery.progress, fileProgress: delivery.fileProgress };
   if (target.kind === "agent") {
     const repeatSafe = workspace.canRetryMessage(target.serverId);
-    const messageId = await uploadChatAttachments(delivery.files, {
-      ...control,
-      upload: (file, onProgress) =>
-        withUploadCancel(file, delivery.cancelled, () =>
-          workspace.uploadAttachment(target.agentId, file, target.serverId, onProgress),
-        ),
-      discard: (id) => workspace.discardAttachment(target.agentId, id, target.serverId),
-      send: async (ids) => {
-        await delivery.beforeStore(repeatSafe);
-        return workspace.sendMessage(
-          target.agentId,
-          message.text,
-          ids,
-          message.replyToMessageId,
-          target.serverId,
-          repeatSafe ? message.clientMessageId : undefined,
-          message.createArtifact,
-          message.busy,
-        );
-      },
-    });
+    const sendNow = () =>
+      uploadChatAttachments(delivery.files, {
+        ...control,
+        upload: (file, onProgress) =>
+          withUploadCancel(file, delivery.cancelled, () =>
+            workspace.uploadAttachment(target.agentId, file, target.serverId, onProgress),
+          ),
+        discard: (id) => workspace.discardAttachment(target.agentId, id, target.serverId),
+        send: async (ids) => {
+          await delivery.beforeStore(repeatSafe);
+          return workspace.sendMessage(
+            target.agentId,
+            message.text,
+            ids,
+            message.replyToMessageId,
+            target.serverId,
+            repeatSafe ? message.clientMessageId : undefined,
+            message.createArtifact,
+            message.busy,
+          );
+        },
+      });
+    // Only a manual send asks: an automatic retry keeps the session where it is.
+    const messageId =
+      message.firstAttemptAt === null
+        ? await sendWithHomeFallback({
+            workspace,
+            serverId: target.serverId,
+            agentId: target.agentId,
+            taskId: null,
+            delivery,
+            send: sendNow,
+          })
+        : await sendNow();
     const agent = workspace.agents.find((item) => item.serverId === target.serverId && item.id === target.agentId);
     if (agent) donateShareTarget(agent.serverId, agent.id, agent.name);
     return { messageId };
@@ -256,9 +334,13 @@ async function deliverTaskMessage(
       },
     });
   if (taskId === null) return send();
-  return deliverAgentTaskMessage({
-    closed: target.reopen && message.firstAttemptAt === null,
-    reopen: () => workspace.controlAgentTask("reopen", { agentId, taskId }, serverId),
-    send,
-  });
+  const run = () =>
+    deliverAgentTaskMessage({
+      closed: target.reopen && message.firstAttemptAt === null,
+      reopen: () => workspace.controlAgentTask("reopen", { agentId, taskId }, serverId),
+      send,
+    });
+  // Only a manual send asks: an automatic retry keeps the session where it is.
+  if (message.firstAttemptAt !== null) return run();
+  return sendWithHomeFallback({ workspace, serverId, agentId, taskId, delivery, send: run });
 }

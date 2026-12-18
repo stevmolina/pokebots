@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
@@ -17,12 +17,25 @@ import {
   type SessionWorkFetched,
   type SessionWorkPushed,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import {
+  type RunnerMachineKind,
+  runnerSessionId,
+  type SessionRunnerLoad,
+  type SessionRunnerReadiness,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentProvider } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
+import { runnerMaxThreads, SessionRunnerMetrics } from "./session-runner-metrics";
+import {
+  openRunnerPairingStore,
+  RUNNER_PAIRING_DIR_NAME,
+  RunnerDialOut,
+  type RunnerPairingStore,
+} from "./session-runner-pairing";
 import { fetchSessionBranch, pushSessionWork } from "./session-runner-work";
 
 // The host end of `session-runner-v1`: the sessions of a member's agents that run on that member's own
@@ -101,6 +114,19 @@ export interface SessionRunnerState {
   available: boolean;
   machineName: string;
   providers: readonly string[];
+  kind?: RunnerMachineKind;
+  load?: SessionRunnerLoad;
+  readiness?: SessionRunnerReadiness;
+  busy?: boolean;
+}
+
+function sameMetrics(a: SessionRunnerState, b: SessionRunnerState): boolean {
+  return (
+    a.kind === b.kind &&
+    JSON.stringify(a.load ?? null) === JSON.stringify(b.load ?? null) &&
+    JSON.stringify(a.readiness ?? null) === JSON.stringify(b.readiness ?? null) &&
+    (a.busy ?? false) === (b.busy ?? false)
+  );
 }
 
 interface KnownRunner {
@@ -111,6 +137,7 @@ interface KnownRunner {
 }
 
 interface LiveRunner {
+  state: SessionRunnerState;
   readonly runnerId: string;
   readonly memberId: string;
   readonly sessionId: string;
@@ -194,6 +221,7 @@ function decodeFetched(value: unknown): SessionWorkFetched {
 export class SessionRunnerHost implements SessionRunnerPort {
   readonly #now: () => number;
   readonly #storePath: string | null;
+  readonly #pairing: { store: RunnerPairingStore; dialOut: RunnerDialOut } | null;
   readonly #known = new Map<string, KnownRunner>();
   readonly #live = new Map<string, LiveRunner>();
   readonly #pending = new Map<string, PendingCall>();
@@ -201,19 +229,46 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #sessions = new Map<string, OpenSession>();
   readonly #opening = new Map<string, Promise<RemoteSessionClient>>();
   readonly #listeners = new Set<() => void>();
+  #metrics: SessionRunnerMetrics | null = null;
+  #countLocalActiveTurns: () => number = () => 0;
   #link: SessionRunnerHostLink | null = null;
   #sweep: ReturnType<typeof setInterval> | null = null;
   #saving: Promise<void> = Promise.resolve();
 
-  constructor(options: { now?: () => number; storePath?: string | null } = {}) {
+  constructor(options: { now?: () => number; storePath?: string | null; pairingDir?: string | null } = {}) {
     this.#now = options.now ?? Date.now;
     this.#storePath = options.storePath ?? null;
+    const pairingDir =
+      options.pairingDir === undefined
+        ? this.#storePath
+          ? join(dirname(this.#storePath), RUNNER_PAIRING_DIR_NAME)
+          : null
+        : options.pairingDir;
+    this.#pairing = pairingDir
+      ? { store: openRunnerPairingStore(pairingDir, this.#now), dialOut: new RunnerDialOut() }
+      : null;
     this.#load();
+  }
+
+  /** The pairing store and the dial-out queue, or null when pairing is off (tests). */
+  runnerPairing(): { store: RunnerPairingStore; dialOut: RunnerDialOut } | null {
+    return this.#pairing;
+  }
+
+  setLocalActiveTurnCounter(count: () => number): void {
+    this.#countLocalActiveTurns = count;
   }
 
   /** The Team API server starts. Until then no runner can say it is available. */
   attach(link: SessionRunnerHostLink): void {
     this.#link = link;
+    if (this.#storePath && !this.#metrics) {
+      this.#metrics = new SessionRunnerMetrics(dirname(this.#storePath), {
+        now: this.#now,
+        onFirstSample: () => this.#changed(),
+      });
+      this.#metrics.start();
+    }
     if (!this.#sweep) {
       this.#sweep = setInterval(() => this.#expire(), SWEEP_INTERVAL_MS);
       this.#sweep.unref?.();
@@ -223,6 +278,8 @@ export class SessionRunnerHost implements SessionRunnerPort {
   /** The Team API server stops: every runner goes offline, because no event connection is left to reach it. */
   detach(): void {
     this.#link = null;
+    this.#metrics?.stop();
+    this.#metrics = null;
     if (this.#sweep) clearInterval(this.#sweep);
     this.#sweep = null;
     for (const runnerId of [...this.#live.keys()]) this.#offline(runnerId, "The server stopped.");
@@ -246,9 +303,14 @@ export class SessionRunnerHost implements SessionRunnerPort {
 
   /**
    * A member's app says whether its computer can run sessions now. False when the runner id belongs to
-   * another member: an id names one computer of one member.
+   * another member: an id names one computer of one member. A paired or revoked id never answers on
+   * the member path, so v1 cannot impersonate a paired runner; pass `{ paired: true }` from the v2
+   * route, which already checked the runner token.
    */
-  setState(memberId: string, sessionId: string, state: SessionRunnerState): boolean {
+  setState(memberId: string, sessionId: string, state: SessionRunnerState, opts?: { paired?: boolean }): boolean {
+    const paired = this.#pairing?.store.isPaired(state.runnerId) ?? false;
+    const revoked = this.#pairing?.store.isRevoked(state.runnerId) ?? false;
+    if (opts?.paired ? !paired : paired || revoked) return false;
     const known = this.#known.get(state.runnerId);
     if (known && known.memberId !== memberId) return false;
     const live = this.#live.get(state.runnerId);
@@ -267,14 +329,15 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const renamed = !known || known.name !== state.machineName;
     this.#known.set(state.runnerId, { runnerId: state.runnerId, memberId, name: state.machineName, lastSeenAt: now });
     const current = this.#live.get(state.runnerId);
+    const changed = current && !sameMetrics(current.state, state);
     if (current) {
+      current.state = state;
       current.providers = providers;
       current.seenAt = now;
-    } else this.#live.set(state.runnerId, { runnerId: state.runnerId, memberId, sessionId, providers, seenAt: now });
-    if (!current || renamed) {
-      this.#save();
-      this.#changed();
-    }
+    } else
+      this.#live.set(state.runnerId, { runnerId: state.runnerId, memberId, sessionId, providers, seenAt: now, state });
+    if (!current || renamed) this.#save();
+    if (!current || renamed || changed) this.#changed();
     return true;
   }
 
@@ -293,6 +356,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
       (candidate) => candidate.sessionId === sessionId && candidate.memberId === memberId,
     );
     if (!runner) return false;
+    if (this.#pairing?.store.isRevoked(runner.runnerId)) {
+      this.forgetRunner(runner.runnerId);
+      return false;
+    }
     runner.seenAt = this.#now();
     for (const message of messages) {
       if (message.kind === "reply") {
@@ -328,16 +395,59 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const home: SessionMachine = { id: HOME_MACHINE_ID, name: "", kind: "home", online: true };
     const link = this.#link;
     if (!link || memberId === null || !link.agentsOnlyFor(memberId).includes(agentId)) return [home];
+    if (this.#metrics) {
+      home.machineKind = "server";
+      Object.assign(home, this.#metrics.snapshot(this.#countLocalActiveTurns(), runnerMaxThreads()));
+    }
+    const paired = this.#pairing?.store.listPairedRunners() ?? [];
     const runners = [...this.#known.values()]
-      .filter((runner) => runner.memberId === memberId)
+      .filter((runner) => {
+        if (this.#pairing?.store.isRevoked(runner.runnerId)) {
+          this.forgetRunner(runner.runnerId);
+          return false;
+        }
+        return runner.memberId === memberId;
+      })
       .sort((left, right) => left.name.localeCompare(right.name) || left.runnerId.localeCompare(right.runnerId))
-      .map((runner) => ({
-        id: runner.runnerId,
-        name: runner.name,
-        kind: "computer" as const,
-        online: this.#live.has(runner.runnerId),
-      }));
-    return [home, ...runners];
+      .map((runner): SessionMachine => {
+        const live = this.#live.get(runner.runnerId);
+        const state = live?.state;
+        const record = paired.find((entry) => entry.runnerId === runner.runnerId && entry.memberId === memberId);
+        const machine: SessionMachine = {
+          id: runner.runnerId,
+          name: runner.name,
+          kind: "computer",
+          online: !!live,
+          machineKind: record?.kind ?? state?.kind ?? "desktop",
+          trust: record?.trust ?? "strict",
+        };
+        if (state?.load) machine.load = state.load;
+        if (state?.readiness) machine.readiness = state.readiness;
+        if (state?.busy !== undefined) machine.busy = state.busy;
+        return machine;
+      });
+    const all = [home, ...runners];
+    this.#suggest(all);
+    return all;
+  }
+
+  /** A busy machine names the quietest other online machine with known load. Advice only. */
+  #suggest(all: SessionMachine[]): void {
+    const candidates = all
+      .filter(
+        (machine) =>
+          machine.online && machine.busy !== true && machine.load !== undefined && machine.load.cpuPercent !== null,
+      )
+      .sort(
+        (a, b) =>
+          (a.load?.runningThreads ?? 0) - (b.load?.runningThreads ?? 0) ||
+          (a.load?.cpuPercent ?? 0) - (b.load?.cpuPercent ?? 0),
+      );
+    for (const machine of all) {
+      if (!machine.online || machine.busy !== true) continue;
+      const quieter = candidates.find((candidate) => candidate.id !== machine.id);
+      if (quieter) machine.suggestedMachineId = quieter.id;
+    }
   }
 
   /** The member who owns a runner, or null for one that this host does not know. */
@@ -346,6 +456,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
   }
 
   refusal(runOn: string, agentId: string): string | null {
+    if (this.#pairing?.store.isRevoked(runOn)) {
+      this.forgetRunner(runOn);
+      return sourceText("error.agent.runnerUnknown");
+    }
     const known = this.#known.get(runOn);
     if (!known) return sourceText("error.agent.runnerUnknown");
     if (!this.#link?.agentsOnlyFor(known.memberId).includes(agentId)) return sourceText("error.agent.runnerNotAllowed");
@@ -430,10 +544,20 @@ export class SessionRunnerHost implements SessionRunnerPort {
       this.#sessions.delete(key);
       current.client.lost(sourceText("error.agent.runnerNotAllowed"));
     };
+    const canUseHomeMcp = (agentId: string): boolean => {
+      if (agentId !== input.agentId) return false;
+      if (this.#sessions.get(key)?.sessionKey !== sessionKey) return false;
+      if (this.#notAllowed(runOn, agentId)) return false;
+      if (!runner || this.#live.get(runOn) !== runner || runner.sessionId !== runnerSessionId(runOn)) return false;
+      const paired = this.#pairing?.store.listPairedRunners() ?? [];
+      const found = paired.find((entry) => entry.runnerId === runOn);
+      return found?.trust === "owner-server" && found.memberId === runner.memberId;
+    };
     const client = new RemoteSessionClient({
       provider: input.provider,
       runnerId: runOn,
       opened,
+      canUseHomeMcp,
       transport: {
         call: (operation, payload, timeoutMs) => {
           if (this.#notAllowed(runOn, input.agentId)) end();
@@ -520,8 +644,36 @@ export class SessionRunnerHost implements SessionRunnerPort {
 
   /** The runner's member may no longer use the agent there: another member joined, or access changed. */
   #notAllowed(runnerId: string, agentId: string): boolean {
+    // Revoke is checked on each call, so revoking ends the turns of the runner at once.
+    if (this.#pairing?.store.isRevoked(runnerId)) return true;
     const known = this.#known.get(runnerId);
     return !known || !this.#link?.agentsOnlyFor(known.memberId).includes(agentId);
+  }
+
+  /** A poll arrived: the paired runner is alive, without a full state heartbeat. */
+  touchRunner(runnerId: string): void {
+    if (this.#pairing?.store.isRevoked(runnerId)) {
+      this.forgetRunner(runnerId);
+      return;
+    }
+    const live = this.#live.get(runnerId);
+    if (live) live.seenAt = this.#now();
+  }
+
+  /** Queues a call for the next poll of a paired runner. False once the runner is revoked. */
+  sendPaired(runnerId: string, event: SessionRunnerCallEvent): boolean {
+    if (this.#pairing?.store.isRevoked(runnerId)) return false;
+    return this.#pairing?.dialOut.push(runnerId, event) ?? false;
+  }
+
+  /** Removes a runner: its calls fail, its sessions end, and it shows no more, until it pairs again. */
+  forgetRunner(runnerId: string): void {
+    this.#offline(runnerId, "The runner was removed.");
+    if (this.#known.delete(runnerId)) {
+      this.#save();
+      this.#changed();
+    }
+    this.#pairing?.dialOut.drop(runnerId);
   }
 
   #call(
@@ -572,6 +724,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
 
   /** The runner went away: its calls fail and its sessions are lost, so their turns end with a clear error. */
   #offline(runnerId: string, reason: string): void {
+    this.#pairing?.dialOut.drop(runnerId);
     if (!this.#live.delete(runnerId)) return;
     for (const [callId, pending] of [...this.#pending]) {
       if (pending.runnerId !== runnerId) continue;
@@ -590,6 +743,10 @@ export class SessionRunnerHost implements SessionRunnerPort {
   #expire(): void {
     const now = this.#now();
     for (const runner of [...this.#live.values()]) {
+      if (this.#pairing?.store.isRevoked(runner.runnerId)) {
+        this.forgetRunner(runner.runnerId);
+        continue;
+      }
       if (now - runner.seenAt <= RUNNER_EXPIRY_MS) continue;
       const name = this.#known.get(runner.runnerId)?.name ?? runner.runnerId;
       this.#offline(runner.runnerId, sourceText("error.agent.runnerOffline", { machine: name }));
