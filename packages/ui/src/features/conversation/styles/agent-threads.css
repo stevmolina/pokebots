@@ -101,15 +101,48 @@
   color: var(--openbot-text-muted);
 }
 
-/* Borderless Sessions list on the Activity tab. */
+/* The Sessions tab: a borderless timeline under Today, Yesterday and Earlier. */
 .agent-sessions {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1-5);
+  gap: var(--openbot-space-6);
 }
 
-.agent-sessions > .settings-link-section-header {
-  padding-inline: var(--openbot-space-1);
+.agent-sessions-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.agent-sessions-group-header {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--openbot-space-3) var(--openbot-space-1);
+}
+
+.agent-sessions-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: calc(var(--openbot-text-sm) - 1px);
+  font-weight: var(--openbot-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agent-sessions-group-count {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.agent-sessions-new.ui-button {
+  margin-inline-start: auto;
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-muted);
 }
 
 .agent-sessions-list {
@@ -123,7 +156,7 @@
   --session-menu-margin: var(--openbot-space-1-5);
   border-radius: var(--openbot-radius-md);
   display: flex;
-  min-height: 40px;
+  min-height: 44px;
   align-items: center;
 }
 
@@ -133,7 +166,7 @@
   justify-content: flex-start;
   font-weight: var(--openbot-weight-regular);
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px;
   flex: 1 1 auto;
   align-items: center;
   gap: var(--openbot-space-2);
@@ -182,15 +215,49 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The time and the row menu share the right edge of a row. */
+.agent-sessions-trail {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  padding-inline-end: var(--session-menu-margin);
+}
+
+.agent-sessions-trail > .agent-sessions-time:empty {
+  display: none;
+}
+
+/* A time inside a button of the archived list keeps the row's own spacing. */
+.agent-sessions-open .agent-sessions-time {
+  margin-inline-end: var(--openbot-space-1);
+}
+
 /* The row menu shows on hover and focus, so the list stays quiet. Touch keeps it in view. */
 .agent-sessions-row-menu.ui-button {
   flex: none;
-  margin-inline-end: var(--session-menu-margin);
   color: var(--openbot-text-muted);
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* The menu sits over the time and takes its place on hover or focus. */
+  .agent-sessions-trail {
+    display: grid;
+    justify-items: end;
+  }
+
+  .agent-sessions-trail > * {
+    grid-area: 1 / 1;
+  }
+
   .agent-sessions-row:not(:hover, :focus-within) .agent-sessions-row-menu:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+
+  .agent-sessions-row:is(:hover, :focus-within)
+    .agent-sessions-trail:has(.agent-sessions-row-menu)
+    .agent-sessions-time,
+  .agent-sessions-trail:has(.agent-sessions-row-menu[aria-expanded="true"]) .agent-sessions-time {
     opacity: 0;
   }
 
@@ -897,4 +964,80 @@ body:has(.agent-threads-sheet[data-expanded])::after {
   .agent-threads-sheet [data-kind="working"] .agent-threads-state {
     animation: none;
   }
+}
+
+/* The Routines tab: the same quiet list as Sessions. The row opens the routine on its own page. */
+.agent-routines-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.agent-routines-tab-header {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--openbot-space-3) var(--openbot-space-1);
+}
+
+.agent-routines-tab-empty {
+  margin: 0;
+  padding: var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.agent-routines-tab-row.ui-button {
+  display: flex;
+  height: auto;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-regular);
+  text-align: start;
+}
+
+.agent-routines-tab-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+}
+
+.agent-routines-tab-name,
+.agent-routines-tab-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-routines-tab-name {
+  font-size: var(--openbot-text-md);
+}
+
+.agent-routines-tab-summary {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.agent-routines-tab-row[data-paused] .agent-routines-tab-name {
+  color: var(--openbot-text-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-routines-tab-row.ui-button:hover {
+    background: var(--openbot-hover);
+  }
+}
+
+.agent-routines-tab > .agent-sessions-footer-link.ui-button {
+  align-self: flex-start;
+  margin-top: var(--openbot-space-2);
 }

@@ -1834,53 +1834,6 @@
   gap: var(--openbot-space-4);
 }
 
-.agent-settings-routines-footer {
-  margin-top: auto;
-  padding-top: var(--openbot-space-2);
-  border-top: 0.5px solid var(--openbot-border);
-}
-
-.agent-settings-routines-row.ui-button {
-  display: flex;
-  width: 100%;
-  height: auto;
-  min-height: 40px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-2);
-  border: 0;
-  border-radius: var(--openbot-radius-md);
-  background: transparent;
-  padding: var(--openbot-space-2) var(--openbot-space-2);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-}
-
-.agent-settings-routines-row.ui-button:hover {
-  background: var(--openbot-hover);
-}
-
-.agent-settings-routines-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  font-variant-numeric: tabular-nums;
-}
-
-.agent-settings-routines-meta > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
-}
-
-.agent-settings-routines-meta > svg:dir(rtl) {
-  transform: scaleX(-1);
-}
-
 .agent-settings-notify-section {
   display: grid;
   gap: var(--openbot-space-1-5);

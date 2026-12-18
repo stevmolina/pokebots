@@ -254,19 +254,6 @@ export const messages = {
   "agentSettings.links.computerActive": "Используется",
   "agentSettings.links.computerAsleep": "В спящем режиме",
   "agentSettings.links.computerOffline": "Не в сети",
-  "agentSettings.links.routinesCount": {
-    one: "Настроено: {count}",
-    few: "Настроено: {count}",
-    many: "Настроено: {count}",
-    other: "Настроено: {count}",
-  },
-  "agentSettings.links.routinesActive": {
-    one: "{count} активна",
-    few: "{count} активны",
-    many: "{count} активных",
-    other: "{count} активных",
-  },
-  "agentSettings.links.routinesNone": "Нет",
   "agentSettings.runtime.workspaceNote":
     "Режим «Только рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение и сеть остаются доступными.",
   "agentSettings.runtime.workspaceEnforcedCommand":
@@ -297,7 +284,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Весь процесс {provider} работает в песочнице, поэтому запись за пределами рабочего пространства не удастся. Доступно только в macOS.",
   "agentSettings.tabs.label": "Сведения об агенте",
-  "agentSettings.tabs.activity": "Активность",
   "agentSettings.tabs.library": "Библиотека",
   "agentSettings.groups.tools": "Инструменты",
   "agentSettings.library.filter.label": "Фильтр библиотеки",

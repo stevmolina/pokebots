@@ -82,7 +82,6 @@ export const messages = {
   "conversation.threads.new": "سلسلة جديدة",
   "conversation.sessions.title": "الجلسات",
   "conversation.sessions.new": "جلسة جديدة",
-  "conversation.sessions.newShort": "جديد",
   "conversation.sessions.main": "الدردشة الرئيسية",
   "conversation.sessions.allCount": {
     zero: "كل الـ {count} جلسات",
@@ -92,6 +91,9 @@ export const messages = {
     many: "كل الـ {count} جلسة",
     other: "كل الـ {count} جلسة",
   },
+  "conversation.sessions.group.today": "اليوم",
+  "conversation.sessions.group.yesterday": "أمس",
+  "conversation.sessions.group.earlier": "سابقًا",
   "conversation.sessions.actions": "إجراءات {title}",
   "conversation.threads.all": "كل السلاسل",
   "conversation.threads.allUnread": "كل السلاسل، ردود جديدة",
