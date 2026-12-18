@@ -2563,7 +2563,8 @@ export function createRemoteTeamPeer(
         const initialChannel = selectRpcChannel({
           path,
           method,
-          hostCapabilities: state.hostCapabilities,
+          // A missing list must stay absent. The strict optional check rejects an explicit undefined.
+          ...(state.hostCapabilities ? { hostCapabilities: state.hostCapabilities } : {}),
           rpcBulkOpen: isSideChannelOnline(state) && state.bulkChannel?.readyState === "open",
         });
         const response = yield* sendRpcOnChannel(initialChannel).pipe(

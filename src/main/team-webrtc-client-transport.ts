@@ -757,12 +757,14 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         reqStartedAt = performance.now();
         reqBytes = Buffer.byteLength(frame, "utf8");
         // Uploads stay on `rpc` with the file channel that already carried their body.
+        const hostCapabilities = this.#hostCapabilities.get(hostId);
         const rpcChannel = bodyTransferId
           ? "rpc"
           : selectRpcChannel({
               path,
               method,
-              hostCapabilities: this.#hostCapabilities.get(hostId),
+              // A missing list must stay absent. The strict optional check rejects an explicit undefined.
+              ...(hostCapabilities ? { hostCapabilities } : {}),
               rpcBulkOpen: this.#rpcBulkPeers.has(hostId),
             });
         // A closed primary channel means the computer slept or the host dropped. Connect once and
