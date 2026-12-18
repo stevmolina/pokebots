@@ -6,6 +6,7 @@ import {
   type SessionRunnerOutKind,
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import type { SessionRunnerHost } from "../session-runner-host";
 import { HttpError } from "./http-error";
@@ -13,14 +14,16 @@ import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
 /**
- * Whether the host serves `session-runner-v1` or `agent-thread-placement-v1`, or null for any other
- * capability. Runners need the runner host. Choosing where a session runs needs the runners and the tasks.
+ * Whether the host serves `session-runner-v1`, `session-runner-v2` or `agent-thread-placement-v1`,
+ * or null for any other capability. Runners need the runner host. Choosing where a session runs
+ * needs the runners and the tasks.
  */
 export function sessionPlacementServed(
   capability: string,
   options: { readonly sessionRunners?: unknown; readonly agentTasks?: unknown },
 ): boolean | null {
   if (capability === SESSION_RUNNER_CAPABILITY) return options.sessionRunners !== undefined;
+  if (capability === SESSION_RUNNER_V2_CAPABILITY) return options.sessionRunners !== undefined;
   if (capability === AGENT_THREAD_PLACEMENT_CAPABILITY)
     return options.sessionRunners !== undefined && options.agentTasks !== undefined;
   return null;

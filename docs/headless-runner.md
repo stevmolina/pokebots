@@ -1,0 +1,43 @@
+# Run a thread on another server
+
+The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own Claude or Codex sign-in. Only pair machines that you control. The provider can read files and run commands as the runner user.
+
+## Connect the machines
+
+Use an updated home with one enabled owner and no other enabled members. The owner must manage the agent. Only full-access agents can run elsewhere. Existing desktop runners can continue to use v1.
+
+On an updated Linux server with Bun on the service user's path, use `openbot runner`. For a source installation, replace `openbot runner` with `bun run runner` at the root of a checkout with the locked dependencies installed. The runner needs no desktop session.
+
+Run the owner commands as the home service user. If the home uses a custom data directory, pass `--user-data-dir` with that directory to each owner command. This includes a home with a separate Pokebots profile.
+
+1. Make the home Team API reachable from the runner. The API listens on loopback. Use a private HTTPS reverse proxy that forwards the four runner routes under `/v1/runner/` and allows long polls of 25 seconds. You can also use an SSH tunnel to the loopback port and point the runner at the local end of the tunnel. Plain HTTP is allowed only on loopback. The account and Signal URLs cannot serve as the home URL.
+2. On the home, issue a code. It expires in 15 minutes by default. Keep the code private.
+
+   ```sh
+   openbot runner owner issue
+   ```
+
+3. On the runner, supply the code at the prompt. For automation, use standard input or `--code-file` with a private file. The runner saves its token in its own data directory. Use the same user and directory when you start it again.
+
+   ```sh
+   openbot runner join https://home.example.org --name Workshop
+   openbot runner run
+   ```
+
+4. Open **Run on** in a chat or thread. Select Workshop while the thread is idle. Select the home to move it back. The normal git and history handoff rules apply. Files on a disconnected machine stay there.
+
+## Start with systemd
+
+Use a user service with `ExecStart=/usr/local/bin/openbot runner run`. For a source installation, set the checkout as `WorkingDirectory` and use the absolute path of Bun followed by `scripts/openbot-runner.ts run`. Include Bun, the provider commands and git in the service's `PATH`. Use the same home directory as the account that ran `join`. Set `Restart=on-failure`. Keep codes and tokens out of the service file. The runner initiates the connection and needs no inbound port.
+
+## Remove a runner
+
+List the paired machines on the home. Revoke the machine by its id. This invalidates its token even when the runner is offline. On the runner, stop the service and use `leave` to forget the saved connection.
+
+```sh
+openbot runner owner list
+openbot runner owner revoke <runner-id>
+openbot runner leave https://home.example.org
+```
+
+Revocation blocks the old machine id. To pair that computer again, issue a new code and use a new private directory with `--dir` for both `join` and `run`. Keep the old directory if you need its work files. Stop the service before changing its connection.

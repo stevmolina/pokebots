@@ -187,6 +187,8 @@ linux:
       to: remote-desktop-runtime
     - from: build/cua-driver/linux/${arch}
       to: cua-driver/linux/${arch}
+    - from: .openbot-build/runner.js
+      to: runner.js
   syncDesktopName: true
   target:
     - target: AppImage

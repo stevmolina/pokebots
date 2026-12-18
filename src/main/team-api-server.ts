@@ -275,6 +275,7 @@ import {
   SESSION_RUNNER_CAPABILITY,
   type SessionRunnerCallEvent,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -499,6 +500,7 @@ import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
+import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
 import { routeSharedTables } from "./team-api/route-shared-tables";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
@@ -1066,7 +1068,42 @@ export class TeamApiServer {
    * Sends one call of a session on a runner to the event connections of the session that offered the
    * runner, and to no other. Outside the frozen event vocabulary, as `remote-computer-call`.
    */
+  #runnerV2Deps(): SessionRunnerV2Deps | undefined {
+    const runners = this.#options.sessionRunners;
+    if (
+      !runners ||
+      typeof runners.runnerPairing !== "function" ||
+      typeof runners.sendPaired !== "function" ||
+      typeof runners.touchRunner !== "function" ||
+      typeof runners.forgetRunner !== "function"
+    )
+      return undefined;
+    const pairing = runners.runnerPairing();
+    if (!pairing) return undefined;
+    const touchRunner = runners.touchRunner.bind(runners);
+    const forgetRunner = runners.forgetRunner.bind(runners);
+    return {
+      pairing: pairing.store,
+      dialOut: pairing.dialOut,
+      host: {
+        setState: (memberId, sessionId, state, opts) => runners.setState(memberId, sessionId, state, opts),
+        receive: (memberId, sessionId, messages) => runners.receive(memberId, sessionId, messages),
+        touchRunner: (runnerId) => touchRunner(runnerId),
+        forgetRunner: (runnerId) => forgetRunner(runnerId),
+      },
+      agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
+      singleOwner: () => {
+        const members = this.#options.store.listMembers().filter((member) => !member.disabled);
+        const only = members.length === 1 ? members[0] : undefined;
+        return only !== undefined && only.role === "owner" ? only.id : null;
+      },
+    };
+  }
+
   #sendSessionRunnerCall(sessionId: string, event: SessionRunnerCallEvent): boolean {
+    // A paired runner holds no event connection: its calls wait for its next poll.
+    const pairedId = runnerIdFromSessionId(sessionId);
+    if (pairedId !== null) return this.#options.sessionRunners?.sendPaired?.(pairedId, event) ?? false;
     const payload = JSON.stringify(event);
     let sent = false;
     for (const [client, connection] of this.#eventClients) {
@@ -1297,6 +1334,10 @@ export class TeamApiServer {
         this.#checkRate(request, user.email);
         return this.#json(response, 200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
       }
+
+      // A paired runner dials out with its runner token, not a member token: its routes run above
+      // the member gate and never reach a member route. Anything they do not answer falls through.
+      if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled") return;
 
       // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
       // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
