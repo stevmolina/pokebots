@@ -1,7 +1,7 @@
 # Privacy
 
-OpenBot is local-first, but it is not offline-only. Agent workspaces, conversations, attachments,
-browser data, and team data stay on the computer that runs OpenBot. One exception is the
+Pokebots is local-first, but it is not offline-only. Agent workspaces, conversations, attachments,
+browser data, and team data stay on the computer that runs Pokebots. One exception is the
 encrypted copy that the signed-in mobile app keeps of what it shows (see the mobile section below).
 If you [pair two private servers](docs/independent-threads.md), they share the selected
 agent profiles, skill instructions, memory and independent thread directory directly.
