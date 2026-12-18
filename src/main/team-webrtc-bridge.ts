@@ -20,7 +20,7 @@ import {
 } from "./device-peer-log";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 
-export type TeamWebRtcChannel = "rpc" | "rpc-bulk" | "events" | "files" | "desktop";
+export type TeamWebRtcChannel = "rpc" | "events" | "files" | "desktop";
 
 interface TeamWebRtcBridgeEvents {
   accountProfileChanged: [peerId: string];
@@ -53,10 +53,6 @@ interface TeamWebRtcBridgeEvents {
   pathLost: [peerId: string];
   pathRestored: [peerId: string];
   data: [peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer];
-  /** The optional `rpc-bulk-v1` channel of a peer opened. It is not part of `connected`. */
-  rpcBulkOpen: [peerId: string];
-  /** The optional `rpc-bulk-v1` channel of a peer closed. The connection can still be up. */
-  rpcBulkClosed: [peerId: string];
   /** The optional `browser-egress-v1` channel of a peer opened. It is not part of `connected`. */
   egressOpen: [peerId: string];
   /** The egress channel of a peer closed. The connection can still be up. */
@@ -98,7 +94,7 @@ const bridgeMessageSchema = z
     commandId: z.string().optional(),
     peerId: z.string().optional(),
     hostId: z.string().optional(),
-    channel: z.enum(["rpc", "rpc-bulk", "events", "files", "desktop"]).optional(),
+    channel: z.enum(["rpc", "events", "files", "desktop"]).optional(),
     data: z.union([z.string(), z.instanceof(ArrayBuffer)]).optional(),
     path: z.enum(["p2p", "relay"]).optional(),
     code: z.string().optional(),
@@ -498,8 +494,6 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       this.emit("iceServers", message.peerId, structuredClone(message.iceServers));
     } else if (message.type === "data" && message.channel && message.data !== undefined)
       this.emit("data", message.peerId, message.channel, message.data);
-    else if (message.type === "rpc-bulk-open") this.emit("rpcBulkOpen", message.peerId);
-    else if (message.type === "rpc-bulk-closed") this.emit("rpcBulkClosed", message.peerId);
     else if (message.type === "egress-open") this.emit("egressOpen", message.peerId);
     else if (message.type === "egress-closed") this.emit("egressClosed", message.peerId);
     else if (message.type === "egress-data" && message.data !== undefined)

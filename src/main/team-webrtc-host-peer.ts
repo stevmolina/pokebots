@@ -139,7 +139,7 @@ import {
 } from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import type { TeamStore } from "./team-store";
-import type { TeamWebRtcBridge, TeamWebRtcChannel } from "./team-webrtc-bridge";
+import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
@@ -421,14 +421,13 @@ export class TeamWebRtcHostPeer {
     this.#sessionExpirationTimer.unref?.();
   }
 
-  readonly #onData = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer): void => {
+  readonly #onData = (
+    peerId: string,
+    channel: "rpc" | "events" | "files" | "desktop",
+    data: string | ArrayBuffer,
+  ): void => {
     if (peerId !== this.#peerId) return;
-    const authFrame =
-      (channel === "rpc" || channel === "rpc-bulk") && isString(data) ? authenticationFrame(data) : null;
-    if (channel === "rpc-bulk" && authFrame) {
-      this.#dispatch(this.#failProtocol(peerId));
-      return;
-    }
+    const authFrame = channel === "rpc" && isString(data) ? authenticationFrame(data) : null;
     if (authFrame?.type === "auth-init") {
       const check: { step: DevicePeerAuthStep } = { step: "overlapping-init" };
       this.#dispatch(
@@ -461,13 +460,12 @@ export class TeamWebRtcHostPeer {
       return;
     }
     if (!isString(data)) {
-      if (channel === "rpc" || channel === "rpc-bulk" || channel === "events")
-        this.#dispatch(this.#failProtocol(peerId));
+      if (channel === "rpc" || channel === "events") this.#dispatch(this.#failProtocol(peerId));
       return;
     }
-    if (channel === "rpc" || channel === "rpc-bulk") {
+    if (channel === "rpc") {
       this.#keepCapabilityList(data);
-      this.#dispatch(this.#handleRpc(data, channel).pipe(Effect.catchCause(() => this.#failProtocol(peerId))));
+      this.#dispatch(this.#handleRpc(data).pipe(Effect.catchCause(() => this.#failProtocol(peerId))));
     } else if (channel === "events")
       this.#dispatch(this.#handleEventControl(data).pipe(Effect.catchCause(() => this.#failProtocol(peerId))));
   };
@@ -655,7 +653,6 @@ export class TeamWebRtcHostPeer {
   readonly #handleRpc = Effect.fn("TeamHostPeer.handleRpc")(function* (
     this: TeamWebRtcHostPeer,
     data: string,
-    channel: "rpc" | "rpc-bulk" = "rpc",
   ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
     if (this.#sessionReady) yield* Deferred.await(this.#sessionReady);
     if (this.#sessionPreparation) yield* Deferred.await(this.#sessionPreparation);
@@ -672,7 +669,7 @@ export class TeamWebRtcHostPeer {
     });
     const cached = this.#responses.get(request.requestId);
     if (cached) {
-      yield* this.#sendRpcResponse(peerId, channel, cached);
+      yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", cached));
       return;
     }
     const sessionId = this.#localSessionId;
@@ -731,24 +728,7 @@ export class TeamWebRtcHostPeer {
     }
     const response = yield* Fiber.join(responseOperation);
     if (this.#peerId !== peerId || this.#localSessionId !== sessionId) return;
-    yield* this.#sendRpcResponse(peerId, channel, response);
-  });
-
-  readonly #sendRpcResponse = Effect.fn("TeamHostPeer.sendRpcResponse")(function* (
-    this: TeamWebRtcHostPeer,
-    peerId: string,
-    channel: "rpc" | "rpc-bulk",
-    payload: string,
-  ): Effect.fn.Return<void, RemoteWorkflowError, HostPeerTransport> {
-    if (channel === "rpc") {
-      yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", payload));
-      return;
-    }
-    // `rpc-bulk` is optional: losing it mid-flight falls back to `rpc` without dropping the peer.
-    yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc-bulk", payload)).pipe(
-      Effect.catch(() => HostPeerTransport.use((transport) => transport.send(peerId, "rpc", payload))),
-      Effect.ignore,
-    );
+    yield* HostPeerTransport.use((transport) => transport.send(peerId, "rpc", response));
   });
 
   readonly #createRpcResponse = Effect.fn("TeamHostPeer.createRpcResponse")(function* (
