@@ -1,5 +1,60 @@
 import { RENDERER_TIMING_LIMITS } from "@pokebots/contracts/ipc";
+import { createOpenBotLogger } from "@pokebots/logging";
+import {
+  evaluateSlowUiAction,
+  type SlowUiActionInput,
+  toSlowUiLogData,
+  waitForNextPaint,
+} from "@pokebots/team-client/slow-call-timing";
 import { appPort } from "./app-port";
+
+const slowUiLogger = createOpenBotLogger("slow-call");
+const pendingUiActionStarts = new Map<string, number>();
+
+/** Records the click/start timestamp (`performance.now()`) of a pending UI action without storing any IDs. */
+export function markUiActionStart(action: string): number {
+  const startedAt = performance.now();
+  pendingActionWrite(action, startedAt);
+  return startedAt;
+}
+
+function pendingActionWrite(action: string, startedAt: number): void {
+  pendingUiActionStarts.set(action, startedAt);
+}
+
+/** Consumes and returns the click/start timestamp of a pending UI action, if present. */
+export function takeUiActionStart(action: string): number | null {
+  const startedAt = pendingUiActionStarts.get(action);
+  if (startedAt === undefined) return null;
+  pendingUiActionStarts.delete(action);
+  return startedAt;
+}
+
+/** Logs a slow UI action breakdown when total duration exceeds the threshold. */
+export function reportSlowUiAction(input: SlowUiActionInput): void {
+  const report = evaluateSlowUiAction(input);
+  if (!report) return;
+  slowUiLogger.warn("Slow UI action", toSlowUiLogData(report));
+}
+
+/** Waits for the next visible animation frame and logs if click-to-paint exceeds the slow-UI threshold. */
+export function measureUiClickToPaint(
+  action: string,
+  startedAt: number,
+  dataMs?: number | null,
+  stagesMs?: Record<string, number>,
+): void {
+  void waitForNextPaint().then((paintMs) => {
+    const totalMs = performance.now() - startedAt;
+    reportSlowUiAction({
+      action,
+      totalMs,
+      dataMs: dataMs ?? Math.max(0, totalMs - paintMs),
+      paintMs,
+      stagesMs,
+    });
+  });
+}
 
 /** Tasks longer than this count. The browser reports tasks from 50 ms. */
 const LONG_TASK_MS = 200;
