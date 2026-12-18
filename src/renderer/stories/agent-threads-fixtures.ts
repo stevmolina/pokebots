@@ -415,3 +415,31 @@ export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
     ],
   },
 };
+
+export function workerOptions(plans: boolean): MockOpenBotOptions {
+  const workers = ["Headroom", "Notch Tasks"].map((title, i) =>
+    thread(`worker-${i}`, title, new Date(Date.now() - (i ? 9 : 14) * 60000).toISOString(), {
+      state: "running",
+      origin: "agent",
+      activeTurnId: `run-${i}`,
+      outcome: null,
+      progress: i ? "Checking the app signature" : "Testing the menu bar",
+      worker: {
+        parentAgentId: AGENT_ID,
+        parentThreadId: PRICING.threadId,
+        step: plans ? 3 - i : 0,
+        total: plans ? 4 : 0,
+      },
+    }),
+  );
+  return {
+    ...THREAD_OPTIONS,
+    tasks: { [AGENT_ID]: [...workers, ...THREADS] },
+    taskConversations: {
+      ...THREAD_OPTIONS.taskConversations,
+      ...Object.fromEntries(
+        workers.map((task) => [task.id, snapshot(task, [message(task.id, "user", task.title, task.createdAt)])]),
+      ),
+    },
+  };
+}

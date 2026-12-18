@@ -30,6 +30,12 @@ import {
   withAgentThreadRuntimes,
 } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
+import {
+  AGENT_WORKERS_CAPABILITY,
+  AGENT_WORKERS_ROUTES,
+  isAgentWorkers,
+  withAgentWorkers,
+} from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
@@ -100,6 +106,7 @@ function webAgentTasksPort(
   request: () => TeamApiRequest,
   branchable: () => boolean,
   queued: () => boolean,
+  workers: () => boolean,
   requested: () => boolean,
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
@@ -126,7 +133,7 @@ function webAgentTasksPort(
   return {
     listTasks: async (agentId) => {
       // An effect callback can ask for the list: the capabilities are input here, not dependencies.
-      const snapshot = await run((host) =>
+      let snapshot = await run((host) =>
         untrack(branchable)
           ? Effect.gen(function* () {
               const tasks = yield* listAgentTasks(host, agentId);
@@ -134,6 +141,13 @@ function webAgentTasksPort(
             })
           : listAgentTasks(host, agentId),
       );
+      if (untrack(workers) && snapshot.tasks.some((task) => task.activeTurnId && task.origin === "agent"))
+        snapshot = withAgentWorkers(
+          snapshot,
+          await request()("POST", AGENT_WORKERS_ROUTES.list, guardedDecoder(isAgentWorkers, "worker response"), {
+            agentId,
+          }),
+        );
       const withRequests = untrack(requested)
         ? withAgentThreadRequests(
             snapshot,
@@ -213,6 +227,7 @@ export function createWebAgentThreads(options: {
     options.request,
     branchable,
     queued,
+    () => workspace.state.capabilities.includes(AGENT_WORKERS_CAPABILITY),
     requested,
     queueOnlySupported,
     runtimeSettable,

@@ -259,3 +259,41 @@ it.each(["queued", "starting"] as const)(
     expect(store.task(busy.taskId)?.closedAt).toBeNull();
   },
 );
+
+it("links only the live launch turn to the exact calling thread and reports its real plan", async () => {
+  const { tasks, mailbox, conversation } = await fixture();
+  const request = { threadId: "parent-side", turnId: "parent-turn", messageId: "request", requesterIds: [] };
+  await runCauseEffect(tasks.launch(call(request.threadId), "chief", { brief: "Check the links" }, request));
+  const task = tasks.snapshot("chief").tasks[0];
+  if (!task) throw new Error("Missing launched task");
+  expect(task.worker).toBeNull();
+  const delivery = mailbox.launchedTaskDelivery(task.id)?.delivery;
+  if (!delivery) throw new Error("Missing launch delivery");
+  await runCauseEffect(mailbox.markStarting(delivery.id));
+  await runCauseEffect(mailbox.markRunning(delivery.id, "child"));
+  const live = conversation.ensureSnapshot("chief", task.threadId);
+  live.activeTurnId = "child";
+  const worker = () => tasks.snapshot("chief").tasks[0]?.worker;
+  expect(worker()).toEqual({ parentAgentId: "chief", parentThreadId: "parent-side", step: 0, total: 0 });
+  live.messages.push({
+    id: "plan",
+    author: "assistant",
+    source: "assistant",
+    turnId: "child",
+    createdAt: task.createdAt,
+    text: "Plan",
+    status: "completed",
+    plan: {
+      explanation: null,
+      steps: [
+        { id: "a", text: "Read", status: "completed" },
+        { id: "b", text: "Test", status: "inProgress" },
+      ],
+    },
+  });
+  expect(worker()).toMatchObject({ step: 2, total: 2 });
+  live.activeTurnId = null;
+  expect(worker()).toBeNull();
+  live.activeTurnId = "later-user-turn";
+  expect(worker()).toBeNull();
+});

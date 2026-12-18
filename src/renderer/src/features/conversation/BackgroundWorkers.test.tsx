@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-function makeWorker(id: string, title: string, state: "running" | "queued" = "running"): BackgroundWorker {
+function makeWorker(id: string, title: string, state: "running" = "running"): BackgroundWorker {
   return {
     id,
     agent: undefined,
@@ -14,68 +14,28 @@ function makeWorker(id: string, title: string, state: "running" | "queued" = "ru
   };
 }
 
-describe("BackgroundWorkers divider pill toggle", () => {
-  it("renders no toggle pill when only one session is active", () => {
-    render(() => <BackgroundWorkers items={[makeWorker("w1", "Only session")]} />);
-    expect(screen.queryByRole("button", { name: /active session/i })).toBeNull();
-    expect(screen.getByRole("button", { name: /Only session/i })).toBeTruthy();
+describe("Background workers", () => {
+  it("shows only known steps, collapses and opens the selected task", async () => {
+    const first = { ...makeWorker("a", "Alpha"), activity: "Testing", step: 2, total: 4 };
+    const second = makeWorker("b", "Beta");
+    render(() => <BackgroundWorkers items={[first, second]} />);
+    const header = screen.getByRole("button", { name: /2 sub-agents/ });
+    expect(screen.getAllByText(/Step /)).toHaveLength(1);
+    expect(screen.getByText("Step 2 of 4")).toBeTruthy();
+    fireEvent.click(header);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Testing/ })).toBeNull());
+    fireEvent.click(header);
+    fireEvent.click(await screen.findByRole("button", { name: /Beta/ }));
+    expect(second.onOpen).toHaveBeenCalledOnce();
+    expect(first.onOpen).not.toHaveBeenCalled();
   });
-
-  it("starts collapsed when multiple sessions are active and toggles on click", async () => {
-    const items = [
-      makeWorker("w1", "Order active sessions first"),
-      makeWorker("w2", "Minimalist toggle mockups"),
-      makeWorker("w3", "Send agent messages into side threads"),
-    ];
-    render(() => <BackgroundWorkers items={items} />);
-
-    const toggle = screen.getByRole("button", { name: "Show all 3 active sessions" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).toContain("3 running");
-
-    fireEvent.click(toggle);
-
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-      expect(toggle.getAttribute("aria-label")).toBe("Collapse to one active session");
-    });
-
-    fireEvent.click(toggle);
-
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(toggle.getAttribute("aria-label")).toBe("Show all 3 active sessions");
-    });
-  });
-
-  it("labels the pill as queued when all active sessions are queued", () => {
-    const items = [makeWorker("w1", "Queued task 1", "queued"), makeWorker("w2", "Queued task 2", "queued")];
-    render(() => <BackgroundWorkers items={items} />);
-
-    const toggle = screen.getByRole("button", { name: "Show all 2 active sessions" });
-    expect(toggle.textContent).toContain("2 queued");
-  });
-
-  it("resets back to collapsed after dropping to one session and growing again", async () => {
-    const initial = [makeWorker("w1", "Session 1"), makeWorker("w2", "Session 2")];
-    const [items, setItems] = createSignal(initial);
+  it("clears on finish and expands for a new conversation", async () => {
+    const [items, setItems] = createSignal([makeWorker("a", "Alpha")]);
     render(() => <BackgroundWorkers items={items()} />);
-
-    const toggle = screen.getByRole("button", { name: "Show all 2 active sessions" });
-    fireEvent.click(toggle);
-    await waitFor(() => {
-      expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    });
-
-    setItems([makeWorker("w1", "Session 1")]);
-    await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /active session/i })).toBeNull();
-    });
-
-    setItems([makeWorker("w1", "Session 1"), makeWorker("w2", "Session 2"), makeWorker("w3", "Session 3")]);
-    await waitFor(() => {
-      const reappeared = screen.getByRole("button", { name: "Show all 3 active sessions" });
-      expect(reappeared.getAttribute("aria-expanded")).toBe("false");
-    });
+    fireEvent.click(screen.getByRole("button", { name: /1 sub-agent/ }));
+    setItems([makeWorker("b", "Beta")]);
+    expect(await screen.findByRole("button", { name: /Beta/ })).toBeTruthy();
+    setItems([]);
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
   });
 });

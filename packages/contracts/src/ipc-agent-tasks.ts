@@ -143,6 +143,8 @@ export interface UpdateAgentTaskRuntimeInput extends AgentTaskInput {
  * optional `agent-tasks-v1` capability, in the frozen bounds of `team-protocol/agent-tasks-v1.ts`.
  */
 export interface AgentTask {
+  /** Only the original start_agent_task delivery, while running. */
+  worker?: { parentAgentId: string; parentThreadId: string; step: number; total: number } | null;
   id: string;
   agentId: string;
   threadId: string;
@@ -349,6 +351,12 @@ export function isAgentTask(value: unknown): value is AgentTask {
     isIdentifier(value.id) &&
     isIdentifier(value.agentId) &&
     isIdentifier(value.threadId) &&
+    (value.worker == null ||
+      (isDynamicRecord(value.worker) &&
+        isIdentifier(value.worker.parentAgentId) &&
+        isIdentifier(value.worker.parentThreadId) &&
+        Number.isSafeInteger(value.worker.step) &&
+        Number.isSafeInteger(value.worker.total))) &&
     (value.origin === "user" || value.origin === "agent") &&
     isBoundedString(value.title, INPUT_LIMITS.agentTaskTitle) &&
     isOneOf(AGENT_TASK_STATES, value.state) &&

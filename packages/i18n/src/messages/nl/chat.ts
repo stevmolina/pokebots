@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "Stap {current} van {total}",
   "chat.workers.running": "Actief",
   "chat.workers.queued": "In wachtrij",
   "chat.workers.runningCount": "{count} actief",

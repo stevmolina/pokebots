@@ -1,6 +1,7 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("chat", {
+  "chat.workers.step": "Step {current} of {total}",
   "chat.workers.running": "Running",
   "chat.workers.queued": "Queued",
   "chat.workers.runningCount": "{count} running",
@@ -84,7 +85,7 @@ export const messages = defineMessages("chat", {
   "chat.taskList.state.done": "Done",
   "chat.taskList.stopped": "Stopped",
   "chat.subagents.label": "Subagents",
-  "chat.subagents.running": { one: "Running {count} subagent", other: "Running {count} subagents" },
+  "chat.subagents.running": { one: "Working with {count} sub-agent", other: "Working with {count} sub-agents" },
   "chat.subagents.ran": { one: "Ran {count} subagent", other: "Ran {count} subagents" },
   "chat.subagents.progress": "{finished} of {total}",
   "chat.subagents.progressLabel": "Subagents finished",
