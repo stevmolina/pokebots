@@ -9,6 +9,17 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect, Schema } from "effect";
 import { base64ToBytes } from "./base64";
 
+/** A chunk the wire can send. Copies only when the bytes do not already own their buffer. */
+function frameBuffer(chunk: Uint8Array): ArrayBuffer {
+  const buffer = chunk.buffer;
+  if (chunk.byteOffset === 0 && chunk.byteLength === buffer.byteLength && buffer instanceof ArrayBuffer) {
+    return buffer;
+  }
+  const copy = new Uint8Array(chunk.byteLength);
+  copy.set(chunk);
+  return copy.buffer;
+}
+
 export class FileTransferError extends Schema.TaggedError<FileTransferError>()("FileTransferError", {
   message: Schema.String,
 }) {}
@@ -27,8 +38,10 @@ export const MOBILE_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export type RemoteFileUpload = {
   name: string;
   mimeType: string;
-  /** The file bytes. Empty when `file` gives the bytes. */
+  /** The file bytes as Base64. Empty when `bytes` or `file` gives the bytes. */
   base64: string;
+  /** Raw file bytes when caller and sender share a JS runtime (avoids base64 encode + decode). */
+  bytes?: Uint8Array<ArrayBuffer>;
   /** A larger cap for one kind of upload, such as an agent export. The host's file limit still applies. */
   maxBytes?: number;
   /**
@@ -119,9 +132,9 @@ export function createRemoteFileSender<E, R>(
           const chunk = encodeTeamProtocolV2FileChunk({
             transferId,
             offset,
-            bytes: part.slice(index, index + CHUNK_BYTES),
+            bytes: part.subarray(index, index + CHUNK_BYTES),
           });
-          yield* sendFrame(new Uint8Array(chunk).buffer);
+          yield* sendFrame(frameBuffer(chunk));
           onProgress?.(Math.min(offset + CHUNK_BYTES, source.size), source.size);
         }
       }
@@ -159,6 +172,15 @@ export function createRemoteFileSender<E, R>(
       };
     }
     const maxBytes = Math.min(input.maxBytes ?? MOBILE_ATTACHMENT_BYTES, TEAM_PROTOCOL_V2_MAX_FILE_BYTES);
+    if (input.bytes) {
+      if (input.bytes.byteLength > maxBytes) return yield* tooLarge();
+      const raw = input.bytes;
+      return {
+        size: raw.byteLength,
+        sha256: yield* Effect.promise(() => sha256Hex(raw)),
+        read: (offset: number, length: number) => Effect.succeed(raw.subarray(offset, offset + length)),
+      };
+    }
     if (input.base64.length > Math.ceil(maxBytes / 3) * 4) return yield* tooLarge();
     const bytes = yield* Effect.try({ try: () => base64ToBytes(input.base64), catch: fileTransferError });
     if (bytes.length > maxBytes) return yield* tooLarge();

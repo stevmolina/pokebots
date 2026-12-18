@@ -251,7 +251,12 @@ export class RemoteServerClient {
               "Content-Disposition",
               `attachment; filename*=UTF-8''${encodeURIComponent(response.file.name)}`,
             );
-            return new Response(Buffer.from(response.file.bytes), { status: response.status, headers });
+            const { bytes } = response.file;
+            const body =
+              bytes.buffer instanceof ArrayBuffer
+                ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+                : Buffer.from(bytes);
+            return new Response(body, { status: response.status, headers });
           }
           headers.set("Content-Type", "application/json");
           return new Response(response.status === 204 ? null : JSON.stringify(response.body), {

@@ -8,8 +8,10 @@ import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/A
 import { createSignal } from "solid-js";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
-/** An image above this size keeps its file icon: a thumbnail must not cost a large download. */
+/** An image above this size keeps its file icon when no host preview is available. */
 const WEB_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+/** Largest source image that can request a small host preview (`attachment-preview-v1`). */
+const WEB_PREVIEW_SOURCE_BYTES = 40 * 1024 * 1024;
 /**
  * The image that the user asked an agent to make. Above this size, the download and the base64 decode
  * stop the page for too long: about 0.5 s for 15 MB and 1 s for 30 MB.
@@ -18,8 +20,12 @@ const WEB_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
 /** The chat holds each shown file in memory, so a larger file keeps its card and downloads on a click. */
 const WEB_MEDIA_BYTES = MOBILE_ATTACHMENT_BYTES;
 const CACHE_BYTES = 64 * 1024 * 1024;
-/** The chat shares the host connection, so only a few files download at the same time. */
+/** The chat shares the host connection, so only a few full files download at the same time. */
 const CONCURRENT_DOWNLOADS = 2;
+/** Small image previews (30-150 KB) can download in parallel without filling the WebRTC buffer. */
+const CONCURRENT_PREVIEW_DOWNLOADS = 6;
+
+const PREVIEWABLE_IMAGE_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]);
 
 /**
  * The only types that get an object URL. A blob URL has the origin of the app, so a type that a
@@ -71,6 +77,8 @@ interface Entry {
   bytes: number;
   /** A `data:` URL has nothing to revoke. */
   object: boolean;
+  /** True when the entry holds a resized preview copy rather than the full original file. */
+  preview: boolean;
 }
 
 /**
@@ -78,12 +86,13 @@ interface Entry {
  * `previewUrl`, so each file is read through the host connection when the chat shows it.
  */
 export function createWebAttachmentMedia(
-  remote: Pick<WebWorkspaceRuntime, "download">,
+  remote: Pick<WebWorkspaceRuntime, "download"> & Partial<Pick<WebWorkspaceRuntime, "downloadPreview">>,
   hostId: () => string,
   urls: { create(blob: Blob): string; revoke(url: string): void } = {
     create: (blob) => URL.createObjectURL(blob),
     revoke: (url) => URL.revokeObjectURL(url),
   },
+  supportsPreview?: () => boolean,
 ): WebAttachmentMedia {
   // Insertion order is the use order: the first entry is the least recently used.
   const entries = new Map<string, Entry>();
@@ -93,7 +102,9 @@ export function createWebAttachmentMedia(
   const loading = new Map<string, Promise<boolean>>();
   const htmlLoading = new Map<string, Promise<string | null>>();
   const waiting: (() => void)[] = [];
+  const previewWaiting: (() => void)[] = [];
   let active = 0;
+  let activePreviews = 0;
   let cachedHost = "";
   let total = 0;
   let htmlTotal = 0;
@@ -126,6 +137,12 @@ export function createWebAttachmentMedia(
     return host;
   };
   const store = (key: string, entry: Entry) => {
+    const previous = entries.get(key);
+    if (previous) {
+      entries.delete(key);
+      total -= previous.bytes;
+      if (previous.object) urls.revoke(previous.url);
+    }
     entries.set(key, entry);
     total += entry.bytes;
     for (const [oldKey, old] of entries) {
@@ -144,10 +161,24 @@ export function createWebAttachmentMedia(
     active -= 1;
     waiting.shift()?.();
   };
+  const previewSlot = async () => {
+    if (activePreviews >= CONCURRENT_PREVIEW_DOWNLOADS)
+      await new Promise<void>((resolve) => previewWaiting.push(resolve));
+    activePreviews += 1;
+  };
+  const releasePreview = () => {
+    activePreviews -= 1;
+    previewWaiting.shift()?.();
+  };
 
-  const entryFor = (attachment: AttachmentSummary, type: string, bytes: Uint8Array<ArrayBuffer>): Entry => {
+  const entryFor = (
+    attachment: AttachmentSummary,
+    type: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    preview = false,
+  ): Entry => {
     const blob = new Blob([bytes], { type });
-    const base = { name: attachment.name, blob, bytes: bytes.byteLength };
+    const base = { name: attachment.name, blob, bytes: bytes.byteLength, preview };
     return type === SVG_TYPE
       ? { ...base, url: `data:${SVG_TYPE};base64,${bytesToBase64(bytes)}`, object: false }
       : { ...base, url: urls.create(blob), object: true };
@@ -155,16 +186,45 @@ export function createWebAttachmentMedia(
   /** The largest file of this type that the chat holds. */
   const limitFor = (type: string, size: "thumbnail" | "generated") =>
     playableMediaKind(type) ? WEB_MEDIA_BYTES : size === "generated" ? WEB_GENERATED_IMAGE_BYTES : WEB_THUMBNAIL_BYTES;
+  const canUsePreview = (type: string, size: "thumbnail" | "generated") =>
+    size === "thumbnail" &&
+    Boolean(remote.downloadPreview) &&
+    supportsPreview?.() === true &&
+    PREVIEWABLE_IMAGE_TYPES.has(type);
 
-  async function download(attachment: AttachmentSummary, type: string, limit: number, key: string) {
+  async function download(
+    attachment: AttachmentSummary,
+    type: string,
+    limit: number,
+    key: string,
+    usePreview: boolean,
+  ) {
     const started = generation;
+    if (usePreview && remote.downloadPreview) {
+      await previewSlot();
+      try {
+        if (generation !== started) return false;
+        const previewFile = await remote.downloadPreview(attachment.id);
+        const bytes = base64ToBytes(previewFile.base64);
+        const previewType = previewFile.mimeType.split(";", 1)[0]?.trim().toLowerCase() || type;
+        if (bytes.byteLength <= WEB_THUMBNAIL_BYTES && MEDIA_TYPES.has(previewType) && generation === started) {
+          store(key, entryFor(attachment, previewType, bytes, true));
+          return true;
+        }
+      } catch {
+        // Fall through to full download when the host has no small copy and the original fits.
+      } finally {
+        releasePreview();
+      }
+      if (attachment.size > limit || generation !== started) return false;
+    }
     await slot();
     try {
       if (generation !== started) return false;
       const file = await remote.download(attachment.id);
       const bytes = base64ToBytes(file.base64);
       if (bytes.byteLength > limit || generation !== started) return false;
-      store(key, entryFor(attachment, type, bytes));
+      store(key, entryFor(attachment, type, bytes, false));
       return true;
     } catch {
       // The card keeps its icon and its download button.
@@ -209,7 +269,9 @@ export function createWebAttachmentMedia(
   }
 
   return {
-    thumbnailLimit: WEB_THUMBNAIL_BYTES,
+    get thumbnailLimit() {
+      return remote.downloadPreview && supportsPreview?.() === true ? WEB_PREVIEW_SOURCE_BYTES : WEB_THUMBNAIL_BYTES;
+    },
     generatedImageLimit: WEB_GENERATED_IMAGE_BYTES,
     mediaLimit: WEB_MEDIA_BYTES,
     url: (id) => (disposed ? undefined : shown().get(`${hostId()}:${id}`)),
@@ -252,8 +314,10 @@ export function createWebAttachmentMedia(
       const type = mediaType(attachment);
       if (!type) return Promise.resolve(false);
       const limit = limitFor(type, size);
-      if (attachment.size > limit) return Promise.resolve(false);
-      const job = download(attachment, type, limit, key).finally(() => {
+      const usePreview = canUsePreview(type, size);
+      const maxSourceSize = usePreview ? WEB_PREVIEW_SOURCE_BYTES : limit;
+      if (attachment.size > maxSourceSize) return Promise.resolve(false);
+      const job = download(attachment, type, limit, key, usePreview).finally(() => {
         if (loading.get(key) === job) loading.delete(key);
       });
       loading.set(key, job);
@@ -265,7 +329,8 @@ export function createWebAttachmentMedia(
       const running = loading.get(key);
       if (running && !(await running)) return null;
       const entry = entries.get(key);
-      if (entry) return { name: entry.name, blob: entry.blob };
+      // Only return full-resolution files here; resized previews must not replace a real download.
+      if (entry && !entry.preview) return { name: entry.name, blob: entry.blob };
       const runningHtml = htmlLoading.get(key);
       if (runningHtml) await runningHtml;
       const htmlEntry = htmlEntries.get(key);
@@ -275,9 +340,16 @@ export function createWebAttachmentMedia(
       if (disposed) return;
       const key = `${currentHost()}:${attachment.id}`;
       const type = mediaType(attachment);
-      // A running load stores the same file itself.
-      if (!type || entries.has(key) || loading.has(key) || bytes.byteLength > limitFor(type, "generated")) return;
-      store(key, entryFor(attachment, type, bytes));
+      // Replace any resized preview with the full bytes, while leaving an existing full copy alone.
+      const existing = entries.get(key);
+      if (
+        !type ||
+        (existing && !existing.preview) ||
+        loading.has(key) ||
+        bytes.byteLength > limitFor(type, "generated")
+      )
+        return;
+      store(key, entryFor(attachment, type, bytes, false));
     },
     dispose() {
       disposed = true;

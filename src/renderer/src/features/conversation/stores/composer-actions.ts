@@ -89,7 +89,8 @@ async function pasteThumbnail(blob: Blob): Promise<string | null> {
       const context = canvas.getContext("2d");
       if (!context) return null;
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL("image/png");
+      const webp = canvas.toDataURL("image/webp", 0.8);
+      return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
     } finally {
       bitmap.close();
     }
@@ -113,7 +114,7 @@ async function readPastePreviews(files: readonly File[], draftKey: string): Prom
     files.map(async (file) => {
       const type = rasterImageMimeType(file.name);
       if (!type) return null;
-      const blob = new Blob([file], { type });
+      const blob = file.type === type ? file : new Blob([file], { type });
       const url = (await pasteThumbnail(blob)) ?? (await readDataUrl(blob));
       return url ? { id: crypto.randomUUID(), draftKey, name: file.name, url } : null;
     }),
@@ -127,19 +128,26 @@ type SetPastePreviews = (update: (current: readonly PastePreview[]) => readonly 
  * Shows the local previews of a paste that imports for longer than `PASTE_PREVIEW_DELAY_MS`.
  * `onAccepted` starts it when the files pass the limits; `stop` removes the previews.
  */
-export function pastePreviewTracker(draftKey: string, setPastePreviews: SetPastePreviews) {
+export function pastePreviewTracker(
+  draftKey: string,
+  setPastePreviews: SetPastePreviews,
+  /** Show the local preview immediately (e.g. remote server uploads, which always take >150 ms). */
+  immediate = false,
+) {
   let importing = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ids = new Set<string>();
+  const publish = (files: readonly File[]) => {
+    void readPastePreviews(files, draftKey).then((ready) => {
+      if (!importing || ready.length === 0) return;
+      for (const preview of ready) ids.add(preview.id);
+      setPastePreviews((current) => [...current, ...ready]);
+    });
+  };
   return {
     onAccepted(files: readonly File[]): void {
-      timer = setTimeout(() => {
-        void readPastePreviews(files, draftKey).then((ready) => {
-          if (!importing || ready.length === 0) return;
-          for (const preview of ready) ids.add(preview.id);
-          setPastePreviews((current) => [...current, ...ready]);
-        });
-      }, PASTE_PREVIEW_DELAY_MS);
+      if (immediate) publish(files);
+      else timer = setTimeout(() => publish(files), PASTE_PREVIEW_DELAY_MS);
     },
     stop(): void {
       importing = false;
@@ -390,7 +398,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.attachmentImports.set(requestId, target);
     deps.syncAttachmentImports();
     deps.clearConversationError(target);
-    const previews = pastePreviewTracker(key, deps.setPastePreviews);
+    const previews = pastePreviewTracker(key, deps.setPastePreviews, target.serverId !== LOCAL_SERVER_ID);
     try {
       const imported = await importPastedFiles(
         files,
