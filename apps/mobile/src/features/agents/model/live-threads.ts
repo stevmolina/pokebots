@@ -1,5 +1,6 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
+import type { ThreadStatus } from "@/features/workspace/model/thread-status";
 
 /** The live threads that show under an agent row before the "Show N more" pill, as on desktop. */
 const LIVE_THREAD_LIMIT = 3;
@@ -10,6 +11,7 @@ export type LiveThreadState =
   | { kind: "working" }
   | { kind: "queued" }
   | { kind: "awaiting" }
+  | { kind: "reopened" }
   | { kind: "unread" };
 
 export interface LiveThread {
@@ -34,12 +36,15 @@ export function liveThreadState(
   task: AgentTask,
   wait: MobileAgentWaitReason | undefined,
   unread: number,
+  status?: ThreadStatus,
 ): LiveThreadState | null {
   if (task.state === "closed") return null;
   if (wait) return { kind: "waiting", reason: wait };
   if (task.state === "running") return { kind: "working" };
   if (task.state === "queued") return { kind: "queued" };
   if ((task.awaitedReplies?.length ?? 0) > 0) return { kind: "awaiting" };
+  if (status === "settled") return null;
+  if (status === "reopened" && !unread) return { kind: "reopened" };
   return unread > 0 ? { kind: "unread" } : null;
 }
 

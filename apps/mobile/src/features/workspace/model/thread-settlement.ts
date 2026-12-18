@@ -8,6 +8,7 @@ import {
 import { useMemo } from "react";
 import { create } from "zustand";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
+import { threadStatusIndex } from "./thread-status";
 
 interface ThreadSettlementStoreState {
   /** The states that each host gave last, by server id. Only servers with `thread-settlement-v1` have one. */
@@ -105,25 +106,17 @@ export function useEffectiveSnoozes(local: Readonly<Record<string, number>>): Re
   return useMemo(() => effectiveSnoozes(local, byServer), [local, byServer]);
 }
 
-/**
- * The agents, as `<server id>:<agent id>`, whose main chat the host settled for the user. Such an agent
- * leaves "Done" for its main chat, also when it was settled on another device without a read.
- */
-export function useSettledMainChats(): ReadonlySet<string> {
+// Every visible row uses this index. Build it once per immutable store snapshot.
+const indexes = new WeakMap<ThreadSettlementStoreState["byServer"], ReturnType<typeof threadStatusIndex>>();
+
+/** The host wakes a settled chat on new activity. Never compare its clock to the phone's. */
+export function useThreadStatus() {
   const byServer = useThreadSettlement((state) => state.byServer);
-  return useMemo(
-    () =>
-      new Set(
-        Object.entries(byServer).flatMap(([serverId, snapshot]) =>
-          snapshot.threads.flatMap((state) =>
-            state.threadId === THREAD_SETTLEMENT_MAIN_THREAD_ID && state.settledAt !== undefined
-              ? [snoozeKey(serverId, state.agentId)]
-              : [],
-          ),
-        ),
-      ),
-    [byServer],
-  );
+  const cached = indexes.get(byServer);
+  if (cached) return cached;
+  const index = threadStatusIndex(byServer);
+  indexes.set(byServer, index);
+  return index;
 }
 
 /** The changes that this phone's snoozes of a server become, the first time its host keeps the states. */

@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentMachineRow } from "@/features/agents/components/agent-list-row";
 import { useSettle } from "@/features/agents/components/agent-settle";
 import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
-import { useAllThreadUnreadAgentIds } from "@/features/chat/components/use-agent-thread-reads";
+import { useDoneThreadAgentIds } from "@/features/chat/components/use-agent-thread-reads";
 import { CalmGroupLabel } from "@/features/design-preview/components/calm-home";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
@@ -31,7 +31,8 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
-import { useEffectiveSnoozes, useSettledMainChats } from "@/features/workspace/model/thread-settlement";
+import { useEffectiveSnoozes, useThreadStatus } from "@/features/workspace/model/thread-settlement";
+import { inDone } from "@/features/workspace/model/thread-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
@@ -155,10 +156,10 @@ export function AllMachinesList({
   const settle = useSettle();
   const { waiting, working } = useAllMachinesActivity();
   const unreadChats = useUnreadAgentIds();
-  const unreadThreads = useAllThreadUnreadAgentIds(agents);
+  const unreadThreads = useDoneThreadAgentIds(agents);
   // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
-  const settledMainChats = useSettledMainChats();
+  const status = useThreadStatus();
   const now = useMinuteClock();
   const items = useMemo(
     () =>
@@ -173,9 +174,9 @@ export function AllMachinesList({
           working,
           // A main chat that the host settled leaves "Done"; an unread side thread keeps the agent there.
           unread: new Set([
-            ...[...unreadChats].filter(
-              (id) => !agents.some((agent) => agent.id === id && settledMainChats.has(snoozeKey(agent.serverId, id))),
-            ),
+            ...agents
+              .filter((agent) => inDone(status(agent.serverId, agent.id, "main"), unreadChats.includes(agent.id)))
+              .map((agent) => agent.id),
             ...unreadThreads,
           ]),
           snoozes,
@@ -184,20 +185,7 @@ export function AllMachinesList({
         },
         t,
       ),
-    [
-      servers,
-      sidebars,
-      agents,
-      waiting,
-      working,
-      unreadChats,
-      unreadThreads,
-      settledMainChats,
-      snoozes,
-      now,
-      collapsedGroups,
-      t,
-    ],
+    [servers, sidebars, agents, waiting, working, unreadChats, unreadThreads, status, snoozes, now, collapsedGroups, t],
   );
   const toggleFolder = useCallback((path: string) => toggleChatGroup(allMachinesFolderKey(path)), []);
   // Only a truly unreachable server names its state here. A reconnect in progress stays quiet;

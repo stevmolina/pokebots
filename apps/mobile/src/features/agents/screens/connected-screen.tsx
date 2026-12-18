@@ -117,7 +117,8 @@ import {
   mobileUnreadItems,
   mobileWaitingItems,
 } from "@/features/workspace/model/sidebar-layout";
-import { useEffectiveSnoozes, useSettledMainChats } from "@/features/workspace/model/thread-settlement";
+import { useEffectiveSnoozes, useThreadStatus } from "@/features/workspace/model/thread-settlement";
+import { inDone } from "@/features/workspace/model/thread-status";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { useAppLoadingOverlay, useScreenLoadingLabel } from "@/shared/components/app-loading-overlay";
@@ -591,12 +592,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const workingAgentIds = useWorkingAgentIds();
   // Loads the read marks of the agents' side threads for their badges. As on the desktop, an unread
   // reply in a side thread also puts its agent in "Done", but adds no number to the count of a folder.
-  const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
-  const threadUnread = useHomeThreadState(activeServer.id, activeAgentIds);
-  const unreadAgentIdSet = useMemo(
-    () => new Set([...unreadAgentIds, ...threadUnread.keys()]),
-    [unreadAgentIds, threadUnread],
-  );
+  const doneThreads = useHomeThreadState(activeServer.id, activeAgents);
+  const unreadAgentIdSet = useMemo(() => new Set(unreadAgentIds), [unreadAgentIds]);
   // This phone's own choice. "Recent activity" sorts each section by last activity with unread chats
   // on top. "Unread in a group" takes the unread channels out of their sections, under the lanes;
   // "Unread first in folders" puts them first in each section. None of them changes the layout.
@@ -615,7 +612,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // The snoozed agents: this phone's own choice, as on the desktop.
   // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
-  const settledMainChats = useSettledMainChats();
+  const status = useThreadStatus();
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
   const settle = useSettle();
   const snoozeNow = useMinuteClock();
@@ -641,8 +638,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       (agent) =>
         !workingAgentIds.has(agent.id) &&
         !snoozedIds.has(agent.id) &&
-        unreadAgentIdSet.has(agent.id) &&
-        !(settledMainChats.has(snoozeKey(agent.serverId, agent.id)) && !threadUnread.has(agent.id)),
+        (doneThreads.has(agent.id) || inDone(status(agent.serverId, agent.id, "main"), unreadAgentIdSet.has(agent.id))),
     );
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
     // Only channels go to "Unread": an unread agent is in a lane already.
@@ -683,8 +679,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     waitingAgentIds,
     workingAgentIds,
     unreadAgentIdSet,
-    settledMainChats,
-    threadUnread,
+    status,
+    doneThreads,
     openChannels,
     pinnedChannelIds,
     chatOrder,

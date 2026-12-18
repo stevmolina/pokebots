@@ -1,6 +1,11 @@
 import type { AgentTask, ConversationMessage, ConversationSnapshot } from "@pokebots/contracts/ipc";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
+import { type QueryScope, queryKeys } from "../../workspace/model/query-keys";
+import { refreshTaskLists } from "../../workspace/model/task-cache";
+import { inDone, threadStatusIndex } from "../../workspace/model/thread-status";
 import { latestDoneConversation, latestDoneReply } from "./done-conversation";
+import { liveThreadState } from "./live-threads";
 
 const at = (minute: number) => `2026-12-09T15:${String(minute).padStart(2, "0")}:00.000Z`;
 const reply = (minute: number, patch: Partial<ConversationMessage> = {}): ConversationMessage => ({
@@ -75,4 +80,58 @@ describe("the latest Done conversation", () => {
       ),
     ).toEqual({ text: "Reply 4", createdAt: at(4) });
   });
+});
+
+describe("Done on joined servers", () => {
+  it("keeps other unread threads and servers, and restores a reopened read thread", () => {
+    const status = threadStatusIndex({
+      a: {
+        updatedAt: null,
+        threads: [
+          { agentId: "bot", threadId: "one", settledAt: 5, settledBy: "user" },
+          { agentId: "bot", threadId: "two", reopenedAt: 6 },
+        ],
+      },
+    });
+    expect(inDone(status("a", "bot", "one"), true)).toBe(false);
+    expect(inDone(status("a", "bot", "two"), false)).toBe(true);
+    expect(inDone(status("a", "bot", "main"), true)).toBe(true);
+    expect(inDone(status("b", "bot", "one"), true)).toBe(true);
+    expect(inDone(status("a", "other", "one"), true)).toBe(true);
+    expect(inDone(threadStatusIndex({ a: { updatedAt: null, threads: [] } })("a", "bot", "one"), true)).toBe(true);
+  });
+  it("keeps work and waits, without inventing unread marks or reviving archived tasks", () => {
+    expect(liveThreadState(task("a"), undefined, 1, "settled")).toBeNull();
+    expect(liveThreadState(task("a", "running"), undefined, 1, "settled")?.kind).toBe("working");
+    expect(liveThreadState(task("a", "queued"), undefined, 1, "settled")?.kind).toBe("queued");
+    expect(liveThreadState(task("a"), "approval", 1, "settled")?.kind).toBe("waiting");
+    expect(liveThreadState(task("a"), undefined, 0, "reopened")?.kind).toBe("reopened");
+    expect(liveThreadState(task("a", "closed"), undefined, 1, "reopened")).toBeNull();
+  });
+});
+
+it("refreshes active lists and stale read marks after a missed archive on one server", async () => {
+  const client = new QueryClient();
+  const scope: QueryScope = ["test", "member", 1];
+  const key = queryKeys.agentTasks(scope, "a", "bot");
+  const reads = queryKeys.agentThreadReads(scope, "a", "bot");
+  const other = queryKeys.agentTasks(scope, "b", "bot");
+  for (const k of [key, other]) client.setQueryData(k, [task("one")]);
+  client.setQueryData(reads, [{ taskId: "one", unreadCount: 1 }]);
+  const observer = new QueryObserver(client, {
+    queryKey: key,
+    staleTime: 30000,
+    queryFn: async () => [task("one", "closed")],
+  });
+  const stop = observer.subscribe(() => {});
+  try {
+    expect(observer.getCurrentResult().isFetching).toBe(false);
+    refreshTaskLists(client, scope, "a");
+    await expect.poll(() => client.getQueryData(key)).toEqual([task("one", "closed")]);
+    expect(client.getQueryState(reads)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    stop();
+    client.clear();
+  }
 });

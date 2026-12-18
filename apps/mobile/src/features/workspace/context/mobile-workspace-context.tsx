@@ -282,6 +282,7 @@ import {
 } from "@/features/workspace/model/server-status";
 import { moveSidebarChat } from "@/features/workspace/model/sidebar-layout";
 import {
+  refreshTaskLists,
   taskThreadCheck,
   taskThreadMessages,
   taskTurnThread,
@@ -1525,6 +1526,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           client.request(method, path, decode, body),
         ).catch(() => undefined);
       else forgetThreadSettlement(serverId);
+      refreshTaskLists(queryClient, queryScope, serverId);
       void channelStore.refresh(serverId);
       if (supportsBrowserView(compatibility.capabilities)) {
         // The tabs only add the browser button. A host that cannot list them still loads.
@@ -1609,6 +1611,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState,
       syncSidebarPins,
       syncThreadSettlement,
+      queryClient,
+      queryScope,
       loadOpenChats,
       persistServer,
     ],
