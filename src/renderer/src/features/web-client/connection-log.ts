@@ -29,11 +29,6 @@ export function recordSlowWebDiagnostic(summary: string): void {
   }
 }
 
-/** Returns recorded slow diagnostic summaries (used by tests and WebAccountSettings). */
-export function slowWebDiagnostics(): readonly string[] {
-  return slowEvents;
-}
-
 interface ConnectionStage {
   name: string;
   /** Milliseconds since the page started to load. */
