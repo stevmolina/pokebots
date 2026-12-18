@@ -5,6 +5,7 @@ import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
   sidebarLegacySnooze,
+  sidebarSessionMark,
   sidebarShelfBotGroups,
   sidebarShelfGroupSessions,
   sidebarShelfOrder,
@@ -590,4 +591,16 @@ test("sidebarShelfGroupSessions respects collapse, limit, active session retenti
   expect(expanded.shown.map((r) => r.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
   expect(expanded.hidden).toBe(0);
   expect(expanded.pill).toBe(true);
+});
+
+describe("sidebarSessionMark", () => {
+  it("gives each shelf session the quiet mark of its state, Done included", () => {
+    expect(sidebarSessionMark({ phase: "working" })).toBe("working");
+    expect(sidebarSessionMark({ phase: "waiting" })).toBe("waiting");
+    expect(sidebarSessionMark({ phase: "limited" })).toBe("waiting");
+    expect(sidebarSessionMark({ phase: "failed" })).toBe("failed");
+    expect(sidebarSessionMark({ phase: "done" })).toBe("idle");
+    expect(sidebarSessionMark({ phase: "idle" })).toBe("idle");
+    expect(sidebarSessionMark({ phase: "working", reconnecting: true })).toBe("idle");
+  });
 });
