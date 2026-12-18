@@ -4,11 +4,6 @@ import type { messages as source } from "../en/chat";
 export const messages = {
   "chat.workers.step": "{total}단계 중 {current}단계",
   "chat.workers.running": "실행 중",
-  "chat.workers.queued": "대기 중",
-  "chat.workers.runningCount": "{count}개 실행 중",
-  "chat.workers.queuedCount": "{count}개 대기 중",
-  "chat.workers.showAll": "활성 세션 {count}개 모두 보기",
-  "chat.workers.showOne": "활성 세션 하나로 접기",
   "chat.activity.workingOnIt": "작업 중…",
   "chat.activity.thinking": "생각을 정리하는 중…",
   "chat.activity.connectingDots": "단서를 연결하는 중…",

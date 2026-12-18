@@ -4,11 +4,6 @@ import type { messages as source } from "../en/chat";
 export const messages = {
   "chat.workers.step": "第 {current} 步，共 {total} 步",
   "chat.workers.running": "运行中",
-  "chat.workers.queued": "排队中",
-  "chat.workers.runningCount": "{count} 个运行中",
-  "chat.workers.queuedCount": "{count} 个排队中",
-  "chat.workers.showAll": "显示全部 {count} 个活跃会话",
-  "chat.workers.showOne": "折叠为一个活跃会话",
   "chat.activity.workingOnIt": "正在处理…",
   "chat.activity.thinking": "正在思考…",
   "chat.activity.connectingDots": "正在梳理线索…",

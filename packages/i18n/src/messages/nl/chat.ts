@@ -4,11 +4,6 @@ import type { messages as source } from "../en/chat";
 export const messages = {
   "chat.workers.step": "Stap {current} van {total}",
   "chat.workers.running": "Actief",
-  "chat.workers.queued": "In wachtrij",
-  "chat.workers.runningCount": "{count} actief",
-  "chat.workers.queuedCount": "{count} in wachtrij",
-  "chat.workers.showAll": "Toon alle {count} actieve sessies",
-  "chat.workers.showOne": "Inklappen tot één actieve sessie",
   "chat.activity.workingOnIt": "Ermee bezig…",
   "chat.activity.thinking": "Even goed nadenken…",
   "chat.activity.connectingDots": "De puntjes verbinden…",
