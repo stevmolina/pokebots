@@ -47,6 +47,27 @@ uses read-only repository access and has no release or deployment jobs.
 The inherited desktop release workflow runs only on `nightly-labs/openbot`. Use the Pokebots
 dry run for this fork. The next sections describe upstream publishing and signing.
 
+## Pokebots Apple builds
+
+Use a fresh dedicated Mac worktree with Bun dependencies installed from the lockfile.
+Use Xcode signed into the Pokebots team. Keep release keys outside the checkout.
+The inherited workflows stay disabled. None of these commands publishes a GitHub release.
+
+- Apple silicon: supply the Developer ID Application certificate through electron-builder's
+  temporary signing keychain. Run `POKEBOTS_MAC_VERSION=1.0.0 bash scripts/apple-release.sh mac`.
+  This builds Pokebots Desktop with a separate profile and update cache. The existing personal
+  app keeps its name, signature settings and build job.
+- With a validated notarytool Keychain profile named `pokebots`, run
+  `bash scripts/apple-release.sh notarize`. Check the signed DMG mounted on a clean Mac and
+  verify the ZIP checksum against latest-mac.yml. Only publish the stapled DMG, ZIP, ZIP
+  blockmap and update metadata from dist-apple to the matching stevmolina/pokebots release.
+  Do not publish a DMG blockmap generated before stapling.
+- TestFlight: run `POKEBOTS_BUILD_NUMBER=1 bash scripts/apple-release.sh ios` with an unused
+  build number, then `bash scripts/apple-release.sh testflight` for the reviewed archive.
+  Apple distributes updates. This single-target beta omits push, widgets, share extensions,
+  shortcuts and universal links. No Expo update server or upstream project is attached.
+  Submit only to external beta review. Check public enrollment before linking it.
+
 ## Pokebots versions and tags
 
 Pokebots has its own version sequence. Nothing in this section creates a tag, a release or a

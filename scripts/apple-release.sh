@@ -23,6 +23,7 @@ case "${1:-}" in
     codesign -dv "$app" 2>&1 | grep -Fx 'Identifier=xyz.pokebots.desktop'
     grep -Eq '^owner: stevmolina$' "$app/Contents/Resources/app-update.yml"
     grep -Eq '^repo: pokebots$' "$app/Contents/Resources/app-update.yml"
+    grep -Fx 'updaterCacheDirName: pokebots-desktop-updater' "$app/Contents/Resources/app-update.yml"
     ;;
   notarize)
     cd dist-apple
@@ -32,8 +33,12 @@ case "${1:-}" in
     [[ ${#dmg[@]} == 1 && ${#zip[@]} == 1 && -f "$dmg" && -f "$zip" && -f latest-mac.yml ]]
     codesign --verify --deep --strict "$app"
     codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
+    codesign -dv "$app" 2>&1 | grep -Fx 'Identifier=xyz.pokebots.desktop'
+    codesign --verify --strict "$dmg"
     for artifact in "$zip" "$dmg"; do
-      xcrun notarytool submit "$artifact" --keychain-profile pokebots --wait
+      result=$(xcrun notarytool submit "$artifact" --keychain-profile pokebots --wait --output-format json)
+      echo "$result"
+      [[ $(printf '%s' "$result" | plutil -extract status raw -) == Accepted ]]
     done
     xcrun stapler staple "$dmg"
     xcrun stapler validate "$dmg"
@@ -51,7 +56,7 @@ case "${1:-}" in
     workspace=( *.xcworkspace )
     [[ ${#workspace[@]} == 1 && -d "$workspace" ]]
     xcodebuild -workspace "$workspace" -scheme Pokebots -configuration Release -destination 'generic/platform=iOS' \
-      -archivePath "$PWD/Pokebots.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" archive
+      -derivedDataPath "$PWD/DerivedData" -jobs 3 -archivePath "$PWD/Pokebots.xcarchive" -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" archive
     ;;
   testflight)
     cd apps/mobile/ios
