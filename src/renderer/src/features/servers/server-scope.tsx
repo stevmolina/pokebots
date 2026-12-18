@@ -266,7 +266,12 @@ const ServerScope = createSimpleContext({
         listAgents: () => trackStage("agentsMs", serversPort().agent.listAgents(serverId)),
         listConversationReads: () => trackStage("readsMs", serversPort().agent.listConversationReads(serverId)),
         onWorkspaceReady: ({ status, agents, reads, models, readsDurationMs }) => {
-          lastConnectionStages = { agents: stagesMs.agentsMs, reads: readsDurationMs };
+          // Indexed access is `number | undefined`. An optional stage must be omitted, not set to undefined.
+          const agentsMs = stagesMs.agentsMs;
+          lastConnectionStages = {
+            ...(agentsMs === undefined ? {} : { agents: agentsMs }),
+            reads: readsDurationMs,
+          };
           setAgentStatus(status);
           allMachines.rememberWorkspace(serverId, agents);
           if (reads) applyConversationReads(reads);
