@@ -10,7 +10,7 @@ import { useText } from "../../text";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import type { ThreadItem } from "../conversation/threads/thread-types";
-import { sidebarElapsedTime, sidebarMessageTime } from "./sidebar-filtering";
+import { sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   type SidebarThreadListMode,
@@ -106,11 +106,51 @@ function InlineThreads(props: {
   );
 }
 
-/**
- * The sessions under a bot row of the list: one flat list, newest first. A bot starts collapsed and
- * expands its latest sessions only when the user clicks the bot row. Titles start where the face of
- * the bot starts, and the age sits at the right edge of the row.
- */
+/** Only a selected session can show a progress line. A worker keeps its own state. */
+function SessionContent(props: { thread: ThreadItem; current: boolean; parent: boolean }) {
+  const { t } = useText();
+  const kind = () => props.thread.status.kind;
+  const label = () => {
+    switch (kind()) {
+      case "waiting":
+        return t("sidebar.waiting.title");
+      case "working":
+        return t("sidebar.lanes.working");
+      case "idle":
+        return t("sidebar.thread.idle");
+      case "queued":
+        return t("conversation.threads.state.queued");
+      case "failed":
+        return t("conversation.threads.state.failed");
+      case "awaiting":
+        return t("chat.awaiting.title");
+    }
+  };
+  const quiet = () => (kind() === "working" && !props.thread.stem) || (kind() === "idle" && !props.parent);
+  return (
+    <>
+      <span class="sidebar-session-mark" aria-hidden="true" />
+      <span class="sidebar-session-copy">
+        <ThreadTitle class="sidebar-tree-title" title={props.thread.title} />
+        <Show when={props.current && props.thread.progress}>
+          {(progress) => (
+            <span class="sidebar-session-progress" dir="auto">
+              {progress()}
+            </span>
+          )}
+        </Show>
+      </span>
+      <span class={quiet() ? "sr-only" : "sidebar-session-label"}>{label()}</span>
+      <Show when={kind() === "waiting"}>
+        <ThreadStatusText status={props.thread.status} />
+      </Show>
+      <Show when={(props.thread.unread ?? 0) > 0}>
+        <span class="sr-only">{t("sidebar.state.unread", { count: props.thread.unread ?? 0 })}</span>
+      </Show>
+    </>
+  );
+}
+
 function SessionTree(props: {
   model: SidebarAgentThreadsModel;
   agentId: string;
@@ -118,32 +158,45 @@ function SessionTree(props: {
   threads: readonly ThreadItem[];
   open: boolean;
 }) {
-  const { format, t } = useText();
-  // The sidebar clock ticks each minute, so the ages move on.
-  const { snoozeClock } = useSidebarScope();
+  const { t } = useText();
   const [all, setAll] = createSignal(false);
-  const list = createMemo(() => sidebarTreeSessions({ threads: props.threads, open: props.open, showAll: all() }));
+  const list = createMemo(() =>
+    sidebarTreeSessions({
+      threads: props.threads,
+      open: props.open,
+      showAll: all(),
+      openId: props.model.openId(props.agentId),
+    }),
+  );
   const shown = () => list().shown;
+  const parents = createMemo(
+    () =>
+      new Set(
+        shown()
+          .filter((item) => item.stem)
+          .map((item) => item.parentId),
+      ),
+  );
   return (
     <Show when={props.open}>
-      <ul class="sidebar-tree-list" aria-label={t("sidebar.threads.label", { name: props.agentName })}>
+      <ul
+        class="sidebar-tree-list sidebar-session-list"
+        aria-label={t("sidebar.threads.label", { name: props.agentName })}
+      >
         <For each={shown()} keyed={(thread) => thread.id}>
           {(thread) => {
-            const unread = () => (thread().unread ?? 0) > 0;
+            const current = () => props.model.openId(props.agentId) === thread().id;
             return (
-              <li>
+              <li data-child={thread().stem ? "" : undefined}>
                 <Button
                   variant="ghost"
                   class="sidebar-tree-session"
-                  data-unread={unread() ? "" : undefined}
-                  aria-current={props.model.openId(props.agentId) === thread().id ? "page" : undefined}
+                  data-state={thread().status.kind}
+                  data-unread={(thread().unread ?? 0) > 0 ? "" : undefined}
+                  aria-current={current() ? "page" : undefined}
                   onClick={() => props.model.onOpen(props.agentId, thread().id)}
                 >
-                  <ThreadTitle class="sidebar-tree-title" title={thread().title} />
-                  <ThreadStatusText status={thread().status} unread={thread().unread} />
-                  <time class="sidebar-tree-age" datetime={thread().updatedAt}>
-                    {sidebarElapsedTime(thread().updatedAt, snoozeClock(), t, format)}
-                  </time>
+                  <SessionContent thread={thread()} current={current()} parent={parents().has(thread().id)} />
                 </Button>
               </li>
             );
@@ -157,7 +210,11 @@ function SessionTree(props: {
               aria-expanded={all() ? "true" : "false"}
               onClick={() => setAll(!all())}
             >
-              <span>{all() ? t("sidebar.threads.less") : t("sidebar.threads.more", { count: list().hidden })}</span>
+              <span>{all() ? t("sidebar.threads.less") : t("conversation.threads.all")}</span>
+              <Show when={!all()}>
+                <span class="sr-only">{t("sidebar.threads.more", { count: list().hidden })}</span>
+              </Show>
+              <ChevronRight class="sidebar-thread-more-icon" aria-hidden="true" />
             </Button>
           </li>
         </Show>

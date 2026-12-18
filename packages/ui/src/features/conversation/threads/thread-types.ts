@@ -21,6 +21,10 @@ export interface ThreadItem {
   title: string;
   updatedAt: string;
   status: ThreadStatus;
+  /** A running worker or branch of another session in this bot's tree. */
+  parentId?: string;
+  /** Current step reported by the running task. */
+  progress?: string;
   /** The last state received from a server while it reconnects. */
   reconnecting?: boolean | undefined;
   /** The agent messages in the thread that the user has not read. Absent when the host keeps no read mark. */

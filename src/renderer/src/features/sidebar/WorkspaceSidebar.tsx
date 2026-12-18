@@ -20,7 +20,7 @@ import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
-import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
+import { sidebarAgentThreads, sidebarSessionItems } from "../agent-threads/sidebar-agent-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
@@ -382,13 +382,13 @@ export function WorkspaceSidebar(props: {
         const ref = other(id);
         if (!ref) return own?.threads(id) ?? [];
         const [lists] = allMachines.listsFor(ref.serverId);
-        return (lists.snapshots[ref.agentId]?.tasks ?? [])
-          .filter((task) => task.state !== "closed")
-          .map((task) => {
+        return sidebarSessionItems(
+          (lists.snapshots[ref.agentId]?.tasks ?? []).filter((task) => task.state !== "closed"),
+          (task) => {
             const item = sideThreadItem(task, undefined, lists.unread[ref.agentId]?.[task.id] ?? 0);
             return ref.reconnecting ? { ...item, reconnecting: true } : item;
-          })
-          .sort(compareThreadItems);
+          },
+        ).sort(compareThreadItems);
       },
       openId: (id) => own?.openId(id),
       load: (id) => {
