@@ -107,6 +107,11 @@ import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
+  AGENT_THREAD_REQUESTS_CAPABILITY,
+  AGENT_THREAD_REQUESTS_ROUTES,
+  withAgentThreadRequests,
+} from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
+import {
   AGENT_THREAD_RUNTIME_CAPABILITY,
   withAgentThreadRuntimes,
 } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
@@ -456,6 +461,7 @@ import type {
   MobileWorkspaceState,
   ServerUpdateAccess,
 } from "@/features/workspace/model/workspace-types";
+import { decodeThreadRequests } from "../model/thread-work";
 import { decodeRoomsResultFromHost } from "./rooms-decoding";
 
 /** Sends one Team API request to a server; without a server ID it uses the active server. */
@@ -1530,7 +1536,13 @@ export function createHostRequestActions({
     // A host with `agent-thread-branches-v1` also gives the branch links, read after the tasks so that
     // each listed branch has its link, as on desktop.
     loadAgentTasks: async (agentId, serverId) => {
-      const snapshot = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
+      const listed = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
+      const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
+        ? withAgentThreadRequests(
+            listed,
+            await request("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }, serverId),
+          )
+        : listed;
       const branched = has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
         ? withAgentThreadBranches(
             snapshot,
