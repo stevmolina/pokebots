@@ -128,6 +128,8 @@ export const messages = {
   "sidebar.threads.show": "Threads zeigen",
   "sidebar.threads.hide": "Threads ausblenden",
   "sidebar.threads.more": { one: "{count} weitere zeigen", other: "{count} weitere zeigen" },
+  "sidebar.threads.viewAll": { one: "Alle {count} Threads anzeigen", other: "Alle {count} Threads anzeigen" },
+  "sidebar.threads.search": { one: "{count} Threads durchsuchen", other: "{count} Threads durchsuchen" },
   "sidebar.threads.less": "Weniger zeigen",
   "sidebar.channelMenu.label": "Kanalaktionen",
   "sidebar.channelMenu.edit": "Kanal bearbeiten",

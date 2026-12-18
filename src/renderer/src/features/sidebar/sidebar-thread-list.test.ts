@@ -5,6 +5,7 @@ import {
   sidebarThreadListMode,
   sidebarTreeSessions,
   THREAD_CARD_OPEN_DELAY,
+  threadCardRows,
   threadIsLive,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-list";
 import { describe, expect, it } from "vitest";
@@ -169,5 +170,19 @@ describe("sidebarThreadList", () => {
       hidden: 0,
       pill: false,
     });
+  });
+});
+
+describe("threadCardRows", () => {
+  const rows = ["a", "b", "c", "d", "e", "f"].map((id) => thread(id, "idle"));
+  const history = [...rows, { ...thread("old", "waiting"), title: "Budget review" }];
+  it("keeps up to five in the supplied order", () => {
+    expect(ids(threadCardRows(history, null))).toEqual(["a", "b", "c", "d", "e"]);
+    expect(threadCardRows(rows.slice(0, 2), null)).toEqual(rows.slice(0, 2));
+  });
+  it("searches all titles and restores the list on clear", () => {
+    expect(ids(threadCardRows(history, " BUDGET "))).toEqual(["old"]);
+    expect(threadCardRows(history, "old")).toEqual([]);
+    expect(threadCardRows(history, "")).toEqual(history);
   });
 });

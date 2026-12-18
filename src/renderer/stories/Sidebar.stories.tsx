@@ -502,11 +502,29 @@ function storyAgentThreads(): SidebarAgentThreads {
 
 /**
  * Agents with side threads. The arrow at the end of a row shows them under it: the threads that need a
- * look first, then three earlier ones. A longer hover on the row shows all of them in a card.
+ * look first, then three earlier ones. Hover to preview the first five and open the rest.
  */
 export const AgentThreads: Story = {
   args: { agentThreads: storyAgentThreads(), pinnedItems: pinnedOne },
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
+const historyThreads = [
+  ...(storyThreads.chief ?? []),
+  ...Array.from({ length: 21 }, (_, index) =>
+    storyThread(`archive-${index}`, `Release notes, week ${21 - index}`, (10 + index) * 1440, { kind: "idle" }),
+  ),
+];
+
+export const ThreadHistory: Story = {
+  ...AgentThreads,
+  args: {
+    pinnedItems: [],
+    agentThreads: {
+      ...storyAgentThreads(),
+      threads: (id) => (id === "chief" ? historyThreads : (storyThreads[id] ?? [])),
+    },
+  },
 };
 
 export const AgentLongLabels: Story = {
