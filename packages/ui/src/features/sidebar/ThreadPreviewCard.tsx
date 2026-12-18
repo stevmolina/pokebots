@@ -28,12 +28,13 @@ export function ThreadPreviewCard(props: {
   const scope = useSidebarScope();
   const [anchor, setAnchor] = createSignal<HTMLElement>();
   const [scrollable, setScrollable] = createSignal(false);
+  let observer: ResizeObserver | undefined;
   const measure = (element: HTMLDivElement) => {
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setScrollable(element.scrollHeight > element.clientHeight));
+    observer?.disconnect();
+    observer = new ResizeObserver(() => setScrollable(element.scrollHeight > element.clientHeight));
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
-    onCleanup(() => observer.disconnect());
   };
   const [messages, setMessages] = createSignal<Messages | "loading" | "error">("loading");
   let timer: ReturnType<typeof setTimeout>;
@@ -42,6 +43,8 @@ export function ThreadPreviewCard(props: {
   const close = () => {
     keep();
     generation++;
+    observer?.disconnect();
+    observer = undefined;
     setAnchor(undefined);
     setMessages("loading");
     setScrollable(false);
