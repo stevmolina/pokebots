@@ -9,8 +9,9 @@ export const APP_BRAND: "pokebots" | null = extra?.brand === "pokebots" ? "pokeb
 // Older personal manifests have the brand but no build profile flag.
 export const IS_POKEBOTS_PERSONAL_BUILD = APP_BRAND === "pokebots" && extra?.personalBuild !== false;
 
-// Keep each build's account service until the A3 sign-in checks pass.
-export const BRAND_ACCOUNT_API_URL: string | null = IS_POKEBOTS_PERSONAL_BUILD ? "https://api.pokebots.xyz" : null;
+export const IS_TESTFLIGHT = APP_BRAND === "pokebots" && extra?.testFlight === true;
+export const BRAND_ACCOUNT_API_URL: string | null =
+  IS_POKEBOTS_PERSONAL_BUILD || IS_TESTFLIGHT ? "https://api.pokebots.xyz" : null;
 
 /** The Pokebots colors of the phone app: the brand blue for buttons, a light blue for the big block. */
 export const POKEBOTS_BRAND = {

@@ -39,6 +39,7 @@ export type OwnDataFolderMove = "moved" | "kept" | "fresh" | "busy" | "failed";
 export function prepareOwnDataFolder(appData: string, name: string): { path: string; move: OwnDataFolderMove } {
   const target = join(appData, name);
   if (existsSync(target)) return { path: target, move: "kept" };
+  if (name === "Pokebots Desktop") return { path: target, move: "fresh" };
   const legacy = join(appData, LEGACY_FOLDER_NAME);
   if (!existsSync(legacy)) return { path: target, move: "fresh" };
   if (lockPresent(legacy)) return { path: legacy, move: "busy" };

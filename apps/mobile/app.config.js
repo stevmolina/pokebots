@@ -111,6 +111,30 @@ module.exports = ({ config }) => {
   const withFirebase = existsSync(join(__dirname, GOOGLE_SERVICES_FILE))
     ? { ...config, android: { ...config.android, googleServicesFile: GOOGLE_SERVICES_FILE } }
     : config;
+  if (process.env.POKEBOTS_TESTFLIGHT === "1") {
+    const buildNumber = process.env.POKEBOTS_BUILD_NUMBER;
+    if (!buildNumber || !/^[1-9]\d{0,8}$/.test(buildNumber)) throw new Error("Invalid TestFlight build number");
+    if (process.env[PERSONAL_ENV] || process.env[BRAND_NAME_ENV]) throw new Error("Unexpected build overrides");
+    // Use the single-target build until the extensions have their own provisioning profiles.
+    const { owner: _owner, android: _android, ...base } = personalIosConfig(config);
+    return {
+      ...base,
+      name: "Pokebots",
+      slug: "pokebots",
+      scheme: "pokebots",
+      platforms: ["ios"],
+      version: "1.0.0",
+      ios: { ...base.ios, appleTeamId: "XH364AH8HH", bundleIdentifier: "xyz.pokebots.mobile", buildNumber },
+      extra: { router: {}, brand: "pokebots", personalBuild: false, testFlight: true },
+      updates: { enabled: false },
+      plugins: base.plugins?.filter((item) => {
+        const name = Array.isArray(item) ? item[0] : item;
+        return !["./plugins/with-share-target", "./plugins/with-update-channel", "./plugins/with-rocketsim"].includes(
+          name,
+        );
+      }),
+    };
+  }
   if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
   const runtimeVersion = process.env.POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION;
   // Match the installed iOS dev client without calculating a fingerprint for each manifest request.

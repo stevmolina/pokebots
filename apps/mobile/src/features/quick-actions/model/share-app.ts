@@ -1,9 +1,10 @@
 import { Share } from "react-native";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { IS_TESTFLIGHT } from "@/shared/lib/app-brand";
 import { isIOS } from "@/shared/lib/platform";
 
 /** The download page links to the App Store, Google Play and the desktop apps, so it fits each receiver. */
-const DOWNLOAD_URL = "https://openbot.run/download";
+const DOWNLOAD_URL = IS_TESTFLIGHT ? "https://pokebots.xyz" : "https://openbot.run/download";
 
 /** Opens the share sheet with the download link of OpenBot. */
 export function shareOpenBot(): void {
