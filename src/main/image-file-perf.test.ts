@@ -10,9 +10,9 @@ import {
   decodeTeamProtocolV2FileControlFrame,
   encodeTeamProtocolV2Frame,
 } from "@pokebots/contracts/team-protocol/v2";
-import { createRemoteFileSender } from "../../packages/team-client/src/file-upload";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { createRemoteFileSender } from "../../packages/team-client/src/file-upload";
 import { AttachmentFiles } from "../backend/attachment-files";
 import { RemoteAttachmentCache } from "./remote-attachment-cache";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
