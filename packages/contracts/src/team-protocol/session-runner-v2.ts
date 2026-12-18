@@ -10,18 +10,22 @@
 // can show the right icon, and the trust the home bound at pairing (`strict` or
 // `owner-server`). The call and outbox schema is v1 unchanged: the poll answers carry
 // `SessionRunnerCallEvent` objects, one per JSON string, and the runner answers them on `out`.
-import { isDynamicRecord, isString } from "../runtime-values";
+import { isDynamicRecord, isNumber, isString } from "../runtime-values";
 import {
+  type AdminDecoder,
   adminRoute,
   boolean,
+  count,
   empty,
   fields,
   identifier,
   list,
+  nullable,
   type OptionalRouteCodec,
   oneOf,
   string,
 } from "./admin-wire";
+import { AGENT_THREAD_PLACEMENT_LIMIT } from "./agent-thread-placement-v1";
 import {
   SESSION_RUNNER_NAME_MAX_LENGTH,
   SESSION_RUNNER_PAYLOAD_MAX_LENGTH,
@@ -35,6 +39,10 @@ export const SESSION_RUNNER_V2_ROUTES = {
   state: "/v1/runner/state",
   out: "/v1/runner/out",
   poll: "/v1/runner/poll",
+  /** The machines a member may choose for an agent, with v2 metadata. Gated on this capability. */
+  machinesV2: "/v1/agent-thread-placement/machines-v2",
+  /** The state of a desktop app on the v2 transport. A member route, not a runner-token route. */
+  desktopState: "/v1/session-runner/state-v2",
 } as const;
 
 /** How long the home holds a poll before it answers with what it has (possibly nothing). */
@@ -83,6 +91,42 @@ export function runnerIdFromSessionId(sessionId: string): string | null {
   return runnerId.length > 0 ? runnerId : null;
 }
 
+/** Which programs a runner can run now: the agent runtimes and the git remote. */
+export interface SessionRunnerReadiness {
+  claude: boolean;
+  codex: boolean;
+  github: boolean;
+}
+
+/** The load of a runner. Each measure is null while the runner has not measured it yet. */
+export interface SessionRunnerLoad {
+  cpuPercent: number | null;
+  memoryAvailableBytes: number | null;
+  diskFreeBytes: number | null;
+  runningThreads: number;
+  maxThreads: number;
+}
+
+export function isSessionRunnerReadiness(value: unknown): value is SessionRunnerReadiness {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.claude === "boolean" &&
+    typeof value.codex === "boolean" &&
+    typeof value.github === "boolean"
+  );
+}
+
+export function isSessionRunnerLoad(value: unknown): value is SessionRunnerLoad {
+  return (
+    isDynamicRecord(value) &&
+    (value.cpuPercent === null || isNumber(value.cpuPercent)) &&
+    (value.memoryAvailableBytes === null || isNumber(value.memoryAvailableBytes)) &&
+    (value.diskFreeBytes === null || isNumber(value.diskFreeBytes)) &&
+    isNumber(value.runningThreads) &&
+    isNumber(value.maxThreads)
+  );
+}
+
 /** What a paired runner sends as its heartbeat. The v1 state, plus the kind of the machine. */
 export interface SessionRunnerV2State {
   runnerId: string;
@@ -90,6 +134,12 @@ export interface SessionRunnerV2State {
   machineName: string;
   providers: string[];
   kind: RunnerMachineKind;
+  /** Absent while the runner has not measured it yet. */
+  load?: SessionRunnerLoad;
+  /** True while a provider request of a session on this runner runs. */
+  busy?: boolean;
+  /** Absent while the runner has not reported it yet. */
+  readiness?: SessionRunnerReadiness;
 }
 
 export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2State {
@@ -102,7 +152,10 @@ export function isSessionRunnerV2State(value: unknown): value is SessionRunnerV2
     isString(state.machineName) &&
     Array.isArray(state.providers) &&
     state.providers.every(isString) &&
-    isRunnerMachineKind(state.kind)
+    isRunnerMachineKind(state.kind) &&
+    (state.load === undefined || isSessionRunnerLoad(state.load)) &&
+    (state.busy === undefined || typeof state.busy === "boolean") &&
+    (state.readiness === undefined || isSessionRunnerReadiness(state.readiness))
   );
 }
 
@@ -144,6 +197,51 @@ const outMessage = fields(
   { callId: identifier, sessionKey: identifier, ok: boolean },
 );
 
+/** A percent or a byte count: a finite number that is not below zero. Counts stay integers. */
+const nonNegativeNumber: AdminDecoder = (value) => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error("Invalid admin number.");
+  return value;
+};
+
+const readiness = fields({ claude: boolean, codex: boolean, github: boolean });
+const load = fields({
+  cpuPercent: nullable(nonNegativeNumber),
+  memoryAvailableBytes: nullable(count),
+  diskFreeBytes: nullable(count),
+  runningThreads: count,
+  maxThreads: count,
+});
+
+/** The heartbeat of a paired runner. `desktopState` answers with the same body. */
+const stateRequest = fields(
+  {
+    runnerId: identifier,
+    available: boolean,
+    machineName: string(SESSION_RUNNER_NAME_MAX_LENGTH),
+    providers: list(string(64), SESSION_RUNNER_PROVIDERS_MAX),
+    kind: oneOf(...SESSION_RUNNER_V2_KINDS),
+  },
+  { load, busy: boolean, readiness },
+);
+
+/** One machine of `machinesV2`: the v1 shape, plus the v2 metadata when the host knows it. */
+const machineV2 = fields(
+  {
+    id: identifier,
+    name: string(64),
+    kind: oneOf("home", "computer"),
+    online: boolean,
+  },
+  {
+    machineKind: oneOf(...SESSION_RUNNER_V2_KINDS),
+    trust: oneOf(...RUNNER_TRUSTS),
+    readiness,
+    load,
+    busy: boolean,
+    suggestedMachineId: identifier,
+  },
+);
+
 export const SESSION_RUNNER_V2_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [
     SESSION_RUNNER_V2_ROUTES.pair,
@@ -157,21 +255,18 @@ export const SESSION_RUNNER_V2_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
       fields({ token: string(128), runnerId: identifier }),
     ),
   ],
-  [
-    SESSION_RUNNER_V2_ROUTES.state,
-    adminRoute(
-      fields({
-        runnerId: identifier,
-        available: boolean,
-        machineName: string(SESSION_RUNNER_NAME_MAX_LENGTH),
-        providers: list(string(64), SESSION_RUNNER_PROVIDERS_MAX),
-        kind: oneOf(...SESSION_RUNNER_V2_KINDS),
-      }),
-      empty,
-    ),
-  ],
+  [SESSION_RUNNER_V2_ROUTES.state, adminRoute(stateRequest, empty)],
   [SESSION_RUNNER_V2_ROUTES.out, adminRoute(fields({ messages: list(outMessage, 256) }), empty)],
   // The poll has no request body beyond `{}`; each event answers as JSON text so the runner
   // can decode it with the frozen v1 `sessionRunnerCallEvent`.
   [SESSION_RUNNER_V2_ROUTES.poll, adminRoute(fields({}), fields({ events: list(payload, 64) }))],
+  [
+    SESSION_RUNNER_V2_ROUTES.machinesV2,
+    adminRoute(
+      fields({ agentId: identifier }),
+      fields({ agentId: identifier, machines: list(machineV2, AGENT_THREAD_PLACEMENT_LIMIT) }),
+    ),
+  ],
+  // A desktop app on the v2 transport reports through its member session, not a runner token.
+  [SESSION_RUNNER_V2_ROUTES.desktopState, adminRoute(stateRequest, empty)],
 ]);

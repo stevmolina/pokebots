@@ -33,6 +33,7 @@ import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agen
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
+import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { runTeamEffect } from "@pokebots/team-client";
 import {
   agentTaskControl,
@@ -42,6 +43,7 @@ import {
   listAgentTasks,
   listAgentThreadBranches,
   listSessionMachines,
+  listSessionMachinesV2,
   listSessionPlacements,
   markAgentThreadRead,
   readAgentTask,
@@ -104,13 +106,17 @@ function webAgentTasksPort(
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
   placeable: () => boolean,
+  runnerV2: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(call(request()).pipe(Effect.mapError((error) => error.cause)));
   const readQueues = (agentId: string) =>
     request()("POST", AGENT_THREAD_QUEUE_ROUTES.list, decodeThreadQueues, { agentId });
   const placement: NonNullable<AgentTasksPort["placement"]> = {
-    listSessionMachines: (agentId) => run((host) => listSessionMachines(host, agentId)),
+    // A host with `session-runner-v2` answers `machines-v2` with metadata; without it the v1
+    // shape answers, unchanged.
+    listSessionMachines: (agentId) =>
+      run((host) => (untrack(runnerV2) ? listSessionMachinesV2(host, agentId) : listSessionMachines(host, agentId))),
     listSessionPlacements: (agentId) => run((host) => listSessionPlacements(host, agentId)),
     updateSessionPlacement: (input) => run((host) => updateSessionPlacement(host, input)),
   };
@@ -209,6 +215,7 @@ export function createWebAgentThreads(options: {
   const queueOnlySupported = () => workspace.state.capabilities.includes(MESSAGE_QUEUE_ONLY_CAPABILITY);
   const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
   const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
+  const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
   const port = webAgentTasksPort(
     options.request,
     branchable,
@@ -217,6 +224,7 @@ export function createWebAgentThreads(options: {
     queueOnlySupported,
     runtimeSettable,
     placeable,
+    runnerV2,
   );
   const tasks = createAgentTasks({
     port: () => port,

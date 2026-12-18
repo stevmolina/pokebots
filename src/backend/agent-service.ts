@@ -7566,6 +7566,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   setSessionRunners(port: SessionRunnerPort | null): void {
     this.#sessionRunners = port;
     this.#providers.setSessionRunners(port);
+    port?.setLocalActiveTurnCounter?.(() => {
+      const seen = new Set<string>();
+      let count = 0;
+      for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+        if (!snapshot.activeTurnId) continue;
+        const key = snapshot.threadId ?? ownChatSession(agentId);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const threadKey =
+          snapshot.threadId !== null && this.#conversation.isTaskThread(snapshot.threadId) ? snapshot.threadId : null;
+        if (sessionRunOn(this.#store.database, agentId, threadKey) !== null) continue;
+        count += 1;
+      }
+      return count;
+    });
   }
 
   /** The sessions of an agent that run on a runner. A session that is not named runs on this server. */

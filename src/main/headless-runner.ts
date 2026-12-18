@@ -4,8 +4,8 @@
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, SessionRunnerServer } from "@pokebots/contracts/ipc";
-import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../backend/agent/conversation-runtime";
@@ -25,7 +25,7 @@ import {
   resolveHomeUrl,
   runnerSendEffect,
 } from "./headless-runner-transport";
-import { SessionRunnerClient } from "./session-runner-client";
+import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
 const logger = createOpenBotLogger("headless-runner");
 
@@ -164,38 +164,20 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       enabled: !stopped.current,
       supported: true,
       connected: linkUp,
+      v2: true,
     },
   ];
-  const send = (
-    target: string,
-    path: string,
-    body: { runnerId?: string; available?: boolean; machineName?: string; providers?: string[]; messages?: unknown },
-  ) => {
-    if (target !== serverId) return Effect.void;
-    if (path === SESSION_RUNNER_ROUTES.state && isDynamicRecord(body)) {
-      if (
-        !isString(body.runnerId) ||
-        typeof body.available !== "boolean" ||
-        !isString(body.machineName) ||
-        !Array.isArray(body.providers) ||
-        !body.providers.every(isString)
-      )
-        return Effect.void;
+  const send: SessionRunnerClientOptions["send"] = (target, path, body) => {
+    if (target !== serverId || !options.token) return Effect.void;
+    if (path === SESSION_RUNNER_V2_ROUTES.desktopState && "runnerId" in body)
       return runnerSendEffect(
         homeUrl,
         options.token,
         RUNNER_V2_ROUTES.state,
-        {
-          runnerId: body.runnerId,
-          available: body.available,
-          machineName: body.machineName,
-          providers: body.providers,
-          kind: options.kind,
-        },
+        { ...body, kind: options.kind },
         { appVersion },
       );
-    }
-    if (path === SESSION_RUNNER_ROUTES.out && isDynamicRecord(body))
+    if (path === SESSION_RUNNER_ROUTES.out && "messages" in body)
       return runnerSendEffect(homeUrl, options.token, RUNNER_V2_ROUTES.out, body, { appVersion });
     return Effect.void;
   };
@@ -211,6 +193,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     machineName: () => options.name || machineName(),
     runnerId: () => runnerId,
     workRoot: () => join(dir, "work"),
+    dataPath: dir,
   });
   client.start();
 

@@ -51,3 +51,13 @@ For a server that you own and trust, issue the code with `openbot runner owner i
 On that machine, Claude and Codex can use `tool_search`, `tool_describe` and `tool_call` for MCP tools that the agent can use. The home checks the session and the agent's access. It applies the normal approval rules and runs the tool. A tool can read or change data. The runner receives descriptions and results, including any private content that the tool returns. The home keeps the server configuration and credentials.
 
 To end access, revoke the runner. A trust change needs a new pairing.
+
+## Choose a machine
+
+Open **Run on** to compare the home and the online machines. An updated runner reports whether Claude and Codex are installed and signed in. The GitHub check runs `git ls-remote` on a public repository. It checks connectivity. It does not check write access to your project. A v1 desktop can still run a thread without reporting this information.
+
+CPU use is an average of samples from the last three minutes. The menu also shows available memory, free disk space and the number of active turns. An idle thread does not use a slot. The default limit on a runner is four. To change it, set `POKEBOTS_RUNNER_MAX_THREADS` to a positive integer in the runner service environment and restart the runner.
+
+At the thread limit, or after five minutes below 1 GiB of available memory, a machine can suggest a quieter one. Wait for the current turn to finish and select the suggestion to move. No thread moves automatically.
+
+If the selected runner goes offline, you can cancel the send or move the thread home and send there. A disconnected runner cannot push files. Its local work stays on that machine.

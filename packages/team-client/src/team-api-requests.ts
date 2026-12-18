@@ -168,6 +168,7 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
   type RoutineRunPlaceEntry,
 } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
+import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import type { RemoteFileUpload } from "./file-upload";
 import {
@@ -618,6 +619,19 @@ export const listSessionMachines = Effect.fn("TeamClient.listSessionMachines")(f
 ): Effect.fn.Return<SessionMachines, TeamRequestError> {
   return yield* teamCall(() =>
     request("POST", AGENT_THREAD_PLACEMENT_ROUTES.machines, decodeSessionMachines, { agentId }),
+  );
+});
+
+/**
+ * The machines that this member may choose for an agent's sessions, with v2 metadata. Send it
+ * only to a host with `session-runner-v2`; a host without it gets the v1 call instead.
+ */
+export const listSessionMachinesV2 = Effect.fn("TeamClient.listSessionMachinesV2")(function* (
+  request: TeamApiRequest,
+  agentId: string,
+): Effect.fn.Return<SessionMachines, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", SESSION_RUNNER_V2_ROUTES.machinesV2, decodeSessionMachines, { agentId }),
   );
 });
 

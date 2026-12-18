@@ -198,6 +198,10 @@ import {
   PROVIDER_ACCOUNTS_ROUTES,
 } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import {
+  SESSION_RUNNER_V2_CAPABILITY,
+  SESSION_RUNNER_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
+import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_CAPABILITY,
   SIDE_QUESTION_ROUTES,
@@ -1672,13 +1676,18 @@ export function agentIpcHandlers({
       }),
       // Where each session runs. This computer's own server answers from its runners; a joined server
       // answers through `agent-thread-placement-v1`, and the menu is hidden on a server without it.
+      // A server with `session-runner-v2` answers `machines-v2` with metadata; without it the v1
+      // shape answers, unchanged.
       listSessionMachines: scopedHandler(parseAgentId, {
         local: (agentId) => ({ agentId, machines: sessionRunners.machines(host.currentMemberId(), agentId) }),
         remote: (agentId, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY))
             return { agentId, machines: [] };
+          const path = remoteServers.supportsCapability(serverId, SESSION_RUNNER_V2_CAPABILITY)
+            ? SESSION_RUNNER_V2_ROUTES.machinesV2
+            : AGENT_THREAD_PLACEMENT_ROUTES.machines;
           return runCauseEffect(
-            remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.machines, decodeSessionMachines, {
+            remoteServers.request(serverId, path, decodeSessionMachines, {
               method: "POST",
               body: { agentId },
             }),

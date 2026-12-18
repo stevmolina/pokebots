@@ -1,7 +1,43 @@
 /* The Run on icon button in a message box's action row: the machine that runs this session. */
 .composer-run-on {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composer-run-on-suggest {
+  min-width: 0;
+  max-width: min(16rem, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--openbot-space-1-5);
+  border: 0;
+  border-radius: var(--openbot-radius-sm);
+  background: transparent;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.composer-run-on-suggest:hover:not(:disabled) {
+  color: var(--openbot-text);
+  text-decoration: underline;
+}
+
+.composer-run-on-suggest:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.composer-run-on-suggest:focus-visible {
+  outline: 2px solid var(--openbot-focus);
+  outline-offset: 1px;
 }
 
 .composer-run-on-trigger {
@@ -10,14 +46,32 @@
   color: var(--openbot-text-muted);
 }
 
-.composer-run-on-menu {
-  max-width: min(22rem, calc(100vw - var(--openbot-space-6)));
-}
-
 .composer-run-on-note {
   margin: 0;
   padding: var(--openbot-space-1-5) var(--openbot-space-3);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
+}
+
+.composer-run-on-detail {
+  display: block;
+  white-space: pre-line;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.ui-action-menu.composer-run-on-menu {
+  width: min(24rem, calc(100vw - var(--openbot-space-6)));
+  max-width: calc(100vw - var(--openbot-space-6));
+  max-height: min(70vh, 32rem);
+  overflow-y: auto;
+}
+
+.ui-action-menu.composer-run-on-menu [role="menuitem"]:has(.composer-run-on-detail) {
+  height: auto;
+  padding-block: var(--openbot-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

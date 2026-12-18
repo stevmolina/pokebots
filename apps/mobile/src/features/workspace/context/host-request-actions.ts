@@ -219,6 +219,7 @@ import { ROUTINE_RECOVERY_CAPABILITY } from "@pokebots/contracts/team-protocol/r
 import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
+import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SHARED_TABLES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-tables-v1";
 import {
   decodeSideQuestionResponse,
@@ -411,6 +412,7 @@ import {
   listAgentThreadRuntimes,
   listMessagePins,
   listSessionMachines,
+  listSessionMachinesV2,
   listSessionPlacements,
   loadInstanceTransferSummary,
   markAgentThreadRead,
@@ -1553,8 +1555,14 @@ export function createHostRequestActions({
       ),
     updateAgentTaskRuntime: async (input, serverId) =>
       runTeamRequest(updateAgentThreadRuntime(threadRuntimeApi(serverId), input)),
+    // A host with `session-runner-v2` answers `machines-v2` with metadata; without it the v1
+    // shape answers, unchanged.
     loadSessionMachines: async (agentId, serverId) =>
-      runTeamRequest(listSessionMachines(threadPlacementApi(serverId), agentId)),
+      runTeamRequest(
+        has(serverId, SESSION_RUNNER_V2_CAPABILITY)
+          ? listSessionMachinesV2(threadPlacementApi(serverId), agentId)
+          : listSessionMachines(threadPlacementApi(serverId), agentId),
+      ),
     loadSessionPlacements: async (agentId, serverId) =>
       runTeamRequest(listSessionPlacements(threadPlacementApi(serverId), agentId)),
     updateSessionPlacement: async (input, serverId) =>
