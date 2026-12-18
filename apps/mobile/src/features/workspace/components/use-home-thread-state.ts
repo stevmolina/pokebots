@@ -8,6 +8,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { threadWorking } from "../../workspace/model/thread-work";
 
 function isOnline(servers: readonly { id: string; state: string }[], serverId: string) {
   return servers.some((server) => server.id === serverId && server.state === "online");
@@ -40,7 +41,7 @@ export function useHomeThreadState(
       queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"],
     });
     for (const [, snapshot] of lists) {
-      if (!snapshot?.tasks.some((task) => task.state === "running")) continue;
+      if (!snapshot?.tasks.some(threadWorking)) continue;
       const { agentId } = snapshot;
       void queryClient
         .fetchQuery({
