@@ -153,6 +153,18 @@ export const messages = {
     many: "Pokaż jeszcze {count}",
     other: "Pokaż jeszcze {count}",
   },
+  "sidebar.threads.viewAll": {
+    one: "Pokaż wszystkie wątki ({count})",
+    few: "Pokaż wszystkie wątki ({count})",
+    many: "Pokaż wszystkie wątki ({count})",
+    other: "Pokaż wszystkie wątki ({count})",
+  },
+  "sidebar.threads.search": {
+    one: "Szukaj w wątkach ({count})",
+    few: "Szukaj w wątkach ({count})",
+    many: "Szukaj w wątkach ({count})",
+    other: "Szukaj w wątkach ({count})",
+  },
   "sidebar.threads.less": "Pokaż mniej",
   "sidebar.channelMenu.label": "Akcje kanału",
   "sidebar.channelMenu.edit": "Edytuj kanał",

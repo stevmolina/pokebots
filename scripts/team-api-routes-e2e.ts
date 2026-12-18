@@ -214,6 +214,7 @@ import {
   AGENT_WAITS_REQUEST_TEXT_LIMIT,
   AGENT_WAITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-waits-v1";
+import { AGENT_WORKERS_CAPABILITY, AGENT_WORKERS_ROUTES } from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
@@ -1822,6 +1823,7 @@ const fakeAgents: TeamApiAgents = {
 let longThreadQueue = false;
 /** The thread "task-queued" has picked its own model for `agent-thread-runtime-v1`. */
 let runtimeThread = false;
+let workerThread = false;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1927,7 +1929,14 @@ const fakeAgentTasks: TeamApiAgentTasks = {
         runtimeThread
           ? { ...queued, runtime: { provider: "codex", model: "gpt-5.4", reasoningEffort: "high" } }
           : queued,
-        asking,
+        workerThread
+          ? {
+              ...asking,
+              state: "running",
+              activeTurnId: "child",
+              worker: { parentAgentId: agentId, parentThreadId: "parent", step: 2, total: 3 },
+            }
+          : asking,
       ],
       limit: 10,
     };
@@ -15036,6 +15045,37 @@ async function runRouteChecks() {
     );
   }
 
+  {
+    workerThread = true;
+    const json = { agentId: "agent-ada" };
+    const missing = await call("POST", AGENT_WORKERS_ROUTES.list, { token: bobToken, json });
+    const result = await call("POST", AGENT_WORKERS_ROUTES.list, {
+      token: bobToken,
+      json,
+      capabilities: [AGENT_WORKERS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+    });
+    workerThread = false;
+    check(
+      "only a negotiated worker list carries the launch thread and current step",
+      missing.status === 400 &&
+        result.status === 200 &&
+        isDeepStrictEqual(result.body, {
+          ...json,
+          workers: [
+            {
+              taskId: "task-idle",
+              turnId: "child",
+              parentAgentId: "agent-ada",
+              parentThreadId: "parent",
+              step: 2,
+              total: 3,
+            },
+          ],
+        }),
+      [summary(missing), summary(result)],
+    );
+  }
   // ---- The requests of a side thread to other agents (agent-thread-requests-v1) ----
   {
     const capabilities = [AGENT_THREAD_REQUESTS_CAPABILITY];

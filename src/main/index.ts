@@ -190,6 +190,7 @@ import { openStartRecoveryWindow, type StartRecovery } from "./start-recovery-wi
 import { trustSystemCertificates } from "./system-certificates";
 import { systemHourCycle } from "./system-hour-cycle";
 import { TeardownRegistry } from "./teardown-registry";
+import { OWNER_SETTLEMENT_KEY } from "./thread-settlement-store";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
@@ -963,6 +964,7 @@ function registerIpcHandlers({
   agentInitialization,
   sidebarLayout,
   sidebarPins,
+  threadSettlement,
   host,
   remoteDesktop,
   remoteServers,
@@ -1299,6 +1301,7 @@ function registerIpcHandlers({
       sidebarLayout,
       libraryFolders: libraryFoldersService,
       sidebarPins,
+      threadSettlement,
       host,
       remoteServers,
       skills,
@@ -1906,6 +1909,14 @@ if (!hasSingleInstanceLock) {
       built.sidebarPins.subscribe((key) => {
         if (key === OWNER_PIN_KEY)
           forwardAgentEvent("local", { type: "sidebar-pins-changed", ...built.sidebarPins.snapshot(OWNER_PIN_KEY) });
+      });
+      // A settle from the owner's phone, or by the host itself, shows at once in the sidebar of this computer.
+      built.threadSettlement.subscribe((key) => {
+        if (key === OWNER_SETTLEMENT_KEY)
+          forwardAgentEvent("local", {
+            type: "thread-settlement-changed",
+            ...built.threadSettlement.snapshot(OWNER_SETTLEMENT_KEY),
+          });
       });
       built.approvalAutomation.subscribe((preference) => {
         for (const window of BrowserWindow.getAllWindows()) {

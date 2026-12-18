@@ -97,6 +97,8 @@ export const messages = {
     "Ten serwer nie może zapisać Twojego poziomu powiadomień dla każdego agenta. Zaktualizuj Pokebots na komputerze, na którym działa.",
   "error.team.sidebarPinsUnsupported":
     "Ten serwer nie może zapisać przypiętych czatów dla wszystkich Twoich urządzeń. Zaktualizuj Pokebots na komputerze, na którym działa.",
+  "error.team.threadSettlementUnsupported":
+    "Ten serwer nie może przechowywać zakończonych czatów dla wszystkich Twoich urządzeń. Zaktualizuj Pokebots na komputerze, na którym działa.",
   "error.team.agentInstructionsUnsupported": "To połączenie nie obsługuje edytowania instrukcji agentów.",
   "error.team.agentPublishUnsupported": "To połączenie nie obsługuje publikowania agentów.",
   "error.team.agentUpdateUnsupported": "To połączenie nie obsługuje aktualizowania agentów.",

@@ -27,9 +27,11 @@ function ChipStage(props: { chip: boolean }) {
           <ProviderModelPicker
             variant="composer"
             provider="codex"
-            value="gpt-5.6-luna"
+            value="gpt-6.3-astra"
             reasoningEffort="medium"
-            modelOptions={STORY_MODELS}
+            modelOptions={STORY_MODELS.map((model) =>
+              model.id === "gpt-5.6-luna" ? { ...model, id: "gpt-6.3-astra", name: "GPT-6.3-Astra" } : model,
+            )}
             agentStatus={STORY_AGENT_STATUS}
             onChange={fn()}
             onReasoningEffortChange={fn()}

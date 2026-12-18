@@ -39,6 +39,10 @@ import {
   SIDEBAR_FOLDERS_ROUTES,
 } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
+import {
+  THREAD_SETTLEMENT_CAPABILITY,
+  THREAD_SETTLEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 // An agent's core surface: status, agents, conversations, the queue and the prompts
@@ -86,12 +90,14 @@ import {
   parseSetAgentNotificationLevelInput,
   parseSetAgentSessionSetting,
   parseSetSidebarPinsInput,
+  parseUpdateThreadSettlementInput,
   remoteBrowserSecretResponse,
   type SessionMachines,
   type SessionPlacementResult,
   type SetSidebarPinsInput,
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
+  type UpdateThreadSettlementInput,
   withFastServiceTiers,
   withModelListings,
   withSteeringModels,
@@ -160,6 +166,11 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-waits-v1";
+import {
+  AGENT_WORKERS_CAPABILITY,
+  AGENT_WORKERS_ROUTES,
+  withAgentWorkers,
+} from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import {
@@ -241,6 +252,7 @@ import {
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
   decodeRemoteAgentThreadRuntimes,
+  decodeRemoteAgentWorkers,
   decodeRemoteTaskConversation,
   decodeRemoteTaskPage,
   decodeRemoteTaskReadState,
@@ -248,6 +260,7 @@ import {
   decodeRemoteTaskWindow,
   decodeSidebarLayoutSnapshot,
   decodeSidebarPinsFromHost,
+  decodeThreadSettlementFromHost,
   decodeUsageCreditsList,
 } from "../remote-agent-decoding";
 import { decodeConversationReadState } from "../remote-conversation-decoding";
@@ -256,6 +269,8 @@ import type { RemoteServerManager } from "../remote-server-manager";
 import type { SessionRunnerHost } from "../session-runner-host";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "../sidebar-pin-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
+import type { ThreadSettlementService } from "../thread-settlement";
+import { OWNER_SETTLEMENT_KEY } from "../thread-settlement-store";
 import {
   parseAcknowledgeFailedTurn,
   parseAgentId,
@@ -388,6 +403,8 @@ export interface AgentIpcDependencies {
   /** The Library folders of this computer: a deleted agent takes its folders with it. */
   libraryFolders: Pick<LibraryFoldersService, "removeAgent">;
   sidebarPins: SidebarPinStore;
+  /** Where the sidebar puts each chat, for the owner of this computer and each member. */
+  threadSettlement: ThreadSettlementService;
   host: HostService;
   remoteServers: RemoteServerManager;
   skills: SkillMarketplaceService;
@@ -407,6 +424,7 @@ export function agentIpcHandlers({
   sidebarLayout,
   libraryFolders,
   sidebarPins,
+  threadSettlement,
   host,
   remoteServers,
   skills,
@@ -428,6 +446,17 @@ export function agentIpcHandlers({
     if (body.replyToMessageId && !remoteServers.supportsCapability(serverId, AGENT_THREAD_REPLIES_CAPABILITY))
       taskRemoteUnsupported();
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
+  };
+  const remoteThreadSettlement = (
+    serverId: string,
+    path: string,
+    body: UpdateThreadSettlementInput | Record<never, never>,
+  ) => {
+    if (!remoteServers.supportsCapability(serverId, THREAD_SETTLEMENT_CAPABILITY))
+      throw new Error(sourceText("error.team.threadSettlementUnsupported"));
+    return runCauseEffect(
+      remoteServers.request(serverId, path, decodeThreadSettlementFromHost, { method: "POST", body }),
+    );
   };
   const saveRemoteSidebarPins = (serverId: string, path: string, body: SetSidebarPinsInput) => {
     if (!remoteServers.supportsCapability(serverId, SIDEBAR_PINS_CAPABILITY))
@@ -863,6 +892,19 @@ export function agentIpcHandlers({
       seedSidebarPins: scopedHandler(parseSetSidebarPinsInput, {
         local: ({ items }) => runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
+      }),
+      // The owner of this computer shares where each chat sits with their phones and the web client.
+      getThreadSettlement: scopedQueryHandler({
+        local: () => threadSettlement.snapshot(OWNER_SETTLEMENT_KEY),
+        remote: (serverId) => remoteThreadSettlement(serverId, THREAD_SETTLEMENT_ROUTES.read, {}),
+      }),
+      updateThreadSettlement: scopedHandler(parseUpdateThreadSettlementInput, {
+        local: ({ patches }) => runCauseEffect(threadSettlement.update(OWNER_SETTLEMENT_KEY, patches)),
+        remote: (input, serverId) => remoteThreadSettlement(serverId, THREAD_SETTLEMENT_ROUTES.update, input),
+      }),
+      seedThreadSettlement: scopedHandler(parseUpdateThreadSettlementInput, {
+        local: ({ patches }) => runCauseEffect(threadSettlement.update(OWNER_SETTLEMENT_KEY, patches, new Set(), true)),
+        remote: (input, serverId) => remoteThreadSettlement(serverId, THREAD_SETTLEMENT_ROUTES.seed, input),
       }),
       generateProfile: scopedHandler(parseGenerateAgentProfile, {
         local: (input) => runCauseEffect(service.generateProfile(input, sidebarLayout.getSnapshot().sections)),
@@ -1472,6 +1514,15 @@ export function agentIpcHandlers({
                   init,
                 );
                 snapshot = withAgentThreadBranches(snapshot, links.branches);
+              }
+              if (
+                remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY) &&
+                snapshot.tasks.some((task) => task.activeTurnId && task.origin === "agent")
+              ) {
+                snapshot = withAgentWorkers(
+                  snapshot,
+                  yield* remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init),
+                );
               }
               if (requested) {
                 const requests = yield* remoteServers.request(

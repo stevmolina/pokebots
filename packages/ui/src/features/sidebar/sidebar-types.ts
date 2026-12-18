@@ -418,6 +418,8 @@ export interface SidebarActiveThreads {
 }
 
 export interface SidebarAgentThreads {
+  /** Read recent text without opening a thread or changing its unread count. */
+  preview?: (agentId: string, taskId: string) => Promise<readonly { mine: boolean; text: string }[]> | undefined;
   activity?:
     | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
     | undefined;

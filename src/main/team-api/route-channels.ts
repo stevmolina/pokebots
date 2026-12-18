@@ -39,6 +39,7 @@ import {
 } from "../ipc/agent-inputs";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
+import { stampHttpResponseTiming } from "./http-timing";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   messageTextCut,
@@ -408,6 +409,7 @@ async function routeChannelImage(
     if (!file || file.version !== url.searchParams.get("v"))
       throw new HttpError(404, sourceText("error.team.avatarNotFound"));
     const bytes = await readFile(file.path);
+    stampHttpResponseTiming(response, bytes.length);
     response.writeHead(200, {
       "Content-Type": file.mimeType,
       "Content-Length": String(bytes.length),

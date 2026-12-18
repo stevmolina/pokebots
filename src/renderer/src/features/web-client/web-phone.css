@@ -1135,26 +1135,3 @@
     animation-duration: 0.01ms;
   }
 }
-
-/* A short phone keeps the room above the composer for the chat: the worker rows are one line. */
-@media (max-width: 720px) and (max-height: 760px) {
-  .web-app-frame .background-workers {
-    margin-bottom: var(--openbot-space-2);
-  }
-
-  .web-app-frame .background-worker-row.ui-button {
-    min-height: var(--openbot-control-lg, 40px);
-    padding-block: var(--openbot-space-1);
-  }
-
-  .web-app-frame .background-worker-avatar {
-    width: var(--openbot-space-6);
-    height: var(--openbot-space-6);
-  }
-
-  .web-app-frame .background-worker-copy {
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--openbot-space-2);
-  }
-}

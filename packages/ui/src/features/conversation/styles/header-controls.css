@@ -156,6 +156,10 @@
   content: "·";
 }
 
+.provider-model-trigger-composer .provider-model-trigger-name {
+  font-size: var(--openbot-text-sm);
+}
+
 /* In the chat header the picker text has the size of the tab labels. When the thread tabs do not
    fit, the picker gets smaller: first the effort closes, then the model name. Each part slides closed
    and fades. The tooltip and the accessible name of the picker keep both. */
@@ -875,10 +879,11 @@
   max-width: 260px;
   height: 30px;
   border-color: transparent;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--openbot-radius-pill);
   background: color-mix(in srgb, var(--openbot-text-primary) 6%, transparent);
   box-shadow: none;
-  padding-inline: 9px 10px;
+  padding-inline: 10px;
+  gap: 3px;
 }
 
 .provider-model-trigger-composer:hover:not(:disabled),
@@ -887,21 +892,8 @@
   background: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
 }
 
-.provider-model-trigger-composer
-  .provider-model-trigger-effort:not(.provider-model-trigger-fast, .provider-model-trigger-account) {
-  color: var(--openbot-text-primary);
-}
-
-.provider-model-trigger-composer .provider-model-trigger-effort::before {
-  content: none;
-}
-
 .provider-model-trigger-composer .provider-model-trigger-value {
   gap: 5px;
-}
-
-.provider-model-trigger-composer .provider-model-trigger-mark {
-  margin-inline-end: 2px;
 }
 
 .provider-model-heading[hidden] {
@@ -1256,7 +1248,7 @@
     padding: 0;
   }
 
-  .provider-model-trigger-composer :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
+  .provider-model-trigger-composer :is(.provider-model-trigger-name, .provider-model-chevron) {
     display: none;
   }
 

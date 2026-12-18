@@ -19,6 +19,7 @@
     "./request-id": "./src/request-id.ts",
     "./sync-marks": "./src/sync-marks.ts",
     "./retry-operation-id": "./src/retry-operation-id.ts",
+    "./slow-call-timing": "./src/slow-call-timing.ts",
     "./sync-profile": "./src/sync-profile.ts",
     "./routine-calendar": "./src/routine-calendar.ts",
     "./routine-calendar-dates": "./src/routine-calendar-dates.ts",

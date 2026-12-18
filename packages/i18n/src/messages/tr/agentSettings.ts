@@ -210,9 +210,6 @@ export const messages = {
   "agentSettings.links.computerActive": "Kullanımda",
   "agentSettings.links.computerAsleep": "Uyku modunda",
   "agentSettings.links.computerOffline": "Çevrimdışı",
-  "agentSettings.links.routinesCount": { one: "{count} yapılandırılmış", other: "{count} yapılandırılmış" },
-  "agentSettings.links.routinesActive": { one: "{count} etkin", other: "{count} etkin" },
-  "agentSettings.links.routinesNone": "Yok",
   "agentSettings.runtime.workspaceNote":
     "Yalnızca çalışma alanı, yazma işlemlerini bu ajanın çalışma alanı, paylaşılan klasör ve geçici klasörlerle sınırlar. Okuma ve ağ erişimi kullanılabilir kalır.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Dışarıya yazması gereken bir komut önce size sorar.",
@@ -242,7 +239,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Tüm {provider} süreci bir korumalı alanda (sandbox) çalışır, bu nedenle dışarıya yazma işlemi başarısız olur. Yalnızca macOS'ta kullanılabilir.",
   "agentSettings.tabs.label": "Ajan ayrıntıları",
-  "agentSettings.tabs.activity": "Etkinlik",
   "agentSettings.tabs.library": "Kitaplık",
   "agentSettings.groups.tools": "Araçlar",
   "agentSettings.library.filter.label": "Kitaplığı filtrele",

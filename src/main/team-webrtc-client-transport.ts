@@ -38,10 +38,12 @@ import { encodeTeamProtocolV9WebRtcHttpRequest } from "@pokebots/contracts/team-
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@pokebots/i18n/source";
+import { createOpenBotLogger } from "@pokebots/logging";
 import { IntegrationAuthorization, isIntegrationOperation } from "@pokebots/team-client/integration-authorization";
 import { remoteWorkspaceReadTimeout, startRemoteRequestDeadline } from "@pokebots/team-client/remote-recovery";
+import { evaluateSlowRpc, parseServerTimingMs, toSlowRpcLogData } from "@pokebots/team-client/slow-call-timing";
 import { type RemoteRequestProfile, startRemoteRequest } from "@pokebots/team-client/sync-profile";
-import { Context, Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
+import { Context, Deferred, Effect, Exit, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { RemoteConnectionBootstrap } from "./central-auth-manager";
 import type {
@@ -51,6 +53,15 @@ import type {
   RemoteMemberRecord,
 } from "./central-auth-records";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
+
+const slowCallLogger = createOpenBotLogger("slow-call");
+
+interface ExchangeResponseMeta {
+  result: TeamProtocolV2Json;
+  arrivedAt: number;
+  resBytes: number;
+}
+
 import { LOCAL_TEAM_PROTOCOL, transportFailure } from "./remote-server-connection-status";
 import {
   type RemoteFileProgress,
@@ -261,7 +272,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     string,
     {
       hostId: string;
-      resolve: (value: TeamProtocolV2Json) => void;
+      resolve: (value: ExchangeResponseMeta) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
       profile: RemoteRequestProfile | null;
@@ -607,10 +618,13 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   > {
     // Set once the frame exists; `bun run perf:remote` reads it. Null when nothing records.
     let profile: RemoteRequestProfile | null = null;
+    const method = (init.method ?? "GET").toUpperCase();
+    let reqStartedAt = 0;
+    let reqBytes = 0;
+    let slowLogged = false;
     return yield* this.#owned(
       Effect.gen({ self: this }, function* () {
         if (!authorizationPeer) yield* this.#ensureConnected(hostId);
-        const method = (init.method ?? "GET").toUpperCase();
         const timeoutMs = init.timeoutMs ?? remoteWorkspaceReadTimeout(method, path);
         const startedAt = Date.now();
         // A new connection forgets the host protocol, and an unknown protocol sends the protocol 6
@@ -734,7 +748,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // The host sends the file before the answer that names it. A stopped request refuses the file.
         const progress = init.fileProgress;
         const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
-        const envelope = yield* this.#exchange(
+        reqStartedAt = performance.now();
+        reqBytes = Buffer.byteLength(frame, "utf8");
+        const exchange = yield* this.#exchange(
           hostId,
           requestId,
           frame,
@@ -754,6 +770,23 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           Effect.onInterrupt(() => watch?.stop ?? Effect.void),
           Effect.onError(() => Effect.sync(() => watch?.end(null))),
         );
+        const envelope = exchange.result;
+        const serverMs =
+          isDynamicRecord(envelope) && isDynamicRecord(envelope.headers) ? parseServerTimingMs(envelope.headers) : null;
+        const rpcStatus = isDynamicRecord(envelope) && isNumber(envelope.status) ? envelope.status : null;
+        const slow = evaluateSlowRpc({
+          method,
+          path,
+          transport: "webrtc",
+          totalMs: exchange.arrivedAt - reqStartedAt,
+          serverMs,
+          reqBytes,
+          resBytes: exchange.resBytes,
+          status: rpcStatus,
+          ok: rpcStatus !== null && rpcStatus < 400,
+        });
+        slowLogged = true;
+        if (slow) slowCallLogger.warn("Slow WebRTC client RPC", toSlowRpcLogData(slow));
         // The answer names the file of this request. The watch removes the other files that it took.
         watch?.end(
           isDynamicRecord(envelope) && isDynamicRecord(envelope.file) && isString(envelope.file.transferId)
@@ -835,7 +868,27 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           this.#hostCapabilities.set(hostId, support.capabilities);
         }
         return { status: envelope.status, body, ...(file ? { file } : {}) };
-      }).pipe(Effect.onExit((exit) => Effect.sync(() => profile?.end(exit)))),
+      }).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            profile?.end(exit);
+            if (reqStartedAt > 0 && !slowLogged && Exit.isFailure(exit)) {
+              const slow = evaluateSlowRpc({
+                method,
+                path,
+                transport: "webrtc",
+                totalMs: performance.now() - reqStartedAt,
+                serverMs: null,
+                reqBytes,
+                resBytes: 0,
+                status: null,
+                ok: false,
+              });
+              if (slow) slowCallLogger.warn("Slow WebRTC client RPC", toSlowRpcLogData(slow));
+            }
+          }),
+        ),
+      ),
     );
   }).bind(this);
 
@@ -875,10 +928,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     profile: RemoteRequestProfile | null,
     timeoutMs = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
     expectedPeer?: ActiveHost,
-  ): Effect.fn.Return<TeamProtocolV2Json, RemoteWorkflowError, TeamClientBridge> {
-    const result = Deferred.makeUnsafe<TeamProtocolV2Json, RemoteWorkflowError>();
+  ): Effect.fn.Return<ExchangeResponseMeta, RemoteWorkflowError, TeamClientBridge> {
+    const result = Deferred.makeUnsafe<ExchangeResponseMeta, RemoteWorkflowError>();
     {
-      const resolve = (value: TeamProtocolV2Json) => {
+      const resolve = (value: ExchangeResponseMeta) => {
         Deferred.doneUnsafe(result, Effect.succeed(value));
       };
       const reject = (cause: Error) => {
@@ -1706,7 +1759,13 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#pending.delete(frame.requestId);
     if ("error" in frame) {
       pending.reject(new TeamWebRtcRequestError(frame.error.status ?? 500, frame.error.code, frame.error.message));
-    } else pending.resolve(frame.result);
+    } else {
+      pending.resolve({
+        result: frame.result,
+        arrivedAt: performance.now(),
+        resBytes: Buffer.byteLength(data, "utf8"),
+      });
+    }
   }
 
   #handleEvent(hostId: string, data: string): void {

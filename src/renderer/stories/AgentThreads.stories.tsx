@@ -12,6 +12,8 @@ import {
   THREAD_QUEUE_OPTIONS,
   THREAD_WAIT_OPTIONS,
   UNREAD_OPTIONS,
+  UNREAD_SUBAGENT_THREAD_OPTIONS,
+  workerOptions,
 } from "./agent-threads-fixtures";
 import { createAppDom, openChat, PrototypeApp } from "./prototype-support";
 import "./agent-threads-story.css";
@@ -145,12 +147,21 @@ export const ServerBusyThread: Story = {
 };
 
 /**
- * A side thread whose turn ended while its background subagent works. The bar under the title shows
- * what the subagent does now; click it for its newest steps. The worker row above the message box
- * shows it too. Both go away when the subagent ends.
+ * A side thread whose turn ended while its background subagent works. The worker row above the
+ * message box shows what the subagent does now; click it for its newest steps. It goes away when
+ * the subagent ends.
  */
 export const BackgroundSubagent: Story = {
   render: () => <AgentThreadsApp open={["fix-buttons"]} active="fix-buttons" options={SUBAGENT_THREAD_OPTIONS} />,
+};
+
+/**
+ * A longer side thread with unread messages above the fold and a running background subagent.
+ */
+export const UnreadWithBackgroundSubagent: Story = {
+  render: () => (
+    <AgentThreadsApp open={["fix-buttons"]} active="fix-buttons" options={UNREAD_SUBAGENT_THREAD_OPTIONS} />
+  ),
 };
 
 /**
@@ -207,4 +218,11 @@ export const FailedSend: Story = {
       options={{ ...THREAD_OPTIONS, taskSendError: "Host unreachable" }}
     />
   ),
+};
+
+export const WorkerProgress: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(true)} />,
+};
+export const WorkersWithoutPlans: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(false)} />,
 };

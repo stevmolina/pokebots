@@ -128,6 +128,8 @@ export const messages = {
   "sidebar.threads.show": "スレッドを表示",
   "sidebar.threads.hide": "スレッドを隠す",
   "sidebar.threads.more": { other: "さらに {count} 件を表示" },
+  "sidebar.threads.viewAll": { other: "全 {count} 件のスレッドを表示" },
+  "sidebar.threads.search": { other: "{count} 件のスレッドを検索" },
   "sidebar.threads.less": "表示を減らす",
   "sidebar.channelMenu.label": "チャンネルの操作",
   "sidebar.channelMenu.edit": "チャンネルを編集",

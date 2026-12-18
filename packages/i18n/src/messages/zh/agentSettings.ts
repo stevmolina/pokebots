@@ -203,9 +203,6 @@ export const messages = {
   "agentSettings.links.computerActive": "使用中",
   "agentSettings.links.computerAsleep": "休眠中",
   "agentSettings.links.computerOffline": "离线",
-  "agentSettings.links.routinesCount": { one: "已配置 {count} 个", other: "已配置 {count} 个" },
-  "agentSettings.links.routinesActive": { other: "{count} 个活跃" },
-  "agentSettings.links.routinesNone": "无",
   "agentSettings.runtime.workspaceNote":
     "“仅工作区”只限制写入该助手的工作区、共享文件夹和临时文件夹，读取与网络仍可用。",
   "agentSettings.runtime.workspaceEnforcedCommand": "需要在外部写入的命令会先询问你。",
@@ -232,7 +229,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "整个 {provider} 进程运行在沙盒中，因此工作区外的写入会失败。仅在 macOS 上可用。",
   "agentSettings.tabs.label": "智能体详情",
-  "agentSettings.tabs.activity": "动态",
   "agentSettings.tabs.library": "资料库",
   "agentSettings.groups.tools": "工具",
   "agentSettings.library.filter.label": "筛选资料库",

@@ -1,12 +1,32 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
-import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
+import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarEventTime } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type { SidebarAgentThreads, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import { sidebarThreadMessageActivity } from "../sidebar/sidebar-active-threads";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
 import { type ThreadWaits, taskWaitsFor } from "./conversation-threads";
+
+// Worker links use conversation IDs. Sidebar navigation uses task IDs.
+export function sidebarSessionItems(
+  tasks: readonly AgentTask[],
+  project: (task: AgentTask) => ThreadItem,
+): ThreadItem[] {
+  const byThread = new Map(tasks.map((task) => [task.threadId, task.id]));
+  return tasks.map((task) => {
+    const item = project(task);
+    const worker = task.state === "running" ? task.worker : undefined;
+    const parent = worker
+      ? worker.parentAgentId === task.agentId
+        ? byThread.get(worker.parentThreadId)
+        : undefined
+      : task.branch?.sourceTaskId;
+    if (parent) item.parentId = parent;
+    if (task.state === "running" && task.progress?.trim()) item.progress = task.progress.trim();
+    return item;
+  });
+}
 
 export interface SidebarAgentThreadsInput {
   tasks: AgentTasks;
@@ -35,6 +55,13 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     return (tasks.snapshot(agentId)?.tasks ?? []).filter((task) => task.state !== "closed" && !hidden.has(task.id));
   };
   return {
+    preview: async (agentId, taskId) => {
+      const messages = await tasks.taskMessages(agentId, taskId);
+      return messages
+        .filter((message) => message.author !== "system" && message.text.trim())
+        .slice(-100)
+        .map((message) => ({ mine: message.author === "user", text: message.text }));
+    },
     activity: (agentId) => {
       const waits = input.waits();
       return openTasks(agentId).map((task) =>
@@ -49,14 +76,12 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     },
     threads: (agentId) => {
       const waits = input.waits();
-      return openTasks(agentId)
-        .map((task) => {
-          const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
-          if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
-          if (input.reconnecting?.()) item.reconnecting = true;
-          return item;
-        })
-        .sort(compareThreadItems);
+      return sidebarSessionItems(openTasks(agentId), (task) => {
+        const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
+        if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
+        if (input.reconnecting?.()) item.reconnecting = true;
+        return item;
+      }).sort(compareThreadItems);
     },
     openId: (agentId) => {
       if (input.activeAgentId() !== agentId) return undefined;

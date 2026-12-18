@@ -131,6 +131,8 @@ export const messages = {
   "sidebar.threads.show": "Threads tonen",
   "sidebar.threads.hide": "Threads verbergen",
   "sidebar.threads.more": { one: "Nog {count} tonen", other: "Nog {count} tonen" },
+  "sidebar.threads.viewAll": { one: "Alle {count} threads bekijken", other: "Alle {count} threads bekijken" },
+  "sidebar.threads.search": { one: "Zoeken in {count} threads", other: "Zoeken in {count} threads" },
   "sidebar.threads.less": "Minder tonen",
   "sidebar.channelMenu.label": "Kanaalacties",
   "sidebar.channelMenu.edit": "Kanaal bewerken",

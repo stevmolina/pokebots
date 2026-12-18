@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "שלב {current} מתוך {total}",
   "chat.workers.running": "פועל",
-  "chat.workers.queued": "בתור",
-  "chat.workers.runningCount": "{count} פועלים",
-  "chat.workers.queuedCount": "{count} בתור",
-  "chat.workers.showAll": "הצגת כל {count} הסשנים הפעילים",
-  "chat.workers.showOne": "צמצום לסשן פעיל אחד",
   "chat.activity.workingOnIt": "עובד על זה…",
   "chat.activity.thinking": "חושב על זה…",
   "chat.activity.connectingDots": "מחבר את הנקודות…",
@@ -294,6 +290,7 @@ export const messages = {
   "chat.preview.zoomOut": "התרחקות",
   "chat.preview.zoomFit": "{zoom}, התאמה לתצוגה",
   "chat.newMessages.count": { one: "הודעה חדשה אחת", two: "שתי הודעות חדשות", other: "{count} הודעות חדשות" },
+  "chat.newMessages.short": { one: "{count} חדש", two: "{count} חדשות", other: "{count} חדשות" },
   "chat.newMessages.jump": {
     one: "מעבר להודעה החדשה",
     two: "מעבר לשתי ההודעות החדשות",

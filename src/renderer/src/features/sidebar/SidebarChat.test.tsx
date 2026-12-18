@@ -90,6 +90,7 @@ function renderChatSidebar(
   threads: readonly ThreadItem[] = builderThreads,
   withShelves = false,
   notices?: {
+    selectedSession?: string;
     serverUpdate?: { version: string; running: boolean; onOpen: () => void };
     reconnect?: { count: number; name: string; onRetry: () => void };
   },
@@ -98,9 +99,11 @@ function renderChatSidebar(
   const onOpenThread = vi.fn();
   const loadThreads = vi.fn();
   const onNewThread = vi.fn();
+  const preview = vi.fn(async () => [{ mine: false, text: "Ready for review" }]);
   const agentThreads: SidebarAgentThreads = {
+    preview,
     threads: (agentId) => (agentId === "builder" ? threads : []),
-    openId: () => undefined,
+    openId: () => notices?.selectedSession,
     load: loadThreads,
     onOpen: onOpenThread,
     onNew: onNewThread,
@@ -175,7 +178,7 @@ function renderChatSidebar(
     );
   });
 
-  return { onSelectAgent, onOpenThread, loadThreads, onNewThread };
+  return { onSelectAgent, onOpenThread, loadThreads, onNewThread, preview };
 }
 
 afterEach(() => {
@@ -184,6 +187,28 @@ afterEach(() => {
 });
 
 describe("SidebarChat bot session preview card", () => {
+  it("previews only after a sustained hover and opens only on request", async () => {
+    vi.useFakeTimers();
+    const { preview, onOpenThread } = renderChatSidebar();
+    fireEvent.pointerEnter(screen.getByRole("button", { name: /Building the sidebar update/i }));
+    await vi.advanceTimersByTimeAsync(THREAD_CARD_OPEN_DELAY);
+    const row = screen.getByRole("button", { name: /Sidebar compact toggle/i }).closest("li");
+    if (!row) throw new Error("Missing session");
+    fireEvent.pointerEnter(row);
+    await vi.advanceTimersByTimeAsync(179);
+    expect(preview).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(row);
+    await vi.advanceTimersByTimeAsync(30);
+    expect(preview).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(row);
+    await vi.advanceTimersByTimeAsync(180);
+    expect(preview).toHaveBeenCalledWith("builder", "t-1");
+    expect(screen.getByText("Ready for review")).toBeTruthy();
+    expect(onOpenThread).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Open thread/i }));
+    expect(onOpenThread).toHaveBeenCalledWith("builder", "t-1");
+  });
+
   it("opens the hover preview card after THREAD_CARD_OPEN_DELAY (250ms)", async () => {
     vi.useFakeTimers();
     renderChatSidebar();
@@ -221,6 +246,42 @@ describe("SidebarChat session tree in the bot list", () => {
     [...(screen.queryByRole("list", { name: /Builder/i })?.querySelectorAll(".sidebar-tree-title") ?? [])].map(
       (title) => title.textContent,
     );
+
+  it("keeps a working child beside its idle parent and only shows the selected step", async () => {
+    const session = (title: string, minutes: number): ThreadItem => ({
+      id: title,
+      kind: "side",
+      title,
+      updatedAt: new Date(minutes * 60000).toISOString(),
+      status: { kind: "idle" },
+    });
+    const { onOpenThread } = renderChatSidebar(
+      [
+        { ...session("Approval", 6), status: { kind: "waiting", reason: "approval" } },
+        { ...session("Layout", 5), status: { kind: "working" }, progress: "Comparing designs" },
+        { ...session("Sync", 4), status: { kind: "working" }, progress: "Hidden step" },
+        session("Extra", 3),
+        session("Verify", 2),
+        { ...session("Build", 1), parentId: "Verify", status: { kind: "working" } },
+      ],
+      false,
+      { selectedSession: "Layout" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Building the sidebar update/i }));
+    await waitFor(() => expect(sessions()).toContain("Build"));
+    const child = screen.getByRole("button", { name: /^Build.*Working/ });
+    expect(child.closest("li")?.hasAttribute("data-child")).toBe(true);
+    expect(sessions()).toEqual(["Approval", "Layout", "Sync", "Verify", "Build"]);
+    expect(screen.getByRole("button", { name: /Verify.*Idle/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approval.*Needs you/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Layout.*Comparing designs.*Working/ }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(screen.queryByText("Hidden step")).toBeNull();
+    expect(screen.getByRole("button", { name: /All threads/ })).toBeTruthy();
+    fireEvent.click(child);
+    expect(onOpenThread).toHaveBeenCalledWith("builder", "Build");
+  });
 
   it("starts collapsed by default with unread state preserved, and expands the three newest sessions on click", async () => {
     await renderFolders();

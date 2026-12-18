@@ -108,6 +108,7 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@pokebots/contracts/team-protocol/sign
 import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/skills-admin-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
+import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/ui-block-preview-edit-v1";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { VAULT_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-import-v1";
@@ -150,11 +151,14 @@ import {
   type HostLocalServerList,
   listHostLocalServers,
   readSidebarPins,
+  readThreadSettlement,
   rotateHostKey,
   seedSidebarPins,
+  seedThreadSettlement,
   setHostAppearance,
   setSidebarPins,
   updateHostIdentity,
+  updateThreadSettlement,
 } from "@pokebots/team-client/team-admin-requests";
 import {
   deleteAgent,
@@ -188,6 +192,7 @@ import { usePushNotifications } from "@/features/push-notifications/use-push-not
 import { useSyncedNotificationLevelsLoader } from "@/features/push-notifications/use-synced-notification-levels";
 import { QuickActionsSync } from "@/features/quick-actions/quick-actions-sync";
 import { forgetAgentBackdrops, retainAgentBackdrops } from "@/features/settings/model/chat-backdrop";
+import { useChatListView } from "@/features/settings/model/chat-list-view";
 import { setSyncedNotificationLevels } from "@/features/settings/model/notification-levels";
 import { ShareExtensionSync } from "@/features/share/share-extension-sync";
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
@@ -284,6 +289,12 @@ import {
 } from "@/features/workspace/model/task-cache";
 import { applyBrowserEvent, syncEventQueries } from "@/features/workspace/model/team-events";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
+import {
+  forgetThreadSettlement,
+  localSnoozeSeed,
+  receiveThreadSettlement,
+  setThreadSettlementSender,
+} from "@/features/workspace/model/thread-settlement";
 import { reduceThreadWaits } from "@/features/workspace/model/thread-waits";
 import { trustedHostKeys } from "@/features/workspace/model/trusted-host-keys";
 import { appendTurnStepLine, latestThoughtId } from "@/features/workspace/model/turn-step-lines";
@@ -687,6 +698,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         clearTimeout(firstConnectionTimers.current.get(serverId));
         firstConnectionTimers.current.delete(serverId);
         deleteServerAvatars(serverId);
+        forgetThreadSettlement(serverId);
         connectionWaits.drop(serverId, new Error(currentText().t("mobile.workspace.error.transportNotReady")));
         readRefresh.invalidate(serverId);
         for (const id of serverAgentIds.current.get(serverId) ?? []) removedAgentIds.add(id);
@@ -1121,6 +1133,25 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     [preferenceStore, pushSidebarPins, applyHostSidebarPins],
   );
 
+  /** Reads where the host puts each chat of the user, and seeds it once from this phone's snoozes. */
+  const syncThreadSettlement = useCallback(async (serverId: string, request: TeamApiRequest) => {
+    const snapshot = await runTeamEffect(readThreadSettlement(request));
+    const seed = snapshot.updatedAt === null ? localSnoozeSeed(serverId, useChatListView.getState().snoozes) : [];
+    receiveThreadSettlement(
+      serverId,
+      seed.length > 0 ? await runTeamEffect(seedThreadSettlement(request, { patches: seed })) : snapshot,
+    );
+  }, []);
+  // A change from a list or a menu goes to the host of its server.
+  useEffect(() => {
+    setThreadSettlementSender((serverId, patches) =>
+      hasCapability(serverCapabilities.current, serverId, THREAD_SETTLEMENT_CAPABILITY)
+        ? runTeamEffect(updateThreadSettlement(teamApi(serverId), { patches }))
+        : Promise.reject(new Error(currentText().t("error.team.threadSettlementUnsupported"))),
+    );
+    return () => setThreadSettlementSender(null);
+  }, [teamApi]);
+
   /** Saves what the phone shows for a server, so the next start shows it before the connection. */
   const persistServer = useCallback(
     (serverId: string) => {
@@ -1486,6 +1517,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         void syncSidebarPins(serverId, (method, path, decode, body) =>
           client.request(method, path, decode, body),
         ).catch(() => undefined);
+      // Where the host puts each chat, read at each connect: a change made while the phone was away
+      // shows now. The first read on a host with no states takes this phone's snoozes. A host without
+      // the capability, such as an older one, keeps the phone's own snoozes and "Done".
+      if (compatibility.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY))
+        void syncThreadSettlement(serverId, (method, path, decode, body) =>
+          client.request(method, path, decode, body),
+        ).catch(() => undefined);
+      else forgetThreadSettlement(serverId);
       void channelStore.refresh(serverId);
       if (supportsBrowserView(compatibility.capabilities)) {
         // The tabs only add the browser button. A host that cannot list them still loads.
@@ -1569,6 +1608,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       applyConversationReads,
       liveState,
       syncSidebarPins,
+      syncThreadSettlement,
       loadOpenChats,
       persistServer,
     ],
@@ -1830,6 +1870,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       // The user changed their pins on another device. A pending change of this phone goes first.
       if (event.type === "sidebar-pins-changed") {
         if (!preferencesRef.current[serverId]?.pinsPending) applyHostSidebarPins(serverId, event.items);
+        return;
+      }
+      // A settle, reopen or snooze on another device, or the host settled or woke a chat itself.
+      if (event.type === "thread-settlement-changed") {
+        receiveThreadSettlement(serverId, { threads: event.threads, updatedAt: event.updatedAt });
         return;
       }
       // The user changed their levels on another device. A read that started before it is older.

@@ -6,7 +6,9 @@ import {
   isAgentSessionSettings,
   isHiddenAgentsSnapshot,
   isSidebarPinsSnapshot,
+  isThreadSettlementSnapshot,
   type SidebarPinsSnapshot,
+  type ThreadSettlementSnapshot,
 } from "@pokebots/contracts/ipc";
 // What main answers for agents: provider status, models, the agents themselves, memories, routines,
 // shared tables and the sidebar layout.
@@ -261,6 +263,11 @@ export function decodeAgentSessionSettingsFromMain(value: unknown): AgentSession
 
 export function decodeHiddenAgentsFromMain(value: unknown): HiddenAgentsSnapshot {
   if (!isHiddenAgentsSnapshot(value)) throw new Error("Invalid hidden agents response.");
+  return value;
+}
+
+export function decodeThreadSettlementFromMain(value: unknown): ThreadSettlementSnapshot {
+  if (!isThreadSettlementSnapshot(value)) throw new Error("Invalid thread settlement response.");
   return value;
 }
 

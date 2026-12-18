@@ -85,6 +85,7 @@ import { createComposerRowsResize } from "../createComposerRowsResize";
 import {
   scrollToUnreadBoundary,
   UnreadMessagesBanner,
+  type UnreadMessagesChipProps,
   UnreadMessagesDivider,
   unreadMessagesDividerIsVisible,
 } from "../UnreadMessages";
@@ -225,8 +226,13 @@ export interface AgentThreadViewProps {
   aboveComposer?: JSX.Element;
   /** Controls at the start of the toolbar's end group, such as the model chip of the agent. */
   composerControls?: JSX.Element | undefined;
-  /** Custom: a row that the app shows under the thread title, such as the live bar of its subagents. */
-  belowTitle?: JSX.Element;
+  /** Hide the inline thread title row when the parent header already displays the active session title. */
+  hideTitle?: boolean | undefined;
+  /**
+   * When provided, reports the unread jump/mark-read controls to the parent header instead of
+   * rendering the full-width banner above the messages.
+   */
+  onUnreadBannerChange?: ((chip: UnreadMessagesChipProps | undefined) => void) | undefined;
   /** The images of the draft that show in the thumbnail row. A send takes them with the text. */
   rowAttachments?: readonly DraftAttachment[] | undefined;
   /** The pasted images that still import, with their local previews. */
@@ -491,6 +497,25 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   createEffect(unreadDivider, () => {
     requestAnimationFrame(measureUnreadDivider);
   });
+  createEffect(
+    () => {
+      if (!props.onUnreadBannerChange) return undefined;
+      const unread = props.unread;
+      if (!unread || unreadDividerSeen()) return undefined;
+      return {
+        count: unread.count,
+        onJumpToUnread: () => {
+          const divider = unreadDivider();
+          if (scroller && divider) scrollToUnreadBoundary(scroller, divider);
+        },
+        onMarkRead: () => unread.onMarkRead(),
+      };
+    },
+    (chip) => {
+      props.onUnreadBannerChange?.(chip);
+    },
+  );
+  onCleanup(() => props.onUnreadBannerChange?.(undefined));
   let atEnd = true;
   /**
    * The place of the reader when they asked for older messages: the first message then, and where its
@@ -1048,7 +1073,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     !queued();
   return (
     <>
-      <Show when={props.unread && !unreadDividerSeen() ? props.unread : undefined}>
+      <Show when={!props.onUnreadBannerChange && props.unread && !unreadDividerSeen() ? props.unread : undefined}>
         {(unread) => (
           <UnreadMessagesBanner
             count={unread().count}
@@ -1060,12 +1085,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           />
         )}
       </Show>
-      <Show when={props.task}>
+      <Show when={props.task && !props.hideTitle}>
         <div class="agent-thread-title">
           <MessageSquareText aria-hidden="true" />
           <span>{title()}</span>
         </div>
-        {props.belowTitle}
       </Show>
       <Show when={props.selectionActions}>
         {(actions) => (

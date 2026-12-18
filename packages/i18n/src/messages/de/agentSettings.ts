@@ -221,12 +221,6 @@ export const messages = {
   "agentSettings.links.computerActive": "In Benutzung",
   "agentSettings.links.computerAsleep": "Im Ruhezustand",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": {
-    one: "{count} eingerichtet",
-    other: "{count} eingerichtet",
-  },
-  "agentSettings.links.routinesActive": { one: "{count} aktiv", other: "{count} aktiv" },
-  "agentSettings.links.routinesNone": "Keine",
   "agentSettings.runtime.workspaceNote":
     "„Nur Arbeitsbereich“ beschränkt Schreibzugriffe auf den Arbeitsbereich dieses Agenten, den gemeinsamen Ordner und temporäre Ordner. Lesen und Netzwerkzugriff bleiben verfügbar.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Ein Befehl, der außerhalb schreiben muss, fragt dich zuerst.",
@@ -256,7 +250,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Der gesamte Prozess von {provider} läuft in einer Sandbox, daher schlagen Schreibzugriffe außerhalb fehl. Nur unter macOS verfügbar.",
   "agentSettings.tabs.label": "Agent-Details",
-  "agentSettings.tabs.activity": "Aktivität",
   "agentSettings.tabs.library": "Bibliothek",
   "agentSettings.groups.tools": "Tools",
   "agentSettings.library.filter.label": "Bibliothek filtern",
