@@ -16,9 +16,9 @@ import {
   decodeTeamProtocolV2AuthFrame,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
-  TEAM_PROTOCOL_V10,
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol/v2";
+import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
