@@ -590,3 +590,34 @@ function SkillMarkers() {
     </>
   );
 }
+
+export const RoutineUpdates: Story = {
+  render: () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(18, 25, 0, 0);
+    return (
+      <main class="foundation-story">
+        <section class="chat-primitives-stage" aria-label="Routine updates">
+          {(["succeeded", "failed"] as const).map((status) => (
+            <ChatActionMarker
+              marker={{
+                ...routineMarker(status),
+                routineName: status === "succeeded" ? "Proof" : "Daily check",
+                timestamp: yesterday.toISOString(),
+                previousTransitions: [
+                  { status: "queued", timestamp: new Date(yesterday.getTime() - 120000).toISOString() },
+                  { status: "running", timestamp: new Date(yesterday.getTime() - 60000).toISOString() },
+                ],
+              }}
+              agents={agents}
+              onSelectAgent={onSelectAgent}
+              onOpenRoutine={onOpenRoutine}
+              routineRunFailure={() => "The report was unavailable."}
+            />
+          ))}
+        </section>
+      </main>
+    );
+  },
+};

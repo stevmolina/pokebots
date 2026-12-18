@@ -1036,6 +1036,9 @@ export function ConversationTimeline() {
                 const dayMarker = createMemo(() => {
                   const current = message();
                   if (!current) return null;
+                  // A completed run already prints its day and time in the summary.
+                  if (current.actionMarker?.kind === "routine-run" && current.actionMarker.status === "succeeded")
+                    return null;
                   const previous = previousMessage();
                   if (current.createdAt)
                     return dayMarkerLabel(previous?.createdAt, current.createdAt, {
