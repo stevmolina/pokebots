@@ -22,6 +22,7 @@ import {
   isConversationSnapshot,
   isHiddenAgentsSnapshot,
   isSidebarPinsSnapshot,
+  isThreadSettlementSnapshot,
 } from "@pokebots/contracts/ipc";
 // Agent-shaped wire payloads: summaries, status, models, skills, memories, routines, queue.
 // See `remote-host-decoding.ts` for why the `FromHost` suffix exists and must not be merged away.
@@ -88,6 +89,7 @@ export const decodeRemoteAgentColors = guardedDecoder(isAgentColors, "agent colo
 export const decodeRemoteChatColors = guardedDecoder(isChatColors, "chat colors response");
 export const decodeHiddenAgentsFromHost = guardedDecoder(isHiddenAgentsSnapshot, "hidden agents response");
 export const decodeSidebarPinsFromHost = guardedDecoder(isSidebarPinsSnapshot, "pinned chats response");
+export const decodeThreadSettlementFromHost = guardedDecoder(isThreadSettlementSnapshot, "thread settlement response");
 export const decodeAgentNotificationLevelsFromHost = guardedDecoder(
   isAgentNotificationLevelsSnapshot,
   "agent notification levels response",

@@ -8,7 +8,14 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 export interface SidebarPort {
   agent: Pick<
     OpenBotDesktopApi["agent"],
-    "getSidebarLayout" | "mutateSidebarLayout" | "getSidebarPins" | "setSidebarPins" | "seedSidebarPins"
+    | "getSidebarLayout"
+    | "mutateSidebarLayout"
+    | "getSidebarPins"
+    | "setSidebarPins"
+    | "seedSidebarPins"
+    | "getThreadSettlement"
+    | "updateThreadSettlement"
+    | "seedThreadSettlement"
   >;
   storage: Pick<OpenBotDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
   hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getMachineAlerts">;

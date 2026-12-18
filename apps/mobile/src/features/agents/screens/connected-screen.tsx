@@ -117,6 +117,7 @@ import {
   mobileUnreadItems,
   mobileWaitingItems,
 } from "@/features/workspace/model/sidebar-layout";
+import { useEffectiveSnoozes, useSettledMainChats } from "@/features/workspace/model/thread-settlement";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { useAppLoadingOverlay, useScreenLoadingLabel } from "@/shared/components/app-loading-overlay";
@@ -612,7 +613,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [chatOrder, unreadAgentIds, openChannels],
   );
   // The snoozed agents: this phone's own choice, as on the desktop.
-  const snoozes = useChatListView((state) => state.snoozes);
+  // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
+  const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
+  const settledMainChats = useSettledMainChats();
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
   const settle = useSettle();
   const snoozeNow = useMinuteClock();
@@ -633,8 +636,13 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       .filter((agent) => !workingAgentIds.has(agent.id) && snoozeEnd(agent) > snoozeNow)
       .sort((a, b) => snoozeEnd(a) - snoozeEnd(b));
     const snoozedIds = new Set(snoozedAgents.map((agent) => agent.id));
+    // A main chat that the host settled, on any device, leaves "Done"; an unread side thread keeps the agent there.
     const doneAgents = laneAgents.filter(
-      (agent) => !workingAgentIds.has(agent.id) && !snoozedIds.has(agent.id) && unreadAgentIdSet.has(agent.id),
+      (agent) =>
+        !workingAgentIds.has(agent.id) &&
+        !snoozedIds.has(agent.id) &&
+        unreadAgentIdSet.has(agent.id) &&
+        !(settledMainChats.has(snoozeKey(agent.serverId, agent.id)) && !threadUnread.has(agent.id)),
     );
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
     // Only channels go to "Unread": an unread agent is in a lane already.
@@ -675,6 +683,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     waitingAgentIds,
     workingAgentIds,
     unreadAgentIdSet,
+    settledMainChats,
+    threadUnread,
     openChannels,
     pinnedChannelIds,
     chatOrder,

@@ -260,7 +260,7 @@ function useShelfRowMeta(row: () => ThreadRow, shelf: () => SidebarShelf) {
   const activity = () => row().activity;
   const preference = () => row().preference;
   const shelfClock = () => row().reconnectAt ?? snoozeClock();
-  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock());
+  const snoozed = () => activeThreadSnooze(activity(), preference().snoozed, shelfClock(), preference().serverDecides);
   const settled = () => sidebarThreadShelf(activity(), { ...preference(), pinned: false }, shelfClock()) === "settled";
   /**
    * The state word of the second line. The header of Working, Done and Snoozed already names
@@ -854,6 +854,7 @@ export function SidebarThreadShelves(input: { chats: readonly SidebarChatItem[];
         const patch = sidebarStaleThreadPatch({
           activity: row.activity,
           settledAt: row.preference.settledAt,
+          serverDecides: row.preference.serverDecides,
           snoozed: row.storedSnooze,
           now,
         });

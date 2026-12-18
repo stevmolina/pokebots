@@ -39,6 +39,7 @@ import {
   isDiscordRoleList,
   isHiddenAgentsSnapshot,
   isSidebarPinsSnapshot,
+  isThreadSettlementSnapshot,
   isWhatsAppGroupList,
   isWhatsAppStatusReactionsList,
   isWhatsAppWorkingMessageList,
@@ -64,6 +65,8 @@ import {
   type SidebarPinsSnapshot,
   type StartWhatsAppLinkInput,
   type ThreadAutoArchiveSetting,
+  type ThreadSettlementSnapshot,
+  type UpdateThreadSettlementInput,
   type WhatsAppGroupList,
   type WhatsAppLinkState,
   type WhatsAppOverview,
@@ -123,6 +126,7 @@ import { PROVIDERS_V8_ROUTES } from "@pokebots/contracts/team-protocol/providers
 import { SIDEBAR_PINS_ROUTES } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { SKILL_LEARNING_ROUTES } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { THREAD_AUTO_ARCHIVE_ROUTES } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
+import { THREAD_SETTLEMENT_ROUTES } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { WHATSAPP_CONNECTOR_ROUTES } from "@pokebots/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_STATUS_REACTIONS_ROUTES } from "@pokebots/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@pokebots/contracts/team-protocol/whatsapp-working-message-v1";
@@ -2104,6 +2108,49 @@ export function setOwnServerNotificationLevel(
 ): Effect.Effect<AgentNotificationLevelsSnapshot, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", AGENT_NOTIFICATION_LEVELS_ROUTES.server, decodeAgentNotificationLevels, { level }),
+  );
+}
+
+function decodeThreadSettlement(value: unknown): ThreadSettlementSnapshot {
+  if (!isThreadSettlementSnapshot(value)) throw new Error("Invalid thread settlement response.");
+  return value;
+}
+/** The wire body of a change: each field that the change names, `null` to clear it. */
+function threadSettlementBody(input: UpdateThreadSettlementInput): TeamProtocolV2Json {
+  return {
+    patches: input.patches.map((patch) => {
+      const body: Record<string, TeamProtocolV2Json> = { agentId: patch.agentId, threadId: patch.threadId };
+      if (patch.pinned !== undefined) body.pinned = patch.pinned;
+      if (patch.settledAt !== undefined) body.settledAt = patch.settledAt;
+      if (patch.reopenedAt !== undefined) body.reopenedAt = patch.reopenedAt;
+      if (patch.snoozed !== undefined)
+        body.snoozed = patch.snoozed === null ? null : { at: patch.snoozed.at, until: patch.snoozed.until };
+      return body;
+    }),
+  };
+}
+/** Where the sidebar puts the member's own chats, on a host that advertises `thread-settlement-v1`. */
+export function readThreadSettlement(
+  request: TeamApiRequest,
+): Effect.Effect<ThreadSettlementSnapshot, TeamAdminRequestError> {
+  return adminCall(() => request("POST", THREAD_SETTLEMENT_ROUTES.read, decodeThreadSettlement, {}));
+}
+/** Changes where the sidebar puts the member's own chats, for all of their devices. */
+export function updateThreadSettlement(
+  request: TeamApiRequest,
+  input: UpdateThreadSettlementInput,
+): Effect.Effect<ThreadSettlementSnapshot, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", THREAD_SETTLEMENT_ROUTES.update, decodeThreadSettlement, threadSettlementBody(input)),
+  );
+}
+/** Saves the states of this device when the member has none on the host yet, and returns the host's states. */
+export function seedThreadSettlement(
+  request: TeamApiRequest,
+  input: UpdateThreadSettlementInput,
+): Effect.Effect<ThreadSettlementSnapshot, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", THREAD_SETTLEMENT_ROUTES.seed, decodeThreadSettlement, threadSettlementBody(input)),
   );
 }
 
