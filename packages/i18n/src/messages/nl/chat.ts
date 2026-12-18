@@ -284,6 +284,7 @@ export const messages = {
   "chat.preview.zoomOut": "Uitzoomen",
   "chat.preview.zoomFit": "{zoom}, passend in beeld",
   "chat.newMessages.count": { one: "{count} nieuw bericht", other: "{count} nieuwe berichten" },
+  "chat.newMessages.short": { one: "{count} nieuw", other: "{count} nieuw" },
   "chat.newMessages.jump": {
     one: "Naar {count} nieuw bericht",
     other: "Naar {count} nieuwe berichten",

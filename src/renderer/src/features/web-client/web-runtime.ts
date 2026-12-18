@@ -63,9 +63,11 @@ import type {
   TeamMemberSummary,
   TeamRealtimeEvent,
   TestRoutineInput,
+  ThreadSettlementSnapshot,
   UpdateAgentInput,
   UpdateQueuedMessageInput,
   UpdateRoutineInput,
+  UpdateThreadSettlementInput,
   WorkspaceDirectory,
 } from "@pokebots/contracts/ipc";
 import {
@@ -283,7 +285,9 @@ import {
   readAgentColors,
   readChatColors,
   readSidebarPins,
+  readThreadSettlement,
   seedSidebarPins,
+  seedThreadSettlement,
   setAgentChatColor,
   setAgentColor,
   setAgentHidden,
@@ -291,6 +295,7 @@ import {
   setAgentProviderAccount,
   setOwnServerNotificationLevel,
   setSidebarPins,
+  updateThreadSettlement,
 } from "@pokebots/team-client/team-admin-requests";
 import {
   cancelQueuedMessage,
@@ -536,6 +541,13 @@ export interface WebWorkspaceRuntime {
   listAgentColors?: () => Promise<AgentColors>;
   /** The chat colours of the agents and members on the host. A host without `chat-colors-v1` has none. */
   listChatColors?: () => Promise<ChatColors>;
+  /** Where the sidebar puts the user's chats on the open host, for all of their devices. Needs `thread-settlement-v1`. */
+  threadSettlement?: {
+    read: () => Promise<ThreadSettlementSnapshot>;
+    update: (input: UpdateThreadSettlementInput) => Promise<ThreadSettlementSnapshot>;
+    /** Saves the changes only when the user has no states on the host yet. */
+    seed: (input: UpdateThreadSettlementInput) => Promise<ThreadSettlementSnapshot>;
+  };
   /** The user's own pinned chats on the open host, for all of their devices. Needs `sidebar-pins-v1`. */
   sidebarPins?: {
     read: () => Promise<SidebarPinsSnapshot>;
@@ -2056,6 +2068,13 @@ export function createWebWorkspaceRuntime(
       return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
     },
     listChatColors,
+    threadSettlement: {
+      read: () => runTeamEffect(readThreadSettlement(teamApi).pipe(Effect.mapError((error) => error.cause))),
+      update: (input) =>
+        runTeamEffect(updateThreadSettlement(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
+      seed: (input) =>
+        runTeamEffect(seedThreadSettlement(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
+    },
     sidebarPins: {
       read: () => runTeamEffect(readSidebarPins(teamApi).pipe(Effect.mapError((error) => error.cause))),
       set: (items) => runTeamEffect(setSidebarPins(teamApi, items).pipe(Effect.mapError((error) => error.cause))),

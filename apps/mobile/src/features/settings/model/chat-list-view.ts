@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
+import { sendThreadSettlement } from "@/features/workspace/model/thread-settlement";
 
 const key = "openbot.mobile.chatListView.v1";
 
@@ -13,9 +14,9 @@ interface ChatListViewState {
 }
 
 /**
- * The snoozed agents of the chat list. As on the desktop and the web client, each device keeps its own
- * choice: it is not synced to the host, so it works the same on this computer's host and on a joined
- * server. A snooze ends by itself when its time passes.
+ * The snoozed agents of the chat list, as this phone keeps them. A host with `thread-settlement-v1` keeps
+ * the snoozes for all devices of the user, and the lists show the host's snoozes for its server
+ * (`useEffectiveSnoozes`); a server without it uses these. A snooze ends by itself when its time passes.
  *
  * The storage key keeps its old name. An earlier version also saved a `view` field there, which is
  * ignored now.
@@ -75,12 +76,18 @@ function save(change: Partial<Pick<ChatListViewState, "snoozes" | "collapsedGrou
   writes = writes.then(() => SecureStore.setItemAsync(key, value)).catch(() => undefined);
 }
 
+/**
+ * Snoozes the agent's main chat. A host with `thread-settlement-v1` keeps the snooze for all devices of
+ * the user; the phone also keeps its own copy, which a server without the capability uses.
+ */
 export function snoozeAgent(serverId: string, agentId: string, until: number): void {
+  sendThreadSettlement(serverId, [{ agentId, threadId: "main", settledAt: null, snoozed: { at: Date.now(), until } }]);
   const snoozes = liveSnoozes(useChatListView.getState().snoozes, Date.now());
   save({ snoozes: { ...snoozes, [snoozeKey(serverId, agentId)]: until } });
 }
 
 export function unsnoozeAgent(serverId: string, agentId: string): void {
+  sendThreadSettlement(serverId, [{ agentId, threadId: "main", snoozed: null }]);
   const snoozes = { ...liveSnoozes(useChatListView.getState().snoozes, Date.now()) };
   delete snoozes[snoozeKey(serverId, agentId)];
   save({ snoozes });

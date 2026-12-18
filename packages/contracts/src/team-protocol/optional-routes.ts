@@ -164,6 +164,7 @@ import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CODECS } from "./server-safe-mode-v1";
 import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
+import { SESSION_RUNNER_V2_CODECS } from "./session-runner-v2";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
 import { SIDE_QUESTION_CODECS } from "./side-question-v1";
 import { SIDEBAR_FOLDERS_CODECS } from "./sidebar-folders-v1";
@@ -177,6 +178,7 @@ import { STORAGE_DISK_CODECS } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
 import { THREAD_AUTO_ARCHIVE_CODECS } from "./thread-auto-archive-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
+import { THREAD_SETTLEMENT_CODECS } from "./thread-settlement-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
 import { VAULT_IMPORT_CODECS } from "./vault-import-v1";
 import { VAULT_CODECS } from "./vault-v1";
@@ -376,6 +378,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_RUNTIME_CODECS,
   ...AGENT_THREAD_PLACEMENT_CODECS,
   ...SESSION_RUNNER_CODECS,
+  ...SESSION_RUNNER_V2_CODECS,
   ...GEMINI_LIVE_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,
@@ -396,6 +399,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...INSTANCE_TRANSFER_CHUNKS_CODECS,
   ...INSTANCE_TRANSFER_FULL_COPY_CODECS,
   ...VOICE_DICTIONARY_CODECS,
+  ...THREAD_SETTLEMENT_CODECS,
 ]);
 
 export function optionalRouteCodec(path: string): OptionalRouteCodec | undefined {

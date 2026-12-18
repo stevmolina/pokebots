@@ -77,6 +77,7 @@ import { STORAGE_CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/storag
 import { STORAGE_DISK_ROUTES } from "@pokebots/contracts/team-protocol/storage-disk-v1";
 import { STORAGE_USER_FILES_ROUTES } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_ROUTES } from "@pokebots/contracts/team-protocol/storage-v1";
+import { THREAD_SETTLEMENT_ROUTES } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { USAGE_CREDITS_ROUTES } from "@pokebots/contracts/team-protocol/usage-credits-v1";
 import { VAULT_ROUTES } from "@pokebots/contracts/team-protocol/vault-v1";
 import { VAULT_V2_ROUTES } from "@pokebots/contracts/team-protocol/vault-v2";
@@ -139,6 +140,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   LIVE_ACTIVITY_PUSH_ROUTES.remove,
   AGENT_NOTIFICATION_LEVELS_ROUTES.read,
   SIDEBAR_PINS_ROUTES.read,
+  THREAD_SETTLEMENT_ROUTES.read,
   AGENT_COLORS_ROUTES.read,
   CHAT_COLORS_ROUTES.read,
   SERVER_AUDIT_ROUTES.read,

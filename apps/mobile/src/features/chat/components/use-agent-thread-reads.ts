@@ -7,6 +7,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { sendThreadSettlement } from "@/features/workspace/model/thread-settlement";
 
 const NO_READS: ReadonlyMap<string, AgentTaskReadState> = new Map();
 
@@ -282,6 +283,21 @@ export function useThreadOpeningUnread(
   return { firstUnread: read?.firstUnreadMessageId ?? null, keptUnread };
 }
 
+/** Settles these chats of an agent on its host, which keeps them for all devices. A host without it does nothing. */
+function settleOnHost(serverId: string, agentId: string, threadIds: readonly string[]): void {
+  const now = Date.now();
+  sendThreadSettlement(
+    serverId,
+    (threadIds.length > 0 ? threadIds : ["main"]).map((threadId) => ({
+      agentId,
+      threadId,
+      settledAt: now,
+      reopenedAt: null,
+      snoozed: null,
+    })),
+  );
+}
+
 /**
  * "Settle": reads an agent's chat and its side threads through the newest message, so the agent
  * leaves "Done". The agents can be of different servers.
@@ -292,9 +308,16 @@ export function useSettleAgents(): (agents: readonly { id: string; serverId: str
   const workspace = useMobileWorkspaceReader();
   return useCallback(
     async (agents) => {
+      // On a host with `thread-settlement-v1`, the main chat settles for every device of the user.
+      for (const agent of agents) settleOnHost(agent.serverId, agent.id, []);
       const settleThreads = async ({ id: agentId, serverId }: { id: string; serverId: string }) => {
         if (!workspace().canReadThreads(serverId)) return;
         const reads = await workspace().loadAgentThreadReads(agentId, serverId);
+        settleOnHost(
+          serverId,
+          agentId,
+          reads.filter((read) => read.unreadCount > 0).map((read) => read.taskId),
+        );
         await Promise.all(
           reads
             .filter((read) => read.unreadCount > 0)

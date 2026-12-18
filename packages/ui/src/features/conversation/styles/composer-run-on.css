@@ -1,7 +1,24 @@
 /* The Run on icon button in a message box's action row: the machine that runs this session. */
 .composer-run-on {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ui-button.composer-run-on-suggest {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(24rem, 100%);
+  height: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: var(--openbot-leading-sm);
+  color: var(--openbot-text-muted);
+  text-align: start;
 }
 
 .composer-run-on-trigger {
@@ -10,14 +27,32 @@
   color: var(--openbot-text-muted);
 }
 
-.composer-run-on-menu {
-  max-width: min(22rem, calc(100vw - var(--openbot-space-6)));
-}
-
 .composer-run-on-note {
   margin: 0;
   padding: var(--openbot-space-1-5) var(--openbot-space-3);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
+}
+
+.composer-run-on-detail {
+  display: block;
+  white-space: pre-line;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.ui-action-menu.composer-run-on-menu {
+  width: min(24rem, calc(100vw - var(--openbot-space-6)));
+  max-width: calc(100vw - var(--openbot-space-6));
+  max-height: min(70vh, 32rem);
+  overflow-y: auto;
+}
+
+.ui-action-menu.composer-run-on-menu [role="menuitem"]:has(.composer-run-on-detail) {
+  height: auto;
+  padding-block: var(--openbot-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

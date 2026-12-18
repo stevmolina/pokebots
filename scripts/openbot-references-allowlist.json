@@ -91,6 +91,10 @@
   ],
   "lines": [
     {
+      "pattern": "^\\s*(?:if \\(process\\.platform === \"darwin\"\\) return join\\(homedir\\(\\), \"Library\", \"Application Support\", \"OpenBot\"\\);|return join\\(process\\.env\\.APPDATA \\?\\? join\\(homedir\\(\\), \"AppData\", \"Roaming\"\\), \"OpenBot\"\\);|return join\\(process\\.env\\.XDG_CONFIG_HOME \\?\\? join\\(homedir\\(\\), \"\\.config\"\\), \"OpenBot\"\\);)$",
+      "reason": "The runner owner CLI must use the same installed home data folder as resources/cli/openbot-cli.mjs on macOS, Windows and Linux."
+    },
+    {
       "pattern": "^\\s*for name in 'OpenBot' 'OpenBot Custom' 'Pokebots'; do$|^signing_name='OpenBot Custom Local Signing'$",
       "reason": "The Mac fixture checks released app names and signs with the legacy certificate name."
     },

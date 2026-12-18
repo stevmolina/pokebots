@@ -19,6 +19,7 @@ import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
+import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
 import { errorReference } from "@pokebots/user-errors";
@@ -970,6 +971,7 @@ export function createConversationViewScope(props: ConversationProps) {
       followLatest: (element) => glideConversationBottom(element),
     },
   });
+  const [threadUnreadChip, setThreadUnreadChip] = createSignal<UnreadMessagesChipProps | undefined>(undefined);
   const {
     scrollFades,
     showScrollToLatest,
@@ -3180,6 +3182,8 @@ export function createConversationViewScope(props: ConversationProps) {
     hostSteers,
     composerAnswersPrompt,
     submitting,
+    threadUnreadChip,
+    setThreadUnreadChip,
     unreadDividerVisible,
     unreferencedDraftAttachments,
     rowDraftAttachments,

@@ -306,7 +306,6 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               }
               surface={surface}
               aboveComposer={extras.aboveComposer()}
-              belowTitle={extras.belowTitle()}
               olderMessages={current().thread.olderMessages}
               newerMessages={current().thread.newerMessages}
               focusMessage={current().thread.focusMessage}

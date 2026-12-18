@@ -110,6 +110,8 @@ export const messages = {
     "Dieser Server kann keine eigene Benachrichtigungsstufe pro Agent speichern. Aktualisiere Pokebots auf dem Computer, auf dem er läuft.",
   "error.team.sidebarPinsUnsupported":
     "Dieser Server kann deine angehefteten Chats nicht für alle deine Geräte speichern. Aktualisiere Pokebots auf dem Computer, auf dem er läuft.",
+  "error.team.threadSettlementUnsupported":
+    "Dieser Server kann deine erledigten Chats nicht für alle deine Geräte speichern. Aktualisiere Pokebots auf dem Computer, auf dem er läuft.",
   "error.team.agentInstructionsUnsupported":
     "Diese Verbindung unterstützt das Bearbeiten von Agentenanweisungen nicht.",
   "error.team.agentPublishUnsupported": "Diese Verbindung unterstützt das Veröffentlichen von Agenten nicht.",

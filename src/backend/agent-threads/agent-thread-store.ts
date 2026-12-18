@@ -288,6 +288,51 @@ export class AgentThreadStore {
     });
   }
 
+  /**
+   * The times of a thread that the automatic settle reads: the latest message of a person, the latest
+   * message, and the status and end of the latest reply of the agent. Null for a thread with no message.
+   */
+  settlementTimes(threadId: string): {
+    userAt: string | null;
+    lastAt: string;
+    replyStatus: string | null;
+    replyAt: string | null;
+    replyEndedAt: string | null;
+    /** The latest message is a person's: the agent has not answered it yet. */
+    userLast: boolean;
+  } | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        `SELECT
+           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND author = 'user') AS user_at,
+           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1) AS last_at,
+           reply.status AS reply_status,
+           reply.created_at AS reply_at,
+           json_extract(reply.message_json, '$.trace.endedAt') AS reply_ended_at,
+           (SELECT author FROM projection_thread_messages WHERE thread_id = ?1
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS last_author
+         FROM (SELECT 1) LEFT JOIN (
+           SELECT status, created_at, message_json FROM projection_thread_messages
+           WHERE thread_id = ?1 AND author IN ('assistant', 'agent')
+           ORDER BY created_at DESC, ordinal DESC LIMIT 1
+         ) AS reply`,
+      ).get(threadId),
+    );
+    if (!row) return null;
+    const lastAt = optionalStringColumn(row, "last_at");
+    if (!lastAt) return null;
+    const endedAt = row.reply_ended_at;
+    return {
+      userAt: optionalStringColumn(row, "user_at"),
+      lastAt,
+      replyStatus: optionalStringColumn(row, "reply_status"),
+      replyAt: optionalStringColumn(row, "reply_at"),
+      replyEndedAt: isString(endedAt) ? endedAt : null,
+      userLast: row.last_author === "user",
+    };
+  }
+
   /** Whether the latest turn with assistant output left an unfinished plan. */
   hasUnfinishedPlan(threadId: string): boolean {
     const row = cachedStatement(

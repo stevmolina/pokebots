@@ -275,6 +275,7 @@ import {
   SESSION_RUNNER_CAPABILITY,
   type SessionRunnerCallEvent,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -284,6 +285,7 @@ import { STORAGE_CHANNEL_CAPABILITY } from "@pokebots/contracts/team-protocol/st
 import { STORAGE_DISK_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-disk-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
+import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import {
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
   withUiBlockAutoAnswers,
@@ -502,6 +504,7 @@ import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
+import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
 import { routeSharedTables } from "./team-api/route-shared-tables";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
@@ -514,6 +517,7 @@ import { routeStorage } from "./team-api/route-storage";
 import { routeTeam } from "./team-api/route-team";
 import { routeThreadAutoArchive } from "./team-api/route-thread-auto-archive";
 import { routeThreadMessageSearch } from "./team-api/route-thread-message-search";
+import { routeThreadSettlement } from "./team-api/route-thread-settlement";
 import { routeUsageCredits } from "./team-api/route-usage-credits";
 import { routeVault } from "./team-api/route-vault";
 import { routeVaultImport } from "./team-api/route-vault-import";
@@ -643,6 +647,7 @@ export class TeamApiServer {
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
   #stopSidebarPinsListener: (() => void) | null = null;
+  #stopThreadSettlementListener: (() => void) | null = null;
   #localTypingAgentId: string | null = null;
   readonly #reportedUnrepresentableAgents = new Set<string>();
   /** By protocol and flags (`#unrepresentableAgentIds`): the JSON of each agent at its last check, and its result. */
@@ -768,6 +773,8 @@ export class TeamApiServer {
       this.#options.agentNotificationLevels?.subscribe((memberId) => this.#sendNotificationLevels(memberId)) ?? null;
     this.#stopSidebarPinsListener =
       this.#options.sidebarPins?.subscribe((memberId) => this.#sendSidebarPins(memberId)) ?? null;
+    this.#stopThreadSettlementListener =
+      this.#options.threadSettlement?.subscribe((memberId) => this.#sendThreadSettlement(memberId)) ?? null;
     this.#heartbeat = setInterval(() => {
       for (const [client, connection] of this.#eventClients) {
         if (!this.#options.store.authenticate(connection.token)) {
@@ -799,6 +806,8 @@ export class TeamApiServer {
     this.#stopNotificationLevelsListener = null;
     this.#stopSidebarPinsListener?.();
     this.#stopSidebarPinsListener = null;
+    this.#stopThreadSettlementListener?.();
+    this.#stopThreadSettlementListener = null;
     yield* Scope.close(this.#legacyConversationScope, Exit.void);
     this.#legacyConversationScope = Scope.makeUnsafe();
     for (const [client, connection] of this.#eventClients) {
@@ -1025,6 +1034,26 @@ export class TeamApiServer {
   }
 
   /**
+   * Sends a member's own chat shelves to each connection of that member that advertises
+   * `thread-settlement-v1`, and to no other member, without the agents that the connection cannot see.
+   */
+  #sendThreadSettlement(memberId: string): void {
+    const settlement = this.#options.threadSettlement;
+    if (!settlement) return;
+    for (const [client, connection] of this.#eventClients) {
+      if (
+        connection.memberId !== memberId ||
+        !connection.capabilities.has(THREAD_SETTLEMENT_CAPABILITY) ||
+        client.readyState !== webSockets.WebSocket.OPEN
+      )
+        continue;
+      const member = this.#connectionMember(connection);
+      const hidden = this.hiddenAgentIds(eventProtocol(connection.capabilities), connection.capabilities, member);
+      client.send(JSON.stringify({ type: "thread-settlement-changed", ...settlement.snapshot(memberId, hidden) }));
+    }
+  }
+
+  /**
    * Sends a member's own pinned chats to each connection of that member, and to no other member. The
    * list leaves out the agents that the connection cannot see, as `/v1/sidebar-pins` does.
    */
@@ -1070,7 +1099,42 @@ export class TeamApiServer {
    * Sends one call of a session on a runner to the event connections of the session that offered the
    * runner, and to no other. Outside the frozen event vocabulary, as `remote-computer-call`.
    */
+  #runnerV2Deps(): SessionRunnerV2Deps | undefined {
+    const runners = this.#options.sessionRunners;
+    if (
+      !runners ||
+      typeof runners.runnerPairing !== "function" ||
+      typeof runners.sendPaired !== "function" ||
+      typeof runners.touchRunner !== "function" ||
+      typeof runners.forgetRunner !== "function"
+    )
+      return undefined;
+    const pairing = runners.runnerPairing();
+    if (!pairing) return undefined;
+    const touchRunner = runners.touchRunner.bind(runners);
+    const forgetRunner = runners.forgetRunner.bind(runners);
+    return {
+      pairing: pairing.store,
+      dialOut: pairing.dialOut,
+      host: {
+        setState: (memberId, sessionId, state, opts) => runners.setState(memberId, sessionId, state, opts),
+        receive: (memberId, sessionId, messages) => runners.receive(memberId, sessionId, messages),
+        touchRunner: (runnerId) => touchRunner(runnerId),
+        forgetRunner: (runnerId) => forgetRunner(runnerId),
+      },
+      agentsOnlyFor: (memberId) => this.#agentsOnlyFor(memberId),
+      singleOwner: () => {
+        const members = this.#options.store.listMembers().filter((member) => !member.disabled);
+        const only = members.length === 1 ? members[0] : undefined;
+        return only !== undefined && only.role === "owner" ? only.id : null;
+      },
+    };
+  }
+
   #sendSessionRunnerCall(sessionId: string, event: SessionRunnerCallEvent): boolean {
+    // A paired runner holds no event connection: its calls wait for its next poll.
+    const pairedId = runnerIdFromSessionId(sessionId);
+    if (pairedId !== null) return this.#options.sessionRunners?.sendPaired?.(pairedId, event) ?? false;
     const payload = JSON.stringify(event);
     let sent = false;
     for (const [client, connection] of this.#eventClients) {
@@ -1306,6 +1370,10 @@ export class TeamApiServer {
         return this.#json(response, 200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
       }
 
+      // A paired runner dials out with its runner token, not a member token: its routes run above
+      // the member gate and never reach a member route. Anything they do not answer falls through.
+      if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled") return;
+
       // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
       // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
       const token = bearerToken(request.headers.authorization);
@@ -1496,6 +1564,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routeSidebarPins(context, this.#options.sidebarPins, hidden)) === "handled") return;
+      if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden)) === "handled") return;
       if ((await routeAgentTasks(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
@@ -3297,6 +3366,7 @@ export class TeamApiServer {
         if (capability === AGENT_NOTIFICATION_LEVELS_CAPABILITY)
           return this.#options.agentNotificationLevels !== undefined;
         if (capability === SIDEBAR_PINS_CAPABILITY) return this.#options.sidebarPins !== undefined;
+        if (capability === THREAD_SETTLEMENT_CAPABILITY) return this.#options.threadSettlement !== undefined;
         return true;
       },
     );

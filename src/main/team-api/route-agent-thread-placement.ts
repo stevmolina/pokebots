@@ -5,6 +5,10 @@ import {
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  SESSION_RUNNER_V2_CAPABILITY,
+  SESSION_RUNNER_V2_ROUTES,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { AgentSettingsRefused } from "../../backend/agent/agent-settings-refused";
@@ -32,6 +36,8 @@ export type TeamApiSessionPlacements = Pick<
  * level of a task change (`chat`). Choosing a runner needs more: the runner is this member's own, and the
  * member manages the agent and is the only enabled member (`SessionRunnerHost.machines`). Returning a
  * session to this server needs only the `chat` level.
+ *
+ * Members with session-runner-v2 can also read machine load and readiness.
  */
 export async function routeAgentThreadPlacement(
   context: TeamApiRequestContext,
@@ -40,17 +46,29 @@ export async function routeAgentThreadPlacement(
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, member, json } = context;
-  if (method !== "POST" || !Object.values(AGENT_THREAD_PLACEMENT_ROUTES).some((path) => path === url.pathname))
-    return "unmatched";
-  if (!tasks || !runners || !capabilities.has(AGENT_THREAD_PLACEMENT_CAPABILITY))
+  const isPlacement =
+    method === "POST" && Object.values(AGENT_THREAD_PLACEMENT_ROUTES).some((path) => path === url.pathname);
+  const isMachinesV2 = method === "POST" && url.pathname === SESSION_RUNNER_V2_ROUTES.machinesV2;
+  if (!isPlacement && !isMachinesV2) return "unmatched";
+  if (
+    !tasks ||
+    !runners ||
+    !capabilities.has(AGENT_THREAD_PLACEMENT_CAPABILITY) ||
+    (isMachinesV2 && !capabilities.has(SESSION_RUNNER_V2_CAPABILITY))
+  )
     throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
   const body = await readJson(request);
   const agentId = stringField(body, "agentId");
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.machines)
-    return json(200, { agentId, machines: runners.machines(member.id, agentId) });
+  if (isMachinesV2) return json(200, { agentId, machines: runners.machines(member.id, agentId) });
+  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.machines) {
+    const machines = runners
+      .machines(member.id, agentId)
+      .map(({ id, name, kind, online }) => ({ id, name, kind, online }));
+    return json(200, { agentId, machines });
+  }
   if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.list) return json(200, tasks.listSessionPlacements(agentId));
   const runOn = body.runOn === null ? null : stringField(body, "runOn");
   // A runner that this member may not choose for this agent is refused here, before anything moves.

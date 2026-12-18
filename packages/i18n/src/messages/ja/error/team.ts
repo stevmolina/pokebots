@@ -97,6 +97,8 @@ export const messages = {
     "このサーバーはエージェントごとの通知レベルを保存できません。サーバーを実行しているコンピューターで Pokebots を更新してください。",
   "error.team.sidebarPinsUnsupported":
     "このサーバーは、ピン留めしたチャットをすべてのデバイスで共有できません。サーバーを実行しているコンピューターの Pokebots を更新してください。",
+  "error.team.threadSettlementUnsupported":
+    "このサーバーは、すべてのデバイスで片付けたチャットを保持できません。サーバーを実行しているコンピューターで Pokebots を更新してください。",
   "error.team.agentInstructionsUnsupported": "この接続ではエージェントの指示を編集できません。",
   "error.team.agentPublishUnsupported": "この接続ではエージェントを公開できません。",
   "error.team.agentUpdateUnsupported": "この接続ではエージェントを更新できません。",

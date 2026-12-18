@@ -95,6 +95,8 @@ export const messages = {
     "השרת הזה אינו יכול לשמור רמת התראות אישית לכל סוכן. יש לעדכן את Pokebots במחשב שמריץ אותו.",
   "error.team.sidebarPinsUnsupported":
     "השרת הזה אינו יכול לשמור את הצ'אטים המוצמדים שלך בכל המכשירים. יש לעדכן את Pokebots במחשב שמריץ אותו.",
+  "error.team.threadSettlementUnsupported":
+    "השרת הזה לא יכול לשמור את הצ׳אטים שהסתיימו עבור כל המכשירים שלך. עדכנו את Pokebots במחשב שמריץ אותו.",
   "error.team.agentInstructionsUnsupported": "עריכת הוראות סוכן אינה נתמכת בחיבור הזה.",
   "error.team.agentPublishUnsupported": "פרסום סוכנים אינו נתמך בחיבור הזה.",
   "error.team.agentUpdateUnsupported": "עדכון סוכנים אינו נתמך בחיבור הזה.",
