@@ -17,6 +17,7 @@ import {
   type SessionWorkFetched,
   type SessionWorkPushed,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { runnerSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -470,10 +471,20 @@ export class SessionRunnerHost implements SessionRunnerPort {
       this.#sessions.delete(key);
       current.client.lost(sourceText("error.agent.runnerNotAllowed"));
     };
+    const canUseHomeMcp = (agentId: string): boolean => {
+      if (agentId !== input.agentId) return false;
+      if (this.#sessions.get(key)?.sessionKey !== sessionKey) return false;
+      if (this.#notAllowed(runOn, agentId)) return false;
+      if (!runner || this.#live.get(runOn) !== runner || runner.sessionId !== runnerSessionId(runOn)) return false;
+      const paired = this.#pairing?.store.listPairedRunners() ?? [];
+      const found = paired.find((entry) => entry.runnerId === runOn);
+      return found?.trust === "owner-server" && found.memberId === runner.memberId;
+    };
     const client = new RemoteSessionClient({
       provider: input.provider,
       runnerId: runOn,
       opened,
+      canUseHomeMcp,
       transport: {
         call: (operation, payload, timeoutMs) => {
           if (this.#notAllowed(runOn, input.agentId)) end();
