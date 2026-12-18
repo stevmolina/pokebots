@@ -21,6 +21,7 @@ import {
   type SidebarThreadPreference,
   sidebarEventTime,
   sidebarLegacySnooze,
+  sidebarSessionMark,
   sidebarShelfBotGroups,
   sidebarShelfGroupSessions,
   sidebarStaleThreadPatch,
@@ -589,9 +590,11 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
         type="button"
         class="sidebar-tree-session"
         aria-current={row().current ? "page" : undefined}
+        data-state={sidebarSessionMark(activity())}
         data-unread={activity().unread ? "" : undefined}
         onClick={() => row().open()}
       >
+        <span class="sidebar-session-mark" aria-hidden="true" />
         <span class="sidebar-tree-title">{row().title}</span>
         <Show when={status() || subagents()}>
           <span

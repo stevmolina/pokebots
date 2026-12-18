@@ -665,7 +665,7 @@
   border-radius: var(--openbot-radius-pill);
   box-sizing: border-box;
 }
-.sidebar-session-list [data-state="waiting"] .sidebar-session-mark {
+:is(.sidebar-session-list, .sidebar-shelf-tree-list) [data-state="waiting"] .sidebar-session-mark {
   background: var(--openbot-warning-text);
   border: 0;
   border-radius: var(--openbot-radius-logo);
@@ -677,13 +677,13 @@
 .sidebar-session-list [data-state="working"] .sidebar-session-label {
   color: var(--openbot-accent-text);
 }
-.sidebar-session-list [data-state="working"] .sidebar-session-mark {
+:is(.sidebar-session-list, .sidebar-shelf-tree-list) [data-state="working"] .sidebar-session-mark {
   border: 2px solid color-mix(in srgb, var(--openbot-accent-text) 28%, transparent);
   border-top-color: var(--openbot-accent-text);
   border-right-color: var(--openbot-accent-text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar-session-list [data-state="working"] .sidebar-session-mark {
+  :is(.sidebar-session-list, .sidebar-shelf-tree-list) [data-state="working"] .sidebar-session-mark {
     animation: sidebar-session-spin 1s linear infinite;
   }
 }

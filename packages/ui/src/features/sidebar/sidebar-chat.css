@@ -2053,3 +2053,11 @@
     margin-inline-end: var(--sidebar-shelf-actions-width);
   }
 }
+
+/* The quiet mark of a session under a grouped bot, as in the inline list of a bot. */
+.sidebar-chat .sidebar-shelf-tree-list .sidebar-tree-session.ui-button {
+  gap: var(--openbot-space-2);
+}
+.sidebar-shelf-tree-list [data-state="failed"] .sidebar-session-mark {
+  border-color: var(--openbot-warning-text);
+}
