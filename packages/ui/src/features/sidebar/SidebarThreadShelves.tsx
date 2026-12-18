@@ -1,4 +1,4 @@
-import { Button, Check, ChevronRight, Clock3, ContextMenu, DropdownMenu, Ellipsis, toast } from "@pokebots/ui";
+import { Button, Check, ChevronRight, Clock3, ContextMenu, DropdownMenu, Ellipsis, Plus, toast } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -310,51 +310,82 @@ function useShelfRowMeta(row: () => ThreadRow, shelf: () => SidebarShelf) {
   };
 }
 
-function SidebarShelfActions(actionProps: { row: () => ThreadRow; meta: ReturnType<typeof useShelfRowMeta> }) {
+/** Shelves where settling is the main job, so the row keeps its check on hover. Settled keeps it to undo. */
+const settleShelves: ReadonlySet<SidebarShelf> = new Set(["needs", "done", "settled"]);
+
+function SidebarShelfActions(actionProps: {
+  row: () => ThreadRow;
+  meta: ReturnType<typeof useShelfRowMeta>;
+  shelf: () => SidebarShelf;
+}) {
   const { props } = useSidebarScope();
   const { t } = useText();
   const row = actionProps.row;
   const { preference, snoozed, settled, mainOwnAgent, wake, toggleSettled, snooze } = actionProps.meta;
   return (
     <div class="sidebar-thread-actions">
-      <DropdownMenu.Root placement="bottom-end" gutter={4}>
-        <DropdownMenu.Trigger
-          as={Button}
+      {/* A bot's own chat row starts a new thread with that bot from a plus, as the bot rows of the list do. */}
+      <Show when={mainOwnAgent() && props.onNewAgentThread}>
+        {(start) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action sidebar-thread-new"
+            aria-label={`${t("sidebar.agentMenu.newThread")}, ${row().chat.agent.name}`}
+            title={t("sidebar.agentMenu.newThread")}
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation();
+              start()(row().chat.id);
+            }}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        )}
+      </Show>
+      {/* Hover shows few buttons: snooze lives in the more menu, except on a snoozed row, where waking is the job. */}
+      <Show when={actionProps.shelf() === "snoozed"}>
+        <DropdownMenu.Root placement="bottom-end" gutter={4}>
+          <DropdownMenu.Trigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            class="sidebar-thread-action"
+            aria-label={t("sidebar.snooze.menu")}
+          >
+            <Clock3 aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="ui-action-menu agent-context-menu">
+              <Show
+                when={snoozed()}
+                fallback={
+                  <For each={snoozePresets}>
+                    {([preset, label]) => (
+                      <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
+                    )}
+                  </For>
+                }
+              >
+                <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </Show>
+      <Show when={settleShelves.has(actionProps.shelf())}>
+        <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           class="sidebar-thread-action"
-          aria-label={t("sidebar.snooze.menu")}
+          aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
+          onClick={toggleSettled}
         >
-          <Clock3 aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class="ui-action-menu agent-context-menu">
-            <Show
-              when={snoozed()}
-              fallback={
-                <For each={snoozePresets}>
-                  {([preset, label]) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => snooze(preset)}>{t(label)}</DropdownMenu.Item>
-                  )}
-                </For>
-              }
-            >
-              <DropdownMenu.Item onSelectAfterClose={wake}>{t("sidebar.snooze.wake")}</DropdownMenu.Item>
-            </Show>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        class="sidebar-thread-action"
-        aria-label={t(settled() ? "sidebar.thread.unsettle" : "sidebar.thread.settle")}
-        onClick={toggleSettled}
-      >
-        <Check aria-hidden="true" />
-      </Button>
+          <Check aria-hidden="true" />
+        </Button>
+      </Show>
       <DropdownMenu.Root placement="bottom-end" gutter={4}>
         <DropdownMenu.Trigger
           as={Button}
@@ -531,7 +562,7 @@ function SidebarShelfRow(rowProps: { row: ThreadRow; shelf: SidebarShelf }) {
           />
         )}
       </Show>
-      <SidebarShelfActions row={row} meta={meta} />
+      <SidebarShelfActions row={row} meta={meta} shelf={() => rowProps.shelf} />
     </SidebarShelfRowBox>
   );
 }
@@ -580,7 +611,7 @@ function SidebarShelfTreeSession(sessionProps: { row: ThreadRow; shelf: SidebarS
           <span class="sr-only">{t("sidebar.chat.unread")}</span>
         </Show>
       </Button>
-      <SidebarShelfActions row={row} meta={meta} />
+      <SidebarShelfActions row={row} meta={meta} shelf={() => sessionProps.shelf} />
     </li>
   );
 }

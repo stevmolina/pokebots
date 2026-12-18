@@ -97,12 +97,13 @@ function renderChatSidebar(
   const onSelectAgent = vi.fn();
   const onOpenThread = vi.fn();
   const loadThreads = vi.fn();
+  const onNewThread = vi.fn();
   const agentThreads: SidebarAgentThreads = {
     threads: (agentId) => (agentId === "builder" ? threads : []),
     openId: () => undefined,
     load: loadThreads,
     onOpen: onOpenThread,
-    onNew: vi.fn(),
+    onNew: onNewThread,
   };
 
   render(() => {
@@ -174,7 +175,7 @@ function renderChatSidebar(
     );
   });
 
-  return { onSelectAgent, onOpenThread, loadThreads };
+  return { onSelectAgent, onOpenThread, loadThreads, onNewThread };
 }
 
 afterEach(() => {
@@ -300,6 +301,19 @@ describe("SidebarChat session tree in the bot list", () => {
     fireEvent.pointerEnter(builderRow);
     await waitFor(() => expect(screen.getByRole("dialog", { name: /Builder/i })).toBeTruthy());
     expect(screen.getByRole("dialog", { name: /Builder/i }).textContent).toContain("Rooms naming pass");
+  });
+
+  it("starts a new thread from the plus on a bot row, with or without sessions, without opening the tree", async () => {
+    const { onNewThread, onSelectAgent } = await renderFolders();
+    const builderRow = screen.getByRole("button", { name: /Building the sidebar update/i });
+
+    fireEvent.click(screen.getByRole("button", { name: "New thread, Writer" }));
+    expect(onNewThread).toHaveBeenCalledWith("writer");
+
+    fireEvent.click(screen.getByRole("button", { name: "New thread, Builder" }));
+    expect(onNewThread).toHaveBeenLastCalledWith("builder");
+    expect(onSelectAgent).not.toHaveBeenCalled();
+    expect(builderRow.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("has no chevron or aria-expanded on a bot without sessions, which keeps the same row", async () => {
@@ -469,6 +483,73 @@ describe("SidebarChat session shelf headers", () => {
       expect(document.querySelector('[data-dock-group="thread-shelf:done"]')).toBeNull();
       expect(document.querySelector('[data-dock-group="thread-shelf:working"]')).toBeTruthy();
     });
+  });
+
+  it("starts a new thread from the plus on a bot's own chat row in a shelf and keeps hover actions short", async () => {
+    const now = Date.now();
+    const onNewAgentThread = vi.fn();
+    const onSelectAgent = vi.fn();
+    render(() => (
+      <StaticI18nProvider locale="en">
+        <Sidebar
+          serverName="Personal"
+          onOpenServerSettings={vi.fn()}
+          agents={sampleAgents.map((agent) => ({ ...agent, updatedAt: new Date(now - 60_000).toISOString() }))}
+          activeAgentId="writer"
+          people={[]}
+          directThreads={[]}
+          activeDirectMemberId={null}
+          agentStates={{}}
+          agentMoods={{}}
+          channels={[]}
+          layout={sampleLayout}
+          collapsedSectionIds={[]}
+          onMutateLayout={vi.fn(async () => undefined)}
+          onToggleSection={vi.fn()}
+          pinnedItems={[]}
+          peopleOrder={[]}
+          onPin={vi.fn()}
+          onUnpin={vi.fn()}
+          onReorderPinned={vi.fn()}
+          onReorderPeople={vi.fn()}
+          onSelectAgent={onSelectAgent}
+          onSelectPerson={vi.fn()}
+          onCreateAgent={vi.fn()}
+          onEditAgent={vi.fn()}
+          onDeleteAgent={vi.fn(async () => undefined)}
+          onNewAgentThread={onNewAgentThread}
+          compact={false}
+          onExpand={vi.fn()}
+          onOpenSearch={vi.fn()}
+          onOpenMarketplace={vi.fn()}
+          activeThreads={{
+            main: (agentId) =>
+              agentId === "builder"
+                ? { phase: "working", eventAt: now - 5_000, startedAt: now - 5_000, unread: false }
+                : { phase: "done", eventAt: now - 5_000, unread: false },
+            preference: () => ({}),
+            update: vi.fn(),
+            updateMany: vi.fn(),
+            reconnecting: () => false,
+          }}
+          agentThreads={{ threads: () => [], openId: () => undefined, load: vi.fn(), onOpen: vi.fn() }}
+          pages={storySidebarPages()}
+        />
+      </StaticI18nProvider>
+    ));
+
+    const builderPlus = await screen.findByRole("button", { name: "New thread, Builder" });
+    fireEvent.click(builderPlus);
+    expect(onNewAgentThread).toHaveBeenCalledWith("builder");
+    expect(onSelectAgent).not.toHaveBeenCalled();
+
+    // Hover stays short: snooze lives in the more menu, and only a Done row keeps its check.
+    expect(screen.queryAllByRole("button", { name: "Snooze" })).toHaveLength(0);
+    const builderActions = builderPlus.closest(".sidebar-thread-actions");
+    expect(builderActions?.querySelectorAll("button")).toHaveLength(2);
+    const writerActions = screen.getByRole("button", { name: "New thread, Writer" }).closest(".sidebar-thread-actions");
+    expect(writerActions?.querySelector('[aria-label="Settle"]')).toBeTruthy();
+    expect(writerActions?.querySelectorAll("button")).toHaveLength(3);
   });
 
   it("groups multiple sessions of the same bot under one branch tree in a shelf, collapsed by default", async () => {

@@ -10,7 +10,7 @@
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
 import type { AppFormat } from "@pokebots/i18n";
-import { buttonVariants, ContextMenu, MotionTooltip } from "@pokebots/ui";
+import { Button, buttonVariants, ContextMenu, MotionTooltip, Plus } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -416,6 +416,25 @@ function SidebarChatView(viewProps: {
       {(current) => (
         <div class="sidebar-chat-item">
           {trigger()}
+          {/* A bot row of the list starts a new thread from a plus that shows on hover. It sits beside
+              the row button, not in it, because a button cannot hold another. */}
+          <Show when={tree() ? current().model.onNew : undefined}>
+            {(onNew) => (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                class="sidebar-chat-new-thread"
+                aria-label={`${t("sidebar.agentMenu.newThread")}, ${current().agent.name}`}
+                title={t("sidebar.agentMenu.newThread")}
+                onClick={(event: MouseEvent) => {
+                  event.stopPropagation();
+                  onNew()(current().agent.id);
+                }}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            )}
+          </Show>
           <SidebarAgentThreads
             tree={tree()}
             model={current().model}

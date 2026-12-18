@@ -1785,7 +1785,6 @@
    long ago, so an Active row has no clock time. Mask the row copy instead of painting a fill behind
    the buttons, so hover, active, light, dark, custom themes and glass stay seamless. */
 .sidebar-shelf-row {
-  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
   --sidebar-shelf-server-width: 0px;
   --sidebar-shelf-time-width: 0px;
   --sidebar-shelf-mask-end: max(
@@ -1794,6 +1793,19 @@
   );
 
   position: relative;
+}
+
+/* The hover actions change with the shelf (one to three buttons), so the fade follows their count. */
+:is(.sidebar-shelf-row, .sidebar-shelf-tree-row) {
+  --sidebar-shelf-actions-width: var(--openbot-control-xs);
+}
+
+:is(.sidebar-shelf-row, .sidebar-shelf-tree-row):has(> .sidebar-thread-actions > :nth-child(2)) {
+  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 2 + var(--openbot-space-0-5));
+}
+
+:is(.sidebar-shelf-row, .sidebar-shelf-tree-row):has(> .sidebar-thread-actions > :nth-child(3)) {
+  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
 }
 
 .sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-chat-server) {
@@ -1948,11 +1960,6 @@
   background: transparent;
 }
 
-/* Grouped shelf sessions reuse the Folders branch tree and overlay the same row actions on hover. */
-.sidebar-shelf-tree-row {
-  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
-}
-
 .sidebar-shelf-tree-status {
   flex: none;
   font-size: var(--openbot-text-xs, 11px);
@@ -2006,6 +2013,11 @@
   .sidebar-thread-actions {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  /* Touch keeps New thread in the long-press menu, so the always-on actions stay short. */
+  .sidebar-thread-actions > .sidebar-thread-new {
+    display: none;
   }
 
   .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-copy {

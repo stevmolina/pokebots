@@ -191,6 +191,7 @@ const args: Parameters<typeof Sidebar>[0] = {
   onSelectPerson: fn(),
   onCreateAgent: fn(),
   onEditAgent: fn(),
+  onNewAgentThread: fn(),
   onDeleteAgent: async () => undefined,
   compact: false,
   onExpand: fn(),
