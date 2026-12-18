@@ -219,6 +219,7 @@ function decodeFetched(value: unknown): SessionWorkFetched {
 }
 
 export class SessionRunnerHost implements SessionRunnerPort {
+  independentServers?: (memberId: string, agentId: string) => { id: string; url: string }[];
   readonly #now: () => number;
   readonly #storePath: string | null;
   readonly #pairing: { store: RunnerPairingStore; dialOut: RunnerDialOut } | null;
