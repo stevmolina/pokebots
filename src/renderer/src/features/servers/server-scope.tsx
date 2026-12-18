@@ -41,6 +41,7 @@ import {
 } from "./remote-workspace-frame";
 import { serverSupportsCapability } from "./server-capabilities";
 import { useServerSwitch } from "./server-switch";
+import { loadServerWorkspaceReads } from "./server-workspace-load";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
 
@@ -50,9 +51,10 @@ import { serversPort } from "./servers-port";
  * teardown `selectServer` used to run and the `resetForServer` slice every
  * per-server domain exported for it.
  *
- * First mount and server switches use the same required reads. Status, models
- * and agents must all succeed before the workspace is ready. Optional reads
- * do not block the workspace. Same-server recovery keeps loaded data.
+ * First mount and server switches use the same required reads. Status and agents
+ * must succeed before the workspace is ready; model discovery runs in the
+ * background so it does not delay the agent list. Optional reads do not block
+ * the workspace. Same-server recovery keeps loaded data.
  *
  * `loaded` replaces `dynamicIslandLoadedServerId`. The old flag had to name a
  * server because one global signal described whichever server was current; here
@@ -249,30 +251,36 @@ const ServerScope = createSimpleContext({
       // The panels do not wait for the agents: a starting host answers its layout at once but holds the
       // agent list until its agents load, and agents shown before their sections show ungrouped.
       void loadPanels();
-      const readsStartedAt = Date.now();
-      const [status, models, agents, reads] = await Promise.all([
-        serversPort().agent.getStatus(serverId),
-        serversPort().agent.listModels(serverId),
-        serversPort().agent.listAgents(serverId),
-        serversPort()
-          .agent.listConversationReads(serverId)
-          .catch(() => null),
-      ]);
-      lastConnectionStages = { reads: Date.now() - readsStartedAt };
-      if (!isCurrent()) return;
-      setAgentStatus(status);
-      setModelOptions(models);
-      allMachines.rememberWorkspace(serverId, agents);
-      if (reads) applyConversationReads(reads);
-      applyStoredAgents(agents);
-      reconcileActiveServerPins(agents.map((agent) => agent.id));
-      setConnection((draft) => {
-        draft.hasContent = true;
-        draft.loading = false;
-        draft.sequence = sequence;
+      await loadServerWorkspaceReads({
+        isCurrent,
+        getStatus: () => serversPort().agent.getStatus(serverId),
+        listModels: () => serversPort().agent.listModels(serverId),
+        listAgents: () => serversPort().agent.listAgents(serverId),
+        listConversationReads: () => serversPort().agent.listConversationReads(serverId),
+        onWorkspaceReady: ({ status, agents, reads, models, readsDurationMs }) => {
+          lastConnectionStages = { reads: readsDurationMs };
+          setAgentStatus(status);
+          allMachines.rememberWorkspace(serverId, agents);
+          if (reads) applyConversationReads(reads);
+          applyStoredAgents(agents);
+          reconcileActiveServerPins(agents.map((agent) => agent.id));
+          setConnection((draft) => {
+            draft.hasContent = true;
+            draft.loading = false;
+            draft.sequence = sequence;
+          });
+          if (server?.kind === "remote" && loadedAccount) {
+            saveRemoteWorkspaceFrame(loadedAccount, serverId, models ? { agents, models } : { agents });
+          }
+        },
+        onModelsReady: (models, latestAgents) => {
+          setModelOptions(models);
+          if (server?.kind === "remote" && loadedAccount && latestAgents) {
+            saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents: latestAgents, models });
+          }
+        },
       });
-      if (server?.kind === "remote" && loadedAccount)
-        saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents, models });
+      if (!isCurrent()) return;
       // By id: a chat window can show a server that the main window does not.
       void serversPort()
         .servers.getPresenceFor(serverId)
