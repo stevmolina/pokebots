@@ -211,9 +211,6 @@ export const messages = {
   "agentSettings.links.computerActive": "Em uso",
   "agentSettings.links.computerAsleep": "Em repouso",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": { one: "{count} configurada", other: "{count} configuradas" },
-  "agentSettings.links.routinesActive": { one: "{count} ativa", other: "{count} ativas" },
-  "agentSettings.links.routinesNone": "Nenhuma",
   "agentSettings.runtime.workspaceNote":
     "Somente o espaço de trabalho limita a gravação ao espaço de trabalho deste agente, à pasta compartilhada e às pastas temporárias. A leitura e a rede continuam disponíveis.",
   "agentSettings.runtime.workspaceEnforcedCommand":
@@ -244,7 +241,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Todo o processo do {provider} é executado em um ambiente isolado, por isso a gravação fora desses locais falha. Disponível somente no macOS.",
   "agentSettings.tabs.label": "Detalhes do agente",
-  "agentSettings.tabs.activity": "Atividade",
   "agentSettings.tabs.library": "Biblioteca",
   "agentSettings.groups.tools": "Ferramentas",
   "agentSettings.library.filter.label": "Filtrar biblioteca",

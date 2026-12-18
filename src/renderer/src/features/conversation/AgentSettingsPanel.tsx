@@ -65,12 +65,12 @@ import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
 import { isServerAwayError } from "../servers/server-away";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
+import { AgentRoutinesOverview } from "./AgentRoutinesOverview";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
 import { conversationPort, type SharedTableCalls } from "./conversation-port";
 import type { AgentNotificationLevelCalls, ConversationRuntime } from "./conversation-runtime";
 import { type AgentMemoriesApi, agentMemoriesPort, type MemoriesPort } from "./memories-port";
-import { routineCompleted } from "./routine-summary";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import {
   type AgentRoutinesApi,
@@ -257,9 +257,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   });
   const [routinesList, setRoutinesList] = createSignal<RoutineEditorRecord[]>([]);
   const [localRoutineRequest, setLocalRoutineRequest] = createSignal<RoutineSelectionRequest | null>(null);
-  const activeRoutinesCount = createMemo(
-    () => routinesList().filter((routine) => routine.active && !routineCompleted(routine)).length,
-  );
+  /** Opens the routines page, on one routine or a new one, or on the whole list when `request` is null. */
+  const openRoutines = (request: RoutineSelectionRequest | null) => {
+    setLocalRoutineRequest(request);
+    setDraft((state) => {
+      state.routines.open = true;
+    });
+  };
   type LibraryFilter = "all" | "pages" | "media" | "files";
   const [libraryFilter, setLibraryFilter] = createSignal<LibraryFilter>("all");
   // One store per host. It goes with the host, so the list of the last server never shows for the next.
@@ -743,37 +747,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <>
           <Show when={props.cloudComputer}>{(computer) => <AgentComputerCard {...computer()} />}</Show>
           <Show when={props.sessions}>{(sessions) => <AgentSessions {...sessions()} />}</Show>
-          <Show when={routinesShown()}>
-            <div class="agent-settings-routines-footer">
-              <Button
-                variant="ghost"
-                type="button"
-                class="agent-settings-routines-row"
-                aria-label={`${t("agentSettings.links.routines")}: ${
-                  activeRoutinesCount() > 0
-                    ? t("agentSettings.links.routinesActive", { count: activeRoutinesCount() })
-                    : draft.routines.count > 0
-                      ? t("agentSettings.links.routinesCount", { count: draft.routines.count })
-                      : t("agentSettings.links.routinesNone")
-                }`}
-                onClick={() => {
-                  setLocalRoutineRequest(null);
-                  setDraft((state) => {
-                    state.routines.open = true;
-                  });
-                }}
-              >
-                <span class="agent-settings-routines-label">{t("agentSettings.links.routines")}</span>
-                <span class="agent-settings-routines-meta">
-                  <span class="agent-settings-routines-count">
-                    {activeRoutinesCount() > 0 ? activeRoutinesCount() : draft.routines.count}
-                  </span>
-                  <ChevronRight aria-hidden="true" />
-                </span>
-              </Button>
-            </div>
-          </Show>
         </>
+      }
+      routinesOverview={
+        routinesShown() ? <AgentRoutinesOverview routines={routinesList()} onOpen={openRoutines} /> : undefined
       }
       libraryOverview={
         libraryShown() ? (

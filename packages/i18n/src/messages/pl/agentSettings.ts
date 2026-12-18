@@ -248,19 +248,6 @@ export const messages = {
   "agentSettings.links.computerActive": "W użyciu",
   "agentSettings.links.computerAsleep": "Uśpiony",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": {
-    one: "Skonfigurowane: {count}",
-    few: "Skonfigurowane: {count}",
-    many: "Skonfigurowane: {count}",
-    other: "Skonfigurowane: {count}",
-  },
-  "agentSettings.links.routinesActive": {
-    one: "{count} aktywna",
-    few: "{count} aktywne",
-    many: "{count} aktywnych",
-    other: "{count} aktywnych",
-  },
-  "agentSettings.links.routinesNone": "Brak",
   "agentSettings.runtime.workspaceNote":
     "Tryb „Tylko obszar roboczy” ogranicza zapis do obszaru roboczego tego agenta, folderu współdzielonego i folderów tymczasowych. Odczyt i sieć pozostają dostępne.",
   "agentSettings.runtime.workspaceEnforcedCommand":
@@ -291,7 +278,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "Cały proces {provider} działa w piaskownicy, więc zapis poza tymi folderami się nie powiedzie. Dostępne tylko w macOS.",
   "agentSettings.tabs.label": "Szczegóły agenta",
-  "agentSettings.tabs.activity": "Aktywność",
   "agentSettings.tabs.library": "Biblioteka",
   "agentSettings.groups.tools": "Narzędzia",
   "agentSettings.library.filter.label": "Filtruj bibliotekę",

@@ -1,5 +1,10 @@
-import { type AgentFolderList, type BrowserProfileSummary, nextBrowserProfileHue } from "@pokebots/contracts/ipc";
-import { Button, ChevronRight } from "@pokebots/ui";
+import {
+  type AgentFolderList,
+  type BrowserProfileSummary,
+  nextBrowserProfileHue,
+  type RoutineSchedule,
+} from "@pokebots/contracts/ipc";
+import { Button } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentFolderCalls } from "@pokebots/ui/features/conversation/AgentFolders";
 import AgentSettingsPanel from "@pokebots/ui/features/conversation/AgentSettingsPanel";
@@ -8,6 +13,8 @@ import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversat
 import { createStore } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { AgentRoutinesOverview } from "../src/features/conversation/AgentRoutinesOverview";
+import type { RoutineEditorRecord } from "../src/features/conversation/routines-port";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
 
 const meta = {
@@ -58,69 +65,57 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
+const STORY_NOW = Date.now();
+const ago = (minutes: number) => new Date(STORY_NOW - minutes * 60_000).toISOString();
+const session = (id: string, title: string, minutesAgo: number, kind: ThreadItem["kind"] = "side"): ThreadItem => ({
+  id,
+  kind,
+  title,
+  updatedAt: ago(minutesAgo),
+  status: { kind: "idle" },
+});
+
+/** Times follow the clock, so the groups show Today, Yesterday and Earlier whenever the story runs. */
 const ACTIVITY_SESSIONS: ThreadItem[] = [
-  {
-    id: "s1",
-    kind: "side",
-    title: "Minimalist UI mockups",
-    updatedAt: "2026-11-30T14:54:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: MAIN_THREAD_ID,
-    kind: "main",
-    title: "Main chat",
-    updatedAt: "2026-11-30T14:30:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: "s3",
-    kind: "side",
-    title: "We don't see the models on side chats",
-    updatedAt: "2026-11-30T13:15:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: "s4",
-    kind: "side",
-    title: "Ready reply without tools",
-    updatedAt: "2026-11-30T11:20:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: "s5",
-    kind: "side",
-    title: "Apify chat status idle activity",
-    updatedAt: "2026-11-30T09:10:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: "s6",
-    kind: "side",
-    title: "Sidebar compact toggle",
-    updatedAt: "2026-11-29T18:00:00.000Z",
-    status: { kind: "idle" },
-  },
+  session("s1", "Bot hover thread shortcut", 1),
+  session(MAIN_THREAD_ID, "Main chat", 25, "main"),
+  session("s3", "Elegant sidebar redesign with sessions focus", 60 * 30),
+  session("s4", "GOAL: Implement a unified search window in the Pokebots app", 60 * 24 * 3),
+  session("s5", "Showing Sub-Agents on Bot", 60 * 24 * 9),
+  session("s6", "Sidebar compact toggle", 60 * 24 * 20),
 ];
 
 const ACTIVITY_ARCHIVED: ThreadItem[] = [
-  {
-    id: "a1",
-    kind: "side",
-    title: "Old onboarding copy",
-    updatedAt: "2026-11-20T10:00:00.000Z",
-    status: { kind: "idle" },
-  },
-  {
-    id: "a2",
-    kind: "side",
-    title: "Launch checklist",
-    updatedAt: "2026-11-18T10:00:00.000Z",
-    status: { kind: "idle" },
-  },
+  session("a1", "Old onboarding copy", 60 * 24 * 30),
+  session("a2", "Launch checklist", 60 * 24 * 40),
 ];
 
-/** Minimalist Option C Activity layout: inline model + computer meta, borderless sessions, bottom routines row. */
+const routine = (id: string, name: string, active: boolean, schedule: RoutineSchedule): RoutineEditorRecord => ({
+  id,
+  name,
+  instruction: name,
+  active,
+  timezone: "UTC",
+  trigger: {
+    id: `${id}-trigger`,
+    routineId: id,
+    schedule,
+    nextRunAt: ago(-60),
+    createdAt: ago(60 * 24 * 7),
+    updatedAt: ago(60 * 24 * 7),
+  },
+  createdAt: ago(60 * 24 * 7),
+  updatedAt: ago(60 * 24 * 7),
+});
+
+const ROUTINES: RoutineEditorRecord[] = [
+  routine("r1", "Review project priorities", true, { kind: "weekdays", time: "09:00" }),
+  routine("r2", "Weekly summary", false, { kind: "weekly", weekday: 5, time: "17:00" }),
+];
+
+const ROUTINES_TAB = <AgentRoutinesOverview routines={ROUTINES} onOpen={fn()} />;
+
+/** Sessions tab: the timeline under Today, Yesterday and Earlier. The Routines tab has its own list. */
 export const MinimalistActivity: Story = {
   args: {
     width: 340,
@@ -153,30 +148,20 @@ export const MinimalistActivity: Story = {
       </>
     ),
     overview: (
-      <>
-        <AgentSessions
-          sessions={ACTIVITY_SESSIONS}
-          archived={ACTIVITY_ARCHIVED}
-          activeId="s1"
-          canStartNew
-          onOpen={fn()}
-          onNew={fn()}
-          onArchive={fn()}
-          onRestore={fn()}
-          onRename={fn()}
-          onDelete={fn()}
-        />
-        <div class="agent-settings-routines-footer">
-          <Button variant="ghost" type="button" class="agent-settings-routines-row" onClick={fn()}>
-            <span class="agent-settings-routines-label">Routines</span>
-            <span class="agent-settings-routines-meta">
-              <span class="agent-settings-routines-count">2</span>
-              <ChevronRight aria-hidden="true" />
-            </span>
-          </Button>
-        </div>
-      </>
+      <AgentSessions
+        sessions={ACTIVITY_SESSIONS}
+        archived={ACTIVITY_ARCHIVED}
+        activeId="s1"
+        canStartNew
+        onOpen={fn()}
+        onNew={fn()}
+        onArchive={fn()}
+        onRestore={fn()}
+        onRename={fn()}
+        onDelete={fn()}
+      />
     ),
+    routinesOverview: ROUTINES_TAB,
   },
 };
 export const Working: Story = { args: { working: true } };
