@@ -8,7 +8,6 @@ import { previewType as type } from "@/features/design-preview/model/preview-tok
 import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { threadWorking } from "../../workspace/model/thread-work";
 import { useRevealChatListEnd } from "./chat-list-end";
 
 /**
@@ -34,7 +33,7 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({
   // Set on a tap that opens the list: the next layout, with the rows, scrolls the chat to its end.
   const revealOnLayout = useRef(false);
   const active = tasks
-    .filter((task) => threadWorking(task) || task.state === "queued")
+    .filter((task) => task.state === "running" || task.state === "queued")
     // Running sessions first, then the newest.
     .sort(
       (left, right) =>

@@ -1,6 +1,5 @@
 import { type AgentTask, type ConversationSnapshot, isAgentAnswer } from "@pokebots/contracts/ipc";
 import { isAgentTaskOpen } from "@pokebots/team-client/agent-tasks";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 interface Reply {
   text: string;
@@ -29,7 +28,7 @@ export function latestDoneConversation(
   const mainTime = main ? Date.parse(main.createdAt) : Number.NaN;
   let latestTime = Number.isFinite(mainTime) ? mainTime : Number.NEGATIVE_INFINITY;
   for (const { task, reply } of threads) {
-    if (!isAgentTaskOpen(task) || threadWorking(task) || task.state === "queued" || !reply) continue;
+    if (!isAgentTaskOpen(task) || !reply) continue;
     const time = Date.parse(reply.createdAt);
     if (time > latestTime) {
       latest = { taskId: task.id, title: task.title, reply };

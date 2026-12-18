@@ -29,7 +29,6 @@ import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useText } from "@/shared/lib/text";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 /** The icon of each topic of an idle side thread, as the desktop thread tabs draw it. */
 const TOPIC_ICONS: Record<ThreadTopicIconKind, LucideIcon> = {
@@ -52,7 +51,7 @@ const TOPIC_ICONS: Record<ThreadTopicIconKind, LucideIcon> = {
 
 /** A working session shows a spinner icon; an idle one shows the icon of its topic. */
 function sessionIcon(task: AgentTask): LucideIcon {
-  if (threadWorking(task)) return LoaderCircle;
+  if (task.state === "running") return LoaderCircle;
   return TOPIC_ICONS[pickThreadTopicIcon(task.title)];
 }
 

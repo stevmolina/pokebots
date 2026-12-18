@@ -1,10 +1,9 @@
-import type { AgentTask, AgentTasksSnapshot, ConversationMessage, ConversationSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentTask, ConversationMessage, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { type QueryScope, queryKeys } from "../../workspace/model/query-keys";
-import { applyTaskEvent, refreshTaskLists } from "../../workspace/model/task-cache";
+import { refreshTaskLists } from "../../workspace/model/task-cache";
 import { inDone, threadStatusIndex } from "../../workspace/model/thread-status";
-import { refreshThreadWork, threadWorking } from "../../workspace/model/thread-work";
 import { latestDoneConversation, latestDoneReply } from "./done-conversation";
 import { liveThreadState } from "./live-threads";
 
@@ -43,18 +42,6 @@ const task = (id: string, state: AgentTask["state"] = "idle"): AgentTask => ({
 });
 
 describe("the latest Done conversation", () => {
-  it("keeps a completed parent out of Done until its worker finishes", () => {
-    const parent: AgentTask = {
-      ...task("parent"),
-      outcome: "completed",
-      awaitedReplies: [{ messageId: "job", recipientAgentId: "bot", status: "running" }],
-    };
-    expect(latestDoneConversation(null, [{ task: parent, reply: reply(3) }])).toBeNull();
-    expect(liveThreadState(parent, undefined, 1)?.kind).toBe("awaiting");
-    expect(latestDoneConversation(null, [{ task: { ...parent, awaitedReplies: [] }, reply: reply(3) }])?.taskId).toBe(
-      "parent",
-    );
-  });
   it("uses the time of the reply and switches back when the main chat has a newer reply", () => {
     const threads = [
       { task: task("older"), reply: latestDoneReply(snapshot(reply(2))) },
@@ -147,28 +134,4 @@ it("refreshes active lists and stale read marks after a missed archive on one se
     stop();
     client.clear();
   }
-});
-
-it("retains the worker through a progress event and clears it on the final request list", async () => {
-  const client = new QueryClient();
-  const scope: QueryScope = ["test", "member", 1];
-  const key = queryKeys.agentTasks(scope, "one", "bot");
-  const event = {
-    type: "agent-tasks-changed" as const,
-    snapshot: { agentId: "bot", limit: 3, tasks: [task("parent")] },
-  };
-  const working = () => client.getQueryData<AgentTasksSnapshot>(key)?.tasks.some(threadWorking);
-  applyTaskEvent(client, scope, "one", event);
-  refreshThreadWork(client, scope, "one", "bot", async () => ({
-    agentId: "bot",
-    threads: [{ taskId: "parent", requests: [{ messageId: "child", recipientAgentId: "bot", status: "queued" }] }],
-  }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(working()).toBe(true);
-  applyTaskEvent(client, scope, "one", event);
-  expect(working()).toBe(true);
-  refreshThreadWork(client, scope, "one", "bot", async () => ({ agentId: "bot", threads: [] }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(working()).toBe(false);
-  client.clear();
 });

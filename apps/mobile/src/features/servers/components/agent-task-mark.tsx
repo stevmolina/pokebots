@@ -4,7 +4,6 @@ import Circle from "lucide-react-native/icons/circle";
 import X from "lucide-react-native/icons/x";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 /**
  * As on desktop: a dot while the task runs, a ring while it waits or has not started, and a mark for
@@ -21,7 +20,7 @@ export function AgentTaskMark({ task }: { task: AgentTask }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {threadWorking(task) ? (
+      {task.state === "running" ? (
         <View className="size-2 rounded-full" style={{ backgroundColor: accent }} />
       ) : task.state === "queued" || task.outcome === null ? (
         <Circle color={muted} size={14} strokeWidth={1.8} />

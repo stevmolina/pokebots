@@ -17,7 +17,6 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
 import { agentThreadWaitReason } from "@/features/workspace/model/thread-waits";
 import type { TurnStepLines } from "@/features/workspace/model/turn-step-lines";
-import { threadWorking } from "../../workspace/model/thread-work";
 import { selectLiveState, useAgentUnread, useAgentUnreadCount } from "./use-live-workspace";
 
 /** The server that holds an agent: `serverId`, or else the active one, and whether it is online. */
@@ -69,7 +68,7 @@ function useAgentThreadRunning(agentId: string, agentServerId?: string) {
     enabled: false,
     retry: false,
     queryFn: () => workspace().loadAgentTasks(agentId, serverId),
-    select: (snapshot) => snapshot.tasks.some(threadWorking),
+    select: (snapshot) => snapshot.tasks.some((task) => task.state === "running"),
   }).data;
   return online && running === true;
 }
@@ -172,7 +171,7 @@ export function useWorkingAgentIds(): ReadonlySet<string> {
     if (!online) return "";
     const ids = queryClient
       .getQueriesData<AgentTasksSnapshot>({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"] })
-      .flatMap(([, snapshot]) => (snapshot?.tasks.some(threadWorking) ? [snapshot.agentId] : []));
+      .flatMap(([, snapshot]) => (snapshot?.tasks.some((task) => task.state === "running") ? [snapshot.agentId] : []));
     return [...new Set(ids)].sort().join("\n");
   }, [queryClient, online, queryScope, serverId]);
   const threads = useSyncExternalStore(subscribeTasks, selectThreads);
@@ -223,7 +222,7 @@ export function useAllMachinesActivity(): { waiting: ReadonlySet<string>; workin
       queryClient
         .getQueriesData<AgentTasksSnapshot>({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"] })
         .flatMap(([, snapshot]) =>
-          snapshot?.tasks.some(threadWorking) ? [snoozeKey(serverId, snapshot.agentId)] : [],
+          snapshot?.tasks.some((task) => task.state === "running") ? [snoozeKey(serverId, snapshot.agentId)] : [],
         ),
     );
     return running.sort().join("\n");

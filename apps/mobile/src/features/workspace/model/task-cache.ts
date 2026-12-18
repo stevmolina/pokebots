@@ -81,7 +81,7 @@ function queueTaskDelta(queryClient: QueryClient, scope: QueryScope, serverId: s
  * The `agent-tasks-v1` events carry neither. A link does not change; a model change reads the list again.
  */
 function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnapshot | undefined): AgentTasksSnapshot {
-  if (!stored?.tasks.some((task) => task.branch || task.runtime || task.awaitedReplies?.length)) return snapshot;
+  if (!stored?.tasks.some((task) => task.branch || task.runtime)) return snapshot;
   const held = new Map(stored.tasks.map((task) => [task.id, task] as const));
   return {
     ...snapshot,
@@ -89,15 +89,7 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
       const before = held.get(task.id);
       const branch = task.branch === undefined ? before?.branch : undefined;
       const runtime = task.runtime === undefined ? before?.runtime : undefined;
-      const awaitedReplies = task.awaitedReplies ?? before?.awaitedReplies;
-      return branch || runtime || awaitedReplies?.length
-        ? {
-            ...task,
-            ...(awaitedReplies ? { awaitedReplies } : {}),
-            ...(branch ? { branch } : {}),
-            ...(runtime ? { runtime } : {}),
-          }
-        : task;
+      return branch || runtime ? { ...task, ...(branch ? { branch } : {}), ...(runtime ? { runtime } : {}) } : task;
     }),
   };
 }

@@ -1,6 +1,5 @@
 import type { AgentTask, AgentTaskHold, AgentTaskOutcome } from "@pokebots/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@pokebots/i18n/mobile";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 const OUTCOME_TEXT = {
   completed: "mobile.server.threads.state.completed",
@@ -18,7 +17,7 @@ const HOLD_TEXT = {
 
 /** As on desktop: what a running task does now, else how its last turn ended. */
 export function agentTaskStatus(task: AgentTask, t: MobileTranslate): string {
-  if (threadWorking(task)) return task.progress ?? t("mobile.server.threads.state.running");
+  if (task.state === "running") return task.progress ?? t("mobile.server.threads.state.running");
   if (task.state === "queued") return t("mobile.server.threads.state.queued");
   if (task.outcome === null) return t("mobile.server.threads.state.new");
   return t(OUTCOME_TEXT[task.outcome]);

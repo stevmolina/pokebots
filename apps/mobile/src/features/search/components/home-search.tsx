@@ -81,7 +81,6 @@ import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 /**
  * Opens an agent chat from the search. In the chat list pane, the chat takes the place of the open
@@ -1152,7 +1151,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const ideas = [...new Set(sorted.filter((task) => !isAgentTaskOpen(task)).map((task) => task.title.trim()))]
     .filter(Boolean)
     .slice(0, IDEA_LIMIT);
-  const open = sorted.filter((task) => threadWorking(task) || taskNeedsYou(task));
+  const open = sorted.filter((task) => task.state === "running" || taskNeedsYou(task));
   const [before = "", after = ""] = t("mobile.search.thread.newFor", { name: NAME_MARK }).split(NAME_MARK);
   const message = () => {
     search.leave();
