@@ -223,7 +223,8 @@ read.on("line", (line) => {
     case "initialize": return respond({});
     case "account/read": return respond({ account: { type: "chatgpt", email: "fixture@example.test" } });
     case "account/rateLimits/read": return respond({ rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
-    case "model/list": return respond({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
+    case "model/list": return respond({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" },
+      { model: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", supportedReasoningEfforts: [{reasoningEffort: "low"}, {reasoningEffort: "xhigh"}], defaultReasoningEffort: "low" }] });
     case "plugin/list": return respond({ marketplaces: [] });
     case "config/read": return respond(config);
     case "hooks/list": return respond({ data: [{ hooks: [{
@@ -306,7 +307,7 @@ read.on("line", (line) => {
       const work = [...currentText.matchAll(/^(RUN|HOLD|FAIL|PLAN|BACKGROUND) ([A-Z-]+)$/gm)].at(-1);
       if (!work) return setImmediate(() => finish(threadId, turnId, "Ready."));
       const [_, mode, tag] = work;
-      log({ tag, threadId, turnId, text, model: params.model, cwd: workspaces.get(threadId),
+      log({ tag, threadId, turnId, text, model: params.model, effort: params.effort, cwd: workspaces.get(threadId),
         sandbox: params.sandboxPolicy?.type, rules: rules.get(threadId), redactedRules: redactedRules.get(threadId) });
       if (mode === "RUN") return setImmediate(() => finish(threadId, turnId, "RESULT " + tag));
       if (mode === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
@@ -566,6 +567,7 @@ const fixtureEntry = z.object({
   turnId: z.string(),
   text: z.string().optional(),
   model: z.string().optional(),
+  effort: z.string().optional(),
   sandbox: z.string().optional(),
   rules: z.array(z.string()).optional(),
   redactedRules: z.boolean().optional(),
@@ -803,6 +805,64 @@ try {
   report.checks.selfThread = self.threadId;
   report.checks.preexistingRelease = true;
 
+  const selection = { provider: "codex", model: "gpt-6.3-astra", reasoningEffort: "xhigh" } as const;
+  const settings = () =>
+    agents.listAgents().map(({ id, provider, model, reasoningEffort }) => ({ id, provider, model, reasoningEffort }));
+  const before = settings();
+  const inherited = agents.listTasks(caller.id).tasks.find((t) => t.threadId === self.threadId);
+  assert.ok(inherited && !inherited.runtime);
+  for (const [tool, tag, agentId] of [
+    ["start_task", "LOCAL", caller.id],
+    ["start_agent_task", "REMOTE", target.id],
+  ] as const) {
+    const brief = `RUN ${tag}`;
+    await send(
+      caller.id,
+      command(
+        tool,
+        tool,
+        tool === "start_task" ? { title: tag, brief, ...selection } : { agentId, brief, ...selection },
+      ),
+    );
+    const reply = (await fixtureLog(tool)).result;
+    assert.equal(reply?.success, true, JSON.stringify(reply));
+    const work = await fixtureLog(tag);
+    assert.equal(work.model, selection.model);
+    assert.equal(work.effort, selection.reasoningEffort);
+    const id = z
+      .object({ taskId: z.string().optional(), threadId: z.string().optional() })
+      .parse(JSON.parse(reply?.contentItems[0]?.text ?? ""));
+    const stored = agents
+      .listTasks(agentId)
+      .tasks.find((t) => (id.taskId ? t.id === id.taskId : t.threadId === id.threadId));
+    assert.deepEqual(stored?.runtime, selection);
+    if (tool === "start_agent_task") await resultIn("RESULT REMOTE");
+    assert.deepEqual(settings(), before);
+    report.checks[tool] = JSON.stringify({
+      firstTurn: work.model,
+      effort: work.effort,
+      stored: stored?.runtime,
+      parentUnchanged: true,
+    });
+  }
+  await send(caller.id, "RUN PARENT");
+  const parent = await fixtureLog("PARENT");
+  assert.equal(parent.model, caller.model);
+  assert.equal(parent.effort, caller.reasoningEffort);
+  report.checks.parentModel = parent.model;
+  for (const [tag, choice] of [
+    ["unknownModelRejected", { model: "missing-model" }],
+    ["missingModelRejected", { provider: "opencode" }],
+    ["unsupportedEffortRejected", { ...selection, reasoningEffort: "ultra" }],
+  ] as const) {
+    const ids = await targetTaskIds();
+    await send(caller.id, command(tag, "start_agent_task", { brief: "RUN INVALID", agentId: target.id, ...choice }));
+    const reply = (await fixtureLog(tag)).result;
+    assert.equal(reply?.success, false, JSON.stringify(reply));
+    assert.deepEqual(await targetTaskIds(), ids);
+    report.checks[tag] = true;
+  }
+
   const side = await call(AGENT_TASKS_ROUTES.start, 200, token, { agentId: caller.id, text: "Side chat" });
   assert.ok(isAgentTask(side));
   await send(target.id, "HOLD TARGET-MAIN");
@@ -882,7 +942,10 @@ try {
   const beforeDenied = await targetTaskIds();
   for (const level of ["none", "view"] as const) {
     await access(level);
-    await send(caller.id, command(level, "start_agent_task", { brief: "HOLD DENIED", agentId: target.id }));
+    await send(
+      caller.id,
+      command(level, "start_agent_task", { brief: "HOLD DENIED", agentId: target.id, ...selection }),
+    );
     assert.equal((await fixtureLog(level)).result?.success, false);
     assert.deepEqual(await targetTaskIds(), beforeDenied);
   }
@@ -1110,6 +1173,24 @@ try {
   assert.equal((await fixtureLog("SANDBOX")).sandbox, "workspaceWrite");
   await resultIn("RESULT SANDBOX");
   report.checks.currentSandboxPolicy = true;
+  const beforeSwitch = await targetTaskIds();
+  await send(
+    caller.id,
+    command("workspace-switch", "start_agent_task", {
+      agentId: target.id,
+      brief: "RUN INVALID",
+      provider: "opencode",
+      model: acpTarget.model,
+    }),
+  );
+  const denied = (await fixtureLog("workspace-switch")).result;
+  assert.equal(denied?.success, false);
+  assert.ok(
+    denied?.contentItems[0]?.text.includes(sourceText("error.agent.threadProviderNeedsMoreAccess")),
+    JSON.stringify(denied),
+  );
+  assert.deepEqual(await targetTaskIds(), beforeSwitch);
+  report.checks.workspaceSwitchDenied = true;
 
   const empty = await start("empty-acp", "EMPTY-ACP", acpTarget.id);
   const emptyReason = sourceText("error.provider.opencodeNoAnswer");
