@@ -40,7 +40,7 @@ const record = z.strictObject({
 });
 type ThreadRecord = z.infer<typeof record>;
 
-export interface NativeSnapshot {
+interface NativeSnapshot {
   title: string;
   history: Entry[];
   workspace: string;
