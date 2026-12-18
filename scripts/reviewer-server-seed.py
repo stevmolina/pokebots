@@ -9,11 +9,13 @@ database on first open. Refuses the live Personal VPS data directory.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sqlite3
 import stat
 import sys
+import uuid
 from pathlib import Path
 
 MARKER_NAME = "reviewer-demo.json"
@@ -224,6 +226,52 @@ requires_openai_auth = false
         "the sample workspace. Say when a detail is missing. Do not invent facts.\n", encoding="utf-8")
 
 
+def add_sample_files(connection: sqlite3.Connection, data: Path) -> None:
+    """Give each example reply its own managed Library copy of the workspace sample."""
+    for agent_id, name in (("guide", "welcome.txt"), ("notes", "counts.csv"), ("planner", "week-plan.txt")):
+        thread = f"openbot-thread-{agent_id}"
+        message_id = f"{agent_id}-assistant-1"
+        raw, sequence = connection.execute(
+            "SELECT message_json, last_event_sequence FROM projection_thread_messages "
+            "WHERE thread_id=? AND message_id=? AND author='assistant'", (thread, message_id)
+        ).fetchone()
+        reply = json.loads(raw)
+        if reply.get("attachments"):
+            fail("Sample already linked.")
+        attachment_id = str(uuid.uuid4())
+        relative = WORKSPACES.parent / "Shared/Transfers/generated" / attachment_id / name
+        source = data / WORKSPACES / agent_id / name
+        body = source.read_bytes()
+        target = data / relative
+        target.parent.mkdir(parents=True, mode=0o700)
+        target.write_bytes(body)
+        summary = {
+            "id": attachment_id, "name": name, "size": len(body), "kind": "file",
+            "mimeType": "text/csv" if name.endswith(".csv") else "text/plain",
+            "previewKind": "text", "previewUrl": f"openbot-attachment://file/{attachment_id}",
+        }
+        stored = {
+            **summary, "path": str(CONTAINER_HOME / relative), "sha256": hashlib.sha256(body).hexdigest(),
+            "ownerAgentId": agent_id, "ownerThreadId": thread,
+        }
+        reply["attachments"] = [summary]
+        connection.execute(
+            "UPDATE projection_thread_messages SET message_json=? WHERE thread_id=? AND message_id=?",
+            (json.dumps(reply), thread, message_id),
+        )
+        owner = f"{thread}:{message_id}"
+        for key, kind, owner_id, path, metadata in (
+            (attachment_id, "generated", attachment_id, stored["path"], stored),
+            (f"{owner}:{attachment_id}", "thread-message", owner, "", summary),
+        ):
+            connection.execute(
+                "INSERT INTO projection_attachments "
+                "(attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (key, kind, owner_id, name, path, json.dumps(metadata), reply["createdAt"], sequence),
+            )
+
+
 def write_database(profile: Path, repo: Path, roster: list[dict[str, object]]) -> None:
     profile.mkdir(parents=True, exist_ok=True)
     db_path = profile / "openbot.db"
@@ -305,6 +353,7 @@ def write_database(profile: Path, repo: Path, roster: list[dict[str, object]]) -
             """,
             (NOW,),
         )
+        add_sample_files(connection, profile.parent.parent)
         connection.commit()
     finally:
         connection.close()

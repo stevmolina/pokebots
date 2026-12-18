@@ -96,6 +96,13 @@ def check_seed(results: list[dict[str, object]]) -> None:
                 "SELECT json_extract(agent_json, '$.model') FROM projection_agents WHERE agent_id = 'guide'"
             ).fetchone()[0]
             version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+            files = connection.execute(
+                "SELECT path FROM projection_attachments WHERE owner_kind='generated'"
+            ).fetchall()
+            assert len(files) == 3 and all((Path(temp) / Path(row[0]).relative_to('/data')).is_file() for row in files)
+            assert connection.execute(
+                "SELECT COUNT(*) FROM projection_thread_messages WHERE json_array_length(message_json, '$.attachments')=1"
+            ).fetchone()[0] == 3
             connection.close()
         else:
             version = None
