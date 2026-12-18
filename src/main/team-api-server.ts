@@ -320,6 +320,7 @@ import { VOICE_DICTIONARY_CAPABILITY } from "@pokebots/contracts/team-protocol/v
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { isFixedSourceText, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
+import { evaluateServerSlowRpc, toServerSlowRpcLogData } from "@pokebots/team-client/slow-call-timing";
 import { Deferred, Effect, Exit, Scope } from "effect";
 import type * as Ws from "ws";
 import { AgentDuplicationFailed, duplicateAgentIntoLayout } from "../backend/agent/duplication-gate";
@@ -331,6 +332,7 @@ import { canConfineProcesses } from "../backend/process-confinement";
 import { StoredStateFailure } from "../backend/stored-state-effects";
 import type { TeamChatStore } from "../backend/team-chat-store";
 import { agentAccessLevel } from "./agent-access-store";
+import { readRecordedRequestBytes } from "./http-body";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
 import { mcpAccessLevel } from "./mcp-access-store";
@@ -339,6 +341,7 @@ import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote
 import { isClientUse } from "./team-api/client-use";
 import type { TeamApiMcpServerOwners, TeamApiOptions, TeamApiSidebarLayout } from "./team-api/dependencies";
 import { HttpError } from "./team-api/http-error";
+import { readHttpResponseTiming, stampHttpResponseTiming, startHttpResponseTiming } from "./team-api/http-timing";
 import {
   hiddenAgentView,
   hiddenProviderAgentIds,
@@ -542,6 +545,7 @@ const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
 
 const logger = createOpenBotLogger("team-api-server");
+const slowCallLogger = createOpenBotLogger("slow-call");
 
 type AccessMember = Pick<TeamMemberSummary, "id" | "role">;
 
@@ -1162,7 +1166,10 @@ export class TeamApiServer {
   }
 
   async #handle(request: IncomingMessage, response: ServerResponse) {
+    const startedAt = performance.now();
+    startHttpResponseTiming(response, startedAt);
     const method = request.method ?? "GET";
+    let routePath = "/";
     // The route is recorded before the target is parsed, because `#json` cannot answer without it and
     // this is the first thing below that can throw. Node's HTTP parser accepts request targets the
     // WHATWG URL parser rejects - `GET //[ HTTP/1.1` arrives as `//[` - and with the record written
@@ -1186,6 +1193,7 @@ export class TeamApiServer {
       response.setHeader("Cache-Control", "no-store");
       response.setHeader("X-Content-Type-Options", "nosniff");
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      routePath = url.pathname;
       this.#responseRoutes.set(response, {
         method,
         path: url.pathname,
@@ -1660,6 +1668,32 @@ export class TeamApiServer {
         return;
       }
       return this.#json(response, status, { error: message, ...(code ? { code } : {}) });
+    } finally {
+      const handlerMs = performance.now() - startedAt;
+      const timing = readHttpResponseTiming(response);
+      const headerContentLength = response.getHeader("content-length");
+      const contentLength =
+        typeof headerContentLength === "number"
+          ? headerContentLength
+          : typeof headerContentLength === "string"
+            ? Number(headerContentLength)
+            : Number.NaN;
+      const resBytes =
+        timing?.resBytes ?? (Number.isFinite(contentLength) && contentLength >= 0 ? Math.round(contentLength) : 0);
+      const status = response.statusCode || null;
+      const slow = evaluateServerSlowRpc({
+        method,
+        path: routePath,
+        transport: "http",
+        handlerMs,
+        reqBytes: readRecordedRequestBytes(request),
+        resBytes,
+        status,
+        ok: status !== null && status < 400,
+      });
+      if (slow) {
+        (this.#options.logger ?? slowCallLogger).warn("Slow Team API call", toServerSlowRpcLogData(slow));
+      }
     }
   }
 
@@ -2762,8 +2796,10 @@ export class TeamApiServer {
     const body = route.capabilities.has(SKILL_LEARNING_CAPABILITY)
       ? withSkillSuggestionNames(withVault, effortValue)
       : withVault;
+    const payload = `${body}\n`;
+    stampHttpResponseTiming(response, Buffer.byteLength(payload, "utf8"));
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
-    response.end(`${body}\n`);
+    response.end(payload);
     return "handled";
   }
 
@@ -3317,6 +3353,7 @@ export class TeamApiServer {
   }
 
   #empty(response: ServerResponse, status: number): RouteOutcome {
+    stampHttpResponseTiming(response, 0);
     response.writeHead(status);
     response.end();
     return "handled";

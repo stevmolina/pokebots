@@ -3,6 +3,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@pokebots/team-client/remote-recovery";
+import { waitForNextPaint } from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { currentText } from "@pokebots/ui/text";
 import type { UserErrorDetails } from "@pokebots/user-errors";
@@ -19,6 +20,7 @@ import {
 } from "solid-js";
 import { isGlobalSearchShortcut } from "../../global-search-shortcut";
 import { useNavigation } from "../../navigation";
+import { reportSlowUiAction } from "../../renderer-timing";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
@@ -249,16 +251,36 @@ const ServerScope = createSimpleContext({
       // The panels do not wait for the agents: a starting host answers its layout at once but holds the
       // agent list until its agents load, and agents shown before their sections show ungrouped.
       void loadPanels();
-      const readsStartedAt = Date.now();
+      const readsStartedAt = performance.now();
+      let statusMs = 0;
+      let modelsMs = 0;
+      let agentsMs = 0;
+      let readsMs = 0;
+      const trackStage = <T,>(promise: Promise<T>, setMs: (ms: number) => void): Promise<T> =>
+        promise.finally(() => {
+          setMs(performance.now() - readsStartedAt);
+        });
       const [status, models, agents, reads] = await Promise.all([
-        serversPort().agent.getStatus(serverId),
-        serversPort().agent.listModels(serverId),
-        serversPort().agent.listAgents(serverId),
-        serversPort()
-          .agent.listConversationReads(serverId)
-          .catch(() => null),
+        trackStage(serversPort().agent.getStatus(serverId), (ms) => {
+          statusMs = ms;
+        }),
+        trackStage(serversPort().agent.listModels(serverId), (ms) => {
+          modelsMs = ms;
+        }),
+        trackStage(serversPort().agent.listAgents(serverId), (ms) => {
+          agentsMs = ms;
+        }),
+        trackStage(
+          serversPort()
+            .agent.listConversationReads(serverId)
+            .catch(() => null),
+          (ms) => {
+            readsMs = ms;
+          },
+        ),
       ]);
-      lastConnectionStages = { reads: Date.now() - readsStartedAt };
+      const dataMs = Math.round(performance.now() - readsStartedAt);
+      lastConnectionStages = { agents: Math.round(agentsMs), reads: dataMs };
       if (!isCurrent()) return;
       setAgentStatus(status);
       setModelOptions(models);
@@ -270,6 +292,16 @@ const ServerScope = createSimpleContext({
         draft.hasContent = true;
         draft.loading = false;
         draft.sequence = sequence;
+      });
+      void waitForNextPaint().then((paintMs) => {
+        if (!isCurrent()) return;
+        reportSlowUiAction({
+          action: "workspace-load",
+          totalMs: performance.now() - readsStartedAt,
+          dataMs,
+          paintMs,
+          stagesMs: { statusMs, modelsMs, agentsMs, readsMs },
+        });
       });
       if (server?.kind === "remote" && loadedAccount)
         saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents, models });

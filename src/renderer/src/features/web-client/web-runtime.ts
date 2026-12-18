@@ -246,6 +246,7 @@ import {
   WORKSPACE_DIRECTORY_ROUTES,
 } from "@pokebots/contracts/team-protocol/workspace-directory-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
+import { createOpenBotLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
 import { bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
@@ -270,6 +271,7 @@ import {
   type RemoteSignalRoute,
   type RemoteTeamCommandResult,
   type RemoteTeamConnectionUpdate,
+  type RemoteTeamDiagnostic,
   type RemoteTeamPeerActions,
 } from "@pokebots/team-client/remote-peer";
 import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
@@ -315,6 +317,7 @@ import { referenceFrom } from "@pokebots/user-errors";
 import { Effect } from "effect";
 import type { DeviceCalls } from "../device/device-port";
 import type { ServerAdminPort } from "../servers/servers-port";
+import { recordSlowWebDiagnostic } from "./connection-log";
 import { createWebDeviceView } from "./web-device-view";
 import { createFirstScreenHold } from "./web-first-screen";
 import { readWebHostCompatibility } from "./web-host-compatibility";
@@ -799,6 +802,8 @@ function pinWebHostKey(accountId: string, host: RemoteTeamHost): void {
   localStorage.setItem(key, host.devicePublicKey);
 }
 
+const slowCallLogger = createOpenBotLogger("slow-call");
+
 export function createWebWorkspaceRuntime(
   accountId: string,
   events: WebRuntimeEvents,
@@ -875,6 +880,11 @@ export function createWebWorkspaceRuntime(
       deviceView.receive(data);
     },
     onTeamEvent: async (id, event) => events.event(id, event),
+    onDiagnostic: async ({ step, detail }: RemoteTeamDiagnostic) => {
+      if (step !== "slow-rpc" || !detail) return;
+      recordSlowWebDiagnostic(`slow-rpc ${detail}`);
+      slowCallLogger.warn("Slow WebRTC RPC", { detail });
+    },
     onAccountProfileChanged: events.accountChanged,
   };
   // A new page sends its first reads with the protocol of the last visit, beside the compatibility

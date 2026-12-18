@@ -49,6 +49,7 @@ import {
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
+import { createOpenBotLogger } from "@pokebots/logging";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
@@ -65,6 +66,12 @@ import {
   reconcilePendingRequests,
   withWholeApproval,
 } from "@pokebots/team-client/runtime-attention";
+import {
+  evaluateSlowUiAction,
+  formatSlowUiSummary,
+  toSlowUiLogData,
+  waitForNextPaint,
+} from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { duplicateSection as duplicateSectionWith } from "@pokebots/ui/features/sidebar/duplicate-section";
 import { currentText } from "@pokebots/ui/text";
@@ -94,6 +101,7 @@ import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
+import { recordSlowWebDiagnostic } from "./connection-log";
 import {
   agentPictureMark,
   deleteSavedAgentPictures,
@@ -121,6 +129,28 @@ import {
   writeWebServerSelection,
   writeWebServerSelectionHost,
 } from "./web-server-selection";
+
+const slowCallLogger = createOpenBotLogger("slow-call");
+
+function emitSlowWebUiAction(
+  action: string,
+  startedAt: number,
+  dataMs: number,
+  stagesMs?: Record<string, number>,
+): void {
+  void waitForNextPaint().then((paintMs) => {
+    const report = evaluateSlowUiAction({
+      action,
+      totalMs: performance.now() - startedAt,
+      dataMs,
+      paintMs,
+      stagesMs,
+    });
+    if (!report) return;
+    recordSlowWebDiagnostic(`slow-ui ${formatSlowUiSummary(report)}`);
+    slowCallLogger.warn("Slow UI action", toSlowUiLogData(report));
+  });
+}
 
 interface WebConversation {
   page: ConversationPage | null;
@@ -1636,7 +1666,28 @@ export function createWebWorkspace(
       const early: { gate: Promise<[ClientAgentSummary[], AgentStatus, ClientAgentModelOption[]]> | null } = {
         gate: null,
       };
-      const readGate = () => Promise.all([runtime.listAgents(), runtime.status(), runtime.models()]);
+      const gateTiming = { startedAt: 0, agentsMs: 0, statusMs: 0, modelsMs: 0, dataMs: 0 };
+      const trackStage = <T,>(promise: Promise<T>, setMs: (ms: number) => void): Promise<T> =>
+        promise.finally(() => {
+          setMs(performance.now() - gateTiming.startedAt);
+        });
+      const readGate = () => {
+        gateTiming.startedAt = performance.now();
+        return Promise.all([
+          trackStage(runtime.listAgents(), (ms) => {
+            gateTiming.agentsMs = ms;
+          }),
+          trackStage(runtime.status(), (ms) => {
+            gateTiming.statusMs = ms;
+          }),
+          trackStage(runtime.models(), (ms) => {
+            gateTiming.modelsMs = ms;
+          }),
+        ]).then((values) => {
+          gateTiming.dataMs = performance.now() - gateTiming.startedAt;
+          return values;
+        });
+      };
       const connecting = runtime.connect(host, {
         takeOver,
         onBuild: (build) => {
@@ -1734,6 +1785,13 @@ export function createWebWorkspace(
       });
       syncedAt = Date.now();
       markRemoteSync("workspace-ready");
+      if (gateTiming.startedAt > 0) {
+        emitSlowWebUiAction("workspace-load", gateTiming.startedAt, gateTiming.dataMs, {
+          agentsMs: gateTiming.agentsMs,
+          statusMs: gateTiming.statusMs,
+          modelsMs: gateTiming.modelsMs,
+        });
+      }
       // From the read values: the store applies the write above only at the next flush.
       saveRemoteWorkspaceFrame(props.accountId, host.hostId, { agents, models });
       if (capabilities.includes(SIDEBAR_PINS_CAPABILITY)) pinScopes.add(pinScope());
@@ -2192,6 +2250,7 @@ export function createWebWorkspace(
     });
   }
   async function select(id: string) {
+    const startedAt = performance.now();
     const current = generation;
     selectedId = id;
     openCount += 1;
@@ -2224,6 +2283,9 @@ export function createWebWorkspace(
     });
     try {
       await loadLatest(id, false);
+      if (!disposed && current === generation && selectedId === id) {
+        emitSlowWebUiAction("open-agent", startedAt, performance.now() - startedAt);
+      }
     } catch (error) {
       if (disposed || current !== generation) return;
       report(error);
