@@ -3,6 +3,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@pokebots/team-client/remote-recovery";
+import { waitForNextPaint } from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { currentText } from "@pokebots/ui/text";
 import type { UserErrorDetails } from "@pokebots/user-errors";
@@ -19,6 +20,7 @@ import {
 } from "solid-js";
 import { isGlobalSearchShortcut } from "../../global-search-shortcut";
 import { useNavigation } from "../../navigation";
+import { reportSlowUiAction } from "../../renderer-timing";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
@@ -41,6 +43,7 @@ import {
 } from "./remote-workspace-frame";
 import { serverSupportsCapability } from "./server-capabilities";
 import { useServerSwitch } from "./server-switch";
+import { loadServerWorkspaceReads } from "./server-workspace-load";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
 
@@ -50,9 +53,10 @@ import { serversPort } from "./servers-port";
  * teardown `selectServer` used to run and the `resetForServer` slice every
  * per-server domain exported for it.
  *
- * First mount and server switches use the same required reads. Status, models
- * and agents must all succeed before the workspace is ready. Optional reads
- * do not block the workspace. Same-server recovery keeps loaded data.
+ * First mount and server switches use the same required reads. Status and agents
+ * must succeed before the workspace is ready; model discovery runs in the
+ * background so it does not delay the agent list. Optional reads do not block
+ * the workspace. Same-server recovery keeps loaded data.
  *
  * `loaded` replaces `dynamicIslandLoadedServerId`. The old flag had to name a
  * server because one global signal described whichever server was current; here
@@ -249,30 +253,58 @@ const ServerScope = createSimpleContext({
       // The panels do not wait for the agents: a starting host answers its layout at once but holds the
       // agent list until its agents load, and agents shown before their sections show ungrouped.
       void loadPanels();
-      const readsStartedAt = Date.now();
-      const [status, models, agents, reads] = await Promise.all([
-        serversPort().agent.getStatus(serverId),
-        serversPort().agent.listModels(serverId),
-        serversPort().agent.listAgents(serverId),
-        serversPort()
-          .agent.listConversationReads(serverId)
-          .catch(() => null),
-      ]);
-      lastConnectionStages = { reads: Date.now() - readsStartedAt };
-      if (!isCurrent()) return;
-      setAgentStatus(status);
-      setModelOptions(models);
-      allMachines.rememberWorkspace(serverId, agents);
-      if (reads) applyConversationReads(reads);
-      applyStoredAgents(agents);
-      reconcileActiveServerPins(agents.map((agent) => agent.id));
-      setConnection((draft) => {
-        draft.hasContent = true;
-        draft.loading = false;
-        draft.sequence = sequence;
+      const readsStartedAt = performance.now();
+      const stagesMs: Record<string, number> = {};
+      const trackStage = <T,>(key: string, request: Promise<T>): Promise<T> =>
+        request.finally(() => {
+          stagesMs[key] = Math.round(performance.now() - readsStartedAt);
+        });
+      await loadServerWorkspaceReads({
+        isCurrent,
+        getStatus: () => trackStage("statusMs", serversPort().agent.getStatus(serverId)),
+        listModels: () => trackStage("modelsMs", serversPort().agent.listModels(serverId)),
+        listAgents: () => trackStage("agentsMs", serversPort().agent.listAgents(serverId)),
+        listConversationReads: () => trackStage("readsMs", serversPort().agent.listConversationReads(serverId)),
+        onWorkspaceReady: ({ status, agents, reads, models, readsDurationMs }) => {
+          // Indexed access is `number | undefined`. An optional stage must be omitted, not set to undefined.
+          const agentsMs = stagesMs.agentsMs;
+          lastConnectionStages = {
+            ...(agentsMs === undefined ? {} : { agents: agentsMs }),
+            reads: readsDurationMs,
+          };
+          setAgentStatus(status);
+          allMachines.rememberWorkspace(serverId, agents);
+          if (reads) applyConversationReads(reads);
+          applyStoredAgents(agents);
+          reconcileActiveServerPins(agents.map((agent) => agent.id));
+          setConnection((draft) => {
+            draft.hasContent = true;
+            draft.loading = false;
+            draft.sequence = sequence;
+          });
+          if (server?.kind === "remote" && loadedAccount) {
+            saveRemoteWorkspaceFrame(loadedAccount, serverId, models ? { agents, models } : { agents });
+          }
+        },
+        onModelsReady: (models, latestAgents) => {
+          setModelOptions(models);
+          if (server?.kind === "remote" && loadedAccount && latestAgents) {
+            saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents: latestAgents, models });
+          }
+        },
       });
-      if (server?.kind === "remote" && loadedAccount)
-        saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents, models });
+      if (!isCurrent()) return;
+      const dataMs = performance.now() - readsStartedAt;
+      void waitForNextPaint().then((paintMs) => {
+        if (!isCurrent()) return;
+        reportSlowUiAction({
+          action: "workspace-load",
+          totalMs: performance.now() - readsStartedAt,
+          dataMs,
+          paintMs,
+          stagesMs,
+        });
+      });
       // By id: a chat window can show a server that the main window does not.
       void serversPort()
         .servers.getPresenceFor(serverId)

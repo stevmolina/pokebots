@@ -132,6 +132,16 @@ export const messages = {
   "sidebar.threads.show": "הצגת שרשורים",
   "sidebar.threads.hide": "הסתרת שרשורים",
   "sidebar.threads.more": { one: "הצגת {count} נוספים", two: "הצגת {count} נוספים", other: "הצגת {count} נוספים" },
+  "sidebar.threads.viewAll": {
+    one: "הצגת כל {count} השרשורים",
+    two: "הצגת כל {count} השרשורים",
+    other: "הצגת כל {count} השרשורים",
+  },
+  "sidebar.threads.search": {
+    one: "חיפוש ב־{count} שרשורים",
+    two: "חיפוש ב־{count} שרשורים",
+    other: "חיפוש ב־{count} שרשורים",
+  },
   "sidebar.threads.less": "הצגת פחות",
   "sidebar.channelMenu.label": "פעולות בערוץ",
   "sidebar.channelMenu.edit": "עריכת הערוץ",

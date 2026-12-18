@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "Etapa {current} de {total}",
   "chat.workers.running": "Em execução",
-  "chat.workers.queued": "Na fila",
-  "chat.workers.runningCount": "{count} em execução",
-  "chat.workers.queuedCount": "{count} na fila",
-  "chat.workers.showAll": "Mostrar as {count} sessões ativas",
-  "chat.workers.showOne": "Recolher para uma sessão ativa",
   "chat.activity.workingOnIt": "Trabalhando nisso…",
   "chat.activity.thinking": "Pensando no assunto…",
   "chat.activity.connectingDots": "Ligando os pontos…",
@@ -289,6 +285,7 @@ export const messages = {
   "chat.preview.zoomOut": "Reduzir",
   "chat.preview.zoomFit": "{zoom}, ajustar à tela",
   "chat.newMessages.count": { one: "{count} nova mensagem", other: "{count} novas mensagens" },
+  "chat.newMessages.short": { one: "{count} nova", other: "{count} novas" },
   "chat.newMessages.jump": { one: "Ir para {count} nova mensagem", other: "Ir para {count} novas mensagens" },
   "chat.newMessages.scrollToLatest": "Rolar até a mensagem mais recente",
   "chat.newMessages.dismiss": "Dispensar contagem de novas mensagens",

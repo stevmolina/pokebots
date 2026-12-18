@@ -29,6 +29,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
 import { HttpError } from "./http-error";
+import { stampHttpResponseTiming } from "./http-timing";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { pathIdentifier, readBinary } from "./request-helpers";
 import { rethrowWorkspacePathError } from "./route-workspace-directory";
@@ -231,6 +232,7 @@ export async function sendFile(
     await file.close();
     throw error;
   }
+  stampHttpResponseTiming(response, size);
   response.writeHead(200, head);
   if (size === 0) {
     await file.close();

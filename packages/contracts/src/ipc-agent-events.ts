@@ -35,6 +35,7 @@ import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sideb
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
+import { isThreadSettlementSnapshot, type ThreadSettlementState } from "./thread-settlement";
 
 export type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
 
@@ -139,6 +140,11 @@ export type AgentEvent =
    * of that member get it (`sidebar-pins-v1`), with the whole list.
    */
   | { type: "sidebar-pins-changed"; items: SidebarPin[]; updatedAt: string | null }
+  /**
+   * Where the sidebar puts the user's chats on this server changed: on one of their devices, or because
+   * the host settled or woke a chat. Only the connections of that member get it (`thread-settlement-v1`).
+   */
+  | { type: "thread-settlement-changed"; threads: ThreadSettlementState[]; updatedAt: string | null }
   /** The roles changed. A client reads `/v1/agent-access` again for its own levels. */
   | { type: "agent-access-changed"; revision: number }
   | { type: "conversation"; snapshot: ConversationSnapshot }
@@ -327,6 +333,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isAgentNotificationLevelsSnapshot({ server: value.server, agents: value.agents });
     case "sidebar-pins-changed":
       return isSidebarPinsSnapshot({ items: value.items, updatedAt: value.updatedAt });
+    case "thread-settlement-changed":
+      return isThreadSettlementSnapshot({ threads: value.threads, updatedAt: value.updatedAt });
     case "agent-access-changed":
       return isNumber(value.revision) && Number.isSafeInteger(value.revision) && value.revision >= 0;
     case "conversation":

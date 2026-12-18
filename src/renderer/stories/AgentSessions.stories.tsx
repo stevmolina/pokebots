@@ -13,7 +13,8 @@ import { STORY_AGENT } from "./fixtures";
 import "./agent-threads-story.css";
 
 const IDLE: ThreadStatus = { kind: "idle" };
-const NOW = Date.parse("2026-08-19T10:00:00.000Z");
+/** The row times follow the clock, so the groups hold whenever the story runs. */
+const NOW = Date.now();
 
 function item(id: string, title: string, minutesAgo: number, status: ThreadStatus = IDLE): ThreadItem {
   return { id, kind: "side", title, updatedAt: new Date(NOW - minutesAgo * 60_000).toISOString(), status };
@@ -29,6 +30,8 @@ const STATES: ThreadItem[] = [
   item("links", "Check broken links", 30, { kind: "queued" }),
   item("release", "Release notes draft", 40, { kind: "failed" }),
   item("press", "Press kit", 60),
+  item("kickoff", "Kickoff notes", 60 * 30),
+  item("audit", "Pricing audit", 60 * 24 * 4),
 ];
 
 const ARCHIVED: ThreadItem[] = [

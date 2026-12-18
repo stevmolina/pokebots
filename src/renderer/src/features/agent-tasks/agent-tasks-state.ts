@@ -13,6 +13,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { measureUiClickToPaint } from "../../renderer-timing";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { ThreadSendResult } from "../conversation/conversation-types";
@@ -51,8 +52,17 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
   let staleQueue = false;
   const tasks = snapshot.tasks.map((task) => {
     const held = stored.get(task.id);
+    if (
+      task.worker === undefined &&
+      task.origin === "agent" &&
+      task.activeTurnId &&
+      task.activeTurnId !== held?.activeTurnId
+    )
+      staleQueue = true;
     if (!held) return task;
     const next = { ...task };
+    if (task.worker === undefined && held.worker && task.activeTurnId === held.activeTurnId)
+      next.worker = { ...held.worker };
     if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
     // A remote event carries no own model: keep the one that the last list gave.
     if (task.runtime === undefined && held.runtime) next.runtime = { ...held.runtime };
@@ -603,6 +613,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
           const runtimes = new Map(snapshot.tasks.map((task) => [task.id, task.runtime]));
           setLists((current) => {
             for (const task of current.snapshots[agentId]?.tasks ?? []) {
+              const fresh = snapshot.tasks.find((entry) => entry.id === task.id);
+              if (fresh?.worker && task.activeTurnId === fresh.activeTurnId) task.worker = { ...fresh.worker };
               const runtime = runtimes.get(task.id);
               if (runtime !== undefined) task.runtime = runtime;
             }
@@ -731,6 +743,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
+    const startedAt = performance.now();
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
     void port()
@@ -743,6 +756,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return;
         }
         applyConversation(taskId, snapshot);
+        measureUiClickToPaint("open-thread", startedAt, performance.now() - startedAt);
         readHistory(agentId, taskId, snapshot);
       })
       .catch((error) => {
@@ -1230,6 +1244,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     repliable,
     sendingToTask: (taskId: string): boolean => taskSends().has(taskId),
     snapshot: (agentId: string): AgentTasksSnapshot | undefined => lists.snapshots[agentId],
+    taskMessages,
     conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
     /** The thread has messages before the loaded ones, and whether it reads them now. Undefined while it is not known. */
     olderMessages: (taskId: string): { loading: boolean } | undefined => {

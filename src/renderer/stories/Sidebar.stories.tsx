@@ -492,6 +492,14 @@ const storyThreads: Record<string, ThreadItem[]> = {
 /** The side threads of the story agents. The open agent shows its first earlier thread as open. */
 function storyAgentThreads(): SidebarAgentThreads {
   return {
+    preview: async () => [
+      { mine: true, text: "What do we still need for the release?" },
+      { mine: false, text: "The build passed. We still need the screenshots and a final check on mobile." },
+      { mine: true, text: "Can we preview the changes today?" },
+      { mine: false, text: "Yes. I added the screenshots to the review and checked the layout on a small screen." },
+      { mine: true, text: "Which checks are left?" },
+      { mine: false, text: "Only the keyboard check. I’ll add the result to the release notes." },
+    ],
     threads: (agentId) => storyThreads[agentId] ?? [],
     openId: (agentId) => (agentId === "chief" ? "chief-board" : undefined),
     load: fn(),
@@ -502,11 +510,29 @@ function storyAgentThreads(): SidebarAgentThreads {
 
 /**
  * Agents with side threads. The arrow at the end of a row shows them under it: the threads that need a
- * look first, then three earlier ones. A longer hover on the row shows all of them in a card.
+ * look first, then three earlier ones. Hover to preview the first five and open the rest.
  */
 export const AgentThreads: Story = {
   args: { agentThreads: storyAgentThreads(), pinnedItems: pinnedOne },
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
+const historyThreads = [
+  ...(storyThreads.chief ?? []),
+  ...Array.from({ length: 21 }, (_, index) =>
+    storyThread(`archive-${index}`, `Release notes, week ${21 - index}`, (10 + index) * 1440, { kind: "idle" }),
+  ),
+];
+
+export const ThreadHistory: Story = {
+  ...AgentThreads,
+  args: {
+    pinnedItems: [],
+    agentThreads: {
+      ...storyAgentThreads(),
+      threads: (id: string) => (id === "chief" ? historyThreads : (storyThreads[id] ?? [])),
+    },
+  },
 };
 
 export const AgentLongLabels: Story = {
@@ -1028,4 +1054,29 @@ export const UnifiedRows: Story = {
 export const FeltBadgeMotion: Story = {
   args: { pinnedItems: [{ kind: "agent", id: "chief" }], activeAgentId: "research" },
   render: (storyArgs) => <SettledArgs>{() => <FeltBadgeTransitions {...storyArgs} />}</SettledArgs>,
+};
+
+/** Sample sessions for the inline tree, including a worker whose parent is idle. */
+export const QuietSessions: Story = {
+  args: {
+    pages: storySidebarPages(),
+    agents: sidebarAgents.filter((agent) => agent.id === "chief"),
+    people: [],
+    directThreads: [],
+    pinnedItems: [],
+    agentThreads: {
+      ...storyAgentThreads(),
+      openId: () => "layouts",
+      threads: () => [
+        storyThread("approval", "Sub-agent progress", 1, { kind: "waiting", reason: "approval" }),
+        { ...storyThread("layouts", "Thread layouts", 2, { kind: "working" }), progress: "Comparing designs" },
+        storyThread("sync", "Multi-device sync", 3, { kind: "working" }),
+        storyThread("verify", "Isletbar verification", 4, { kind: "idle" }),
+        { ...storyThread("build", "Mac build checks", 5, { kind: "working" }), parentId: "verify" },
+        storyThread("eggs", "Pokémon Easter eggs", 6, { kind: "idle" }),
+        storyThread("keys", "Sidebar shortcuts", 7, { kind: "idle" }),
+      ],
+    },
+  },
+  decorators: [(Story) => <div style={{ width: "360px", height: "100vh" }}>{Story()}</div>],
 };

@@ -495,7 +495,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
+      agent: {
+        id: agent.id,
+        updatedAt: conversations[agent.id]?.messages.at(-1)?.createdAt ?? agent.updatedAt ?? agent.time,
+      },
       tasks: agentTasks,
       tabs: agentThreads,
       approvals: approvals(),
@@ -807,6 +811,39 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         onCompactAgentContext={compactActiveAgentContext()}
         onRespondToBrowserTakeover={(decision, options) => respondToBrowserTakeover(decision, openThreadId(), options)}
         onCancelQueuedMessage={cancelQueuedMessage}
+        workersFor={(threadId) => {
+          const parent = activeAgent();
+          if (!parent || !threadId) return [];
+          return agentList().flatMap((agent) =>
+            (agentTasks.snapshot(agent.id)?.tasks ?? []).flatMap((task) => {
+              if (
+                task.state !== "running" ||
+                !task.activeTurnId ||
+                !task.worker ||
+                task.worker.parentAgentId !== parent.id ||
+                task.worker.parentThreadId !== threadId
+              )
+                return [];
+              const conversation = agentTasks.conversation(task.id);
+              const plan = conversation?.messages.findLast(
+                (message) => message.turnId === task.activeTurnId && message.plan,
+              )?.plan;
+              return plan
+                ? [
+                    {
+                      ...task,
+                      worker: {
+                        ...task.worker,
+                        step: plan.steps.findIndex((step) => step.status === "inProgress") + 1,
+                        total: plan.steps.length,
+                      },
+                    },
+                  ]
+                : [task];
+            }),
+          );
+        }}
+        onOpenWorker={openAgentThread}
         waits={activeWaits()}
         threads={threads()}
         onCancelWait={cancelWait}

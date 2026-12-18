@@ -25,6 +25,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
+import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -122,7 +123,8 @@ function useAgentMenuActions(agent: MobileAgent) {
       });
   };
   // A snooze puts the agent in the "Snoozed" lane until the time; it wakes up by itself.
-  const isSnoozed = useChatListView((state) => (state.snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0) > Date.now());
+  const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
+  const isSnoozed = (snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0) > Date.now();
   const handleSnooze = (choice: "hour" | "tomorrow" | "week") => {
     snoozeAgent(agent.serverId, agent.id, snoozeUntil(choice));
     void haptics.selection();

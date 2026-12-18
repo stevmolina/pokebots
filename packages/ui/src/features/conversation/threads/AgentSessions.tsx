@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import type { AppTextKey } from "@pokebots/i18n";
 import {
   Archive,
   Button,
@@ -16,10 +17,10 @@ import {
 } from "@pokebots/ui";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
-import { createSignal, createUniqueId, For, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
+import { groupSessionsByDay, type SessionGroupId, sessionRowTime } from "./session-groups";
 import { ThreadStatusMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
-import { compareThreadItems } from "./thread-items";
 import { type ThreadHeaderProps, type ThreadItem, threadBusy } from "./thread-types";
 
 export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions">;
@@ -99,8 +100,8 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
 }
 
 /** One open session. A click opens it and makes it the main session. */
-function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
-  const { t } = useText();
+function SessionRow(props: AgentSessionsProps & { session: ThreadItem; now: number }) {
+  const { t, format } = useText();
   const [renaming, setRenaming] = createSignal(false);
   const current = () => (props.session.id === props.activeId ? "true" : undefined);
   /** Side threads have full actions; the agent's own chat gets the menu when Copy link is available. */
@@ -156,54 +157,93 @@ function SessionRow(props: AgentSessionsProps & { session: ThreadItem }) {
           onBlur={(event: FocusEvent & { currentTarget: HTMLInputElement }) => finishRename(event.currentTarget.value)}
         />
       </Show>
-      <Show when={actions() && !renaming()}>
-        <SessionRowMenu {...props} onRename={() => setRenaming(true)} />
+      <Show when={!renaming()}>
+        {/* On a pointer device the menu takes the place of the time while the row is hovered or focused. */}
+        <span class="agent-sessions-trail">
+          <span class="agent-sessions-time">{sessionRowTime(props.session, props.now, t, format)}</span>
+          <Show when={actions()}>
+            <SessionRowMenu {...props} onRename={() => setRenaming(true)} />
+          </Show>
+        </span>
       </Show>
     </div>
   );
 }
 
 /** The sessions shown before "All N sessions". */
-const SESSIONS_SHOWN = 5;
+const SESSIONS_SHOWN = 8;
+
+const GROUP_TEXT = {
+  today: "conversation.sessions.group.today",
+  yesterday: "conversation.sessions.group.yesterday",
+  earlier: "conversation.sessions.group.earlier",
+} as const satisfies Record<SessionGroupId, AppTextKey>;
 
 /**
- * The sessions of an agent, working first and then newest first. A click on a row opens that session.
- * "+ New" starts one. "All N sessions" shows the rest; "Archived" expands archived sessions.
+ * The sessions of an agent as a timeline: Today, Yesterday and Earlier, newest first. A click on a row
+ * opens that session. "+" starts one. "All N sessions" shows the rest; "Archived" expands archived sessions.
  */
 export function AgentSessions(props: AgentSessionsProps) {
   const { t, format } = useText();
   const titleId = createUniqueId();
   const [all, setAll] = createSignal(false);
   const [archivedOpen, setArchivedOpen] = createSignal(false);
-  const ordered = () => props.sessions.toSorted(compareThreadItems);
-  const shown = () => (all() ? ordered() : ordered().slice(0, SESSIONS_SHOWN));
+  // The times of the rows change while the panel stays open, so the clock moves once a minute.
+  const [now, setNow] = createSignal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
+  const groups = createMemo(() => {
+    const shown = groupSessionsByDay(props.sessions, now());
+    if (all()) return shown;
+    let room = SESSIONS_SHOWN;
+    return shown
+      .map((group) => {
+        const items = group.items.slice(0, room);
+        room -= items.length;
+        return { ...group, items };
+      })
+      .filter((group) => group.items.length > 0);
+  });
   const hasMoreActive = () => props.sessions.length > SESSIONS_SHOWN;
   const hasArchived = () => props.archived.length > 0;
   const showFooter = () => hasMoreActive() || hasArchived();
+  const newSession = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      type="button"
+      class="agent-sessions-new"
+      aria-label={t("conversation.sessions.new")}
+      title={t("conversation.sessions.new")}
+      disabled={!props.canStartNew}
+      onClick={() => props.onNew()}
+    >
+      <Plus aria-hidden="true" />
+    </Button>
+  );
   return (
-    <section class="settings-link-section agent-sessions" aria-labelledby={titleId}>
-      <div class="settings-link-section-header">
-        <h3 id={titleId} class="settings-link-section-title">
-          {t("conversation.sessions.title")}
-        </h3>
-        <Button
-          variant="ghost"
-          size="sm"
-          type="button"
-          class="agent-settings-section-action"
-          aria-label={t("conversation.sessions.new")}
-          disabled={!props.canStartNew}
-          onClick={() => props.onNew()}
-        >
-          <Plus aria-hidden="true" />
-          <span>{t("conversation.sessions.newShort")}</span>
-        </Button>
-      </div>
-      <div class="agent-sessions-list">
-        <For each={shown()} keyed={(session) => session.id}>
-          {(session) => <SessionRow {...props} session={session()} />}
-        </For>
-      </div>
+    <section class="agent-sessions" aria-label={t("conversation.sessions.title")}>
+      <Show when={groups().length === 0}>
+        <div class="agent-sessions-group-header">{newSession}</div>
+      </Show>
+      <For each={groups()} keyed={(group) => group.id}>
+        {(group, index) => (
+          <section class="agent-sessions-group" aria-labelledby={`${titleId}-${group().id}`}>
+            <div class="agent-sessions-group-header">
+              <h3 id={`${titleId}-${group().id}`} class="agent-sessions-group-title">
+                {t(GROUP_TEXT[group().id])}
+                <span class="agent-sessions-group-count">{format.number(group().items.length)}</span>
+              </h3>
+              <Show when={index() === 0}>{newSession}</Show>
+            </div>
+            <div class="agent-sessions-list">
+              <For each={group().items} keyed={(session) => session.id}>
+                {(session) => <SessionRow {...props} session={session()} now={now()} />}
+              </For>
+            </div>
+          </section>
+        )}
+      </For>
       <Show when={showFooter()}>
         <div class="agent-sessions-footer">
           <Show when={hasMoreActive()} fallback={<span />}>

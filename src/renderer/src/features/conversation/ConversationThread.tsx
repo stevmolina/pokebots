@@ -84,6 +84,7 @@ export function ConversationThread() {
     activeThreadSearchIndex,
     setThreadSearchQuery,
     setThreadScrollElement,
+    setThreadUnreadChip,
     copyMessage,
     copiedMessageId,
     openQuote,
@@ -514,8 +515,12 @@ export function ConversationThread() {
               liveViewCard(message)
             }
             unread={unread()}
+            onUnreadBannerChange={setThreadUnreadChip}
+            hideTitle={Boolean(
+              current().threads.header.sessions.find((session) => session.id === current().threads.header.activeId)
+                ?.title,
+            )}
             onAlwaysAllowApproval={props.onAlwaysAllowThreadApproval}
-            belowTitle={extras.belowTitle()}
             olderMessages={current().threads.olderMessages}
             newerMessages={current().threads.newerMessages}
             stepsAbove={turnSteps.stepsAbove}

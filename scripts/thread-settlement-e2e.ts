@@ -1,0 +1,854 @@
+// Runs the real host, its agent service and its Team API on a temporary profile, with a Codex app-server
+// fixture and a fake clock. Checks the automatic settle of the sidebar (`thread-settlement-v1`): a chat
+// that completed and that the member read settles after 30 idle minutes, for that member only; unread,
+// running, failed, pinned, snoozed and reopened chats stay; a merged pull request settles at once; new
+// work wakes a chat; a stale settle cannot hide newer work; the states survive a restart; two devices of
+// one member get each change; simultaneous changes both land; and a seed keeps the earlier states.
+// Run: bun scripts/thread-settlement-e2e.ts. Report: .openbot-build/thread-settlement-e2e/report.json.
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  AGENT_PROVIDERS,
+  type AgentTask,
+  decideThreadSettlement,
+  isAgentTasksSnapshot,
+  isThreadSettlementSnapshot,
+  THREAD_SETTLE_IDLE_MS,
+  type ThreadSettlementSnapshot,
+  type ThreadSettlementState,
+} from "@pokebots/contracts/ipc";
+import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import {
+  TEAM_APP_VERSION_HEADER,
+  TEAM_PROTOCOL_V1_WEBSOCKET,
+  TEAM_PROTOCOL_VERSION_HEADER,
+} from "@pokebots/contracts/team-protocol";
+import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
+import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
+import {
+  THREAD_SETTLEMENT_CAPABILITY,
+  THREAD_SETTLEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/thread-settlement-v1";
+import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
+import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
+import { plugin } from "bun";
+import { Effect } from "effect";
+import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { TeamApiBrowser, TeamApiThreadSettlement } from "../src/main/team-api/dependencies";
+
+const OUT = resolve(import.meta.dirname, "../.openbot-build/thread-settlement-e2e");
+const HOST_VERSION = "0.0.0-e2e";
+const MINUTE = 60_000;
+const fixtureRoot = process.env.OPENBOT_THREAD_SETTLEMENT_FIXTURE_ROOT;
+if (!fixtureRoot) {
+  const root = await mkdtemp(join(tmpdir(), "openbot-thread-settlement-"));
+  const home = join(root, "home");
+  try {
+    // Bun resolves os.homedir() at startup. The host and provider adapters must see the fixture home.
+    const child = Bun.spawn([process.execPath, import.meta.path], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, OPENBOT_THREAD_SETTLEMENT_FIXTURE_ROOT: root },
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    process.exitCode = await child.exited;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  process.exit(process.exitCode ?? 0);
+}
+const root = fixtureRoot;
+const userData = join(root, "user-data");
+const home = join(root, "home");
+const fakeCodex = join(root, "codex");
+await mkdir(home, { recursive: true });
+process.env.CODEX_HOME = join(home, ".codex");
+process.env.OPENBOT_CODEX_PATH = fakeCodex;
+
+// The main process imports Electron for its windows and IPC. No check here opens a window.
+plugin({
+  name: "thread-settlement-electron-boundary",
+  setup(build) {
+    class Inert {}
+    build.module("electron", () => ({
+      loader: "object",
+      exports: {
+        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
+        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
+        MessageChannelMain: class extends Inert {},
+        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
+        clipboard: {},
+        dialog: {},
+        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
+        nativeImage: {},
+        net: {},
+        powerMonitor: { on: () => undefined },
+        safeStorage: { isEncryptionAvailable: () => false },
+        screen: {},
+        session: {},
+        shell: { openExternal: async () => undefined },
+        systemPreferences: {},
+        webContents: { getAllWebContents: () => [] },
+      },
+    }));
+  },
+});
+
+const { TeamApiServer } = await import("../src/main/team-api-server");
+const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
+const { TeamStore } = await import("../src/main/team-store");
+const { GitHubPullRequestStates } = await import("../src/main/thread-auto-archive");
+const { ThreadSettlementService } = await import("../src/main/thread-settlement");
+const { OWNER_SETTLEMENT_KEY, ThreadSettlementStore } = await import("../src/main/thread-settlement-store");
+const { AgentService } = await import("../src/backend/agent-service");
+const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
+const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
+
+const unused = () => Effect.die(new Error("Not used by this check."));
+const agentBrowser: AgentBrowserHost = {
+  listTabs: () => [],
+  beginTakeover: unused,
+  endTakeover: () => {},
+  userControlTabFor: () => null,
+  awaitUserControlRelease: unused,
+  resolveUploadTarget: unused,
+  handleDynamicTool: unused,
+  onChanged: () => () => {},
+  onControlChanged: () => () => {},
+  onDocumentChanged: () => () => {},
+  clearControls: () => {},
+  endControl: () => {},
+  close: () => Effect.void,
+  clearAgentSession: () => Effect.void,
+  shareTab: () => undefined,
+  unshareThread: () => undefined,
+  agentTab: () => null,
+};
+const teamBrowser: TeamApiBrowser = {
+  listTabs: () => [],
+  getControlState: () => ({ sessions: [] }),
+  open: unused,
+  activate: unused,
+  navigate: unused,
+  reload: unused,
+  stop: unused,
+  setColorScheme: unused,
+  takeUserControl: unused,
+  startTeach: unused,
+  stopTeach: () => [],
+  releaseUserControl: () => {},
+  releaseUserControlHeldBy: () => {},
+  releaseUserControlRefused: () => {},
+  close: unused,
+  capturePreview: unused,
+  setVisible: unused,
+  getDisplayState: () => ({ tabs: [], activeTabId: null }),
+  loadUrl: unused,
+  isPrivate: () => false,
+  startView: unused,
+  dispatchViewInput: unused,
+  copyViewSelection: unused,
+  importSignIn: unused,
+};
+
+// "RUN <tag>" ends the turn at once. "HOLD <tag>" keeps it running until the test writes release-<tag>.
+const FAKE_CODEX = `#!/usr/bin/env node
+const { existsSync, watchFile, unwatchFile } = require("node:fs");
+const { createInterface } = require("node:readline");
+const { join } = require("node:path");
+if (process.argv.includes("--version")) {
+  process.stdout.write("codex-cli 0.160.1\\n");
+  process.exit(0);
+}
+const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+let threads = 0;
+let turns = 0;
+const background = new Set();
+const pendingCalls = new Map();
+const finish = (threadId, turnId, text, status = "completed") => {
+  if (text) write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" } } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status } } });
+};
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  const params = message.params || {};
+  const pending = pendingCalls.get(message.id);
+  if (!message.method && pending) {
+    pendingCalls.delete(message.id);
+    return finish(pending.threadId, pending.turnId, JSON.stringify(message.result || message.error));
+  }
+  const respond = (result) => write({ id: message.id, result });
+  switch (message.method) {
+    case "initialize": return respond({});
+    case "account/read": return respond({ account: { type: "chatgpt", email: "fixture@example.test" } });
+    case "account/rateLimits/read": return respond({ rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
+    case "model/list": return respond({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
+    case "plugin/list": return respond({ marketplaces: [] });
+    case "config/read": return respond({
+      config: { mcp_servers: {} },
+      layers: [{ name: { type: "user", file: join(process.env.CODEX_HOME, "config.toml") }, version: "fixture", config: {} }],
+    });
+    case "hooks/list": return respond({ data: [] });
+    case "config/batchWrite":
+    case "thread/name/set":
+    case "thread/archive": return respond({});
+    case "thread/start": return respond({ thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
+    case "thread/unsubscribe":
+      respond({ status: "unsubscribed" });
+      return write({ method: "thread/closed", params: { threadId: params.threadId } });
+    case "thread/turns/list":
+    case "thread/items/list": return respond({ data: [], nextCursor: null });
+    case "thread/backgroundTerminals/list": return respond({ data: background.has(params.threadId) ? [{}] : [], nextCursor: null });
+    case "thread/resume":
+    case "thread/read": return respond({ thread: { id: params.threadId, turns: [] } });
+    case "turn/start": {
+      const { threadId } = params;
+      const turnId = "turn-" + process.pid + "-" + (++turns);
+      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      respond({ turn: { id: turnId, status: "inProgress", items: [] } });
+      write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      const work = [...text.matchAll(/^(RUN|HOLD|BACKGROUND|STARTTASK|FAIL) ([A-Z0-9-]+)/gm)].at(-1);
+      if (work?.[1] === "BACKGROUND") {
+        background.add(threadId);
+        return setImmediate(() => finish(threadId, turnId, "Background terminal started."));
+      }
+      if (work?.[1] === "STARTTASK") {
+        const id = "tool-" + turnId;
+        pendingCalls.set(id, { threadId, turnId });
+        return write({ id, method: "item/tool/call", params: {
+          threadId, turnId, callId: id, namespace: "openbot", tool: "start_task",
+          arguments: { title: "Started by agent", brief: "RUN STARTED-BY-AGENT" },
+        } });
+      }
+      if (work?.[1] === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
+      if (!work || work[1] === "RUN") return setImmediate(() => finish(threadId, turnId, "Done."));
+      const file = join(${JSON.stringify(root)}, "release-" + work[2]);
+      const release = () => {
+        if (!existsSync(file)) return;
+        unwatchFile(file, release);
+        finish(threadId, turnId, "Done.");
+      };
+      watchFile(file, { interval: 50 }, release);
+      return;
+    }
+    case "turn/interrupt":
+      respond({});
+      return finish(params.threadId, params.turnId, null, "interrupted");
+    default:
+      if (message.id !== undefined) write({ id: message.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+`;
+await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+
+const database = new OpenBotDatabase(userData);
+const store = new AgentStore(userData, home, database);
+const threads = new AgentThreadStore(database);
+const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+const sidebarLayout = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
+const team = new TeamStore(join(userData, "team.json"));
+const agentAccess = new AgentAccessStore(join(userData, AGENT_ACCESS_FILE));
+const settlementPath = join(userData, "pokebots-thread-settlement-v1.json");
+const owner = { username: "test-owner", password: "e2e-owner-password" };
+const member = { username: "test-member", password: "e2e-member-password" };
+
+const agents = new AgentService({
+  store,
+  mailbox,
+  browser: agentBrowser,
+  sidebarLayout,
+  preferredProvider: "codex",
+  requestTimeoutMs: 2500,
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  memoryReviewInterval: () => 0,
+  hostTurnLimits: { turnLimit: () => "unlimited", agentTaskLimit: () => 20 },
+});
+
+// GitHub: each pull request answers what `pullRequests` holds now. Calls are counted.
+const pullRequests = new Map<number, { state: "open" | "closed"; merged: boolean; merged_at: string | null }>();
+let githubCalls = 0;
+/** Runs once at the next GitHub call, before it answers: new work that comes while a sweep waits for GitHub. */
+let duringGithubCall: (() => Promise<void>) | null = null;
+const githubFetch = async (input: string | URL | Request): Promise<Response> => {
+  githubCalls += 1;
+  const during = duringGithubCall;
+  duringGithubCall = null;
+  if (during) await during();
+  const match = /\/repos\/acme\/widgets\/pulls\/(\d+)$/u.exec(new URL(String(input)).pathname);
+  const pull = match ? pullRequests.get(Number(match[1])) : undefined;
+  return pull ? Response.json(pull) : new Response("{}", { status: 404 });
+};
+
+let clock = Date.now();
+/**
+ * The host's own sweeps, from agent events and timers, run on the real clock, as on a host. Only the
+ * explicit sweeps of the checks (`sweepAt`) run on the fake clock, so the timers cannot see a fake time.
+ */
+const hostNow = () => Date.now();
+let pinnedAgents = new Set<string>();
+const githubStates = () =>
+  new GitHubPullRequestStates({
+    connectionToken: () => Effect.succeed("ghu_fixture"),
+    fetch: githubFetch,
+    ghPath: null,
+    now: hostNow,
+  });
+/** The host's settle service, as `application-services.ts` builds it, on a store read from the file. */
+async function createSettlement() {
+  const settlementStore = new ThreadSettlementStore(settlementPath);
+  await runCauseEffect(settlementStore.load());
+  const github = githubStates();
+  return new ThreadSettlementService({
+    store: settlementStore,
+    facts: (agentIds) => agents.threadSettlementFacts(agentIds),
+    readMarks: (threadId) => agents.threadReadMarks(threadId),
+    keyForReader: (readerId) => {
+      if (readerId === team.getOwnerMemberId() || readerId.startsWith("local-user:")) return OWNER_SETTLEMENT_KEY;
+      return team.listMembers().some((entry) => entry.id === readerId) ? readerId : null;
+    },
+    legacyPinned: (key, agentId) => key === OWNER_SETTLEMENT_KEY && pinnedAgents.has(agentId),
+    pullRequests: (threadId, activityAt) => agents.threadSettlementPullRequests(threadId, activityAt),
+    pullRequestDetails: github.details,
+    beginPullRequestSweep: () => github.beginSweep(),
+    now: hostNow,
+  });
+}
+const settlementKey = (memberId: string) => (memberId === team.getOwnerMemberId() ? OWNER_SETTLEMENT_KEY : memberId);
+// The Team API subscribes once; a restart builds a new service, which sends its changes to the same listeners.
+const relays = new Set<(memberId: string) => void>();
+const relay = (key: string) => {
+  const memberId = key === OWNER_SETTLEMENT_KEY ? team.getOwnerMemberId() : key;
+  if (memberId) for (const listener of relays) listener(memberId);
+};
+let settlement = await createSettlement();
+settlement.subscribe(relay);
+// As `application-services.ts` does: each agent event asks for a sweep of that agent.
+agents.on("event", (event) => {
+  const agentId = "agentId" in event && typeof event.agentId === "string" ? event.agentId : undefined;
+  settlement.notify(agentId);
+});
+/** As `host-service.ts` adapts it; it reads `settlement` late, so a restart swaps the service. */
+const teamSettlement: TeamApiThreadSettlement = {
+  snapshot: (memberId, hidden) => settlement.snapshot(settlementKey(memberId), hidden),
+  update: (memberId, patches, hidden, seed) => settlement.update(settlementKey(memberId), patches, hidden, seed),
+  subscribe: (listener) => {
+    relays.add(listener);
+    return () => relays.delete(listener);
+  },
+};
+const server = new TeamApiServer({
+  store: team,
+  agents,
+  mailbox,
+  browser: teamBrowser,
+  sidebarLayout,
+  appVersion: HOST_VERSION,
+  hiddenAgents: agents,
+  agentAccess,
+  agentTasks: agents,
+  threadSettlement: teamSettlement,
+});
+
+interface Report {
+  passed: boolean;
+  checks: { [check: string]: object | boolean };
+  error?: string;
+}
+const report: Report = { passed: false, checks: {} };
+const capabilities = [...teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10), THREAD_SETTLEMENT_CAPABILITY];
+let port: number;
+async function request(path: string, token: string | undefined, body?: TeamProtocolV2Json) {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+      [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
+      ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      "Content-Type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? decodeTeamProtocolV2Json(JSON.parse(text)) : null };
+}
+async function call(path: string, expected: number, token?: string, body?: TeamProtocolV2Json) {
+  const result = await request(path, token, body);
+  assert.equal(result.status, expected, `${path} returned ${result.status}: ${JSON.stringify(result.body)}`);
+  return result.body;
+}
+async function login(credentials: typeof owner) {
+  const session = await call(TEAM_API_ROUTES.auth.login, 200, undefined, credentials);
+  assert.ok(isDynamicRecord(session) && isString(session.sessionToken));
+  return session.sessionToken;
+}
+async function waitFor<T>(name: string, read: () => Promise<T | undefined>, timeoutMs = 20_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (value !== undefined) return value;
+    assert.ok(Date.now() < deadline, `Timed out waiting for ${name}.`);
+    await Bun.sleep(30);
+  }
+}
+
+/** One device of a member: an event socket that keeps each `thread-settlement-changed` event. */
+async function openDevice(token: string) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+    TEAM_PROTOCOL_V1_WEBSOCKET,
+    `openbot-token.${token}`,
+  ]);
+  const events: ThreadSettlementSnapshot[] = [];
+  socket.addEventListener("message", (message) => {
+    const value = JSON.parse(String(message.data));
+    if (isDynamicRecord(value) && value.type === "thread-settlement-changed") {
+      const snapshot = { threads: value.threads, updatedAt: value.updatedAt };
+      assert.ok(isThreadSettlementSnapshot(snapshot), "The event holds a valid snapshot.");
+      events.push(snapshot);
+    }
+  });
+  await new Promise<void>((resolveOpen, reject) => {
+    socket.addEventListener("open", () => resolveOpen(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+  });
+  socket.send(
+    JSON.stringify({
+      type: "agent-event-scope",
+      includeConversations: false,
+      capabilities: [THREAD_SETTLEMENT_CAPABILITY],
+    }),
+  );
+  await Bun.sleep(100);
+  return { socket, events };
+}
+
+const failures: unknown[] = [];
+try {
+  await mkdir(userData, { recursive: true });
+  await runCauseEffect(team.initialize());
+  await runCauseEffect(team.configure("Thread Settlement E2E Host", owner.username, owner.password));
+  assert.equal(await runCauseEffect(agentAccess.load()), true);
+  await runCauseEffect(sidebarLayout.initialize());
+  await runCauseEffect(agents.initialize());
+  port = await runCauseEffect(server.start());
+  const ownerToken = await login(owner);
+  const invite = await runCauseEffect(team.createInvite("member"));
+  await call(TEAM_API_ROUTES.join.server, 201, undefined, { inviteToken: invite.token, ...member });
+  const memberToken = await login(member);
+
+  const serves = await call(TEAM_API_ROUTES.compatibility, 200);
+  assert.ok(JSON.stringify(serves).includes(THREAD_SETTLEMENT_CAPABILITY), "The host serves the capability.");
+
+  const agent = await runCauseEffect(
+    agents.createAgentProfile({
+      name: "Worker",
+      description: "Worker",
+      avatarSeed: "worker",
+      avatarHue: null,
+      provider: "codex",
+    }),
+  );
+  const list = async (): Promise<AgentTask[]> => {
+    const snapshot = await call(AGENT_TASKS_ROUTES.list, 200, ownerToken, { agentId: agent.id });
+    assert.ok(isAgentTasksSnapshot(snapshot));
+    return snapshot.tasks;
+  };
+  const idle = (taskId: string, state: AgentTask["state"] = "idle") =>
+    waitFor(`thread ${threads.task(taskId)?.title ?? taskId} ${state}`, async () =>
+      (await list()).find(({ id }) => id === taskId)?.state === state ? true : undefined,
+    );
+  const seedThread = (title: string) =>
+    threads.create({ agentId: agent.id, title, origin: "agent", titleSource: "agent" }).taskId;
+  const send = async (taskId: string, text: string) => {
+    await call(AGENT_TASKS_ROUTES.send, 202, ownerToken, { agentId: agent.id, taskId, text });
+  };
+  async function markRead(taskId: string, token = ownerToken) {
+    const task = threads.task(taskId);
+    assert.ok(task);
+    const message = database.readConversation(agent.id, task.threadId).messages.at(-1);
+    assert.ok(message);
+    await call(AGENT_THREAD_READS_ROUTES.mark, 200, token, { agentId: agent.id, taskId, throughMessageId: message.id });
+    // The read time is the host's time of the mark.
+    return Date.now();
+  }
+  const read = async (token = ownerToken) => {
+    const snapshot = await call(THREAD_SETTLEMENT_ROUTES.read, 200, token, {});
+    assert.ok(isThreadSettlementSnapshot(snapshot));
+    return snapshot;
+  };
+  const stateOf = (snapshot: ThreadSettlementSnapshot, threadId: string): ThreadSettlementState | undefined =>
+    snapshot.threads.find((state) => state.agentId === agent.id && state.threadId === threadId);
+  const sweepAt = async (at: number) => {
+    clock = at;
+    return runCauseEffect(settlement.sweepNow(undefined, at));
+  };
+  const update = (token: string, patch: Record<string, TeamProtocolV2Json>) =>
+    call(THREAD_SETTLEMENT_ROUTES.update, 200, token, { patches: [{ agentId: agent.id, ...patch }] });
+
+  // Two devices of the owner and one of the member listen for changes.
+  const phone = await openDevice(ownerToken);
+  const laptop = await openDevice(ownerToken);
+  // The sweeps below run on the fake clock; an event sweep in between uses the same clock.
+  const memberDevice = await openDevice(memberToken);
+
+  // 1. Completed and read: settles 30 minutes after the read, for the reader only.
+  const done = seedThread("done");
+  await send(done, "RUN DONE");
+  await idle(done);
+  const unreadAt = Date.now();
+  await sweepAt(unreadAt + 2 * THREAD_SETTLE_IDLE_MS);
+  assert.equal(stateOf(await read(), done), undefined, "A chat that nobody read stays.");
+  const readAt = await markRead(done);
+  await sweepAt(readAt + THREAD_SETTLE_IDLE_MS - MINUTE);
+  assert.equal(stateOf(await read(), done)?.settledAt, undefined, "29 minutes after the read it stays.");
+  await sweepAt(readAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  const settledDone = stateOf(await read(), done);
+  assert.equal(settledDone?.settledBy, "idle", "31 minutes after the read it settles.");
+  assert.ok((settledDone?.settledAt ?? Infinity) <= clock, "The settle time is not in the future.");
+  assert.equal(stateOf(await read(memberToken), done), undefined, "The member who did not read it keeps it.");
+  await waitFor("both owner devices get the settle", async () =>
+    [phone, laptop].every((device) => device.events.some((event) => stateOf(event, done)?.settledBy === "idle"))
+      ? true
+      : undefined,
+  );
+  assert.equal(
+    memberDevice.events.some((event) => stateOf(event, done) !== undefined),
+    false,
+    "Another member gets no event of the owner's chats.",
+  );
+  report.checks.idleSettleAfterRead = { readPlus29: "stays", readPlus31: "idle", perMember: true, twoDevices: true };
+
+  // 2. Restart: the state is read from the file, and a sweep with the same facts changes nothing.
+  const before = await read();
+  await runCauseEffect(settlement.close());
+  settlement = await createSettlement();
+  settlement.subscribe(relay);
+  assert.deepEqual(await read(), before, "The states survive a restart.");
+  const again = await sweepAt(clock + MINUTE);
+  assert.equal(again.changed, 0, "A sweep after the restart does not flip any chat.");
+  report.checks.restart = { kept: true, secondSweepChanges: again.changed };
+
+  // 3. New work wakes the settled chat by itself: the agent events start a sweep, with no minute sweep.
+  // Two messages that come at once wake it once, and the laptop, offline meanwhile, reads it on reconnect.
+  laptop.socket.close();
+  const phoneBefore = phone.events.length;
+  await Promise.all([send(done, "RUN AGAIN"), send(done, "RUN AND-AGAIN")]);
+  await waitFor("the event sweep wakes the chat", async () =>
+    stateOf(await read(), done)?.settledAt === undefined ? true : undefined,
+  );
+  await waitFor("the wake reaches the phone", async () =>
+    phone.events.slice(phoneBefore).some((event) => stateOf(event, done)?.settledAt === undefined) ? true : undefined,
+  );
+  await idle(done);
+  const userMessages = database
+    .readConversation(agent.id, threads.task(done)?.threadId ?? null)
+    .messages.filter((message) => message.author === "user").length;
+  assert.equal(userMessages, 3, "Both messages are in the chat.");
+  const laptopAgain = await openDevice(ownerToken);
+  assert.equal(stateOf(await read(), done)?.settledAt, undefined, "The reconnected laptop reads the woken chat.");
+  report.checks.wakeOnNewWork = { byEvent: true, simultaneousMessages: 2, reconnectRead: true };
+
+  // 4. Protected chats: running, failed, unread, pinned, snoozed.
+  const running = seedThread("running");
+  await send(running, "HOLD RUNNING");
+  await idle(running, "running");
+  // A turn that runs wakes a settled chat, also when its time is not after the settle time: work in the
+  // same millisecond as the settle is not hidden. The facts are the host's own.
+  const runningFact = agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === running);
+  assert.equal(runningFact?.status, "busy", "A held turn is busy.");
+  for (const settledBy of ["idle", "user"] as const) {
+    const decision = decideThreadSettlement({
+      now: Date.now(),
+      facts: runningFact,
+      state: { agentId: agent.id, threadId: running, settledAt: runningFact.activityAt, settledBy },
+      read: null,
+    });
+    assert.equal(decision.kind === "change" && decision.reason, "wake", `A running turn wakes a ${settledBy} settle.`);
+  }
+  const failed = seedThread("failed");
+  await send(failed, "FAIL NOW");
+  await idle(failed);
+  await markRead(failed);
+  const pinned = seedThread("pinned");
+  await send(pinned, "RUN PINNED");
+  await idle(pinned);
+  await markRead(pinned);
+  await update(ownerToken, { threadId: pinned, pinned: true });
+  const snoozed = seedThread("snoozed");
+  await send(snoozed, "RUN SNOOZED");
+  await idle(snoozed);
+  const snoozeReadAt = await markRead(snoozed);
+  const snoozeUntil = snoozeReadAt + 2 * THREAD_SETTLE_IDLE_MS;
+  await update(ownerToken, { threadId: snoozed, snoozed: { at: Date.now(), until: snoozeUntil } });
+  await markRead(done);
+  await sweepAt(snoozeUntil - MINUTE);
+  const protectedSnapshot = await read();
+  assert.equal(stateOf(protectedSnapshot, running), undefined, "A running chat stays.");
+  assert.equal(stateOf(protectedSnapshot, failed), undefined, "A failed chat stays.");
+  assert.equal(stateOf(protectedSnapshot, pinned)?.settledAt, undefined, "A pinned chat stays.");
+  assert.ok(stateOf(protectedSnapshot, snoozed)?.snoozed, "A snoozed chat stays snoozed.");
+  assert.equal(
+    stateOf(protectedSnapshot, done)?.settledBy,
+    "idle",
+    "The woken chat settles again after its idle time.",
+  );
+  // The snooze ends at its time; the idle time starts again there.
+  await sweepAt(snoozeUntil + MINUTE);
+  const woke = stateOf(await read(), snoozed);
+  assert.equal(woke?.snoozed, undefined, "The snooze ended.");
+  assert.equal(woke?.wokeAt, snoozeUntil, "The wake is at the end of the snooze.");
+  await sweepAt(snoozeUntil + THREAD_SETTLE_IDLE_MS + MINUTE);
+  assert.equal(stateOf(await read(), snoozed)?.settledBy, "idle", "30 minutes after the snooze it settles.");
+  await writeFile(join(root, "release-RUNNING"), "");
+  await idle(running);
+  report.checks.protected = {
+    running: "stays",
+    failed: "stays",
+    pinned: "stays",
+    snoozed: "settles 30 min after its end",
+  };
+
+  // 5. A stale settle from a device that did not see new work keeps the chat open; a fresh one settles it.
+  const stale = seedThread("stale");
+  await send(stale, "RUN STALE");
+  await idle(stale);
+  const seenAt = Date.now() - 10 * MINUTE;
+  await update(ownerToken, { threadId: stale, settledAt: seenAt });
+  assert.equal(stateOf(await read(), stale)?.settledAt, undefined, "A settle that did not see the work is refused.");
+  await update(ownerToken, { threadId: stale, settledAt: Date.now() });
+  assert.equal(stateOf(await read(), stale)?.settledBy, "user", "A settle that saw the work holds.");
+  report.checks.staleSettle = { refused: true, freshHolds: true };
+
+  // 6. Simultaneous changes from two devices both land.
+  const both = seedThread("both");
+  await send(both, "RUN BOTH");
+  await idle(both);
+  await Promise.all([
+    update(ownerToken, { threadId: both, pinned: true }),
+    update(ownerToken, { threadId: both, snoozed: { at: Date.now(), until: clock + 10 * MINUTE } }),
+    update(ownerToken, { threadId: stale, settledAt: null, reopenedAt: Date.now() }),
+  ]);
+  const concurrent = await read();
+  assert.equal(stateOf(concurrent, both)?.pinned, true);
+  assert.ok(stateOf(concurrent, both)?.snoozed);
+  assert.equal(stateOf(concurrent, stale)?.settledAt, undefined, "The reopen landed too.");
+  report.checks.simultaneous = true;
+
+  // 7. A reopened chat settles again only after a new turn completes.
+  await markRead(stale);
+  await sweepAt(clock + 3 * THREAD_SETTLE_IDLE_MS);
+  assert.equal(stateOf(await read(), stale)?.settledAt, undefined, "A reopened chat stays without new work.");
+  await send(stale, "RUN AFTER-REOPEN");
+  await idle(stale);
+  const afterReopenRead = await markRead(stale);
+  await sweepAt(Math.max(clock, afterReopenRead + THREAD_SETTLE_IDLE_MS + MINUTE));
+  assert.equal(stateOf(await read(), stale)?.settledBy, "idle", "After a new completion it settles again.");
+  report.checks.reopen = { staysWithoutWork: true, settlesAfterNewCompletion: true };
+
+  // The checks above leave the fake clock hours ahead. The pull request checks start from now.
+  clock = Date.now();
+
+  // 8. Pull requests: a merge after the latest message settles at once; an open one, a merge before the
+  // latest message, or a mix of merged and open does not.
+  const link = (number: number) => `https://github.com/acme/widgets/pull/${number}`;
+  const mergedChat = seedThread("merged");
+  await send(mergedChat, `RUN MERGED ${link(7)}`);
+  await idle(mergedChat);
+  pullRequests.set(7, { state: "closed", merged: true, merged_at: new Date(Date.now() + 1_000).toISOString() });
+  const openChat = seedThread("open");
+  await send(openChat, `RUN OPEN ${link(8)}`);
+  await idle(openChat);
+  pullRequests.set(8, { state: "open", merged: false, merged_at: null });
+  const mixedChat = seedThread("mixed");
+  await send(mixedChat, `RUN MIXED ${link(7)} ${link(8)}`);
+  await idle(mixedChat);
+  pullRequests.set(9, { state: "closed", merged: true, merged_at: new Date(Date.now() - 60 * MINUTE).toISOString() });
+  const earlyChat = seedThread("merged before message");
+  await send(earlyChat, `RUN EARLY ${link(9)}`);
+  await idle(earlyChat);
+  const unreadMerged = seedThread("merged unread");
+  await send(unreadMerged, `RUN UNREAD-MERGED ${link(7)}`);
+  await idle(unreadMerged);
+  for (const chat of [mergedChat, openChat, mixedChat, earlyChat]) await markRead(chat);
+  githubCalls = 0;
+  await sweepAt(Date.now() + 5_000);
+  const merges = await read();
+  assert.equal(stateOf(merges, mergedChat)?.settledBy, "merged", "A merge after the latest message settles at once.");
+  assert.equal(stateOf(merges, openChat), undefined, "An open pull request keeps the chat.");
+  assert.equal(stateOf(merges, mixedChat), undefined, "A merged and an open pull request keep the chat.");
+  assert.equal(stateOf(merges, earlyChat), undefined, "A merge before the latest message waits for the idle time.");
+  assert.equal(stateOf(merges, unreadMerged), undefined, "An unread chat stays, also after a merge.");
+  const callsFirst = githubCalls;
+  githubCalls = 0;
+  await sweepAt(clock + MINUTE);
+  assert.equal(
+    githubCalls,
+    0,
+    "A sweep a minute later reads no pull request again: merged stays known, open waits 10 minutes.",
+  );
+  report.checks.pullRequests = {
+    merged: "settles at once",
+    open: "stays",
+    mixed: "stays",
+    mergedBeforeMessage: "waits",
+    unread: "stays",
+    githubCallsFirstSweep: callsFirst,
+    githubCallsNextMinute: githubCalls,
+  };
+
+  // 9. The main chat: completes, is read through the agent's conversation, and settles. A pin of the agent keeps it.
+  await call(TEAM_API_ROUTES.agent.messages(agent.id), 202, ownerToken, { text: "RUN MAIN" });
+  const mainReply = await waitFor("the main reply", async () =>
+    agent.threadId || store.get(agent.id)?.threadId
+      ? database
+          .readConversation(agent.id, store.get(agent.id)?.threadId ?? null)
+          .messages.findLast((message) => message.author === "assistant" && message.status === "completed")
+      : undefined,
+  );
+  await waitFor("the main turn ends", async () =>
+    agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === "main")?.status === "completed"
+      ? true
+      : undefined,
+  );
+  pinnedAgents = new Set([agent.id]);
+  await call(TEAM_API_ROUTES.agent.conversationRead(agent.id), 200, ownerToken, { throughMessageId: mainReply.id });
+  const mainReadAt = Date.now();
+  await sweepAt(mainReadAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  assert.equal(stateOf(await read(), "main")?.settledAt, undefined, "A pinned agent keeps its main chat.");
+  pinnedAgents = new Set();
+  await sweepAt(clock + MINUTE);
+  assert.equal(stateOf(await read(), "main")?.settledBy, "idle", "The main chat settles like a side thread.");
+  report.checks.mainChat = { pinnedStays: true, settles: true };
+
+  // 10. A seed keeps the states the member has, and saves a device's earlier states when there are none.
+  const memberSeed = await call(THREAD_SETTLEMENT_ROUTES.seed, 200, memberToken, {
+    patches: [{ agentId: agent.id, threadId: done, pinned: true }],
+  });
+  assert.ok(isThreadSettlementSnapshot(memberSeed));
+  assert.equal(stateOf(memberSeed, done)?.pinned, true, "A member with no states takes the seed.");
+  const ownerSeed = await call(THREAD_SETTLEMENT_ROUTES.seed, 200, ownerToken, {
+    patches: [{ agentId: agent.id, threadId: openChat, pinned: true }],
+  });
+  assert.ok(isThreadSettlementSnapshot(ownerSeed));
+  assert.equal(
+    stateOf(ownerSeed, openChat)?.pinned,
+    undefined,
+    "A member with states keeps them: the seed is not applied.",
+  );
+  assert.equal(
+    (await request(THREAD_SETTLEMENT_ROUTES.update, ownerToken, { patches: [{ agentId: agent.id }] })).status,
+    400,
+    "A malformed change is refused.",
+  );
+  report.checks.seed = { emptyTakesSeed: true, existingKeeps: true, malformed: 400 };
+
+  // 11. A client without the capability is refused.
+  const older = await fetch(`http://127.0.0.1:${port}${THREAD_SETTLEMENT_ROUTES.read}`, {
+    method: "POST",
+    headers: {
+      [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+      [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
+      ...teamCapabilityHeaders(
+        TEAM_PROTOCOL_V10,
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter((name) => name !== THREAD_SETTLEMENT_CAPABILITY),
+      ),
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  assert.equal(older.status, 400, "A client without thread-settlement-v1 gets no states.");
+  report.checks.olderClient = { status: older.status };
+
+  // 12. Regressions from review.
+  // A stale settle, sent by a device that saw only the work before a newer reopen, keeps the chat open.
+  const reopenRace = seedThread("reopen race");
+  await send(reopenRace, "RUN REOPEN-RACE");
+  await idle(reopenRace);
+  const seenBeforeReopen = Date.now();
+  await Bun.sleep(5);
+  await update(ownerToken, { threadId: reopenRace, settledAt: null, reopenedAt: Date.now() });
+  await update(ownerToken, { threadId: reopenRace, settledAt: seenBeforeReopen, reopenedAt: null, snoozed: null });
+  const afterStale = stateOf(await read(), reopenRace);
+  assert.equal(afterStale?.settledAt, undefined, "A stale settle does not overwrite a newer reopen.");
+  assert.ok(afterStale?.reopenedAt, "The reopen stays.");
+  await update(ownerToken, { threadId: reopenRace, settledAt: Date.now(), reopenedAt: null, snoozed: null });
+  assert.equal(stateOf(await read(), reopenRace)?.settledBy, "user", "A settle that saw the reopen holds.");
+
+  // New work that comes while a sweep waits for GitHub keeps the chat open: the write reads the facts
+  // again, and the new reply is not read yet.
+  const lookupRace = seedThread("lookup race");
+  await send(lookupRace, `RUN LOOKUP-RACE ${link(11)}`);
+  await idle(lookupRace);
+  pullRequests.set(11, { state: "closed", merged: true, merged_at: new Date(Date.now() + 1_000).toISOString() });
+  await markRead(lookupRace);
+  const sentDuring = { done: false };
+  duringGithubCall = async () => {
+    await send(lookupRace, "RUN DURING-LOOKUP");
+    await waitFor("the reply during the lookup", async () =>
+      agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === lookupRace)?.userAt &&
+      (await list()).find(({ id }) => id === lookupRace)?.state === "idle"
+        ? true
+        : undefined,
+    );
+    sentDuring.done = true;
+  };
+  await sweepAt(Date.now() + 5_000);
+  assert.ok(sentDuring.done, "New work came while the sweep waited for GitHub.");
+  assert.equal(stateOf(await read(), lookupRace)?.settledAt, undefined, "Work during the lookup keeps the chat open.");
+
+  // A person's message after the last reply of the main chat is not answered, so the main chat is not done.
+  const mainThreadId = store.get(agent.id)?.threadId ?? null;
+  const mainConversation = database.readConversation(agent.id, mainThreadId);
+  const lastMain = mainConversation.messages.at(-1);
+  assert.ok(lastMain);
+  mainConversation.messages.push({
+    id: "unanswered-user-message",
+    author: "user",
+    text: "One more question.",
+    createdAt: new Date(Date.parse(lastMain.createdAt) + 1).toISOString(),
+    status: "completed",
+  });
+  database.persistConversation(mainConversation, "conversation.snapshot-updated");
+  await update(ownerToken, { threadId: "main", settledAt: null, reopenedAt: null });
+  const mainFact = agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === "main");
+  assert.notEqual(mainFact?.status, "completed", "An unanswered message is not a finished main chat.");
+  await call(TEAM_API_ROUTES.agent.conversationRead(agent.id), 200, ownerToken, {
+    throughMessageId: "unanswered-user-message",
+  });
+  await sweepAt(Date.now() + 2 * THREAD_SETTLE_IDLE_MS);
+  assert.equal(stateOf(await read(), "main")?.settledAt, undefined, "The main chat with an unanswered message stays.");
+  report.checks.regressions = {
+    staleSettleAfterReopen: "refused",
+    workDuringPullRequestLookup: "stays open",
+    runningTurnWakesAtTheSameTime: true,
+    unansweredMainMessage: mainFact?.status ?? "missing",
+  };
+
+  for (const device of [phone, laptopAgain, memberDevice]) device.socket.close();
+  report.passed = true;
+} catch (error) {
+  report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  failures.push(error);
+}
+try {
+  await runCauseEffect(settlement.close());
+  await runCauseEffect(server.stop()).catch(() => undefined);
+  await runCauseEffect(agents.stop()).catch(() => undefined);
+  database.close();
+  await mkdir(OUT, { recursive: true });
+  const evidence = JSON.stringify(report, null, 2);
+  await writeFile(join(OUT, "report.json"), `${evidence}\n`);
+  process.stdout.write(`${evidence}\n`);
+} catch (error) {
+  failures.push(error);
+}
+if (failures.length > 0) throw failures[0];

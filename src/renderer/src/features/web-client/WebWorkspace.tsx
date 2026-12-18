@@ -130,6 +130,7 @@ import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/ski
 import { STORAGE_CHANNEL_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-channel-v1";
 import { THREAD_AUTO_ARCHIVE_ROUTES } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
+import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v1";
 import { VAULT_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v2";
@@ -227,7 +228,7 @@ import {
 } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarPage, SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import type { SidebarView } from "@pokebots/ui/features/sidebar/sidebar-types";
-import { useText } from "@pokebots/ui/text";
+import { currentText, useText } from "@pokebots/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { Effect } from "effect";
 import {
@@ -389,6 +390,7 @@ import { shortcutPlatform } from "../shortcuts/shortcut-platform";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
+import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -3253,9 +3255,29 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agent = conversationAgent();
     return ask && agent ? { agentId: agent.id, ask } : undefined;
   });
-  const shelfPreferences = createActiveThreadPreferences(
-    (serverId) => `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`,
-  );
+  const shelfScope = (serverId: string | undefined) =>
+    `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`;
+  const openHostScope = () => shelfScope(undefined);
+  // The host keeps the shelves of the open host for all devices of the user (`thread-settlement-v1`).
+  const shelfServer = createServerThreadSettlement({
+    supported: (serverId) =>
+      shelfScope(serverId) === openHostScope() &&
+      workspace.runtime.threadSettlement !== undefined &&
+      workspace.state.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY),
+    server: shelfScope,
+    servers: () => [undefined],
+    connection: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : null),
+    scope: shelfScope,
+    read: () => openHostSettlement().read(),
+    update: (_serverId, input) => openHostSettlement().update(input),
+    seed: (_serverId, input) => openHostSettlement().seed(input),
+  });
+  function openHostSettlement() {
+    const settlement = workspace.runtime.threadSettlement;
+    if (!settlement) throw new Error(currentText().t("error.team.threadSettlementUnsupported"));
+    return settlement;
+  }
+  const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
   const mainThreadActivity = createMemo(() => {
     const activity = sidebarActivity();
     return new Map(
@@ -3319,7 +3341,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
+      agent: {
+        id: agent.id,
+        updatedAt: workspace.state.lastMainMessageAt[agent.id] ?? agent.updatedAt ?? agent.time,
+      },
       tasks: current.tasks,
       tabs: current.tabs,
       approvals: workspace.state.approvals,

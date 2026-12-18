@@ -112,6 +112,8 @@ export const messages = {
     "Questo server non può salvare il tuo livello di notifiche per ogni agente. Aggiorna Pokebots sul computer che lo esegue.",
   "error.team.sidebarPinsUnsupported":
     "Questo server non può salvare le chat fissate per tutti i tuoi dispositivi. Aggiorna Pokebots sul computer che lo esegue.",
+  "error.team.threadSettlementUnsupported":
+    "Questo server non può conservare le chat sistemate per tutti i tuoi dispositivi. Aggiorna Pokebots sul computer che lo esegue.",
   "error.team.agentInstructionsUnsupported":
     "La modifica delle istruzioni degli agenti non è supportata da questa connessione.",
   "error.team.agentPublishUnsupported": "La pubblicazione di agenti non è supportata da questa connessione.",

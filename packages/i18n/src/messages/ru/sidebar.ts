@@ -153,6 +153,18 @@ export const messages = {
     many: "Показать ещё {count}",
     other: "Показать ещё {count}",
   },
+  "sidebar.threads.viewAll": {
+    one: "Показать все ветки ({count})",
+    few: "Показать все ветки ({count})",
+    many: "Показать все ветки ({count})",
+    other: "Показать все ветки ({count})",
+  },
+  "sidebar.threads.search": {
+    one: "Поиск по веткам ({count})",
+    few: "Поиск по веткам ({count})",
+    many: "Поиск по веткам ({count})",
+    other: "Поиск по веткам ({count})",
+  },
   "sidebar.threads.less": "Показать меньше",
   "sidebar.channelMenu.label": "Действия с каналом",
   "sidebar.channelMenu.edit": "Изменить канал",

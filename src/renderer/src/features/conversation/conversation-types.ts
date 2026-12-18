@@ -304,6 +304,8 @@ export interface ConversationProps {
   messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
   queue: QueueSnapshot | undefined;
   /** The agent's open waits. Absent where the host does not keep them. */
+  workersFor?: (threadId: string | undefined) => readonly AgentTask[];
+  onOpenWorker?: (agentId: string, taskId: string) => void;
   waits?: readonly AgentWait[] | undefined;
   /** The agent's threads. Absent where the host keeps only the agent's own chat. */
   threads?: ConversationThreads | undefined;

@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "الخطوة {current} من {total}",
   "chat.workers.running": "قيد التشغيل",
-  "chat.workers.queued": "في الانتظار",
-  "chat.workers.runningCount": "{count} قيد التشغيل",
-  "chat.workers.queuedCount": "{count} في الانتظار",
-  "chat.workers.showAll": "عرض كل الجلسات النشطة ({count})",
-  "chat.workers.showOne": "طي إلى جلسة نشطة واحدة",
   "chat.activity.workingOnIt": "جارٍ العمل على ذلك…",
   "chat.activity.thinking": "جارٍ التفكير في الأمر…",
   "chat.activity.connectingDots": "جارٍ ربط الأفكار…",
@@ -427,6 +423,14 @@ export const messages = {
     few: "{count} رسائل جديدة",
     many: "{count} رسالةً جديدة",
     other: "{count} رسالة جديدة",
+  },
+  "chat.newMessages.short": {
+    zero: "0 جديد",
+    one: "1 جديد",
+    two: "2 جديد",
+    few: "{count} جديدة",
+    many: "{count} جديدة",
+    other: "{count} جديدة",
   },
   "chat.newMessages.jump": {
     zero: "لا رسائل جديدة",

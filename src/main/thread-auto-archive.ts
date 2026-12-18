@@ -72,7 +72,15 @@ export function createThreadAutoArchiveControl(path: string) {
 
 interface CachedState {
   state: PullRequestState;
+  /** When GitHub says the pull request merged, or null. */
+  mergedAt: number | null;
   checkedAt: number;
+}
+
+/** What GitHub says about a pull request, with the time it merged. */
+export interface PullRequestDetails {
+  state: PullRequestState;
+  mergedAt: number | null;
 }
 
 export interface GitHubPullRequestStatesOptions {
@@ -110,24 +118,28 @@ export class GitHubPullRequestStates {
     this.#anonymousBudget = ANONYMOUS_BUDGET;
   }
 
-  readonly state: PullRequestStates = Effect.fn("GitHubPullRequestStates.state")(function* (
+  readonly state: PullRequestStates = (ref) => this.details(ref).pipe(Effect.map((details) => details.state));
+
+  /** The state and the merge time of a pull request, from the cache or GitHub, within the sweep budget. */
+  readonly details = Effect.fn("GitHubPullRequestStates.details")(function* (
     this: GitHubPullRequestStates,
     ref: PullRequestRef,
   ) {
     const key = pullRequestKey(ref);
     const now = this.#now();
     const cached = this.#cache.get(key);
-    if (cached && fresh(cached, now)) return cached.state;
-    if (this.#budget <= 0) return cached?.state === "open" ? "open" : "unknown";
+    if (cached && fresh(cached, now)) return { state: cached.state, mergedAt: cached.mergedAt };
+    if (this.#budget <= 0)
+      return { state: cached?.state === "open" ? ("open" as const) : ("unknown" as const), mergedAt: null };
     this.#budget -= 1;
-    const state = yield* this.#read(ref);
+    const details = yield* this.#read(ref);
     this.#cache.delete(key);
-    this.#cache.set(key, { state, checkedAt: now });
+    this.#cache.set(key, { ...details, checkedAt: now });
     if (this.#cache.size > CACHE_LIMIT) {
       const oldest = this.#cache.keys().next().value;
       if (oldest !== undefined) this.#cache.delete(oldest);
     }
-    return state;
+    return details;
   }).bind(this);
 
   readonly #read = Effect.fn("GitHubPullRequestStates.read")(function* (
@@ -138,12 +150,12 @@ export class GitHubPullRequestStates {
     if (token) return yield* this.#rest(ref, token);
     const gh = yield* this.#gh(ref);
     if (gh !== null) return gh;
-    if (this.#anonymousBudget <= 0) return "unknown" as const;
+    if (this.#anonymousBudget <= 0) return UNKNOWN;
     this.#anonymousBudget -= 1;
     return yield* this.#rest(ref, null);
   });
 
-  #rest(ref: PullRequestRef, token: string | null): Effect.Effect<PullRequestState> {
+  #rest(ref: PullRequestRef, token: string | null): Effect.Effect<PullRequestDetails> {
     const fetcher = this.#options.fetch ?? fetch;
     const url = `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}`;
     return Effect.tryPromise({
@@ -160,24 +172,24 @@ export class GitHubPullRequestStates {
           // Rate limited: no more calls in this sweep.
           if (token) this.#budget = 0;
           else this.#anonymousBudget = 0;
-          return "unknown" as const;
+          return UNKNOWN;
         }
-        if (!response.ok) return "unknown" as const;
-        return pullRequestState(await response.json());
+        if (!response.ok) return UNKNOWN;
+        return pullRequestDetails(await response.json());
       },
       catch: (cause) => cause,
     }).pipe(
       Effect.catch((cause) =>
         Effect.sync(() => {
           logger.debug("Could not read a pull request from GitHub.", { error: errorName(cause) });
-          return "unknown" as const;
+          return UNKNOWN;
         }),
       ),
     );
   }
 
   /** The state from the `gh` command, or null when `gh` is not installed or not signed in. */
-  #gh(ref: PullRequestRef): Effect.Effect<PullRequestState | null> {
+  #gh(ref: PullRequestRef): Effect.Effect<PullRequestDetails | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#ghFailedAt !== null && this.#now() - this.#ghFailedAt < GH_RETRY_MS) return null;
       if (this.#ghPath === undefined) this.#ghPath = yield* findGh();
@@ -186,7 +198,12 @@ export class GitHubPullRequestStates {
       const output = yield* Effect.callback<string | null>((resume) => {
         const child = execFile(
           ghPath,
-          ["api", `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`, "--jq", "{state: .state, merged: .merged}"],
+          [
+            "api",
+            `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`,
+            "--jq",
+            "{state: .state, merged: .merged, merged_at: .merged_at}",
+          ],
           { timeout: GITHUB_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 },
           (error, stdout) => resume(Effect.succeed(error ? null : String(stdout))),
         );
@@ -200,9 +217,9 @@ export class GitHubPullRequestStates {
       }
       this.#ghFailedAt = null;
       try {
-        return pullRequestState(JSON.parse(output));
+        return pullRequestDetails(JSON.parse(output));
       } catch {
-        return "unknown" as const;
+        return UNKNOWN;
       }
     });
   }
@@ -215,6 +232,17 @@ export class GitHubPullRequestStates {
 function fresh(cached: CachedState, now: number): boolean {
   if (cached.state === "merged" || cached.state === "closed") return true;
   return now - cached.checkedAt < (cached.state === "open" ? OPEN_RECHECK_MS : UNKNOWN_RECHECK_MS);
+}
+
+const UNKNOWN: PullRequestDetails = { state: "unknown", mergedAt: null };
+
+function pullRequestDetails(value: unknown): PullRequestDetails {
+  const state = pullRequestState(value);
+  const mergedAt =
+    state === "merged" && isDynamicRecord(value) && typeof value.merged_at === "string"
+      ? Date.parse(value.merged_at) || null
+      : null;
+  return { state, mergedAt };
 }
 
 function pullRequestState(value: unknown): PullRequestState {

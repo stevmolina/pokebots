@@ -101,6 +101,8 @@ export const messages = {
     "Deze server kan geen eigen meldingsniveau per agent bewaren. Werk Pokebots bij op de computer waarop de server draait.",
   "error.team.sidebarPinsUnsupported":
     "Deze server kan je vastgezette chats niet voor al je apparaten bewaren. Werk Pokebots bij op de computer waarop hij draait.",
+  "error.team.threadSettlementUnsupported":
+    "Deze server kan je afgehandelde chats niet voor al je apparaten bewaren. Werk Pokebots bij op de computer waarop hij draait.",
   "error.team.agentInstructionsUnsupported": "Deze verbinding ondersteunt het bewerken van agentinstructies niet.",
   "error.team.agentPublishUnsupported": "Deze verbinding ondersteunt het publiceren van agents niet.",
   "error.team.agentUpdateUnsupported": "Deze verbinding ondersteunt het bijwerken van agents niet.",

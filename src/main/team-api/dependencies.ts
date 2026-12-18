@@ -78,6 +78,8 @@ import type {
   SidebarPinsSnapshot,
   TeamMemberSummary,
   TeamPresenceSnapshot,
+  ThreadSettlementPatch,
+  ThreadSettlementSnapshot,
   UpdateHostIdentityInput,
   VoiceLiveEvent,
 } from "@pokebots/contracts/ipc";
@@ -380,6 +382,22 @@ export interface TeamApiAgentNotificationLevels {
   set(memberId: string, input: SetAgentNotificationLevelInput): Effect.Effect<unknown, PreferenceFileFailure>;
   setServer(memberId: string, level: ServerNotificationLevel | null): Effect.Effect<unknown, PreferenceFileFailure>;
   /** Calls `listener` with the member after each change of their levels, from any of their devices. */
+  subscribe(listener: (memberId: string) => void): () => void;
+}
+
+/**
+ * `thread-settlement-v1`: where the sidebar puts each chat of each member. The host keeps the states of
+ * the owner under one key, so its desktop app and its phones read the same states.
+ */
+export interface TeamApiThreadSettlement {
+  snapshot(memberId: string, hidden: ReadonlySet<string>): ThreadSettlementSnapshot;
+  update(
+    memberId: string,
+    patches: readonly ThreadSettlementPatch[],
+    hidden: ReadonlySet<string>,
+    seed: boolean,
+  ): Effect.Effect<ThreadSettlementSnapshot, PreferenceFileFailure>;
+  /** Calls `listener` with the member after each change of their states, from a device or the host. */
   subscribe(listener: (memberId: string) => void): () => void;
 }
 
@@ -891,6 +909,7 @@ export interface TeamApiOptions {
   routineRunPlaces?: TeamApiRoutineRunPlaces;
   agentNotificationLevels?: TeamApiAgentNotificationLevels;
   sidebarPins?: TeamApiSidebarPins;
+  threadSettlement?: TeamApiThreadSettlement;
   /** `agent-access-v1`: the roles that limit what a member can do with each agent. */
   agentAccess?: TeamApiAgentAccess;
   /** `server-audit-v1`: the changes to members, roles and agent access, for owners and admins. */

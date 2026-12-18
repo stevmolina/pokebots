@@ -47,6 +47,7 @@ import { parseSidebarLayoutAction } from "../ipc/agent-inputs";
 import type { ModelVisibility } from "../model-visibility";
 import type { TeamApiAgents, TeamApiLibraryFolders, TeamApiOptions, TeamApiSidebarLayout } from "./dependencies";
 import { HttpError } from "./http-error";
+import { stampHttpResponseTiming } from "./http-timing";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   agentCreate,
@@ -325,6 +326,7 @@ export async function routeAgents(
           throw new HttpError(404, sourceText("error.team.avatarNotFound"));
         }
         const bytes = await readFile(avatar.path);
+        stampHttpResponseTiming(response, bytes.length);
         response.writeHead(200, {
           "Content-Type": avatar.mimeType,
           "Content-Length": String(bytes.length),

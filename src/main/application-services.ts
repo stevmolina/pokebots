@@ -524,6 +524,8 @@ import {
   type ThreadAutoArchiveControl,
   ThreadAutoArchiveScheduler,
 } from "./thread-auto-archive";
+import { ThreadSettlementService } from "./thread-settlement";
+import { OWNER_SETTLEMENT_KEY, ThreadSettlementStore } from "./thread-settlement-store";
 import { TraceFile } from "./trace-file";
 import {
   macShipItDirectory,
@@ -594,6 +596,7 @@ const BROWSING_MEMORY_PREFERENCE_FILE = "openbot-browsing-memory-v1.json";
 const USER_BROWSING_FILE = "openbot-browsing-steps-v1.json";
 const AGENT_NOTIFICATION_LEVELS_FILE = "openbot-agent-notification-levels-v1.json";
 const SIDEBAR_PINS_FILE = "openbot-sidebar-pins-v1.json";
+const THREAD_SETTLEMENT_FILE = "pokebots-thread-settlement-v1.json";
 const HOST_TURN_LIMITS_PREFERENCE_FILE = "openbot-host-turn-limits-v1.json";
 const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
 const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
@@ -898,6 +901,7 @@ export interface ApplicationServices {
   browsingMemory: BrowsingMemoryPreferenceStore;
   agentNotificationLevels: AgentNotificationLevelStore;
   sidebarPins: SidebarPinStore;
+  threadSettlement: ThreadSettlementService;
   agentAccess: AgentAccessStore;
   mcpAccess: McpAccessControl;
   serverAudit: ServerAuditStore;
@@ -1730,6 +1734,7 @@ export async function createApplicationServices({
     join(app.getPath("userData"), AGENT_NOTIFICATION_LEVELS_FILE),
   );
   const sidebarPins = new SidebarPinStore(join(app.getPath("userData"), SIDEBAR_PINS_FILE));
+  const threadSettlementStore = new ThreadSettlementStore(join(app.getPath("userData"), THREAD_SETTLEMENT_FILE));
   const skillLearning = new SkillLearningPreferenceStore(join(app.getPath("userData"), SKILL_LEARNING_PREFERENCE_FILE));
   const serverAudit = new ServerAuditStore(join(app.getPath("userData"), SERVER_AUDIT_FILE));
   const agentAccess = new AgentAccessStore(join(app.getPath("userData"), AGENT_ACCESS_FILE), {
@@ -1812,6 +1817,7 @@ export async function createApplicationServices({
       agentMemoryLimit.load(),
       agentNotificationLevels.load(),
       sidebarPins.load(),
+      threadSettlementStore.load(),
       memoryReview.load(),
       skillLearning.load(),
       serverAudit.load(),
@@ -3491,6 +3497,41 @@ export async function createApplicationServices({
   );
   await runCauseEffect(teamStore.initialize());
   performance.mark("openbot:services.team");
+  /*
+   * The host settles the done and read chats of each person by itself, and wakes them on new work
+   * (`thread-settlement-v1`). A development build can shorten the sweep interval.
+   */
+  const settlementPullRequests = new GitHubPullRequestStates({
+    connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+  });
+  const threadSettlement = new ThreadSettlementService({
+    store: threadSettlementStore,
+    facts: (agentIds) => service.threadSettlementFacts(agentIds),
+    readMarks: (threadId) => service.threadReadMarks(threadId),
+    keyForReader: (readerId) => {
+      // The owner reads as their member id, or as the signed-in account before the server has members.
+      if (readerId === teamStore.getOwnerMemberId() || readerId.startsWith("local-user:")) return OWNER_SETTLEMENT_KEY;
+      return teamStore.configured && teamStore.listMembers().some((member) => member.id === readerId) ? readerId : null;
+    },
+    legacyPinned: (key, agentId) =>
+      sidebarPins
+        .snapshot(key === OWNER_SETTLEMENT_KEY ? OWNER_PIN_KEY : key)
+        .items.some((pin) => pin.kind === "agent" && pin.id === agentId),
+    pullRequests: (threadId, activityAt) => service.threadSettlementPullRequests(threadId, activityAt),
+    pullRequestDetails: settlementPullRequests.details,
+    beginPullRequestSweep: () => settlementPullRequests.beginSweep(),
+    ...(devThreadSweepMs === null ? {} : { intervalMs: devThreadSweepMs }),
+  });
+  service.on("event", (event) => {
+    const agentId = "agentId" in event && typeof event.agentId === "string" ? event.agentId : undefined;
+    threadSettlement.notify(agentId);
+  });
+  // A pin of an agent keeps its main chat out of the automatic settle.
+  sidebarPins.subscribe(() => threadSettlement.notify());
+  threadSettlement.start();
+  teardown.push(TEARDOWN_ORDER.threadAutoArchive, "the automatic thread settle", () =>
+    Effect.runPromise(threadSettlement.close()),
+  );
   const machineAlertStore = new MachineAlertPreferenceStore(
     join(app.getPath("userData"), MACHINE_ALERTS_PREFERENCE_FILE),
   );
@@ -4269,6 +4310,8 @@ export async function createApplicationServices({
     agentNotificationLevels,
     // Present, so the host advertises `sidebar-pins-v1`. Each member saves their own pins.
     sidebarPins,
+    // Present, so the host advertises `thread-settlement-v1`. Each member keeps their own chat shelves.
+    threadSettlement,
     // Present, so the host advertises `agent-access-v1`. Only owners and admins change the roles.
     agentAccess,
     // Present, so the host advertises `server-audit-v1`. Only owners and admins read the log.
@@ -5638,6 +5681,7 @@ export async function createApplicationServices({
     browsingMemory,
     agentNotificationLevels,
     sidebarPins,
+    threadSettlement,
     agentAccess,
     mcpAccess,
     serverAudit,
