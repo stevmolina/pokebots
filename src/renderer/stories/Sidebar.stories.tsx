@@ -522,7 +522,7 @@ export const ThreadHistory: Story = {
     pinnedItems: [],
     agentThreads: {
       ...storyAgentThreads(),
-      threads: (id) => (id === "chief" ? historyThreads : (storyThreads[id] ?? [])),
+      threads: (id: string) => (id === "chief" ? historyThreads : (storyThreads[id] ?? [])),
     },
   },
 };
