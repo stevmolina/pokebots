@@ -87,6 +87,7 @@ cat runs.txt
         port: this.port,
         url: this.url,
         ownerMemberId: "owner",
+        publishAgents: this.name === "Contabo" ? ["atlas"] : [],
         ownerHash: hash(this.token),
         peer: other ? { id: other.name, url, inboundHash: hash(this.inbound), outboundToken: other.inbound } : null,
       }),
@@ -182,6 +183,9 @@ async function main() {
   const base = mkdtempSync(join(tmpdir(), "independent-"));
   const home = new Machine(base, "Contabo", await address());
   const owner = new Machine(base, "OVH", await address());
+  const skill = join(home.root, ".agents", "skills", "inspect");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "List files.");
   const facts: string[] = [];
   home.pair(owner);
   owner.pair(home);
@@ -210,14 +214,12 @@ async function main() {
       kind: "settings",
       value: { name: "Atlas", model: "local", instructions: "Check the files." },
     };
-    await home.call("edit", settings);
-    await home.call("edit", { agentId, kind: "skill", key: "inspect", value: "List files." });
-    await home.call("edit", { agentId, kind: "memory", key: "note", value: "Tuesday" });
     assert(
       !(await home.post("/threads/edit", { agentId, kind: "memory", key: "note", value: "Bearer " + secret() })).ok,
     );
     await until(async () => (await owner.state()).agents[0]?.memory.note === "Tuesday", "settings and memory");
     assert.equal((await owner.state()).agents[0]?.skills.inspect, "List files.");
+    facts.push("published agent, workspace skill and native memory reached the peer");
     const { id } = z.object({ id: z.string() }).parse(await owner.call("create", { agentId, title: "Research" }));
     const first = { id, text: "Hold for failover", requestId: randomUUID() };
     await owner.call("send", first);
@@ -276,11 +278,19 @@ async function main() {
     assert(!(await owner.post("/threads/transfer", move)).ok);
     await home.idle(id);
     assert.deepEqual(await home.history(id), history);
+    // Let the sender receive the destination directory while its own row is still frozen.
+    await home.call("edit", { agentId, kind: "memory", key: "receipt", value: "Received" });
+    await until(async () => (await owner.state()).agents[0]?.memory.receipt === "Received", "destination snapshot");
     await owner.stop();
     owner.pair(home);
     await owner.start();
     await owner.call("transfer", move);
     assert(!(await owner.post("/threads/send", { ...first, requestId: randomUUID() })).ok);
+    await until(
+      async () => (await owner.state()).threads.some((t) => t.id === id && t.owner === home.name),
+      "unchanged directory after lost acknowledgement",
+    );
+    facts.push("sender discovers destination after delayed transfer confirmation");
     await home.call("send", { id, text: "Read workspace", requestId: randomUUID() });
     await home.idle(id);
     assert.equal((await home.history(id))[5]?.text, "Local workspace on Contabo\nOVH\nOVH\nContabo");
@@ -334,6 +344,19 @@ async function main() {
 }
 if (process.argv[2] === "--serve" && process.argv[3]) {
   const root = process.argv[3];
-  const server = new IndependentServer(root, () => (existsSync(join(root, "disabled")) ? null : "owner"));
+  const server = new IndependentServer(
+    root,
+    () => (existsSync(join(root, "disabled")) ? null : "owner"),
+    async (id) => {
+      assert.equal(id, "atlas");
+      return {
+        name: "Atlas",
+        model: "local",
+        instructions: "Check the files.",
+        workspace: root,
+        memories: [{ id: "note", text: "Tuesday" }],
+      };
+    },
+  );
   await Effect.runPromise(server.listen());
 } else await main();
