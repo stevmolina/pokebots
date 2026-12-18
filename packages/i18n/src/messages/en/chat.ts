@@ -475,7 +475,7 @@ export const messages = defineMessages("chat", {
   "chat.row.removeReaction": "Remove your reaction {emoji}",
   "chat.row.unavailable": "This message could not be shown",
   "chat.day.today": "Today {time}",
-  "chat.day.yesterday": "Yesterday {time}",
+  "chat.day.yesterday": "Yesterday, {time}",
   "chat.day.date": "{date} {time}",
   "chat.empty.agent.ready": "{name} is ready.",
   "chat.empty.agent.watch": "Ask, then watch it {word}.",

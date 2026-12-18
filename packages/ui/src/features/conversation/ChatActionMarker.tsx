@@ -36,6 +36,7 @@ import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { AgentInstructionsFileCalls } from "./AgentInstructionsView";
+import { dayMarkerLabel } from "./chat-day-markers";
 import { formatChatTimestamp } from "./chat-timestamp";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
@@ -497,7 +498,11 @@ function SingleChatActionMarker(
 ) {
   const { t, format, sourceText } = useText();
   const label = () => markerLabel(props.marker, t, sourceText);
-  const [historyExpanded, setHistoryExpanded] = createSignal(false);
+  const completedRun = () => props.marker.kind === "routine-run" && props.marker.status === "succeeded";
+  const failedRun = () => props.marker.kind === "routine-run" && props.marker.status === "failed";
+  // A run can fail while this row is mounted. A reader's choice takes precedence.
+  const [historyChoice, setHistoryExpanded] = createSignal<boolean>();
+  const historyExpanded = () => historyChoice() ?? failedRun();
   /* The list leaves with an animation of its own, so it stays mounted until that
      animation ends. Without motion there is nothing to wait for. */
   const [historyMounted, setHistoryMounted] = createSignal(false);
@@ -517,7 +522,7 @@ function SingleChatActionMarker(
       : undefined;
   const historyShown = () => {
     const run = messagesRun();
-    return (run ? run.expanded === true : historyMounted()) && (routineHistory()?.length ?? 0) > 0;
+    return (run ? run.expanded === true : historyExpanded() || historyMounted()) && (routineHistory()?.length ?? 0) > 0;
   };
   // An agent message whose text the chat has opens it under the marker with its toggle.
   const textMessage = () =>
@@ -546,8 +551,12 @@ function SingleChatActionMarker(
       aria-label={markerAccessibleLabel(props.marker, props.agents, format.list, t, sourceText)}
     >
       <div class="chat-action-marker-summary">
-        <MarkerContent class="chat-action-marker-content">
-          <span class="chat-action-marker-label">{label()}</span>
+        <MarkerContent
+          class={completedRun() ? "chat-action-marker-content chat-action-completed-run" : "chat-action-marker-content"}
+        >
+          <Show when={!completedRun()}>
+            <span class="chat-action-marker-label">{label()}</span>
+          </Show>
           <Show when={props.marker.kind === "agent-message" && props.marker}>
             {(marker) => <AgentTarget marker={marker()} agents={props.agents} onSelectAgent={props.onSelectAgent} />}
           </Show>
@@ -625,6 +634,10 @@ function SingleChatActionMarker(
               />
             )}
           </Show>
+          <Show when={completedRun()}>
+            <span class="chat-action-completion">{t("chat.marker.status.completed")}</span>
+            <span aria-hidden="true">·</span>
+          </Show>
           <time
             class={
               skillInstallCount(props.marker)
@@ -633,7 +646,9 @@ function SingleChatActionMarker(
             }
             datetime={props.marker.timestamp}
           >
-            {formatMarkerTime(props.marker.timestamp, t, format)}
+            {completedRun()
+              ? (dayMarkerLabel(undefined, props.marker.timestamp, { t, format }) ?? t("chat.marker.unknownTime"))
+              : formatMarkerTime(props.marker.timestamp, t, format)}
           </time>
           <Show when={props.marker.kind === "routine-run" && props.marker}>
             {(marker) => (
