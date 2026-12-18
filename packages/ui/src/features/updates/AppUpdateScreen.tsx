@@ -81,8 +81,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
     return t("update.action.download");
   };
 
-  const primaryDisabled = () =>
-    installing() || downloading() || props.status.managedByHost === true;
+  const primaryDisabled = () => installing() || downloading() || props.status.managedByHost === true;
 
   async function handlePrimaryAction(): Promise<void> {
     if (primaryDisabled()) return;
