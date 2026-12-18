@@ -12,6 +12,8 @@ export interface ActivityPanelProps {
   messages: readonly AgentMessage[];
   agents: AgentProfile[];
   onSelectAgent: (id: string) => void;
+  availableRoutineIds?: readonly string[] | undefined;
+  onOpenRoutine: (routine: { routineId: string; name: string }) => void;
   onClosePanel: () => void;
   /** The handle on the start edge that sets the width of the side panel. */
   resizer?: JSX.Element;
@@ -56,7 +58,15 @@ export function ActivityPanel(props: ActivityPanelProps) {
               {(marker) => (
                 <div>
                   <time datetime={marker().timestamp}>{new Date(marker().timestamp).toLocaleString()}</time>
-                  <ChatActionMarker marker={marker()} agents={props.agents} onSelectAgent={props.onSelectAgent} />
+                  <ChatActionMarker
+                    marker={marker()}
+                    onOpenRoutine={props.onOpenRoutine}
+                    routineAvailable={
+                      !message.routine || props.availableRoutineIds?.includes(message.routine.routineId) === true
+                    }
+                    agents={props.agents}
+                    onSelectAgent={props.onSelectAgent}
+                  />
                   <Show when={message.body.trim()}>
                     <p>{message.body}</p>
                   </Show>

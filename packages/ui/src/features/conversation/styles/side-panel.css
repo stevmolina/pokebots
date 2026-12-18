@@ -324,6 +324,19 @@
   padding: var(--openbot-space-4);
 }
 
+.activity-panel-body > div {
+  overflow-wrap: anywhere;
+}
+
+.activity-panel-body > div > time {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.activity-panel-body > div > p {
+  margin-block: var(--openbot-space-1);
+}
+
 .activity-panel-empty {
   margin: 0;
   color: var(--openbot-text-muted);

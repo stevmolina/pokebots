@@ -266,6 +266,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openBrowserAddress,
     openExternalMessageUrl,
     openRoutineRunMessage,
+    openRoutineSettings,
     openSharedFile,
     previewAttachment,
     openSidebarFileExternally,
@@ -891,6 +892,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
 
       <Show when={activeRightPanel() === "activity"}>
         <ActivityPanel
+          onOpenRoutine={openRoutineSettings}
+          availableRoutineIds={props.availableRoutineIds}
           messages={summarizeRoutineRunMessages(props.messages)}
           agents={props.agents}
           onSelectAgent={props.onSelectAgent}
