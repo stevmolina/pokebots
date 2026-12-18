@@ -13,6 +13,7 @@ import {
   untrack,
 } from "solid-js";
 import { useText } from "../../text";
+import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon } from "./ConversationIcons";
 import { justifiedGalleryLayout } from "./image-gallery-layout";
 import {
@@ -29,7 +30,7 @@ import {
   ZOOM_OUT_DURATION,
 } from "./lightbox-motion";
 import { rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
-import { createSteadyImageUrl } from "./steady-image-url";
+import { createProgressiveImageUrl, createSteadyImageUrl } from "./steady-image-url";
 import { type Camera, DOUBLE_CLICK_ZOOM, MAX_SCALE, WHEEL_ZOOM_RATE, ZOOM_STEP, ZoomControls } from "./ZoomControls";
 
 /** The images that the viewer steps through, the one it opens on, and the thumbnail it grows from. */
@@ -122,7 +123,7 @@ export function ImageGallery(props: {
           const box = () => layout().boxes[index];
           // Once the tile draws an image, a new URL draws over it when it loads, with no spinner.
           const [loaded, setLoaded] = createSignal(false);
-          const url = createSteadyImageUrl(() => image().previewUrl);
+          const url = createSteadyImageUrl(() => attachmentThumbnailUrl(image()));
           // Keyed by the drawn URL: a new URL for the same attachment gets a new try.
           const key = () => url() ?? image().id;
           const isMissing = () => missing[key()] === true;
@@ -271,8 +272,8 @@ function drawPng(source: CanvasImageSource, width: number, height: number): Prom
  * attachment comes from another origin, and a canvas cannot read such an image, so the copy reads
  * the file. When the file does not load or decode, the copy draws the shown image.
  */
-async function pngImage(image: HTMLImageElement): Promise<Blob> {
-  const file = await fetch(image.currentSrc).then(
+async function pngImage(image: HTMLImageElement, sourceUrl?: string | null): Promise<Blob> {
+  const file = await fetch(sourceUrl || image.currentSrc).then(
     (response) => (response.ok ? response.blob() : undefined),
     () => undefined,
   );
@@ -439,7 +440,7 @@ export function ImageLightbox(props: {
     const image = entry ? imageElements.get(entry.id) : undefined;
     if (!entry || !image?.isConnected || !copyable) return;
     // The item takes the PNG as a promise, so the write keeps the press's permission while it draws.
-    navigator.clipboard.write([new ClipboardItem({ "image/png": pngImage(image) })]).then(
+    navigator.clipboard.write([new ClipboardItem({ "image/png": pngImage(image, entry.previewUrl) })]).then(
       () => {
         setCopied(entry.id);
         clearTimeout(copiedTimer);
@@ -591,10 +592,11 @@ export function ImageLightbox(props: {
   };
 
   const reveal = (shown: AttachmentSummary, element: HTMLImageElement) => {
+    const firstLoad = loaded[shown.id] !== true;
     setLoaded((state) => {
       state[shown.id] = true;
     });
-    if (shown.id === current()?.id) move(FIT);
+    if (shown.id === current()?.id && (firstLoad || !zoomed())) move(FIT);
     if (opened || shown.id !== current()?.id) return;
     opened = true;
     if (!motion) return;
@@ -815,6 +817,10 @@ export function ImageLightbox(props: {
               <For each={images()}>
                 {(entry, position) => {
                   const offset = () => slideOffset(position());
+                  const stageSrc = createProgressiveImageUrl(
+                    () => attachmentThumbnailUrl(entry),
+                    () => entry.previewUrl,
+                  );
                   return (
                     <Show when={offset() !== undefined}>
                       {/* The neighbours load before a step, so the slide shows them at once. */}
@@ -834,7 +840,7 @@ export function ImageLightbox(props: {
                           <img
                             ref={(element) => imageElements.set(entry.id, element)}
                             class={["image-lightbox-image", { "image-lightbox-image-pending": !loaded[entry.id] }]}
-                            src={entry.previewUrl ?? ""}
+                            src={stageSrc() ?? ""}
                             alt={entry.name}
                             referrerpolicy="no-referrer"
                             draggable={false}
@@ -898,7 +904,7 @@ export function ImageLightbox(props: {
                     onClick={() => go(position(), Math.sign(position() - index()))}
                   >
                     <img
-                      src={entry.previewUrl ?? ""}
+                      src={attachmentThumbnailUrl(entry) ?? ""}
                       alt=""
                       decoding="async"
                       referrerpolicy="no-referrer"

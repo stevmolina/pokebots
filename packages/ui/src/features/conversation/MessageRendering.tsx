@@ -527,16 +527,21 @@ export function MessageBody(props: {
         setFileImages([]);
         return;
       }
-      void Promise.all(
-        files.map((file) =>
-          load(file).then(
+      // Show each image as soon as it arrives instead of waiting for the slowest file in the message.
+      const slots: (AttachmentSummary | null)[] = new Array(files.length).fill(null);
+      setFileImages([]);
+      for (const [index, file] of files.entries()) {
+        void load(file)
+          .then(
             (url) => (url ? fileImage(file, url) : null),
             () => null,
-          ),
-        ),
-      ).then((images) => {
-        if (current) setFileImages(images.filter((image) => image !== null));
-      });
+          )
+          .then((image) => {
+            if (!current || !image) return;
+            slots[index] = image;
+            setFileImages(slots.filter((item): item is AttachmentSummary => item !== null));
+          });
+      }
       return () => {
         current = false;
       };
