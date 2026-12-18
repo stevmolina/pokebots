@@ -663,7 +663,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start independent work the user asked for in a new side thread of an agent on this host (omit agentId for yourself). The thread has no chat history: give a complete brief with the checks and evidence wanted. Returns threadId once queued; OpenBot posts the result in this chat. Continue or end your turn meanwhile. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start independent work the user asked for in a new side thread of an agent on this host (omit agentId for yourself). The thread has no chat history: give a complete brief with the checks and evidence wanted. Returns threadId once queued; Pokebots posts the result in this chat. Continue or end your turn meanwhile. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
