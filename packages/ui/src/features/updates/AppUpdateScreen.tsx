@@ -1,13 +1,13 @@
 import mascotBlue from "@pokebots/brand/assets/pokebots/blue.webp";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
 import { Progress } from "../../progress";
 import { Spinner } from "../../surface";
 import { useText } from "../../text";
 
-const PRODUCT_NAME = "Pokebots";
+const DISMISS_DELAY_MS = 10_000;
 
 export interface AppUpdateScreenProps {
   status: UpdateStatus;
@@ -16,11 +16,6 @@ export interface AppUpdateScreenProps {
   onDismiss?: () => void;
 }
 
-/**
- * Full-screen update view modeled after a minimal centered restart card:
- * mascot mark, status title and subtitle, progress bar, version line,
- * primary pill action, and understated secondary links.
- */
 export function AppUpdateScreen(props: AppUpdateScreenProps) {
   const { t, format, errorMessage } = useText();
   const [actionPending, setActionPending] = createSignal(false);
@@ -66,10 +61,17 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
     return t("update.screen.readySubtitle");
   };
 
-  const versionLabel = () => {
-    const version = props.status.availableVersion ?? props.status.currentVersion;
-    return version ? `${PRODUCT_NAME} ${version}` : PRODUCT_NAME;
-  };
+  // A restart can wait for local agents. Keep a way back for long waits.
+  const [longWait, setLongWait] = createSignal(false);
+  createEffect(
+    () => installing() && Boolean(props.onDismiss),
+    (waiting) => {
+      setLongWait(false);
+      if (!waiting) return;
+      const timer = setTimeout(() => setLongWait(true), DISMISS_DELAY_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   const primaryLabel = () => {
     if (installing()) return t("update.action.restarting");
@@ -79,7 +81,8 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
     return t("update.action.download");
   };
 
-  const primaryDisabled = () => installing() || downloading() || props.status.managedByHost === true;
+  const primaryDisabled = () =>
+    installing() || downloading() || props.status.managedByHost === true;
 
   async function handlePrimaryAction(): Promise<void> {
     if (primaryDisabled()) return;
@@ -103,7 +106,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
     >
       <div class="app-update-screen__card">
         <div class="app-update-screen__mark" aria-hidden="true">
-          <img src={mascotBlue} alt="" width={84} height={84} draggable={false} />
+          <img src={mascotBlue} alt="" width={112} height={112} draggable={false} />
         </div>
 
         <h1 id="app-update-screen-title" class="app-update-screen__title">
@@ -113,7 +116,11 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
         <p
           id="app-update-screen-subtitle"
           class={
-            failed() ? "app-update-screen__subtitle app-update-screen__subtitle--error" : "app-update-screen__subtitle"
+            installing()
+              ? "sr-only"
+              : failed()
+                ? "app-update-screen__subtitle app-update-screen__subtitle--error"
+                : "app-update-screen__subtitle"
           }
           role={failed() ? "alert" : "status"}
         >
@@ -133,8 +140,6 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
             />
           </div>
         </Show>
-
-        <p class="app-update-screen__version">{versionLabel()}</p>
 
         <div class="app-update-screen__actions">
           <Button
@@ -164,7 +169,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
             )}
           </Show>
 
-          <Show when={props.onDismiss}>
+          <Show when={(!installing() || longWait()) && props.onDismiss}>
             {(dismiss) => (
               <Button
                 variant="ghost"
