@@ -32,6 +32,15 @@ describe("prepareOwnDataFolder", () => {
     expect(existsSync(join(appData, "OpenBot"))).toBe(false);
     expect(prepareOwnDataFolder(appData, "Pokebots").move).toBe("kept");
   });
+  it("leaves both existing profiles untouched for public installs", () => {
+    const root = temp();
+    for (const name of ["OpenBot", "Pokebots"]) mkdirSync(join(root, name));
+    expect(prepareOwnDataFolder(root, "Pokebots Desktop")).toEqual({
+      path: join(root, "Pokebots Desktop"),
+      move: "fresh",
+    });
+    for (const name of ["OpenBot", "Pokebots"]) expect(existsSync(join(root, name))).toBe(true);
+  });
   it("starts fresh when there is no legacy folder", () => {
     expect(prepareOwnDataFolder(temp(), "Pokebots").move).toBe("fresh");
   });
