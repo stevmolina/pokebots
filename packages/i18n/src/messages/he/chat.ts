@@ -290,6 +290,7 @@ export const messages = {
   "chat.preview.zoomOut": "התרחקות",
   "chat.preview.zoomFit": "{zoom}, התאמה לתצוגה",
   "chat.newMessages.count": { one: "הודעה חדשה אחת", two: "שתי הודעות חדשות", other: "{count} הודעות חדשות" },
+  "chat.newMessages.short": { one: "{count} חדש", two: "{count} חדשות", other: "{count} חדשות" },
   "chat.newMessages.jump": {
     one: "מעבר להודעה החדשה",
     two: "מעבר לשתי ההודעות החדשות",

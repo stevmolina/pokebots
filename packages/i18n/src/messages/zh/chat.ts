@@ -277,6 +277,7 @@ export const messages = {
   "chat.preview.zoomOut": "缩小",
   "chat.preview.zoomFit": "{zoom}，适应视图",
   "chat.newMessages.count": { one: "{count} 条新消息", other: "{count} 条新消息" },
+  "chat.newMessages.short": { one: "{count} 条新", other: "{count} 条新" },
   "chat.newMessages.jump": { one: "跳到 {count} 条新消息", other: "跳到 {count} 条新消息" },
   "chat.newMessages.scrollToLatest": "滚动到最新消息",
   "chat.newMessages.dismiss": "关闭新消息计数",
