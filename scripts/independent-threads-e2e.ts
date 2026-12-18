@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { IndependentClient } from "@pokebots/team-client/independent";
 import { Effect } from "effect";
 import { chromium } from "playwright-core";
 import { z } from "zod";
@@ -48,8 +49,7 @@ const stateSchema = z.object({
   ),
   threads: z.array(z.object({ id: z.string(), owner: z.string(), status: z.string() })),
 });
-const transcript = z.object({ entries: z.array(z.object({ role: z.string(), text: z.string() })) });
-class Machine {
+export class Machine {
   readonly token = secret();
   readonly inbound = secret();
   readonly url: string;
@@ -87,6 +87,7 @@ cat runs.txt
         port: this.port,
         url: this.url,
         ownerMemberId: "owner",
+        publishAgents: this.name === "Contabo" ? ["atlas"] : [],
         ownerHash: hash(this.token),
         peer: other ? { id: other.name, url, inboundHash: hash(this.inbound), outboundToken: other.inbound } : null,
       }),
@@ -129,12 +130,17 @@ cat runs.txt
   async state() {
     return stateSchema.parse(await this.call("state"));
   }
+  /** Local execution through the shared owner client that native also uses. */
+  client() {
+    return new IndependentClient(this.url, this.token);
+  }
   async history(id: string) {
-    return transcript.parse(await this.call("history", { id })).entries;
+    return (await this.client().history(id)).map(({ role, text }) => ({ role, text }));
   }
   async idle(id: string) {
     await until(
-      async () => (await this.state()).threads.some((t) => t.id === id && t.owner === this.name && t.status === "idle"),
+      async () =>
+        (await this.client().state()).threads.some((t) => t.id === id && t.owner === this.name && t.status === "idle"),
       "idle on " + this.name,
     );
   }
@@ -182,6 +188,9 @@ async function main() {
   const base = mkdtempSync(join(tmpdir(), "independent-"));
   const home = new Machine(base, "Contabo", await address());
   const owner = new Machine(base, "OVH", await address());
+  const skill = join(home.root, ".agents", "skills", "inspect");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "List files.");
   const facts: string[] = [];
   home.pair(owner);
   owner.pair(home);
@@ -210,18 +219,18 @@ async function main() {
       kind: "settings",
       value: { name: "Atlas", model: "local", instructions: "Check the files." },
     };
-    await home.call("edit", settings);
-    await home.call("edit", { agentId, kind: "skill", key: "inspect", value: "List files." });
-    await home.call("edit", { agentId, kind: "memory", key: "note", value: "Tuesday" });
     assert(
       !(await home.post("/threads/edit", { agentId, kind: "memory", key: "note", value: "Bearer " + secret() })).ok,
     );
     await until(async () => (await owner.state()).agents[0]?.memory.note === "Tuesday", "settings and memory");
     assert.equal((await owner.state()).agents[0]?.skills.inspect, "List files.");
-    const { id } = z.object({ id: z.string() }).parse(await owner.call("create", { agentId, title: "Research" }));
+    facts.push("published agent, workspace skill and native memory reached the peer");
+    const created = await owner.client().create(agentId, "Research");
+    assert.equal(created.status, "idle");
+    const id = created.id;
     const first = { id, text: "Hold for failover", requestId: randomUUID() };
-    await owner.call("send", first);
-    await owner.call("send", first);
+    await owner.client().send(first.id, first.text, first.requestId);
+    await owner.client().send(first.id, first.text, first.requestId);
     await until(async () => existsSync(join(owner.root, "running")), "local tool during turn");
     const move = { id, target: home.name };
     assert(!(await owner.post("/threads/transfer", move)).ok);
@@ -232,11 +241,11 @@ async function main() {
     await owner.idle(id);
     assert.equal((await owner.history(id))[1]?.text, "Local workspace on OVH\nOVH");
     facts.push("busy move refused", "home killed during active turn", "turn completed on OVH");
-    await owner.call("send", first);
+    await owner.client().send(first.id, first.text, first.requestId);
     if (process.argv.includes("--video")) {
       await capture(owner, id);
       facts.push("fresh browser signed in, read the first reply and sent a local tool turn without home");
-    } else await owner.call("send", { id, text: "Use local tool", requestId: randomUUID() });
+    } else await owner.client().send(id, "Use local tool", randomUUID());
     await owner.idle(id);
     const history = await owner.history(id);
     assert.equal(history.length, 4);
@@ -248,6 +257,28 @@ async function main() {
     await owner.start();
     assert.deepEqual(await owner.history(id), history);
     facts.push("offline history, direct send, tool, deduplication", "owner restart with home down");
+    rmSync(join(owner.root, "release"), { force: true });
+    rmSync(join(owner.root, "running"), { force: true });
+    const outage = await owner.client().create(agentId, "Outage");
+    await owner.client().send(outage.id, "Hold for outage", randomUUID());
+    await until(async () => existsSync(join(owner.root, "running")), "local tool during outage");
+    await owner.stop();
+    await owner.start();
+    const cold = new IndependentClient(owner.url, owner.token);
+    await until(
+      async () =>
+        (await cold.state()).threads.some((t) => t.id === outage.id && t.owner === owner.name && t.status === "busy"),
+      "busy fence after SIGKILL",
+    );
+    writeFileSync(join(owner.root, "release"), "ok");
+    await owner.idle(outage.id);
+    const outageHistory = await cold.history(outage.id);
+    assert.equal(outageHistory.length, 2);
+    assert.match(outageHistory[1]?.text ?? "", /restarted/);
+    facts.push(
+      "deterministic SIGKILL outage and restart with busy fence",
+      "direct cold access with explicit owner origin and login",
+    );
     assert(!(await owner.post("/threads/transfer", move)).ok);
     await owner.stop();
     await owner.start();
@@ -276,18 +307,27 @@ async function main() {
     assert(!(await owner.post("/threads/transfer", move)).ok);
     await home.idle(id);
     assert.deepEqual(await home.history(id), history);
+    // Let the sender receive the destination directory while its own row is still frozen.
+    await home.call("edit", { agentId, kind: "memory", key: "receipt", value: "Received" });
+    await until(async () => (await owner.state()).agents[0]?.memory.receipt === "Received", "destination snapshot");
     await owner.stop();
     owner.pair(home);
     await owner.start();
-    await owner.call("transfer", move);
+    await owner.client().transfer(move.id, move.target);
     assert(!(await owner.post("/threads/send", { ...first, requestId: randomUUID() })).ok);
-    await home.call("send", { id, text: "Read workspace", requestId: randomUUID() });
+    await until(
+      async () => (await owner.state()).threads.some((t) => t.id === id && t.owner === home.name),
+      "unchanged directory after lost acknowledgement",
+    );
+    facts.push("sender discovers destination after delayed transfer confirmation");
+    await home.client().send(id, "Read workspace", randomUUID());
     await home.idle(id);
     assert.equal((await home.history(id))[5]?.text, "Local workspace on Contabo\nOVH\nOVH\nContabo");
-    await home.call("transfer", { id, target: owner.name });
+    await home.client().transfer(id, owner.name);
     await owner.idle(id);
     assert.equal((await owner.history(id)).length, 6);
     facts.push("lost acknowledgement, restart, retry, fencing and return", "exact workspace and history");
+    facts.push("thread traffic through the shared IndependentClient of native");
     const folder = join(owner.root, "threads");
     const { readdirSync } = await import("node:fs");
     for (const dir of readdirSync(folder)) writeFileSync(join(folder, dir, ".env"), "synthetic");
@@ -305,18 +345,16 @@ async function main() {
     try {
       await recovery.start();
       await recovery.call("edit", settings);
-      const thread = z
-        .object({ id: z.string() })
-        .parse(await recovery.call("create", { agentId, title: "Restart check" }));
+      const thread = await recovery.client().create(agentId, "Restart check");
       const request = { id: thread.id, text: "Pause on this machine", requestId: randomUUID() };
-      await recovery.call("send", request);
+      await recovery.client().send(request.id, request.text, request.requestId);
       await until(async () => existsSync(join(recovery.root, "running")), "local workspace lock");
       await recovery.stop();
       await recovery.start();
       assert.equal((await recovery.state()).threads[0]?.status, "busy");
       writeFileSync(join(recovery.root, "release"), "ok");
       await recovery.idle(thread.id);
-      await recovery.call("send", request);
+      await recovery.client().send(request.id, request.text, request.requestId);
       assert.equal((await recovery.history(thread.id)).length, 2);
       assert.match((await recovery.history(thread.id))[1]?.text ?? "", /restarted/);
       facts.push("separate process crash retains busy fence until local tool exits, no automatic replay");
@@ -333,7 +371,24 @@ async function main() {
   }
 }
 if (process.argv[2] === "--serve" && process.argv[3]) {
-  const root = process.argv[3];
-  const server = new IndependentServer(root, () => (existsSync(join(root, "disabled")) ? null : "owner"));
+  const root = resolve(process.argv[3]);
+  assert(existsSync(join(root, "codex")));
+  process.env.HOME = root;
+  process.env.PATH = root + ":/usr/bin:/bin";
+  delete process.env.CODEX_HOME;
+  const server = new IndependentServer(
+    root,
+    () => (existsSync(join(root, "disabled")) ? null : "owner"),
+    async (id) => {
+      assert.equal(id, "atlas");
+      return {
+        name: "Atlas",
+        model: "local",
+        instructions: "Check the files.",
+        workspace: root,
+        memories: [{ id: "note", text: "Tuesday" }],
+      };
+    },
+  );
   await Effect.runPromise(server.listen());
-} else await main();
+} else if (resolve(process.argv[1] ?? "") === import.meta.filename) await main();

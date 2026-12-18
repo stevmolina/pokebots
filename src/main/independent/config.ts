@@ -20,6 +20,7 @@ const config = z.strictObject({
   port: z.number().int().min(1024).max(65535),
   ownerMemberId: z.string().min(1),
   ownerHash: digest,
+  webOrigins: z.array(origin).max(8).default([]),
   publishAgents: z.array(machine).max(32).default([]),
   peer: z
     .strictObject({

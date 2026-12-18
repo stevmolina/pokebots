@@ -249,6 +249,8 @@ import {
 } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
+import { openIndependent } from "../agent-threads/IndependentAccess";
+import { IndependentEntryButton } from "../agent-threads/IndependentEntryButton";
 import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
@@ -3341,6 +3343,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
+      onOpenIndependent: openIndependent,
       // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
       agent: {
         id: agent.id,
@@ -4450,12 +4453,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onOpenSearch={() => openSearchAs("global")}
                     onOpenMarketplace={openMarketplace}
                     footer={
-                      <SidebarAlertCards
-                        cards={alertCards}
-                        serverName={server()?.name ?? ""}
-                        members={workspace.state.presence?.members ?? []}
-                        onOpenStorage={(serverId) => void openServerSettings(serverId, null, "storage")}
-                      />
+                      <>
+                        <SidebarAlertCards
+                          cards={alertCards}
+                          serverName={server()?.name ?? ""}
+                          members={workspace.state.presence?.members ?? []}
+                          onOpenStorage={(serverId) => void openServerSettings(serverId, null, "storage")}
+                        />
+                        <IndependentEntryButton />
+                      </>
                     }
                     emptyAction={
                       firstAgent()

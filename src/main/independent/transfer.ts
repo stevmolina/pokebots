@@ -40,6 +40,17 @@ const record = z.strictObject({
 });
 type ThreadRecord = z.infer<typeof record>;
 
+interface NativeSnapshot {
+  title: string;
+  history: Entry[];
+  workspace: string;
+}
+export type NativeMigration = (
+  agentId: string,
+  taskId: string | null,
+  stage: (id: string, snapshot: NativeSnapshot) => void,
+) => string;
+
 function fail(reason: string): never {
   throw new Error(reason);
 }
@@ -105,7 +116,7 @@ function collectWorkspaceFiles(root: string) {
   const files: TransferFile[] = [];
   let total = 0;
   function walk(dir: string) {
-    if (!fs.lstatSync(dir).isDirectory()) fail("Expected a directory");
+    if (fs.realpathSync(dir) !== dir || !fs.lstatSync(dir).isDirectory()) fail("Expected a directory");
     for (const name of fs.readdirSync(dir).sort()) {
       const full = path.join(dir, name);
       const rel = path.relative(root, full);
@@ -121,7 +132,11 @@ function collectWorkspaceFiles(root: string) {
           fail("Unsupported file");
         const fd = fs.openSync(full, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
         try {
+          const opened = fs.fstatSync(fd);
+          if (opened.dev !== stat.dev || opened.ino !== stat.ino || opened.nlink !== 1 || opened.size !== stat.size)
+            fail("Workspace changed");
           const data = fs.readFileSync(fd);
+          if (data.length !== stat.size || fs.fstatSync(fd).ctimeMs !== stat.ctimeMs) fail("Workspace changed");
           checkFile(data);
           files.push({ path: rel, content: data.toString("base64"), executable: (stat.mode & 0o111) !== 0 });
         } finally {
@@ -170,6 +185,45 @@ export class ThreadStore {
   }
   #save(row: ThreadRecord) {
     this.db.write("thread:" + row.info.id, row);
+    return row.info;
+  }
+  migrate(agentId: string, taskId: string | null, fence: NativeMigration) {
+    const id = fence(agentId, taskId, (newId, snapshot) => {
+      const info = threadInfo.parse({
+        id: newId,
+        agentId,
+        title: snapshot.title,
+        owner: this.machineId,
+        epoch: 1,
+        status: "idle",
+      });
+      if (this.db.read("thread:" + newId) || this.db.read("stage:" + newId)) fail("Existing snapshot");
+      const history = transfer.shape.history.parse(snapshot.history);
+      if (!history.length || !safeText(info.title) || history.some((e) => !safeText(e.text)))
+        fail("Unsupported history");
+      const files = collectWorkspaceFiles(snapshot.workspace);
+      const bundle = transfer.parse({
+        ticket: randomUUID(),
+        from: this.machineId,
+        to: this.machineId,
+        thread: info,
+        history,
+        files,
+      });
+      // Leave space for the actual destination identifier.
+      if (Buffer.byteLength(JSON.stringify(bundle)) > 48 * 1024 * 1024 - 128) fail("Snapshot too large");
+      const workspace = randomUUID();
+      restore(path.join(this.root, workspace), files);
+      if (JSON.stringify(collectWorkspaceFiles(snapshot.workspace)) !== JSON.stringify(files))
+        fail("Workspace changed");
+      this.db.write(`source:${newId}`, { id: newId, agentId, taskId });
+      this.db.write("stage:" + newId, { info, workspace, history });
+    });
+    // Retrying after a crash uses the durable native id. Never recreate the
+    // old generation, including after this thread has moved to the peer.
+    this.db.activate(id);
+    const row = this.#read(id);
+    if (row.info.agentId !== agentId) fail("Wrong agent");
     return row.info;
   }
   create(agentId: string, title: string) {
@@ -240,6 +294,7 @@ export class ThreadStore {
     const { thread, ticket, history, files } = bundle;
     if (bundle.to !== this.machineId || bundle.from !== source || thread.owner !== source || thread.status !== "idle")
       fail("Wrong peer");
+    if (!safeText(thread.title) || history.some((item) => !safeText(item.text))) fail("Unsafe transcript");
     const previous = record.optional().parse(this.db.read("thread:" + thread.id));
     if (previous?.accepted === ticket && previous.info.owner === this.machineId) return previous.info;
     if (

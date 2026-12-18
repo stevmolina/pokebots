@@ -7,7 +7,12 @@ If you [pair two private servers](docs/independent-threads.md), they share the s
 agent profiles, skill instructions, memory and independent thread directory directly.
 Moving an independent thread also copies its transcript and workspace to the new
 owner. The previous owner retains a private copy. Provider credentials and runner
-tokens stay local. Keep secrets out of all content that you choose to share.
+tokens stay local. When you first move an existing chat, the publishing server
+copies its text and the entire agent workspace into a private thread folder.
+That workspace can include files used by other chats. The original conversation
+stays on the publishing server. The app sends your separate owner login directly
+to the server you select. It keeps this login in memory for the open view.
+Keep secrets out of all content that you choose to share.
 
 The optional OpenBot account
 service stores the minimum central data needed for email sign-in, account avatars, remote host

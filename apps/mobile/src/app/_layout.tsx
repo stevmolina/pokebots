@@ -209,6 +209,10 @@ function RootNavigator() {
                 </Stack.Protected>
                 {/* The calm design preview, with made-up data. Open signed in or not; it reads no server. */}
                 <Stack.Screen name="design-preview" options={{ animation: "fade", headerShown: false }} />
+                <Stack.Screen
+                  name="independent"
+                  options={{ title: t("mobile.agent.independent.title"), headerTransparent: false }}
+                />
                 <Stack.Screen name="incoming-link" options={{ headerShown: false }} />
                 <Stack.Screen name="incoming-share" options={{ headerShown: false }} />
               </Stack>

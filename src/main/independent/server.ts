@@ -11,7 +11,7 @@ import { matches, type PeerConfig, readConfig } from "./config";
 import { type AgentSource, publishAgent } from "./publish";
 import { PeerStorage } from "./storage";
 import { PeerSync } from "./sync";
-import { safeText, ThreadStore } from "./transfer";
+import { type NativeMigration, safeText, ThreadStore } from "./transfer";
 import { localTurn, providerStopped } from "./turn";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/u);
@@ -69,6 +69,7 @@ export class IndependentServer {
     private readonly root: string,
     private readonly singleOwner: () => string | null,
     private readonly source?: AgentSource,
+    private readonly migrate?: NativeMigration,
   ) {
     const config = readConfig(root);
     this.#machine = config.machineId;
@@ -165,8 +166,11 @@ export class IndependentServer {
     const source = this.source;
     if (source)
       for (const agentId of config.publishAgents) {
-        const agent = yield* Effect.tryPromise(() => source(agentId));
-        if (this.#access().publishAgents.includes(agentId)) publishAgent(this.#db, this.#sync, agentId, agent);
+        // An unavailable or unsupported profile must not stall the other
+        // agents or directory catch-up. Retry on the next publication tick.
+        const agent = yield* Effect.option(Effect.tryPromise(() => source(agentId)));
+        if (agent._tag === "Some" && this.#access().publishAgents.includes(agentId))
+          yield* Effect.option(Effect.try(() => publishAgent(this.#db, this.#sync, agentId, agent.value)));
       }
     const peer = this.#access().peer;
     if (!peer) return;
@@ -195,6 +199,21 @@ export class IndependentServer {
       });
       response.end(clientHtml(nonce));
       return;
+    }
+    const origin = request.headers.origin;
+    if (origin && route.startsWith("/threads/")) {
+      const config = this.#access();
+      if (origin !== config.url && !config.webOrigins.includes(origin)) return json(response, 403, { ok: false });
+      response.setHeader("vary", "Origin");
+      response.setHeader("access-control-allow-origin", origin);
+      if (request.method === "OPTIONS") {
+        response.writeHead(204, {
+          "access-control-allow-methods": "POST",
+          "access-control-allow-headers": "Authorization, Content-Type",
+        });
+        response.end();
+        return;
+      }
     }
     const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43,128})$/u)?.[1];
     const fromPeer = route.startsWith("/peer/");
@@ -242,6 +261,8 @@ export class IndependentServer {
           peers: this.#others(config),
           threads: this.#sync.directory(),
           homeOnlyToolsAvailable: false,
+          origins: this.#db.origins(),
+          canMigrate: Boolean(this.migrate && config.publishAgents.length),
         };
       case "/threads/edit":
         this.#sync.edit(input);
@@ -249,6 +270,14 @@ export class IndependentServer {
         return OK;
       case "/threads/conflicts":
         return { conflicts: this.#sync.conflicts() };
+      case "/threads/migrate": {
+        const { agentId, taskId } = z.strictObject({ agentId: id, taskId: id.nullable() }).parse(input);
+        if (!this.migrate || !config.publishAgents.includes(agentId) || !agents.some((a) => a.id === agentId))
+          throw new Error("Migration unavailable");
+        const info = this.#store.migrate(agentId, taskId, this.migrate);
+        this.#tick();
+        return info;
+      }
       case "/threads/create": {
         const { agentId, title } = z.object({ agentId: id, title: clean(120) }).parse(input);
         if (!agents.some((a) => a.id === agentId)) throw new Error("Missing agent");

@@ -64,7 +64,11 @@ export class PeerSync {
     );
   }
   #save(next: z.infer<typeof disk>) {
-    if (next.changes.length > 5000 || Buffer.byteLength(JSON.stringify(next)) > 16 * 1024 * 1024)
+    if (
+      next.changes.length > 5000 ||
+      next.threads.length > 5000 ||
+      Buffer.byteLength(JSON.stringify(next)) > 16 * 1024 * 1024
+    )
       throw new Error("Sync limit");
     this.db.write("sync", next);
     this.#data = next;
@@ -127,7 +131,9 @@ export class PeerSync {
       changes.set(k, { ...winner, clock });
     }
     const next = { ...this.#data, changes: [...changes.values()], conflicts: conflicts.slice(-200) };
-    if (data.sequence > next.remoteSequence) {
+    // A frozen local transfer hides the remote row until confirmation. Apply the same
+    // directory again after confirmation, even when the destination did not change.
+    if (data.sequence >= next.remoteSequence) {
       const local = next.threads.filter((t) => t.owner === this.machineId);
       next.threads = [...local, ...data.threads.filter((t) => t.owner === source && !local.some((l) => l.id === t.id))];
       next.remoteSequence = data.sequence;

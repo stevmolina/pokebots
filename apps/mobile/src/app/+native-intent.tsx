@@ -15,6 +15,9 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
   if (isMessagingInstallReturn(path)) return null;
   // The browser session of a company sign-in takes its return. Another copy of the link opens nothing.
   if (isCompanySignInReturn(path)) return null;
+  // A cold device can connect without the home workspace. Discard external
+  // parameters so a link cannot choose the destination of the owner's login.
+  if (/^(?:[a-z][\w+.-]*:\/\/)?\/?independent\/?(?:[?#].*)?$/iu.test(path)) return "/independent";
   // The calm design preview, with made-up data. It reads no server, so it needs no further check.
   const preview = designPreviewRoute(path);
   if (preview) return preview;

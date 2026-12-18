@@ -18,6 +18,8 @@ export function ConversationRunOn(props: { agentId: string | undefined; placemen
       {(placement) => (
         <ComposerRunOn
           machines={placement().machines}
+          independentServers={placement().independentServers}
+          onOpenIndependent={placement().onOpenIndependent}
           current={placement().current}
           busy={placement().busy}
           fresh={placement().fresh}

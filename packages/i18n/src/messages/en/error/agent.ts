@@ -1,6 +1,8 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.agent", {
+  "error.agent.independentReadOnly": "This chat moved to a paired server. Open it from Run on to continue.",
+  "error.agent.independentRequest": "Could not complete the request on the paired server.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":

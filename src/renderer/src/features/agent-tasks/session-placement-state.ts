@@ -1,6 +1,7 @@
 import {
   type AgentSessionPlacements,
   HOME_MACHINE_ID,
+  type IndependentServer,
   type SessionMachine,
   type SessionPlacementResult,
 } from "@pokebots/contracts/ipc";
@@ -12,6 +13,7 @@ import type { SessionPlacementPort } from "./agent-tasks-port";
 interface PlacementState {
   machines: Record<string, SessionMachine[]>;
   placements: Record<string, AgentSessionPlacements>;
+  independentServers: Record<string, IndependentServer[]>;
 }
 
 /** How the work of a moved session went, in words. */
@@ -66,7 +68,7 @@ interface SessionPlacementOptions {
  * run on a runner. The home keeps the history, so a session that no list names runs on the home.
  */
 export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlacementOptions) {
-  const [state, setState] = createStore<PlacementState>({ machines: {}, placements: {} });
+  const [state, setState] = createStore<PlacementState>({ machines: {}, placements: {}, independentServers: {} });
 
   const reads = new Map<string, AgentReads>();
   /** Grows on each `invalidate`: a read that started before a reconnect may wait on the old connection. */
@@ -126,6 +128,7 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
         setState((current) => {
           current.machines[agentId] = machines.machines;
           current.placements[agentId] = placements;
+          current.independentServers[agentId] = machines.independentServers ?? [];
         });
       } catch {
         // The menu shows what it had, or nothing, until a later read works: a session keeps running where it runs.
@@ -224,6 +227,8 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
     available: () => port() !== undefined,
     /** The machines of the agent. Empty until the first read. */
     machines: (agentId: string): readonly SessionMachine[] => state.machines[agentId] ?? [],
+    /** Paired independent servers of the agent. Empty until the first read. */
+    independentServers: (agentId: string): readonly IndependentServer[] => state.independentServers[agentId] ?? [],
     refresh,
     watch,
     invalidate,
