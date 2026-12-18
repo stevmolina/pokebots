@@ -41,10 +41,8 @@ import {
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@pokebots/contracts/team-protocol/optional-events";
-import {
-  POKEBOTS_INTEGRATIONS_CAPABILITY,
-  POKEBOTS_INTEGRATIONS_ROUTES,
-} from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
+import { POKEBOTS_INTEGRATIONS_CAPABILITY, POKEBOTS_INTEGRATIONS_ROUTES } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
+import { RPC_BULK_CHANNEL } from "@pokebots/contracts/team-protocol/rpc-bulk-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { addUiBlockAutoAnswers } from "@pokebots/contracts/team-protocol/ui-block-auto-answer-v1";
@@ -60,13 +58,25 @@ import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Result, Schema,
 import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { canInflateResponses, capabilityListKey, inflateRpcBody } from "./compact-rpc";
 import { createEd25519Identity, type Ed25519Identity, signEd25519, verifyEd25519Pem } from "./ed25519";
+import {
+  filterIncomingSdpCandidates,
+  filterOutgoingSdpCandidates,
+  shouldAllowIncomingIceCandidate,
+  shouldAllowOutgoingIceCandidate,
+} from "./ice-candidates";
 import { IntegrationAuthorization, isIntegrationOperation } from "./integration-authorization";
+import { type RpcChannelLane, selectRpcChannel } from "./rpc-lanes";
 
 /** `reference` is the code a user can copy, such as `signal/host_busy`. It never holds server text. */
 class RemotePeerError extends Schema.TaggedError<RemotePeerError>()("RemotePeerError", {
   message: Schema.String,
   reference: Schema.optional(Schema.NullOr(Schema.String)),
 }) {}
+class RpcBulkClosedError extends Error {
+  constructor() {
+    super(sourceText("error.remote.channelNotOpen"));
+  }
+}
 /** The reference of a failure. A peer error keeps its own; any other error gets one from its code or name. */
 const failureReference = (error: unknown): string | null =>
   error instanceof RemotePeerError ? (error.reference ?? null) : errorReference(error);
@@ -424,10 +434,12 @@ interface ActionsRef {
   current: RemoteTeamPeerActions;
 }
 type ChannelKind = "rpc" | "events" | "files" | "desktop";
+type RpcChannel = RpcChannelLane;
 
 interface PendingRequest {
   method: string;
   path: string;
+  channel: RpcChannel;
   resolve: (value: { status: number; body: TeamProtocolV2Json }) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -448,6 +460,8 @@ interface PeerState {
   connection: RTCPeerConnection | null;
   channels: Partial<Record<ChannelKind, RTCDataChannel>>;
   decoders: Partial<Record<ChannelKind, TeamWebRtcPayloadDecoder>>;
+  bulkChannel: RTCDataChannel | null;
+  bulkDecoder: TeamWebRtcPayloadDecoder | null;
   identity: Ed25519Identity;
   clientPublicKey: string;
   clientNonce: string;
@@ -461,6 +475,7 @@ interface PeerState {
   /** When the TURN credentials must be renewed. Background time does not move it. */
   turnRefreshDueAt: number;
   iceServers: RTCIceServer[];
+  iceTransportPolicy: RTCIceTransportPolicy;
   /** Set by `renewSignal`: the path can be dead while the connection still reports `connected`. */
   restartIceOnReady: boolean;
   lastEventSequence: number;
@@ -674,6 +689,7 @@ export function createRemoteTeamPeer(
     waitForHost?: boolean;
     hostProtocols?: RemoteHostProtocols;
     clientProtocol?: TeamProtocolSupportV1["protocol"];
+    iceTransportPolicy?: RTCIceTransportPolicy;
   } = {},
 ) {
   const runtime = ManagedRuntime.make(RemotePeerIO.layer(actions));
@@ -1274,6 +1290,8 @@ export function createRemoteTeamPeer(
         connection: null,
         channels: {},
         decoders: {},
+        bulkChannel: null,
+        bulkDecoder: null,
         identity,
         clientPublicKey,
         clientNonce: randomBase64Url(32),
@@ -1286,6 +1304,7 @@ export function createRemoteTeamPeer(
         turnRefreshTimer: null,
         turnRefreshDueAt: 0,
         iceServers: [],
+        iceTransportPolicy: options.iceTransportPolicy ?? "all",
         restartIceOnReady: false,
         lastEventSequence: 0,
         needsResync: false,
@@ -1371,6 +1390,7 @@ export function createRemoteTeamPeer(
       state.preparedIceServersAt = iceServersAt;
       for (const kind of CHANNELS)
         bindChannel(state, kind, connection.createDataChannel(channelLabel(kind), { ordered: true }), actions);
+      bindBulkChannel(state, connection.createDataChannel(RPC_BULK_CHANNEL, { ordered: true }), actions);
       yield* Effect.gen(function* () {
         const offer = yield* peerCall(() => connection.createOffer());
         yield* peerCall(() => connection.setLocalDescription(offer));
@@ -1386,6 +1406,8 @@ export function createRemoteTeamPeer(
     state.connection = null;
     state.channels = {};
     state.decoders = {};
+    state.bulkChannel = null;
+    state.bulkDecoder = null;
     state.localCandidates.clear();
     connection?.close();
   }
@@ -1646,7 +1668,11 @@ export function createRemoteTeamPeer(
           else {
             state.offerPending = false;
             yield* peerDecode(() =>
-              preparedConnection.setConfiguration({ iceServers: state.iceServers, bundlePolicy: "max-bundle" }),
+              preparedConnection.setConfiguration({
+                iceServers: state.iceServers,
+                bundlePolicy: "max-bundle",
+                iceTransportPolicy: state.iceTransportPolicy,
+              }),
             );
             yield* peerDecode(() =>
               sendSignal(state, {
@@ -1654,7 +1680,7 @@ export function createRemoteTeamPeer(
                 version: SIGNAL_PROTOCOL_VERSION,
                 connectionId,
                 channel: "team",
-                sdp,
+                sdp: filterOutgoingSdpCandidates(sdp, state.iceTransportPolicy),
               }),
             );
             state.offerSentAt = Date.now();
@@ -1690,7 +1716,11 @@ export function createRemoteTeamPeer(
         if (state.connection) {
           const connection = state.connection;
           yield* peerDecode(() =>
-            connection.setConfiguration({ iceServers: state.iceServers, bundlePolicy: "max-bundle" }),
+            connection.setConfiguration({
+              iceServers: state.iceServers,
+              bundlePolicy: "max-bundle",
+              iceTransportPolicy: state.iceTransportPolicy,
+            }),
           );
           if (restartsIce) yield* restartIce(state);
         }
@@ -1699,6 +1729,7 @@ export function createRemoteTeamPeer(
           const connection = yield* peerDecode(() => createPeerConnection(state, state.iceServers, actions));
           for (const kind of CHANNELS)
             bindChannel(state, kind, connection.createDataChannel(channelLabel(kind), { ordered: true }), actions);
+          bindBulkChannel(state, connection.createDataChannel(RPC_BULK_CHANNEL, { ordered: true }), actions);
           const offer = yield* peerCall(() => connection.createOffer());
           yield* peerCall(() => connection.setLocalDescription(offer));
           yield* peerDecode(() =>
@@ -1707,7 +1738,7 @@ export function createRemoteTeamPeer(
               version: SIGNAL_PROTOCOL_VERSION,
               connectionId,
               channel: "team",
-              sdp: requiredSdp(offer),
+              sdp: filterOutgoingSdpCandidates(requiredSdp(offer), state.iceTransportPolicy),
             }),
           );
           state.offerSentAt = Date.now();
@@ -1737,10 +1768,11 @@ export function createRemoteTeamPeer(
         if (previousFingerprint && nextFingerprint !== previousFingerprint) {
           return yield* new RemotePeerError({ message: sourceText("error.remote.connectionDropped") });
         }
-        yield* peerCall(() => state.connection?.setRemoteDescription({ type: "answer", sdp: message.sdp }));
+        const filteredSdp = filterIncomingSdpCandidates(message.sdp, state.iceTransportPolicy);
+        yield* peerCall(() => state.connection?.setRemoteDescription({ type: "answer", sdp: filteredSdp }));
         state.iceRestartSentAt = null;
         // The answer can hold the host's candidates, such as after an ICE restart.
-        for (const line of sdpCandidateLines(message.sdp)) state.remoteCandidates.add(line);
+        for (const line of sdpCandidateLines(filteredSdp)) state.remoteCandidates.add(line);
         yield* notify(
           diagnosticCall(
             state,
@@ -1749,6 +1781,7 @@ export function createRemoteTeamPeer(
           ),
         );
       } else if (message.type === "ice-candidate") {
+        if (message.candidate && !shouldAllowIncomingIceCandidate(message.candidate, state.iceTransportPolicy)) return;
         yield* peerCall(() =>
           state.connection?.addIceCandidate({
             candidate: message.candidate,
@@ -1764,17 +1797,22 @@ export function createRemoteTeamPeer(
   }
 
   function createPeerConnection(state: PeerState, iceServers: RTCIceServer[], actions: ActionsRef): RTCPeerConnection {
-    const connection = new RTCPeerConnection({ iceServers, bundlePolicy: "max-bundle" });
+    const connection = new RTCPeerConnection({
+      iceServers,
+      bundlePolicy: "max-bundle",
+      iceTransportPolicy: state.iceTransportPolicy,
+    });
     state.connection = connection;
     // The host counts restarts for each connection, from zero.
     state.iceRestarts = 0;
     state.iceRestartSentAt = null;
     state.iceRestartAt = null;
     connection.onicecandidate = (event) => {
-      if (event.candidate?.candidate && state.connection === connection)
-        state.localCandidates.add(event.candidate.candidate);
       // An empty candidate marks the end of gathering. Signal v1 accepts only candidates.
-      if (!event.candidate?.candidate || !state.connectionId || !canSignal(state)) return;
+      if (!event.candidate?.candidate) return;
+      if (!shouldAllowOutgoingIceCandidate(event.candidate.candidate, state.iceTransportPolicy)) return;
+      if (state.connection === connection) state.localCandidates.add(event.candidate.candidate);
+      if (!state.connectionId || !canSignal(state)) return;
       sendSignal(state, {
         type: "ice-candidate",
         version: SIGNAL_PROTOCOL_VERSION,
@@ -1786,6 +1824,10 @@ export function createRemoteTeamPeer(
       });
     };
     connection.ondatachannel = (event) => {
+      if (event.channel.label === RPC_BULK_CHANNEL) {
+        bindBulkChannel(state, event.channel, actions);
+        return;
+      }
       const kind = channelKind(event.channel.label);
       if (kind) bindChannel(state, kind, event.channel, actions);
     };
@@ -1887,6 +1929,49 @@ export function createRemoteTeamPeer(
     };
   }
 
+  /**
+   * Optional secondary RPC lane (`rpc-bulk`): losing or missing it must never close the peer, so
+   * only in-flight bulk requests fail cleanly and can retry on `rpc`.
+   */
+  function bindBulkChannel(state: PeerState, channel: RTCDataChannel, actions: ActionsRef): void {
+    channel.binaryType = "arraybuffer";
+    channel.bufferedAmountLowThreshold = 1024 * 1024;
+    if (state.bulkChannel && state.bulkChannel !== channel) state.bulkChannel.close();
+    state.bulkChannel = channel;
+    state.bulkDecoder = new TeamWebRtcPayloadDecoder();
+    let handled = Promise.resolve();
+    channel.onmessage = (event) => {
+      const data = event.data;
+      handled = handled
+        .then(() =>
+          runPeerEffect(
+            Effect.gen(function* () {
+              const decoded = yield* Effect.try({
+                try: () => {
+                  if (!isString(data) && !(data instanceof ArrayBuffer)) {
+                    throw new Error("The host sent unsupported binary data.");
+                  }
+                  return state.bulkDecoder?.push(data);
+                },
+                catch: peerError,
+              });
+              if (decoded !== undefined) yield* handleChannelData(state, "rpc-bulk", decoded, actions);
+            }),
+          ),
+        )
+        .catch((error) => failPeer(state, error, actions));
+    };
+    const dropBulk = () => {
+      if (state.bulkChannel !== channel) return;
+      state.bulkChannel = null;
+      state.bulkDecoder?.reset();
+      state.bulkDecoder = null;
+      rejectBulkRequests(new RpcBulkClosedError());
+    };
+    channel.onerror = dropBulk;
+    channel.onclose = dropBulk;
+  }
+
   function beginAuthentication(state: PeerState) {
     return Effect.fn("RemotePeer.beginAuthentication")(function* () {
       const binding = {
@@ -1967,7 +2052,7 @@ export function createRemoteTeamPeer(
     })();
   }
 
-  function handleChannelData(state: PeerState, kind: ChannelKind, data: string | ArrayBuffer, actions: ActionsRef) {
+  function handleChannelData(state: PeerState, kind: ChannelKind | RpcChannel, data: string | ArrayBuffer, actions: ActionsRef) {
     return Effect.fn("RemotePeer.handleChannelData")(function* () {
       if (state.closed || peer !== state) return;
       if (kind === "desktop") {
@@ -1989,7 +2074,9 @@ export function createRemoteTeamPeer(
       }
       if (!state.authenticated)
         return yield* new RemotePeerError({ message: sourceText("error.remote.dataBeforeAuth") });
-      if (kind === "rpc") {
+      if (kind === "rpc-bulk" && isAuthFrameText(data))
+        return yield* new RemotePeerError({ message: "The host sent authentication data on the bulk RPC channel." });
+      if (kind === "rpc" || kind === "rpc-bulk") {
         const frame = yield* peerDecode(() => decodeTeamProtocolV2RpcFrame(data));
         if (frame.type !== "response")
           return yield* new RemotePeerError({ message: "The host returned an invalid RPC frame." });
@@ -2275,130 +2362,166 @@ export function createRemoteTeamPeer(
             : undefined;
         // The list that this request declares to the host. The snapshot request below depends on it.
         const sentCapabilities = teamCapabilitiesForProtocol(capabilityProtocol, state.hostCapabilities);
-        // compact-rpc-v1: a list goes in full once on each connection, then by its key only.
+        // compact-rpc-v1: a list goes in full once per channel on each connection, so `rpc` and
+        // `rpc-bulk` cannot race on the same capability key.
         const capabilitiesKey = state.compactRpc ? capabilityListKey(capabilityProtocol) : null;
-        const listSent = capabilitiesKey !== null && state.sentCapabilityKeys.has(capabilitiesKey);
-        const payload = yield* peerDecode(() =>
-          encodeTeamProtocolV2Frame({
-            version: 2,
-            type: "request",
-            requestId,
-            operation: "http.request",
-            payload: {
-              method,
-              path,
-              body: payloadBody,
-              ...(bodyTransferId && upload ? { bodyTransferId, contentType: upload.mimeType } : {}),
-              ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
-              ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
-              ...(state.compactRpc && canInflateResponses() ? { compressResponse: true } : {}),
-            },
-          }),
-        );
-        // Read before the send, so the bytes of this probe and of the frames ahead of it count as its progress.
-        const connection = state.connection;
-        const sent = checksConnection && connection ? yield* sentOnPath(connection) : null;
-        const arm: ProbeArm | null = sent && {
-          at: Date.now(),
-          rttMs: sent.rttMs,
-          bytesSent: sent.bytesSent,
-          bytesReceived: sent.bytesReceived,
-          rpcBuffered: state.channels.rpc?.bufferedAmount ?? 0,
-          probeBytes: new TextEncoder().encode(payload).byteLength,
-          fresh: !state.answeredRequest,
-          limitMs: timeoutMs,
-        };
-        const answer = Deferred.makeUnsafe<{ status: number; body: TeamProtocolV2Json }, RemotePeerError>();
-        const response = yield* Effect.acquireUseRelease(
-          // Registered before the send, so a fast response finds its request.
-          Effect.sync(() => {
-            const reject = (error: Error) => Deferred.doneUnsafe(answer, Effect.fail(peerError(error)));
-            const expire = () => {
-              if (pendingRequests.get(requestId) !== pending) return;
-              pendingRequests.delete(requestId);
-              const error = new Error(sourceText("error.remote.desktopRequestTimeout"));
-              reject(error);
-              if (checksConnection) failPeer(state, error, actions);
+        const sendRpcOnChannel = (rpcChannel: RpcChannel) => {
+          const sentKey = capabilitiesKey === null ? null : `${rpcChannel}:${capabilitiesKey}`;
+          const listSent = sentKey !== null && state.sentCapabilityKeys.has(sentKey);
+          return Effect.gen(function* () {
+            const payload = yield* peerDecode(() =>
+              encodeTeamProtocolV2Frame({
+                version: 2,
+                type: "request",
+                requestId,
+                operation: "http.request",
+                payload: {
+                  method,
+                  path,
+                  body: payloadBody,
+                  ...(bodyTransferId && upload ? { bodyTransferId, contentType: upload.mimeType } : {}),
+                  ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
+                  ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
+                  ...(state.compactRpc && canInflateResponses() ? { compressResponse: true } : {}),
+                },
+              }),
+            );
+            // Read before the send, so the bytes of this probe and of the frames ahead of it count as its progress.
+            const connection = state.connection;
+            const sent = checksConnection && connection ? yield* sentOnPath(connection) : null;
+            const arm: ProbeArm | null = sent && {
+              at: Date.now(),
+              rttMs: sent.rttMs,
+              bytesSent: sent.bytesSent,
+              bytesReceived: sent.bytesReceived,
+              rpcBuffered: state.channels.rpc?.bufferedAmount ?? 0,
+              probeBytes: new TextEncoder().encode(payload).byteLength,
+              fresh: !state.answeredRequest,
+              limitMs: timeoutMs,
             };
-            const samples: ProbeSample[] = [];
-            const checkPath = () => {
-              if (!connection || !arm) return expire();
-              void runPeerEffect(sentOnPath(connection)).then((now) => {
-                if (pendingRequests.get(requestId) !== pending) return;
-                if (!now) return expire();
-                const sample = { at: Date.now(), bytesSent: now.bytesSent, bytesReceived: now.bytesReceived };
-                const verdict = judgePath(arm, samples, sample);
-                samples.push(sample);
-                if (verdict.kind === "pending") {
-                  pending.timer = setTimeout(checkPath, verdict.recheckAt - sample.at);
-                  return;
-                }
-                // An ICE restart, such as after a move to mobile data, moves the path to a new pair,
-                // whose bytes these samples do not count. Over a TURN relay it takes seconds, so the
-                // probe waits for the restart: a path that comes back answers it, and a new
-                // connection would load everything again.
-                const restartEnds = state.iceRestartAt === null ? 0 : state.iceRestartAt + ICE_RESTART_PROBE_MS;
-                if (sample.at < restartEnds && !state.closed && peer === state) {
-                  pending.timer = setTimeout(checkPath, Math.min(PATH_CHECK_INTERVAL_MS, restartEnds - sample.at));
-                  return;
-                }
-                diagnose(state, "path-check", verdict.reason);
-                expire();
-              }, expire);
-            };
-            const resolve = (value: { status: number; body: TeamProtocolV2Json }) =>
-              Deferred.doneUnsafe(answer, Effect.succeed(value));
-            const pending: PendingRequest = {
-              method,
-              path,
-              resolve,
-              reject,
-              profile: startRemoteRequest(method, path, payload),
-              timer: checksConnection
-                ? setTimeout(
-                    checkPath,
-                    Math.min(arm ? PATH_CHECK_INTERVAL_MS : unmeasuredProbeMs(!state.answeredRequest), timeoutMs),
-                  )
-                : hardTimeout
-                  ? setTimeout(expire, timeoutMs)
-                  : startRemoteRequestDeadline(
-                      timeoutMs,
-                      () => state.lastAnswerAt,
-                      expire,
-                      (timer) => {
-                        pending.timer = timer;
-                      },
+            const answer = Deferred.makeUnsafe<
+              { status: number; body: TeamProtocolV2Json },
+              RemotePeerError | RpcBulkClosedError
+            >();
+            return yield* Effect.acquireUseRelease(
+              // Registered before the send, so a fast response finds its request.
+              Effect.sync(() => {
+                const reject = (error: Error) =>
+                  Deferred.doneUnsafe(
+                    answer,
+                    Effect.fail(error instanceof RpcBulkClosedError ? error : peerError(error)),
+                  );
+                const expire = () => {
+                  if (pendingRequests.get(requestId) !== pending) return;
+                  pendingRequests.delete(requestId);
+                  const error = new Error(sourceText("error.remote.desktopRequestTimeout"));
+                  reject(error);
+                  if (checksConnection) failPeer(state, error, actions);
+                };
+                const samples: ProbeSample[] = [];
+                const checkPath = () => {
+                  if (!connection || !arm) return expire();
+                  void runPeerEffect(sentOnPath(connection)).then((now) => {
+                    if (pendingRequests.get(requestId) !== pending) return;
+                    if (!now) return expire();
+                    const sample = { at: Date.now(), bytesSent: now.bytesSent, bytesReceived: now.bytesReceived };
+                    const verdict = judgePath(arm, samples, sample);
+                    samples.push(sample);
+                    if (verdict.kind === "pending") {
+                      pending.timer = setTimeout(checkPath, verdict.recheckAt - sample.at);
+                      return;
+                    }
+                    // An ICE restart, such as after a move to mobile data, moves the path to a new pair,
+                    // whose bytes these samples do not count. Over a TURN relay it takes seconds, so the
+                    // probe waits for the restart: a path that comes back answers it, and a new
+                    // connection would load everything again.
+                    const restartEnds = state.iceRestartAt === null ? 0 : state.iceRestartAt + ICE_RESTART_PROBE_MS;
+                    if (sample.at < restartEnds && !state.closed && peer === state) {
+                      pending.timer = setTimeout(checkPath, Math.min(PATH_CHECK_INTERVAL_MS, restartEnds - sample.at));
+                      return;
+                    }
+                    diagnose(state, "path-check", verdict.reason);
+                    expire();
+                  }, expire);
+                };
+                const resolve = (value: { status: number; body: TeamProtocolV2Json }) =>
+                  Deferred.doneUnsafe(answer, Effect.succeed(value));
+                const pending: PendingRequest = {
+                  method,
+                  path,
+                  channel: rpcChannel,
+                  resolve,
+                  reject,
+                  profile: startRemoteRequest(method, path, payload),
+                  timer: checksConnection
+                    ? setTimeout(
+                        checkPath,
+                        Math.min(arm ? PATH_CHECK_INTERVAL_MS : unmeasuredProbeMs(!state.answeredRequest), timeoutMs),
+                      )
+                    : hardTimeout
+                      ? setTimeout(expire, timeoutMs)
+                      : startRemoteRequestDeadline(
+                          timeoutMs,
+                          () => state.lastAnswerAt,
+                          expire,
+                          (timer) => {
+                            pending.timer = timer;
+                          },
+                        ),
+                };
+                pendingRequests.set(requestId, pending);
+                return pending;
+              }),
+              () =>
+                // The frame is sent in the work scope: a request that stops waiting does not cut a frame.
+                Effect.forkIn(
+                  sendPayload(state, rpcChannel, payload).pipe(
+                    // Only after the frame is on the channel: a request by key must follow its list.
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        if (sentKey !== null && !listSent) state.sentCapabilityKeys.add(sentKey);
+                      }),
                     ),
-            };
-            pendingRequests.set(requestId, pending);
-            return pending;
+                    Effect.catch((error) =>
+                      Effect.sync(() => {
+                        const pending = pendingRequests.get(requestId);
+                        if (pending)
+                          pending.reject(error instanceof RpcBulkClosedError ? error : peerError(error));
+                      }),
+                    ),
+                  ),
+                  workScope,
+                  { startImmediately: true },
+                ).pipe(Effect.andThen(Deferred.await(answer))),
+              (pending, exit) =>
+                Effect.sync(() => {
+                  clearTimeout(pending.timer);
+                  pendingRequests.delete(requestId);
+                  pending.profile?.end(exit);
+                }),
+            );
+          });
+        };
+        const initialChannel = selectRpcChannel({
+          path,
+          method,
+          hostCapabilities: state.hostCapabilities,
+          rpcBulkOpen: isSideChannelOnline(state) && state.bulkChannel?.readyState === "open",
+        });
+        const response = yield* sendRpcOnChannel(initialChannel).pipe(
+          Effect.catch((error) => {
+            if (error instanceof RpcBulkClosedError) {
+              if (initialChannel === "rpc-bulk" && !state.closed && peer === state && isPeerOnline(state)) {
+                return sendRpcOnChannel("rpc").pipe(
+                  Effect.mapError((fallbackError) =>
+                    fallbackError instanceof RpcBulkClosedError ? peerError(fallbackError) : fallbackError,
+                  ),
+                );
+              }
+              return Effect.fail(peerError(error));
+            }
+            return Effect.fail(error);
           }),
-          () =>
-            // The frame is sent in the work scope: a request that stops waiting does not cut a frame.
-            Effect.forkIn(
-              sendPayload(state, "rpc", payload).pipe(
-                // Only after the frame is on the channel: a request by key must follow its list.
-                Effect.tap(() =>
-                  Effect.sync(() => {
-                    if (capabilitiesKey !== null && !listSent) state.sentCapabilityKeys.add(capabilitiesKey);
-                  }),
-                ),
-                Effect.catch((error) =>
-                  Effect.sync(() => {
-                    const pending = pendingRequests.get(requestId);
-                    if (pending) pending.reject(peerError(error));
-                  }),
-                ),
-              ),
-              workScope,
-              { startImmediately: true },
-            ).pipe(Effect.andThen(Deferred.await(answer))),
-          (pending, exit) =>
-            Effect.sync(() => {
-              clearTimeout(pending.timer);
-              pendingRequests.delete(requestId);
-              pending.profile?.end(exit);
-            }),
         );
         // A response confirms that the host has every uploaded byte.
         delivery?.complete();
@@ -2489,11 +2612,20 @@ export function createRemoteTeamPeer(
     })();
   }
 
-  function sendPayload(state: PeerState, kind: ChannelKind, data: string | ArrayBuffer) {
-    return Effect.fn("RemotePeer.sendPayload")(function* () {
-      const channel = state.channels[kind];
-      if (channel?.readyState !== "open")
-        return yield* new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") });
+  function sendPayload(
+    state: PeerState,
+    kind: ChannelKind | RpcChannel,
+    data: string | ArrayBuffer,
+  ): Effect.Effect<void, RemotePeerError | RpcBulkClosedError> {
+    return Effect.fn("RemotePeer.sendPayload")(function* (): Effect.fn.Return<
+      void,
+      RemotePeerError | RpcBulkClosedError
+    > {
+      const channel = kind === "rpc-bulk" ? state.bulkChannel : state.channels[kind];
+      if (channel?.readyState !== "open") {
+        if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
+        return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
+      }
       const maximumMessageSize = state.connection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
       for (const frame of yield* peerDecode(() => encodeTeamWebRtcPayload(data, maximumMessageSize))) {
         yield* waitForWritable(state, channel);
@@ -2502,10 +2634,12 @@ export function createRemoteTeamPeer(
             if (frame instanceof ArrayBuffer) channel.send(frame);
             else channel.send(frame);
           },
-          catch: (error) =>
-            new RemotePeerError({
-              message: error instanceof Error ? error.message : sourceText("error.remote.requestNotSent"),
-            }),
+          catch: (error): RemotePeerError | RpcBulkClosedError =>
+            kind === "rpc-bulk" && channel.readyState !== "open"
+              ? new RpcBulkClosedError()
+              : new RemotePeerError({
+                  message: error instanceof Error ? error.message : sourceText("error.remote.requestNotSent"),
+                }),
         });
       }
     })();
@@ -2569,7 +2703,7 @@ export function createRemoteTeamPeer(
           version: SIGNAL_PROTOCOL_VERSION,
           connectionId,
           channel: "team",
-          sdp: requiredSdp(offer),
+          sdp: filterOutgoingSdpCandidates(requiredSdp(offer), state.iceTransportPolicy),
         }),
       );
       state.offerSentAt = Date.now();
@@ -2745,6 +2879,15 @@ export function createRemoteTeamPeer(
     }
   }
 
+  function rejectBulkRequests(error: RpcBulkClosedError): void {
+    for (const [id, pending] of pendingRequests) {
+      if (pending.channel !== "rpc-bulk") continue;
+      pendingRequests.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+  }
+
   function releaseRetainedSession(endSession: (sessionId: string) => Promise<void>, keepHostId?: string) {
     return Effect.fn("RemotePeer.releaseRetainedSession")(function* () {
       const retained = retainedSession;
@@ -2775,6 +2918,9 @@ export function createRemoteTeamPeer(
       state.preparedSocket?.close();
       state.preparedSocket = null;
       state.connection?.close();
+      state.bulkChannel = null;
+      state.bulkDecoder?.reset();
+      state.bulkDecoder = null;
       for (const decoder of Object.values(state.decoders)) decoder?.reset();
       // Match the desktop disconnect reference. A host rejection keeps its own code.
       rejectRequests(referenced(sourceText("error.remote.serverDisconnected"), "http/503/remote_disconnected"));
@@ -2871,6 +3017,15 @@ export function createRemoteTeamPeer(
 
   function randomBase64Url(size: number): string {
     return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(size)));
+  }
+}
+
+function isAuthFrameText(data: string): boolean {
+  try {
+    decodeTeamProtocolV2AuthFrame(data);
+    return true;
+  } catch {
+    return false;
   }
 }
 

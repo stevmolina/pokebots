@@ -40,6 +40,7 @@ import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/tea
 import { sourceText } from "@pokebots/i18n/source";
 import { IntegrationAuthorization, isIntegrationOperation } from "@pokebots/team-client/integration-authorization";
 import { remoteWorkspaceReadTimeout, startRemoteRequestDeadline } from "@pokebots/team-client/remote-recovery";
+import { selectRpcChannel } from "@pokebots/team-client/rpc-lanes";
 import { type RemoteRequestProfile, startRemoteRequest } from "@pokebots/team-client/sync-profile";
 import { Context, Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
@@ -156,7 +157,7 @@ interface TeamWebRtcClientTransportOptions {
 
 type DataListener = (
   hostId: string,
-  channel: "rpc" | "events" | "files" | "desktop",
+  channel: "rpc" | "rpc-bulk" | "events" | "files" | "desktop",
   data: string | ArrayBuffer,
 ) => void;
 
@@ -247,6 +248,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   readonly #hostProtocols = new Map<string, number>();
   /** What each host advertises. A request names only what both ends know, within the host limit. */
   readonly #hostCapabilities = new Map<string, readonly string[]>();
+  /** Peers with an open secondary `rpc-bulk` channel (orthogonal to peer readiness). */
+  readonly #rpcBulkPeers = new Set<string>();
   readonly #active = new Map<string, ActiveHost>();
   // A failed attempt used to end its session, so each retry against an offline host was a create, a
   // ticket and an end: three Worker requests and a Signal webhook. Only `disconnect` ends it now.
@@ -261,6 +264,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     string,
     {
       hostId: string;
+      channel: "rpc" | "rpc-bulk";
       resolve: (value: TeamProtocolV2Json) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
@@ -316,6 +320,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     );
     options.bridge.on("connected", this.#onConnected);
     options.bridge.on("disconnected", this.#onDisconnected);
+    options.bridge.on("rpcBulkOpen", this.#onRpcBulkOpen);
+    options.bridge.on("rpcBulkClosed", this.#onRpcBulkClosed);
     options.bridge.on("data", developmentLink(this.#onData, half, options.developmentDownlinkKbps ?? 0));
     options.bridge.on("path", this.#onPath);
     options.bridge.on("error", this.#onError);
@@ -734,6 +740,23 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // The host sends the file before the answer that names it. A stopped request refuses the file.
         const progress = init.fileProgress;
         const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
+        // Uploads stay on `rpc` with the file channel that already carried their body.
+        const rpcChannel = bodyTransferId
+          ? "rpc"
+          : selectRpcChannel({
+              path,
+              method,
+              hostCapabilities: this.#hostCapabilities.get(hostId),
+              rpcBulkOpen: this.#rpcBulkPeers.has(hostId),
+            });
+        // A closed primary channel means the computer slept or the host dropped. Connect once and
+        // send the same frame again. A closed bulk channel falls back to that primary retry.
+        const retryOnPrimaryRpc = () =>
+          Effect.gen({ self: this }, function* () {
+            if (refusedBy?.connected && this.#active.get(hostId) === refusedBy) this.#onDisconnected(hostId);
+            yield* this.#ensureConnected(hostId);
+            return yield* this.#exchange(hostId, requestId, frame, profile, remainingMs, undefined, "rpc");
+          });
         const envelope = yield* this.#exchange(
           hostId,
           requestId,
@@ -741,15 +764,30 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           profile,
           remainingMs,
           integration || authorizing ? active : undefined,
+          rpcChannel,
         ).pipe(
           Effect.catchIf(
-            (error) => !integration && !authorizing && !bodyTransferId && isClosedChannelError(error.cause),
-            () =>
-              Effect.gen({ self: this }, function* () {
-                if (refusedBy?.connected && this.#active.get(hostId) === refusedBy) this.#onDisconnected(hostId);
-                yield* this.#ensureConnected(hostId);
-                return yield* this.#exchange(hostId, requestId, frame, profile, timeoutMs);
-              }),
+            (error) =>
+              rpcChannel === "rpc-bulk" &&
+              !integration &&
+              !authorizing &&
+              !bodyTransferId &&
+              isClosedChannelError(error.cause),
+            () => {
+              this.#rpcBulkPeers.delete(hostId);
+              return this.#exchange(hostId, requestId, frame, profile, remainingMs, undefined, "rpc").pipe(
+                Effect.catchIf((fallbackError) => isClosedChannelError(fallbackError.cause), retryOnPrimaryRpc),
+              );
+            },
+          ),
+          Effect.catchIf(
+            (error) =>
+              rpcChannel === "rpc" &&
+              !integration &&
+              !authorizing &&
+              !bodyTransferId &&
+              isClosedChannelError(error.cause),
+            retryOnPrimaryRpc,
           ),
           Effect.onInterrupt(() => watch?.stop ?? Effect.void),
           Effect.onError(() => Effect.sync(() => watch?.end(null))),
@@ -875,6 +913,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     profile: RemoteRequestProfile | null,
     timeoutMs = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
     expectedPeer?: ActiveHost,
+    channel: "rpc" | "rpc-bulk" = "rpc",
   ): Effect.fn.Return<TeamProtocolV2Json, RemoteWorkflowError, TeamClientBridge> {
     const result = Deferred.makeUnsafe<TeamProtocolV2Json, RemoteWorkflowError>();
     {
@@ -886,6 +925,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       };
       const entry = {
         hostId,
+        channel,
         resolve,
         reject,
         profile,
@@ -918,7 +958,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                 return Effect.fail(
                   new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) }),
                 );
-              return bridge.send(hostId, "rpc", frame);
+              return bridge.send(hostId, channel, frame);
             }),
           ).pipe(Effect.result);
           if (Result.isFailure(sent)) {
@@ -991,6 +1031,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#closes.set(hostId, (this.#closes.get(hostId) ?? 0) + 1);
     this.#hostProtocols.delete(hostId);
     this.#hostCapabilities.delete(hostId);
+    this.#rpcBulkPeers.delete(hostId);
     this.#lastAnswerAt.delete(hostId);
     this.#files.setPeerAuthenticated(hostId, false);
     const disconnected = yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.result);
@@ -1044,6 +1085,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       );
       this.#options.bridge.off("connected", this.#onConnected);
       this.#options.bridge.off("disconnected", this.#onDisconnected);
+      this.#options.bridge.off("rpcBulkOpen", this.#onRpcBulkOpen);
+      this.#options.bridge.off("rpcBulkClosed", this.#onRpcBulkClosed);
       this.#options.bridge.off("data", this.#onData);
       this.#options.bridge.off("path", this.#onPath);
       this.#options.bridge.off("error", this.#onError);
@@ -1123,6 +1166,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#retainedSessions.delete(hostId);
     this.#hostProtocols.delete(hostId);
     this.#hostCapabilities.delete(hostId);
+    this.#rpcBulkPeers.delete(hostId);
     this.#active.set(hostId, active);
     const closes = this.#closes.get(hostId) ?? 0;
     const attemptId = this.#options.connectTrace?.begin(hostId);
@@ -1564,6 +1608,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         new TeamWebRtcConnectError("host_disconnected", sourceText("error.remote.hostDisconnected")),
       );
     this.#files.setPeerAuthenticated(hostId, false);
+    this.#rpcBulkPeers.delete(hostId);
     active.connected = false;
     this.#lastEventSequence.delete(hostId);
     for (const [requestId, pending] of this.#pending) {
@@ -1577,14 +1622,33 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.emit("disconnected", hostId);
   };
 
+  readonly #onRpcBulkOpen = (hostId: string): void => {
+    this.#rpcBulkPeers.add(hostId);
+  };
+
+  readonly #onRpcBulkClosed = (hostId: string): void => {
+    this.#rpcBulkPeers.delete(hostId);
+    for (const [requestId, pending] of this.#pending) {
+      if (pending.hostId !== hostId || pending.channel !== "rpc-bulk") continue;
+      clearTimeout(pending.timer);
+      this.#pending.delete(requestId);
+      pending.reject(new Error(sourceText("error.remote.channelNotOpen")));
+    }
+  };
+
   readonly #onData = (
     hostId: string,
-    channel: "rpc" | "events" | "files" | "desktop",
+    channel: "rpc" | "rpc-bulk" | "events" | "files" | "desktop",
     data: string | ArrayBuffer,
   ): void => {
     const active = this.#active.get(hostId);
     if (!active) return;
-    const authFrame = isString(data) && channel === "rpc" ? authenticationFrame(data) : null;
+    const authFrame =
+      isString(data) && (channel === "rpc" || channel === "rpc-bulk") ? authenticationFrame(data) : null;
+    if (channel === "rpc-bulk" && authFrame) {
+      this.#failProtocol(hostId, "The host sent authentication data on the bulk RPC channel.");
+      return;
+    }
     if (!active?.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
       this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
       return;
@@ -1594,7 +1658,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       return;
     }
     if (!isString(data)) {
-      if (channel === "rpc" || channel === "events") {
+      if (channel === "rpc" || channel === "rpc-bulk" || channel === "events") {
         this.#failProtocol(hostId, `The host returned binary data on the ${channel} channel.`);
       }
       return;
@@ -1602,7 +1666,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     if (authFrame?.type === "auth-ready")
       void Effect.runPromise(this.#owned(this.#handleAuthentication(hostId, authFrame))).catch(() => undefined);
     else if (authFrame?.type === "auth-confirmed") this.#handleAuthenticationConfirmation(hostId, authFrame);
-    else if (channel === "rpc") this.#handleRpc(hostId, data);
+    else if (channel === "rpc" || channel === "rpc-bulk") this.#handleRpc(hostId, data);
     else if (channel === "events") this.#handleEvent(hostId, data);
   };
 

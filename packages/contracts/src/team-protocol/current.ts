@@ -195,6 +195,7 @@ import { REMOTE_COMPUTER_TERMINAL_CAPABILITY } from "./remote-computer-terminal-
 import { REMOTE_COMPUTER_USE_CAPABILITY } from "./remote-computer-use-v1";
 import { ROOMS_LISTENING_CAPABILITY } from "./rooms-listening-v1";
 import { ROOMS_CAPABILITY } from "./rooms-v1";
+import { RPC_BULK_CAPABILITY } from "./rpc-bulk-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CAPABILITY } from "./routine-flows-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "./routine-pause-reasons-v1";
@@ -475,6 +476,7 @@ export {
   PROVIDER_SIGN_OUT_CAPABILITY,
   PROVIDER_USAGE_RESET_CAPABILITY,
   PROVIDER_USE_CAPABILITY,
+  RPC_BULK_CAPABILITY,
   PROVIDERS_ADMIN_CAPABILITY,
   PROVIDERS_RUNTIMES_V2_CAPABILITY,
   PROVIDERS_SIGN_IN_V3_CAPABILITY,
@@ -900,6 +902,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_PROVIDER_UPDATE_CAPABILITY, POKEBOTS],
   [AGENT_WORKERS_CAPABILITY, POKEBOTS],
   [THREAD_SETTLEMENT_CAPABILITY, POKEBOTS],
+  [RPC_BULK_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
