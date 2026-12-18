@@ -626,13 +626,13 @@
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--openbot-text-muted);
-  border-radius: 50%;
+  border-radius: var(--openbot-radius-pill);
   box-sizing: border-box;
 }
 .sidebar-session-list [data-state="waiting"] .sidebar-session-mark {
   background: var(--openbot-warning-text);
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--openbot-radius-logo);
   transform: rotate(45deg) scale(0.85);
 }
 .sidebar-session-list :is([data-state="waiting"], [data-state="failed"]) .sidebar-session-label {
