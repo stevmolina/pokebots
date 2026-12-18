@@ -88,11 +88,17 @@ import {
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { memberAuditChanges, memberAuditName, type ServerAuditStore } from "./server-audit-store";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "./sidebar-pin-store";
-import type { TeamApiAgentNotificationLevels, TeamApiSidebarPins } from "./team-api/dependencies";
+import type {
+  TeamApiAgentNotificationLevels,
+  TeamApiSidebarPins,
+  TeamApiThreadSettlement,
+} from "./team-api/dependencies";
 import { TeamApiServer } from "./team-api-server";
 import type { RemoteDirectoryMember, TeamIdentity, TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
+import type { ThreadSettlementService } from "./thread-settlement";
+import { OWNER_SETTLEMENT_KEY } from "./thread-settlement-store";
 import { windowsSessionDisconnected } from "./windows-session-state";
 
 export const DEVELOPMENT_REMOTE_CLIENT_USERNAME = "openbot-dev-client";
@@ -177,6 +183,8 @@ interface HostServiceOptions {
   agentNotificationLevels?: AgentNotificationLevelStore;
   /** The chats that each person pinned (`sidebar-pins-v1`). */
   sidebarPins?: SidebarPinStore;
+  /** Where the sidebar puts each chat of each person (`thread-settlement-v1`). */
+  threadSettlement?: ThreadSettlementService;
   agentAccess?: AgentAccessStore;
   /** Records who joined, left, or got another server role. */
   serverAudit?: Pick<ServerAuditStore, "read" | "record">;
@@ -576,6 +584,9 @@ export class HostService extends EventEmitter<HostEvents> {
         ? {}
         : { agentNotificationLevels: this.#agentNotificationLevels(options.agentNotificationLevels) }),
       ...(options.sidebarPins === undefined ? {} : { sidebarPins: this.#sidebarPins(options.sidebarPins) }),
+      ...(options.threadSettlement === undefined
+        ? {}
+        : { threadSettlement: this.#threadSettlement(options.threadSettlement) }),
       ...(options.agentAccess === undefined ? {} : { agentAccess: options.agentAccess }),
       ...(options.serverAudit === undefined ? {} : { serverAudit: options.serverAudit }),
       ...(options.agentTasks === undefined ? {} : { agentTasks: options.agentTasks }),
@@ -1785,6 +1796,7 @@ export class HostService extends EventEmitter<HostEvents> {
         yield* this.#forgetMemberRoles(hostId, memberId);
         yield* this.#forgetNotificationLevels(memberId);
         yield* this.#forgetSidebarPins(memberId);
+        yield* this.#forgetThreadSettlement(memberId);
         return;
       }
       const before = this.#options.store.listStoredMembers();
@@ -1793,6 +1805,7 @@ export class HostService extends EventEmitter<HostEvents> {
       if (hostId) yield* this.#forgetMemberRoles(hostId, memberId);
       yield* this.#forgetNotificationLevels(memberId);
       yield* this.#forgetSidebarPins(memberId);
+      yield* this.#forgetThreadSettlement(memberId);
       yield* this.#remoteScreen.revokeMember(memberId);
       this.#options.browser.releaseUserControlHeldBy({ kind: "member", memberId });
       this.#api.refreshPresence();
@@ -1842,6 +1855,36 @@ export class HostService extends EventEmitter<HostEvents> {
           if (memberId) listener(memberId);
         }),
     };
+  }
+
+  /** The key of a member's settlement states. The owner shares them with the desktop app of this computer. */
+  #settlementKey(memberId: string): string {
+    return memberId === this.#options.store.getOwnerMemberId() ? OWNER_SETTLEMENT_KEY : memberId;
+  }
+
+  #threadSettlement(service: ThreadSettlementService): TeamApiThreadSettlement {
+    return {
+      snapshot: (memberId, hidden) => service.snapshot(this.#settlementKey(memberId), hidden),
+      update: (memberId, patches, hidden, seed) => service.update(this.#settlementKey(memberId), patches, hidden, seed),
+      subscribe: (listener) =>
+        service.subscribe((key) => {
+          const memberId = key === OWNER_SETTLEMENT_KEY ? this.#options.store.getOwnerMemberId() : key;
+          if (memberId) listener(memberId);
+        }),
+    };
+  }
+
+  /** A removed member keeps no settlement states. A failed write only logs. */
+  #forgetThreadSettlement(memberId: string): Effect.Effect<void> {
+    const service = this.#options.threadSettlement;
+    if (!service || memberId === this.#options.store.getOwnerMemberId()) return Effect.void;
+    return service
+      .removeMember(memberId)
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => logger.warn("The removed member's chat shelves did not save.", toLogValue(error))),
+        ),
+      );
   }
 
   /** A removed member keeps no pins. The member is gone either way, so a failed write only logs. */

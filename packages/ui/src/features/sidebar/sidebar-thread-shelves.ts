@@ -40,8 +40,15 @@ export function retainReconnectingThread(
 export interface SidebarThreadPreference {
   pinned?: boolean | undefined;
   settledAt?: number | undefined;
+  /** Why the host settled the chat. Only a host that decides (`serverDecides`) names it. */
+  settledBy?: "user" | "idle" | "merged" | undefined;
   reopenedAt?: number | undefined;
   snoozed?: { at: number; until: number } | undefined;
+  /**
+   * The host keeps this preference and settles and wakes the chat itself (`thread-settlement-v1`). Its
+   * times are from the host clock, so the client does not compare them with the activity it shows.
+   */
+  serverDecides?: boolean | undefined;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -127,7 +134,10 @@ export function activeThreadSnooze(
   activity: SidebarThreadActivity,
   snoozed: SidebarThreadPreference["snoozed"],
   now: number,
+  serverDecides?: boolean,
 ): boolean {
+  // The host ends a snooze on new work; its start is from the host clock.
+  if (serverDecides) return snoozed !== undefined && snoozed.until > now;
   return (
     snoozed !== undefined &&
     snoozed.until > now &&
@@ -142,11 +152,41 @@ export function activeThreadSettle(activity: SidebarThreadActivity, settledAt: n
   );
 }
 
+/**
+ * Whether a chat that the host settled shows as settled. A chat that the host settled by itself
+ * never had unread output or work, so either one shows the chat at once, before the host wakes it too.
+ * A chat that the user settled waits for the host, which wakes it on new work.
+ */
+function serverSettled(activity: SidebarThreadActivity, preference: SidebarThreadPreference): boolean {
+  if (preference.settledAt === undefined) return false;
+  if (preference.settledBy === "user") return true;
+  return !activity.unread && !needsUser(activity.phase) && activity.phase !== "working";
+}
+
+/**
+ * The shelf of a chat whose host decides. Done stays Done until the host settles it: after the idle
+ * time from the completion and the read, at a merge, or by the user. The snooze ends at its time.
+ */
+function serverThreadShelf(
+  activity: SidebarThreadActivity,
+  preference: SidebarThreadPreference,
+  now: number,
+): SidebarShelf {
+  if (preference.pinned) return "pinned";
+  if (preference.snoozed !== undefined && preference.snoozed.until > now) return "snoozed";
+  if (serverSettled(activity, preference)) return "settled";
+  if (needsUser(activity.phase)) return "needs";
+  if (activity.phase === "working") return "working";
+  if (activity.phase === "done" || activity.unread || preference.reopenedAt !== undefined) return "done";
+  return "settled";
+}
+
 export function sidebarThreadShelf(
   activity: SidebarThreadActivity,
   preference: SidebarThreadPreference,
   now: number,
 ): SidebarShelf {
+  if (preference.serverDecides) return serverThreadShelf(activity, preference, now);
   if (preference.pinned) return "pinned";
   if (activeThreadSnooze(activity, preference.snoozed, now)) return "snoozed";
   if (activeThreadSettle(activity, preference.settledAt)) return "settled";
@@ -260,8 +300,10 @@ export function sidebarStaleThreadPatch(input: {
   settledAt?: number | undefined;
   snoozed?: SidebarThreadPreference["snoozed"];
   now: number;
+  /** A host that decides wakes its chats itself. */
+  serverDecides?: boolean | undefined;
 }): SidebarThreadPreference | undefined {
-  if (input.activity.reconnecting) return undefined;
+  if (input.activity.reconnecting || input.serverDecides) return undefined;
   if (input.settledAt !== undefined && !activeThreadSettle(input.activity, input.settledAt)) {
     return { settledAt: undefined };
   }

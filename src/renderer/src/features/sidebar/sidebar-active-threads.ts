@@ -1,4 +1,12 @@
-import type { ConversationSubagent, ConversationTurnTrace, QueueDelivery } from "@pokebots/contracts/ipc";
+import {
+  type ConversationSubagent,
+  type ConversationTurnTrace,
+  type QueueDelivery,
+  type ThreadSettlementPatch,
+  type ThreadSettlementSnapshot,
+  type ThreadSettlementState,
+  threadSettlementKey,
+} from "@pokebots/contracts/ipc";
 import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
@@ -34,8 +42,52 @@ function readPreferences(): Record<string, SidebarThreadPreference> | undefined 
   }
 }
 
-/** The same local scope as the sidebar fold state: a server on desktop, an account and host on web. */
-export function createActiveThreadPreferences(scope: (serverId: string | undefined) => string) {
+/**
+ * The host side of the preferences, on a host with `thread-settlement-v1`. The host keeps them for the
+ * member, so every device shows the same shelves, and it settles and wakes chats itself.
+ */
+export interface ServerThreadSettlementSource {
+  /** Whether the host of this server keeps the preferences. */
+  supported: (serverId: string | undefined) => boolean;
+  /** The states that the host gave last, or undefined before the first read. */
+  snapshot: (serverId: string | undefined) => ThreadSettlementSnapshot | undefined;
+  /** Shows the changes at once and sends them to the host. */
+  update: (serverId: string | undefined, patches: ThreadSettlementPatch[]) => void;
+}
+
+/** The wire change for a sidebar change: a field set to undefined is cleared on the host. */
+function threadSettlementPatch(
+  agentId: string,
+  threadId: string,
+  patch: SidebarThreadPreference,
+): ThreadSettlementPatch {
+  const wire: ThreadSettlementPatch = { agentId, threadId };
+  if ("pinned" in patch) wire.pinned = patch.pinned ?? null;
+  if ("settledAt" in patch) wire.settledAt = patch.settledAt ?? null;
+  if ("reopenedAt" in patch) wire.reopenedAt = patch.reopenedAt ?? null;
+  if ("snoozed" in patch) wire.snoozed = patch.snoozed ?? null;
+  return wire;
+}
+
+function serverPreference(state: ThreadSettlementState | undefined): SidebarThreadPreference {
+  return {
+    pinned: state?.pinned,
+    settledAt: state?.settledAt,
+    settledBy: state?.settledBy,
+    reopenedAt: state?.reopenedAt,
+    snoozed: state?.snoozed,
+    serverDecides: true,
+  };
+}
+
+/**
+ * The same local scope as the sidebar fold state: a server on desktop, an account and host on web. A
+ * server whose host keeps the preferences (`server`) uses the host's states instead of this device's.
+ */
+export function createActiveThreadPreferences(
+  scope: (serverId: string | undefined) => string,
+  server?: ServerThreadSettlementSource,
+) {
   const [preferences, setPreferences] = createSignal(readPreferences() ?? {});
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) setPreferences(readPreferences() ?? {});
@@ -44,7 +96,19 @@ export function createActiveThreadPreferences(scope: (serverId: string | undefin
   onCleanup(() => window.removeEventListener("storage", onStorage));
   const key = (serverId: string | undefined, agentId: string, threadId: string) =>
     JSON.stringify([scope(serverId), agentId, threadId]);
-  const applyPatches = (entries: readonly SidebarThreadPreferenceUpdate[]) => {
+  // The states of one host snapshot by chat, built once for each snapshot that the host sends.
+  const indexed = new WeakMap<ThreadSettlementSnapshot, Map<string, ThreadSettlementState>>();
+  const serverState = (serverId: string | undefined, agentId: string, threadId: string) => {
+    const snapshot = server?.snapshot(serverId);
+    if (!snapshot) return undefined;
+    let states = indexed.get(snapshot);
+    if (!states) {
+      states = new Map(snapshot.threads.map((state) => [threadSettlementKey(state.agentId, state.threadId), state]));
+      indexed.set(snapshot, states);
+    }
+    return states.get(threadSettlementKey(agentId, threadId));
+  };
+  const applyLocal = (entries: readonly SidebarThreadPreferenceUpdate[]) => {
     if (entries.length === 0) return;
     setPreferences((held) => {
       const next = { ...(readPreferences() ?? held) };
@@ -62,11 +126,55 @@ export function createActiveThreadPreferences(scope: (serverId: string | undefin
       return next;
     });
   };
+  const applyPatches = (entries: readonly SidebarThreadPreferenceUpdate[]) => {
+    const local: SidebarThreadPreferenceUpdate[] = [];
+    const remote = new Map<string | undefined, ThreadSettlementPatch[]>();
+    for (const entry of entries) {
+      if (server?.supported(entry.serverId)) {
+        const patches = remote.get(entry.serverId) ?? [];
+        patches.push(threadSettlementPatch(entry.agentId, entry.threadId, entry.patch));
+        remote.set(entry.serverId, patches);
+      } else local.push(entry);
+    }
+    applyLocal(local);
+    for (const [serverId, patches] of remote) server?.update(serverId, patches);
+  };
   return {
-    preference: (serverId, agentId, threadId) => preferences()[key(serverId, agentId, threadId)] ?? {},
+    preference: (serverId, agentId, threadId) => {
+      if (server?.supported(serverId)) return serverPreference(serverState(serverId, agentId, threadId));
+      return preferences()[key(serverId, agentId, threadId)] ?? {};
+    },
     update: (serverId, agentId, threadId, patch) => applyPatches([{ serverId, agentId, threadId, patch }]),
     updateMany: applyPatches,
   } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany">;
+}
+
+/**
+ * The preferences that this device kept for a server before its host kept them, as changes for the
+ * host's seed route. The host saves them only when it has no states of the member yet.
+ */
+export function localThreadSettlementSeed(scopeKey: string): ThreadSettlementPatch[] {
+  const stored = readPreferences() ?? {};
+  return Object.entries(stored).flatMap(([id, preference]) => {
+    try {
+      const parsed = z.array(z.string()).safeParse(JSON.parse(id));
+      if (!parsed.success || parsed.data[0] !== scopeKey) return [];
+      const [, agentId, threadId] = parsed.data;
+      if (!agentId || !threadId) return [];
+      const patch = threadSettlementPatch(agentId, threadId, {
+        pinned: preference.pinned,
+        settledAt: preference.settledAt,
+        reopenedAt: preference.reopenedAt,
+        snoozed: preference.snoozed,
+      });
+      // A seed only adds: a field that this device does not hold stays absent.
+      for (const field of ["pinned", "settledAt", "reopenedAt", "snoozed"] as const)
+        if (patch[field] === null || patch[field] === false) delete patch[field];
+      return Object.keys(patch).length > 2 ? [patch] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 interface ShelfMessage {

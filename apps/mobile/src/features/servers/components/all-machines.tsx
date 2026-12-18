@@ -31,6 +31,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
+import { useEffectiveSnoozes, useSettledMainChats } from "@/features/workspace/model/thread-settlement";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
@@ -155,7 +156,9 @@ export function AllMachinesList({
   const { waiting, working } = useAllMachinesActivity();
   const unreadChats = useUnreadAgentIds();
   const unreadThreads = useAllThreadUnreadAgentIds(agents);
-  const snoozes = useChatListView((state) => state.snoozes);
+  // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
+  const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
+  const settledMainChats = useSettledMainChats();
   const now = useMinuteClock();
   const items = useMemo(
     () =>
@@ -168,14 +171,33 @@ export function AllMachinesList({
         {
           waiting,
           working,
-          unread: new Set([...unreadChats, ...unreadThreads]),
+          // A main chat that the host settled leaves "Done"; an unread side thread keeps the agent there.
+          unread: new Set([
+            ...[...unreadChats].filter(
+              (id) => !agents.some((agent) => agent.id === id && settledMainChats.has(snoozeKey(agent.serverId, id))),
+            ),
+            ...unreadThreads,
+          ]),
           snoozes,
           now,
           collapsed: new Set(collapsedGroups),
         },
         t,
       ),
-    [servers, sidebars, agents, waiting, working, unreadChats, unreadThreads, snoozes, now, collapsedGroups, t],
+    [
+      servers,
+      sidebars,
+      agents,
+      waiting,
+      working,
+      unreadChats,
+      unreadThreads,
+      settledMainChats,
+      snoozes,
+      now,
+      collapsedGroups,
+      t,
+    ],
   );
   const toggleFolder = useCallback((path: string) => toggleChatGroup(allMachinesFolderKey(path)), []);
   // Only a truly unreachable server names its state here. A reconnect in progress stays quiet;

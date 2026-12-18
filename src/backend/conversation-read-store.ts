@@ -92,6 +92,38 @@ export class ConversationReadStore {
     });
   }
 
+  /**
+   * The stored read marks of a thread, one for each reader, with the time the mark last moved and
+   * whether output that counts comes after it. It creates no mark: a reader without one is left out.
+   */
+  readMarks(threadId: string): { memberId: string; readAt: string; unread: boolean }[] {
+    const marks = cachedStatement(
+      this.database.connection,
+      "SELECT member_id, through_message_id, updated_at FROM projection_thread_reads WHERE thread_id = ?",
+    ).all(threadId);
+    if (marks.length === 0) return [];
+    const latest = cachedStatement(
+      this.database.connection,
+      `${ORDERED_THREAD_MESSAGES}
+       SELECT message_id FROM ordered WHERE ${UNREAD_FILTER} ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+    ).get(threadId);
+    const latestId = isDynamicRecord(latest) && isString(latest.message_id) ? latest.message_id : null;
+    return marks.flatMap((mark) => {
+      if (!isDynamicRecord(mark) || !isString(mark.member_id) || !isString(mark.updated_at)) return [];
+      const cursor = mark.through_message_id;
+      let unread = false;
+      if (latestId !== null && cursor !== latestId) {
+        if (!isString(cursor)) unread = true;
+        else {
+          // A lost mark cannot establish that the reader saw the output.
+          const key = this.#messageOrderKey(threadId, cursor);
+          unread = key === undefined || this.#isAfter(threadId, latestId, key);
+        }
+      }
+      return [{ memberId: mark.member_id, readAt: mark.updated_at, unread }];
+    });
+  }
+
   adoptMemberState(sourceMemberId: string, targetMemberId: string): void {
     if (sourceMemberId === targetMemberId) return;
     const rows = this.database.connection

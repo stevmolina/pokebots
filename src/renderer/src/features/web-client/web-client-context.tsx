@@ -92,6 +92,7 @@ import { isServerAwayError } from "../servers/server-away";
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
+import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import {
@@ -868,6 +869,8 @@ export function createWebWorkspace(
         if (event.type === "chat-colors-changed") receiveChatColors({ agents: event.agents, members: event.members });
         if (event.type === "sidebar-pins-changed")
           preferences.receiveServerPins(pinScope(), { items: event.items, updatedAt: event.updatedAt });
+        if (event.type === "thread-settlement-changed")
+          receiveThreadSettlement(pinScope(), { threads: event.threads, updatedAt: event.updatedAt });
         // A changed chat can change the unread count of any agent, and the host tells a read on another
         // device only with an invalidation.
         if (event.type === "conversation" || event.type === "conversation-invalidated") loadReadsSoon();

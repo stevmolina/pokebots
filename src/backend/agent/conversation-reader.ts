@@ -128,6 +128,11 @@ export class ConversationReader {
     return this.#reads.hasUnreadOutput(threadId);
   }
 
+  /** The stored read marks of a thread, for the automatic settle. It creates no mark. */
+  readMarks(threadId: string): { memberId: string; readAt: string; unread: boolean }[] {
+    return this.#reads.readMarks(threadId);
+  }
+
   /** Moves the member's read mark of a side thread. The mark never moves back. */
   markThreadRead(
     memberId: string,

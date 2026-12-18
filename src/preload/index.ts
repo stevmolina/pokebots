@@ -165,6 +165,7 @@ import {
   decodeSidebarPinsFromMain,
   decodeSideQuestionAnswer,
   decodeTables,
+  decodeThreadSettlementFromMain,
 } from "./agent-decoding";
 import {
   decodeAgentDockAction,
@@ -710,6 +711,9 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   getSidebarPins: decodeSidebarPinsFromMain,
   setSidebarPins: decodeSidebarPinsFromMain,
   seedSidebarPins: decodeSidebarPinsFromMain,
+  getThreadSettlement: decodeThreadSettlementFromMain,
+  updateThreadSettlement: decodeThreadSettlementFromMain,
+  seedThreadSettlement: decodeThreadSettlementFromMain,
   generateProfile: decodeAgentProfileDraft,
   saveProfile: decodeSaveAgentProfileResult,
   askSideQuestion: decodeSideQuestionAnswer,

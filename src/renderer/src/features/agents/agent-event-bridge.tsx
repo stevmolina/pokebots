@@ -38,6 +38,7 @@ import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
+import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { readDictatedReplies } from "../speech/speech-replies";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
@@ -226,6 +227,9 @@ export function AgentEventBridge() {
         return;
       case "sidebar-pins-changed":
         receiveServerPins(activeServerId(), { items: event.items, updatedAt: event.updatedAt });
+        return;
+      case "thread-settlement-changed":
+        receiveThreadSettlement(activeServerId(), { threads: event.threads, updatedAt: event.updatedAt });
         return;
       case "hidden-agents-changed":
         applyUserHiddenAgents(event.agents);
