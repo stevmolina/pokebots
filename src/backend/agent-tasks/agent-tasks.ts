@@ -701,6 +701,7 @@ export class AgentTasks implements TaskLanes {
       this.#finished(task) &&
       !this.#mailbox.laneActive(task.agentId, task.taskId) &&
       !awaited.has(task.taskId) &&
+      !awaited.has(task.threadId) &&
       this.#hooks.waitsForPerson?.(task.agentId, task.threadId) !== true &&
       this.#hooks.backgroundWorkTracked?.(task) !== true &&
       this.#hooks.neededForUserOrRoutine?.(task) !== true &&
@@ -1376,7 +1377,9 @@ export class AgentTasks implements TaskLanes {
       queue: task.closedAt === null ? this.#mailbox.taskQueue(task.agentId, task.taskId) : [],
       // An answer to an archived thread goes to the agent's own chat, so only an open thread waits.
       awaitedReplies: awaited.flatMap(({ taskId, messageId, recipientAgentId, status }) =>
-        taskId === task.taskId && task.closedAt === null ? [{ messageId, recipientAgentId, status }] : [],
+        (taskId === task.taskId || taskId === task.threadId) && task.closedAt === null
+          ? [{ messageId, recipientAgentId, status }]
+          : [],
       ),
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,

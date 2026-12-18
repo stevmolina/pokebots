@@ -884,13 +884,24 @@ try {
 
   const queued = await start("queued", "HOLD QUEUED", target.id);
   assert.equal((await task(target.id, queued.threadId))?.state, "queued");
-  const closedQueued = await start("closed-queued", "HOLD CLOSED-QUEUED", target.id);
+  const closedQueued = await start("closed-queued", "HOLD CLOSED-QUEUED", target.id, side.id);
+  const pendingWorkers = () =>
+    agents
+      .listTasks(caller.id)
+      .tasks.find((item) => item.id === side.id)
+      ?.awaitedReplies?.map((item) => item.status)
+      .sort();
+  await waitFor("parent turn ended", async () =>
+    (await chat(caller.id, side.id)).activeTurnId === null ? true : undefined,
+  );
+  assert.deepEqual(pendingWorkers(), ["queued", "running"]);
   assert.equal((await task(target.id, closedQueued.threadId))?.state, "queued");
   await call(AGENT_TASKS_ROUTES.close, 200, token, { agentId: target.id, taskId: closedQueued.threadId });
   const closedDelivery = mailbox.launchedTaskDelivery(closedQueued.threadId)?.delivery;
   assert.equal(closedDelivery?.status, "cancelled");
   assert.equal(mailbox.taskIdForDelivery(closedDelivery?.id ?? ""), closedQueued.threadId);
   assert.ok(!(await chat(target.id)).messages.some(({ text }) => text === "HOLD CLOSED-QUEUED"));
+  assert.deepEqual(pendingWorkers(), ["running"]);
   report.checks.queuedCloseIsolated = true;
 
   const saveConversation = database.persistConversationChanges.bind(database);
@@ -935,6 +946,8 @@ try {
   await writeFile(join(root, "release-SECOND"), "");
   const otherResult = await resultIn("RESULT SECOND", side.id);
   assert.equal(otherResult.senderAgentId, target.id);
+  assert.ok(!mailbox.awaitedThreadRequests().some((request) => request.taskId === side.id));
+  report.checks.parentTracksWorkers = true;
   assert.ok(!(await chat(caller.id)).messages.some(({ text }) => text === "RESULT SECOND"));
   assert.ok(!(await chat(target.id)).messages.some(({ text }) => text.includes("HOLD SECOND")));
   report.checks.exactArchivedSideChat = side.id;

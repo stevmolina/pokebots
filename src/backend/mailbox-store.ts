@@ -1107,18 +1107,26 @@ export class MailboxStore {
       if (!isOneOf(AGENT_TASK_AWAITED_STATES, delivery.status)) return [];
       messages ??= this.#messagesById();
       const message = messages.get(delivery.messageId);
-      if (!message?.senderTaskId || message.sender.kind !== "agent" || message.expectsReply === false) return [];
-      answered ??= new Set(
-        this.#state.messages.flatMap((answer) =>
-          isAnswer(answer) ? [`${answer.replyToMessageId}:${answer.sender.agentId}`] : [],
-        ),
-      );
-      if (answered.has(`${message.id}:${delivery.recipientAgentId}`)) return [];
+      if (message?.sender.kind !== "agent") return [];
+      // A launched worker posts its result directly to the parent thread. It has no
+      // regular reply, so its active delivery alone tells us the parent is waiting.
+      const parent = message.agentTaskRequest?.threadId;
+      const taskId = parent ?? message.senderTaskId;
+      if (!taskId) return [];
+      if (!parent) {
+        if (message.expectsReply === false) return [];
+        answered ??= new Set(
+          this.#state.messages.flatMap((answer) =>
+            isAnswer(answer) ? [`${answer.replyToMessageId}:${answer.sender.agentId}`] : [],
+          ),
+        );
+        if (answered.has(`${message.id}:${delivery.recipientAgentId}`)) return [];
+      }
       return [
         {
           deliveryId: delivery.id,
           senderAgentId: message.sender.agentId,
-          taskId: message.senderTaskId,
+          taskId,
           messageId: message.id,
           recipientAgentId: delivery.recipientAgentId,
           status: delivery.status,
