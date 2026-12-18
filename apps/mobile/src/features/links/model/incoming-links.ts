@@ -106,11 +106,23 @@ export function pendingSignInLinkId(): string | undefined {
 }
 
 /**
- * Other apps open a bare `openbot://` only to bring OpenBot back. In a running app, the route `/` resets
- * the navigation and mounts the server connections again, so the running app stays where it is.
+ * A bare `openbot://` or `pokebots://` only brings the app forward. Expo Router passes that raw URL
+ * to `redirectSystemPath` on a cold start and again when the system resumes the app. With the
+ * TestFlight scheme `pokebots`, `Linking.createURL("/")` is `pokebots:///`. In a running app, the
+ * route `/` resets the navigation and mounts the server connections again, so the running app stays
+ * where it is.
  */
+const BARE_APP_LAUNCH_URLS = new Set([
+  "openbot:",
+  "openbot://",
+  "openbot:///",
+  "pokebots:",
+  "pokebots://",
+  "pokebots:///",
+]);
+
 export function redirectIncomingLink(path: string, initial: boolean): string | null {
-  if (path === "openbot://" || path === "openbot:///" || path === "openbot:") return initial ? "/" : null;
+  if (BARE_APP_LAUNCH_URLS.has(path)) return initial ? "/" : null;
   // Expo Go and ordinary internal routes retain Expo Router's normal behavior.
   if (/^exps?:\/\//u.test(path)) return path;
   if (path.startsWith("/") && !path.startsWith("//")) {
