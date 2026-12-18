@@ -1,4 +1,4 @@
-import { buttonVariants, Check, DropdownMenu, Laptop, Server } from "@pokebots/ui";
+import { Button, buttonVariants, Check, DropdownMenu, Laptop, Server } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { For, Show } from "solid-js";
 
@@ -148,7 +148,9 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
           </DropdownMenu.Trigger>
           <Show when={suggestion()}>
             {(suggested) => (
-              <button
+              <Button
+                variant="ghost"
+                size="xs"
                 type="button"
                 class="composer-run-on-suggest"
                 disabled={props.busy}
@@ -166,7 +168,7 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                   machine: label(suggested().machine),
                   target: label(suggested().target),
                 })}
-              </button>
+              </Button>
             )}
           </Show>
           <DropdownMenu.Portal>
