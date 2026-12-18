@@ -99,7 +99,9 @@ function renderChatSidebar(
   const onOpenThread = vi.fn();
   const loadThreads = vi.fn();
   const onNewThread = vi.fn();
+  const preview = vi.fn(async () => [{ mine: false, text: "Ready for review" }]);
   const agentThreads: SidebarAgentThreads = {
+    preview,
     threads: (agentId) => (agentId === "builder" ? threads : []),
     openId: () => notices?.selectedSession,
     load: loadThreads,
@@ -176,7 +178,7 @@ function renderChatSidebar(
     );
   });
 
-  return { onSelectAgent, onOpenThread, loadThreads, onNewThread };
+  return { onSelectAgent, onOpenThread, loadThreads, onNewThread, preview };
 }
 
 afterEach(() => {
@@ -185,6 +187,28 @@ afterEach(() => {
 });
 
 describe("SidebarChat bot session preview card", () => {
+  it("previews only after a sustained hover and opens only on request", async () => {
+    vi.useFakeTimers();
+    const { preview, onOpenThread } = renderChatSidebar();
+    fireEvent.pointerEnter(screen.getByRole("button", { name: /Building the sidebar update/i }));
+    await vi.advanceTimersByTimeAsync(THREAD_CARD_OPEN_DELAY);
+    const row = screen.getByRole("button", { name: /Sidebar compact toggle/i }).closest("li");
+    if (!row) throw new Error("Missing session");
+    fireEvent.pointerEnter(row);
+    await vi.advanceTimersByTimeAsync(179);
+    expect(preview).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(row);
+    await vi.advanceTimersByTimeAsync(30);
+    expect(preview).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(row);
+    await vi.advanceTimersByTimeAsync(180);
+    expect(preview).toHaveBeenCalledWith("builder", "t-1");
+    expect(screen.getByText("Ready for review")).toBeTruthy();
+    expect(onOpenThread).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Open thread/i }));
+    expect(onOpenThread).toHaveBeenCalledWith("builder", "t-1");
+  });
+
   it("opens the hover preview card after THREAD_CARD_OPEN_DELAY (250ms)", async () => {
     vi.useFakeTimers();
     renderChatSidebar();

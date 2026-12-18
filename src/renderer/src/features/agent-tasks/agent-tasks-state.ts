@@ -1241,6 +1241,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     repliable,
     sendingToTask: (taskId: string): boolean => taskSends().has(taskId),
     snapshot: (agentId: string): AgentTasksSnapshot | undefined => lists.snapshots[agentId],
+    taskMessages,
     conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
     /** The thread has messages before the loaded ones, and whether it reads them now. Undefined while it is not known. */
     olderMessages: (taskId: string): { loading: boolean } | undefined => {

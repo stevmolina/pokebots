@@ -23,15 +23,32 @@ import {
   threadIsLive,
 } from "./sidebar-thread-list";
 import type { SidebarAgentThreads as SidebarAgentThreadsModel } from "./sidebar-types";
+import { ThreadPreviewCard } from "./ThreadPreviewCard";
 
 /** Time to move the pointer from the row into the card before it closes. */
 const CARD_CLOSE_DELAY = 220;
 
 /** One thread under the agent row: state icon, title, time. */
-function ThreadRow(props: { thread: ThreadItem; current: boolean; index: number; onOpen: () => void }) {
+function ThreadRow(props: {
+  agentId: string;
+  model: SidebarAgentThreadsModel;
+  thread: ThreadItem;
+  current: boolean;
+  index: number;
+  onOpen: () => void;
+}) {
   const { format } = useText();
   return (
-    <li class="sidebar-thread-item" style={{ "--sidebar-thread-index": props.index }}>
+    <ThreadPreviewCard
+      agentId={props.agentId}
+      model={props.model}
+      taskId={props.thread.id}
+      title={props.thread.title}
+      updatedAt={props.thread.updatedAt}
+      onOpen={props.onOpen}
+      class="sidebar-thread-item"
+      style={{ "--sidebar-thread-index": props.index }}
+    >
       <Button
         variant="ghost"
         class="sidebar-thread-row"
@@ -45,7 +62,7 @@ function ThreadRow(props: { thread: ThreadItem; current: boolean; index: number;
         <ThreadStatusText status={props.thread.status} unread={props.thread.unread} />
         <span class="sidebar-thread-time">{sidebarMessageTime(props.thread.updatedAt, format)}</span>
       </Button>
-    </li>
+    </ThreadPreviewCard>
   );
 }
 
@@ -79,6 +96,8 @@ function InlineThreads(props: {
           <For each={shown()} keyed={(thread) => thread.id}>
             {(thread, index) => (
               <ThreadRow
+                agentId={props.agentId}
+                model={props.model}
                 thread={thread()}
                 current={props.model.openId(props.agentId) === thread().id}
                 index={index()}
@@ -189,7 +208,15 @@ function SessionTree(props: {
           {(thread) => {
             const current = () => props.model.openId(props.agentId) === thread().id;
             return (
-              <li data-child={thread().stem ? "" : undefined}>
+              <ThreadPreviewCard
+                agentId={props.agentId}
+                model={props.model}
+                taskId={thread().id}
+                title={thread().title}
+                updatedAt={thread().updatedAt}
+                child={!!thread().stem}
+                onOpen={() => props.model.onOpen(props.agentId, thread().id)}
+              >
                 <Button
                   variant="ghost"
                   class="sidebar-tree-session"
@@ -200,7 +227,7 @@ function SessionTree(props: {
                 >
                   <SessionContent thread={thread()} current={current()} parent={parents().has(thread().id)} />
                 </Button>
-              </li>
+              </ThreadPreviewCard>
             );
           }}
         </For>
@@ -309,7 +336,16 @@ function ThreadCard(props: {
             </Show>
             <For each={shown()} keyed={(thread) => thread.id}>
               {(thread) => (
-                <li>
+                <ThreadPreviewCard
+                  agentId={props.agentId}
+                  model={props.model}
+                  taskId={thread().id}
+                  title={thread().title}
+                  updatedAt={thread().updatedAt}
+                  onKeep={props.onKeep}
+                  onLeave={props.onLeave}
+                  onOpen={() => pick(() => props.model.onOpen(props.agentId, thread().id))}
+                >
                   <Button
                     variant="ghost"
                     class="sidebar-threads-card-row"
@@ -323,7 +359,7 @@ function ThreadCard(props: {
                     <ThreadStatusText status={thread().status} unread={thread().unread} />
                     <span class="sidebar-threads-card-time">{sidebarMessageTime(thread().updatedAt, format)}</span>
                   </Button>
-                </li>
+                </ThreadPreviewCard>
               )}
             </For>
           </ul>

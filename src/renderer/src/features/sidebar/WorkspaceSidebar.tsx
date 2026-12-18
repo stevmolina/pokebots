@@ -390,6 +390,7 @@ export function WorkspaceSidebar(props: {
           },
         ).sort(compareThreadItems);
       },
+      preview: (id, taskId) => (other(id) ? undefined : own?.preview?.(id, taskId)),
       openId: (id) => own?.openId(id),
       load: (id) => {
         if (!other(id)) own?.load(id);
