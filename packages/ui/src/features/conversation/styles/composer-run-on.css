@@ -12,10 +12,11 @@
   display: block;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: min(16rem, 100%);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: min(24rem, 100%);
+  height: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: var(--openbot-leading-sm);
   color: var(--openbot-text-muted);
   text-align: start;
 }
