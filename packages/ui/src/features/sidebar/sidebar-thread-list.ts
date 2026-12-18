@@ -10,6 +10,7 @@
  * The thread open on screen stays in a cut list even when it is older than the threads shown.
  */
 
+import { nestedBranches } from "../conversation/threads/thread-items";
 import { MAIN_THREAD_ID, type ThreadItem } from "../conversation/threads/thread-types";
 
 /** The rows of each part of the list before the "Show N more" pill. */
@@ -89,16 +90,33 @@ export function sidebarBotRowClick(input: {
 }
 
 /** The sessions of a bot of the tree that show in place: none when hidden, else the newest few or all. */
-export function sidebarTreeSessions(input: { threads: readonly ThreadItem[]; open: boolean; showAll: boolean }): {
+export function sidebarTreeSessions(input: {
+  openId?: string | undefined;
+  threads: readonly ThreadItem[];
+  open: boolean;
+  showAll: boolean;
+}): {
   shown: ThreadItem[];
   hidden: number;
   pill: boolean;
 } {
   if (!input.open) return { shown: [], hidden: 0, pill: false };
   const sorted = input.threads.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  if (input.showAll) return { shown: sorted, hidden: 0, pill: sorted.length > THREAD_LIST_LIMIT };
-  const shown = sorted.slice(0, THREAD_LIST_LIMIT);
-  return { shown, hidden: sorted.length - shown.length, pill: sorted.length > THREAD_LIST_LIMIT };
+  const items = new Map(sorted.map((item) => [item.id, item]));
+  const visible = new Set(sorted.slice(0, THREAD_LIST_LIMIT));
+  // Keep the selected session and active children with their ancestors, even past the cutoff.
+  for (const item of sorted) {
+    if (item.id === input.openId || (item.parentId && threadIsLive(item))) visible.add(item);
+  }
+  for (const item of visible) {
+    const parent = item.parentId && items.get(item.parentId);
+    if (parent) visible.add(parent);
+  }
+  const shown = nestedBranches(
+    input.showAll ? sorted : sorted.filter((item) => visible.has(item)),
+    (id) => items.get(id)?.parentId,
+  );
+  return { shown, hidden: sorted.length - shown.length, pill: sorted.length > visible.size };
 }
 
 export interface SidebarThreadList {

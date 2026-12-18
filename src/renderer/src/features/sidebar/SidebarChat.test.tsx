@@ -90,6 +90,7 @@ function renderChatSidebar(
   threads: readonly ThreadItem[] = builderThreads,
   withShelves = false,
   notices?: {
+    selectedSession?: string;
     serverUpdate?: { version: string; running: boolean; onOpen: () => void };
     reconnect?: { count: number; name: string; onRetry: () => void };
   },
@@ -100,7 +101,7 @@ function renderChatSidebar(
   const onNewThread = vi.fn();
   const agentThreads: SidebarAgentThreads = {
     threads: (agentId) => (agentId === "builder" ? threads : []),
-    openId: () => undefined,
+    openId: () => notices?.selectedSession,
     load: loadThreads,
     onOpen: onOpenThread,
     onNew: onNewThread,
@@ -221,6 +222,42 @@ describe("SidebarChat session tree in the bot list", () => {
     [...(screen.queryByRole("list", { name: /Builder/i })?.querySelectorAll(".sidebar-tree-title") ?? [])].map(
       (title) => title.textContent,
     );
+
+  it("keeps a working child beside its idle parent and only shows the selected step", async () => {
+    const session = (title: string, minutes: number): ThreadItem => ({
+      id: title,
+      kind: "side",
+      title,
+      updatedAt: new Date(minutes * 60000).toISOString(),
+      status: { kind: "idle" },
+    });
+    const { onOpenThread } = renderChatSidebar(
+      [
+        { ...session("Approval", 6), status: { kind: "waiting", reason: "approval" } },
+        { ...session("Layout", 5), status: { kind: "working" }, progress: "Comparing designs" },
+        { ...session("Sync", 4), status: { kind: "working" }, progress: "Hidden step" },
+        session("Extra", 3),
+        session("Verify", 2),
+        { ...session("Build", 1), parentId: "Verify", status: { kind: "working" } },
+      ],
+      false,
+      { selectedSession: "Layout" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Building the sidebar update/i }));
+    await waitFor(() => expect(sessions()).toContain("Build"));
+    const child = screen.getByRole("button", { name: /^Build.*Working/ });
+    expect(child.closest("li")?.hasAttribute("data-child")).toBe(true);
+    expect(sessions()).toEqual(["Approval", "Layout", "Sync", "Verify", "Build"]);
+    expect(screen.getByRole("button", { name: /Verify.*Idle/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approval.*Needs you/ })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Layout.*Comparing designs.*Working/ }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(screen.queryByText("Hidden step")).toBeNull();
+    expect(screen.getByRole("button", { name: /All threads/ })).toBeTruthy();
+    fireEvent.click(child);
+    expect(onOpenThread).toHaveBeenCalledWith("builder", "Build");
+  });
 
   it("starts collapsed by default with unread state preserved, and expands the three newest sessions on click", async () => {
     await renderFolders();

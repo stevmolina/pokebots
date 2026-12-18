@@ -1047,3 +1047,28 @@ export const FeltBadgeMotion: Story = {
   args: { pinnedItems: [{ kind: "agent", id: "chief" }], activeAgentId: "research" },
   render: (storyArgs) => <SettledArgs>{() => <FeltBadgeTransitions {...storyArgs} />}</SettledArgs>,
 };
+
+/** Sample sessions for the inline tree, including a worker whose parent is idle. */
+export const QuietSessions: Story = {
+  args: {
+    pages: storySidebarPages(),
+    agents: sidebarAgents.filter((agent) => agent.id === "chief"),
+    people: [],
+    directThreads: [],
+    pinnedItems: [],
+    agentThreads: {
+      ...storyAgentThreads(),
+      openId: () => "layouts",
+      threads: () => [
+        storyThread("approval", "Sub-agent progress", 1, { kind: "waiting", reason: "approval" }),
+        { ...storyThread("layouts", "Thread layouts", 2, { kind: "working" }), progress: "Comparing designs" },
+        storyThread("sync", "Multi-device sync", 3, { kind: "working" }),
+        storyThread("verify", "Isletbar verification", 4, { kind: "idle" }),
+        { ...storyThread("build", "Mac build checks", 5, { kind: "working" }), parentId: "verify" },
+        storyThread("eggs", "Pokémon Easter eggs", 6, { kind: "idle" }),
+        storyThread("keys", "Sidebar shortcuts", 7, { kind: "idle" }),
+      ],
+    },
+  },
+  decorators: [(Story) => <div style={{ width: "360px", height: "100vh" }}>{Story()}</div>],
+};
