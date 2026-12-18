@@ -64,7 +64,7 @@ export const Streaming: Story = {
           agent: STORY_AGENTS[1],
           title: "Check broken links",
           since,
-          state: "queued",
+          state: "running",
           onOpen: () => undefined,
         },
       ];

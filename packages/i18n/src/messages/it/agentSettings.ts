@@ -216,9 +216,6 @@ export const messages = {
   "agentSettings.links.computerActive": "In uso",
   "agentSettings.links.computerAsleep": "In sospensione",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": { one: "{count} configurata", other: "{count} configurate" },
-  "agentSettings.links.routinesActive": { one: "{count} attiva", other: "{count} attive" },
-  "agentSettings.links.routinesNone": "Nessuna",
   "agentSettings.runtime.workspaceNote":
     "«Solo workspace» limita le scritture al workspace di questo agente, alla cartella condivisa e alle cartelle temporanee. Lettura e rete restano disponibili.",
   "agentSettings.runtime.workspaceEnforcedCommand": "Un comando che deve scrivere all'esterno te lo chiede prima.",
@@ -248,7 +245,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "L'intero processo di {provider} gira in una sandbox, quindi una scrittura all'esterno non riesce. Disponibile solo su macOS.",
   "agentSettings.tabs.label": "Dettagli agente",
-  "agentSettings.tabs.activity": "Attività",
   "agentSettings.tabs.library": "Libreria",
   "agentSettings.groups.tools": "Strumenti",
   "agentSettings.library.filter.label": "Filtra libreria",

@@ -80,6 +80,7 @@ import { isAgentThreadQueues } from "@pokebots/contracts/team-protocol/agent-thr
 import { isAgentThreadRequests } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { isAgentThreadRuntimes } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { isAgentUsageLimits } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
+import { isAgentWorkers } from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { decodeProviderUseResponse } from "@pokebots/contracts/team-protocol/provider-use-v1";
 
 export const decodeAgentHostSettingsFromHost = guardedDecoder(isAgentHostSettings, "agent host settings response");
@@ -96,6 +97,7 @@ export const decodeRemoteAgentTask = guardedDecoder(isAgentTask, "remote agent t
 export const decodeRemoteAgentThreadBranches = guardedDecoder(isAgentThreadBranchLinks, "remote thread branches");
 export const decodeRemoteAgentThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "remote thread runtimes");
 export const decodeRemoteAgentThreadQueues = guardedDecoder(isAgentThreadQueues, "remote thread queues");
+export const decodeRemoteAgentWorkers = guardedDecoder(isAgentWorkers, "remote workers");
 export const decodeRemoteAgentThreadRequests = guardedDecoder(isAgentThreadRequests, "remote thread requests");
 export const decodeRemoteAgentUsageLimits = guardedDecoder(isAgentUsageLimits, "remote usage limits");
 export const decodeRemoteTaskConversation = guardedDecoder(isConversationSnapshot, "remote task conversation");

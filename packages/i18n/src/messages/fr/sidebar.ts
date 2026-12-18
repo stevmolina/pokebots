@@ -131,6 +131,8 @@ export const messages = {
   "sidebar.threads.show": "Afficher les fils",
   "sidebar.threads.hide": "Masquer les fils",
   "sidebar.threads.more": { one: "Afficher {count} de plus", other: "Afficher {count} de plus" },
+  "sidebar.threads.viewAll": { one: "Voir les {count} fils", other: "Voir les {count} fils" },
+  "sidebar.threads.search": { one: "Rechercher dans {count} fils", other: "Rechercher dans {count} fils" },
   "sidebar.threads.less": "Afficher moins",
   "sidebar.channelMenu.label": "Actions du canal",
   "sidebar.channelMenu.edit": "Modifier le canal",

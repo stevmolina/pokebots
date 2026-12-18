@@ -193,8 +193,8 @@ function fromTeammate(message: AgentMessage): boolean {
 
 /**
  * Moves the messages of each run's turn to just after the run's row, so they open and close with the
- * run. The row of a run with messages sets `expanded`. A run that is not finished, and a run that
- * reported something, starts open. A finished quiet run, which has only quiet answers, starts closed.
+ * run. The row of a run with messages sets `expanded`. A success starts closed. Failures and unfinished runs
+ * start open. Other finished runs open only for a non-quiet answer.
  * A message of a run with no drawn row stays where it is.
  */
 export function placeRoutineRunTurns(
@@ -218,6 +218,8 @@ export function placeRoutineRunTurns(
 }
 
 function routineRunOpenByDefault(marker: RoutineRunMarker, messages: readonly AgentMessage[]): boolean {
+  if (marker.status === "succeeded") return false;
+  if (marker.status === "failed") return true;
   if (marker.status === "queued" || marker.status === "running" || marker.status === "needs-attention") return true;
   return messages.some((message) => message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE);
 }

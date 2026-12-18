@@ -215,9 +215,6 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.links.computerActive": "In use",
   "agentSettings.links.computerAsleep": "Asleep",
   "agentSettings.links.computerOffline": "Offline",
-  "agentSettings.links.routinesCount": { one: "{count} configured", other: "{count} configured" },
-  "agentSettings.links.routinesActive": { one: "{count} active", other: "{count} active" },
-  "agentSettings.links.routinesNone": "None",
   "agentSettings.runtime.workspaceNote":
     "Workspace only limits writes to this agent's workspace, the shared folder and the temporary folders. Reads and network stay available.",
   "agentSettings.runtime.workspaceEnforcedCommand": "A command that must write outside asks you first.",
@@ -247,7 +244,6 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "The whole {provider} process runs in a sandbox, so a write outside fails. Available on macOS only.",
   "agentSettings.tabs.label": "Agent details",
-  "agentSettings.tabs.activity": "Activity",
   "agentSettings.tabs.library": "Library",
   "agentSettings.groups.tools": "Tools",
   "agentSettings.library.filter.label": "Filter library",

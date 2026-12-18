@@ -64,6 +64,7 @@ import { AGENT_THREAD_REPLIES_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { AGENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-threads-v1";
+import { AGENT_WORKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BRAIN_CONTEXT_CAPABILITY } from "@pokebots/contracts/team-protocol/brain-context-v1";
@@ -403,6 +404,7 @@ import {
 } from "./team-api/route-agent-threads";
 import { routeAgentUsageLimit } from "./team-api/route-agent-usage-limit";
 import { routeAgentWaits } from "./team-api/route-agent-waits";
+import { routeAgentWorkers } from "./team-api/route-agent-workers";
 import { routeAgents } from "./team-api/route-agents";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
@@ -1532,6 +1534,7 @@ export class TeamApiServer {
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentThreadQueue(context, this.#options.agentTasks, this.#options.agents, hidden)) === "handled")
         return;
+      if ((await routeAgentWorkers(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRequests(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentUsageLimit(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentPendingRuntime(context, this.#options.agents, hidden)) === "handled") return;
@@ -3149,6 +3152,7 @@ export class TeamApiServer {
         if (capability === AGENT_TASKS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_WORKERS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         // The queue list uses the agent operations, which every host has.
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;

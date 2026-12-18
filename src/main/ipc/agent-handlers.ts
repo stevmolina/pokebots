@@ -160,6 +160,11 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-waits-v1";
+import {
+  AGENT_WORKERS_CAPABILITY,
+  AGENT_WORKERS_ROUTES,
+  withAgentWorkers,
+} from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import {
@@ -241,6 +246,7 @@ import {
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
   decodeRemoteAgentThreadRuntimes,
+  decodeRemoteAgentWorkers,
   decodeRemoteTaskConversation,
   decodeRemoteTaskPage,
   decodeRemoteTaskReadState,
@@ -1472,6 +1478,15 @@ export function agentIpcHandlers({
                   init,
                 );
                 snapshot = withAgentThreadBranches(snapshot, links.branches);
+              }
+              if (
+                remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY) &&
+                snapshot.tasks.some((task) => task.activeTurnId && task.origin === "agent")
+              ) {
+                snapshot = withAgentWorkers(
+                  snapshot,
+                  yield* remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init),
+                );
               }
               if (requested) {
                 const requests = yield* remoteServers.request(

@@ -729,17 +729,16 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const fullName = triggerModelName();
     const model = splitServiceName(props.provider, fullName).name;
     const name = !field() && activeProvider() === "opencode" && model.trim() ? model : fullName;
-    const prefix = `${railName(activeProvider(), t)} `;
-    // The composer chip is short: the mark names the provider, so "Claude Opus 5.5" reads "Opus 5.5".
-    return !field() && (composer() || triggerAccount()) && name.startsWith(prefix)
-      ? name.slice(prefix.length) || name
-      : name;
+    const provider = railName(activeProvider(), t);
+    if (composer()) return composerModelName(shortModelName(name, provider));
+    return !field() && triggerAccount() ? shortModelName(name, provider) : name;
   };
   /** True while the agent's provider pools its accounts and the agent is not on an API key. */
   const triggerPool = () =>
     props.foreignProvider === undefined && railPool(props.provider) !== null && currentAccount() === null;
   const triggerSummary = () =>
     [
+      composer() ? railName(activeProvider(), t) : null,
       triggerModelName(),
       triggerEffort(),
       triggerSpeedName(),
@@ -1603,7 +1602,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               ? t("provider.picker.updateToUse", { name: foreignProviderName() ?? "" })
               : props.disabled
                 ? props.disabledReason
-                : `${railName(activeProvider(), t)} · ${triggerSummary()}`
+                : composer()
+                  ? triggerSummary()
+                  : `${railName(activeProvider(), t)} · ${triggerSummary()}`
           }
           onKeyDown={(event: KeyboardEvent) => {
             // The composer chip opens upward, so the arrow that points at the panel opens it too.
@@ -1635,38 +1636,38 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               }}
             </For>
             <SwapLabel class="provider-model-trigger-name" text={triggerShownName()} motion={TRIGGER_SWAP} />
-            <Show when={triggerEffort()}>
-              {(effort) => (
-                <span class="provider-model-trigger-effort">
-                  <SwapLabel text={effort()} motion={TRIGGER_SWAP} />
-                </span>
-              )}
-            </Show>
-            <Show when={triggerSpeedName()}>
-              {(name) => (
+            <Show when={!composer()}>
+              <Show when={triggerEffort()}>
+                {(effort) => (
+                  <span class="provider-model-trigger-effort">
+                    <SwapLabel text={effort()} motion={TRIGGER_SWAP} />
+                  </span>
+                )}
+              </Show>
+              <Show when={triggerSpeedName()}>
+                {(name) => (
+                  <span class="provider-model-trigger-effort provider-model-trigger-fast">
+                    <Zap aria-hidden="true" />
+                    <SwapLabel text={name()} motion={TRIGGER_SWAP} />
+                  </span>
+                )}
+              </Show>
+              <Show when={triggerAccount()}>
+                {(account) => (
+                  <span class="provider-model-trigger-effort provider-model-trigger-account">
+                    <SwapLabel text={account()} motion={TRIGGER_SWAP} />
+                  </span>
+                )}
+              </Show>
+              <Show when={triggerPool()}>
                 <span class="provider-model-trigger-effort provider-model-trigger-fast">
-                  <Zap aria-hidden="true" />
-                  <SwapLabel text={name()} motion={TRIGGER_SWAP} />
+                  <Layers aria-hidden="true" />
+                  {t("provider.account.poolChip")}
                 </span>
-              )}
-            </Show>
-            <Show when={triggerAccount()}>
-              {(account) => (
-                <span class="provider-model-trigger-effort provider-model-trigger-account">
-                  <SwapLabel text={account()} motion={TRIGGER_SWAP} />
-                </span>
-              )}
-            </Show>
-            <Show when={triggerPool()}>
-              <span class="provider-model-trigger-effort provider-model-trigger-fast">
-                <Layers aria-hidden="true" />
-                {t("provider.account.poolChip")}
-              </span>
+              </Show>
             </Show>
           </span>
-          <Show when={!composer()}>
-            <ChevronDownIcon />
-          </Show>
+          <ChevronDownIcon />
         </Popover.Trigger>
 
         <Show when={composer()} fallback={panel()}>
@@ -1735,6 +1736,11 @@ function displayModelName(name: string | undefined, fallback: string): string {
 function shortModelName(name: string, provider: string): string {
   const prefix = `${provider} `;
   return (name.startsWith(prefix) && name.slice(prefix.length)) || name;
+}
+
+/** Keep a named GPT release compact. Numeric models and unfamiliar names stay identifiable. */
+function composerModelName(name: string): string {
+  return /^GPT-\d+(?:\.\d+)?[ -](Astra|Luna|Terra|Sol)$/i.exec(name)?.[1] ?? name;
 }
 
 interface FixedModelSettings {

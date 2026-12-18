@@ -925,6 +925,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         agent: (agentId) => store.get(agentId),
+        resolveRuntime: (agent, input) =>
+          this.#resolveTaskRuntime(agent, input, true).pipe(
+            Effect.mapError(({ cause }) =>
+              cause instanceof AgentSettingsRefused ? cause.message : sourceText("error.backend.taskStartFailed"),
+            ),
+          ),
+        applyRuntime: (task, runtime) =>
+          this.#applyTaskRuntime(task, runtime, true).pipe(
+            Effect.mapError(({ cause, operation }) =>
+              operation === "validate thread runtime" && cause instanceof Error
+                ? cause.message
+                : sourceText("error.backend.taskStartFailed"),
+            ),
+          ),
         ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
         autoApproves: (agentId) => options.approvalAutomation?.autoApproves(agentId) ?? false,
         appendLaunchResult: (agentId, threadId, originMessageId, result) => {
@@ -7467,32 +7481,47 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return found;
     });
     const current = agentForThread(this.#store.database, agent, task.threadId);
+    const runtime = yield* this.#resolveTaskRuntime(current, input, false);
+    yield* this.#applyTaskRuntime(task, runtime, false);
+  }).bind(this);
+
+  readonly #resolveTaskRuntime = Effect.fn("AgentService.resolveTaskRuntime")(function* (
+    this: AgentService,
+    current: AgentSummary,
+    input: Partial<AgentTaskRuntime>,
+    toolStart: boolean,
+  ): Effect.fn.Return<AgentTaskRuntime, AgentLifecycleFailed> {
     const provider = input.provider ?? current.provider;
     const model = yield* lifecycleStep("validate thread runtime", () => {
       if (provider !== current.provider && !input.model)
-        throw new AgentSettingsRefused(sourceText("error.agent.modelProviderMismatch"));
+        throw new AgentSettingsRefused(
+          toolStart
+            ? "Include a model from list_models when changing provider."
+            : sourceText("error.agent.modelProviderMismatch"),
+        );
       const id = input.model ?? current.model;
       const found =
         this.#endpoints.available().find((option) => option.id === id && option.provider === provider) ??
-        this.#providers.accountModels(provider, current.providerAccountId).find((option) => option.id === id);
+        this.#providers
+          .accountModels(provider, provider === current.provider ? current.providerAccountId : undefined)
+          .find((option) => option.id === id);
       if (!found)
         throw new AgentSettingsRefused(
           modelUnavailableError(id, provider, this.#endpoints.available(), this.#providers.status().providers ?? [])
             .message,
         );
+      if (toolStart && input.reasoningEffort && !found.supportedReasoningEfforts.includes(input.reasoningEffort))
+        throw new AgentSettingsRefused(
+          `Unsupported reasoningEffort for ${id}. Choose from list_models or omit reasoningEffort.`,
+        );
       return found;
     });
     const effort = input.reasoningEffort ?? current.reasoningEffort;
-    yield* this.#applyTaskRuntime(
-      task,
-      {
-        provider,
-        model: model.id,
-        // An effort that the model does not support becomes the model's default.
-        reasoningEffort: model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
-      },
-      false,
-    );
+    return {
+      provider,
+      model: model.id,
+      reasoningEffort: model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
+    };
   }).bind(this);
 
   /**

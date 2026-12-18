@@ -265,23 +265,6 @@ export const messages = {
   "agentSettings.links.computerActive": "قيد الاستخدام",
   "agentSettings.links.computerAsleep": "في وضع السكون",
   "agentSettings.links.computerOffline": "غير متصل",
-  "agentSettings.links.routinesCount": {
-    zero: "لا مهام دورية مضبوطة",
-    one: "مهمة دورية واحدة مضبوطة",
-    two: "مهمتان دوريتان مضبوطتان",
-    few: "{count} مهام دورية مضبوطة",
-    many: "{count} مهمةً دورية مضبوطة",
-    other: "{count} مهمة دورية مضبوطة",
-  },
-  "agentSettings.links.routinesActive": {
-    zero: "{count} نشط",
-    one: "{count} نشط",
-    two: "{count} نشطان",
-    few: "{count} نشطة",
-    many: "{count} نشطًا",
-    other: "{count} نشط",
-  },
-  "agentSettings.links.routinesNone": "لا شيء",
   "agentSettings.runtime.workspaceNote":
     "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة والشبكة متاحتين.",
   "agentSettings.runtime.workspaceEnforcedCommand": "الأمر الذي يجب أن يكتب خارجها يسألك أولًا.",
@@ -309,7 +292,6 @@ export const messages = {
   "agentSettings.runtime.workspaceEnforcedProcess":
     "تعمل عملية {provider} كاملةً في بيئة معزولة، لذا تفشل الكتابة خارجها. متاح على macOS فقط.",
   "agentSettings.tabs.label": "تفاصيل الوكيل",
-  "agentSettings.tabs.activity": "النشاط",
   "agentSettings.tabs.library": "المكتبة",
   "agentSettings.groups.tools": "الأدوات",
   "agentSettings.library.filter.label": "تصفية المكتبة",

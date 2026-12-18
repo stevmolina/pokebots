@@ -128,6 +128,8 @@ export const messages = {
   "sidebar.threads.show": "显示话题",
   "sidebar.threads.hide": "隐藏话题",
   "sidebar.threads.more": { one: "再显示 {count} 个", other: "再显示 {count} 个" },
+  "sidebar.threads.viewAll": { one: "查看全部 {count} 个话题", other: "查看全部 {count} 个话题" },
+  "sidebar.threads.search": { one: "搜索 {count} 个话题", other: "搜索 {count} 个话题" },
   "sidebar.threads.less": "收起",
   "sidebar.channelMenu.label": "频道操作",
   "sidebar.channelMenu.edit": "编辑频道",

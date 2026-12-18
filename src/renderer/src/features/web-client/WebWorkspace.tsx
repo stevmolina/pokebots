@@ -3319,7 +3319,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
+      agent: {
+        id: agent.id,
+        updatedAt: workspace.state.lastMainMessageAt[agent.id] ?? agent.updatedAt ?? agent.time,
+      },
       tasks: current.tasks,
       tabs: current.tabs,
       approvals: workspace.state.approvals,
