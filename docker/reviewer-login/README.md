@@ -23,7 +23,7 @@ who gets an email challenge can sign in to this mailbox with a separate password
 
 ## Check
 
-Run `bun install --frozen-lockfile` here followed by `node inbox.test.mjs`.
+Run `bun install --frozen-lockfile` here followed by `bun run test`.
 The fixtures use a temporary signing key and synthetic addresses. Live checks should verify
 the actual email arrives, anonymous /code returns 401, and signing out invalidates the session.
 

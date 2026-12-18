@@ -1,5 +1,6 @@
 {
   "private": true,
+  "scripts": { "test": "node check-inbox.mjs" },
   "type": "module",
   "dependencies": {
     "mailauth": "8.2.1",
