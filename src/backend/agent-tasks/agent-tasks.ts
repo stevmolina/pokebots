@@ -4,6 +4,8 @@ import { expandAttachmentReferences } from "@pokebots/contracts/attachment-refer
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
+  AGENT_PROVIDERS,
+  AGENT_REASONING_EFFORTS,
   AGENT_TASK_QUEUED_PREVIEW,
   type AgentAccessLevel,
   type AgentEvent,
@@ -68,7 +70,14 @@ export const START_TASK_TOOL = "start_task";
 export const START_AGENT_TASK_TOOL = "start_agent_task";
 export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 
+const threadOptions = {
+  provider: z.enum(AGENT_PROVIDERS).describe("Include model when switching providers.").optional(),
+  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model ID from list_models.").optional(),
+  reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("An effort supported by this model.").optional(),
+};
+
 export const startTaskToolSchema = z.strictObject({
+  ...threadOptions,
   title: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle),
   brief: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
 });
@@ -76,6 +85,7 @@ export const startTaskToolSchema = z.strictObject({
 const identifier = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
 export const startAgentTaskToolSchema = z.strictObject({
+  ...threadOptions,
   brief: startTaskToolSchema.shape.brief,
   agentId: identifier.optional(),
 });
@@ -90,6 +100,8 @@ export interface AgentTasksHooks {
   autoApproves?(agentId: string): boolean;
   /** The task limit of an agent that has no limit of its own on this host. */
   defaultTaskLimit(): number;
+  resolveRuntime?(agent: AgentSummary, input: Partial<AgentTaskRuntime>): Effect.Effect<AgentTaskRuntime, string>;
+  applyRuntime?(task: AgentThreadRecord, runtime: AgentTaskRuntime): Effect.Effect<void, string>;
   /** Why the drain holds the next message of this task, as the drain names it, or null. Read late. */
   hold(agentId: string, taskId: string): string | null;
   /** A message is queued in a task: the queue and the drain take it. */
@@ -911,7 +923,7 @@ export class AgentTasks implements TaskLanes {
     request: AgentTaskRequest,
   ) {
     return yield* this.#starts.withPermit(
-      this.#start(params, { agentId }, { title: taskTitle(input.brief), brief: input.brief }, null, {
+      this.#start(params, { agentId }, { ...input, title: taskTitle(input.brief) }, null, {
         targetId: input.agentId ?? agentId,
         request,
       }),
@@ -1001,7 +1013,7 @@ export class AgentTasks implements TaskLanes {
           }
         : params.arguments,
     );
-    if (!parsed.success) return openBotToolFailure(sourceText("error.backend.taskToolInvalid"));
+    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     // Custom: a side conversation, channel or task can start a task too, so `inExecutionThread` is not checked here.
     return yield* this.#starts.withPermit(
       this.#start(params, caller, parsed.data, coding?.success ? coding.data : null),
@@ -1053,11 +1065,31 @@ export class AgentTasks implements TaskLanes {
     }
     const title = taskTitle(input.title);
     if (!title) return openBotToolFailure(sourceText("error.backend.threadTitleRequired"));
+    let runtime: AgentTaskRuntime | undefined;
+    if (input.provider || input.model || input.reasoningEffort) {
+      const agent = this.#hooks.agent(targetId);
+      if (!agent || !this.#hooks.resolveRuntime || !this.#hooks.applyRuntime)
+        return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
+      const resolved = yield* this.#hooks.resolveRuntime(agent, input).pipe(Effect.result);
+      if (Result.isFailure(resolved)) return openBotToolFailure(resolved.failure);
+      runtime = resolved.success;
+    }
     const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title);
     if (!admitted.ok) return openBotToolFailure(admitted.error);
     const thread = admitted.threads[0];
     if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
     const { task, archived } = thread;
+    if (runtime && this.#hooks.applyRuntime) {
+      const applied = yield* this.#hooks.applyRuntime(task, runtime).pipe(Effect.result);
+      if (Result.isFailure(applied)) {
+        this.discard(task);
+        if (archived.length > 0) {
+          yield* this.#hooks.archived(targetId, archived);
+          this.changed(targetId);
+        }
+        return openBotToolFailure(applied.failure);
+      }
+    }
     const accountComputer = coding ? caller.computer?.() : undefined;
     const context = accountComputer
       ? `job-${createHash("sha256").update(task.taskId).digest("hex").slice(0, 28)}`

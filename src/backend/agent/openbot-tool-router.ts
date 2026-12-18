@@ -3394,7 +3394,7 @@ export class OpenBotToolRouter {
     const requesterIds = this.#turnRequesters(agentId, params.turnId);
     if (params.tool === START_AGENT_TASK_TOOL) {
       const parsed = startAgentTaskToolSchema.safeParse(params.arguments);
-      if (!parsed.success) return openBotToolFailure("Give a non-empty brief and an optional agentId.");
+      if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
       return yield* this.#tasks.launch(params, agentId, parsed.data, {
         threadId,
         turnId: params.turnId,

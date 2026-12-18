@@ -657,13 +657,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Open a side task for long, independent work the user asked for while this chat stays open; the default for a new session. Give a short title and a complete brief, its first message. It has its own context, progress, stop and results. Start it from your chat, a task, a channel or messaging; tasks share the agent task limits.",
+      "Open a side task for long, independent work the user asked for while this chat stays open; the default for a new session. Give a short title and a complete brief, its first message. It has its own context, progress, stop and results. Start it from your chat, a task, a channel or messaging; tasks share the agent task limits. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start independent work the user asked for in a new side thread of an agent on this host (omit agentId for yourself). The thread has no chat history: give a complete brief with the checks and evidence wanted. Returns threadId once queued; OpenBot posts the result in this chat. Continue or end your turn meanwhile.",
+      "Start independent work the user asked for in a new side thread of an agent on this host (omit agentId for yourself). The thread has no chat history: give a complete brief with the checks and evidence wanted. Returns threadId once queued; OpenBot posts the result in this chat. Continue or end your turn meanwhile. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
