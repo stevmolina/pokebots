@@ -461,7 +461,8 @@ export class TeamWebRtcHostPeer {
       return;
     }
     if (!isString(data)) {
-      if (channel === "rpc" || channel === "rpc-bulk" || channel === "events") this.#dispatch(this.#failProtocol(peerId));
+      if (channel === "rpc" || channel === "rpc-bulk" || channel === "events")
+        this.#dispatch(this.#failProtocol(peerId));
       return;
     }
     if (channel === "rpc" || channel === "rpc-bulk") {

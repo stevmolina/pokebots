@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
+import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import {
   encodeTeamCapabilitiesV10,
   TEAM_CURRENT_CAPABILITIES,
@@ -12,19 +13,51 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol/v2";
+import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/webrtc-framing";
 import { createRemoteTeamPeer, type RemoteTeamConnectionUpdate } from "@pokebots/team-client/remote-peer";
 import { isBulkRpcPath, selectRpcChannel } from "@pokebots/team-client/rpc-lanes";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+type ClientSignalFrame =
+  | { type: "hello" }
+  | { type: "offer"; sdp: string }
+  | { type: "ice-candidate"; candidate: string }
+  | { type: "other" };
+
+function parseClientSignalFrame(payload: string): ClientSignalFrame {
+  return readClientSignalFrame(JSON.parse(payload));
+}
+
+function readClientSignalFrame(value: unknown): ClientSignalFrame {
+  if (!isDynamicRecord(value) || !isString(value.type)) return { type: "other" };
+  if (value.type === "hello") return { type: "hello" };
+  if (value.type === "offer" && isString(value.sdp)) return { type: "offer", sdp: value.sdp };
+  if (value.type === "ice-candidate" && isString(value.candidate)) {
+    return { type: "ice-candidate", candidate: value.candidate };
+  }
+  return { type: "other" };
+}
+
+function readHttpRequest(payload: TeamProtocolV2Json): { method: string; path: string } | null {
+  if (!isDynamicRecord(payload) || !isString(payload.method) || !isString(payload.path)) return null;
+  return { method: payload.method, path: payload.path };
+}
+
+function requiredItem<T>(items: readonly T[], label: string): T {
+  const item = items[0];
+  if (item === undefined) throw new Error(label);
+  return item;
+}
 
 class FakeDataChannel {
   binaryType: BinaryType = "arraybuffer";
   bufferedAmount = 0;
   bufferedAmountLowThreshold = 0;
   readyState: RTCDataChannelState = "connecting";
-  onopen: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
-  onmessage: ((this: RTCDataChannel, ev: MessageEvent) => unknown) | null = null;
-  onerror: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
-  onclose: ((this: RTCDataChannel, ev: Event) => unknown) | null = null;
+  onopen: ((this: FakeDataChannel, ev: Event) => unknown) | null = null;
+  onmessage: ((this: FakeDataChannel, ev: MessageEvent) => unknown) | null = null;
+  onerror: ((this: FakeDataChannel, ev: Event) => unknown) | null = null;
+  onclose: ((this: FakeDataChannel, ev: Event) => unknown) | null = null;
   readonly sent: (string | ArrayBuffer)[] = [];
   readonly listeners = new Map<string, Set<() => void>>();
 
@@ -50,19 +83,19 @@ class FakeDataChannel {
 
   open(): void {
     this.readyState = "open";
-    this.onopen?.call(this as never, new Event("open"));
+    this.onopen?.call(this, new Event("open"));
   }
 
   receive(data: string | ArrayBuffer): void {
     queueMicrotask(() => {
-      this.onmessage?.call(this as never, new MessageEvent("message", { data }));
+      this.onmessage?.call(this, new MessageEvent("message", { data }));
     });
   }
 
   close(): void {
     if (this.readyState === "closed") return;
     this.readyState = "closed";
-    this.onclose?.call(this as never, new Event("close"));
+    this.onclose?.call(this, new Event("close"));
   }
 }
 
@@ -77,7 +110,9 @@ class FakePeerConnection {
   readonly channels = new Map<string, FakeDataChannel>();
   readonly addedIceCandidates: RTCIceCandidateInit[] = [];
   readonly setRemoteDescriptions: RTCSessionDescriptionInit[] = [];
-  onicecandidate: ((ev: RTCPeerConnectionIceEvent) => void) | null = null;
+  onicecandidate:
+    | ((ev: { candidate: { candidate: string; sdpMid: string; sdpMLineIndex: number } | null }) => void)
+    | null = null;
   ondatachannel: ((ev: RTCDataChannelEvent) => void) | null = null;
   onicegatheringstatechange: (() => void) | null = null;
   oniceconnectionstatechange: (() => void) | null = null;
@@ -88,10 +123,10 @@ class FakePeerConnection {
     FakePeerConnection.instances.push(this);
   }
 
-  createDataChannel(label: string): RTCDataChannel {
+  createDataChannel(label: string): FakeDataChannel {
     const channel = new FakeDataChannel(label);
     this.channels.set(label, channel);
-    return channel as never;
+    return channel;
   }
 
   async createOffer(): Promise<RTCSessionDescriptionInit> {
@@ -109,7 +144,11 @@ class FakePeerConnection {
   }
 
   async setLocalDescription(description: RTCSessionDescriptionInit): Promise<void> {
-    this.localDescription = { type: description.type ?? "offer", sdp: description.sdp ?? "", toJSON: () => description };
+    this.localDescription = {
+      type: description.type ?? "offer",
+      sdp: description.sdp ?? "",
+      toJSON: () => description,
+    };
   }
 
   async setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
@@ -127,15 +166,15 @@ class FakePeerConnection {
 
   setConfiguration(): void {}
   restartIce(): void {}
-  async getStats(): Promise<RTCStatsReport> {
-    return new Map() as never;
+  async getStats(): Promise<Map<string, never>> {
+    return new Map<string, never>();
   }
   close(): void {
     this.connectionState = "closed";
   }
 
   emitCandidate(candidate: string): void {
-    this.onicecandidate?.({ candidate: { candidate, sdpMid: "0", sdpMLineIndex: 0 } } as never);
+    this.onicecandidate?.({ candidate: { candidate, sdpMid: "0", sdpMLineIndex: 0 } });
   }
 
   markConnected(): void {
@@ -151,13 +190,13 @@ class FakeWebSocket {
   static readonly CLOSING = 2;
   static readonly CLOSED = 3;
   static instances: FakeWebSocket[] = [];
-  static onInstanceSend: ((ws: FakeWebSocket, message: Record<string, unknown>) => void) | null = null;
+  static onInstanceSend: ((ws: FakeWebSocket, message: ClientSignalFrame) => void) | null = null;
   readyState = FakeWebSocket.CONNECTING;
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: ((ev: { code: number }) => void) | null = null;
-  readonly sent: Record<string, unknown>[] = [];
+  readonly sent: ClientSignalFrame[] = [];
 
   constructor(readonly url: string) {
     FakeWebSocket.instances.push(this);
@@ -168,7 +207,7 @@ class FakeWebSocket {
   }
 
   send(payload: string): void {
-    const parsed = JSON.parse(payload) as Record<string, unknown>;
+    const parsed = parseClientSignalFrame(payload);
     this.sent.push(parsed);
     FakeWebSocket.onInstanceSend?.(this, parsed);
   }
@@ -335,17 +374,17 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
             ticket,
           }),
           endSession: async () => undefined,
-          onConnectionUpdate: (update) => {
+          onConnectionUpdate: async (update) => {
             updates.push(update);
           },
-          onTeamEvent: () => undefined,
+          onTeamEvent: async () => undefined,
         },
       },
       { iceTransportPolicy: options.iceTransportPolicy ?? "all" },
     );
 
     let nextCmd = 1;
-    const request = (method: string, path: string, body: null | Record<string, unknown> = null) =>
+    const request = (method: string, path: string, body: TeamProtocolV2Json = null) =>
       peer.execute({ id: `cmd-${nextCmd++}`, type: "request", method, path, body });
 
     let clientFingerprint = "";
@@ -359,7 +398,7 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
           iceServers: [{ urls: "turns:turn.example.invalid:5349" }],
         });
       } else if (msg.type === "offer") {
-        const sdpText = String(msg.sdp);
+        const sdpText = msg.sdp;
         const match = /^a=fingerprint:sha-256\s+([^\r\n]+)$/imu.exec(sdpText);
         clientFingerprint = (match?.[1] ?? "").trim().toUpperCase();
         socket.deliver({
@@ -399,10 +438,11 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
         Boolean(FakePeerConnection.instances[0]?.localDescription) &&
         Boolean(FakePeerConnection.instances[0]?.remoteDescription),
     );
-    const ws = FakeWebSocket.instances[0] as FakeWebSocket;
-    const pc = FakePeerConnection.instances[0] as FakePeerConnection;
-    const rpcChannel = pc.channels.get(TEAM_PROTOCOL_V2_CHANNELS.rpc) as FakeDataChannel;
-    const bulkChannel = pc.channels.get(RPC_BULK_CHANNEL) as FakeDataChannel;
+    const ws = requiredItem(FakeWebSocket.instances, "Missing signal socket.");
+    const pc = requiredItem(FakePeerConnection.instances, "Missing peer connection.");
+    const rpcChannel = pc.channels.get(TEAM_PROTOCOL_V2_CHANNELS.rpc);
+    const bulkChannel = pc.channels.get(RPC_BULK_CHANNEL);
+    if (!rpcChannel || !bulkChannel) throw new Error("RPC channels were not opened.");
 
     const handleClientRpc = (channelName: "rpc" | "rpc-bulk", raw: string | ArrayBuffer) => {
       if (typeof raw !== "string") return;
@@ -452,7 +492,8 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
       }
       const rpc = decodeTeamProtocolV2RpcFrame(raw);
       if (rpc.type !== "request" || rpc.operation !== "http.request") return;
-      const payload = rpc.payload as { method: string; path: string };
+      const payload = readHttpRequest(rpc.payload);
+      if (!payload) return;
       rpcFrames.push({ channel: channelName, method: payload.method, path: payload.path, requestId: rpc.requestId });
 
       if (payload.path === "/v1/compatibility") {
@@ -527,7 +568,7 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
 
     const ctx = await connectMockPeer({
       hostCapabilities: TEAM_CURRENT_CAPABILITIES,
-      autoRespond: (channelName, requestId, _method, _path, send) => {
+      autoRespond: (channelName, requestId, _method, _path, _send) => {
         if (closeBulkInFlight && channelName === "rpc-bulk") {
           closeBulkInFlight = false;
           // Simulate rpc-bulk dropping before answering; client should keep the peer online and retry on rpc.
@@ -596,9 +637,10 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
 
     // Offer SDP sent over Signal in relay mode stripped host & srflx lines.
     const sentOffer = ctx.ws.sent.find((msg) => msg.type === "offer");
-    expect(String(sentOffer?.sdp)).not.toContain("192.168.0.168");
-    expect(String(sentOffer?.sdp)).not.toContain("198.51.100.9");
-    expect(String(sentOffer?.sdp)).toContain("203.0.113.5");
+    const offerSdp = sentOffer?.type === "offer" ? sentOffer.sdp : "";
+    expect(offerSdp).not.toContain("192.168.0.168");
+    expect(offerSdp).not.toContain("198.51.100.9");
+    expect(offerSdp).toContain("203.0.113.5");
 
     // Incoming answer SDP in relay mode stripped private LAN host candidate.
     expect(String(ctx.pc.setRemoteDescriptions[0]?.sdp)).not.toContain("192.168.0.168");
@@ -609,8 +651,10 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
     ctx.pc.emitCandidate("candidate:1 1 udp 2122260223 192.168.0.168 50000 typ host");
     ctx.pc.emitCandidate("candidate:2 1 udp 2122260223 100.106.73.86 50001 typ host");
     ctx.pc.emitCandidate("candidate:3 1 udp 41885439 203.0.113.5 50002 typ relay");
-    expect(ctx.ws.sent.filter((m) => m.type === "ice-candidate")).toHaveLength(1);
-    expect(String(ctx.ws.sent.find((m) => m.type === "ice-candidate")?.candidate)).toContain("203.0.113.5");
+    const sentCandidates = ctx.ws.sent.filter((frame) => frame.type === "ice-candidate");
+    expect(sentCandidates).toHaveLength(1);
+    const sentCandidate = sentCandidates[0]?.type === "ice-candidate" ? sentCandidates[0].candidate : "";
+    expect(sentCandidate).toContain("203.0.113.5");
 
     // Incoming coturn-denied candidates never reach addIceCandidate.
     const addedBefore = ctx.pc.addedIceCandidates.length;

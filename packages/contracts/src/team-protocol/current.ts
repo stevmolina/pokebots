@@ -195,7 +195,6 @@ import { REMOTE_COMPUTER_TERMINAL_CAPABILITY } from "./remote-computer-terminal-
 import { REMOTE_COMPUTER_USE_CAPABILITY } from "./remote-computer-use-v1";
 import { ROOMS_LISTENING_CAPABILITY } from "./rooms-listening-v1";
 import { ROOMS_CAPABILITY } from "./rooms-v1";
-import { RPC_BULK_CAPABILITY } from "./rpc-bulk-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CAPABILITY } from "./routine-flows-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "./routine-pause-reasons-v1";
@@ -206,6 +205,7 @@ import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "./routine-results-whatsapp-
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
+import { RPC_BULK_CAPABILITY } from "./rpc-bulk-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
 import { SESSION_RUNNER_CAPABILITY } from "./session-runner-v1";
@@ -476,7 +476,6 @@ export {
   PROVIDER_SIGN_OUT_CAPABILITY,
   PROVIDER_USAGE_RESET_CAPABILITY,
   PROVIDER_USE_CAPABILITY,
-  RPC_BULK_CAPABILITY,
   PROVIDERS_ADMIN_CAPABILITY,
   PROVIDERS_RUNTIMES_V2_CAPABILITY,
   PROVIDERS_SIGN_IN_V3_CAPABILITY,
@@ -497,6 +496,7 @@ export {
   ROUTINE_RESULTS_CAPABILITY,
   ROUTINE_RUN_PLACE_CAPABILITY,
   ROUTINES_ONCE_CAPABILITY,
+  RPC_BULK_CAPABILITY,
   SERVER_AUDIT_CAPABILITY,
   SERVER_SAFE_MODE_CAPABILITY,
   SETTING_LINK_MARKERS_CAPABILITY,

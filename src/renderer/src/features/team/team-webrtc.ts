@@ -589,11 +589,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         version: SIGNAL_PROTOCOL_VERSION,
         connectionId: state.connectionId,
         channel: "team",
-        sdp: filterOutgoingSdpCandidates(
-          requiredDescriptionSdp(offer),
-          state.iceTransportPolicy,
-          state.privateNetwork,
-        ),
+        sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(offer), state.iceTransportPolicy, state.privateNetwork),
       });
     }
     return;
@@ -722,11 +718,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       connectionId: message.connectionId,
       channel: "team",
       // An answer after gathering, such as on an ICE restart, can already hold candidates.
-      sdp: filterOutgoingSdpCandidates(
-        requiredDescriptionSdp(answer),
-        state.iceTransportPolicy,
-        state.privateNetwork,
-      ),
+      sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(answer), state.iceTransportPolicy, state.privateNetwork),
     });
   } else if (message.type === "answer") {
     const previousFingerprint = sdpFingerprint(state.peerConnection?.remoteDescription?.sdp);
@@ -1028,11 +1020,7 @@ async function restartIce(state: PeerState): Promise<void> {
     version: SIGNAL_PROTOCOL_VERSION,
     connectionId: state.connectionId,
     channel: "team",
-    sdp: filterOutgoingSdpCandidates(
-      requiredDescriptionSdp(offer),
-      state.iceTransportPolicy,
-      state.privateNetwork,
-    ),
+    sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(offer), state.iceTransportPolicy, state.privateNetwork),
   });
 }
 

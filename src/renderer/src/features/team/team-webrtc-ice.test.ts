@@ -6,17 +6,13 @@ import {
   isPrivateNetworkAddress as isPackagePrivateNetworkAddress,
   isPrivateNetworkCandidate as isPackagePrivateNetworkCandidate,
   isRelayForbiddenAddress,
-  parseIceCandidate,
   privateNetworkSdp as packagePrivateNetworkSdp,
+  parseIceCandidate,
   shouldAllowIncomingIceCandidate,
   shouldAllowOutgoingIceCandidate,
 } from "@pokebots/team-client/ice-candidates";
 import { describe, expect, it } from "vitest";
-import {
-  isPrivateNetworkAddress,
-  isPrivateNetworkCandidate,
-  privateNetworkSdp,
-} from "./team-webrtc-private-network";
+import { isPrivateNetworkAddress, isPrivateNetworkCandidate, privateNetworkSdp } from "./team-webrtc-private-network";
 
 const candidate = (address: string, type: "host" | "srflx" | "prflx" | "relay" = "host", port = 50000): string =>
   `candidate:1 1 udp 2122260223 ${address} ${port} typ ${type}`;

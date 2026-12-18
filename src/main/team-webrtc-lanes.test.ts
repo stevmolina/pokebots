@@ -68,10 +68,7 @@ class FakeBridge extends TeamWebRtcBridge {
 
   override readonly prepareSignal = Effect.fn("FakeBridge.prepareSignal")(() => Effect.void);
 
-  override readonly connect = Effect.fn("FakeBridge.connect")(function* (
-    this: FakeBridge,
-    input: { peerId: string },
-  ) {
+  override readonly connect = Effect.fn("FakeBridge.connect")(function* (this: FakeBridge, input: { peerId: string }) {
     yield* Effect.sync(() => {
       queueMicrotask(() => {
         this.emit("signalOpen", input.peerId);
