@@ -7,7 +7,8 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { sendThreadSettlement } from "@/features/workspace/model/thread-settlement";
+import { sendThreadSettlement, useThreadStatus } from "@/features/workspace/model/thread-settlement";
+import { inDone } from "@/features/workspace/model/thread-status";
 
 const NO_READS: ReadonlyMap<string, AgentTaskReadState> = new Map();
 
@@ -188,34 +189,8 @@ export function useAllThreadReads(
   });
 }
 
-/**
- * Reads the marks of the open threads of each agent in `agentIds`, for the home list, and gives the
- * unread messages of each agent's threads. Agents without any are left out. The task events and
- * `useMarkThreadRead` keep the counts current.
- */
-export function useAgentThreadUnreadCounts(serverId: string, agentIds: readonly string[]): ReadonlyMap<string, number> {
-  const queryScope = useQueryScope();
-  const workspace = useMobileWorkspaceReader();
-  const enabled = useThreadReadsEnabled(serverId);
-  // The counts become a string first, so a read that changes no count does not change the map.
-  const key = useQueries({
-    queries: agentIds.map((agentId) => threadReadsQuery(queryScope, workspace, serverId, agentId, enabled)),
-    combine: (results) =>
-      JSON.stringify(
-        results.flatMap((result, index) => {
-          const count = (result.data ?? []).reduce((sum, read) => sum + read.unreadCount, 0);
-          return enabled && count > 0 ? [[agentIds[index], count]] : [];
-        }),
-      ),
-  });
-  return useMemo(() => new Map<string, number>(JSON.parse(key)), [key]);
-}
-
-/**
- * The ids of the agents of any server with unread messages in a side thread, for "Done" in All
- * machines. It reads the same marks as the list of one server.
- */
-export function useAllThreadUnreadAgentIds(agents: readonly { id: string; serverId: string }[]): ReadonlySet<string> {
+/** Agents with open side threads in Done. Read marks remain intact for badges and the NEW line. */
+export function useDoneThreadAgentIds(agents: readonly { id: string; serverId: string }[]): ReadonlySet<string> {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabledKey = useMobileWorkspaceSelector((current) =>
@@ -225,6 +200,7 @@ export function useAllThreadUnreadAgentIds(agents: readonly { id: string; server
       .join("\n"),
   );
   const enabled = useMemo(() => new Set(enabledKey.split("\n")), [enabledKey]);
+  const status = useThreadStatus();
   const key = useQueries({
     queries: agents.map((agent) =>
       threadReadsQuery(queryScope, workspace, agent.serverId, agent.id, enabled.has(agent.serverId)),
@@ -233,7 +209,11 @@ export function useAllThreadUnreadAgentIds(agents: readonly { id: string; server
       results
         .flatMap((result, index) => {
           const agent = agents[index];
-          const unread = (result.data ?? []).some((read) => read.unreadCount > 0);
+          const unread =
+            agent &&
+            (result.data ?? []).some((read) =>
+              inDone(status(agent.serverId, agent.id, read.taskId), read.unreadCount > 0),
+            );
           return agent && unread && enabled.has(agent.serverId) ? [agent.id] : [];
         })
         .join("\n"),
@@ -306,6 +286,7 @@ export function useSettleAgents(): (agents: readonly { id: string; serverId: str
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const workspace = useMobileWorkspaceReader();
+  const status = useThreadStatus();
   return useCallback(
     async (agents) => {
       // On a host with `thread-settlement-v1`, the main chat settles for every device of the user.
@@ -316,7 +297,9 @@ export function useSettleAgents(): (agents: readonly { id: string; serverId: str
         settleOnHost(
           serverId,
           agentId,
-          reads.filter((read) => read.unreadCount > 0).map((read) => read.taskId),
+          reads
+            .filter((read) => inDone(status(serverId, agentId, read.taskId), read.unreadCount > 0))
+            .map((read) => read.taskId),
         );
         await Promise.all(
           reads
@@ -343,6 +326,6 @@ export function useSettleAgents(): (agents: readonly { id: string; serverId: str
       const failure = results.find((result) => result.status === "rejected");
       if (failure) throw failure.reason;
     },
-    [queryScope, queryClient, workspace],
+    [queryScope, queryClient, workspace, status],
   );
 }

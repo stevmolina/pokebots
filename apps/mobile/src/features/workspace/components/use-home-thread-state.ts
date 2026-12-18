@@ -2,7 +2,7 @@ import type { AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { useAgentThreadUnreadCounts } from "@/features/chat/components/use-agent-thread-reads";
+import { useDoneThreadAgentIds } from "@/features/chat/components/use-agent-thread-reads";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
@@ -18,9 +18,12 @@ function isOnline(servers: readonly { id: string; state: string }[], serverId: s
  * marks: the read marks of each agent's open threads, so an agent with an unread thread shows as
  * unread, and, when the server comes back, the list of each agent with a thread that ran, so that the
  * agent does not stay at work. The task events keep both current while the server is there. It gives
- * the unread messages of each agent's side threads, for the "Done" lane.
+ * the agents with side threads, for the "Done" lane.
  */
-export function useHomeThreadState(serverId: string, agentIds: readonly string[]): ReadonlyMap<string, number> {
+export function useHomeThreadState(
+  serverId: string,
+  agents: readonly { id: string; serverId: string }[],
+): ReadonlySet<string> {
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const workspace = useMobileWorkspaceReader();
@@ -28,7 +31,7 @@ export function useHomeThreadState(serverId: string, agentIds: readonly string[]
     (current) => isOnline(current.servers, serverId) && current.canUseTasks(serverId),
   );
 
-  const threadUnread = useAgentThreadUnreadCounts(serverId, agentIds);
+  const doneThreads = useDoneThreadAgentIds(agents);
 
   // A running thread can end while the server is away, and the list would show its agent at work.
   useEffect(() => {
@@ -49,5 +52,5 @@ export function useHomeThreadState(serverId: string, agentIds: readonly string[]
     }
   }, [tasksEnabled, serverId, queryScope, queryClient, workspace]);
 
-  return threadUnread;
+  return doneThreads;
 }

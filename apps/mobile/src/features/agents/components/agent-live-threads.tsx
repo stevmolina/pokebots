@@ -28,6 +28,8 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { useThreadStatus } from "@/features/workspace/model/thread-settlement";
+import { inDone } from "@/features/workspace/model/thread-status";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -40,6 +42,7 @@ const STATE_TEXT = {
   working: "mobile.agent.list.threads.state.working",
   queued: "mobile.agent.list.threads.state.queued",
   awaiting: "mobile.agent.list.threads.state.awaiting",
+  reopened: "mobile.agent.list.done.title",
   unread: "mobile.agent.list.threads.state.unread",
 } as const satisfies Record<Exclude<LiveThreadState["kind"], "waiting">, MobileTextKey>;
 
@@ -125,7 +128,8 @@ export const AgentLiveThreads = memo(function AgentLiveThreads({
       retry: false,
       queryFn: () => workspace().loadAgentThreadReads(agentId, serverId),
     }).data ?? NO_READS;
-  const unreadThreads = reads.some((read) => read.unreadCount > 0);
+  const status = useThreadStatus();
+  const unreadThreads = reads.some((read) => inDone(status(serverId, agentId, read.taskId), read.unreadCount > 0));
   const tasks =
     useQuery({
       queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
@@ -140,10 +144,15 @@ export const AgentLiveThreads = memo(function AgentLiveThreads({
     if (!tasksEnabled) return [];
     const unread = new Map(reads.map((read) => [read.taskId, read.unreadCount]));
     return tasks.flatMap((task): LiveThread[] => {
-      const state = liveThreadState(task, waits.get(task.threadId), unread.get(task.id) ?? 0);
+      const state = liveThreadState(
+        task,
+        waits.get(task.threadId),
+        unread.get(task.id) ?? 0,
+        status(serverId, agentId, task.id),
+      );
       return state ? [{ task, state }] : [];
     });
-  }, [tasksEnabled, tasks, waits, reads]);
+  }, [tasksEnabled, tasks, waits, reads, status, serverId, agentId]);
   const [showAll, setShowAll] = useState(false);
   // Live sessions stay collapsed until the reader opens them, as the desktop list does.
   const [expanded, setExpanded] = useState(false);
@@ -317,6 +326,8 @@ function LiveThreadIcon({
       return <Clock color={muted} size={14} strokeWidth={2.2} />;
     case "awaiting":
       return <Hourglass color={muted} size={14} strokeWidth={2.2} />;
+    case "reopened":
+      return null;
     case "unread":
       return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accent }} />;
   }

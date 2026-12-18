@@ -246,3 +246,10 @@ export function taskThreadMessages(
       ?.messages ?? []
   );
 }
+
+/** A short disconnect can miss an archive while both lists still count as fresh. */
+export function refreshTaskLists(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  for (const kind of ["agent", "reads"]) {
+    void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(scope, serverId), kind] });
+  }
+}

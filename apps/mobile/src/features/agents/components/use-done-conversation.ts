@@ -7,6 +7,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { useThreadStatus } from "@/features/workspace/model/thread-settlement";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 
 export function useDoneConversation(agent: MobileAgent, enabled: boolean) {
@@ -18,7 +19,8 @@ export function useDoneConversation(agent: MobileAgent, enabled: boolean) {
   );
   const canLoadTasks = useMobileWorkspaceSelector((current) => online && current.canUseTasks(serverId));
   const openTasks = useOpenAgentTasks(serverId, agentId, enabled);
-  const tasks = enabled ? openTasks : [];
+  const status = useThreadStatus();
+  const tasks = enabled ? openTasks.filter((task) => status(serverId, agentId, task.id) !== "settled") : [];
 
   // The roster timestamp can also change when the bot's settings change. Compare replies using
   // their message timestamps. The roster preview still works before the history arrives.
@@ -40,7 +42,11 @@ export function useDoneConversation(agent: MobileAgent, enabled: boolean) {
 
   if (!enabled) return null;
   const mainReply =
-    main === undefined && agent.updatedAt ? { text: agent.preview, createdAt: agent.updatedAt } : (main ?? null);
+    status(serverId, agentId, "main") === "settled"
+      ? null
+      : main === undefined && agent.updatedAt
+        ? { text: agent.preview, createdAt: agent.updatedAt }
+        : (main ?? null);
   const thread = latestDoneConversation(
     mainReply,
     tasks.map((task, index) => ({ task, reply: replies[index]?.data })),
