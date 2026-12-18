@@ -10,7 +10,7 @@ import {
   decodeTeamProtocolV2FileControlFrame,
   encodeTeamProtocolV2Frame,
 } from "@pokebots/contracts/team-protocol/v2";
-import { createRemoteFileSender } from "@pokebots/team-client/file-upload";
+import { createRemoteFileSender } from "../../packages/team-client/src/file-upload";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { AttachmentFiles } from "../backend/attachment-files";
