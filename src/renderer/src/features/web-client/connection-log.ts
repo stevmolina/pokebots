@@ -16,6 +16,18 @@ const MARK_PREFIX = "openbot:remote-";
 const MAX_SESSIONS = 4;
 const MAX_STAGES = 80;
 const SLOWEST_FILES = 3;
+const MAX_SLOW_EVENTS = 40;
+
+const slowEvents: string[] = [];
+
+/** Appends a secret-safe slow-RPC or slow-UI diagnostic summary to the web connection log. */
+export function recordSlowWebDiagnostic(summary: string): void {
+  const entry = `${new Date().toISOString()} ${summary}`;
+  slowEvents.push(entry);
+  if (slowEvents.length > MAX_SLOW_EVENTS) {
+    slowEvents.splice(0, slowEvents.length - MAX_SLOW_EVENTS);
+  }
+}
 
 interface ConnectionStage {
   name: string;
@@ -93,6 +105,10 @@ export function formatConnectionLog(
       previous = stage.at;
     }
   });
+  if (slowEvents.length > 0) {
+    lines.push("", "Slow calls and actions:");
+    for (const entry of slowEvents) lines.push(`  ${entry}`);
+  }
   return lines.join("\n");
 }
 

@@ -25,6 +25,7 @@ import {
 } from "../../app-message-projection";
 import { createStoredMessage, updateStored } from "../../app-stored-values";
 import { usePlatform } from "../../platform";
+import { measureUiClickToPaint, takeUiActionStart } from "../../renderer-timing";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
@@ -299,6 +300,8 @@ const Conversation = createSimpleContext({
           conversation.loading = true;
           conversation.loadError = null;
         });
+        const fetchStartedAt = performance.now();
+        const clickStartedAt = takeUiActionStart("open-agent") ?? fetchStartedAt;
         // The person waits for this chat: the thread lists of the other agents wait for it.
         void agentTasks
           .foregroundRead(
@@ -306,10 +309,14 @@ const Conversation = createSimpleContext({
           )
           .then((page) => {
             if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
+            const fetchMs = performance.now() - fetchStartedAt;
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
             const pageApplied = applyConversationPage(page, "replace", "latest");
+            if (pageApplied) {
+              measureUiClickToPaint("open-agent", clickStartedAt, performance.now() - clickStartedAt, { fetchMs });
+            }
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
