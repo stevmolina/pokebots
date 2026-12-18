@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "ステップ {current} / {total}",
   "chat.workers.running": "実行中",
-  "chat.workers.queued": "待機中",
-  "chat.workers.runningCount": "{count} 件実行中",
-  "chat.workers.queuedCount": "{count} 件待機中",
-  "chat.workers.showAll": "アクティブなセッションをすべて表示（{count} 件）",
-  "chat.workers.showOne": "アクティブなセッション 1 件に折りたたむ",
   "chat.activity.workingOnIt": "作業しています…",
   "chat.activity.thinking": "よく考えています…",
   "chat.activity.connectingDots": "点と点をつないでいます…",

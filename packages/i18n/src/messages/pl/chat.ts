@@ -2,12 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.workers.step": "Krok {current} z {total}",
   "chat.workers.running": "Działa",
-  "chat.workers.queued": "W kolejce",
-  "chat.workers.runningCount": "Działające: {count}",
-  "chat.workers.queuedCount": "W kolejce: {count}",
-  "chat.workers.showAll": "Pokaż wszystkie aktywne sesje ({count})",
-  "chat.workers.showOne": "Zwiń do jednej aktywnej sesji",
   "chat.activity.workingOnIt": "Praca w toku…",
   "chat.activity.thinking": "Analizowanie…",
   "chat.activity.connectingDots": "Łączenie faktów…",

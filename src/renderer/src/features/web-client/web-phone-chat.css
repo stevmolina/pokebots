@@ -360,65 +360,6 @@
     font-weight: var(--openbot-weight-medium);
   }
 
-  /* ---------------------------------------------------------------- tasks as chips */
-
-  /* Running tasks are one row of small pills above the composer, not a list that takes a third of the screen. */
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-workers {
-    display: flex;
-    gap: var(--openbot-space-2);
-    overflow-x: auto;
-    border-top: 0;
-    margin-top: 0;
-    margin-bottom: 0;
-    padding: var(--openbot-space-1) var(--openbot-space-1) var(--openbot-space-2);
-    scrollbar-width: none;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-workers-toggle {
-    display: none;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-workers-list {
-    display: contents;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"]
-    .background-workers[data-collapsed="true"]
-    .background-workers-list
-    > .background-worker-row:not(:first-child) {
-    display: flex;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-worker-row.ui-button {
-    width: auto;
-    min-height: 0;
-    height: 38px;
-    flex: none;
-    gap: var(--openbot-space-2);
-    border: 1px solid var(--phone-chat-glass-border);
-    border-radius: var(--openbot-radius-pill);
-    background: var(--phone-chat-glass);
-    padding: 0 var(--openbot-space-3) 0 var(--openbot-space-1);
-    box-shadow: var(--phone-chat-glass-shadow);
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"]
-    .background-worker-row
-    > :not(.background-worker-avatar, .background-worker-copy),
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-worker-copy > :not(.background-worker-title) {
-    display: none;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-worker-avatar {
-    width: 28px;
-    height: 28px;
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"] .background-worker-title {
-    font-size: var(--openbot-text-sm);
-    font-weight: var(--openbot-weight-medium);
-  }
-
   /* ---------------------------------------------------------------- composer */
 
   /* The send button carries the brand color, like Grok Bot's round action button. */

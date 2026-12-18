@@ -506,13 +506,9 @@ export function ConversationComposer() {
     backgroundWorkerItems({
       agent: props.agent,
       messages: props.messages,
-      tasks: props.threads?.background ?? [],
-      // Upstream's subagent dock keeps the chat's running subagents in view.
-      subagents: false,
-      replies: awaitingReplies(),
+      tasks: channel ? [] : (props.workersFor?.(props.agent?.threadId ?? undefined) ?? []),
       onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: (id) => props.threads?.header.onOpen(id),
-      onOpenAgent: props.onSelectAgent,
+      onOpenTask: props.onOpenWorker,
     }),
   );
   return (

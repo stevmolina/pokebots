@@ -1,7 +1,7 @@
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 import { Button } from "../../button";
 import type { AgentProfile } from "../../data";
-import { ChevronRight, ChevronUp } from "../../icons";
+import { ChevronUp } from "../../icons";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 
@@ -10,38 +10,26 @@ export interface BackgroundWorker {
   agent: AgentProfile | undefined;
   title: string;
   since: string;
-  state: "running" | "queued";
+  state: "running";
+  activity?: string | null | undefined;
+  step?: number | undefined;
+  total?: number | undefined;
   onOpen: () => void;
 }
 
-/**
- * Live work owned by the conversation. Only the agent avatar identifies a worker. Rows are keyed
- * by id: the parent rebuilds the list on each streamed token, and a row must update in place
- * instead of remounting, which restarted the avatar animation and flickered.
- */
 export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] }) {
   const { t, format } = useText();
   const [now, setNow] = createSignal(Date.now());
-  const [expanded, setExpanded] = createSignal(false);
+  const [collapsed, setCollapsed] = createSignal<string>();
   const listId = createUniqueId();
-  const collapsible = () => props.items.length > 1;
-  const collapsed = () => collapsible() && !expanded();
-  const countLabel = () => {
-    const hasRunning = props.items.some((item) => item.state === "running");
-    return t(hasRunning ? "chat.workers.runningCount" : "chat.workers.queuedCount", {
-      count: props.items.length,
-    });
-  };
-  createEffect(
-    () => props.items.length <= 1,
-    (single) => {
-      if (single) setExpanded(false);
-    },
-  );
+  const expanded = () => !props.items.some((item) => item.id === collapsed());
   createEffect(
     () => props.items.length > 0,
     (active) => {
-      if (!active) return;
+      if (!active) {
+        setCollapsed(undefined);
+        return;
+      }
       setNow(Date.now());
       const clock = window.setInterval(() => setNow(Date.now()), 1_000);
       return () => window.clearInterval(clock);
@@ -56,52 +44,52 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
     if (seconds >= 86_400) return unit(Math.floor(seconds / 86_400), "day");
     if (seconds >= 3_600)
       return `${unit(Math.floor(seconds / 3_600), "hour")} ${unit(Math.floor((seconds % 3_600) / 60), "minute")}`;
-    return `${unit(Math.floor(seconds / 60), "minute")} ${unit(seconds % 60, "second")}`;
+    return seconds >= 60 ? unit(Math.floor(seconds / 60), "minute") : unit(seconds, "second");
   }
   return (
-    <Show when={props.items.length > 0}>
-      <div
-        class="background-workers"
-        data-collapsible={collapsible() ? "true" : undefined}
-        data-collapsed={collapsed() ? "true" : undefined}
-      >
-        <Show when={collapsible()}>
-          <Button
-            variant="ghost"
-            class="background-workers-toggle"
-            aria-expanded={expanded() ? "true" : "false"}
-            aria-controls={listId}
-            aria-label={
-              expanded() ? t("chat.workers.showOne") : t("chat.workers.showAll", { count: props.items.length })
-            }
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <span class="background-workers-toggle-pill">
-              <ChevronUp class="background-workers-toggle-chevron" aria-hidden="true" />
-              <span>{countLabel()}</span>
-            </span>
-          </Button>
-        </Show>
-        <div id={listId} class="background-workers-list">
+    <Show when={props.items.length}>
+      <div class="worker-tree">
+        <Button
+          variant="ghost"
+          class="worker-heading"
+          aria-expanded={expanded() ? "true" : "false"}
+          aria-controls={listId}
+          onClick={() => setCollapsed(expanded() ? props.items[0]?.id : undefined)}
+        >
+          <AgentAvatar agent={props.items[0]?.agent} mood="working" />
+          {t("chat.subagents.running", { count: props.items.length })}
+          <ChevronUp aria-hidden="true" />
+        </Button>
+        <ul class="sidebar-tree-list" id={listId} hidden={!expanded()}>
           <For each={props.items} keyed={(item) => item.id}>
-            {(item) => (
-              <Button variant="ghost" class="background-worker-row" onClick={() => item().onOpen()}>
-                <span class="background-worker-avatar">
-                  <AgentAvatar agent={item().agent} mood="working" />
-                  <span class="background-worker-dot" />
-                </span>
-                <span class="background-worker-copy">
-                  <span class="background-worker-title">{item().title}</span>
-                  <span class="background-worker-status">
-                    {t(item().state === "running" ? "chat.workers.running" : "chat.workers.queued")}
-                  </span>
-                </span>
-                <span class="background-worker-elapsed">{elapsed(item().since)}</span>
-                <ChevronRight class="background-worker-chevron" aria-hidden="true" />
-              </Button>
-            )}
+            {(item) => {
+              const step = () => item().step ?? 0;
+              const total = () => item().total ?? 0;
+              return (
+                <li>
+                  <Button
+                    variant="ghost"
+                    class="worker-line"
+                    title={[item().title, item().activity].filter(Boolean).join(" · ")}
+                    onClick={() => item().onOpen()}
+                  >
+                    <span class="worker-name">{item().title}</span>
+                    <span class="worker-activity">{item().activity || t("chat.workers.running")}</span>
+                    <Show when={step() > 0 && step() <= total()}>
+                      <span class="worker-meter" aria-hidden="true">
+                        <For each={Array.from({ length: Math.min(total(), 16) }, (_, i) => i)}>
+                          {(i) => <span data-filled={i < Math.ceil((step() * Math.min(total(), 16)) / total())} />}
+                        </For>
+                      </span>
+                      <span class="worker-step">{t("chat.workers.step", { current: step(), total: total() })}</span>
+                    </Show>
+                    <span class="worker-time">{elapsed(item().since)}</span>
+                  </Button>
+                </li>
+              );
+            }}
           </For>
-        </div>
+        </ul>
       </div>
     </Show>
   );

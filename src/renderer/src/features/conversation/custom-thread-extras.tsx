@@ -4,7 +4,7 @@ import { BackgroundWorkers } from "@pokebots/ui/features/conversation/Background
 import { SubagentLiveBar } from "@pokebots/ui/features/conversation/Subagents";
 import type { JSX } from "@solidjs/web";
 import { createMemo } from "solid-js";
-import { agentAwaitingReplies } from "../../awaiting-replies";
+
 import { backgroundWorkerItems, runningSubagents } from "./background-worker-items";
 import { useConversationViewScope } from "./conversation-scope";
 import { threadReadAloud } from "./thread-read-aloud";
@@ -19,27 +19,17 @@ export function useCustomThreadExtras(input: {
   /** The task that the view shows. Its own row does not show above its message box. */
   excludeTaskId: () => string | undefined;
 }) {
-  const { props, awaitingReplies, toggleSubagentPanel, reactToMessage } = useConversationViewScope();
+  const { props, toggleSubagentPanel, reactToMessage } = useConversationViewScope();
   /** The same worker rows as the chat. Rows are keyed by id, so a streamed token does not draw them again. */
   const workers = createMemo(() => {
-    const replies = new Map(awaitingReplies().map((item) => [item.id, item]));
-    for (const item of agentAwaitingReplies({
-      messages: input.messages,
-      queue: props.queue?.agentId === props.agent?.id ? props.queue : undefined,
-      agents: props.agents,
-      self: props.agent,
-      waits: props.agentWaits,
-    }))
-      replies.set(item.id, item);
+    const id = input.excludeTaskId();
+    const threadId = props.threads?.tasks.find((task) => task.id === id)?.threadId;
     return backgroundWorkerItems({
       agent: props.agent,
       messages: input.messages,
-      tasks: props.threads?.background ?? [],
-      excludeTaskId: input.excludeTaskId(),
-      replies: replies.values(),
+      tasks: props.workersFor?.(threadId) ?? [],
       onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: (id) => props.threads?.header.onOpen(id),
-      onOpenAgent: props.onSelectAgent,
+      onOpenTask: props.onOpenWorker,
     });
   });
   /** The background subagents of the thread that still work, as the worker rows count them. */

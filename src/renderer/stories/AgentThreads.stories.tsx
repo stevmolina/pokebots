@@ -12,6 +12,7 @@ import {
   THREAD_QUEUE_OPTIONS,
   THREAD_WAIT_OPTIONS,
   UNREAD_OPTIONS,
+  workerOptions,
 } from "./agent-threads-fixtures";
 import { createAppDom, openChat, PrototypeApp } from "./prototype-support";
 import "./agent-threads-story.css";
@@ -207,4 +208,11 @@ export const FailedSend: Story = {
       options={{ ...THREAD_OPTIONS, taskSendError: "Host unreachable" }}
     />
   ),
+};
+
+export const WorkerProgress: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(true)} />,
+};
+export const WorkersWithoutPlans: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(false)} />,
 };

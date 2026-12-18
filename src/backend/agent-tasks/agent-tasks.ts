@@ -1329,6 +1329,22 @@ export class AgentTasks implements TaskLanes {
     const running = activeTurnId !== null || this.#mailbox.laneActive(task.agentId, task.taskId);
     const state =
       task.closedAt !== null ? "closed" : running ? "running" : queuedMessages.length > 0 ? "queued" : "idle";
+    const launch = activeTurnId && task.origin === "agent" ? this.#mailbox.launchedTaskDelivery(task.taskId) : null;
+    const steps = launch
+      ? snapshot?.messages.findLast((message) => message.turnId === activeTurnId && message.plan)?.plan?.steps
+      : undefined;
+    const worker =
+      launch?.agentTaskRequest &&
+      launch.delivery.sender.kind === "agent" &&
+      launch.delivery.status === "running" &&
+      launch.delivery.turnId === activeTurnId
+        ? {
+            parentAgentId: launch.delivery.sender.agentId,
+            parentThreadId: launch.agentTaskRequest.threadId,
+            step: (steps?.findIndex((step) => step.status === "inProgress") ?? -1) + 1,
+            total: steps?.length ?? 0,
+          }
+        : null;
     const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
     return {
       id: task.taskId,
@@ -1340,6 +1356,7 @@ export class AgentTasks implements TaskLanes {
       outcome: task.outcome,
       hold,
       activeTurnId,
+      worker,
       progress: activeTurnId ? (this.#progress.get(task.taskId) ?? null) : null,
       error: task.outcome === "failed" ? task.error : null,
       queuedMessages,
