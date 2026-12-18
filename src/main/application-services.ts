@@ -5517,6 +5517,7 @@ export async function createApplicationServices({
             memories: service.listMemories(agentId),
           };
         },
+        (agentId, taskId, stage) => service.migrateIndependentThread(agentId, taskId, stage),
       );
       await Effect.runPromise(peers.listen());
       sessionRunners.independentServers = (memberId, agentId) => peers.servers(memberId, agentId);

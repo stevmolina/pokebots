@@ -31,6 +31,37 @@ untrusted tenant or an unrelated site on either origin.
    The browser keeps the login in memory. A new browser can sign in to the owner
    even when the first server is offline.
 
+## Open a chat in Pokebots
+
+For browser access, add `"webOrigins": ["https://app.example"]` to each private
+`pair.json`. Replace the example with the exact web app origin, without a path or
+trailing slash. The default list is empty. Allow only an app you control. The
+desktop app uses its trusted main process. Each client needs the selected
+server's separate login. Disconnect before switching servers.
+
+In the original chat, choose **Run on**, open the publishing server and sign in.
+Select **Move the current chat** and confirm. This makes a private copy of the
+**whole agent workspace**, including files shared with other chats. Review it
+first and stop external writers. The original stays on disk. Its send and
+placement controls will refuse writes. There is no automatic conversion back to
+a native chat. To change computers, open the independent chat and choose **Move
+to**. Sign in to the new owner with its own login.
+
+Use an idle, full-access Codex chat or user task with completed text only.
+Remove pending work and runner placement first. Attachments, system or tool
+content, restricted folders, worktrees, routine tasks and unsupported provider
+settings cannot move. A refusal before the original locks leaves the chat
+writable. If the original is already locked after an interruption, repeat the
+move on the same publishing server. It will activate the saved copy once.
+Only roles, message order and text move. Provider sessions, original timestamps
+and native message IDs stay in the original database.
+
+Open **Independent servers** in the sidebar or press Ctrl or Command + Shift + Y.
+On web, add `?independent` to the app URL. On mobile, use **Add server** or open
+`openbot://independent`. Enter the owner's address and login. This works without
+the home workspace. Do not put credentials in a link. A cold client must know
+the owner address. There is no automatic failover.
+
 ## Use and recovery
 
 Select an agent and an owner. Open the other server and sign in there to start a
@@ -75,3 +106,21 @@ Run `bun scripts/independent-threads-e2e.ts --video`. Set `BROWSER_EXECUTABLE` t
 a Playwright-compatible Chromium executable if needed. The test starts only its
 own loopback servers, uses a local provider fixture and writes proof under
 `.openbot-build/independent-threads/`.
+
+Use `bun scripts/independent-native-e2e.ts` for the native service, restart and
+migration checks. Add `--ui` under Xvfb on Linux with Electron and Chromium for
+the desktop and web fixtures. This bundles only the fixture and preload.
+The output is in `.openbot-build/independent-native/`.
+
+Run `bun scripts/independent-outage-two-machine-e2e.ts` for a loopback rehearsal.
+Use `--remote` to let a parent process manage SSH. Use disposable profiles and
+the same checkout and Bun executable path on both machines. Forward local
+127.0.0.1 port 17844 to the second host's loopback port 17844 and reverse
+forward 17843 to the first host's loopback port 17843. Never expose the ports.
+On `start-peer`, privately copy only the indicated test folder to a new private
+directory on the second host. Preserve permissions. In a clean environment
+there, run `bun scripts/independent-threads-e2e.ts --serve ABSOLUTE_TEST_FOLDER`.
+On `release-peer`, create a file named `release` in that remote folder. Keep the
+peer running through catch-up and transfer back. Stop only that test process
+when the controller exits. The controller writes a report under
+`.openbot-build/independent-outage-two-machine/`. Never use a live pairing.

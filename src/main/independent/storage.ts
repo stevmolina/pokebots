@@ -26,6 +26,21 @@ export class PeerStorage {
   write(key: string, value: unknown) {
     this.#db.prepare("INSERT OR REPLACE INTO records VALUES(?,?)").run(key, JSON.stringify(value));
   }
+  // A staged snapshot cannot be listed or executed. The native store must have
+  // committed its read-only marker before this single SQLite statement runs.
+  activate(id: string) {
+    this.#db.prepare("UPDATE records SET key=? WHERE key=?").run("thread:" + id, "stage:" + id);
+  }
+  // Only return origins that have an activated record. Keep native task IDs
+  // local to the publishing server, including after a round trip.
+  origins() {
+    return this.#db
+      .prepare(`SELECT source.value AS origin FROM records source
+      JOIN records active ON active.key = 'thread:' || substr(source.key, 8)
+      WHERE source.key LIKE 'source:%'`)
+      .all()
+      .map((row) => z.json().parse(JSON.parse(z.string().parse(row.origin))));
+  }
   threads() {
     return this.#db
       .prepare("SELECT json_extract(value,'$.info') AS info FROM records WHERE key LIKE 'thread:%'")

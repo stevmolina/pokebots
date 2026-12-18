@@ -231,6 +231,9 @@ export function AddServerScreen({
             </View>
           </View>
 
+          <Button variant="ghost" onPress={() => router.push("/independent")}>
+            <Button.Label>{t("mobile.agent.independent.title")}</Button.Label>
+          </Button>
           {reviewedInvite ? (
             <View className="flex-row items-center gap-3 rounded-grouped bg-grouped px-4 py-3.5">
               <View className="size-11 items-center justify-center rounded-xl bg-accent">

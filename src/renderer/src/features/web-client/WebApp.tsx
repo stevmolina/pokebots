@@ -43,6 +43,7 @@ import {
   webReportsEnabled,
 } from "../../error-reports";
 import { StaticI18nProvider } from "../../i18n-context";
+import { IndependentAccess } from "../agent-threads/IndependentAccess";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame-keys";
@@ -726,6 +727,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
             offset={{ top: "calc(env(safe-area-inset-top, 0px) + 24px)" }}
             mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}
           />
+          <IndependentAccess loadStyles={() => import("./web-client.css")} />
           <WebServiceWorkerUpdates />
           <Show when={!openInAppDismissed() ? openInAppHref : null}>
             {(href) => (

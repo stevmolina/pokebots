@@ -6,6 +6,7 @@ import type { CompanySignInCalls } from "./features/servers/ServerCompanySignInS
  * (`openUrl`, `openExternal`) that several domains share.
  */
 export interface AppPort {
+  independent: OpenBotDesktopApi["independent"];
   agentComputer: OpenBotDesktopApi["agentComputer"];
   getAppInfo: OpenBotDesktopApi["getAppInfo"];
   getAppAppearancePreference: OpenBotDesktopApi["getAppAppearancePreference"];

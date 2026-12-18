@@ -4234,6 +4234,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       // The preview has no joined server to send a file to.
       onUploadProgress: () => () => undefined,
     },
+    independent: {
+      request: async () => {
+        throw new Error("No paired server in preview");
+      },
+    },
     remoteDesktop: mockTeam.remoteDesktop,
   };
 

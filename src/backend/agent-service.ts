@@ -324,6 +324,11 @@ import {
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
 import { agentForThread, agentWithThreadRuntime, ownChatSession, threadRuntime } from "./agent-tasks/thread-runtime";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
+import {
+  migrateNativeConversation,
+  requireNativeWriter,
+  type StageConversation,
+} from "./agent-threads/independent-migration";
 import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -5265,6 +5270,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // A new chat ends the automatic plan continuation of the agent's own chat.
     yield* this.#drain.endPlanContinuation(agentId, null);
     const threadId = yield* lifecycleStep("clear agent context", () => {
+      requireNativeWriter(this.#store.database, agentId, null);
       const agent = this.#conversation.requireKnownAgent(agentId);
       const activeTurn =
         this.#conversation.workingSnapshot(agentId)?.activeTurnId ??
@@ -7597,6 +7603,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
+  migrateIndependentThread(agentId: string, taskId: string | null, stage: StageConversation) {
+    const agent = this.#store.get(agentId);
+    if (!agent) throw new Error("Missing agent");
+    const task = taskId === null ? null : this.#tasks.require(agentId, taskId);
+    const thread = task?.threadId ?? agent.threadId;
+    const busy =
+      this.#mailbox.hasUnfinishedDelivery(agentId) ||
+      (thread !== null && this.#conversation.loadedExecutionSnapshot(thread)?.activeTurnId != null);
+    return migrateNativeConversation(this.#store.database, agent, task, busy, stage);
+  }
+
   /**
    * Moves one session of an agent, its own chat (`taskId` null) or a side thread, to another machine:
    * this server (`runOn` null) or a runner. The caller has checked who may choose that runner.
@@ -7611,6 +7628,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     input: UpdateSessionPlacementInput,
   ): Effect.fn.Return<SessionPlacementResult, AgentLifecycleFailed> {
+    yield* lifecycleStep("check chat owner", () =>
+      requireNativeWriter(this.#store.database, input.agentId, input.taskId),
+    );
     const agent = yield* lifecycleStep("find agent", () => {
       const found = this.#store.get(input.agentId);
       if (!found) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
@@ -7665,6 +7685,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
     }
     yield* lifecycleStep("store session placement", () => {
+      requireNativeWriter(this.#store.database, input.agentId, input.taskId);
       if (task) setThreadRunOn(this.#store.database, task.threadId, target);
       else setChatRunOn(this.#store.database, agent.id, target);
       if (publicThreadId !== null) this.#store.database.deactivateProviderSessions(publicThreadId);
@@ -7755,6 +7776,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: AgentTaskInput,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const { task, wasOpen } = yield* lifecycleStep("archive task", () => {
+      requireNativeWriter(this.#store.database, input.agentId, input.taskId);
       const found = this.#tasks.require(input.agentId, input.taskId);
       if (this.#conversation.loadedExecutionSnapshot(found.threadId)?.activeTurnId)
         throw new Error(sourceText("error.backend.threadStillRunning"));
@@ -7809,7 +7831,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: DeleteConversationMessageInput,
     access: MessageDeleteAccess,
   ): Effect.Effect<void, MessageDeleteRefused | AgentLifecycleFailed> {
-    return this.#messageDeletion.delete(input, access).pipe(
+    return lifecycleStep("check chat owner", () =>
+      requireNativeWriter(this.#store.database, input.agentId, input.taskId ?? null),
+    ).pipe(
+      Effect.flatMap(() => this.#messageDeletion.delete(input, access)),
       // The delete removed the pin of the message, if it had one.
       Effect.tap(() => Effect.sync(() => this.#messagePins.messagesDeleted(input.agentId))),
       Effect.catchTag("StoredStateFailure", ({ cause }) =>
@@ -7975,6 +8000,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sender?: ConversationMessageSender,
     timezone?: string,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
+    yield* lifecycleStep("check chat owner", () =>
+      requireNativeWriter(this.#store.database, input.agentId, input.taskId ?? null),
+    );
     if (!input.clientMessageId) return yield* this.#sendUserMessage(input, sender, timezone);
     const idempotencyKey = userSendKey(sender, input.agentId, input.clientMessageId);
     // Every user message adds a key, and the map is persisted whole, so keys older than the window go.

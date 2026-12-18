@@ -29,7 +29,7 @@ import type { AgentThreadTabsState } from "./agent-thread-tabs";
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface ConversationThreadsInput {
-  onOpenIndependent: (url: string) => void;
+  onOpenIndependent: (url: string, agentId: string, taskId: string | null | undefined) => void;
   agent: { id: string; updatedAt: string };
   /** The title of the agent's own chat in the session list. */
   mainTitle: string;
@@ -121,7 +121,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     let checkedRunOn: string | null | undefined;
     return {
       machines: placements.machines(agentId),
-      onOpenIndependent: input.onOpenIndependent,
+      onOpenIndependent: (url) => input.onOpenIndependent(url, agentId, draft ? undefined : taskId),
       independentServers: placements.independentServers(agentId),
       current: draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId),
       busy,

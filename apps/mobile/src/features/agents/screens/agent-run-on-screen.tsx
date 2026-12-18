@@ -1,13 +1,12 @@
 import { HOME_MACHINE_ID, isSafeIndependentServerUrl, type SessionMachine } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import Laptop from "lucide-react-native/icons/laptop";
 import Server from "lucide-react-native/icons/server";
 import { Fragment, useRef, useState } from "react";
-import { Alert, Linking } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { currentMachineId, offeredMachines, runOnOf, workMoveText } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -248,7 +247,10 @@ export function AgentRunOnScreen() {
                       disclosure
                       accessibilityLabel={label}
                       onPress={() =>
-                        Linking.openURL(server.url).catch(() => Alert.alert(t("mobile.agent.runOn.error"), label))
+                        router.push({
+                          pathname: "/independent",
+                          params: { origin: server.url, agentId, ...(isDraft ? {} : { taskId: session ?? "main" }) },
+                        })
                       }
                     >
                       <Typography.Paragraph numberOfLines={1}>{server.id}</Typography.Paragraph>

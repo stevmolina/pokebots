@@ -1703,6 +1703,17 @@ export const IPC_ENDPOINTS = {
   channelBridge: {
     execute: scopedRequest<ChannelBridgeRequest, ChannelBridgeResult, "required">()("channel-bridge:execute"),
   },
+  independent: {
+    request: request<
+      {
+        url: string;
+        token: string;
+        route: "state" | "history" | "create" | "send" | "transfer" | "migrate";
+        body: string;
+      },
+      string
+    >()("independent:request"),
+  },
   agentComputer: {
     manage: scopedRequest<ComputerManagementInput, ComputerManagementResult, "required">()("agent-computer:manage"),
     status: scopedQuery<AgentComputerStatus, "required">()("agent-computer:status"),
@@ -2713,6 +2724,7 @@ export const IPC_GROUP_PATHS = {
   onePasswordConnector: "onePasswordConnector",
   rooms: "rooms",
   channelBridge: "channelBridge",
+  independent: "independent",
   agentComputer: "agentComputer",
   device: "device",
   bitwardenConnector: "bitwardenConnector",
