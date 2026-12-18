@@ -41,3 +41,13 @@ openbot runner leave https://home.example.org
 ```
 
 Revocation blocks the old machine id. To pair that computer again, issue a new code and use a new private directory with `--dir` for both `join` and `run`. Keep the old directory if you need its work files. Stop the service before changing its connection.
+
+## Use tools on the home
+
+Pairing uses `strict` by default. Existing v1 desktop runners also use strict mode. Claude and Codex on those machines have no access to the agent's MCP servers through the home.
+
+For a server that you own and trust, issue the code with `openbot runner owner issue --trust owner-server`. The person who has that code can pair a machine with this permission. Keep the code private.
+
+On that machine, Claude and Codex can use `tool_search`, `tool_describe` and `tool_call` for MCP tools that the agent can use. The home checks the session and the agent's access. It applies the normal approval rules and runs the tool. A tool can read or change data. The runner receives descriptions and results, including any private content that the tool returns. The home keeps the server configuration and credentials.
+
+To end access, revoke the runner. A trust change needs a new pairing.

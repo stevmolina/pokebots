@@ -13,7 +13,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { McpSignInOffer } from "../mcp-oauth-provider";
-import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
+import type { McpProbeOutcome, McpToolArguments, McpToolCallResult, McpToolDescription } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
@@ -135,6 +135,14 @@ export interface AgentMcpServers {
     name: string,
     args: McpToolArguments,
   ): Effect.Effect<{ result: McpToolCallResult } | { error: string }, ToolOperationFailed>;
+  /**
+   * Lists the tools of a saved server with their schemas, silent like `inspect`. Each entry holds
+   * only the name, the description and the schema: no configuration or credential. A trusted
+   * runner session discovers through it what its provider left out of the tool list.
+   */
+  listTools(
+    config: McpServerConfig,
+  ): Effect.Effect<{ tools: McpToolDescription[] } | { error: string }, ToolOperationFailed>;
 }
 
 /**
@@ -223,6 +231,7 @@ export function mcpServersFromGateway(
     allowsAgent,
     callTool: (config, name, args) =>
       prepared(config).pipe(Effect.andThen(gateway.callTool(config, name, args).pipe(toToolFailure))),
+    listTools: (config) => prepared(config).pipe(Effect.andThen(gateway.listTools(config).pipe(toToolFailure))),
   };
 }
 

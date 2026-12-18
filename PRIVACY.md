@@ -1815,6 +1815,11 @@ runner stores a private token and reports its name, machine type and providers t
 home. The same conversation, provider and git data described above can reach that
 machine. The home keeps a hash of the token. Revoke the runner on the home to end access.
 
+With `owner-server` trust, a Claude or Codex session on the runner can ask the home
+to call MCP tools for its agent. The home applies its approval rules. Tool names,
+descriptions, schemas and results can reach the runner and its provider. Server
+credentials stay on the home. Only grant this access to a machine that you trust.
+
 On its own the driver also asks GitHub for a newer release each time it starts.
 
 **OpenBot stops both calls, always.** Every copy of the driver OpenBot starts gets
