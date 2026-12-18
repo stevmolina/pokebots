@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "checks": [
+    "Native Codex main and task conversations completed on the synthetic service",
+    "Refused system content and retained all messages in the original conversation",
+    "Refused unknown origin, wrong login, unknown task and unsafe workspace before activation",
+    "Native fence survived a restart before activation. Retry restored one copy with the full main chat",
+    "Opening the same native task resolved its activated thread without a new migration",
+    "Existing task migrated independently and native send and placement were blocked",
+    "The local command used original history and files. Duplicate send did not run twice",
+    "Transferred native chat and files, read and ran locally with home listener down, returned to the original chat with six entries"
+  ]
+}

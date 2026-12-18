@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "remote": true,
+  "facts": [
+    "cold access on both tunnel origins with explicit owner logins",
+    "cross login refused",
+    "synthetic turn with deduplicated retry on home",
+    "synthetic transfer home to peer",
+    "home process stopped during a peer turn, cold client read and local tool ran once per request",
+    "synthetic transfer back, history intact",
+    "migration outside home refused"
+  ]
+}
