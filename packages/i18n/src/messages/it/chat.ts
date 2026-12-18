@@ -247,6 +247,55 @@ export const messages = {
     one: "{name}, {count} esecuzione completata, {time}",
     other: "{name}, {count} esecuzioni completate, {time}",
   },
+  "chat.daySummary.routines": { one: "{count} routine completata", other: "{count} routine completate" },
+  "chat.daySummary.messages": { one: "{count} messaggio con agenti", other: "{count} messaggi con agenti" },
+  "chat.daySummary.show": "Mostra il lavoro completato",
+  "chat.daySummary.hide": "Nascondi il lavoro completato",
+  "chat.daySummary.accessible": "{label}",
+  "chat.daySummary.entries": "Lavoro completato",
+  "chat.marker.runGroup.issueCount.failed": {
+    one: "{count} esecuzione non riuscita",
+    other: "{count} esecuzioni non riuscite",
+  },
+  "chat.marker.runGroup.issueCount.interrupted": {
+    one: "{count} esecuzione interrotta",
+    other: "{count} esecuzioni interrotte",
+  },
+  "chat.marker.runGroup.issueCount.cancelled": {
+    one: "{count} esecuzione annullata",
+    other: "{count} esecuzioni annullate",
+  },
+  "chat.marker.runGroup.issueAccessible.failed": {
+    one: "{name}, {count} esecuzione non riuscita, {time}",
+    other: "{name}, {count} esecuzioni non riuscite, {time}",
+  },
+  "chat.marker.runGroup.issueAccessible.interrupted": {
+    one: "{name}, {count} esecuzione interrotta, {time}",
+    other: "{name}, {count} esecuzioni interrotte, {time}",
+  },
+  "chat.marker.runGroup.issueAccessible.cancelled": {
+    one: "{name}, {count} esecuzione annullata, {time}",
+    other: "{name}, {count} esecuzioni annullate, {time}",
+  },
+  "chat.marker.runGroup.issueRuns.failed": "Esecuzioni non riuscite",
+  "chat.marker.runGroup.issueRuns.interrupted": "Esecuzioni interrotte",
+  "chat.marker.runGroup.issueRuns.cancelled": "Esecuzioni annullate",
+  "chat.marker.messageGroup.failed": {
+    one: "{count} messaggio non riuscito con",
+    other: "{count} messaggi non riusciti con",
+  },
+  "chat.marker.messageGroup.interrupted": {
+    one: "{count} messaggio interrotto con",
+    other: "{count} messaggi interrotti con",
+  },
+  "chat.marker.messageGroup.cancelled": {
+    one: "{count} messaggio annullato con",
+    other: "{count} messaggi annullati con",
+  },
+  "chat.marker.messageGroup.unavailable": {
+    one: "{count} messaggio non disponibile con",
+    other: "{count} messaggi non disponibili con",
+  },
   "chat.marker.accessible.named": "{label}, {name}",
   "chat.marker.accessible.message": "{label} {agent}, {status}",
   "chat.marker.accessible.routing": "{label} {agent}",

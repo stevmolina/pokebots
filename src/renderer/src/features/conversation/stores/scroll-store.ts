@@ -1,5 +1,5 @@
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
-import type { AgentMessage } from "@pokebots/ui/data";
+import type { AgentMessage, ChatActionMarkerModel } from "@pokebots/ui/data";
 import type { RoutineRunToggleMarkerModel } from "@pokebots/ui/features/conversation/ChatActionMarker";
 import {
   calculateChatScrollMargin,
@@ -22,13 +22,13 @@ import { currentText } from "@pokebots/ui/text";
 import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { formatMessageTime } from "../../../app-message-projection";
-import { groupAgentMessageMarkers, markOpenAgentMessages, teammateTurnAnswers } from "../agent-message-timeline";
+import { markOpenAgentMessages, teammateTurnAnswers } from "../agent-message-timeline";
+import { daySummaryToggleKey, expandDaySummaries, groupChatTimelineMarkers } from "../chat-day-summary";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import { narrationRows, placeTurnRowsByTime, placeUpdatesAfterSteers } from "../narration-rows";
 import {
   expandRoutineRunGroups,
-  groupRoutineRunMarkers,
   placeRoutineRunTurns,
   type RoutineRunOpenState,
   routineRunToggleKey,
@@ -302,6 +302,12 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       return next;
     });
   }
+  /* A day summary starts closed. The key is the local day and the first entry, so the choice stays. */
+  const [openDaySummaries, setOpenDaySummaries] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  function toggleDaySummary(marker: Extract<ChatActionMarkerModel, { kind: "day-summary" }>): void {
+    const key = daySummaryToggleKey(marker);
+    setOpenDaySummaries((open) => new Map(open).set(key, marker.expanded !== true));
+  }
   /*
    * An open chat marks its messages read at once, so read state loses the first unread message.
    * The visit keeps it until the reader opens another chat. A newer unread message replaces it.
@@ -324,29 +330,16 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const drawn = new Set(drawnMessages().map((message) => message.id));
     return deps.props.messages.slice(start).find((message) => drawn.has(message.id))?.id ?? null;
   });
-  /* A group of agent messages, routine runs or skill installs stops at the unread divider, so the divider keeps its row. */
+  /* Groups stop at the unread divider, so the divider keeps its row. A compaction is not a row. */
   const timelineMessages = createMemo(() => {
-    const group = (messages: readonly AgentMessage[]) =>
-      groupSkillInstallMarkers(
-        groupRoutineRunMarkers(
-          groupAgentMessageMarkers(messages, unreadBoundaryMessageId()),
-          unreadBoundaryMessageId(),
-        ),
-        unreadBoundaryMessageId(),
-      );
-    const state = deps.props.contextState;
-    const startedAt =
-      state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
-        ? state?.compaction?.startedAt
-        : undefined;
     const messages = markOpenAgentMessages(drawnMessages(), openAgentMessages(), updateAnswers());
-    const boundary =
-      startedAt === undefined
-        ? -1
-        : messages.findIndex((message) => message.createdAt && Date.parse(message.createdAt) > startedAt);
-    const rows =
-      boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
-    return expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns());
+    const unreadId = unreadBoundaryMessageId();
+    const rows = groupSkillInstallMarkers(groupChatTimelineMarkers(messages, unreadId), unreadId);
+    return expandDaySummaries(
+      expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns()),
+      messages,
+      openDaySummaries(),
+    );
   });
   /*
    * A sent message keeps the row of its pending copy. A new row would mount empty at an estimated
@@ -584,6 +577,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     timelineMessages,
     toggleRoutineRun,
     toggleAgentMessage,
+    toggleDaySummary,
     updateAnswers,
     timelineIndexById,
     unreadBoundaryMessageId,

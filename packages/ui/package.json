@@ -155,6 +155,7 @@
     "./features/conversation/ChatVisual": "./src/features/conversation/ChatVisual.tsx",
     "./features/conversation/TaskList": "./src/features/conversation/TaskList.tsx",
     "./features/conversation/Subagents": "./src/features/conversation/Subagents.tsx",
+    "./features/conversation/ActivityPanel": "./src/features/conversation/ActivityPanel.tsx",
     "./features/conversation/TraceWaterfall": "./src/features/conversation/TraceWaterfall.tsx",
     "./features/conversation/BackgroundWorkers": "./src/features/conversation/BackgroundWorkers.tsx",
     "./features/conversation/AwaitingReplies": "./src/features/conversation/AwaitingReplies.tsx",

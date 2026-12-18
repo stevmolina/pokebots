@@ -44,6 +44,10 @@ mode map.
      must be true only when the content can show, for example only when an agent is open.
    - A pane that opens from one place only, such as a side question or a subagent, is not in
      `sidePanelPanes`. Its entry point checks availability before it calls `openSidePanelPane`.
+     Activity follows this rule. The desktop chat header opens it. The launcher and the Add menu do
+     not list it. The pane shows loaded routines, agent messages and the current context compaction. The message list does not draw that
+     compaction.
+
 5. Add an entry to `sidePanelPaneActions` only when the pane must do more than show its mode:
    - `open` runs in place of the mode change. The Browser pane uses it to start a tab.
    - `release` runs before the tab closes. The question pane uses it to delete its question.

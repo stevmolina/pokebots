@@ -123,6 +123,11 @@ export type ChatActionMarkerModel =
       kind: "agent-message-group";
       messages: Array<{ id: string; marker: AgentMessageMarkerModel }>;
       timestamp: string;
+      /**
+       * Set when every message has this outcome. Absent for a group that is not a failure.
+       * The timeline groups one outcome at a time.
+       */
+      issue?: "failed" | "interrupted" | "cancelled" | "unavailable";
     }
   | {
       kind: "routine-lifecycle";
@@ -145,7 +150,25 @@ export type ChatActionMarkerModel =
       routineName: string;
       runs: Array<{ id: string; marker: RoutineRunMarkerModel }>;
       timestamp: string;
+      /**
+       * Set when the runs did not complete, and every run has this outcome. Absent for completed runs.
+       * The timeline groups one routine and one outcome at a time.
+       */
+      issue?: "failed" | "interrupted" | "cancelled";
       /** Set when the timeline shows the runs as rows under the group: whether they show. */
+      expanded?: boolean;
+    }
+  /**
+   * Completed routine runs and completed messages between agents from one local day, oldest first,
+   * drawn as one row. Only the timeline joins them. `day` is the local calendar day (`YYYY-MM-DD`).
+   * `timestamp` is the time of the newest entry. The row keeps the id of the first entry.
+   */
+  | {
+      kind: "day-summary";
+      day: string;
+      entries: Array<{ id: string; marker: RoutineRunMarkerModel | AgentMessageMarkerModel }>;
+      timestamp: string;
+      /** Set when the timeline shows each entry as its own row: whether they show. */
       expanded?: boolean;
     }
   | {

@@ -6,6 +6,7 @@ import {
   ContextMenu,
   DropdownMenu,
   Folder,
+  History,
   Maximize2,
   MessageCircleQuestionMark,
   MessageSquare,
@@ -61,11 +62,12 @@ const SIDE_PANEL_PANES = {
     icon: () => <MessageCircleQuestionMark aria-hidden="true" />,
   },
   subagent: { label: "conversation.sidePanel.pane.subagent", icon: () => <Workflow aria-hidden="true" /> },
+  activity: { label: "conversation.sidePanel.pane.activity", icon: () => <History aria-hidden="true" /> },
 } as const satisfies Record<string, { label: AppTextKey; icon: () => JSX.Element }>;
 
 /**
- * A pane of the side panel. A side question opens from the composer only, and a subagent from its
- * row in the chat, so the launcher and Add do not list them.
+ * A pane of the side panel. A side question opens from the composer only, a subagent from its row
+ * in the chat, and Activity from the chat header, so the launcher and Add do not list them.
  */
 export type SidePanelPane = keyof typeof SIDE_PANEL_PANES;
 

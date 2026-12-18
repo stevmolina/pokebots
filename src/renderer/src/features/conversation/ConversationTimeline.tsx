@@ -25,7 +25,6 @@ import { type ChatMessageAuthor, ChatMessageRow } from "@pokebots/ui/features/co
 import { ChatRowBoundary } from "@pokebots/ui/features/conversation/ChatRowBoundary";
 import { ChatScrollRail, createChatScrollRail } from "@pokebots/ui/features/conversation/ChatScrollRail";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
-import { ContextCompactionMarker, type ContextCompactionView } from "@pokebots/ui/features/conversation/ContextUsage";
 import { dayMarkerLabel } from "@pokebots/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@pokebots/ui/features/conversation/chat-grouping";
 import { markdownPlainText } from "@pokebots/ui/features/conversation/MarkdownMessageText";
@@ -188,6 +187,7 @@ export function ConversationTimeline() {
     timelineMessages,
     toggleRoutineRun,
     toggleAgentMessage,
+    toggleDaySummary,
     updateAnswers,
     timelineIndexById,
     unreadBoundaryMessageId,
@@ -373,23 +373,6 @@ export function ConversationTimeline() {
         toggleSpokenReply({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
     };
   };
-  const compaction = (): ContextCompactionView | null => {
-    const state = props.contextState;
-    if (state?.agentId !== props.agent?.id || state?.threadId !== props.agent?.threadId || !state?.compaction)
-      return null;
-    return { ...state.compaction, timestamp: new Date(state.compaction.startedAt).toISOString() };
-  };
-  // Each row compares its id with this, so it is computed once for each change, not once for each row.
-  const compactionBefore = createMemo(() => {
-    const startedAt = props.contextState?.compaction?.startedAt;
-    return startedAt === undefined
-      ? undefined
-      : timelineMessages().find((message) => message.createdAt && Date.parse(message.createdAt) > startedAt)?.id;
-  });
-  const CompactionMarker = () => (
-    <Show when={compaction()}>{(state) => <ContextCompactionMarker compaction={state()} />}</Show>
-  );
-
   const runtime = conversationRuntime(props);
   const backdropAction = useMessageBackdropAction(runtime);
   watchAgentBackdrops(
@@ -1170,9 +1153,6 @@ export function ConversationTimeline() {
                           : "none",
                       }}
                     >
-                      <Show when={message()?.id === compactionBefore()}>
-                        <CompactionMarker />
-                      </Show>
                       <Show when={dayMarker()}>
                         {(label) => (
                           <div class="time-marker">
@@ -1242,6 +1222,7 @@ export function ConversationTimeline() {
                                                                 onRequestFeedbackChange={requestFeedbackChange()}
                                                                 onToggleRoutineRun={toggleRoutineRun}
                                                                 onToggleAgentMessage={toggleAgentMessage}
+                                                                onToggleDaySummary={toggleDaySummary}
                                                                 agentMessageText={agentMessageText}
                                                                 instructions={changeMarkerActions.instructions}
                                                                 onOpenInstructions={
@@ -1399,9 +1380,6 @@ export function ConversationTimeline() {
                           : "none",
                       }}
                     >
-                      <Show when={message()?.id === compactionBefore()}>
-                        <CompactionMarker />
-                      </Show>
                       <Show when={dayMarker()}>
                         {(label) => (
                           <div class="time-marker">
@@ -1451,9 +1429,6 @@ export function ConversationTimeline() {
                           : "none",
                       }}
                     >
-                      <Show when={message()?.id === compactionBefore()}>
-                        <CompactionMarker />
-                      </Show>
                       <Show when={dayMarker()}>
                         {(label) => (
                           <div class="time-marker">
@@ -1535,9 +1510,6 @@ export function ConversationTimeline() {
                           : "none",
                       }}
                     >
-                      <Show when={message()?.id === compactionBefore()}>
-                        <CompactionMarker />
-                      </Show>
                       <Show when={dayMarker()}>
                         {(label) => (
                           <div class="time-marker">
@@ -1672,9 +1644,6 @@ export function ConversationTimeline() {
                         : "none",
                     }}
                   >
-                    <Show when={message()?.id === compactionBefore()}>
-                      <CompactionMarker />
-                    </Show>
                     <Show when={dayMarker()}>
                       {(label) => (
                         <div class="time-marker">
@@ -1902,9 +1871,6 @@ export function ConversationTimeline() {
             </For>
           </div>
           <div class="conversation-live">
-            <Show when={!compactionBefore()}>
-              <CompactionMarker />
-            </Show>
             {/* Under an open side thread, the thread draws the card of its own question. */}
             <Show when={!sideThreadOpen()}>
               {/* A channel shows agent faces, so the card starts after their column, as their bubbles do. */}
