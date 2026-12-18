@@ -26,6 +26,7 @@ import {
 } from "@pokebots/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V10, type TeamProtocolSupportV10 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
+import { stampHttpResponseTiming } from "./http-timing";
 import { bearerToken, firstHeaderValue, requestCapabilityListsV10, requestProtocol } from "./request-helpers";
 
 export interface ServerSafeModeApiOptions {
@@ -59,9 +60,11 @@ function serverSafeModeCompatibility(appVersion: string, protocol: number | null
 
 function send(response: ServerResponse, status: number, value: SafeModeBody): void {
   const body = JSON.stringify(value);
+  const resBytes = Buffer.byteLength(body);
+  stampHttpResponseTiming(response, resBytes);
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
+    "Content-Length": resBytes,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });

@@ -3,6 +3,7 @@ import { TOAST_DURATION, toast } from "@pokebots/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { measureUiClickToPaint } from "../../renderer-timing";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type { ThreadSendResult } from "../conversation/conversation-types";
@@ -132,8 +133,10 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
    * message closes.
    */
   function open(agentId: string, id: string): void {
+    const startedAt = performance.now();
     if (id !== DRAFT_THREAD_ID) setDraft(agentId, false);
     writeTabs(agentId, { active: id === MAIN_THREAD_ID ? null : id, side: sideWithout(agentId, id) });
+    measureUiClickToPaint("switch-thread", startedAt, performance.now() - startedAt);
   }
 
   /**

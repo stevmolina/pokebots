@@ -13,6 +13,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { measureUiClickToPaint } from "../../renderer-timing";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { ThreadSendResult } from "../conversation/conversation-types";
@@ -742,6 +743,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
+    const startedAt = performance.now();
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
     void port()
@@ -754,6 +756,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return;
         }
         applyConversation(taskId, snapshot);
+        measureUiClickToPaint("open-thread", startedAt, performance.now() - startedAt);
         readHistory(agentId, taskId, snapshot);
       })
       .catch((error) => {

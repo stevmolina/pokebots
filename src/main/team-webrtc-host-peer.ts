@@ -120,6 +120,12 @@ import {
   TEAM_PROTOCOL_V10_ABSENT_LIMIT,
 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
+import { createOpenBotLogger, type Logger } from "@pokebots/logging";
+import {
+  buildTimingResponseHeaders,
+  evaluateServerSlowRpc,
+  toServerSlowRpcLogData,
+} from "@pokebots/team-client/slow-call-timing";
 import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import type * as Ws from "ws";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
@@ -149,11 +155,14 @@ const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
 /** A Moonlight session and a few browser views, which is more than a member watches at once. */
 const MAXIMUM_DESKTOP_STREAMS = 6;
 
+const slowCallLogger = createOpenBotLogger("slow-call");
+
 export interface TeamWebRtcHostPeerOptions {
   bridge: TeamWebRtcBridge;
   store: TeamStore;
   appVersion: string;
   transferDirectory: string;
+  logger?: Logger | undefined;
   closeSession?: (sessionId: string) => Effect.Effect<void, RemoteWorkflowError>;
   /** The path of the session failed or came back. The peer and the session stay open. */
   pathChanged?: (sessionId: string, lost: boolean) => void;
@@ -192,6 +201,7 @@ export class TeamWebRtcHostPeer {
   #disposal: Fiber.Fiber<void> | null = null;
   readonly #store: TeamStore;
   readonly #appVersion: string;
+  readonly #logger: Logger;
   readonly #files: TeamWebRtcFileTransfer;
   readonly #closeSession: (sessionId: string) => Effect.Effect<void, RemoteWorkflowError>;
   readonly #pathChanged: (sessionId: string, lost: boolean) => void;
@@ -260,6 +270,7 @@ export class TeamWebRtcHostPeer {
     );
     this.#store = options.store;
     this.#appVersion = options.appVersion;
+    this.#logger = options.logger ?? slowCallLogger;
     this.#files = new TeamWebRtcFileTransfer(
       options.bridge,
       join(options.transferDirectory, createHash("sha256").update(input.peerId).digest("hex")),
@@ -664,12 +675,41 @@ export class TeamWebRtcHostPeer {
       return;
     }
     const sessionId = this.#localSessionId;
+    const reqBytes = Buffer.byteLength(data, "utf8");
+    const startedAt = performance.now();
     const inFlightKey = `${sessionId}\0${request.requestId}`;
     let responseOperation = this.#responsesInFlight.get(inFlightKey);
     if (!responseOperation) {
       responseOperation = yield* Effect.forkIn(
-        this.#createRpcResponse(request).pipe(
-          Effect.map(encodeRpcResponse),
+        this.#createRpcResponse(request, startedAt).pipe(
+          Effect.map((frame) => {
+            const encoded = encodeRpcResponse(frame);
+            const handlerMs = performance.now() - startedAt;
+            const resBytes = Buffer.byteLength(encoded, "utf8");
+            const status =
+              "error" in frame
+                ? (frame.error.status ?? 500)
+                : "result" in frame && isDynamicRecord(frame.result) && typeof frame.result.status === "number"
+                  ? frame.result.status
+                  : 200;
+            const method = isHttpRequest(request.payload) ? request.payload.method : request.operation;
+            const path = isHttpRequest(request.payload) ? request.payload.path : "/rpc";
+            const slow = evaluateServerSlowRpc({
+              method,
+              path,
+              transport: "webrtc",
+              handlerMs,
+              reqBytes,
+              resBytes,
+              status,
+              ok: !("error" in frame) && status < 400,
+              wireBytes: resBytes,
+            });
+            if (slow) {
+              this.#logger.warn("Slow WebRTC RPC call", toServerSlowRpcLogData(slow));
+            }
+            return encoded;
+          }),
           Effect.tap((response) =>
             Effect.sync(() => {
               if (this.#localSessionId === sessionId) {
@@ -713,6 +753,7 @@ export class TeamWebRtcHostPeer {
   readonly #createRpcResponse = Effect.fn("TeamHostPeer.createRpcResponse")(function* (
     this: TeamWebRtcHostPeer,
     request: Extract<TeamProtocolV2RpcFrame, { type: "request" }>,
+    startedAt: number,
   ): Effect.fn.Return<TeamProtocolV2RpcFrame, RemoteWorkflowError, HostPeerTransport> {
     return yield* Effect.gen({ self: this }, function* () {
       if (request.operation !== "http.request" || !isHttpRequest(request.payload)) {
@@ -721,7 +762,8 @@ export class TeamWebRtcHostPeer {
         });
       }
       const answer = yield* this.#dispatchHttpEffect(request.payload);
-      const result = request.payload.compressResponse === true ? compressedRpcResult(answer) : answer;
+      const compressed = request.payload.compressResponse === true ? compressedRpcResult(answer) : answer;
+      const result = withRpcTimingHeaders(compressed, Math.max(0, performance.now() - startedAt));
       return yield* remoteDecode(() =>
         decodeTeamProtocolV2RpcFrame({ version: 2, type: "response", requestId: request.requestId, result }),
       );
@@ -1437,6 +1479,14 @@ function compressedRpcResult(result: TeamProtocolV2Json): TeamProtocolV2Json {
   } catch {
     return result;
   }
+}
+
+function withRpcTimingHeaders(result: TeamProtocolV2Json, handlerMs: number): TeamProtocolV2Json {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return result;
+  return {
+    ...result,
+    headers: buildTimingResponseHeaders(handlerMs),
+  };
 }
 
 function encodeRpcResponse(response: TeamProtocolV2RpcFrame): string {
