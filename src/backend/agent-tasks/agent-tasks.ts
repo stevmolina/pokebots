@@ -1070,7 +1070,14 @@ export class AgentTasks implements TaskLanes {
       const agent = this.#hooks.agent(targetId);
       if (!agent || !this.#hooks.resolveRuntime || !this.#hooks.applyRuntime)
         return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
-      const resolved = yield* this.#hooks.resolveRuntime(agent, input).pipe(Effect.result);
+      const { provider, model, reasoningEffort } = input;
+      const resolved = yield* this.#hooks
+        .resolveRuntime(agent, {
+          ...(provider ? { provider } : {}),
+          ...(model ? { model } : {}),
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+        })
+        .pipe(Effect.result);
       if (Result.isFailure(resolved)) return openBotToolFailure(resolved.failure);
       runtime = resolved.success;
     }
