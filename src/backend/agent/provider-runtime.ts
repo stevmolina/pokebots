@@ -390,12 +390,10 @@ export interface ProviderHooks {
   onClientStopped(client: AgentClient): Effect.Effect<void>;
   /** True once stop() has begun, so a client exiting during shutdown does not trigger a restart. */
   isStopping(): boolean;
-  /** True while a turn on this provider runs or starts, which replacing its CLI would cut short. */
-  isProviderBusy(provider: AgentProvider): boolean;
-  /** `isProviderBusy` without the turns of this agent. Absent: as `isProviderBusy`. */
-  isProviderBusyApartFrom?(provider: AgentProvider, agentId: string): boolean;
-  /** True while a turn of this agent runs. An agent's own process stays while its own turn runs. */
-  isAgentBusy(agentId: string): boolean;
+  /** Only the delivery that checks whether to replace the process can exclude its own start. */
+  isProviderBusy(provider: AgentProvider, exceptDeliveryId?: string): boolean;
+  /** True while a turn of this agent runs or starts on the given provider. */
+  isAgentBusy(agentId: string, provider: AgentProvider): boolean;
   /** True while an agent is set to this provider, so a turn on it can come at any time. */
   isProviderAssigned(provider: AgentProvider): boolean;
   /**
@@ -798,7 +796,7 @@ export class ProviderRuntime implements ProviderPort {
               ([agentId, confined]) =>
                 confined.client.provider === provider &&
                 confined.accountId === accountId &&
-                this.#hooks.isAgentBusy(agentId),
+                this.#hooks.isAgentBusy(agentId, provider),
             ),
           stopAgentClients: (provider, accountId) =>
             Effect.forEach(
@@ -1119,7 +1117,7 @@ export class ProviderRuntime implements ProviderPort {
         confined.lastUsed = now;
         continue;
       }
-      if (this.#hooks.isAgentBusy(agentId)) confined.lastUsed = now;
+      if (this.#hooks.isAgentBusy(agentId, confined.client.provider)) confined.lastUsed = now;
       if (now - confined.lastUsed < PROVIDER_IDLE_RELEASE_MS) continue;
       logger.info("Stopped an idle Workspace only provider process.", { provider: confined.client.provider, agentId });
       yield* this.#stopConfined(agentId, confined);
@@ -1128,15 +1126,11 @@ export class ProviderRuntime implements ProviderPort {
 
   /**
    * True while a turn, a start, a connection command, a CLI change or a sign-in uses the provider's
-   * process. `apartFrom` leaves out the turns of that agent.
+   * process. A delivery that checks for a stopped turn leaves out only its own start.
    */
-  #providerInUse(provider: AgentProvider, apartFrom?: string): boolean {
-    const busy =
-      apartFrom === undefined
-        ? this.#hooks.isProviderBusy(provider)
-        : (this.#hooks.isProviderBusyApartFrom?.(provider, apartFrom) ?? this.#hooks.isProviderBusy(provider));
+  #providerInUse(provider: AgentProvider, exceptDeliveryId?: string): boolean {
     return (
-      busy ||
+      this.#hooks.isProviderBusy(provider, exceptDeliveryId) ||
       this.#providerStarts.has(provider) ||
       this.#providerConnectionCommands.has(provider) ||
       this.isReplacingCli(provider) ||
@@ -3108,6 +3102,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly ensureAgentClient = Effect.fn("ProviderRuntime.ensureAgentClient")(function* (
     this: ProviderRuntime,
     agent: AgentSummary,
+    deliveryId?: string,
   ) {
     const placement = sessionPlacementOf(agent);
     if (placement) return yield* this.#ensureRunnerClient(agent, placement);
@@ -3116,10 +3111,10 @@ export class ProviderRuntime implements ProviderPort {
     // Checked again after the replacement check, which waits for the process.
     if (
       shared &&
-      !this.#providerInUse(provider, agent.id) &&
+      !this.#providerInUse(provider, deliveryId) &&
       (yield* this.#mustReplace(shared)) &&
       this.#clients.get(provider) === shared &&
-      !this.#providerInUse(provider, agent.id)
+      !this.#providerInUse(provider, deliveryId)
     ) {
       logger.info("Replaced a provider CLI that still runs a stopped turn.", { provider });
       yield* this.#releaseClient(provider, shared);

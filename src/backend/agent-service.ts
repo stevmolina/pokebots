@@ -1282,9 +1282,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         sharedRoot: () => this.#store.sharedRoot,
         isStopping: () => this.#stopping,
-        isProviderBusy: (provider) => this.#isProviderBusy(provider),
-        isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
-        isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
+        isAgentBusy: (agentId, provider) =>
+          this.#drain.hasStartingDeliveries(provider, { agentId }) || this.#runsProviderTurn(provider, agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
@@ -6444,36 +6444,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  /**
-   * True while the CLI runs a turn for this agent. A channel turn runs on a thread of its own, so the
-   * agent's own conversation holds no turn id while the CLI works. `workingSnapshot` reads the
-   * execution threads as well.
-   *
-   * A compaction is a provider turn as well, and it holds no active turn id: its `turn/started`
-   * belongs to the compaction, not to the agent, so `claimTurn` takes it away. Only its own guard
-   * reports the turn the CLI is running.
-   */
-  #isProviderBusy(provider: AgentProvider): boolean {
+  #isProviderBusy(provider: AgentProvider, exceptDeliveryId?: string): boolean {
     return (
       this.#profileClients.usesProvider(provider) ||
-      this.#drain.hasStartingDeliveries(provider) ||
-      this.#store.list().some((agent) => providerForAgent(agent) === provider && this.#runsTurn(agent.id))
+      this.#drain.hasStartingDeliveries(provider, { exceptDeliveryId }) ||
+      this.#runsProviderTurn(provider)
     );
   }
 
-  /** `#isProviderBusy` without this agent: another agent's turn runs, or its delivery starts. */
-  #isProviderBusyApartFrom(provider: AgentProvider, agentId: string): boolean {
-    return (
-      this.#profileClients.usesProvider(provider) ||
-      this.#store
-        .list()
-        .some(
-          (agent) =>
-            agent.id !== agentId &&
-            providerForAgent(agent) === provider &&
-            (this.#runsTurn(agent.id) || this.#mailbox.startingDeliveriesForAgent(agent.id).length > 0),
-        )
-    );
+  /** A main chat and several side threads of one agent can use different providers at once. */
+  #runsProviderTurn(provider: AgentProvider, agentId?: string): boolean {
+    for (const [id, snapshot] of this.#conversation.activeSnapshots()) {
+      if (!snapshot.activeTurnId || (agentId !== undefined && id !== agentId)) continue;
+      const agent = this.#store.get(id);
+      if (!agent) continue;
+      const session = this.#runningSession(agent, snapshot.threadId);
+      if (this.#sessionProvider(agent, snapshot.threadId, session) === provider) return true;
+    }
+    // Compaction owns a provider session without an active turn in the conversation.
+    for (const agent of this.#store.list()) {
+      if (agentId !== undefined && agent.id !== agentId) continue;
+      for (const session of this.#compaction.heldThreads(agent.id)) {
+        const threadId = this.#conversation.publicThreadId(agent.id, session);
+        if (this.#sessionProvider(agent, threadId, session) === provider) return true;
+      }
+    }
+    return false;
+  }
+
+  #sessionProvider(agent: AgentSummary, threadId: string | null, session: string | undefined): AgentProvider {
+    const client = session ? this.#conversation.openClientFor(session) : undefined;
+    return client?.provider ?? threadRuntime(this.#store.database, threadId)?.provider ?? agent.provider;
   }
 
   #runsTurn(agentId: string): boolean {
