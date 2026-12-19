@@ -15,6 +15,8 @@ const STALE_GRACE_MS = 2 * 60_000;
 const LOADED_CHECK_EVERY_MS = 60_000;
 /** A setup run reloads the job, which is unloaded for a moment. Two misses in a row mean it is off. */
 const NOT_LOADED_MISSES = 2;
+/** Results of the job that Retry builds again. */
+const FAILED_STATUSES = new Set(["build_failed", "install_failed", "launch_failed"]);
 
 export interface PokebotsUpdateJobOptions {
   label: string;
@@ -37,7 +39,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   let notLoadedMisses = 0;
   let staleSince: number | null = null;
 
-  function readCommit(name: "staged-commit" | "approved-commit"): string | null {
+  function readCommit(name: "staged-commit" | "approved-commit" | "built-commit" | "failed-commit"): string | null {
     try {
       const commit = readFileSync(join(stateDirectory, name), "utf8").trim();
       return /^[0-9a-f]{40}$/.test(commit) ? commit : null;
@@ -47,6 +49,38 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   }
 
   const enabled = () => existsSync(join(stateDirectory, "manual-updates"));
+
+  /** The last result of the job (`status.json`). The job writes it; a missing or torn file reads as none. */
+  function readJobStatus(): { status: string; commit: string } | null {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(join(stateDirectory, "status.json"), "utf8"));
+      if (typeof parsed !== "object" || parsed === null) return null;
+      const { status, commit } = parsed as Record<string, unknown>;
+      return typeof status === "string" && typeof commit === "string" ? { status, commit } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** True when a network failure of `commit` waits for its automatic retry (`retry`). */
+  function retryScheduled(commit: string): boolean {
+    try {
+      return readFileSync(join(stateDirectory, "retry"), "utf8").trim().split(" ")[0] === commit;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The offered build, only when the job finished and checked its bundle (`built-commit`) and the commit
+   * did not fail. A stale offer, such as the one a failed build left on 2026-12-19, is no offer: Restart
+   * must never stand for a build that is not there.
+   */
+  function installableCommit(): string | null {
+    const staged = readCommit("staged-commit");
+    if (!staged || readCommit("built-commit") !== staged || readCommit("failed-commit") === staged) return null;
+    return staged;
+  }
 
   async function isLoaded(): Promise<boolean> {
     try {
@@ -101,24 +135,53 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   }
 
   function status(currentVersion: string): UpdateStatus {
-    const staged = readCommit("staged-commit");
+    const staged = installableCommit();
+    const job = readJobStatus();
     const base = {
-      availableVersion: staged?.slice(0, 7) ?? null,
+      availableVersion: (staged ?? job?.commit ?? "").slice(0, 7) || null,
       currentVersion,
       progress: null,
       checkedAt: null,
     };
     if (updatesOff()) {
-      // The island shows an error with a Retry button. Retry calls `check`, which loads the job again.
+      // The Updates row shows an error with a Retry button. Retry calls `check`, which loads the job again.
       return { ...base, phase: "error", message: sourceText("error.update.jobOff"), errorCode: null };
     }
-    const approved = staged !== null && readCommit("approved-commit") === staged;
-    return {
-      ...base,
-      phase: staged ? (approved ? "installing" : "ready") : enabled() ? "idle" : "unsupported",
-      message: null,
-      errorCode: null,
-    };
+    if (staged) {
+      const approved = readCommit("approved-commit") === staged;
+      return { ...base, phase: approved ? "installing" : "ready", message: null, errorCode: null };
+    }
+    // Retry was asked for: the next run builds again, so show the preparation at once.
+    if (job && FAILED_STATUSES.has(job.status) && existsSync(join(stateDirectory, "retry-requested"))) {
+      return { ...base, phase: "downloading", message: null, errorCode: null };
+    }
+    switch (job?.status) {
+      case "building":
+        return { ...base, phase: "downloading", message: null, errorCode: null };
+      case "waiting":
+      case "installing":
+        return { ...base, phase: "installing", message: null, errorCode: null };
+      case "build_failed": {
+        const retrying = retryScheduled(job.commit);
+        return {
+          ...base,
+          phase: "error",
+          message: sourceText(retrying ? "error.update.buildRetrying" : "error.update.buildFailed"),
+          errorCode: "download_failed",
+          ...(retrying ? { retryScheduled: true } : {}),
+        };
+      }
+      case "install_failed":
+      case "launch_failed":
+        return {
+          ...base,
+          phase: "error",
+          message: sourceText(job.status === "launch_failed" ? "error.update.launchFailed" : "error.update.buildFailed"),
+          errorCode: "install_failed",
+        };
+      default:
+        return { ...base, availableVersion: null, phase: enabled() ? "idle" : "unsupported", message: null, errorCode: null };
+    }
   }
 
   /** Starts a run. Loads the job first when it is not loaded. Never stops a run that is under way. */
@@ -136,13 +199,18 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     notLoadedMisses = 0;
     lastLoadedCheck = now();
     staleSince = null;
+    // A failed build or install: the run builds it again now, without the wait of its automatic retry.
+    const job = readJobStatus();
+    if (job && FAILED_STATUSES.has(job.status)) {
+      writeFileSync(join(stateDirectory, "retry-requested"), "", { mode: 0o600 });
+    }
     // No -k: `kickstart -k` stops a running build.
     await run("/bin/launchctl", ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
   }
 
   function approve(): Promise<void> {
-    const staged = readCommit("staged-commit");
-    if (!staged) throw new Error(sourceText("error.update.installFailed"));
+    const staged = installableCommit();
+    if (!staged) throw new Error(sourceText("error.update.notReady"));
     const pending = join(stateDirectory, "approved-commit.new");
     writeFileSync(pending, `${staged}\n`, { mode: 0o600 });
     renameSync(pending, join(stateDirectory, "approved-commit"));

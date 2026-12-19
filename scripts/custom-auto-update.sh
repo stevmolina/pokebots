@@ -20,8 +20,14 @@
 # starts again.
 #
 # State, the build worktree and the log are in ~/.local/state/pokebots-autoupdate/.
-# A failed build is not tried again until `main` moves. `--force` rebuilds the latest commit.
-# `--apply` installs an already staged commit when bootstrapping the sidebar button.
+# A build that fails on the network (no DNS, a dropped download) is tried again on its own, with a
+# longer wait each time (5, 10, 20, 40, 60, 60 minutes), also for the same commit. Another failure
+# waits until `main` moves. The app's Retry writes `retry-requested`, which builds the failed commit
+# again at once. A build is offered only when its app bundle is complete and signed (`built-commit`
+# names it); an offer without one is dropped and built again, so a Restart never installs nothing.
+# Each run first takes the newest copy of this script from `origin/main`, so a fix reaches a job
+# that is stuck. `--force` rebuilds the latest commit. `--apply` installs an already staged commit
+# when bootstrapping the sidebar button.
 set -euo pipefail
 
 main() {
@@ -30,7 +36,7 @@ main() {
   local apply=0
   [[ "${1:-}" == "--apply" ]] && apply=1
 
-  state="$HOME/.local/state/pokebots-autoupdate"
+  state="${POKEBOTS_AUTOUPDATE_STATE:-$HOME/.local/state/pokebots-autoupdate}"
   # OPENBOT_CUSTOM_REPO is the name that jobs installed before the rename to Pokebots set.
   source_repo="${POKEBOTS_REPO:-${OPENBOT_CUSTOM_REPO:?Set POKEBOTS_REPO to the pokebots checkout.}}"
   worktree="$state/repo"
@@ -52,15 +58,28 @@ main() {
   recover_stale_status
   touch "$state/manual-updates"
 
+  # The app's Retry: build a failed commit again now, without waiting for the backoff.
+  local retry_now=0
+  if [[ -f "$state/retry-requested" ]]; then
+    retry_now=1
+    rm -f "$state/retry-requested" "$state/retry"
+    say "Retry requested from the app."
+  fi
+
   local staged approved
   staged="$(cat "$state/staged-commit" 2>/dev/null || true)"
   approved="$(cat "$state/approved-commit" 2>/dev/null || true)"
-  if [[ "$staged" =~ ^[0-9a-f]{40}$ ]] && [[ "$apply" == 1 || "$approved" == "$staged" ]]; then
-    if [[ "$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" != "$staged" ]]; then
-      say "The staged commit is missing. The next check can rebuild it."
-      rm -f "$state/staged-commit" "$state/approved-commit"
-      return 1
-    fi
+  # An offer must point at a complete build of that commit. An offer that a failed build, a cleaned
+  # worktree or a hand edit left behind is dropped here and built again below.
+  if [[ -n "$staged" ]] && ! staged_build_ok "$staged"; then
+    say "The offered build $(short "$staged" 2>/dev/null || echo "$staged") is not complete. Building it again."
+    rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"
+    [[ "$(cat "$state/failed-commit" 2>/dev/null || true)" == "$staged" ]] && retry_now=1
+    staged=""
+    approved=""
+    write_status interrupted "" "The offered build was not complete. Building it again."
+  fi
+  if [[ -n "$staged" ]] && [[ "$apply" == 1 || "$approved" == "$staged" ]]; then
     wait_for_idle_agents
     # Clear the offer before installing so an interrupted install cannot restart the app again.
     rm -f "$state/staged-commit" "$state/approved-commit"
@@ -73,10 +92,16 @@ main() {
     return 1
   fi
 
-  fetch_main
+  # Offline (no DNS, no route): try again at the next check. The installed app and any offer stay.
+  if ! fetch_main; then
+    say "Could not reach GitHub. The next check tries again."
+    return 0
+  fi
+  refresh_own_copy_from_main
+
   # Keep the offered build while it is still the newest app change. An offer that main has passed
   # is replaced, so an unapproved build never hides newer work.
-  if [[ "$force" == 0 && "$staged" =~ ^[0-9a-f]{40}$ ]]; then
+  if [[ "$force" == 0 && -n "$staged" ]]; then
     if ! app_changed "$staged" "$(git -C "$source_repo" rev-parse origin/main)"; then return 0; fi
     say "Main moved past the offered build $(short "$staged"). Building the newest commit."
     rm -f "$state/staged-commit" "$state/approved-commit"
@@ -90,42 +115,137 @@ main() {
   if [[ "$force" == 0 ]]; then
     if [[ "$newest" == "$installed" ]]; then
       say "Up to date at $(short "$newest")."
+      clear_failure
+      [[ "$(status_field status)" == installed ]] || write_status installed "$newest" "Installed $(describe "$newest")."
       return 0
     fi
-    if [[ "$newest" == "$failed" ]]; then
-      say "$(short "$newest") failed before. Waiting for a new commit."
-      return 0
+    if [[ "$newest" == "$failed" && "$retry_now" == 0 ]]; then
+      if ! retry_due "$newest"; then
+        say "$(short "$newest") failed before. $(retry_note "$newest")"
+        return 0
+      fi
+      say "Building $(short "$newest") again after a network failure (attempt $(retry_attempts "$newest") of ${#RETRY_DELAYS[@]})."
     fi
     if [[ -n "$installed" ]] && ! app_changed "$installed" "$newest"; then
       say "$(short "$installed")..$(short "$newest") changes no app file. Recording it as installed."
       echo "$newest" >"$state/installed-commit"
+      clear_failure
+      write_status installed "$newest" "Installed $(describe "$newest")."
       return 0
     fi
   fi
 
-  rm -f "$state/staged-commit" "$state/approved-commit"
+  rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"
   local built=""
   for _ in 1 2 3; do
     write_status building "$newest" "Building $(describe "$newest")."
-    if ! build "$newest"; then
-      echo "$newest" >"$state/failed-commit"
-      write_status build_failed "$newest" "The build of $(describe "$newest") failed. See $log."
-      notify "Build failed for $(describe "$newest"). The installed app did not change."
+    if ! build "$newest" 2>&1 | tee "$state/last-build.log"; then
+      record_build_failure "$newest"
+      return 1
+    fi
+    if ! built_app_ok; then
+      say "The build of $(short "$newest") made no complete, signed app."
+      echo "bundle check failed" >>"$state/last-build.log"
+      record_build_failure "$newest"
       return 1
     fi
     built="$newest"
-    fetch_main
+    fetch_main || break
     newest="$(git -C "$source_repo" rev-parse origin/main)"
     [[ "$newest" == "$built" ]] && break
     app_changed "$built" "$newest" || break
     say "main moved to $(short "$newest") during the build. Building the newest commit."
   done
 
+  clear_failure
   refresh_own_copy
+  printf '%s\n' "$built" >"$state/built-commit"
   write_status ready "$built" "Ready to install $(describe "$built")."
   printf '%s\n' "$built" >"$state/staged-commit.new"
   mv "$state/staged-commit.new" "$state/staged-commit"
+}
 
+# Waits, in seconds, before each automatic build of a commit that failed on the network. After the
+# last one the commit waits for a new commit on main, or for Retry in the app.
+RETRY_DELAYS=(300 600 1200 2400 3600 3600)
+
+# A failure that the next try can pass: DNS, a dropped connection, a timeout, a busy server.
+transient_failure() {
+  grep -qE 'ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket hang up|getaddrinfo|Could not resolve host|Failed to connect to|Connection timed out|Operation timed out|unable to access .https|SSL_ERROR_SYSCALL|TLS handshake|HTTP 50[234]|status code 50[234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time-?out)|fetch failed|network timeout|ERR_SOCKET' \
+    "$state/last-build.log" 2>/dev/null
+}
+
+retry_field() {
+  local commit="$1" field="$2" line
+  line="$(cat "$state/retry" 2>/dev/null || true)"
+  [[ "${line%% *}" == "$commit" ]] || { echo ""; return; }
+  echo "$line" | awk -v f="$field" '{ print $f }'
+}
+retry_attempts() { local n; n="$(retry_field "$1" 2)"; echo "${n:-0}"; }
+
+# True when the commit failed on the network and its wait is over.
+retry_due() {
+  local next
+  next="$(retry_field "$1" 3)"
+  [[ -n "$next" ]] && (($(date +%s) >= next))
+}
+
+retry_note() {
+  local next
+  next="$(retry_field "$1" 3)"
+  if [[ -n "$next" ]]; then
+    echo "Trying again after $(date -r "$next" '+%H:%M' 2>/dev/null || date -d "@$next" '+%H:%M')."
+  else
+    echo "Waiting for a new commit or Retry in the app."
+  fi
+}
+
+# Records a failed build: a network failure is tried again later, up to the last wait.
+record_build_failure() {
+  local commit="$1" attempts delay next
+  echo "$commit" >"$state/failed-commit"
+  attempts="$(retry_attempts "$commit")"
+  if transient_failure && ((attempts < ${#RETRY_DELAYS[@]})); then
+    delay="${RETRY_DELAYS[$attempts]}"
+    next=$(($(date +%s) + delay))
+    echo "$commit $((attempts + 1)) $next" >"$state/retry"
+    write_status build_failed "$commit" "The build of $(describe "$commit") could not reach the network. Pokebots tries again in $((delay / 60)) minutes."
+    notify "Build of $(describe "$commit") failed on the network. Trying again in $((delay / 60)) minutes."
+    return 0
+  fi
+  rm -f "$state/retry"
+  write_status build_failed "$commit" "The build of $(describe "$commit") failed. See $log."
+  notify "Build failed for $(describe "$commit"). The installed app did not change."
+}
+
+clear_failure() { rm -f "$state/failed-commit" "$state/retry"; }
+
+status_field() {
+  sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$state/status.json" 2>/dev/null || true
+}
+
+# A complete macOS app: an Info.plist, an executable, and a valid signature where codesign exists.
+bundle_ok() {
+  local app="$1"
+  [[ -n "$app" && -f "$app/Contents/Info.plist" ]] || return 1
+  [[ -n "$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -u+x 2>/dev/null | head -n 1)" ]] || return 1
+  if command -v codesign >/dev/null 2>&1; then
+    codesign --verify --strict "$app" >/dev/null 2>&1 || return 1
+  fi
+}
+
+built_app() { find "$worktree/dist-custom" -maxdepth 2 -name '*.app' -type d 2>/dev/null | head -n 1; }
+built_app_ok() { bundle_ok "$(built_app)"; }
+
+# The offer is installable: the worktree is on that commit, the last good build made it, and its
+# bundle is complete. A commit that failed is never offered.
+staged_build_ok() {
+  local commit="$1"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [[ "$(cat "$state/built-commit" 2>/dev/null || true)" == "$commit" ]] || return 1
+  [[ "$(cat "$state/failed-commit" 2>/dev/null || true)" != "$commit" ]] || return 1
+  [[ "$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" == "$commit" ]] || return 1
+  built_app_ok
 }
 
 setup_path() {
@@ -302,8 +422,13 @@ restore_previous_app() {
 
 install_app() {
   local commit="$1" built target_dir staging previous backup legacy_backup restore_target
-  built="$(find "$worktree/dist-custom" -maxdepth 2 -name '*.app' -type d | head -n 1)"
-  [[ -n "$built" ]] || { say "No built app in $worktree/dist-custom."; return 1; }
+  built="$(built_app)"
+  if ! bundle_ok "$built"; then
+    rm -f "$state/built-commit"
+    say "No complete app in $worktree/dist-custom. The installed app did not change."
+    write_status install_failed "$commit" "The build of $(describe "$commit") was not complete. The installed app did not change. The next check builds it again."
+    return 1
+  fi
 
   target_dir="$(dirname "$target")"
   staging="$target_dir/.Pokebots.staging.$$"
@@ -383,14 +508,16 @@ install_app() {
       fi
     fi
     echo "$commit" >"$state/installed-commit"
-    rm -f "$state/failed-commit"
+    rm -f "$state/failed-commit" "$state/retry" "$state/built-commit"
     say "Installed $(describe "$commit")."
     write_status installed "$commit" "Installed $(describe "$commit")."
     notify "Updated to $(describe "$commit")."
     prune_backups
   else
     say "The new app did not stay up. Restoring the previous app."
+    # Not a network failure: no automatic retry, so the app is not restarted again and again.
     echo "$commit" >"$state/failed-commit"
+    rm -f "$state/retry" "$state/built-commit"
     rm -rf "$target"
     restore_previous_app "$previous" "$backup" "$restore_target" "$target_dir" || true
     write_status launch_failed "$commit" "$(describe "$commit") did not start. The previous app is back."
@@ -412,9 +539,25 @@ refresh_own_copy() {
   local copy="$state/bin/custom-auto-update.sh" fresh="$worktree/scripts/custom-auto-update.sh"
   [[ -f "$fresh" ]] || return 0
   cmp -s "$fresh" "$copy" && return 0
+  bash -n "$fresh" 2>/dev/null || { say "The job script on main does not parse. Keeping the current one."; return 0; }
   mkdir -p "$state/bin"
   cp "$fresh" "$copy.new" && chmod +x "$copy.new" && mv "$copy.new" "$copy"
   say "Updated the job script from main."
+}
+
+# Takes the job script from the fetched `origin/main` before anything else, so a fix on main reaches
+# a job whose own copy is stuck (2026-12-19: a stale offer stopped every run before a build). A copy
+# that bash cannot parse is not used.
+refresh_own_copy_from_main() {
+  local copy="$state/bin/custom-auto-update.sh" fresh="$state/bin/custom-auto-update.sh.main"
+  [[ -f "$copy" ]] || return 0
+  git -C "$source_repo" show origin/main:scripts/custom-auto-update.sh >"$fresh" 2>/dev/null || { rm -f "$fresh"; return 0; }
+  if cmp -s "$fresh" "$copy" || ! bash -n "$fresh" 2>/dev/null; then
+    rm -f "$fresh"
+    return 0
+  fi
+  chmod +x "$fresh" && mv "$fresh" "$copy"
+  say "Updated the job script from main. The next check uses it."
 }
 
 write_status() {
