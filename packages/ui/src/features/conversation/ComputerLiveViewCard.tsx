@@ -39,23 +39,25 @@ export function ComputerLiveViewCard(props: ComputerLiveViewCardProps) {
         <span class="computer-preview-spacer" />
         <Show when={props.onOpen}>
           {(open) => (
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="ghost"
               class="computer-preview-open-link"
               disabled={props.busy}
               onClick={() => open()()}
               title={t("chat.computerLiveView.open")}
             >
               {t("chat.computerLiveView.open")}
-            </button>
+            </Button>
           )}
         </Show>
         <Show when={props.onMaximize}>
           {(maximize) => (
-            <button type="button" class="computer-preview-maximize-btn" onClick={() => maximize()()}>
+            <Button type="button" size="sm" variant="ghost" class="computer-preview-maximize-btn" onClick={() => maximize()()}>
               <Maximize2 aria-hidden="true" />
               <span>{t("chat.computerLiveView.maximize")}</span>
-            </button>
+            </Button>
           )}
         </Show>
       </header>
@@ -77,8 +79,9 @@ export function ComputerLiveViewCard(props: ComputerLiveViewCardProps) {
           }
         >
           {(url) => (
-            <button
+            <Button
               type="button"
+              variant="ghost"
               class="computer-preview-image-btn"
               onClick={() => props.onMaximize?.()}
               disabled={!props.onMaximize}
@@ -90,7 +93,7 @@ export function ComputerLiveViewCard(props: ComputerLiveViewCardProps) {
                   <span>{t("chat.computerLiveView.maximize")}</span>
                 </span>
               </Show>
-            </button>
+            </Button>
           )}
         </Show>
       </div>
@@ -112,13 +115,7 @@ export function ComputerPreviewOverlay(props: ComputerPreviewOverlayProps) {
   document.addEventListener("keydown", onKeyDown);
   onCleanup(() => document.removeEventListener("keydown", onKeyDown));
   return (
-    <div
-      class="computer-overlay"
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => e.target === e.currentTarget && props.onClose()}
-      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
-    >
+    <div class="computer-overlay" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
       <div class="computer-overlay-content">
         <header class="computer-overlay-header">
           <Monitor aria-hidden="true" />
