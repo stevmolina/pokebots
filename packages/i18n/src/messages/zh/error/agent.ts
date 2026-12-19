@@ -177,8 +177,8 @@ export const messages = {
     "{machine} 已离线。此会话只能在该处运行，因此未能启动。请在那台电脑上打开 Pokebots，或将会话迁移到其他机器。",
   "error.agent.runnerNotAllowed":
     "此电脑无法运行此机器人的会话。只有拥有该电脑的成员可以选择它，且仅限于该成员是唯一成员的服务器。",
-  "error.agent.runnerUnknown": "此服务器不认识该机器。",
   "error.agent.runnerNeedsFullAccess": "“仅工作区”访问的机器人只在它的服务器上运行。请先在机器人设置中选择“完全访问”。",
+  "error.agent.runnerUnknown": "此服务器不认识该机器。",
   "error.agent.runnerRefused": "该电脑未运行此会话：{reason}",
   "error.agent.workPushFailed": "无法将此会话的工作保存到 git：{reason}",
 } as const satisfies PartialTranslation<typeof source>;

@@ -221,9 +221,9 @@ export const messages = {
     "{machine} ist offline. Diese Sitzung läuft nur dort, daher ist sie nicht gestartet. Öffne Pokebots auf diesem Computer oder verschiebe die Sitzung auf einen anderen Computer.",
   "error.agent.runnerNotAllowed":
     "Dieser Computer kann keine Sitzungen dieses Bots ausführen. Nur das Mitglied, dem der Computer gehört, kann ihn wählen, auf einem Server, dessen einziges Mitglied es ist.",
-  "error.agent.runnerUnknown": "Dieser Server kennt diesen Computer nicht.",
   "error.agent.runnerNeedsFullAccess":
     "Ein Bot mit dem Zugriff „Nur Arbeitsbereich“ läuft nur auf seinem Server. Wähle zuerst „Voller Zugriff“ in den Bot-Einstellungen.",
+  "error.agent.runnerUnknown": "Dieser Server kennt diesen Computer nicht.",
   "error.agent.runnerRefused": "Der Computer hat diese Sitzung nicht ausgeführt: {reason}",
   "error.agent.workPushFailed": "Die Arbeit dieser Sitzung konnte nicht in git gespeichert werden: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

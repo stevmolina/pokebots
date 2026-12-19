@@ -189,9 +189,9 @@ export const messages = {
     "{machine} לא מחובר. השיחה הזו רצה רק שם, ולכן לא התחילה. פתחו את Pokebots במחשב הזה, או העבירו את השיחה למחשב אחר.",
   "error.agent.runnerNotAllowed":
     "המחשב הזה לא יכול להריץ שיחות של הבוט הזה. רק החבר שהמחשב שייך לו יכול לבחור בו, בשרת שבו החבר הזה הוא החבר היחיד.",
-  "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
   "error.agent.runnerNeedsFullAccess":
     'בוט עם גישת "סביבת עבודה בלבד" רץ רק בשרת שלו. בחרו קודם "גישה מלאה" בהגדרות הבוט.',
+  "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
   "error.agent.runnerRefused": "המחשב לא הריץ את השיחה הזו: {reason}",
   "error.agent.workPushFailed": "לא ניתן לשמור את העבודה של השיחה הזו ב-git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;
