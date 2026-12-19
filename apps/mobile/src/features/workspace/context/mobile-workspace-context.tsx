@@ -30,6 +30,10 @@ import { AGENT_NEW_CHAT_CAPABILITY } from "@pokebots/contracts/team-protocol/age
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import {
+  AGENT_THREAD_REQUESTS_CAPABILITY,
+  AGENT_THREAD_REQUESTS_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { AGENT_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-update-v1";
 import {
   ARTIFACT_REQUEST_CAPABILITY,
@@ -324,6 +328,7 @@ import * as LockedKeychain from "@/shared/lib/locked-keychain";
 import { isAndroid } from "@/shared/lib/platform";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { decodeThreadRequests, refreshThreadWork } from "../model/thread-work";
 
 export {
   useMobileWorkspace,
@@ -1887,6 +1892,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       syncEventQueries(queryClient, queryScope, serverId, event);
+      if (
+        event.type === "agent-tasks-changed" &&
+        hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
+      ) {
+        const { agentId } = event.snapshot;
+        refreshThreadWork(queryClient, queryScope, serverId, agentId, () =>
+          request("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }, serverId),
+        );
+      }
       if (event.type === "channels-changed") channelStore.changed(serverId, event.channelId);
       if (
         event.type === "channels-changed" ||
@@ -2008,6 +2022,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
     },
     [
+      request,
       plannedRestarts,
       liveState,
       applyLiveActivityEvent,

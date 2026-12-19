@@ -198,9 +198,9 @@ export const messages = {
     "{machine} jest offline. Ta sesja działa tylko tam, więc nie wystartowała. Otwórz Pokebots na tym komputerze albo przenieś sesję na inną maszynę.",
   "error.agent.runnerNotAllowed":
     "Ten komputer nie może uruchamiać sesji tego bota. Wybrać go może tylko członek, do którego należy komputer, na serwerze, gdzie ten członek jest jedynym członkiem.",
-  "error.agent.runnerUnknown": "Ten serwer nie zna tej maszyny.",
   "error.agent.runnerNeedsFullAccess":
     "Bot z dostępem „Tylko obszar roboczy” działa tylko na swoim serwerze. Najpierw wybierz „Pełny dostęp” w ustawieniach bota.",
+  "error.agent.runnerUnknown": "Ten serwer nie zna tej maszyny.",
   "error.agent.runnerRefused": "Komputer nie uruchomił tej sesji: {reason}",
   "error.agent.workPushFailed": "Nie udało się zapisać pracy tej sesji w git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

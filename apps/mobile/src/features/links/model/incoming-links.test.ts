@@ -9,7 +9,48 @@ function requestId(route: string | null): string | undefined {
   return new URL(route, "https://app.pokebots.xyz").searchParams.get("request") ?? undefined;
 }
 
+const BARE_LAUNCH_URLS = ["openbot:", "openbot://", "openbot:///", "pokebots:", "pokebots://", "pokebots:///"];
+
 describe("mobile incoming entity links", () => {
+  it("opens the home route for a bare app launch and ignores that URL on resume", () => {
+    for (const path of BARE_LAUNCH_URLS) {
+      expect(redirectIncomingLink(path, true)).toBe("/");
+      expect(redirectIncomingLink(path, false)).toBeNull();
+    }
+  });
+
+  it("keeps pokebots entity routes, invalid URLs, and ordinary paths", () => {
+    const entityRoute = redirectIncomingLink("pokebots://open?host=srv-1", true);
+    const entityId = requestId(entityRoute);
+    expect(entityRoute?.startsWith("/incoming-link?request=")).toBe(true);
+    expect(readIncomingLink(entityId)).toEqual({
+      kind: "entity",
+      url: "openbot://open?host=srv-1",
+      target: { serverId: "srv-1", agentId: null, sessionId: null, channelId: null },
+    });
+    forgetIncomingLink(entityId);
+
+    const resumedEntity = redirectIncomingLink("pokebots://open?host=srv-1", false);
+    expect(resumedEntity?.startsWith("/incoming-link?request=")).toBe(true);
+    forgetIncomingLink(requestId(resumedEntity));
+
+    for (const path of ["pokebots://not-a-route", "pokebots:////", "https://app.pokebots.xyz/missing"]) {
+      const route = redirectIncomingLink(path, true);
+      const id = requestId(route);
+      expect(route?.startsWith("/incoming-link?request=")).toBe(true);
+      expect(readIncomingLink(id).kind).toBe("invalid");
+      forgetIncomingLink(id);
+      const resumed = redirectIncomingLink(path, false);
+      expect(resumed?.startsWith("/incoming-link?request=")).toBe(true);
+      forgetIncomingLink(requestId(resumed));
+    }
+
+    expect(redirectIncomingLink("/settings", true)).toBe("/settings");
+    expect(redirectIncomingLink("/", false)).toBe("/");
+    expect(redirectIncomingLink("exp://127.0.0.1:8081/--/", true)).toBe("exp://127.0.0.1:8081/--/");
+    expect(redirectIncomingLink("exps://127.0.0.1:8081/--/", false)).toBe("exps://127.0.0.1:8081/--/");
+  });
+
   it("routes openbot://open and https://app.pokebots.xyz/app entity links to incoming-link", () => {
     const target = { serverId: "srv-1", agentId: "bot-7", sessionId: "task-3", channelId: null };
     const nativeRoute = redirectIncomingLink(createOpenBotEntityUrl(target), true);

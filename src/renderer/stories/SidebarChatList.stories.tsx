@@ -15,6 +15,7 @@ import {
   type SidebarActiveThreads,
   type SidebarAgentState,
   type SidebarAgentThreads,
+  sidebarShelfBotOpenMarker,
   sidebarSnoozeMarker,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createSignal } from "solid-js";
@@ -521,9 +522,22 @@ function AllMachinesSidebar(props: {
   compact?: boolean;
   machines?: Machine[];
   withThreads?: boolean;
+  /** Pins one bot's sessions in mixed states, opens its group, and selects one session. */
+  groupedShelf?: boolean;
 }) {
   const machines = () => props.machines ?? storyMachines;
   const [filter, setFilter] = createSignal<string | null>(props.filter ?? null);
+  const [open, setOpen] = createSignal<string[]>(props.groupedShelf ? groupedShelfOpen : []);
+  const grouped = props.groupedShelf
+    ? {
+        agentThreads: groupedShelfThreads,
+        activeThreads: groupedShelfActive,
+        activeAgentId: "builder",
+        collapsedSectionIds: open(),
+        onToggleSection: (id: string) =>
+          setOpen((ids) => (ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])),
+      }
+    : {};
   const merged = () =>
     mergeAllMachinesSidebar({
       activeServerId: "local",
@@ -577,9 +591,54 @@ function AllMachinesSidebar(props: {
         onRetry: fn(),
         onCreateAgent: fn(),
       }}
+      {...grouped}
+      collapsedSectionIds={props.groupedShelf ? open() : args.collapsedSectionIds}
     />
   );
 }
+
+/** One bot with pinned sessions in each state: Needs you, Working, Idle and Done. */
+const groupedShelfSessions: ThreadItem[] = [
+  liveThread("g-progress", "Sub-agent progress", 3, { kind: "waiting", reason: "question" }),
+  { ...liveThread("g-layouts", "Thread layouts", 5, { kind: "working" }), progress: "Comparing designs" },
+  liveThread("g-sync", "Multi-device sync", 8, { kind: "working" }),
+  liveThread("g-islet", "Isletbar verification", 40, { kind: "idle" }),
+  liveThread("g-mac", "Mac build checks", 2 * 60, { kind: "idle" }),
+];
+const groupedShelfPhases: Record<string, SidebarThreadPhase> = {
+  "g-progress": "waiting",
+  "g-layouts": "working",
+  "g-sync": "working",
+  "g-islet": "idle",
+  "g-mac": "done",
+};
+const groupedShelfThreads: SidebarAgentThreads = {
+  threads: (agentId) => (agentId === "builder" ? groupedShelfSessions : []),
+  openId: (agentId) => (agentId === "builder" ? "g-layouts" : undefined),
+  load: fn(),
+  onOpen: fn(),
+  onNew: fn(),
+  activity: (agentId) =>
+    agentId === "builder"
+      ? groupedShelfSessions.map((thread) => ({
+          id: thread.id,
+          title: thread.title,
+          activity: {
+            phase: groupedShelfPhases[thread.id] ?? "idle",
+            eventAt: Date.parse(thread.updatedAt),
+            unread: false,
+          },
+        }))
+      : [],
+};
+const groupedShelfActive: SidebarActiveThreads = {
+  main: () => undefined,
+  preference: (_serverId, agentId, threadId) =>
+    agentId === "builder" && threadId.startsWith("g-") ? { pinned: true } : {},
+  update: fn(),
+  reconnecting: () => false,
+};
+const groupedShelfOpen = [sidebarShelfBotOpenMarker("pinned", JSON.stringify(["local", "builder"]))];
 
 /** Every machine: the session shelves on top, then the folders of each machine and "No folder". */
 export const AllMachines: Story = {
@@ -588,6 +647,15 @@ export const AllMachines: Story = {
 
 export const AllMachinesWithThreads: Story = {
   render: () => <SettledArgs>{() => <AllMachinesSidebar withThreads />}</SettledArgs>,
+};
+
+/**
+ * A grouped bot in a shelf, open, with one session selected: the session rows show the quiet state
+ * mark, a 16px title, a state word (Needs you, Idle, Working, Done), and the progress line of the
+ * selected session.
+ */
+export const AllMachinesGroupedShelf: Story = {
+  render: () => <SettledArgs>{() => <AllMachinesSidebar groupedShelf />}</SettledArgs>,
 };
 
 /** One machine chosen: its chip shows its name, and the rows lose their machine mark. */

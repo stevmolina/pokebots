@@ -8,10 +8,16 @@ import {
   type SignalServerMessage,
 } from "@pokebots/contracts/signal-protocol/messages";
 import { BROWSER_EGRESS_CHANNEL } from "@pokebots/contracts/team-protocol/browser-egress-v1";
+import { RPC_BULK_CHANNEL } from "@pokebots/contracts/team-protocol/rpc-bulk-v1";
 import { TEAM_PROTOCOL_V2_CHANNELS } from "@pokebots/contracts/team-protocol/v2";
 import { sourceText } from "@pokebots/i18n/source";
+import {
+  filterIncomingSdpCandidates,
+  filterOutgoingSdpCandidates,
+  shouldAllowIncomingIceCandidate,
+  shouldAllowOutgoingIceCandidate,
+} from "@pokebots/team-client/ice-candidates";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./team-webrtc-framing";
-import { isPrivateNetworkCandidate, privateNetworkSdp } from "./team-webrtc-private-network";
 
 export interface BridgeCommand {
   commandId: string;
@@ -37,7 +43,7 @@ export interface BridgeCommand {
   privateNetwork?: boolean;
   /** For a client: Signal holds the attempt while the host is offline, and sends `ready` when it connects. */
   waitForHost?: boolean;
-  channel?: "rpc" | "events" | "files" | "desktop";
+  channel?: "rpc" | "rpc-bulk" | "events" | "files" | "desktop";
   data?: string | ArrayBuffer;
 }
 
@@ -46,7 +52,7 @@ interface MainBridgeMessage {
   commandId?: string;
   peerId?: string;
   hostId?: string;
-  channel?: "rpc" | "events" | "files" | "desktop";
+  channel?: "rpc" | "rpc-bulk" | "events" | "files" | "desktop";
   data?: string | ArrayBuffer;
   path?: "p2p" | "relay";
   code?: string;
@@ -101,8 +107,8 @@ interface PeerState {
   privateNetwork: boolean;
   /** A client hello asks Signal to wait for an offline host. Main asks for it while a hosted server starts. */
   waitForHost: boolean;
-  channels: Partial<Record<"rpc" | "events" | "files" | "desktop", RTCDataChannel>>;
-  payloadDecoders: Partial<Record<"rpc" | "events" | "files" | "desktop", TeamWebRtcPayloadDecoder>>;
+  channels: Partial<Record<"rpc" | "rpc-bulk" | "events" | "files" | "desktop", RTCDataChannel>>;
+  payloadDecoders: Partial<Record<"rpc" | "rpc-bulk" | "events" | "files" | "desktop", TeamWebRtcPayloadDecoder>>;
   /**
    * The optional `browser-egress-v1` channel. It is not one of the four channels that make the
    * connection ready, and its close never drops the connection. Its frames are sent as they are.
@@ -575,6 +581,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       createDataChannel(state, connection, "events");
       createDataChannel(state, connection, "files");
       createDataChannel(state, connection, "desktop");
+      bindRpcBulkChannel(state, connection.createDataChannel(RPC_BULK_CHANNEL, { ordered: true }));
       const offer = await connection.createOffer();
       await connection.setLocalDescription(offer);
       sendSignal(state, {
@@ -582,7 +589,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         version: SIGNAL_PROTOCOL_VERSION,
         connectionId: state.connectionId,
         channel: "team",
-        sdp: requiredDescriptionSdp(offer),
+        sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(offer), state.iceTransportPolicy, state.privateNetwork),
       });
     }
     return;
@@ -699,7 +706,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     if (state.signalHost && state.offerAt === null) state.offerAt = Date.now();
     await connection.setRemoteDescription({
       type: "offer",
-      sdp: state.privateNetwork ? privateNetworkSdp(message.sdp) : message.sdp,
+      sdp: filterIncomingSdpCandidates(message.sdp, state.iceTransportPolicy, state.privateNetwork),
     });
     const answer = await connection.createAnswer();
     await connection.setLocalDescription(answer);
@@ -711,7 +718,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       connectionId: message.connectionId,
       channel: "team",
       // An answer after gathering, such as on an ICE restart, can already hold candidates.
-      sdp: state.privateNetwork ? privateNetworkSdp(requiredDescriptionSdp(answer)) : requiredDescriptionSdp(answer),
+      sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(answer), state.iceTransportPolicy, state.privateNetwork),
     });
   } else if (message.type === "answer") {
     const previousFingerprint = sdpFingerprint(state.peerConnection?.remoteDescription?.sdp);
@@ -721,9 +728,16 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       dropConnection(state, "signal-replaced");
       return;
     }
-    await state.peerConnection?.setRemoteDescription({ type: "answer", sdp: message.sdp });
+    await state.peerConnection?.setRemoteDescription({
+      type: "answer",
+      sdp: filterIncomingSdpCandidates(message.sdp, state.iceTransportPolicy, state.privateNetwork),
+    });
   } else if (message.type === "ice-candidate") {
-    if (state.privateNetwork && !isPrivateNetworkCandidate(message.candidate)) return;
+    if (
+      message.candidate &&
+      !shouldAllowIncomingIceCandidate(message.candidate, state.iceTransportPolicy, state.privateNetwork)
+    )
+      return;
     await state.peerConnection?.addIceCandidate({
       candidate: message.candidate,
       sdpMid: message.sdpMid,
@@ -745,7 +759,8 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
   connection.onicecandidate = (event) => {
     // An empty candidate marks the end of gathering. Signal v1 accepts only candidates.
     if (!event.candidate?.candidate || !state.connectionId) return;
-    if (state.privateNetwork && !isPrivateNetworkCandidate(event.candidate.candidate)) return;
+    if (!shouldAllowOutgoingIceCandidate(event.candidate.candidate, state.iceTransportPolicy, state.privateNetwork))
+      return;
     sendSignal(state, {
       type: "ice-candidate",
       version: SIGNAL_PROTOCOL_VERSION,
@@ -760,6 +775,10 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
     // A host reads the egress channel of a desktop client. Main decides if it uses it.
     if (event.channel.label === BROWSER_EGRESS_CHANNEL && state.role === "host") {
       bindEgressChannel(state, event.channel);
+      return;
+    }
+    if (event.channel.label === RPC_BULK_CHANNEL) {
+      bindRpcBulkChannel(state, event.channel);
       return;
     }
     const channel = channelKind(event.channel.label);
@@ -875,6 +894,46 @@ function bindDataChannel(
 }
 
 /**
+ * Binds the optional secondary RPC channel (`rpc-bulk`). It does not count toward `channelsReady`,
+ * and closing or failing it leaves the peer connected so calls fall back cleanly to `rpc`.
+ */
+function bindRpcBulkChannel(state: PeerState, channel: RTCDataChannel): void {
+  const previous = state.channels["rpc-bulk"];
+  state.channels["rpc-bulk"] = channel;
+  previous?.close();
+  const decoder = new TeamWebRtcPayloadDecoder();
+  state.payloadDecoders["rpc-bulk"] = decoder;
+  channel.binaryType = "arraybuffer";
+  channel.bufferedAmountLowThreshold = 256 * 1024;
+  let opened = false;
+  const markOpen = () => {
+    if (opened || state.closed || state.channels["rpc-bulk"] !== channel) return;
+    opened = true;
+    post({ type: "rpc-bulk-open", peerId: state.id });
+  };
+  channel.onopen = markOpen;
+  if (channel.readyState === "open") markOpen();
+  channel.onmessage = (event) => {
+    if (state.channels["rpc-bulk"] !== channel) return;
+    try {
+      const data = decoder.push(event.data);
+      if (data !== undefined) post({ type: "data", peerId: state.id, channel: "rpc-bulk", data });
+    } catch {
+      channel.close();
+    }
+  };
+  const dropBulk = () => {
+    if (state.channels["rpc-bulk"] !== channel) return;
+    delete state.channels["rpc-bulk"];
+    decoder.reset();
+    delete state.payloadDecoders["rpc-bulk"];
+    if (!state.closed) post({ type: "rpc-bulk-closed", peerId: state.id });
+  };
+  channel.onerror = dropBulk;
+  channel.onclose = dropBulk;
+}
+
+/**
  * Binds the optional egress channel. Its open and close go to main as their own events: they do not
  * change whether the connection is ready, and a lost egress channel leaves the connection up.
  */
@@ -961,7 +1020,7 @@ async function restartIce(state: PeerState): Promise<void> {
     version: SIGNAL_PROTOCOL_VERSION,
     connectionId: state.connectionId,
     channel: "team",
-    sdp: requiredDescriptionSdp(offer),
+    sdp: filterOutgoingSdpCandidates(requiredDescriptionSdp(offer), state.iceTransportPolicy, state.privateNetwork),
   });
 }
 
@@ -1209,6 +1268,10 @@ function disconnectPeerConnection(state: PeerState): void {
   state.egress = null;
   egress?.close();
   if (egress && !state.closed) post({ type: "egress-closed", peerId: state.id });
+  const rpcBulk = state.channels["rpc-bulk"];
+  delete state.channels["rpc-bulk"];
+  rpcBulk?.close();
+  if (rpcBulk && !state.closed) post({ type: "rpc-bulk-closed", peerId: state.id });
   state.peerConnection?.close();
   state.peerConnection = null;
   state.connectionId = null;
