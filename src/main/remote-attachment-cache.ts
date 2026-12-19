@@ -9,7 +9,7 @@ import type { RemoteWorkflowError } from "./remote-service-effects";
 // change, so a copy is safe to use again. The copy stays in memory only, within a byte budget and a
 // time limit: the host can delete a file, and a removed server must not leave its files behind.
 
-const REMOTE_ATTACHMENT_CACHE_BYTES = 64 * 1024 * 1024;
+const REMOTE_ATTACHMENT_CACHE_BYTES = 128 * 1024 * 1024;
 const REMOTE_ATTACHMENT_CACHE_ENTRY_BYTES = 16 * 1024 * 1024;
 // A video or audio file that plays in the chat can use the whole budget. Its player asks for the file
 // again from each byte offset, and each miss downloads the whole file from the host again (#8521).
@@ -26,12 +26,12 @@ export function canAnswerRemoteRanges(attachment: RemoteAttachment): boolean {
     attachment.bytes.byteLength <= REMOTE_ATTACHMENT_CACHE_MEDIA_BYTES
   );
 }
-const REMOTE_ATTACHMENT_CACHE_TTL_MS = 10 * 60_000;
+const REMOTE_ATTACHMENT_CACHE_TTL_MS = 60 * 60_000;
 // Previews that download at the same time from one server. The host answers a download only after its
 // last byte, and all transfers share one ordered data channel. Eight gallery images that started
-// together showed nothing until all of them arrived. Two images of 1.5 MB also stay under the channel's
+// together showed nothing until all of them arrived. Three full images stay under the channel's
 // 4 MB send buffer, where the host stops and sends again from the last acknowledgement.
-const REMOTE_ATTACHMENT_PREVIEWS_PER_SERVER = 2;
+const REMOTE_ATTACHMENT_PREVIEWS_PER_SERVER = 3;
 
 /** The limits of one cache. The defaults are those of the files that a chat shows. */
 export interface RemoteAttachmentCacheLimits {
@@ -50,14 +50,15 @@ const FILE_LIMITS: RemoteAttachmentCacheLimits = {
 };
 
 /**
- * The limits of the small copies of pictures (`attachment-preview-v1`). A copy is at most about 150
- * KB, and the host sends a file with no copy only when it is at most 256 KB, so six can download
- * together and stay far under the channel's send buffer. 48 MB holds some hundreds of them. They stay for an hour: a canvas that the user opens again shows at once.
+ * The limits of the small copies of pictures (`attachment-preview-v1`). A copy is typically 30 to 150
+ * KB, and the host sends a file with no copy only when it is at most 256 KB, so eight can download
+ * together and stay far under the channel's 4 MB send buffer. 96 MB holds over a thousand of them.
+ * They stay for four hours in memory so switching threads or canvases shows images at once.
  */
 export const REMOTE_ATTACHMENT_PREVIEW_LIMITS: RemoteAttachmentCacheLimits = {
-  bytes: 48 * 1024 * 1024,
-  ttlMs: 60 * 60_000,
-  previewsPerServer: 6,
+  bytes: 96 * 1024 * 1024,
+  ttlMs: 4 * 60 * 60_000,
+  previewsPerServer: 8,
 };
 
 /** The user stopped the download. The open or the save that waited for it does nothing. */
@@ -100,6 +101,24 @@ export class RemoteAttachmentCache {
     this.#limits = limits;
   }
 
+  /**
+   * Returns a cached copy without starting a download, or `null` on miss/expiry.
+   * Refreshes LRU order on hit in O(1) without scanning unrelated entries.
+   */
+  peek(serverId: string, attachmentId: string): RemoteAttachment | null {
+    const key = JSON.stringify([serverId, attachmentId]);
+    const entry = this.#entries.get(key);
+    if (!entry) return null;
+    if (this.#now() - entry.storedAt >= this.#limits.ttlMs) {
+      this.#delete(key, entry);
+      return null;
+    }
+    this.#delete(key, entry);
+    this.#entries.set(key, entry);
+    this.#bytes += entry.attachment.bytes.byteLength;
+    return entry.attachment;
+  }
+
   readonly get = Effect.fn("RemoteAttachments.get")(function* (
     this: RemoteAttachmentCache,
     serverId: string,
@@ -108,15 +127,9 @@ export class RemoteAttachmentCache {
     // A file that the user opens or saves can be 100 MB, so it must not take a preview's place.
     preview = false,
   ) {
-    this.#removeExpired();
+    const cached = this.peek(serverId, attachmentId);
+    if (cached) return cached;
     const key = JSON.stringify([serverId, attachmentId]);
-    const entry = this.#entries.get(key);
-    if (entry) {
-      this.#delete(key, entry);
-      this.#entries.set(key, entry);
-      this.#bytes += entry.attachment.bytes.byteLength;
-      return entry.attachment;
-    }
     const pending = this.#pending.get(key);
     if (pending) return yield* Deferred.await(pending.request);
     const generation = this.#generation(serverId);

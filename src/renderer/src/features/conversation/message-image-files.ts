@@ -20,12 +20,17 @@ export function decodedPath(path: string): string {
 
 /** A larger named image keeps only its chip. The host does not read or send a larger file. */
 const INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Raster images larger than this are downscaled off-thread before base64 encoding for the inline cache. */
+const INLINE_THUMBNAIL_SOURCE_BYTES = 256 * 1024;
+const INLINE_THUMBNAIL_MAX_EDGE = 1200;
 /**
  * The cached `data:` URLs together take at most this many characters. The renderer keeps a second
  * copy of each shown URL and its decoded bitmap, so the cache stays small; an image that scrolls
  * back into view after eviction is read again from the host.
  */
 const CACHE_CHARACTERS = 16 * 1024 * 1024;
+
+const DOWNSCALABLE_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp", "image/avif"]);
 
 /**
  * The types that show inline. Each shows as a `data:` URL in an `<img>`, which runs no script and
@@ -95,7 +100,13 @@ export function createMessageImageFiles(
     const type = preview.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
     if (preview.previewKind !== "image" || !preview.bytes || !INLINE_IMAGE_TYPES.has(type)) return null;
     if (preview.bytes.byteLength > INLINE_IMAGE_BYTES) return null;
-    return dataUrl(new Blob([new Uint8Array(preview.bytes).buffer], { type }));
+    const bytes = new Uint8Array(preview.bytes);
+    const blob = new Blob([bytes.buffer], { type });
+    if (bytes.byteLength > INLINE_THUMBNAIL_SOURCE_BYTES && DOWNSCALABLE_TYPES.has(type)) {
+      const scaled = await scaledImageDataUrl(blob, bytes.byteLength);
+      if (scaled) return scaled;
+    }
+    return dataUrl(blob);
   }
 
   function load(file: MessageImageFile, scope: MessageImageScope): Promise<string | null> {
@@ -139,4 +150,33 @@ function dataUrl(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+}
+
+/**
+ * Downscales large raster images off the main thread so a 5 MB screenshot becomes a ~120 KB data URL
+ * instead of a 6.7 MB string that evicts the entire inline image cache.
+ */
+async function scaledImageDataUrl(blob: Blob, sourceBytes: number): Promise<string | null> {
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const longest = Math.max(bitmap.width, bitmap.height, 1);
+      const scale = Math.min(1, INLINE_THUMBNAIL_MAX_EDGE / longest);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL("image/webp", 0.85);
+      const url = encoded.startsWith("data:image/webp") ? encoded : canvas.toDataURL("image/jpeg", 0.85);
+      // Only keep the re-encoded copy when it is actually smaller than the original base64 size.
+      return url.length < Math.ceil(sourceBytes / 3) * 4 ? url : null;
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
 }

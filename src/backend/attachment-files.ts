@@ -38,6 +38,83 @@ const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
 const MAX_TOTAL_BYTES = ATTACHMENT_LIMITS.totalBytes;
 const TRANSFER_MANIFEST_FILE = ".openbot-transfer.json";
+const VERIFIED_HASH_CACHE_MAX = 4096;
+
+interface VerifiedHashEntry {
+  dev: number;
+  ino: number;
+  size: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  sha256: string;
+}
+
+/**
+ * Bounded LRU cache of verified `(canonicalPath -> stat + sha256)` entries.
+ * Attachment files are immutable once written, so if `stat()` confirms identical inode, device,
+ * size, mtime, and ctime, we avoid re-reading and re-hashing multi-megabyte files on every read.
+ */
+const verifiedHashCache = new Map<string, VerifiedHashEntry>();
+const canonicalRootCache = new Map<string, string>();
+
+function readVerifiedHash(
+  canonicalPath: string,
+  metadata: { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number },
+  expectedSha256: string,
+): boolean {
+  const entry = verifiedHashCache.get(canonicalPath);
+  if (!entry) return false;
+  if (
+    entry.dev !== metadata.dev ||
+    entry.ino !== metadata.ino ||
+    entry.size !== metadata.size ||
+    entry.mtimeMs !== metadata.mtimeMs ||
+    entry.ctimeMs !== metadata.ctimeMs ||
+    entry.sha256 !== expectedSha256
+  ) {
+    verifiedHashCache.delete(canonicalPath);
+    return false;
+  }
+  verifiedHashCache.delete(canonicalPath);
+  verifiedHashCache.set(canonicalPath, entry);
+  return true;
+}
+
+function storeVerifiedHash(
+  canonicalPath: string,
+  metadata: { dev: number; ino: number; size: number; mtimeMs: number; ctimeMs: number },
+  sha256: string,
+): void {
+  verifiedHashCache.delete(canonicalPath);
+  verifiedHashCache.set(canonicalPath, {
+    dev: metadata.dev,
+    ino: metadata.ino,
+    size: metadata.size,
+    mtimeMs: metadata.mtimeMs,
+    ctimeMs: metadata.ctimeMs,
+    sha256,
+  });
+  for (const oldest of verifiedHashCache.keys()) {
+    if (verifiedHashCache.size <= VERIFIED_HASH_CACHE_MAX) break;
+    verifiedHashCache.delete(oldest);
+  }
+}
+
+function evictVerifiedHashesUnder(path: string): void {
+  verifiedHashCache.delete(path);
+  const prefix = path.endsWith("/") || path.endsWith("\\") ? path : `${path}/`;
+  for (const key of verifiedHashCache.keys()) {
+    if (key.startsWith(prefix)) verifiedHashCache.delete(key);
+  }
+}
+
+async function resolveCanonicalRoot(root: string): Promise<string> {
+  const cached = canonicalRootCache.get(root);
+  if (cached) return cached;
+  const resolved = await realpath(root);
+  canonicalRootCache.set(root, resolved);
+  return resolved;
+}
 /**
  * The waits before each new rename of a transfer folder when Windows answers `EPERM`, `EACCES` or
  * `EBUSY`. Antivirus and the search indexer open the files just copied into the folder for a moment,
@@ -183,6 +260,7 @@ export class AttachmentFiles {
     this: AttachmentFiles,
     path: string,
   ): Effect.fn.Return<void, AttachmentOperationError> {
+    evictVerifiedHashesUnder(path);
     yield* attachmentCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.uninterruptible);
   }).bind(this);
 
@@ -259,13 +337,18 @@ export class AttachmentFiles {
             );
             throw new Error(sourceText("error.attachment.totalTooLarge"));
           }
+          const digest = yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause)));
+          const canonicalTarget = yield* attachmentCall(() => realpath(targetPath)).pipe(
+            Effect.catch(() => Effect.succeed(targetPath)),
+          );
+          storeVerifiedHash(canonicalTarget, copied, digest);
           prepared.push({
             ...attachmentRecord(
               id,
               name,
               copied.size,
               targetPath,
-              yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
+              digest,
               yield* heifSafeFileMimeType(name, targetPath),
             ),
             createdAt: new Date().toISOString(),
@@ -295,15 +378,18 @@ export class AttachmentFiles {
             Effect.uninterruptible,
           );
           yield* attachmentCall(() => writeFile(targetPath, bytes, { mode: 0o600 })).pipe(Effect.uninterruptible);
+          const digest = createHash("sha256").update(bytes).digest("hex");
+          const writtenStat = yield* attachmentCall(() => stat(targetPath)).pipe(
+            Effect.catch(() => Effect.succeed(null)),
+          );
+          if (writtenStat) {
+            const canonicalTarget = yield* attachmentCall(() => realpath(targetPath)).pipe(
+              Effect.catch(() => Effect.succeed(targetPath)),
+            );
+            storeVerifiedHash(canonicalTarget, writtenStat, digest);
+          }
           prepared.push({
-            ...attachmentRecord(
-              id,
-              name,
-              bytes.byteLength,
-              targetPath,
-              createHash("sha256").update(bytes).digest("hex"),
-              mimeType,
-            ),
+            ...attachmentRecord(id, name, bytes.byteLength, targetPath, digest, mimeType),
             createdAt: new Date().toISOString(),
           });
         }
@@ -368,13 +454,14 @@ export class AttachmentFiles {
           if (copied.size > MAX_FILE_BYTES) throw new Error(sourceText("error.attachment.namedFileTooLarge", { name }));
           total += copied.size;
           if (total > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalTooLarge"));
+          const digest = yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause)));
           attachments.push(
             attachmentRecord(
               id,
               name,
               copied.size,
               join(finalRoot, name),
-              yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
+              digest,
               yield* heifSafeFileMimeType(name, targetPath),
             ),
           );
@@ -397,6 +484,18 @@ export class AttachmentFiles {
           const wait = HELD_TRANSFER_WAITS_MS[attempt];
           if (wait === undefined || !isHeldTargetError(renamed.failure.cause)) return yield* renamed.failure;
           yield* Effect.sleep(wait);
+        }
+        // Seed the stat-validated hash cache for committed files so the first read skips re-hashing.
+        for (const attachment of attachments) {
+          const committedStat = yield* attachmentCall(() => stat(attachment.path)).pipe(
+            Effect.catch(() => Effect.succeed(null)),
+          );
+          if (committedStat) {
+            const canonical = yield* attachmentCall(() => realpath(attachment.path)).pipe(
+              Effect.catch(() => Effect.succeed(attachment.path)),
+            );
+            storeVerifiedHash(canonical, committedStat, attachment.sha256);
+          }
         }
         completed = true;
         return attachments;
@@ -465,14 +564,15 @@ export class AttachmentFiles {
           if (copied.size > MAX_FILE_BYTES) throw new Error(`${entry.name} exceeds the 100 MB limit.`);
           copiedTotal += copied.size;
           if (copiedTotal > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalTooLarge"));
+          const digest = yield* sha256File(entry.targetPath).pipe(
+            Effect.mapError((error) => attachmentFailure(error.cause)),
+          );
+          const canonical = yield* attachmentCall(() => realpath(entry.targetPath)).pipe(
+            Effect.catch(() => Effect.succeed(entry.targetPath)),
+          );
+          storeVerifiedHash(canonical, copied, digest);
           const attachment: StoredGeneratedAttachment = {
-            ...attachmentRecord(
-              entry.id,
-              entry.name,
-              copied.size,
-              entry.targetPath,
-              yield* sha256File(entry.targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
-            ),
+            ...attachmentRecord(entry.id, entry.name, copied.size, entry.targetPath, digest),
             ...(input.ownerAgentId ? { ownerAgentId: input.ownerAgentId } : {}),
             ...(input.ownerThreadId !== undefined ? { ownerThreadId: input.ownerThreadId } : {}),
           };
@@ -539,15 +639,13 @@ export class AttachmentFiles {
         else throw new Error("Generated image bytes are missing.");
         const stored = yield* attachmentCall(() => stat(targetPath));
         if (stored.size > MAX_FILE_BYTES) throw new Error(tooLargeText);
+        const digest = yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause)));
+        const canonical = yield* attachmentCall(() => realpath(targetPath)).pipe(
+          Effect.catch(() => Effect.succeed(targetPath)),
+        );
+        storeVerifiedHash(canonical, stored, digest);
         const generatedAttachment: StoredGeneratedAttachment = {
-          ...attachmentRecord(
-            id,
-            name,
-            stored.size,
-            targetPath,
-            yield* sha256File(targetPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause))),
-            input.mimeType,
-          ),
+          ...attachmentRecord(id, name, stored.size, targetPath, digest, input.mimeType),
           ...(input.ownerAgentId ? { ownerAgentId: input.ownerAgentId } : {}),
           ...(input.ownerThreadId !== undefined ? { ownerThreadId: input.ownerThreadId } : {}),
         };
@@ -591,17 +689,25 @@ const resolveManagedAttachmentEffect = Effect.fn("Attachments.resolveManagedAtta
     attachment: StoredAttachment,
   ): Effect.fn.Return<{ path: string; mimeType: string; name: string } | null, AttachmentOperationError> {
     try {
-      const [canonicalRoot, canonicalPath] = yield* attachmentCall(() =>
-        Promise.all([realpath(root), realpath(attachment.path)]),
+      const [cachedRoot, canonicalPath] = yield* attachmentCall(() =>
+        Promise.all([resolveCanonicalRoot(root), realpath(attachment.path)]),
       );
-      if (!isWithin(canonicalRoot, canonicalPath)) return null;
+      let canonicalRoot = cachedRoot;
+      if (!isWithin(canonicalRoot, canonicalPath)) {
+        // Re-resolve root in case a symlink or mount changed since caching.
+        canonicalRoot = yield* attachmentCall(() => realpath(root));
+        canonicalRootCache.set(root, canonicalRoot);
+        if (!isWithin(canonicalRoot, canonicalPath)) return null;
+      }
       const metadata = yield* attachmentCall(() => stat(canonicalPath));
       if (!metadata.isFile() || metadata.size !== attachment.size) return null;
-      if (
-        (yield* sha256File(canonicalPath).pipe(Effect.mapError((error) => attachmentFailure(error.cause)))) !==
-        attachment.sha256
-      )
-        return null;
+      if (!readVerifiedHash(canonicalPath, metadata, attachment.sha256)) {
+        const digest = yield* sha256File(canonicalPath).pipe(
+          Effect.mapError((error) => attachmentFailure(error.cause)),
+        );
+        if (digest !== attachment.sha256) return null;
+        storeVerifiedHash(canonicalPath, metadata, digest);
+      }
       return { path: canonicalPath, mimeType: attachment.mimeType, name: attachment.name };
     } catch {
       return null;

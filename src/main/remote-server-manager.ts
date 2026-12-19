@@ -2500,7 +2500,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           headers: {
             "Content-Type": "application/octet-stream",
           },
-          body: Buffer.from(bytes),
+          body:
+            bytes.buffer instanceof ArrayBuffer
+              ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+              : Buffer.from(bytes),
         },
         true,
         undefined,
@@ -2974,9 +2977,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       attachmentId: string,
       serverId: string,
     ): Effect.fn.Return<RemoteAttachment, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      // If the full attachment is already cached in memory (e.g. just uploaded in the composer or
+      // already opened in the lightbox), return it immediately without a round trip to the host.
+      const cachedFull = this.#attachments.peek(server.id, attachmentId);
+      if (cachedFull) return cachedFull;
       if (!this.supportsCapability(serverId, ATTACHMENT_PREVIEW_CAPABILITY))
         return yield* this.downloadAttachment(attachmentId, serverId, true);
-      const server = yield* remoteDecode(() => this.#store.require(serverId));
       return yield* this.#attachmentPreviews
         .get(
           server.id,

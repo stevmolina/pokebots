@@ -720,11 +720,22 @@ interface TeamApiProviders {
   pasteSignIn: boolean;
 }
 
-export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment">;
+export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> & {
+  /**
+   * Cheap existence check for a preview. It does not hash the file. Absent on test doubles,
+   * which keep the full resolve path.
+   */
+  locateAttachment?(id: string): { mimeType: string; deleted: boolean } | null;
+};
 /** `attachment-preview-v1`: the file to send as the small copy of an image attachment (`AttachmentPreviews`). */
 export interface TeamApiAttachmentPreviews {
   /** Null when the host has no copy and the file is too large to send as its own preview. */
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
+  /**
+   * A small copy already on disk, or null. Absent on test doubles, which keep the full resolve path.
+   * It does not read the original image.
+   */
+  cachedCopy?(attachmentId: string): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,

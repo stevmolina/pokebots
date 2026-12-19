@@ -18,6 +18,7 @@ import {
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { attachmentReferenceTone } from "./AttachmentReference";
+import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { CodePreview } from "./CodePreview";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
@@ -371,7 +372,7 @@ export function AttachmentCards(props: {
                     data-file-tone={attachmentReferenceTone(attachment.name)}
                   >
                     <img
-                      src={imageUrl(attachment) ?? ""}
+                      src={attachmentThumbnailUrl({ ...attachment, previewUrl: imageUrl(attachment) ?? null }) ?? ""}
                       alt=""
                       loading="lazy"
                       decoding="async"

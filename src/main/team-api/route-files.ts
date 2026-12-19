@@ -141,6 +141,18 @@ export async function routeFiles(
   const previewMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/preview$/);
   if (previewMatch && method === "GET" && attachmentPreviews) {
     const attachmentId = pathIdentifier(previewMatch[1], "attachmentId");
+    const located = mailbox.locateAttachment?.(attachmentId) ?? null;
+    if (located && !located.deleted && located.mimeType.startsWith("image/") && attachmentPreviews.cachedCopy) {
+      const cached = await runCauseEffect(attachmentPreviews.cachedCopy(attachmentId));
+      if (cached) {
+        return sendFile(response, cached.path, null, (size) => ({
+          "Content-Type": cached.mimeType,
+          "Content-Length": String(size),
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(cached.path))}`,
+          "X-Content-Type-Options": "nosniff",
+        }));
+      }
+    }
     const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
     if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
     if (!attachment.mimeType.startsWith("image/")) throw new HttpError(415, "The attachment is not an image.");

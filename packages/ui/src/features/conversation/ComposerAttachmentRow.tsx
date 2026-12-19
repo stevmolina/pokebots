@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { fileBadge } from "./AttachmentCards";
 import { attachmentReferenceTone } from "./AttachmentReference";
+import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { ImageLightbox, type ImageLightboxOpening, isLightboxImage } from "./ImageLightbox";
 
 /** A pasted image that is still importing, with its local preview. */
@@ -69,7 +70,7 @@ export function ComposerAttachmentRow(props: {
                       data-file-tone={chip() === "file" ? attachmentReferenceTone(attachment.name) : undefined}
                     >
                       <Show when={chip() === "image"} fallback={fileBadge(attachment)}>
-                        <img src={attachment.previewUrl ?? ""} alt="" />
+                        <img src={attachmentThumbnailUrl(attachment) ?? ""} alt="" />
                       </Show>
                     </span>
                   }
@@ -83,7 +84,7 @@ export function ComposerAttachmentRow(props: {
                     data-cuelume-tap="open"
                     onClick={(event) => openImage(attachment, event.currentTarget)}
                   >
-                    <img src={attachment.previewUrl ?? ""} alt="" />
+                    <img src={attachmentThumbnailUrl(attachment) ?? ""} alt="" />
                   </Button>
                 </Show>
                 <Show when={chip() === "file"}>

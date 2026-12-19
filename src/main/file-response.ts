@@ -23,8 +23,16 @@ function byteRange(header: string | null, size: number): { start: number; end: n
  * arrives whole, and its `stream` scheme needs the same 206 answers as a file on this computer (#8521). Without
  * `range`, the answer is the whole file with no length and no range support, as before.
  */
+function asArrayBufferView(bytes: Uint8Array): Buffer<ArrayBuffer> {
+  return bytes.buffer instanceof ArrayBuffer
+    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : Buffer.from(bytes);
+}
+
 export function bytesResponse(bytes: Uint8Array, headers: Record<string, string>, range?: string | null): Response {
-  if (range === undefined) return new Response(Buffer.from(bytes), { headers });
+  if (range === undefined) {
+    return new Response(asArrayBufferView(bytes), { headers });
+  }
   const requested = byteRange(range, bytes.byteLength);
   const rangeHeaders = { ...headers, "Accept-Ranges": "bytes" };
   if (requested === "unsatisfiable") {
@@ -35,7 +43,7 @@ export function bytesResponse(bytes: Uint8Array, headers: Record<string, string>
   }
   const { start, end } = requested ?? { start: 0, end: bytes.byteLength - 1 };
   // Without the length, the player cannot seek: `video.seekable` stays empty.
-  return new Response(Buffer.from(bytes.subarray(start, end + 1)), {
+  return new Response(asArrayBufferView(bytes.subarray(start, end + 1)), {
     status: requested ? 206 : 200,
     headers: {
       ...rangeHeaders,

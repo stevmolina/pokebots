@@ -120,4 +120,45 @@ describe("AttachmentCards inline HTML auto-preview", () => {
     expect(screen.getByRole("button", { name: "Preview broken.html" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview archive.html" })).toBeInTheDocument();
   });
+
+  it("uses ?preview=1 thumbnail URL for remote raster images while preserving GIFs and local files", () => {
+    const remotePng: AttachmentSummary = {
+      id: "att-remote-png",
+      name: "mockup.png",
+      size: 4_500_000,
+      kind: "image",
+      mimeType: "image/png",
+      previewKind: "image",
+      previewUrl: "openbot-remote-attachment://srv-1/att-remote-png",
+    };
+    const remoteGif: AttachmentSummary = {
+      id: "att-remote-gif",
+      name: "anim.gif",
+      size: 400_000,
+      kind: "image",
+      mimeType: "image/gif",
+      previewKind: "image",
+      previewUrl: "openbot-remote-attachment://srv-1/att-remote-gif",
+    };
+    const localPng: AttachmentSummary = {
+      id: "att-local-png",
+      name: "local.png",
+      size: 2_000_000,
+      kind: "image",
+      mimeType: "image/png",
+      previewKind: "image",
+      previewUrl: "openbot-attachment://file/att-local-png",
+    };
+
+    const { container } = render(() => (
+      <AttachmentCards attachments={[remotePng, remoteGif, localPng]} onPreview={vi.fn()} onAction={vi.fn()} />
+    ));
+
+    const imgs = [...container.querySelectorAll<HTMLImageElement>("img")].map((img) => img.getAttribute("src"));
+    expect(imgs).toEqual([
+      "openbot-remote-attachment://srv-1/att-remote-png?preview=1",
+      "openbot-remote-attachment://srv-1/att-remote-gif",
+      "openbot-attachment://file/att-local-png",
+    ]);
+  });
 });

@@ -7,6 +7,7 @@ import {
 import { Button, Download, Maximize2 } from "@pokebots/ui";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
+import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import {
   FAILED_MEDIA_RATIO,
   MediaGenerationCanvas,
@@ -44,7 +45,10 @@ export function ImageGeneration(props: ImageGenerationProps) {
   // image keeps its size and pixels until that copy loads. An image that loaded before in this window
   // has its shape before it loads again.
   const [imageSize, setImageSize] = createSignal(untrack(() => rememberedMediaSize(props.attachment?.id)));
-  const imageUrl = createSteadyImageUrl(() => props.attachment?.previewUrl);
+  const useThumbnail = () => props.presentation === "attachment" || Boolean(imagePixelSize(props.resolution));
+  const imageUrl = createSteadyImageUrl(() =>
+    useThumbnail() ? attachmentThumbnailUrl(props.attachment) : props.attachment?.previewUrl,
+  );
   let image: HTMLImageElement | undefined;
   const readRatio = (element: HTMLImageElement) => {
     const { naturalHeight, naturalWidth } = element;
@@ -99,7 +103,7 @@ export function ImageGeneration(props: ImageGenerationProps) {
    * The size of the loaded image. Until it loads, the size that the host read from the file, or the
    * size that the model was asked for while it makes the image.
    */
-  const knownSize = () => imageSize() ?? imagePixelSize(props.resolution);
+  const knownSize = () => imagePixelSize(props.resolution) ?? imageSize();
   const size = () => {
     const known = knownSize();
     return known ? t("chat.media.size", { width: known.width, height: known.height }) : props.resolution;

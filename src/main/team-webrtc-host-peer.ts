@@ -893,7 +893,13 @@ export class TeamWebRtcHostPeer {
       input.method === "GET"
         ? undefined
         : uploaded
-          ? yield* remoteCall(() => openAsBlob(uploaded.path))
+          ? uploaded.bytes
+            ? new Blob([
+                uploaded.bytes.buffer instanceof ArrayBuffer
+                  ? Buffer.from(uploaded.bytes.buffer, uploaded.bytes.byteOffset, uploaded.bytes.byteLength)
+                  : Buffer.from(uploaded.bytes),
+              ])
+            : yield* remoteCall(() => openAsBlob(uploaded.path))
           : input.body === null
             ? undefined
             : yield* remoteDecode(() => {

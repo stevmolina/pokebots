@@ -385,6 +385,12 @@ export class MailboxStore {
    */
   #keptConversationIndex: ConversationIndex | undefined;
   /**
+   * O(1) lookup index of all drafts, message attachments, and generated attachments in `#state`,
+   * invalidated whenever `#persist` or `#clearChanges` runs (and bypassed if unsaved attachment
+   * changes exist). Avoids scanning thousands of messages on every image/file request.
+   */
+  #keptAttachmentIndex: Map<string, { kind: "draft" | "transfer"; attachment: StoredAttachment }> | undefined;
+  /**
    * The app start loads the store before the window opens, and the agent service initializes the same
    * store again. A second load reads every message and delivery again, which stops the main process
    * for longer as the history grows (#7686).
@@ -3624,33 +3630,53 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  #attachmentIndex(): Map<string, { kind: "draft" | "transfer"; attachment: StoredAttachment }> {
+    const unsaved =
+      this.#changes.draftIds.size > 0 ||
+      this.#changes.messageIds.size > 0 ||
+      this.#changes.generatedAttachmentIds.size > 0;
+    const kept = this.#keptAttachmentIndex;
+    if (!unsaved && kept) return kept;
+    const index = new Map<string, { kind: "draft" | "transfer"; attachment: StoredAttachment }>();
+    for (const draft of this.#state.drafts) index.set(draft.id, { kind: "draft", attachment: draft });
+    for (const message of this.#state.messages) {
+      for (const attachment of messageFiles(message)) {
+        if (!index.has(attachment.id)) index.set(attachment.id, { kind: "transfer", attachment });
+      }
+    }
+    for (const generated of this.#state.generatedAttachments) {
+      if (!index.has(generated.id)) index.set(generated.id, { kind: "transfer", attachment: generated });
+    }
+    this.#keptAttachmentIndex = unsaved ? undefined : index;
+    return index;
+  }
+
+  /**
+   * Whether an attachment id still names an image the chat can preview. No disk read and no hash:
+   * a saved preview is already a small copy of a file this store accepted.
+   */
+  locateAttachment(id: string): { mimeType: string; deleted: boolean } | null {
+    const found = this.#attachmentIndex().get(id);
+    if (!found) return null;
+    return { mimeType: found.attachment.mimeType, deleted: found.attachment.deletedAt !== undefined };
+  }
+
   resolveAttachment = Effect.fn("MailboxStore.resolveAttachment")(function* (
     this: MailboxStore,
     id: string,
   ): Effect.fn.Return<{ path: string; mimeType: string; name: string } | null, StoredStateFailure> {
     try {
-      const draft = this.#state.drafts.find((candidate) => candidate.id === id);
-      if (draft)
+      const found = this.#attachmentIndex().get(id);
+      if (!found) return null;
+      if (found.kind === "draft")
         return yield* this.#files
-          .resolveDraft(draft)
+          .resolveDraft(found.attachment)
           .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
-      for (const message of this.#state.messages) {
-        const attachment = messageFiles(message).find((candidate) => candidate.id === id);
-        if (attachment)
-          return attachment.deletedAt
-            ? null
-            : yield* this.#files
-                .resolveTransfer(attachment)
-                .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
-      }
-      const generated = this.#state.generatedAttachments.find((candidate) => candidate.id === id);
-      if (generated)
-        return generated.deletedAt
-          ? null
-          : yield* this.#files
-              .resolveTransfer(generated)
-              .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
-      return null;
+      return found.attachment.deletedAt
+        ? null
+        : yield* this.#files
+            .resolveTransfer(found.attachment)
+            .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -4193,6 +4219,7 @@ export class MailboxStore {
     replaceAll = false,
   ): void {
     this.#keptConversationIndex = undefined;
+    this.#keptAttachmentIndex = undefined;
     const ownsTransaction = !this.#database.connection.isTransaction;
     const wrote = replaceAll
       ? this.#database.replaceMailboxState(commandId, this.#state, eventType, fileDeletions, true)
@@ -4203,6 +4230,7 @@ export class MailboxStore {
   #clearChanges(): void {
     for (const keys of Object.values(this.#changes)) keys.clear();
     this.#keptConversationIndex = undefined;
+    this.#keptAttachmentIndex = undefined;
   }
 
   #drainFileDeletionOutboxEffect = Effect.fn("MailboxStore.drainFileDeletionOutbox")(function* (this: MailboxStore) {
