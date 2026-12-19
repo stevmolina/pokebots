@@ -216,9 +216,9 @@ export const messages = {
     "{machine} is offline. Deze sessie draait alleen daar, dus hij is niet gestart. Open Pokebots op die computer of verplaats de sessie naar een andere machine.",
   "error.agent.runnerNotAllowed":
     "Deze computer kan geen sessies van deze bot uitvoeren. Alleen het lid dat de computer bezit kan hem kiezen, op een server waar dat lid het enige lid is.",
-  "error.agent.runnerUnknown": "Deze server kent die machine niet.",
   "error.agent.runnerNeedsFullAccess":
     "Een bot met toegang ‘Alleen werkruimte’ draait alleen op zijn server. Kies eerst ‘Volledige toegang’ in de botinstellingen.",
+  "error.agent.runnerUnknown": "Deze server kent die machine niet.",
   "error.agent.runnerRefused": "De computer heeft deze sessie niet uitgevoerd: {reason}",
   "error.agent.workPushFailed": "Het werk van deze sessie kon niet naar git worden opgeslagen: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

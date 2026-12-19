@@ -1236,6 +1236,7 @@ export function ConversationTimeline() {
                                                               <ComputerLiveViewChatCard
                                                                 machineId={liveView().machineId}
                                                                 onOpenLiveView={props.onOpenComputerLiveView}
+                                                                onFetchScreenshot={props.onFetchComputerScreenshot}
                                                               />
                                                             )}
                                                           </Show>

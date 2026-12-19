@@ -197,9 +197,9 @@ export const messages = {
     "{machine} не в сети. Этот сеанс работает только там, поэтому он не был запущен. Откройте Pokebots на этом компьютере или перенесите сеанс на другую машину.",
   "error.agent.runnerNotAllowed":
     "Этот компьютер не может запускать сеансы этого бота. Выбрать его может только участник, которому принадлежит компьютер, на сервере, где этот участник — единственный.",
-  "error.agent.runnerUnknown": "Этот сервер не знает такой машины.",
   "error.agent.runnerNeedsFullAccess":
     "Бот с доступом «Рабочее пространство» работает только на своём сервере. Сначала выберите «Полный доступ» в настройках бота.",
+  "error.agent.runnerUnknown": "Этот сервер не знает такой машины.",
   "error.agent.runnerRefused": "Компьютер не запустил этот сеанс: {reason}",
   "error.agent.workPushFailed": "Не удалось сохранить работу этого сеанса в git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

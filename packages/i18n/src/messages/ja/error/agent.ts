@@ -210,9 +210,9 @@ export const messages = {
     "{machine} はオフラインです。このセッションはそこでしか実行できないため、開始されませんでした。そのコンピューターで Pokebots を開くか、セッションを別のマシンに移動してください。",
   "error.agent.runnerNotAllowed":
     "このコンピューターでは、このボットのセッションを実行できません。コンピューターの所有者であるメンバーだけが、そのメンバーだけがいるサーバーでこれを選べます。",
-  "error.agent.runnerUnknown": "このサーバーはそのマシンを認識していません。",
   "error.agent.runnerNeedsFullAccess":
     "「ワークスペースのみ」のボットは自分のサーバーでのみ動きます。先にボットの設定で「フルアクセス」を選んでください。",
+  "error.agent.runnerUnknown": "このサーバーはそのマシンを認識していません。",
   "error.agent.runnerRefused": "コンピューターがこのセッションを実行しませんでした: {reason}",
   "error.agent.workPushFailed": "このセッションの作業を git に保存できませんでした: {reason}",
 } as const satisfies PartialTranslation<typeof source>;
