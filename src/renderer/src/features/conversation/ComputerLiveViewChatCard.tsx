@@ -1,34 +1,88 @@
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { AgentComputerCardProps } from "@pokebots/ui/features/conversation/AgentComputerCard";
-import { ComputerLiveViewCard } from "@pokebots/ui/features/conversation/ComputerLiveViewCard";
+import {
+  ComputerLiveViewCard,
+  type ComputerLiveViewStatus,
+  ComputerPreviewOverlay,
+} from "@pokebots/ui/features/conversation/ComputerLiveViewCard";
 import { useText } from "@pokebots/ui/text";
-import { createMemo, createSignal } from "solid-js";
+import { Portal } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { openWithPage } from "./computer-live-view-opener";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
 
 export interface ComputerLiveViewChatCardProps {
   machineId: string;
-  /** Absent where this person cannot open live views: a member on a host without `computer-live-view-v1`. */
   onOpenLiveView?: ConversationProps["onOpenComputerLiveView"];
+  onFetchScreenshot?: ConversationProps["onFetchComputerScreenshot"];
 }
 
-/**
- * The card of a cloud computer that an agent started. Open live view asks the server for the link only
- * at the press, and the server answers it only to a person who may open that machine. The link is never
- * kept here.
- */
+const REFRESH_INTERVAL = 5000;
+
 export function ComputerLiveViewChatCard(props: ComputerLiveViewChatCardProps) {
   const { t } = useText();
   const { props: view, canOpenInBuiltInBrowser, openInBuiltInBrowser } = useConversationViewScope();
   const [busy, setBusy] = createSignal(false);
   const [note, setNote] = createSignal<string | undefined>(undefined);
+  const [screenshotUrl, setScreenshotUrl] = createSignal<string | undefined>(undefined);
+  const [screenshotFailed, setScreenshotFailed] = createSignal(false);
+  const [maximized, setMaximized] = createSignal(false);
+
   const inPanel = openWithPage(openInBuiltInBrowser);
-  // Open live view follows the "Open external links in" setting, as a chat link does: on this
-  // computer's server it opens in the built-in browser. On a joined server the browser runs on the
-  // host and other members can see its tabs, so only the explicit side panel button opens it there.
   const panelByDefault = () =>
     view.openLinksInBrowser === true && view.server?.kind !== "remote" && canOpenInBuiltInBrowser();
+
+  const isAgentRunning = createMemo(() => {
+    for (let i = view.messages.length - 1; i >= 0; i--) {
+      const msg = view.messages[i];
+      if (msg?.actionMarker?.kind === "computer-live-view" && msg.actionMarker.machineId === props.machineId) {
+        return Boolean(msg.turnId) && msg.turnId === view.activeTurnId;
+      }
+    }
+    return false;
+  });
+
+  const status = createMemo<ComputerLiveViewStatus>(() => {
+    if (!screenshotUrl() && !screenshotFailed()) return "loading";
+    if (isAgentRunning()) return "live";
+    if (screenshotUrl()) return "snapshot";
+    return "unavailable";
+  });
+
+  const fetchScreenshot = async () => {
+    const fetcher = props.onFetchScreenshot;
+    if (!fetcher) return;
+    try {
+      const url = await fetcher(props.machineId);
+      if (url) {
+        setScreenshotUrl(url);
+        setScreenshotFailed(false);
+      } else {
+        setScreenshotFailed(true);
+      }
+    } catch {
+      setScreenshotFailed(true);
+    }
+  };
+
+  createEffect(
+    () => props.onFetchScreenshot,
+    (fetcher) => {
+      if (!fetcher) return;
+      void fetchScreenshot();
+    },
+  );
+
+  createEffect(
+    () => [isAgentRunning(), props.onFetchScreenshot] as const,
+    ([running, fetcher]) => {
+      if (!running || !fetcher) return;
+      const timer = setInterval(() => void fetchScreenshot(), REFRESH_INTERVAL);
+      return () => clearInterval(timer);
+    },
+  );
+
   const open = async (opener: NonNullable<ConversationProps["onOpenComputerLiveView"]>, here?: typeof inPanel) => {
     if (busy()) return;
     setBusy(true);
@@ -41,47 +95,50 @@ export function ComputerLiveViewChatCard(props: ComputerLiveViewChatCardProps) {
       setBusy(false);
     }
   };
+
   return (
-    <ComputerLiveViewCard
-      machineId={props.machineId}
-      busy={busy()}
-      onOpen={
-        props.onOpenLiveView
-          ? () => {
-              const opener = props.onOpenLiveView;
-              if (opener) void open(opener, panelByDefault() ? inPanel : undefined);
-            }
-          : undefined
-      }
-      onOpenInPanel={
-        props.onOpenLiveView && canOpenInBuiltInBrowser() && !panelByDefault()
-          ? () => {
-              const opener = props.onOpenLiveView;
-              if (opener) void open(opener, inPanel);
-            }
-          : undefined
-      }
-      note={props.onOpenLiveView ? note() : t("chat.computerLiveView.unavailable")}
-    />
+    <>
+      <ComputerLiveViewCard
+        screenshotUrl={screenshotUrl()}
+        status={status()}
+        busy={busy()}
+        onOpen={
+          props.onOpenLiveView
+            ? () => {
+                const opener = props.onOpenLiveView;
+                if (opener) void open(opener, panelByDefault() ? inPanel : undefined);
+              }
+            : undefined
+        }
+        onMaximize={screenshotUrl() ? () => setMaximized(true) : undefined}
+        note={props.onOpenLiveView ? note() : t("chat.computerLiveView.unavailable")}
+      />
+      <Show when={maximized() && screenshotUrl()}>
+        {(url) => (
+          <Portal>
+            <ComputerPreviewOverlay screenshotUrl={url()} status={status()} onClose={() => setMaximized(false)} />
+          </Portal>
+        )}
+      </Show>
+    </>
   );
 }
 
-/** The live view card of a side thread message, as the agent's own chat draws it. Another message keeps its row. */
 export function useThreadComputerLiveViewCard() {
   const { props } = useConversationViewScope();
   return (message: AgentMessage) => {
     const marker = message.actionMarker;
     if (marker?.kind !== "computer-live-view") return undefined;
-    return <ComputerLiveViewChatCard machineId={marker.machineId} onOpenLiveView={props.onOpenComputerLiveView} />;
+    return (
+      <ComputerLiveViewChatCard
+        machineId={marker.machineId}
+        onOpenLiveView={props.onOpenComputerLiveView}
+        onFetchScreenshot={props.onFetchComputerScreenshot}
+      />
+    );
   };
 }
 
-/**
- * The cloud computer of the chat on screen, for the Computer card of the details pane: the machine of
- * the newest live view card. It is active while the turn that started it runs, and asleep after, when
- * the machine pauses. Undefined while the chat has no live view card. The host sends no picture of
- * the screen, so the card shows a monitor.
- */
 export function useChatCloudComputer(agentName: () => string | undefined): () => AgentComputerCardProps | undefined {
   const { t } = useText();
   const { props: view, canOpenInBuiltInBrowser, openInBuiltInBrowser } = useConversationViewScope();

@@ -423,6 +423,11 @@ export const messages = defineMessages("mobile.chat", {
     "You cannot open this live view. The machine is gone, or another person's account started it.",
   "mobile.chat.computerLiveView.failed": "Could not open the live view. Try again.",
   "mobile.chat.computerLiveView.unavailable": "An owner or admin of this server can open the live view.",
+  "mobile.chat.computerLiveView.live": "Live",
+  "mobile.chat.computerLiveView.snapshot": "Snapshot",
+  "mobile.chat.computerLiveView.maximize": "Maximize",
+  "mobile.chat.computerLiveView.close": "Close",
+  "mobile.chat.computerLiveView.screenshotAlt": "Cloud computer desktop",
   "mobile.chat.browserSecret.signInBlockedTitle": "Sign in on your computer",
   "mobile.chat.browserSecret.signInBlockedBody":
     "This site does not accept a sign-in from the server. Open this chat in the Pokebots desktop app on your computer, and sign in there.",

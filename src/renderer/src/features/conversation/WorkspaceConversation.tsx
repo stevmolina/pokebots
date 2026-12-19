@@ -645,6 +645,19 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
           (machineId, serverId) => appPort().agentComputer.liveView(machineId, serverId),
           openWithShell((url) => appPort().openUrl(url)),
         )}
+        onFetchComputerScreenshot={async (machineId: string) => {
+          const server = activeServer();
+          if (!server) return null;
+          try {
+            const result = await appPort().agentComputer.manage(
+              { operation: "screenshot", target: machineId, size: "standard", confirm: "no" },
+              server.id,
+            );
+            return result.screenshot ?? null;
+          } catch {
+            return null;
+          }
+        }}
         mcpSignedIn={(mcpServerId) => {
           const known = mcpSignIns();
           return known?.serverId === activeServer()?.id && known?.states[mcpServerId]?.signedIn === true;

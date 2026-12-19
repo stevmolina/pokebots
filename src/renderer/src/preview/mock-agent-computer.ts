@@ -50,7 +50,11 @@ export function createMockAgentComputer(): OpenBotDesktopApi["agentComputer"] {
         const index = registry.findIndex((row) => row.id === input.target);
         if (index >= 0) registry.splice(index, 1);
       }
-      return { screenshot: null, sizes: registry.map((row) => ({ id: row.id, size: "standard" })) };
+      const screenshot =
+        input.operation === "screenshot"
+          ? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1280' height='800' fill='%23334'%3E%3Crect width='1280' height='800'/%3E%3Ctext x='640' y='400' text-anchor='middle' fill='%23889' font-size='32' font-family='sans-serif'%3ECloud computer desktop%3C/text%3E%3C/svg%3E"
+          : null;
+      return { screenshot, sizes: registry.map((row) => ({ id: row.id, size: "standard" })) };
     },
     status: async (serverId) => status(serverId),
     connect: async (apiKey, serverId) => {

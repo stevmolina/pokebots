@@ -1,63 +1,145 @@
-import { Button, Monitor } from "@pokebots/ui";
-import { Show } from "solid-js";
+import { Button, Maximize2, Monitor, Skeleton, X } from "@pokebots/ui";
+import { onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
-import { UiBlockCard } from "./ui-blocks/UiBlockCard";
+
+export type ComputerLiveViewStatus = "live" | "snapshot" | "loading" | "unavailable";
 
 export interface ComputerLiveViewCardProps {
-  /** The id of the cloud computer that the agent started. It is not a credential. */
-  machineId: string;
+  /** Data-URL screenshot of the cloud computer's desktop. */
+  screenshotUrl?: string | undefined;
+  /** Whether the preview is live (auto-refreshing), a retained snapshot, or loading. */
+  status: ComputerLiveViewStatus;
+  /** Opens the maximize overlay. */
+  onMaximize?: (() => void) | undefined;
   /**
    * Reads the live view link and opens it. Absent for a person who may not manage the server's cloud
    * computers: the card then shows `note` and no button.
    */
   onOpen?: (() => void) | undefined;
-  /**
-   * Opens the live view in the app's built-in browser panel. Absent where the panel cannot show it, or
-   * where `onOpen` already opens it there.
-   */
-  onOpenInPanel?: (() => void) | undefined;
   /** The open is on its way. */
   busy?: boolean | undefined;
   /** Why the last open failed, or why there is no button. */
   note?: string | undefined;
 }
 
-/** A cloud computer that an agent started. Open live view opens its desktop for the person. */
 export function ComputerLiveViewCard(props: ComputerLiveViewCardProps) {
   const { t } = useText();
   return (
-    <UiBlockCard
-      class="marketplace-suggestion setting-link-card computer-live-view-card"
-      status="pending"
-      inlineActions
-      busy={props.busy}
-      icon={
-        <span class="ui-block-icon setting-link-icon">
-          <Monitor aria-hidden="true" />
-        </span>
-      }
-      title={t("chat.computerLiveView.title")}
-      subtitle={<span class="setting-link-path">{t("chat.computerLiveView.subtitle", { id: props.machineId })}</span>}
-      actions={
-        <>
-          <Show when={props.onOpenInPanel}>
-            {(openInPanel) => (
-              <Button type="button" size="sm" variant="outline" disabled={props.busy} onClick={() => openInPanel()()}>
-                {t("chat.computerLiveView.openInPanel")}
-              </Button>
-            )}
-          </Show>
-          <Show when={props.onOpen}>
-            {(open) => (
-              <Button type="button" size="sm" disabled={props.busy} onClick={() => open()()}>
-                {t("chat.computerLiveView.open")}
-              </Button>
-            )}
-          </Show>
-        </>
-      }
+    <article class="computer-preview-card">
+      <header class="computer-preview-header">
+        <Monitor aria-hidden="true" />
+        <span class="computer-preview-title">{t("chat.computerLiveView.title")}</span>
+        <Show when={props.status === "live"}>
+          <span class="computer-preview-live-dot" aria-hidden="true" />
+          <span class="computer-preview-live-label">{t("chat.computerLiveView.live")}</span>
+        </Show>
+        <Show when={props.status === "snapshot"}>
+          <span class="computer-preview-status-label">{t("chat.computerLiveView.snapshot")}</span>
+        </Show>
+        <span class="computer-preview-spacer" />
+        <Show when={props.onOpen}>
+          {(open) => (
+            <button
+              type="button"
+              class="computer-preview-open-link"
+              disabled={props.busy}
+              onClick={() => open()()}
+              title={t("chat.computerLiveView.open")}
+            >
+              {t("chat.computerLiveView.open")}
+            </button>
+          )}
+        </Show>
+        <Show when={props.onMaximize}>
+          {(maximize) => (
+            <button type="button" class="computer-preview-maximize-btn" onClick={() => maximize()()}>
+              <Maximize2 aria-hidden="true" />
+              <span>{t("chat.computerLiveView.maximize")}</span>
+            </button>
+          )}
+        </Show>
+      </header>
+      <div class="computer-preview-viewport">
+        <Show
+          when={props.screenshotUrl}
+          fallback={
+            <Show
+              when={props.status === "loading"}
+              fallback={
+                <div class="computer-preview-fallback">
+                  <Monitor aria-hidden="true" />
+                  <Show when={props.note}>{(note) => <span>{note()}</span>}</Show>
+                </div>
+              }
+            >
+              <Skeleton class="computer-preview-skeleton" />
+            </Show>
+          }
+        >
+          {(url) => (
+            <button
+              type="button"
+              class="computer-preview-image-btn"
+              onClick={() => props.onMaximize?.()}
+              disabled={!props.onMaximize}
+            >
+              <img src={url()} alt={t("chat.computerLiveView.screenshotAlt")} class="computer-preview-image" />
+              <Show when={props.onMaximize}>
+                <span class="computer-preview-image-overlay">
+                  <Maximize2 aria-hidden="true" />
+                  <span>{t("chat.computerLiveView.maximize")}</span>
+                </span>
+              </Show>
+            </button>
+          )}
+        </Show>
+      </div>
+    </article>
+  );
+}
+
+export interface ComputerPreviewOverlayProps {
+  screenshotUrl: string;
+  status: ComputerLiveViewStatus;
+  onClose: () => void;
+}
+
+export function ComputerPreviewOverlay(props: ComputerPreviewOverlayProps) {
+  const { t } = useText();
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") props.onClose();
+  };
+  document.addEventListener("keydown", onKeyDown);
+  onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+  return (
+    <div
+      class="computer-overlay"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => e.target === e.currentTarget && props.onClose()}
+      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
     >
-      <Show when={props.note}>{(note) => <p class="setting-link-note">{note()}</p>}</Show>
-    </UiBlockCard>
+      <div class="computer-overlay-content">
+        <header class="computer-overlay-header">
+          <Monitor aria-hidden="true" />
+          <span>{t("chat.computerLiveView.title")}</span>
+          <Show when={props.status === "live"}>
+            <span class="computer-preview-live-dot" aria-hidden="true" />
+            <span class="computer-preview-live-label">{t("chat.computerLiveView.live")}</span>
+          </Show>
+          <Show when={props.status === "snapshot"}>
+            <span class="computer-preview-status-label">{t("chat.computerLiveView.snapshot")}</span>
+          </Show>
+          <span class="computer-preview-spacer" />
+          <Button type="button" size="sm" variant="ghost" onClick={() => props.onClose()}>
+            <X aria-hidden="true" />
+            {t("chat.computerLiveView.close")}
+          </Button>
+        </header>
+        <div class="computer-overlay-viewport">
+          <img src={props.screenshotUrl} alt={t("chat.computerLiveView.screenshotAlt")} />
+        </div>
+      </div>
+    </div>
   );
 }

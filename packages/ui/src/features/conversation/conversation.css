@@ -54,4 +54,5 @@
 @import "./styles/browser-dock.css";
 @import "./styles/browser-full-view.css";
 
+@import "./styles/computer-preview.css";
 @import "./styles/background-workers.css";

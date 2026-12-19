@@ -187,6 +187,11 @@ export interface ConversationProps {
   onOpenComputerLiveView?:
     | ((machineId: string, openHere?: (link: Promise<string | null>) => Promise<boolean>) => Promise<boolean>)
     | undefined;
+  /**
+   * Fetches a screenshot of a cloud computer's desktop. Returns a data URL or null if the machine is
+   * not running or the screenshot cannot be taken. Absent where the account may not manage cloud computers.
+   */
+  onFetchComputerScreenshot?: ((machineId: string) => Promise<string | null>) | undefined;
   /** Whether the server on screen holds a sign-in for an MCP row, as the Marketplace last read it. */
   mcpSignedIn?: ((mcpServerId: string) => boolean) | undefined;
   /**
