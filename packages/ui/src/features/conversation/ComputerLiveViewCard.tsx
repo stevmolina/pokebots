@@ -54,7 +54,13 @@ export function ComputerLiveViewCard(props: ComputerLiveViewCardProps) {
         </Show>
         <Show when={props.onMaximize}>
           {(maximize) => (
-            <Button type="button" size="sm" variant="ghost" class="computer-preview-maximize-btn" onClick={() => maximize()()}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              class="computer-preview-maximize-btn"
+              onClick={() => maximize()()}
+            >
               <Maximize2 aria-hidden="true" />
               <span>{t("chat.computerLiveView.maximize")}</span>
             </Button>
@@ -115,6 +121,8 @@ export function ComputerPreviewOverlay(props: ComputerPreviewOverlayProps) {
   document.addEventListener("keydown", onKeyDown);
   onCleanup(() => document.removeEventListener("keydown", onKeyDown));
   return (
+    /* biome-ignore lint/a11y/noStaticElementInteractions: Backdrop dismiss; Escape is handled by the document listener above. */
+    /* biome-ignore lint/a11y/useKeyWithClickEvents: Keyboard dismiss handled by the document keydown listener. */
     <div class="computer-overlay" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
       <div class="computer-overlay-content">
         <header class="computer-overlay-header">
