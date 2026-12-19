@@ -326,13 +326,10 @@ export class DrainScheduler {
    */
   readonly #turnModels = new Map<string, { turnId: string; model: string }>();
   /**
-   * How many deliveries are on their way to a turn, per provider.
-   *
-   * A delivery is claimed before its first await and released when it has an active turn or has
-   * failed. Between the two it holds no turn id, and only this count stops a CLI update from
-   * replacing the client it is about to prompt.
+   * Claim the provider before the first await, until the turn starts or fails. The replacement
+   * check can ignore its own delivery, but another thread of the same agent still needs the client.
    */
-  readonly #startingDeliveries = new Map<AgentProvider, number>();
+  readonly #startingDeliveries = new Map<string, { agentId: string; providers: AgentProvider[] }>();
   readonly #scheduledDrains = new Set<string>();
   readonly #drainTasks = new Map<string, Deferred.Deferred<void, DeliveryStartFailed>>();
   /** The routine runs whose provider did not start, and that wait to start again (#6751). */
@@ -1020,8 +1017,10 @@ export class DrainScheduler {
     const ownRuntime = taskId !== null && threadRuntime(this.#store.database, this.#tasks.threadId(taskId)) !== null;
     // The session of a routine run in its own session. Closed here when no turn starts on it.
     let routineThreadId: string | null = null;
-    const claimed = this.#deliveryProviders(delivery.recipientAgentId, taskId);
-    for (const provider of claimed) this.#startingDeliveries.set(provider, this.#starting(provider) + 1);
+    this.#startingDeliveries.set(delivery.id, {
+      agentId: delivery.recipientAgentId,
+      providers: this.#deliveryProviders(delivery.recipientAgentId, taskId),
+    });
     // Held from the refresh below until this start ends, because everything between them awaits the
     // provider: the session is resumed or started, and then the turn is sent on it. A refresh that
     // lands in that wait closes the session and drops the routing to it, and the turn that arrives
@@ -1094,7 +1093,7 @@ export class DrainScheduler {
       releaseRuntimeRefresh = this.#threads.holdRuntimeRefresh(agent.id, laneId !== null && laneId !== MESSAGING_LANE);
       const providerRunning = this.#providers.agentClientRunning(agent);
       const providerStartedAt = Date.now();
-      const client = yield* this.#providers.ensureAgentClient(agent).pipe(
+      const client = yield* this.#providers.ensureAgentClient(agent, delivery.id).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             providerStartFailed = true;
@@ -1694,7 +1693,7 @@ export class DrainScheduler {
             yield* this.#threads.closeRoutineThread(routineThreadId);
           releaseRuntimeRefresh();
           if (!confirmedTurnId && !turnMayRun) releaseReservation();
-          for (const provider of claimed) this.#startingDeliveries.set(provider, this.#starting(provider) - 1);
+          this.#startingDeliveries.delete(delivery.id);
         }),
       ),
     );
@@ -1863,12 +1862,15 @@ export class DrainScheduler {
   }
 
   /** True while a delivery for this provider is between its first await and its turn. */
-  hasStartingDeliveries(provider: AgentProvider): boolean {
-    return this.#starting(provider) > 0;
-  }
-
-  #starting(provider: AgentProvider): number {
-    return this.#startingDeliveries.get(provider) ?? 0;
+  hasStartingDeliveries(
+    provider: AgentProvider,
+    { exceptDeliveryId, agentId }: { exceptDeliveryId?: string | undefined; agentId?: string },
+  ): boolean {
+    for (const [id, start] of this.#startingDeliveries) {
+      if (id === exceptDeliveryId || (agentId !== undefined && start.agentId !== agentId)) continue;
+      if (start.providers.includes(provider)) return true;
+    }
+    return false;
   }
 
   /**
