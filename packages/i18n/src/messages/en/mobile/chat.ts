@@ -417,6 +417,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.mcpSignIn.message": "I signed in to the MCP server {name}. Test it again.",
   "mobile.chat.mcpSignIn.unavailable": "Sign in to {name} in Pokebots on your computer, in Server settings, MCP.",
   "mobile.chat.computerLiveView.title": "Cloud computer",
+  "mobile.chat.computerLiveView.subtitle": "Machine {id}",
   "mobile.chat.computerLiveView.open": "Open live view",
   "mobile.chat.computerLiveView.notFound":
     "You cannot open this live view. The machine is gone, or another person's account started it.",
