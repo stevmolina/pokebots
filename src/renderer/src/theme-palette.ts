@@ -15,30 +15,31 @@ function mix(color: string, other: string, percent: number): string {
  * their hover, soft and strong steps from one color. Tokens not listed here keep the base value:
  * illustrations, provider logos, charts and the file colors stay as they are in each scheme.
  *
- * Cards, sheets and controls are a step above the canvas: lighter than it in both base palettes. A
- * dark palette gives that step as `surface`. A light theme has no color lighter than its background
- * (Catppuccin Latte's `surface` is darker), so a light palette makes the step from its canvas and
- * white, as the base light palette is white over a grey canvas, and uses `surface` for the tab bar.
+ * A dark palette puts cards, sheets and controls a step above the canvas, as `surface`. A light palette
+ * is one color, as the base light palette is all white: the page, the frame, the sidebar, sheets and
+ * surfaces are its canvas. Gray shows only as a fill (hover, pills, inputs), mixed from the text color,
+ * and `surface` is the tab bar.
  */
 function paletteTokens({ scheme, colors }: AppThemePalette): Record<string, string> {
-  const raised = scheme === "light" ? mix(colors.canvas, "#ffffff", 70) : colors.surface;
-  const tabsBar = scheme === "light" ? mix(colors.canvas, colors.surface, 30) : colors.surface;
+  const light = scheme === "light";
+  const raised = light ? colors.canvas : colors.surface;
+  const tabsBar = light ? mix(colors.canvas, colors.surface, 30) : colors.surface;
   return {
     "--openbot-bg-canvas": colors.canvas,
     "--openbot-bg-canvas-clear": clear(colors.canvas, 0),
-    "--openbot-bg-frame": colors.frame,
-    "--openbot-bg-sidebar": colors.sidebar,
-    "--openbot-bg-native-sidebar": colors.sidebar,
+    "--openbot-bg-frame": light ? colors.canvas : colors.frame,
+    "--openbot-bg-sidebar": light ? colors.canvas : colors.sidebar,
+    "--openbot-bg-native-sidebar": light ? colors.canvas : colors.sidebar,
     "--openbot-bg-sheet": raised,
-    "--openbot-bg-sheet-inset": colors.frame,
+    "--openbot-bg-sheet-inset": light ? mix(colors.canvas, colors.text, 5) : colors.frame,
     "--openbot-bg-grouped": raised,
     "--openbot-bg-surface": raised,
-    "--openbot-bg-surface-raised": mix(raised, colors.text, 3),
+    "--openbot-bg-surface-raised": light ? raised : mix(raised, colors.text, 3),
     "--openbot-bg-control": raised,
     "--openbot-bg-control-hover": mix(raised, colors.text, 4),
     "--openbot-bg-control-active": mix(raised, colors.text, 8),
     "--openbot-tabs-bar-bg": tabsBar,
-    "--openbot-tabs-pill-bg": scheme === "light" ? raised : mix(colors.surface, colors.text, 8),
+    "--openbot-tabs-pill-bg": light ? raised : mix(colors.surface, colors.text, 8),
     "--openbot-marketplace-detail-bg": colors.frame,
     "--openbot-bg-overlay": clear(colors.canvas, 92),
     "--openbot-bg-glass": clear(raised, 76),

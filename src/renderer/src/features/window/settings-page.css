@@ -49,7 +49,7 @@
   }
 }
 
-/* The section list: the sidebar surface, a hairline at its end. */
+/* The section list: on the white of the modal, with no line at its end. */
 .settings-page-nav {
   display: flex;
   min-width: 0;
@@ -58,8 +58,6 @@
   flex-direction: column;
   gap: var(--openbot-space-1);
   overflow: hidden;
-  border-inline-end: 1px solid var(--settings-page-hairline);
-  background: var(--openbot-bg-sidebar);
   padding: var(--openbot-space-4) var(--openbot-space-2) var(--openbot-space-2);
 }
 
@@ -118,14 +116,14 @@
   stroke-width: var(--openbot-icon-stroke-lg);
 }
 
-/* A capsule search field */
+/* A search field: a gray pill with no border. */
 .settings-page-search {
   flex: none;
   height: var(--openbot-control-md);
   margin: 0 0 var(--openbot-space-2);
-  border: 1px solid var(--settings-page-hairline);
+  border: 0;
   border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
+  background: var(--openbot-bg-control-hover);
   padding: 0 var(--openbot-space-3);
 }
 
@@ -345,23 +343,11 @@
   line-height: var(--openbot-leading-3xl);
 }
 
-/* The calm rows of the panel: group labels and rows at 14 px, a help line at 13 px in the muted ink, and raised
- * cards with a hairline and a 14 px radius. */
-.settings-page .settings-modal-page .ui-settings-section-heading {
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
-}
-
-.settings-page .settings-modal-page .settings-modal-card:is(.ui-card, .ui-item-group) {
-  border-color: var(--settings-page-hairline);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-control);
-}
-
+/* The calm rows of the panel: rows at 14 px and a help line at 13 px in the muted ink, with no card around
+ * them. The group label is the shared .ui-group-label. */
 .settings-page .settings-modal-page .settings-modal-card > :is(.ui-item, .ui-switch-field) {
   min-height: var(--openbot-control-xl);
-  padding: var(--openbot-space-2) var(--openbot-space-4);
+  padding: var(--openbot-space-2) 0;
 }
 
 .settings-page .settings-modal-page :where(.ui-item-title, .ui-switch-label),
@@ -433,7 +419,7 @@
     inset-inline-start: 0;
     width: min(300px, 86%);
     border: 0;
-    border-inline-end: 1px solid var(--settings-page-hairline);
+    background: var(--openbot-bg-canvas);
     padding: var(--openbot-space-4) var(--openbot-space-3) var(--web-phone-bottom-inset, var(--openbot-space-3));
     box-shadow: var(--settings-page-shadow);
     transform: translateX(calc(-100% - 24px));

@@ -153,7 +153,7 @@
   border: 1px solid var(--openbot-border-strong);
   border-radius: var(--openbot-radius-md);
   outline: 0;
-  background: var(--openbot-shadow-popover-ambient);
+  background: transparent;
   padding: 10px 11px;
   color: var(--openbot-text-primary);
   caret-color: var(--openbot-text-primary);
@@ -310,7 +310,7 @@
 .settings-field textarea:focus,
 .settings-field select:focus {
   border-color: var(--openbot-text-muted);
-  background: var(--openbot-shadow-popover-ambient);
+  background: transparent;
 }
 
 .settings-field input[aria-invalid="true"],
@@ -411,7 +411,7 @@
   }
 }
 
-/* Named groups of rows, one card each. Used where one panel holds several groups. */
+/* Named groups of rows. Used where one panel holds several groups. */
 .settings-link-section {
   display: grid;
   gap: var(--openbot-space-1-5);
@@ -420,21 +420,13 @@
 .settings-link-section-title {
   margin-block: 0;
   margin-inline: var(--openbot-space-1) 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-sm);
 }
 
+/* The rows of a group have no card and no lines between them. The hover fill shows each row. */
 .settings-link-group-inset {
   margin: 0;
-  border: 0.5px solid var(--openbot-border);
+  border: 0;
   border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-}
-
-.settings-link-group-inset:where(:not(.agent-sessions-list, .agent-settings-overview-card)) > * + * {
-  border-top: 0.5px solid var(--openbot-border);
 }
 
 /* The card does not clip its rows, because a row can hold an inline popover. The end rows round

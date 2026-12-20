@@ -162,7 +162,7 @@ export function SettingsField(props: SettingsFieldProps): JSX.Element {
 export interface SettingsLinkGroupProps {
   /** A heading above the rows. A titled group is a region with that name. */
   title?: JSX.Element;
-  /** Draws the rows in one bordered card, for a panel with several groups one after another. */
+  /** Draws the rows as one inset group, for a panel with several groups one after another. */
   inset?: boolean;
   class?: string;
   children: JSX.Element;
@@ -179,7 +179,7 @@ export function SettingsLinkGroup(props: SettingsLinkGroupProps): JSX.Element {
   return (
     <Show when={props.title} fallback={rows()}>
       <section class="settings-link-section" aria-labelledby={titleId}>
-        <h3 id={titleId} class="settings-link-section-title">
+        <h3 id={titleId} class="settings-link-section-title ui-group-label">
           {props.title}
         </h3>
         {rows()}

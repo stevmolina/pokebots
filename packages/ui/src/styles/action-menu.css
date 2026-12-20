@@ -1,5 +1,5 @@
 /* The menu panel sits on the same color as the sidebar and the conversation panel. A light edge, a
- * top highlight and a deep shadow lift it from them. */
+ * top highlight and the one float shadow lift it from them. */
 :root {
   /* Calm menus: 16 px corners and 14 px text, as the Grok Bot menus measure. */
   --ui-menu-radius: 16px;
@@ -9,11 +9,9 @@
   --ui-menu-bg: var(--openbot-bg-sheet);
   --ui-menu-edge: color-mix(in srgb, var(--openbot-text-primary) 11%, transparent);
   --ui-menu-highlight: color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
-  --ui-menu-shadow: var(--openbot-shadow-menu);
   --ui-menu-item-hover: color-mix(in srgb, var(--openbot-text-primary) 6%, transparent);
   --ui-menu-panel-shadow:
-    inset 0 1px 0 var(--ui-menu-highlight), 0 0 0 1px var(--ui-menu-edge), 0 4px 6px -1px var(--ui-menu-shadow),
-    0 2px 4px -2px var(--ui-menu-shadow);
+    inset 0 1px 0 var(--ui-menu-highlight), 0 0 0 1px var(--ui-menu-edge), var(--openbot-shadow-float);
   --ui-menu-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ui-menu-duration: 150ms;
   /* A submenu opens and closes slower than the root menu, on a softer curve. */
@@ -28,8 +26,7 @@
   background: var(--openbot-bg-control);
   box-shadow:
     0 0 0 1px var(--openbot-border),
-    0 4px 6px -1px var(--openbot-shadow-popover-ambient),
-    0 2px 4px -2px var(--openbot-shadow-popover-ambient);
+    var(--openbot-shadow-float);
   color: var(--openbot-text-primary);
 }
 

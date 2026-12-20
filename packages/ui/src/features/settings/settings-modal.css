@@ -208,17 +208,14 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  background: transparent;
   box-shadow: none;
 }
 
-.settings-modal-card.ui-card {
-  padding: 0 var(--openbot-space-4);
-}
-
+/* The rows have no card around them, so they start on the line of the group label. */
 .settings-modal-card > .ui-switch-field,
 .settings-modal-card > .ui-item {
-  padding: var(--openbot-space-3) var(--openbot-space-4);
+  padding: var(--openbot-space-3) 0;
 }
 
 .settings-modal-row {
@@ -228,23 +225,7 @@
 .settings-modal-card > .ui-switch-field {
   width: 100%;
   justify-content: space-between;
-  padding: var(--openbot-space-3) var(--openbot-space-4);
-}
-
-.settings-modal-card > :not(:first-child) {
-  position: relative;
-  border-top: 0;
-}
-
-.settings-modal-card > :not(:first-child)::before {
-  position: absolute;
-  top: 0;
-  right: var(--openbot-space-4);
-  left: var(--openbot-space-4);
-  height: 1px;
-  background: var(--openbot-border);
-  pointer-events: none;
-  content: "";
+  padding: var(--openbot-space-3) 0;
 }
 
 .settings-modal-row {
@@ -363,11 +344,6 @@
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .ui-settings-section-header {
   padding-inline: 0;
-}
-
-:is(.app-settings-modal-shell, .server-settings-modal-shell) .ui-settings-section-heading {
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
 }
 
 .provider-picker-embedded {
@@ -905,24 +881,9 @@
   line-height: var(--openbot-leading-3xl);
 }
 
-/* A group title is the size of a row title, so the groups of a long page are easy to find. */
-.settings-modal-page .ui-settings-section-heading {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-lg);
-}
-
-/* One card with a thin line around it, on the background of the page. */
-.settings-modal-page .settings-modal-card:is(.ui-card, .ui-item-group) {
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: transparent;
-}
-
 .settings-modal-page .settings-modal-card > :is(.ui-item, .ui-switch-field) {
   min-height: calc(var(--openbot-space-8) + var(--openbot-space-4));
-  padding: calc(var(--openbot-space-2) + var(--openbot-space-0-5)) var(--openbot-space-4);
+  padding: calc(var(--openbot-space-2) + var(--openbot-space-0-5)) 0;
 }
 
 /* A row title is regular text. Its description is a step smaller, in the muted color. */
