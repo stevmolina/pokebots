@@ -1,6 +1,9 @@
+import { type ChatPhase, chatSettledBy, chatState } from "@pokebots/team-client/chat-state";
+
 export const sidebarShelfOrder = ["pinned", "needs", "working", "done", "snoozed", "settled"] as const;
 export type SidebarShelf = (typeof sidebarShelfOrder)[number];
-export type SidebarThreadPhase = "waiting" | "failed" | "limited" | "working" | "done" | "idle";
+/** The sidebar shows an interrupted chat as done. */
+export type SidebarThreadPhase = Exclude<ChatPhase, "interrupted">;
 
 export interface SidebarThreadActivity {
   phase: SidebarThreadPhase;
@@ -153,48 +156,33 @@ export function activeThreadSettle(activity: SidebarThreadActivity, settledAt: n
 }
 
 /**
- * Whether a chat that the host settled shows as settled. A chat that the host settled by itself
- * never had unread output or work, so either one shows the chat at once, before the host wakes it too.
- * A chat that the user settled waits for the host, which wakes it on new work.
+ * The shelf of a chat: its pin, its snooze, then its `chatState`. On a host that decides
+ * (`serverDecides`), Done stays Done until the host settles it. On another host, Done ends by time.
+ *
+ * The shelves differ from `chatState`: a settle of the user also hides a chat that waits or works, and a
+ * chat that failed or hit a limit stays in Needs you after the user read it. There is no shelf for a
+ * quiet chat: it shows in Done or, when it never had a turn, in Settled.
  */
-function serverSettled(activity: SidebarThreadActivity, preference: SidebarThreadPreference): boolean {
-  if (preference.settledAt === undefined) return false;
-  if (preference.settledBy === "user") return true;
-  return !activity.unread && !needsUser(activity.phase) && activity.phase !== "working";
-}
-
-/**
- * The shelf of a chat whose host decides. Done stays Done until the host settles it: after the idle
- * time from the completion and the read, at a merge, or by the user. The snooze ends at its time.
- */
-function serverThreadShelf(
-  activity: SidebarThreadActivity,
-  preference: SidebarThreadPreference,
-  now: number,
-): SidebarShelf {
-  if (preference.pinned) return "pinned";
-  if (preference.snoozed !== undefined && preference.snoozed.until > now) return "snoozed";
-  if (serverSettled(activity, preference)) return "settled";
-  if (needsUser(activity.phase)) return "needs";
-  if (activity.phase === "working") return "working";
-  if (activity.phase === "done" || activity.unread || preference.reopenedAt !== undefined) return "done";
-  return "settled";
-}
-
 export function sidebarThreadShelf(
   activity: SidebarThreadActivity,
   preference: SidebarThreadPreference,
   now: number,
 ): SidebarShelf {
-  if (preference.serverDecides) return serverThreadShelf(activity, preference, now);
+  const { serverDecides, reopenedAt } = preference;
   if (preference.pinned) return "pinned";
-  if (activeThreadSnooze(activity, preference.snoozed, now)) return "snoozed";
-  if (activeThreadSettle(activity, preference.settledAt)) return "settled";
-  if (needsUser(activity.phase)) return "needs";
-  if (activity.phase === "working") return "working";
-  const recent = Math.max(activity.eventAt, preference.reopenedAt ?? 0) > now - RECENT;
-  if (activity.unread || (activity.phase === "done" && recent) || (preference.reopenedAt && recent)) return "done";
-  return "settled";
+  if (activeThreadSnooze(activity, preference.snoozed, now, serverDecides)) return "snoozed";
+  const settled = serverDecides
+    ? chatSettledBy(preference)
+    : activeThreadSettle(activity, preference.settledAt)
+      ? "user"
+      : undefined;
+  if (settled === "user") return "settled";
+  const state = chatState({ phase: activity.phase, unread: activity.unread, endedSeen: false, settled });
+  if (state === "needsYou") return "needs";
+  if (state === "working" || state === "settled") return state;
+  if (state === "doneUnread") return "done";
+  const recent = serverDecides || Math.max(activity.eventAt, reopenedAt ?? 0) > now - RECENT;
+  return recent && (activity.phase === "done" || reopenedAt !== undefined) ? "done" : "settled";
 }
 
 /**

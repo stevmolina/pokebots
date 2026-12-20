@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { taskChatPhase } from "@pokebots/team-client/chat-state";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarEventTime } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
@@ -114,19 +115,12 @@ export function sidebarTaskActivity(
   const workId = task.activeTurnId ?? task.queuedMessages[0]?.deliveryId;
   const activity = sidebarThreadMessageActivity(options.messages ?? [], "user", workId, task.queue ?? []);
   const phase = (() => {
-    if (options.waiting) return "waiting";
-    if (task.hold === "usage-limit") return "limited";
-    if (
-      task.state === "running" ||
-      task.state === "queued" ||
-      options.sending ||
-      activity.background ||
-      task.awaitedReplies?.length
-    )
-      return "working";
-    if (task.outcome === "failed") return "failed";
-    if (task.outcome === "completed" || task.outcome === "interrupted" || activity.completed) return "done";
-    return "idle";
+    const now = taskChatPhase(task, {
+      waiting: options.waiting !== undefined,
+      busy: options.sending || activity.background,
+    });
+    // The shelves show an interrupted chat as done. A reply can complete before the task names an outcome.
+    return now === "interrupted" || (now === "idle" && activity.completed) ? "done" : now;
   })();
   return {
     id: task.id,
