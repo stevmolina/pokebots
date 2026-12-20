@@ -1,43 +1,40 @@
 /*
- * The same slab the queue panel uses, in a warning tone: it sits on 12px side margins, keeps the
- * large radius, and tucks its lower edge under the composer so the two read as one control. The
- * tinted fill carries the warning on its own, so there is no outline to draw a second edge next to
- * the composer's.
+ * A notice above the composer is a quiet line: a colored dot for the tone, the text in the muted ink,
+ * and its buttons at the end. No slab and no outline.
  */
 .composer-notice {
-  --notice-composer-overlap: 14px;
-  /* The clearance around the button on its three free sides; see the radius note below. */
-  --notice-inset: 6px;
+  /* The clearance around the button on its three free sides. */
+  --notice-inset: 4px;
   /* The warning tone is the default because a notice the user can clear themselves is the common
      one. `data-tone="danger"` below is for a state only time or another model ends. */
   --notice-accent: var(--openbot-warning);
-  --notice-surface: var(--openbot-warning-soft);
 
   position: relative;
   z-index: 10;
   display: flex;
-  margin: 0 12px calc(-1 * var(--notice-composer-overlap));
-  /* The trailing button carries its own side padding, so the end inset is smaller than the start. */
-  padding-block: var(--notice-inset) calc(var(--notice-inset) + var(--notice-composer-overlap));
-  padding-inline: 12px var(--notice-inset);
+  margin: 0 12px var(--openbot-space-1);
+  padding-block: var(--notice-inset);
+  padding-inline: 4px 0;
   align-items: center;
   gap: 10px;
   border: none;
-  /*
-   * Concentric with the button it holds: the card radius is the button's 8px plus the 6px inset.
-   * A smaller card radius makes its arc cut inside the button's corner, and the even clearance
-   * stops looking even.
-   */
-  border-radius: var(--openbot-radius-card);
-  background: var(--notice-surface);
+  background: transparent;
   animation: queue-panel-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.composer-notice:not(:has(.composer-spinner))::before {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--notice-accent);
+  content: "";
 }
 
 /* The tone the usage rings already give a spent plan window, so one state keeps one colour. The
    text token, not the fill token, because this colour carries words on a dark surface. */
 .composer-notice[data-tone="danger"] {
   --notice-accent: var(--openbot-danger-text);
-  --notice-surface: var(--openbot-danger-soft);
 }
 
 /*
@@ -46,17 +43,17 @@
  * clearance a 32px button already gives.
  */
 .composer-notice:not(:has(.ui-button)) {
-  --notice-inset: 8px;
-
-  padding-inline-end: 12px;
+  --notice-inset: 6px;
 }
 
+/* The dot carries the tone, so the icon does not show. A spinner stays: it says that work goes on. */
 .composer-notice-icon {
-  width: 20px;
-  height: 20px;
   flex: none;
   color: var(--notice-accent);
-  stroke-width: var(--openbot-icon-stroke-lg);
+}
+
+.composer-notice-icon:not(.composer-spinner) {
+  display: none;
 }
 
 /* The button set has no warning variant, so the notice tints the outline button it already uses. */
@@ -82,7 +79,7 @@
 }
 
 .composer-notice-copy strong {
-  color: var(--notice-accent);
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   font-weight: 600;
   /* The two lines are tight against each other so the stack costs as little height as one row. */
@@ -91,7 +88,7 @@
 
 .composer-notice-copy p {
   margin: 0;
-  color: var(--openbot-text-secondary);
+  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: 1.35;
 }

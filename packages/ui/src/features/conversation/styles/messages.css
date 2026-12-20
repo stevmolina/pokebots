@@ -391,7 +391,7 @@
 
 /* A menu, a tooltip or a popover that opens in a bubble with a chat color covers the chat, so it stays plain. */
 .agent-dock-bubble.message-bubble-colored
-  :is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
+:is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
   --openbot-bg-canvas: var(--message-plain-canvas);
   --openbot-bg-sidebar: var(--message-plain-sidebar);
   --openbot-bg-surface: var(--message-plain-surface);
