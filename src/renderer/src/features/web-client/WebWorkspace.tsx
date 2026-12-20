@@ -4438,7 +4438,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     duplicatingSectionIds={workspace.duplicatingSectionIds()}
                     onDuplicateSection={workspace.duplicateSection}
                     onToggleSection={workspace.preferences.toggleSidebarSection}
-                    pinnedItems={workspace.preferences.pinnedSidebarItems()}
+                    pinnedItems={allMachinesSidebar() ? [] : workspace.preferences.pinnedSidebarItems()}
                     peopleOrder={[]}
                     onPin={workspace.preferences.pinSidebarItem}
                     onUnpin={workspace.preferences.unpinSidebarItem}

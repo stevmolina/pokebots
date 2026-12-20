@@ -191,11 +191,11 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     ...both([{ key: "s", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
-    // Outside a text field only: there ⌘Z undoes the typing.
+    // Also in a text field: the handler takes ⌘Z only while a settle can be undone, else the typing undoes.
     id: "undoSettle",
     group: "navigation",
     label: "app.shortcuts.undoSettle",
-    ...both([{ key: "z", mod: "primary" }]),
+    ...both([{ key: "z", mod: "primary", inTextFields: true }]),
   },
   {
     // The native Preferences item fires from a text field too.

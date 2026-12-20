@@ -24,7 +24,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
-import { sidebarChatSections } from "./sidebar-chat-sections";
+import { sidebarChatItem, sidebarChatSections } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   retainReconnectingThread,
@@ -159,6 +159,14 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
 }
 
 /**
+ * A chat the member can settle: their own, open, and not working or waiting for an answer. The rule
+ * keeps a chat that works or waits live, whatever the member settled.
+ */
+function canSettle(row: ChatRow): boolean {
+  return row.own && !row.closed && chatState({ ...sidebarChatItem(row), settled: "user" }) === "settled";
+}
+
+/**
  * Settle and its undo. A settle writes the rows in one change and shows a toast with Undo. ⌘Z undoes
  * the last settle while its toast shows.
  */
@@ -172,9 +180,9 @@ function useSettle(model: () => SidebarActiveThreads) {
     held.undo();
     return true;
   };
-  const settle = (rows: readonly ChatRow[]) => {
-    const targets = rows.filter((row) => row.own && !row.closed);
-    if (targets.length === 0) return;
+  const settle = (rows: readonly ChatRow[]): boolean => {
+    const targets = rows.filter(canSettle);
+    if (targets.length === 0) return false;
     const now = Date.now();
     const entry = (row: ChatRow, patch: SidebarThreadPreference): SidebarThreadPreferenceUpdate => ({
       serverId: row.serverId,
@@ -201,6 +209,7 @@ function useSettle(model: () => SidebarActiveThreads) {
         },
       },
     });
+    return true;
   };
   return { settle, undoLast };
 }
@@ -222,7 +231,7 @@ function SidebarWorkCard(cardProps: {
   row: SectionRow;
   state: ChatState;
   now: number;
-  onSettle: () => void;
+  onSettle?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
 }) {
   const text = useText();
@@ -304,27 +313,35 @@ function SidebarWorkCard(cardProps: {
                 </Button>
               )}
             </Show>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              class="sidebar-work-action"
-              aria-label={t("sidebar.working.settle", { title: row().title })}
-              title={t("sidebar.thread.settle")}
-              onClick={() => cardProps.onSettle()}
-            >
-              <Check aria-hidden="true" />
-            </Button>
+            <Show when={cardProps.onSettle}>
+              {(settle) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  class="sidebar-work-action"
+                  aria-label={t("sidebar.working.settle", { title: row().title })}
+                  title={t("sidebar.thread.settle")}
+                  onClick={() => settle()()}
+                >
+                  <Check aria-hidden="true" />
+                </Button>
+              )}
+            </Show>
           </div>
         </Show>
       </div>
-      <Show when={row().own}>
+      <Show when={row().own && (cardProps.onSettle || (working() && cardProps.onStop))}>
         <ContextMenu.Portal>
           <ContextMenu.Content class="agent-context-menu" aria-label={label()}>
-            <ContextMenu.Item onSelect={() => cardProps.onSettle()}>
-              <Check class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.thread.settle")}</span>
-            </ContextMenu.Item>
+            <Show when={cardProps.onSettle}>
+              {(settle) => (
+                <ContextMenu.Item onSelect={() => settle()()}>
+                  <Check class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>{t("sidebar.thread.settle")}</span>
+                </ContextMenu.Item>
+              )}
+            </Show>
             <Show when={working() ? cardProps.onStop : undefined}>
               {(stop) => (
                 <ContextMenu.Item onSelect={() => stop()()}>
@@ -420,7 +437,8 @@ export function useSidebarChatSections(input: {
   createEffect(
     () => {
       const now = clock();
-      return rows().flatMap((row) => {
+      const target = model();
+      const woken = rows().flatMap((row) => {
         const patch = sidebarStaleThreadPatch({
           activity: row.activity,
           settledAt: row.preference.settledAt,
@@ -429,10 +447,11 @@ export function useSidebarChatSections(input: {
         });
         return patch ? [{ row, patch }] : [];
       });
+      return { target, woken };
     },
-    (woken) => {
+    ({ target, woken }) => {
       applyPreferenceUpdates(
-        model(),
+        target,
         woken.map(({ row, patch }) => ({ serverId: row.serverId, agentId: row.agentId, threadId: row.id, patch })),
       );
     },
@@ -442,22 +461,23 @@ export function useSidebarChatSections(input: {
   // "Working 6s" counts while a card works, so the clock ticks each second only then.
   const [now, setNow] = createSignal(Date.now());
   const anyWorking = createMemo(() => sections().working.some((row) => chatState(row) === "working"));
-  createEffect(anyWorking, (live) => {
-    setNow(Date.now());
-    if (!live) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  });
+  // The minute clock of the scope keeps the other times fresh while no card works.
+  createEffect(
+    () => [anyWorking(), clock()] as const,
+    ([live]) => {
+      setNow(Date.now());
+      if (!live) return;
+      const timer = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(timer);
+    },
+  );
   // ⌘⇧S settles the open chat, and ⌘Z undoes the last settle.
   onSettled(() => {
     const register = props.onShortcut;
     if (!register) return;
     const removals = [
       register("settleChat", () => {
-        const open = rows().filter((row) => row.current && row.own);
-        if (open.length === 0) return false;
-        settle(open);
-        return true;
+        return settle(rows().filter((row) => row.current));
       }),
       register("undoSettle", undoLast),
     ];
@@ -470,7 +490,8 @@ export function useSidebarChatSections(input: {
     settled: () => sections().settled,
     settledCount: () => sections().settledCount,
     now,
-    settle: (row: SectionRow) => settle([row]),
+    /** Settle for one card, or undefined when the card cannot be settled now. */
+    settle: (row: SectionRow) => (canSettle(row) ? () => void settle([row]) : undefined),
     restore: (row: SectionRow) =>
       applyPreferenceUpdates(model(), [
         {
@@ -487,7 +508,7 @@ export function useSidebarChatSections(input: {
   };
 }
 
-export type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
+type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
 
 /** Working: the cards, newest change first. It hides while no chat is in it. */
 export function SidebarWorkingSection(sectionProps: { sections: SidebarChatSectionsModel }) {
@@ -512,7 +533,7 @@ export function SidebarWorkingSection(sectionProps: { sections: SidebarChatSecti
                 row={row()}
                 state={chatState(row())}
                 now={sections().now()}
-                onSettle={() => sections().settle(row())}
+                onSettle={sections().settle(row())}
                 onStop={sections().stop(row())}
               />
             )}

@@ -214,7 +214,7 @@ export function WorkspaceSidebar(props: {
       agentTasks.stopTask(agentId, threadId);
       return;
     }
-    const turnId = activeTurns()[agentId] ?? subagentTurns()[agentId];
+    const turnId = activeTurns()[agentId];
     if (!turnId) return;
     void sidebarPort()
       .agent.interrupt({ agentId, turnId })

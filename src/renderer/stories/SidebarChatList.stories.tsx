@@ -4,16 +4,18 @@ import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
 } from "@pokebots/contracts/ipc";
+import { Toaster } from "@pokebots/ui";
 import type { AvatarMood } from "@pokebots/ui/bloub-avatar";
 import { accountUsageProviderRows } from "@pokebots/ui/features/account/account-usage-view";
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
-import type { SidebarThreadPhase } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
+import type { SidebarThreadPhase, SidebarThreadPreference } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type {
   SidebarActiveThreads,
   SidebarAgentState,
   SidebarAgentThreads,
+  SidebarShortcut,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
@@ -373,6 +375,48 @@ export const WorkingChatsOnPhone: Story = { args: { ...workingChats, largeTitle:
 /** Settled open: the settled chats with their time. Hover shows Unsettle. */
 export const SettledOpen: Story = {
   args: { ...workingChats, collapsedSectionIds: ["chat-section:settled:open"] },
+};
+
+/** The keys of the two sidebar shortcuts, for the story only: the app routes them through its shortcut registry. */
+function storyShortcut(command: SidebarShortcut, run: () => boolean) {
+  const onKey = (event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey)) return;
+    const key = event.key.toLowerCase();
+    const match = command === "settleChat" ? key === "s" && event.shiftKey : key === "z" && !event.shiftKey;
+    if (match && run()) event.preventDefault();
+  };
+  window.addEventListener("keydown", onKey);
+  return () => window.removeEventListener("keydown", onKey);
+}
+
+/** Settle and undo with state: Settle moves a card to Settled, and Undo or ⌘Z brings it back. */
+function SettleAndUndoSidebar(props: Parameters<typeof Sidebar>[0]) {
+  const [stored, setStored] = createSignal<Record<string, SidebarThreadPreference>>({});
+  const key = (agentId: string, threadId: string) => `${agentId}/${threadId}`;
+  const preferences: SidebarActiveThreads = {
+    ...workingChats.activeThreads,
+    preference: (serverId, agentId, threadId) =>
+      stored()[key(agentId, threadId)] ?? workingChats.activeThreads.preference(serverId, agentId, threadId),
+    update: (serverId, agentId, threadId, patch) =>
+      setStored((current) => ({
+        ...current,
+        [key(agentId, threadId)]: {
+          ...(current[key(agentId, threadId)] ?? workingChats.activeThreads.preference(serverId, agentId, threadId)),
+          ...patch,
+        },
+      })),
+  };
+  return (
+    <>
+      <ChatSidebar {...props} activeThreads={preferences} onShortcut={storyShortcut} />
+      <Toaster />
+    </>
+  );
+}
+
+export const SettleAndUndo: Story = {
+  args: { ...workingChats, collapsedSectionIds: ["chat-section:settled:open"] },
+  render: (storyArgs) => <SettledArgs>{() => <SettleAndUndoSidebar {...storyArgs} />}</SettledArgs>,
 };
 
 /** The whole list: Working, the main bot, Pinned, the folders, then Settled. */
