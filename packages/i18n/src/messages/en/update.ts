@@ -8,6 +8,7 @@ export const messages = defineMessages("update", {
   "update.action.downloading": "Downloading update…",
   "update.action.restart": "Restart to update",
   "update.action.restarting": "Restarting…",
+  "update.action.waiting": "Waiting…",
   "update.action.retryDownload": "Retry download",
   "update.managedByHost": "Managed by host",
   "update.upToDate": "Up to date",

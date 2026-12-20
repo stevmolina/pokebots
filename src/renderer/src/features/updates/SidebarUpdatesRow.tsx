@@ -2,6 +2,7 @@ import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
 import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
+import { updateWaitState } from "@pokebots/ui/features/updates/update-status";
 import { useText } from "@pokebots/ui/text";
 import { createMemo } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -85,7 +86,7 @@ export function SidebarUpdatesRow() {
 
   const app = createMemo((): SidebarUpdateItem | null => {
     const status = updates.status();
-    const state = appState(status);
+    const state = updateWaitState(status) ?? appState(status);
     if (!state) return null;
     const managed = status.managedByHost === true;
     const detail = status.message?.trim() ? errorMessage(status.message, t("account.update.failedRetry")) : null;

@@ -161,7 +161,12 @@ import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
-import { pokebotsUpdateStatus, shouldQuitForPokebotsUpdate, usesPokebotsUpdateJob } from "./pokebots-update-job";
+import {
+  pokebotsUpdateStatus,
+  retryPokebotsUpdateWhenIdle,
+  shouldQuitForPokebotsUpdate,
+  usesPokebotsUpdateJob,
+} from "./pokebots-update-job";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { notifyRemoteControlStarted } from "./remote-control-question";
 import { watchRemoteHostDirectory } from "./remote-server-host-directory";
@@ -2033,13 +2038,17 @@ if (!hasSingleInstanceLock) {
       ).catch((error) => logger.warn("Unable to start the selected server's connection:", toLogValue(error)));
       if (usesPokebotsUpdateJob(app.getPath("exe"))) {
         const currentVersion = updater.getStatus().currentVersion;
+        const safeToRestart = () => built.describeRestartReadiness().safeToRestart;
         let previous = pokebotsUpdateStatus(currentVersion);
         const poll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(() => built.describeRestartReadiness().safeToRestart)) {
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(safeToRestart)) {
             app.quit();
             return;
           }
           const next = pokebotsUpdateStatus(currentVersion);
+          if (!shutdownStarted && next.phase === "installing") {
+            retryPokebotsUpdateWhenIdle(safeToRestart);
+          }
           if (
             next.phase === previous.phase &&
             next.availableVersion === previous.availableVersion &&

@@ -8,6 +8,7 @@ export const messages = {
   "update.action.downloading": "מוריד עדכון…",
   "update.action.restart": "הפעלה מחדש לעדכון",
   "update.action.restarting": "מופעל מחדש…",
+  "update.action.waiting": "בהמתנה…",
   "update.action.retryDownload": "ניסיון הורדה חוזר",
   "update.managedByHost": "מנוהל על ידי המארח",
   "update.upToDate": "מעודכן",

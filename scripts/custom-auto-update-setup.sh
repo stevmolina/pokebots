@@ -119,6 +119,10 @@ show_status() {
   status="$(sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p' "$state/status.json" 2>/dev/null || true)"
   if [[ -n "$owner" ]]; then
     echo "A run is in progress (pid $owner)."
+  elif [[ "$status" == restart_required ]]; then
+    echo "Approval saved. After a normal app exit, use --run-now to install without waiting for the next check."
+  elif [[ "$status" == waiting ]]; then
+    echo "Approval saved. The next check asks the app again. No new approval is needed."
   elif [[ "$status" == building || "$status" == installing ]]; then
     echo "The run that wrote \"$status\" is gone. The next run starts again."
   fi

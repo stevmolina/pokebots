@@ -6,6 +6,7 @@ import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-proto
 import { ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-v1";
 import type { SidebarPage, SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import type { SidebarView } from "@pokebots/ui/features/sidebar/sidebar-types";
+import { updateWaitState } from "@pokebots/ui/features/updates/update-status";
 import { useText } from "@pokebots/ui/text";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
@@ -66,8 +67,13 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
   const localAgentUsage = () => (activeServer()?.kind === "local" ? customAgentUsage() : []);
   /** The compact sidebar has no footer, so the update island does not show. More then marks the update. */
   const updateNotice = () => {
-    const phase = updates.status().phase;
-    if (!layout.leftPanelCompact() || !isUpdateActivePhase(phase)) return undefined;
+    if (!layout.leftPanelCompact()) return undefined;
+    const status = updates.status();
+    const wait = updateWaitState(status);
+    if (wait === "waiting") return text.t("update.action.waiting");
+    if (wait === "restartRequired") return text.t("sidebar.updates.action.retry");
+    const phase = status.phase;
+    if (!isUpdateActivePhase(phase)) return undefined;
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
   // An older joined server has no task routes.

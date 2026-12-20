@@ -5,6 +5,8 @@ export const messages = {
   "error.update.unsupported": "Las actualizaciones están disponibles en las versiones de escritorio instaladas.",
   "error.update.notReady": "No hay ninguna actualización lista para instalar.",
   "error.update.restartFailed": "Pokebots no pudo reiniciarse para instalar la actualización.",
+  "error.update.restartRequired":
+    "Vuelve a intentarlo o sal de Pokebots cuando terminen las tareas para instalar la actualización.",
   "error.update.downloadStalled": "La descarga de la actualización dejó de responder. Inténtalo de nuevo.",
   "error.update.installFailed":
     "No se pudo instalar la actualización. Cierra y vuelve a abrir Pokebots e inténtalo de nuevo.",

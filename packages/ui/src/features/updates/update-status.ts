@@ -1,6 +1,7 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { isUpdateActivePhase, isUpdateBusyPhase } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
+import { sourceText } from "@pokebots/i18n/source";
 import { currentText, type TextValue } from "../../text";
 
 export interface UpdateStatusPresentation {
@@ -11,6 +12,15 @@ export interface UpdateStatusPresentation {
   supported: boolean;
   /** The host installs updates for every tenant: status stays visible, actions stay disabled. */
   managed: boolean;
+}
+
+/** The Mac job keeps the approved build in both cases. A missed reply can be retried. */
+export function updateWaitState(status: UpdateStatus) {
+  if (status.managedByHost) return null;
+  if (status.phase === "installing" && status.message === sourceText("status.update.waitingForWork")) return "waiting";
+  if (status.phase === "error" && status.message === sourceText("error.update.restartRequired"))
+    return "restartRequired";
+  return null;
 }
 
 export function presentUpdateStatus(
@@ -36,13 +46,14 @@ export function presentUpdateStatus(
       actionLabel = "update.action.restart";
       break;
     case "installing":
-      actionLabel = "update.action.restarting";
+      actionLabel = updateWaitState(status) === "waiting" ? "update.action.waiting" : "update.action.restarting";
       break;
     case "error":
       // A failed download is retried in place rather than sending the user back through a check. A
       // failed install is not retryable: shutdown preparation has already run, so the message asks
       // for a relaunch and the action falls back to checking.
       if (status.errorCode === "download_failed") actionLabel = "update.action.retryDownload";
+      else if (updateWaitState(status) === "restartRequired") actionLabel = "common.retry";
       break;
   }
 

@@ -48,6 +48,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   let loadedCheckRunning = false;
   let notLoadedMisses = 0;
   let staleSince: number | null = null;
+  let retriedWait: number | null = null;
 
   function readCommit(name: "staged-commit" | "approved-commit" | "built-commit" | "failed-commit"): string | null {
     try {
@@ -63,11 +64,14 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   /** The last result of the job (`status.json`). The job writes it; a missing or torn file reads as none. */
   function readJobStatus(): { status: string; commit: string } | null {
     try {
-      const { status, commit } = decodeRecord(
+      const { status, commit, busy } = decodeRecord(
         JSON.parse(readFileSync(join(stateDirectory, "status.json"), "utf8")),
         "update job",
       );
-      return typeof status === "string" && typeof commit === "string" ? { status, commit } : null;
+      if (typeof status !== "string" || typeof commit !== "string") return null;
+      // Older jobs also wrote "waiting" after silence. Never start a fast retry for those.
+      if (status === "waiting" && busy !== true) return { status: "restart_required", commit };
+      return { status, commit };
     } catch {
       return null;
     }
@@ -172,7 +176,17 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     }
     if (staged) {
       const approved = readCommit("approved-commit") === staged;
-      return { ...base, phase: approved ? "installing" : "ready", message: null, errorCode: null };
+      if (!approved) return { ...base, phase: "ready", message: null, errorCode: null };
+      const result = job?.commit === staged ? job.status : null;
+      if (result === "restart_required" || (result !== "waiting" && approvalStalled())) {
+        return { ...base, phase: "error", message: sourceText("error.update.restartRequired"), errorCode: null };
+      }
+      return {
+        ...base,
+        phase: "installing",
+        message: result === "waiting" ? sourceText("status.update.waitingForWork") : null,
+        errorCode: null,
+      };
     }
     // Retry was asked for: the next run builds again, so show the preparation at once.
     if (job && FAILED_STATUSES.has(job.status) && existsSync(join(stateDirectory, "retry-requested"))) {
@@ -181,7 +195,6 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     switch (job?.status) {
       case "building":
         return { ...base, phase: "downloading", message: null, errorCode: null };
-      case "waiting":
       case "installing":
         return { ...base, phase: "installing", message: null, errorCode: null };
       case "build_failed": {
@@ -213,6 +226,42 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
           errorCode: null,
         };
     }
+  }
+
+  // A kickstart can race a finishing job. Do not leave a saved approval on "Restarting"
+  // forever if no installer took it. A live copy can legitimately take longer.
+  function approvalStalled(): boolean {
+    try {
+      return (
+        now() - statSync(join(stateDirectory, "approved-commit")).mtimeMs >= STALE_GRACE_MS &&
+        !existsSync(join(stateDirectory, "lock"))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // Only a confirmed busy reply gets an early retry. A silent app must never start a retry loop.
+  function retryWhenIdle(safeToRestart: () => boolean): boolean {
+    const job = readJobStatus();
+    if (
+      job?.status !== "waiting" ||
+      !enabled() ||
+      existsSync(join(stateDirectory, "lock")) ||
+      job.commit !== readCommit("approved-commit") ||
+      job.commit !== installableCommit()
+    )
+      return false;
+    try {
+      const wait = statSync(join(stateDirectory, "status.json")).mtimeMs;
+      if (wait === retriedWait || !safeToRestart()) return false;
+      retriedWait = wait;
+    } catch {
+      return false;
+    }
+    // The scheduled run remains the fallback if launchd refuses this request.
+    void check().catch(() => undefined);
+    return true;
   }
 
   /** Starts a run. Loads the job first when it is not loaded. Never stops a run that is under way. */
@@ -263,7 +312,12 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       const command = readFileSync(request, "utf8").trim();
       if (command !== `probe ${token}` && command !== `quit ${token}`) return false;
       process.kill(Number(owner), 0);
-      if (!safeToRestart()) return false;
+      const busy = join(lock, "busy");
+      if (existsSync(busy)) return false;
+      if (!safeToRestart()) {
+        writeFileSync(busy, token, { mode: 0o600 });
+        return false;
+      }
       if (command === `quit ${token}`) return true;
       writeFileSync(join(lock, "idle"), token, { mode: 0o600 });
     } catch {
@@ -272,7 +326,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     return false;
   }
 
-  return { status, check, approve, shouldQuitForInstall };
+  return { status, check, approve, shouldQuitForInstall, retryWhenIdle };
 }
 
 const pokebotsUpdateJob = createPokebotsUpdateJob({
@@ -290,3 +344,4 @@ export const pokebotsUpdateStatus = pokebotsUpdateJob.status;
 export const checkPokebotsUpdate = pokebotsUpdateJob.check;
 export const approvePokebotsUpdate = pokebotsUpdateJob.approve;
 export const shouldQuitForPokebotsUpdate = pokebotsUpdateJob.shouldQuitForInstall;
+export const retryPokebotsUpdateWhenIdle = pokebotsUpdateJob.retryWhenIdle;

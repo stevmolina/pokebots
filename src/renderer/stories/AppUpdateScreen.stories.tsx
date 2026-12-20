@@ -1,4 +1,5 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
+import { sourceText } from "@pokebots/i18n/source";
 import { AppUpdateScreen } from "@pokebots/ui/features/updates/AppUpdateScreen";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -39,6 +40,12 @@ export const Downloading: Story = {
 
 export const Installing: Story = {
   args: { status: status({ phase: "installing", progress: null }) },
+};
+
+export const WaitingForWork: Story = {
+  args: {
+    status: status({ phase: "installing", progress: null, message: sourceText("status.update.waitingForWork") }),
+  },
 };
 
 export const ErrorState: Story = {

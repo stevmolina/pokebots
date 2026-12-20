@@ -5,6 +5,8 @@ export const messages = {
   "error.update.unsupported": "Updates zijn beschikbaar in geïnstalleerde desktopbuilds.",
   "error.update.notReady": "Er is geen update klaar om te installeren.",
   "error.update.restartFailed": "Pokebots kon niet herstarten om de update te installeren.",
+  "error.update.restartRequired":
+    "Probeer het opnieuw of sluit Pokebots af zodra de taken klaar zijn om de update te installeren.",
   "error.update.downloadStalled": "De download van de update reageert niet meer. Probeer het opnieuw.",
   "error.update.installFailed":
     "Kan de update niet installeren. Stop Pokebots, open het opnieuw en probeer het nog eens.",

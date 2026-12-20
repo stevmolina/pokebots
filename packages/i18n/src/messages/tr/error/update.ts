@@ -6,6 +6,7 @@ export const messages = {
   "error.update.unsupported": "Güncellemeler yüklü masaüstü derlemelerinde kullanılabilir.",
   "error.update.notReady": "Bir güncelleme yüklenmeye hazır değil.",
   "error.update.restartFailed": "Pokebots güncellemeyi yüklemek için yeniden başlatılamadı.",
+  "error.update.restartRequired": "Güncellemeyi yüklemek için tekrar dene veya işler bitince Pokebots’tan çık.",
   "error.update.downloadStalled": "Güncelleme indirmesi yanıt vermeyi durdurdu. Tekrar deneyin.",
   "error.update.installFailed": "Güncelleme yüklenemedi. Pokebots'tan çıkıp yeniden açın, ardından tekrar deneyin.",
   "error.update.jobOff": "Güncellemeler kapalı.",

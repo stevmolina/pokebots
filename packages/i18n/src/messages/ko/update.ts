@@ -8,6 +8,7 @@ export const messages = {
   "update.action.downloading": "업데이트 다운로드 중…",
   "update.action.restart": "다시 시작하여 업데이트",
   "update.action.restarting": "다시 시작하는 중…",
+  "update.action.waiting": "대기 중…",
   "update.action.retryDownload": "다운로드 다시 시도",
   "update.managedByHost": "호스트에서 관리",
   "update.upToDate": "최신 상태",

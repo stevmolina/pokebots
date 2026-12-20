@@ -5,6 +5,7 @@ export const messages = {
   "error.update.unsupported": "עדכונים זמינים בגרסאות שולחן עבודה מותקנות.",
   "error.update.notReady": "עדכון אינו מוכן להתקנה.",
   "error.update.restartFailed": "Pokebots לא הצליח להפעיל את עצמו מחדש כדי להתקין את העדכון.",
+  "error.update.restartRequired": "כדי להתקין את העדכון, יש לנסות שוב או לצאת מ־Pokebots בסיום המשימות.",
   "error.update.downloadStalled": "הורדת העדכון הפסיקה להגיב. יש לנסות שוב.",
   "error.update.installFailed": "לא ניתן להתקין את העדכון. יש לצאת מ-Pokebots, לפתוח אותו מחדש ולנסות שוב.",
   "error.update.jobOff": "העדכונים כבויים.",

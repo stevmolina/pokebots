@@ -6,6 +6,7 @@ export const messages = {
   "error.update.unsupported": "설치된 데스크톱 빌드에서만 업데이트할 수 있어요.",
   "error.update.notReady": "설치할 업데이트가 아직 준비되지 않았어요.",
   "error.update.restartFailed": "Pokebots이 업데이트를 설치하기 위해 다시 시작하지 못했어요.",
+  "error.update.restartRequired": "업데이트를 설치하려면 다시 시도하거나 작업이 끝난 후 Pokebots를 종료하세요.",
   "error.update.downloadStalled": "업데이트 다운로드가 응답하지 않아요. 다시 시도해 주세요.",
   "error.update.installFailed": "업데이트를 설치할 수 없었어요. Pokebots을 종료한 후 다시 열고 다시 시도해 주세요.",
   "error.update.jobOff": "업데이트가 꺼져 있어요.",

@@ -9,6 +9,7 @@ export const messages = {
   "update.action.downloading": "正在下载更新…",
   "update.action.restart": "重启以更新",
   "update.action.restarting": "正在重启…",
+  "update.action.waiting": "等待中…",
   "update.action.retryDownload": "重试下载",
   "update.managedByHost": "由主机管理",
   "update.upToDate": "已是最新",

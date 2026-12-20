@@ -3,7 +3,7 @@ import { isUpdateActivePhase } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { currentText } from "../../../text";
-import { presentUpdateStatus } from "../../updates/update-status";
+import { presentUpdateStatus, updateWaitState } from "../../updates/update-status";
 
 interface UpdatesStoreProps {
   appInfo: AppInfo | null;
@@ -75,6 +75,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
         // A message says that the last restart did not install this update.
         return errorMessage(props.updateStatus.message, t("settings.updates.status.ready", { target: targetUpdate() }));
       case "installing":
+        if (updateWaitState(props.updateStatus) === "waiting") return t("status.update.waitingForWork");
         return t("settings.updates.status.installing", { target: targetUpdate() });
       case "up-to-date":
         return props.updateStatus.stagedVersion
