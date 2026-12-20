@@ -32,6 +32,12 @@ describe("backgroundWorkerItems subagents", () => {
     expect(titles([ask("2026-11-04T16:59:00.000Z"), ran], null)).toEqual(["Audit worker rows:completed"]);
     expect(titles([ask("2026-11-04T16:59:00.000Z"), ran, ask("2026-11-04T17:05:00.000Z")], null)).toEqual([]);
   });
+  it("keeps a subagent that ran through the person's message and ended after it", () => {
+    const ended = { ...sub("completed", true), endedAt: "2026-11-04T17:10:00.000Z" };
+    expect(titles([{ subagents: [ended] }, { author: "you", createdAt: "2026-11-04T17:05:00.000Z" }], null)).toEqual([
+      "Audit worker rows:completed",
+    ]);
+  });
   it("shows no finished subagent when the person's message is not loaded", () => {
     expect(titles([{ turnId: "turn-1", subagents: [sub("completed", true)] }], null)).toEqual([]);
   });

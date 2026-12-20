@@ -6,6 +6,7 @@ type Subagent = {
   title: string;
   status: string;
   startedAt: string;
+  endedAt?: string | null | undefined;
   background?: true | undefined;
   steps?: readonly { text: string }[];
 };
@@ -14,6 +15,7 @@ type Message = {
   author?: "you" | "agent" | undefined;
   createdAt?: string | undefined;
   exchange?: unknown;
+  routine?: unknown;
   senderAgentId?: string | undefined;
   subagents?: readonly Subagent[] | undefined;
 };
@@ -33,7 +35,7 @@ export function backgroundWorkerItems(input: {
   onOpenTask: ((agentId: string, id: string) => void) | undefined;
 }): BackgroundWorker[] {
   const asked = input.messages.findLast(
-    (message) => message.author === "you" && !message.exchange && !message.senderAgentId,
+    (message) => message.author === "you" && !message.exchange && !message.routine && !message.senderAgentId,
   )?.createdAt;
   const since = asked === undefined ? Number.NaN : Date.parse(asked);
   const running = new Set(input.tasks.map((task) => task.id));
@@ -62,10 +64,10 @@ export function backgroundWorkerItems(input: {
     ...subagents.filter((worker) => worker.status === "running").map(subagentRow),
     ...input.tasks.map((task) => taskRow(task, "running")),
     ...subagents
-      .filter((worker) => worker.status !== "running" && Date.parse(worker.startedAt) >= since)
+      .filter((worker) => worker.status !== "running" && Date.parse(worker.endedAt ?? worker.startedAt) >= since)
       .map(subagentRow),
     ...(input.ended ?? [])
-      .filter((task) => !running.has(task.id) && Date.parse(task.createdAt) >= since)
+      .filter((task) => !running.has(task.id) && Date.parse(task.updatedAt) >= since)
       .map((task) => taskRow(task, taskState(task))),
   ];
 }

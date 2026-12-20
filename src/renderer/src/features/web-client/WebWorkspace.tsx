@@ -3386,7 +3386,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       selectAgent: (agentId) => {
         setMobilePane("conversation");
         void select(agentId);
-        return true;
       },
     });
   });

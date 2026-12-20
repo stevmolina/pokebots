@@ -22,26 +22,30 @@ export interface ConversationLineageInput {
   agent: () => AgentProfile | undefined;
   agents: () => readonly AgentProfile[];
   tasks: Pick<AgentTasks, "snapshot" | "conversation" | "loadTasks">;
-  tabs: Pick<AgentThreadTabsState, "open" | "restore">;
-  /** Shows the chat of an agent. False when another screen keeps the window. */
-  selectAgent: (agentId: string) => boolean;
+  tabs: Pick<AgentThreadTabsState, "hidden" | "open" | "restore">;
+  /** Shows the chat of an agent, on its open tab. */
+  selectAgent: (agentId: string) => void;
 }
 
 /** The lineage of the open agent's chats, from the thread lists of every agent of the server. */
 export function conversationLineage(input: ConversationLineageInput): ConversationLineage {
   const { tasks, tabs } = input;
-  const allTasks = () => input.agents().flatMap((agent) => tasks.snapshot(agent.id)?.tasks ?? []);
-  const find = (agentId: string, taskId: string) => tasks.snapshot(agentId)?.tasks.find((task) => task.id === taskId);
+  // A deleted thread waits for the end of its Undo time, and shows nowhere meanwhile.
+  const listed = (agentId: string) =>
+    (tasks.snapshot(agentId)?.tasks ?? []).filter((task) => !tabs.hidden().has(task.id));
+  const allTasks = () => input.agents().flatMap((agent) => listed(agent.id));
+  const find = (agentId: string, taskId: string) => listed(agentId).find((task) => task.id === taskId);
   const open = async (agentId: string, taskId: string | null): Promise<void> => {
-    if (!input.selectAgent(agentId)) return;
-    if (taskId === null) {
-      tabs.open(agentId, MAIN_THREAD_ID);
-      return;
+    if (taskId !== null) {
+      // The list of an agent that was not open can still load.
+      if (!find(agentId, taskId)) await tasks.loadTasks(agentId);
+      if (find(agentId, taskId)?.state === "closed") await tabs.restore(agentId, taskId);
+      // Not listed, not restored, or the server changed meanwhile: there is no thread to open.
+      if ((find(agentId, taskId)?.state ?? "closed") === "closed") return;
     }
-    // The list of an agent that was not open can still load.
-    if (!find(agentId, taskId)) await tasks.loadTasks(agentId);
-    if (find(agentId, taskId)?.state === "closed") await tabs.restore(agentId, taskId);
-    else tabs.open(agentId, taskId);
+    // The tab is written first, so a chat window that opens for the agent reads it.
+    tabs.open(agentId, taskId ?? MAIN_THREAD_ID);
+    input.selectAgent(agentId);
   };
   return {
     workersOf: (taskId) => {
@@ -73,7 +77,10 @@ export function conversationLineage(input: ConversationLineageInput): Conversati
         parentTaskId === null
           ? input.agents().find((agent) => agent.id === parentAgentId)?.name
           : (find(parentAgentId, parentTaskId)?.title ?? parent.parentTitle);
-      return title ? { title, onOpen: () => void open(parentAgentId, parentTaskId) } : undefined;
+      if (!title) return undefined;
+      // The list has only the newest threads. A parent past its end shows its title, with no way to it.
+      const unlisted = parentTaskId !== null && tasks.snapshot(parentAgentId) && !find(parentAgentId, parentTaskId);
+      return { title, onOpen: unlisted ? undefined : () => void open(parentAgentId, parentTaskId) };
     },
     open: (agentId, taskId) => void open(agentId, taskId),
   };

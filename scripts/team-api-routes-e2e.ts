@@ -15099,14 +15099,15 @@ async function runRouteChecks() {
     lineageParent = "agent-ada";
     const missing = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json });
     const result = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json, ...v10 });
-    const hiddenBefore = hidden;
-    hidden = { agents: [...hidden.agents, { agentId: "agent-pi", hiddenAt: new Date(clock).toISOString() }] };
+    // Bob can see the parent agent, but cannot send it a message.
+    const levelsBefore = accessLevels;
+    accessLevels = { ...levelsBefore, everyone: { "agent-pi": "view" } };
     lineageParent = "agent-pi";
-    const hiddenParent = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json, ...v10 });
+    const viewedParent = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json, ...v10 });
     lineageParent = null;
-    hidden = hiddenBefore;
+    accessLevels = levelsBefore;
     check(
-      "only a negotiated lineage list names the parent of an ended worker, and never a hidden parent",
+      "only a negotiated lineage list names the parent of an ended worker, and never a parent that the member can only view",
       missing.status === 400 &&
         result.status === 200 &&
         isDeepStrictEqual(result.body, {
@@ -15121,9 +15122,9 @@ async function runRouteChecks() {
             },
           ],
         }) &&
-        hiddenParent.status === 200 &&
-        isDeepStrictEqual(hiddenParent.body, { ...json, parents: [] }),
-      [summary(missing), summary(result), summary(hiddenParent)],
+        viewedParent.status === 200 &&
+        isDeepStrictEqual(viewedParent.body, { ...json, parents: [] }),
+      [summary(missing), summary(result), summary(viewedParent)],
     );
   }
   // ---- The requests of a side thread to other agents (agent-thread-requests-v1) ----

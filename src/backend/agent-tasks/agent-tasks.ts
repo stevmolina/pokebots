@@ -240,14 +240,14 @@ export class AgentTasks implements TaskLanes {
   /**
    * Every open side thread of this agent as the task list shows it. The task list stops at the newest
    * `INPUT_LIMITS.agentTasks` threads; this one does not, so a settled thread past it keeps its state.
+   * It leaves out the parent chat: the settlement sweep calls this for every agent and does not use it.
    */
-  openTasks(agentId: string): AgentTask[] {
+  openTasks(agentId: string): Omit<AgentTask, "parent">[] {
     const awaited = this.#mailbox.awaitedThreadRequests();
-    const origins = this.#mailbox.launchOrigins();
     return this.#store
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .map((task) => this.#publicTask(task, awaited, origins));
+      .map((task) => this.#publicTask(task, awaited, null));
   }
 
   /** Every task thread of this agent, open or closed. */
@@ -1472,7 +1472,7 @@ export class AgentTasks implements TaskLanes {
   #publicTask(
     task: AgentThreadRecord,
     awaited = this.#mailbox.awaitedThreadRequests(),
-    origins = this.#mailbox.launchOrigins(),
+    origins: ReturnType<MailboxStore["launchOrigins"]> | null = this.#mailbox.launchOrigins(),
   ): AgentTask {
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
@@ -1515,7 +1515,7 @@ export class AgentTasks implements TaskLanes {
       hold,
       activeTurnId,
       worker,
-      parent: this.#publicParent(origins.get(task.taskId)),
+      ...(origins ? { parent: this.#publicParent(origins.get(task.taskId)) } : {}),
       progress: activeTurnId ? (this.#progress.get(task.taskId) ?? null) : null,
       error: task.outcome === "failed" ? task.error : null,
       queuedMessages,
