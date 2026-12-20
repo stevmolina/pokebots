@@ -337,7 +337,7 @@ export const messages = {
   "mobile.agent.calmModel.new": "新着",
   "mobile.agent.calmModel.olderModels": "以前のモデル",
   "mobile.agent.calmModel.threadNote":
-    "このスレッドだけを変更します。エージェントと他のチャットのモデルはそのままです。",
+    "このチャットだけを変更します。エージェントと他のチャットのモデルはそのままです。",
   "mobile.agent.calmModel.noMatches": "検索に一致するモデルはありません。",
   "mobile.agent.runtime.loadingModels": "モデルを読み込んでいます…",
   "mobile.agent.runtime.noModels": "このプロバイダーで利用できるモデルはありません。",
@@ -407,11 +407,11 @@ export const messages = {
   "mobile.agent.busyMessage.hostDefaultSteer": "ホストの既定 (方向を修正)",
   "mobile.agent.busyMessage.steerUnsupported":
     "{provider} は実行中のターンの方向を修正できません。作業中に送ったメッセージはキューで待ちます。",
-  "mobile.agent.taskLimit.label": "並列スレッド",
-  "mobile.agent.taskLimit.footer": "同時に実行するスレッド",
+  "mobile.agent.taskLimit.label": "並列チャット",
+  "mobile.agent.taskLimit.footer": "同時に実行するチャット",
   "mobile.agent.taskLimit.default": "デフォルト ({count})",
   "mobile.agent.taskLimit.oneTurn":
-    "{provider} は一度に1ターンずつ実行します。このエージェントのスレッドは互いに待ち合わせます。",
+    "{provider} は一度に1ターンずつ実行します。このエージェントのチャットは互いに待ち合わせます。",
   "mobile.agent.browserProfile.label": "ブラウザープロファイル",
   "mobile.agent.browserProfile.shared": "共有",
   "mobile.agent.browserProfile.own": "このエージェントのみ",
@@ -563,7 +563,7 @@ export const messages = {
   "mobile.agent.list.openPinnedWithTitle": "ピン留めした {name} とのチャットを開く、{title}",
   "mobile.agent.list.withState": "{label}。{state}",
   "mobile.agent.list.unread": { other: "未読メッセージ {count} 件" },
-  "mobile.agent.list.unreadThreads": "スレッドに未読メッセージ",
+  "mobile.agent.list.unreadThreads": "チャットに未読メッセージ",
   "mobile.agent.list.chatMeta": "{agent} · {state}",
   "mobile.agent.list.settled.title": "完了",
   "mobile.agent.list.settled.more": { other: "さらに {count} 件を表示" },
@@ -752,14 +752,14 @@ export const messages = {
   "mobile.agent.deleteHistory.footer": "このチャットのメッセージを削除し、エージェントも忘れます。設定は残ります。",
   "mobile.agent.deleteHistory.confirmTitle": "{name} とのチャット履歴を削除しますか？",
   "mobile.agent.deleteHistory.confirmBody":
-    "このチャットのすべてのメッセージとファイルをPokebotsから削除し、エージェントも忘れます。元に戻せません。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
+    "このチャットのすべてのメッセージとファイルをPokebotsから削除し、エージェントも忘れます。元に戻せません。他のチャット、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
   "mobile.agent.deleteHistory.confirm": "履歴を削除",
   "mobile.agent.deleteHistory.failed": "履歴を削除できませんでした",
   "mobile.agent.deleteHistory.failedBody": "ホストは履歴を削除できませんでした。",
   "mobile.agent.instructionsFile.title": "指示ファイル",
   "mobile.agent.instructionsFile.placeholder": "このエージェントが常に従うルール",
   "mobile.agent.instructionsFile.footer":
-    "エージェントはセッションごとにこのファイルを読みます。エージェントが変更することもあります。",
+    "エージェントはチャットごとにこのファイルを読みます。エージェントが変更することもあります。",
   "mobile.agent.instructionsFile.changed":
     "編集中にエージェントが指示を変更しました。もう一度保存すると、エージェントの版を置き換えます。",
   "mobile.agent.instructionsFile.saveFailed": "指示ファイルを保存できませんでした。",
@@ -771,9 +771,9 @@ export const messages = {
   "mobile.agent.runOn.offline": "オフライン",
   "mobile.agent.runOn.note":
     "移動しても履歴は残ります。フォルダーがリモートを持つ git リポジトリなら、作業は git 経由で移動します。プロセス、ブラウザーのタブ、git 外のファイルは元のコンピューターに残ります。",
-  "mobile.agent.runOn.error": "このセッションを移動できませんでした。",
-  "mobile.agent.runOn.busy": "このセッションを移動する前に、現在のターンを停止するか、終わるまで待ってください。",
-  "mobile.agent.runOn.moved": "このセッションは {machine} で実行されるようになりました。",
+  "mobile.agent.runOn.error": "このチャットを移動できませんでした。",
+  "mobile.agent.runOn.busy": "このチャットを移動する前に、現在のターンを停止するか、終わるまで待ってください。",
+  "mobile.agent.runOn.moved": "このチャットは {machine} で実行されるようになりました。",
   "mobile.agent.runOn.workMoved": "作業はブランチ {branch} に移動しました。",
   "mobile.agent.runOn.workNotGit":
     "作業フォルダーは git リポジトリではないため、ファイルは元のコンピューターに残ります。",

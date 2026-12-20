@@ -217,9 +217,9 @@ export const messages = {
     "返信の冒頭、質問、または承認が必要な操作を表示します。Apple と Pokebots アカウントサービスはこの内容を読めません。",
   "mobile.settings.notifications.previewFooterAndroid":
     "返信の冒頭、質問、または承認が必要な操作を表示します。Google と Pokebots アカウントサービスはこの内容を読めません。",
-  "mobile.settings.notifications.threadReplies": "スレッドの返信",
+  "mobile.settings.notifications.threadReplies": "チャットの返信",
   "mobile.settings.notifications.threadRepliesFooter":
-    "スレッドの返信をオンにすると、エージェントがスレッドで作業を終えたとき、またはエラーで止まったときに通知します。オフでも、スレッドで入力または承認が必要なときは通知します。",
+    "チャットの返信をオンにすると、エージェントがチャットで作業を終えたとき、またはエラーで止まったときに通知します。オフでも、チャットで入力または承認が必要なときは通知します。",
   "mobile.settings.notifications.sound": "サウンド",
   "mobile.settings.notifications.playSound": "サウンドを再生",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -291,14 +291,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "エージェントのチャットで左にスワイプ",
   "mobile.settings.conversations.swipeRight": "エージェントのチャットで右にスワイプ",
   "mobile.settings.conversations.swipeQuestion": "サイド質問",
-  "mobile.settings.conversations.swipeThreads": "スレッド",
+  "mobile.settings.conversations.swipeThreads": "チャット",
   "mobile.settings.conversations.swipeBrowser": "ブラウザー",
   "mobile.settings.conversations.swipeOff": "オフ",
   "mobile.settings.conversations.swipeFooter":
     "エージェントのチャットで「戻る」と逆方向にスワイプすると、これが開きます。メッセージ上で同じ方向にスワイプすると、メッセージの時刻が表示されます。",
   "mobile.settings.conversations.pullInfo": "上に引いて情報を表示",
   "mobile.settings.conversations.pullInfoFooter":
-    "チャット、チャンネル、スレッドで最新のメッセージより先まで上に引いて離すと、その情報が開きます。",
+    "チャットやチャンネルで最新のメッセージより先まで上に引いて離すと、その情報が開きます。",
   "mobile.settings.conversations.fullQualityPhotos": "写真を元の画質で送信",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "オフの場合、アプリは各写真の小さいコピー(長辺 最大 2048 ピクセル)を送信します。遅い接続でも早く届きます。元の写真を送信するにはオンにしてください。",

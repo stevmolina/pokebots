@@ -327,7 +327,7 @@ export function WorkspaceSidebar(props: {
       return true;
     }),
   );
-  // ⌘N and the New Chat menu item do what the sidebar's New does.
+  // ⌘⇧N and the New Agent menu item do what the sidebar's New does.
   onSettled(() =>
     onShortcutCommand("newChat", () => {
       createAgentHere();

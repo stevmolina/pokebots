@@ -216,9 +216,9 @@ export const messages = {
     "Toont het begin van een antwoord, een vraag of de actie die je moet goedkeuren. Apple en de accountdienst van Pokebots kunnen dit niet lezen.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Toont het begin van een antwoord, een vraag of de actie die je moet goedkeuren. Google en de accountdienst van Pokebots kunnen dit niet lezen.",
-  "mobile.settings.notifications.threadReplies": "Antwoorden in threads",
+  "mobile.settings.notifications.threadReplies": "Antwoorden in chats",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Antwoorden in threads laten je weten wanneer een agent in een thread klaar is of stopt met een fout. Zonder deze meldingen laat een thread je nog steeds weten wanneer je invoer of een goedkeuring nodig is.",
+    "Antwoorden in chats laten je weten wanneer een agent in een chat klaar is of stopt met een fout. Zonder deze meldingen laat een chat je nog steeds weten wanneer je invoer of een goedkeuring nodig is.",
   "mobile.settings.notifications.sound": "Geluid",
   "mobile.settings.notifications.playSound": "Geluid afspelen",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -288,14 +288,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Naar links vegen in een agentchat",
   "mobile.settings.conversations.swipeRight": "Naar rechts vegen in een agentchat",
   "mobile.settings.conversations.swipeQuestion": "Zijvraag",
-  "mobile.settings.conversations.swipeThreads": "Threads",
+  "mobile.settings.conversations.swipeThreads": "Chats",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Uit",
   "mobile.settings.conversations.swipeFooter":
     "Vegen weg van Terug in de chat van een agent opent dit. Dezelfde veeg over een bericht toont de tijden van de berichten.",
   "mobile.settings.conversations.pullInfo": "Omhoog trekken voor info",
   "mobile.settings.conversations.pullInfoFooter":
-    "Trek in een chat, kanaal of thread omhoog voorbij het laatste bericht en laat los om de info te openen.",
+    "Trek in een chat of kanaal omhoog voorbij het laatste bericht en laat los om de info te openen.",
   "mobile.settings.conversations.fullQualityPhotos": "Foto’s in volle kwaliteit versturen",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Als dit uit staat, verstuurt de app een kleinere kopie van elke foto, tot 2048 pixels aan de lange zijde. Die komt sneller aan op een trage verbinding. Zet dit aan om de originele foto te versturen.",

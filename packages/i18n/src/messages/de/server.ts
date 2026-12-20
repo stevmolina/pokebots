@@ -328,7 +328,7 @@ export const messages = {
   "server.settings.experimentalCrmDescription":
     "Die CRM-Seite für Eigentümer und Admins zeigen, Agenten das CRM lesen lassen und Stripe synchronisieren. Beim Ausschalten bleiben die Daten erhalten.",
   "server.settings.agentDefaultsTitle": "Standardwerte für Agenten",
-  "server.settings.threadsCard": "Threads und Zeitzone",
+  "server.settings.threadsCard": "Chats und Zeitzone",
   "server.settings.memoryTitle": "Gedächtnis",
   "server.settings.memoryDescription": "Lege fest, was sich Agenten auf diesem Server merken und was sie lernen.",
   "server.settings.memoriesCard": "Erinnerungen",
@@ -368,16 +368,16 @@ export const messages = {
     "Neue Routinen verwenden diese Zeitzone, wenn die Nachricht die Zeitzone des Absenders nicht angibt. Auf einem Server verwendet auch der Browser sie nach dem nächsten Neustart.",
   "server.settings.timezoneAutomatic": "Automatisch ({zone})",
   "server.settings.timezoneLoadFailed": "Die Zeitzone des Servers konnte nicht geladen werden.",
-  "server.settings.turnLimit": "Threads gleichzeitig",
+  "server.settings.turnLimit": "Chats gleichzeitig",
   "server.settings.turnLimitDescription":
-    "Wie viele Agent-Threads auf diesem Server gleichzeitig laufen können. Mehr Threads brauchen mehr Arbeitsspeicher.",
+    "Wie viele Agent-Chats auf diesem Server gleichzeitig laufen können. Mehr Chats brauchen mehr Arbeitsspeicher.",
   "server.settings.turnLimitAutomatic": "Automatisch ({count})",
   "server.settings.turnLimitAutomaticUnlimited": "Automatisch (kein Limit)",
   "server.settings.turnLimitUnlimited": "Kein Limit",
-  "server.settings.turnLimitsLoadFailed": "Die Thread-Limits dieses Servers konnten nicht geladen werden.",
-  "server.settings.agentTaskLimit": "Parallele Threads pro Agent",
+  "server.settings.turnLimitsLoadFailed": "Die Chat-Limits dieses Servers konnten nicht geladen werden.",
+  "server.settings.agentTaskLimit": "Parallele Chats pro Agent",
   "server.settings.agentTaskLimitDescription":
-    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
+    "Wie viele Chats jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
   "server.settings.threadAutoArchiveIdle": "Chats schließen nach",
   "server.settings.threadAutoArchiveIdleDescription":
@@ -386,9 +386,9 @@ export const messages = {
   "server.settings.threadAutoArchiveIdleDays": { one: "{count} Tag", other: "{count} Tage" },
   "server.settings.threadAutoArchivePullRequests": "Bei gemergten Pull-Requests abschließen",
   "server.settings.threadAutoArchivePullRequestsDescription":
-    "Schließt einen inaktiven Thread ab, wenn jeder verlinkte GitHub-Pull-Request gemergt oder geschlossen ist. Der Server nutzt seine GitHub-Verbindung, den Befehl gh oder öffentliche Repositorys.",
+    "Schließt einen inaktiven Chat ab, wenn jeder verlinkte GitHub-Pull-Request gemergt oder geschlossen ist. Der Server nutzt seine GitHub-Verbindung, den Befehl gh oder öffentliche Repositorys.",
   "server.settings.threadAutoArchiveLoadFailed":
-    "Die Einstellung zum Abschließen von Threads dieses Servers konnte nicht geladen werden.",
+    "Die Einstellung zum Abschließen von Chats dieses Servers konnte nicht geladen werden.",
   "server.settings.memoryLimit": "Erinnerungen pro Agent",
   "server.settings.memoryLimitDescription": "Wie viele Erinnerungen jeder Agent auf diesem Server behalten kann.",
   "server.settings.memoryLimitLoadFailed": "Das Erinnerungslimit dieses Servers konnte nicht geladen werden.",

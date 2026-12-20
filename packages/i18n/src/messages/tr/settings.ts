@@ -779,7 +779,7 @@ export const messages = {
   "settings.transfer.part.settings": "Sunucu ayarları",
   "settings.transfer.part.chats": "Sohbet geçmişi",
   "settings.transfer.part.chatsDescription":
-    "Sohbetler ve yan ileti dizileri ile dosyaları, ayrıca rutinlerin çalıştırma geçmişi. Ajanlar bu sohbetlere bağlamlarıyla devam eder.",
+    "Sohbetler ve dosyaları, ayrıca rutinlerin çalıştırma geçmişi. Ajanlar bu sohbetlere bağlamlarıyla devam eder.",
   "settings.transfer.part.channels": "Kanal mesajları",
   "settings.transfer.part.channelsDescription":
     "Dışa aktarılan ajanların bulunduğu kanalların mesajları, dosyaları ve kanal rutinlerinin çalıştırma geçmişiyle birlikte.",

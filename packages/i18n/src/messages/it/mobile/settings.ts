@@ -218,9 +218,9 @@ export const messages = {
     "Mostra l'inizio di una risposta, una domanda o l'azione da approvare. Apple e il servizio account di Pokebots non possono leggerla.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Mostra l'inizio di una risposta, una domanda o l'azione da approvare. Google e il servizio account di Pokebots non possono leggerla.",
-  "mobile.settings.notifications.threadReplies": "Risposte nei thread",
+  "mobile.settings.notifications.threadReplies": "Risposte nelle chat",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Le risposte nei thread ti avvisano quando un agente finisce o si ferma per un errore in un thread. Senza, un thread ti avvisa comunque quando ha bisogno di una tua risposta o di un'approvazione.",
+    "Le risposte nelle chat ti avvisano quando un agente finisce o si ferma per un errore in una chat. Senza, una chat ti avvisa comunque quando ha bisogno di una tua risposta o di un'approvazione.",
   "mobile.settings.notifications.sound": "Suono",
   "mobile.settings.notifications.playSound": "Riproduci suono",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -290,14 +290,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Scorri a sinistra in una chat",
   "mobile.settings.conversations.swipeRight": "Scorri a destra in una chat",
   "mobile.settings.conversations.swipeQuestion": "Domanda a parte",
-  "mobile.settings.conversations.swipeThreads": "Thread",
+  "mobile.settings.conversations.swipeThreads": "Chat",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Disattivato",
   "mobile.settings.conversations.swipeFooter":
     "Uno scorrimento opposto a Indietro nella chat di un agente apre questo. Lo stesso scorrimento su un messaggio mostra l’ora dei messaggi.",
   "mobile.settings.conversations.pullInfo": "Trascina in su per le info",
   "mobile.settings.conversations.pullInfoFooter":
-    "In una chat, un canale o un thread trascina in su oltre l’ultimo messaggio e rilascia per aprirne le info.",
+    "In una chat o un canale trascina in su oltre l’ultimo messaggio e rilascia per aprirne le info.",
   "mobile.settings.conversations.fullQualityPhotos": "Invia le foto alla massima qualità",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Se è disattivato, l’app invia una copia più piccola di ogni foto, fino a 2048 pixel sul lato lungo. Arriva prima con una connessione lenta. Attivalo per inviare la foto originale.",

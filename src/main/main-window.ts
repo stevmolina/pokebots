@@ -1331,7 +1331,8 @@ export function configureApplicationMenu(
         // browser tabs, so the submenu replaces it.
         role: "fileMenu",
         submenu: [
-          item("menu.newChat", "CommandOrControl+N", "newChat"),
+          item("menu.newChat", "CommandOrControl+N", "newInstance"),
+          item("menu.newAgent", "CommandOrControl+Shift+N", "newChat"),
           { type: "separator" },
           item("menu.search", "CommandOrControl+K", "search"),
           item("menu.searchInBot", "CommandOrControl+Shift+K", "searchInBot"),

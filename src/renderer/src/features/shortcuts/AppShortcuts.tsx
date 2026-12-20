@@ -106,8 +106,20 @@ export function AppShortcuts(props: {
   });
   return (
     <>
-      <ShortcutSheet open={open()} onOpenChange={setOpen} platform={props.platform ?? "mac"} hidden={props.hidden} />
-      <ShortcutPeek open={peek()} platform={props.platform ?? "mac"} hidden={props.hidden} extra={peekExtra()} />
+      <ShortcutSheet
+        open={open()}
+        onOpenChange={setOpen}
+        platform={props.platform ?? "mac"}
+        hidden={props.hidden}
+        inBrowser={!props.nativeMenu}
+      />
+      <ShortcutPeek
+        open={peek()}
+        platform={props.platform ?? "mac"}
+        hidden={props.hidden}
+        inBrowser={!props.nativeMenu}
+        extra={peekExtra()}
+      />
     </>
   );
 }

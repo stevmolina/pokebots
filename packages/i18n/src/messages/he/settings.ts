@@ -783,7 +783,7 @@ export const messages = {
   "settings.transfer.part.settings": "הגדרות שרת",
   "settings.transfer.part.chats": "היסטוריית צ'אטים",
   "settings.transfer.part.chatsDescription":
-    "הצ'אטים והשרשורים הצדדיים עם הקבצים שלהם, והיסטוריית הריצות של השגרות. הסוכנים ממשיכים את הצ'אטים האלה עם ההקשר שלהם.",
+    "הצ'אטים עם הקבצים שלהם, והיסטוריית הריצות של השגרות. הסוכנים ממשיכים את הצ'אטים האלה עם ההקשר שלהם.",
   "settings.transfer.part.channels": "הודעות ערוצים",
   "settings.transfer.part.channelsDescription":
     "ההודעות של הערוצים שהסוכנים המיוצאים חברים בהם, עם הקבצים שלהן והיסטוריית הריצות של שגרות הערוצים.",

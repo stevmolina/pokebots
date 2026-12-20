@@ -747,8 +747,7 @@ export const messages = {
   "settings.transfer.part.agentsDescription": "{contents}。始终包含在文件中。",
   "settings.transfer.part.settings": "服务器设置",
   "settings.transfer.part.chats": "对话记录",
-  "settings.transfer.part.chatsDescription":
-    "对话和侧边线程及其文件，以及自动化任务的运行历史。助手会带着上下文继续这些对话。",
+  "settings.transfer.part.chatsDescription": "对话及其文件，以及自动化任务的运行历史。助手会带着上下文继续这些对话。",
   "settings.transfer.part.channels": "频道消息",
   "settings.transfer.part.channelsDescription": "导出的助手所在频道的消息，以及其文件和频道自动化任务的运行历史。",
   "settings.transfer.part.files": "工作区文件",

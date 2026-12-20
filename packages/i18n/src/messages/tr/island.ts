@@ -41,7 +41,7 @@ export const messages = {
   "island.action.collapse": "{label} öğesini daralt",
   "island.failure.fallback": "Görev bitmeden durdu.",
   "island.failure.title": "Görev başarısız oldu",
-  "island.failure.detail": "Görev bitmeden durdu. Tekrar denemek için konuşmayı açın.",
+  "island.failure.detail": "Görev bitmeden durdu. Tekrar denemek için sohbeti açın.",
   "island.takeover.fallback": "Ajanın devam edebilmesi için tarayıcı adımını tamamlayın.",
   "island.takeover.title": "Tarayıcı adımının size ihtiyacı var",
   "island.takeover.detail": "Tarayıcıda oturum açma, doğrulama veya onayı tamamlayın.",

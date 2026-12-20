@@ -226,9 +226,9 @@ export const messages = {
     "Показывает начало ответа, вопрос или действие, которое нужно подтвердить. Apple и служба аккаунтов Pokebots не могут его прочитать.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Показывает начало ответа, вопрос или действие, которое нужно подтвердить. Google и служба аккаунтов Pokebots не могут его прочитать.",
-  "mobile.settings.notifications.threadReplies": "Ответы в ветках",
+  "mobile.settings.notifications.threadReplies": "Ответы в чатах",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Ответы в ветках сообщают, когда агент заканчивает работу или останавливается с ошибкой в ветке. Без них ветка всё равно сообщает, когда ждёт вашего ответа или подтверждения.",
+    "Ответы в чатах сообщают, когда агент заканчивает работу или останавливается с ошибкой в чате. Без них чат всё равно сообщает, когда ждёт вашего ответа или подтверждения.",
   "mobile.settings.notifications.sound": "Звук",
   "mobile.settings.notifications.playSound": "Воспроизводить звук",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -298,14 +298,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Свайп влево в чате агента",
   "mobile.settings.conversations.swipeRight": "Свайп вправо в чате агента",
   "mobile.settings.conversations.swipeQuestion": "Побочный вопрос",
-  "mobile.settings.conversations.swipeThreads": "Ветки",
+  "mobile.settings.conversations.swipeThreads": "Чаты",
   "mobile.settings.conversations.swipeBrowser": "Браузер",
   "mobile.settings.conversations.swipeOff": "Выкл.",
   "mobile.settings.conversations.swipeFooter":
     "Свайп в сторону, обратную «Назад», в чате агента открывает это. Тот же свайп по сообщению показывает время сообщений.",
   "mobile.settings.conversations.pullInfo": "Потянуть вверх: сведения",
   "mobile.settings.conversations.pullInfoFooter":
-    "Потяните вверх за последнее сообщение в чате, канале или ветке и отпустите, чтобы открыть сведения.",
+    "Потяните вверх за последнее сообщение в чате или канале и отпустите, чтобы открыть сведения.",
   "mobile.settings.conversations.fullQualityPhotos": "Отправлять фото в полном качестве",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Когда это выключено, приложение отправляет уменьшенную копию каждого фото, до 2048 пикселей по длинной стороне. Она быстрее доходит при медленном соединении. Включите, чтобы отправлять исходное фото.",

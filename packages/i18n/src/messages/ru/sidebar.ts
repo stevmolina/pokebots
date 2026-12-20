@@ -137,7 +137,7 @@ export const messages = {
   "sidebar.agentMenu.restore": "Восстановить",
   "sidebar.agentMenu.restoreTo": "Восстановить в «{section}»",
   "sidebar.agentMenu.openWindow": "Открыть в новом окне",
-  "sidebar.agentMenu.newThread": "Новая ветка",
+  "sidebar.agentMenu.newThread": "Новый чат",
   "sidebar.agentMenu.inWindow": "Открыт в отдельном окне",
   "sidebar.threads.more": {
     one: "Показать ещё {count}",
@@ -165,7 +165,7 @@ export const messages = {
     many: "{count} непрочитанных личных сообщений",
     other: "{count} непрочитанного личного сообщения",
   },
-  "sidebar.state.working": "Думает",
+  "sidebar.state.working": "В работе",
   "sidebar.state.responded": "Ответил",
   "sidebar.state.unread": {
     one: "{count} новый ответ",
@@ -173,12 +173,12 @@ export const messages = {
     many: "{count} новых ответов",
     other: "{count} нового ответа",
   },
-  "sidebar.state.unreadThreads": "Новые ответы в ветках",
+  "sidebar.state.unreadThreads": "Новые ответы в чатах",
   "sidebar.state.waitingQuestion": "Ждёт вашего ответа",
   "sidebar.state.waitingApproval": "Ждёт вашего подтверждения",
   "sidebar.state.waitingTakeover": "Ждёт вас в браузере",
   "sidebar.state.waitingDetail": "{state}: {detail}",
-  "sidebar.waiting.title": "Нужны вы",
+  "sidebar.waiting.title": "Ждёт вас",
   "sidebar.waiting.action.question": "Ответить",
   "sidebar.waiting.action.approval": "Проверить",
   "sidebar.waiting.action.takeover": "Взять управление",
@@ -248,7 +248,7 @@ export const messages = {
   "sidebar.delete.pending": "Удаление…",
   "sidebar.delete.title": "Удалить «{name}»?",
   "sidebar.delete.agentDescription":
-    "Агент и его диалог в Pokebots будут удалены из приложения вместе с очередью, памятью, регулярными задачами и рабочим пространством. История, которую отдельно хранит подключённый CLI-провайдер, не удаляется.",
+    "Агент и его чаты в Pokebots будут удалены из приложения вместе с очередью, памятью, регулярными задачами и рабочим пространством. История, которую отдельно хранит подключённый CLI-провайдер, не удаляется.",
   "sidebar.delete.channelDescription":
     "Канал будет остановлен. Его история останется в разделе «Удалённые каналы» только для просмотра. Оттуда канал можно восстановить. Агенты-участники сохранятся.",
   "sidebar.delete.sectionDescription":

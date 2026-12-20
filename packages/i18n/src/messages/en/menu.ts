@@ -38,6 +38,7 @@ export const messages = defineMessages("menu", {
   "menu.selectAll": "Select All",
   // Items that show a keyboard shortcut that the window owns. A click runs the same command.
   "menu.newChat": "New Chat",
+  "menu.newAgent": "New Agent",
   "menu.search": "Search…",
   "menu.searchInBot": "Search in Current Bot…",
   "menu.findInChat": "Find in Chat…",

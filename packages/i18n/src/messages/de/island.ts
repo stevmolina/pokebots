@@ -47,8 +47,7 @@ export const messages = {
   "island.action.collapse": "{label} einklappen",
   "island.failure.fallback": "Die Aufgabe wurde vor ihrem Abschluss gestoppt.",
   "island.failure.title": "Aufgabe fehlgeschlagen",
-  "island.failure.detail":
-    "Die Aufgabe wurde vor ihrem Abschluss gestoppt. Öffne die Unterhaltung, um es erneut zu versuchen.",
+  "island.failure.detail": "Die Aufgabe wurde vor ihrem Abschluss gestoppt. Öffne den Chat, um es erneut zu versuchen.",
   "island.takeover.fallback": "Schließe den Schritt im Browser ab, damit der Agent fortfahren kann.",
   "island.takeover.title": "Browserschritt braucht dich",
   "island.takeover.detail": "Schließe die Anmeldung, Verifizierung oder Zustimmung im Browser ab.",

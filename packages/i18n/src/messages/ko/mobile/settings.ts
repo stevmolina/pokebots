@@ -214,9 +214,9 @@ export const messages = {
     "답변의 시작 부분, 질문, 승인할 작업을 표시해요. Apple과 Pokebots 계정 서비스는 이 내용을 읽을 수 없어요.",
   "mobile.settings.notifications.previewFooterAndroid":
     "답변의 시작 부분, 질문, 승인할 작업을 표시해요. Google과 Pokebots 계정 서비스는 이 내용을 읽을 수 없어요.",
-  "mobile.settings.notifications.threadReplies": "스레드 답변",
+  "mobile.settings.notifications.threadReplies": "채팅 답변",
   "mobile.settings.notifications.threadRepliesFooter":
-    "스레드 답변을 켜면 에이전트가 스레드에서 작업을 마치거나 오류로 멈출 때 알려 줘요. 꺼도 스레드에서 입력이나 승인이 필요할 때는 알려 줘요.",
+    "채팅 답변을 켜면 에이전트가 채팅에서 작업을 마치거나 오류로 멈출 때 알려 줘요. 꺼도 채팅에서 입력이나 승인이 필요할 때는 알려 줘요.",
   "mobile.settings.notifications.sound": "소리",
   "mobile.settings.notifications.playSound": "소리 재생",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -286,14 +286,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "에이전트 채팅에서 왼쪽으로 스와이프",
   "mobile.settings.conversations.swipeRight": "에이전트 채팅에서 오른쪽으로 스와이프",
   "mobile.settings.conversations.swipeQuestion": "곁다리 질문",
-  "mobile.settings.conversations.swipeThreads": "스레드",
+  "mobile.settings.conversations.swipeThreads": "채팅",
   "mobile.settings.conversations.swipeBrowser": "브라우저",
   "mobile.settings.conversations.swipeOff": "끔",
   "mobile.settings.conversations.swipeFooter":
     "에이전트 채팅에서 뒤로와 반대 방향으로 스와이프하면 이 항목이 열립니다. 메시지에서 같은 방향으로 스와이프하면 메시지 시간이 표시됩니다.",
   "mobile.settings.conversations.pullInfo": "위로 당겨 정보 보기",
   "mobile.settings.conversations.pullInfoFooter":
-    "채팅, 채널 또는 스레드에서 최신 메시지 너머로 위로 당긴 뒤 놓으면 정보가 열립니다.",
+    "채팅 또는 채널에서 최신 메시지 너머로 위로 당긴 뒤 놓으면 정보가 열립니다.",
   "mobile.settings.conversations.fullQualityPhotos": "사진을 원본 화질로 보내기",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "끄면 앱이 각 사진의 작은 사본(긴 쪽 최대 2048픽셀)을 보냅니다. 느린 연결에서도 더 빨리 도착합니다. 원본 사진을 보내려면 켜세요.",

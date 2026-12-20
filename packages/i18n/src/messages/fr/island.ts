@@ -42,7 +42,7 @@ export const messages = {
   "island.action.collapse": "Réduire {label}",
   "island.failure.fallback": "La tâche s’est arrêtée avant la fin.",
   "island.failure.title": "Échec de la tâche",
-  "island.failure.detail": "La tâche s’est arrêtée avant la fin. Ouvrez la conversation pour réessayer.",
+  "island.failure.detail": "La tâche s’est arrêtée avant la fin. Ouvrez la discussion pour réessayer.",
   "island.takeover.fallback": "Terminez l’étape dans le navigateur pour que l’agent puisse continuer.",
   "island.takeover.title": "Une étape du navigateur a besoin de vous",
   "island.takeover.detail": "Terminez la connexion, la vérification ou le consentement dans le navigateur.",

@@ -214,9 +214,9 @@ export const messages = defineMessages("mobile.settings", {
     "Shows the start of a reply, a question, or the action to approve. Apple and the Pokebots account service cannot read it.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Shows the start of a reply, a question, or the action to approve. Google and the Pokebots account service cannot read it.",
-  "mobile.settings.notifications.threadReplies": "Thread replies",
+  "mobile.settings.notifications.threadReplies": "Chat replies",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Thread replies tell you when an agent finishes or stops with an error in a thread. Without them, a thread still tells you when it needs your input or an approval.",
+    "Chat replies tell you when an agent finishes or stops with an error in a chat. Without them, a chat still tells you when it needs your input or an approval.",
   "mobile.settings.notifications.sound": "Sound",
   "mobile.settings.notifications.playSound": "Play sound",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -286,14 +286,14 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.conversations.swipeLeft": "Swipe left in an agent chat",
   "mobile.settings.conversations.swipeRight": "Swipe right in an agent chat",
   "mobile.settings.conversations.swipeQuestion": "Side question",
-  "mobile.settings.conversations.swipeThreads": "Threads",
+  "mobile.settings.conversations.swipeThreads": "Chats",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Off",
   "mobile.settings.conversations.swipeFooter":
     "A swipe away from Back in an agent's chat opens this. The same swipe on a message shows the times of the messages.",
   "mobile.settings.conversations.pullInfo": "Pull up for info",
   "mobile.settings.conversations.pullInfoFooter":
-    "Pull up past the latest message in a chat, a channel or a thread, and release, to open its info.",
+    "Pull up past the latest message in a chat or a channel, and release, to open its info.",
   "mobile.settings.conversations.fullQualityPhotos": "Send photos at full quality",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "When this is off, the app sends a smaller copy of each photo, up to 2048 pixels on the long side. It arrives faster on a slow connection. Turn this on to send the original photo.",

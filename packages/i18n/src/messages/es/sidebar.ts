@@ -123,7 +123,7 @@ export const messages = {
   "sidebar.agentMenu.restore": "Restaurar",
   "sidebar.agentMenu.restoreTo": "Restaurar en {section}",
   "sidebar.agentMenu.openWindow": "Abrir en ventana nueva",
-  "sidebar.agentMenu.newThread": "Nuevo hilo",
+  "sidebar.agentMenu.newThread": "Nuevo chat",
   "sidebar.agentMenu.inWindow": "Abierto en su propia ventana",
   "sidebar.threads.more": { one: "Mostrar {count} más", other: "Mostrar {count} más" },
   "sidebar.channelMenu.label": "Acciones del canal",
@@ -142,13 +142,13 @@ export const messages = {
     one: "{count} mensaje directo sin leer",
     other: "{count} mensajes directos sin leer",
   },
-  "sidebar.state.working": "Pensando",
+  "sidebar.state.working": "Trabajando",
   "sidebar.state.responded": "Ha respondido",
   "sidebar.state.unread": {
     one: "{count} respuesta nueva",
     other: "{count} respuestas nuevas",
   },
-  "sidebar.state.unreadThreads": "Respuestas nuevas en hilos",
+  "sidebar.state.unreadThreads": "Respuestas nuevas en chats",
   "sidebar.state.waitingQuestion": "Esperando tu respuesta",
   "sidebar.state.waitingApproval": "Esperando tu aprobación",
   "sidebar.state.waitingTakeover": "Esperándote en el navegador",
@@ -202,7 +202,7 @@ export const messages = {
   "sidebar.delete.pending": "Eliminando…",
   "sidebar.delete.title": "¿Eliminar {name}?",
   "sidebar.delete.agentDescription":
-    "Esto elimina de la aplicación el agente y su conversación de Pokebots. Se eliminan su cola, recuerdos, rutinas y espacio de trabajo. El historial guardado por separado por el proveedor CLI conectado no se elimina.",
+    "Esto elimina de la aplicación el agente y sus chats de Pokebots. Se eliminan su cola, recuerdos, rutinas y espacio de trabajo. El historial guardado por separado por el proveedor CLI conectado no se elimina.",
   "sidebar.delete.channelDescription":
     "Esto detiene el canal. Su historial permanece en Canales eliminados solo para consulta. Puedes restaurarlo desde allí. Los agentes miembros se conservan.",
   "sidebar.delete.sectionDescription":

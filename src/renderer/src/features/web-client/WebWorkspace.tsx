@@ -463,7 +463,7 @@ import { webHostWhatsApp } from "./web-whatsapp-connector";
 import { webWorkflowHost } from "./web-workflows";
 
 /**
- * The shortcuts the web client leaves out of its sheet. The browser keeps ⌘N, its own zoom and its
+ * The shortcuts the web client leaves out of its sheet. The browser keeps ⌘N and ⌘⇧N, its own zoom and its
  * tab keys, and the web chat has no Back and Forward, server numbers, Find or menu bar.
  */
 const WEB_HIDDEN_SHORTCUTS = [

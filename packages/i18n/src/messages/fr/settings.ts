@@ -797,7 +797,7 @@ export const messages = {
   "settings.transfer.part.settings": "Réglages du serveur",
   "settings.transfer.part.chats": "Historique des discussions",
   "settings.transfer.part.chatsDescription":
-    "Les discussions et les fils secondaires avec leurs fichiers, et l’historique des exécutions des routines. Les agents poursuivent ces discussions avec leur contexte.",
+    "Les discussions avec leurs fichiers, et l’historique des exécutions des routines. Les agents poursuivent ces discussions avec leur contexte.",
   "settings.transfer.part.channels": "Messages des canaux",
   "settings.transfer.part.channelsDescription":
     "Les messages des canaux auxquels participent les agents exportés, avec leurs fichiers et l’historique des exécutions des routines des canaux.",

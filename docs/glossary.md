@@ -22,6 +22,22 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   `legacy-import:bots:v1`, and readable `~/OpenBot/Bots` path prefixes. Accept `bot-<uuid>` IDs from
   databases that did not run migration v13. `"first-bot"` is an avatar seed; `BloubBot` and the
   lucide `Bot` icon are library names.
+- **chat**: the one word in the interface for the thing that a user talks in with an agent: the agent's own
+  chat (the UI calls it "Main chat") and each side thread. Use the catalog's word for "chat" in each of the 15
+  languages (for example French "discussion", Turkish "sohbet", Chinese "对话"), never "session", "thread",
+  "conversation", "task" or "instance" for it. Code and wire names stay as released: `thread`, `AgentTask`,
+  `taskId`, `session`, `conversation.threads.*` keys and the `newChat` / `newInstance` shortcut commands.
+  A **channel**, a **messaging thread**, a provider session and a sign-in session are not chats.
+  - **chat state**: `chatState` in `packages/team-client/src/chat-state.ts` gives one of five states, in this
+    order: **Needs you** (`needsYou`), **Working** (`working`, a turn runs or waits in the queue), done and
+    unread (`doneUnread`, a blue dot and "New reply"), quiet (`quiet`, no label) and **Settled** (`settled`).
+    Do not show "Done", "Waiting" or "Thinking" as the state of a chat. "Queued" is a detail of Working.
+  - **Working** and **Settled**: the two chat sections of the sidebar. Working holds the chats that need
+    the user, work or have an unread reply; Settled holds the settled chats. **Settle** is the verb.
+  - **Lineage**: the workers that a chat started, in the details pane of that chat ("From {chat}" in
+    the worker). A worker is never a sidebar row.
+  - Keys: ⌘N (Ctrl+N) starts a new chat with the open agent, or opens the agent picker when no agent is
+    open; ⌘⇧N (Ctrl+Shift+N) makes a new agent.
 - **channel**: the shared multi-agent chat (`ChannelStore`, `ChannelSummary`, `projection_channels`,
   `channel-chats-v1`). **group** is not a product term: it means a sidebar section
   (`SidebarPinnedGroup`, `create_section`), an IPC endpoint group (`IpcEndpointGroup`,

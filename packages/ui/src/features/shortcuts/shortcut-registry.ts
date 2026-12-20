@@ -38,6 +38,8 @@ export interface KeyCombo {
   readonly shift?: boolean | "any";
   /** The key also works while a text field or the message box has the focus. */
   readonly inTextFields?: boolean;
+  /** A browser keeps this key for itself, so a web page never gets it and the web client does not list it. */
+  readonly browserKeeps?: boolean;
 }
 
 export type ShortcutId =
@@ -113,17 +115,22 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     ...both([{ key: "k", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
-    id: "newChat",
-    group: "navigation",
-    label: "app.shortcuts.newChat",
-    ...both([{ key: "n", mod: "primary", inTextFields: true }]),
-  },
-  {
+    // A new chat with the open bot; with no bot open, the bot picker. ⌘⇧O is the older key, as in T3 Code.
+    // The released command name `newInstance` stays, because the native menu sends it.
     id: "newInstance",
     group: "navigation",
-    label: "app.shortcuts.newInstance",
-    // Opens a new instance on an existing bot, as in T3 Code.
-    ...both([{ key: "o", mod: "primary", shift: true, inTextFields: true }]),
+    label: "app.shortcuts.newChat",
+    ...both([
+      { key: "n", mod: "primary", inTextFields: true, browserKeeps: true },
+      { key: "o", mod: "primary", shift: true, inTextFields: true },
+    ]),
+  },
+  {
+    // A new agent, as the sidebar's New does. The released command name `newChat` stays.
+    id: "newChat",
+    group: "navigation",
+    label: "app.shortcuts.newAgent",
+    ...both([{ key: "n", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
     id: "previousChat",
@@ -482,8 +489,10 @@ export function comboKeys(combo: KeyCombo, platform: ShortcutPlatform): string[]
 }
 
 /** The chords of a shortcut as key caps: one list per chord. */
-export function shortcutKeys(id: ShortcutId, platform: ShortcutPlatform): string[][] {
-  return shortcutCombos(id, platform).map((combo) => comboKeys(combo, platform));
+export function shortcutKeys(id: ShortcutId, platform: ShortcutPlatform, inBrowser = false): string[][] {
+  return shortcutCombos(id, platform)
+    .filter((combo) => !(inBrowser && combo.browserKeeps))
+    .map((combo) => comboKeys(combo, platform));
 }
 
 /** The first chord as one short text, as a tooltip or a menu shows it: `⇧⌘C` on a Mac, `Ctrl+Shift+C` elsewhere. */

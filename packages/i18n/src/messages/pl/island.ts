@@ -51,7 +51,7 @@ export const messages = {
   "island.action.collapse": "Zwiń: {label}",
   "island.failure.fallback": "Zadanie zatrzymało się przed ukończeniem.",
   "island.failure.title": "Zadanie nie powiodło się",
-  "island.failure.detail": "Zadanie zatrzymało się przed ukończeniem. Otwórz rozmowę, aby spróbować ponownie.",
+  "island.failure.detail": "Zadanie zatrzymało się przed ukończeniem. Otwórz czat, aby spróbować ponownie.",
   "island.takeover.fallback": "Wykonaj krok w przeglądarce, aby agent mógł kontynuować.",
   "island.takeover.title": "Krok w przeglądarce czeka na ciebie",
   "island.takeover.detail": "Dokończ logowanie, weryfikację lub zgodę w przeglądarce.",

@@ -824,7 +824,7 @@ export const messages = {
   "settings.transfer.part.settings": "إعدادات الخادم",
   "settings.transfer.part.chats": "سجل الدردشات",
   "settings.transfer.part.chatsDescription":
-    "الدردشات والسلاسل الجانبية مع ملفاتها، وسجل تشغيل المهام الدورية. يتابع الوكلاء هذه الدردشات بسياقها.",
+    "الدردشات مع ملفاتها، وسجل تشغيل المهام الدورية. يتابع الوكلاء هذه الدردشات بسياقها.",
   "settings.transfer.part.channels": "رسائل القنوات",
   "settings.transfer.part.channelsDescription":
     "رسائل القنوات التي يشارك فيها الوكلاء المُصدَّرون، مع ملفاتها وسجل تشغيل المهام الدورية للقنوات.",

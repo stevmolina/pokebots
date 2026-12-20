@@ -323,7 +323,7 @@ export const messages = {
   "server.settings.experimentalCrmDescription":
     "Muestra la página del CRM a propietarios y administradores, permite que los agentes lean el CRM y sincroniza Stripe. Al desactivarlo, los datos se conservan.",
   "server.settings.agentDefaultsTitle": "Predeterminados de agentes",
-  "server.settings.threadsCard": "Hilos y zona horaria",
+  "server.settings.threadsCard": "Chats y zona horaria",
   "server.settings.memoryTitle": "Memoria",
   "server.settings.memoryDescription": "Elige qué recuerdan y aprenden los agentes de este servidor.",
   "server.settings.memoriesCard": "Recuerdos",
@@ -363,16 +363,16 @@ export const messages = {
     "Las rutinas nuevas usan esta zona horaria cuando el mensaje no indica la zona horaria del remitente. En un servidor, el navegador también la usa después del próximo reinicio.",
   "server.settings.timezoneAutomatic": "Automática ({zone})",
   "server.settings.timezoneLoadFailed": "No se pudo cargar la zona horaria del servidor.",
-  "server.settings.turnLimit": "Hilos a la vez",
+  "server.settings.turnLimit": "Chats a la vez",
   "server.settings.turnLimitDescription":
-    "Cuántos hilos de agentes pueden ejecutarse a la vez en este servidor. Más hilos usan más memoria.",
+    "Cuántos chats de agentes pueden ejecutarse a la vez en este servidor. Más chats usan más memoria.",
   "server.settings.turnLimitAutomatic": "Automático ({count})",
   "server.settings.turnLimitAutomaticUnlimited": "Automático (sin límite)",
   "server.settings.turnLimitUnlimited": "Sin límite",
-  "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de hilos de este servidor.",
-  "server.settings.agentTaskLimit": "Hilos en paralelo por agente",
+  "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de chats de este servidor.",
+  "server.settings.agentTaskLimit": "Chats en paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos chats puede ejecutar a la vez cada agente que no tiene un límite propio.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "server.settings.threadAutoArchiveIdle": "Cerrar chats tras",
   "server.settings.threadAutoArchiveIdleDescription":
@@ -381,8 +381,8 @@ export const messages = {
   "server.settings.threadAutoArchiveIdleDays": { one: "{count} día", other: "{count} días" },
   "server.settings.threadAutoArchivePullRequests": "Resolver al fusionar pull requests",
   "server.settings.threadAutoArchivePullRequestsDescription":
-    "Resuelve un hilo inactivo cuando todas las pull requests de GitHub que enlaza están fusionadas o cerradas. El servidor usa su conexión con GitHub, el comando gh o los repositorios públicos.",
-  "server.settings.threadAutoArchiveLoadFailed": "No se pudo cargar el ajuste para resolver hilos de este servidor.",
+    "Resuelve un chat inactivo cuando todas las pull requests de GitHub que enlaza están fusionadas o cerradas. El servidor usa su conexión con GitHub, el comando gh o los repositorios públicos.",
+  "server.settings.threadAutoArchiveLoadFailed": "No se pudo cargar el ajuste para resolver chats de este servidor.",
   "server.settings.memoryLimit": "Recuerdos por agente",
   "server.settings.memoryLimitDescription": "Cuántos recuerdos puede guardar cada agente en este servidor.",
   "server.settings.memoryLimitLoadFailed": "No se pudo cargar el límite de recuerdos de este servidor.",

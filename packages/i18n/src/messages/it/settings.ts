@@ -779,7 +779,7 @@ export const messages = {
   "settings.transfer.part.settings": "Impostazioni server",
   "settings.transfer.part.chats": "Cronologia chat",
   "settings.transfer.part.chatsDescription":
-    "Le chat e i thread laterali con i loro file, e la cronologia delle esecuzioni delle routine. Gli agenti continuano queste chat con il loro contesto.",
+    "Le chat con i loro file, e la cronologia delle esecuzioni delle routine. Gli agenti continuano queste chat con il loro contesto.",
   "settings.transfer.part.channels": "Messaggi dei canali",
   "settings.transfer.part.channelsDescription":
     "I messaggi dei canali in cui si trovano gli agenti esportati, con i loro file e la cronologia delle esecuzioni delle routine dei canali.",

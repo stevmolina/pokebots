@@ -40,6 +40,7 @@ export const messages = {
   "menu.selectAll": "Выделить все",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "Новый чат",
+  "menu.newAgent": "Новый агент",
   "menu.search": "Поиск…",
   "menu.searchInBot": "Поиск в текущем боте…",
   "menu.findInChat": "Найти в чате…",

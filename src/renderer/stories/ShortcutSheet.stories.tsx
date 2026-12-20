@@ -37,6 +37,7 @@ export const WindowsAndLinux: Story = { args: { platform: "pc" } };
 /** The web client leaves out the keys that the browser keeps. */
 export const WebClient: Story = {
   args: {
+    inBrowser: true,
     hidden: [
       "newChat",
       "historyBack",

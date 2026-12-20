@@ -48,6 +48,8 @@ export interface ShortcutPeekProps {
   platform: ShortcutPlatform;
   /** Shortcuts this surface does not have, as in the sheet. */
   hidden?: readonly ShortcutId[] | undefined;
+  /** As in the sheet. */
+  inBrowser?: boolean | undefined;
   extra?: readonly ShortcutPeekExtra[] | undefined;
 }
 
@@ -74,7 +76,7 @@ export function ShortcutPeek(props: ShortcutPeekProps): JSX.Element {
         id: shortcut.id,
         group: shortcut.group,
         label: shortcut.label,
-        chords: shortcutKeys(shortcut.id, props.platform),
+        chords: shortcutKeys(shortcut.id, props.platform, props.inBrowser),
       })),
     ];
     return PEEK_GROUPS.map((group) => ({ group, rows: rows.filter((row) => row.group === group) })).filter(

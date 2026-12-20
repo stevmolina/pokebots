@@ -36,10 +36,12 @@ import { useAgentThreads } from "./features/agent-threads/agent-threads-context"
 import { useAgents } from "./features/agents/agents-context";
 import { desktopBrowserProfileCalls } from "./features/browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "./features/browser/stores/browser-profiles-store";
+import { useChannels } from "./features/channels/channels-context";
 import { useConnectors } from "./features/connectors/connectors-context";
 import { appendDraftText, EMPTY_DRAFT } from "./features/conversation/composer-draft";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
 import { composerDraftKey } from "./features/conversation/conversation-keys";
+import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { desktopCrmHost } from "./features/crm/crm-port";
 import { useCustomAgents } from "./features/custom-agents/custom-agents-context";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
@@ -95,6 +97,7 @@ import { createVaultStore } from "./features/vault/stores/vault-store";
 import { desktopVaultCalls, hostVaultCalls } from "./features/vault/vault-port";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useGlobalSearchSources } from "./global-search-sources";
+import { useLayout } from "./layout";
 import { CreateLocalServerDialog, RemoteDesktopWorkspace, SettingsModal } from "./lazy-views";
 import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
@@ -1333,9 +1336,26 @@ function WorkspacePickers() {
   const tasks = useAgentTasks();
   const threads = useAgentThreads();
   const { t } = useText();
+  const channels = useChannels();
+  const layout = useLayout();
+  const pickerWindowPage = useWindowPage();
+  const { activeDirectMember } = useDirectMessages();
+  // The agent's chat fills the middle pane, as the shell decides: not a channel, a person, routines or Tasks.
+  const agentChatOpen = () =>
+    pickerWindowPage.page() !== "tasks" &&
+    channels.state.selectedId === null &&
+    !activeDirectMember() &&
+    layout.sidebarView() !== "routines";
+  // ⌘N starts a new chat with the open agent. With no agent chat open, such as in a channel, it opens the agent picker.
   onSettled(() =>
     onShortcutCommand("newInstance", () => {
       if (platform.chatWindow || !tasks.available()) return false;
+      const agentId = agentChatOpen() ? activeAgentId() : undefined;
+      if (agentId && selectAgent(agentId)) {
+        setGlobalSearchVisibility(false);
+        threads.startNew(agentId);
+        return true;
+      }
       setGlobalSearchVisibility(true, "newSession");
       return true;
     }),

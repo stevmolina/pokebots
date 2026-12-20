@@ -213,9 +213,9 @@ export const messages = {
     "מציג את תחילת התשובה, השאלה או הפעולה לאישור. Apple ושירות החשבונות של Pokebots אינם יכולים לקרוא אותה.",
   "mobile.settings.notifications.previewFooterAndroid":
     "מציג את תחילת התשובה, השאלה או הפעולה לאישור. Google ושירות החשבונות של Pokebots אינם יכולים לקרוא אותה.",
-  "mobile.settings.notifications.threadReplies": "תשובות בשרשורים",
+  "mobile.settings.notifications.threadReplies": "תשובות בצ'אטים",
   "mobile.settings.notifications.threadRepliesFooter":
-    "תשובות בשרשורים מודיעות כשסוכן מסיים או נעצר בשגיאה בשרשור. בלעדיהן, שרשור עדיין מודיע כשהוא צריך קלט או אישור.",
+    "תשובות בצ'אטים מודיעות כשסוכן מסיים או נעצר בשגיאה בצ'אט. בלעדיהן, צ'אט עדיין מודיע כשהוא צריך קלט או אישור.",
   "mobile.settings.notifications.sound": "צליל",
   "mobile.settings.notifications.playSound": "השמעת צליל",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -283,14 +283,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "החלקה שמאלה בצ׳אט של סוכן",
   "mobile.settings.conversations.swipeRight": "החלקה ימינה בצ׳אט של סוכן",
   "mobile.settings.conversations.swipeQuestion": "שאלת צד",
-  "mobile.settings.conversations.swipeThreads": "שרשורים",
+  "mobile.settings.conversations.swipeThreads": "צ'אטים",
   "mobile.settings.conversations.swipeBrowser": "דפדפן",
   "mobile.settings.conversations.swipeOff": "כבוי",
   "mobile.settings.conversations.swipeFooter":
     "החלקה בכיוון ההפוך לחזרה בצ׳אט של סוכן פותחת את זה. אותה החלקה על הודעה מציגה את שעות ההודעות.",
   "mobile.settings.conversations.pullInfo": "משיכה למעלה למידע",
   "mobile.settings.conversations.pullInfoFooter":
-    "משכו למעלה מעבר להודעה האחרונה בצ׳אט, בערוץ או בשרשור ושחררו כדי לפתוח את המידע שלו.",
+    "משכו למעלה מעבר להודעה האחרונה בצ'אט או בערוץ ושחררו כדי לפתוח את המידע שלו.",
   "mobile.settings.conversations.fullQualityPhotos": "שליחת תמונות באיכות מלאה",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "כשהאפשרות כבויה, האפליקציה שולחת עותק קטן יותר של כל תמונה, עד 2048 פיקסלים בצלע הארוכה. הוא מגיע מהר יותר בחיבור איטי. הפעילו אותה כדי לשלוח את התמונה המקורית.",

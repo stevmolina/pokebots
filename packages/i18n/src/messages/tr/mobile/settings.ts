@@ -216,9 +216,9 @@ export const messages = {
     "Bir yanıtın başını, bir soruyu veya onaylanacak işlemi gösterir. Apple ve Pokebots hesap hizmeti bunu okuyamaz.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Bir yanıtın başını, bir soruyu veya onaylanacak işlemi gösterir. Google ve Pokebots hesap hizmeti bunu okuyamaz.",
-  "mobile.settings.notifications.threadReplies": "Dizi yanıtları",
+  "mobile.settings.notifications.threadReplies": "Sohbet yanıtları",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Dizi yanıtları, bir ajan bir mesaj dizisinde işi bitirdiğinde veya bir hatayla durduğunda size haber verir. Kapalıyken de bir dizi, girdinize veya bir onaya ihtiyaç duyduğunda haber verir.",
+    "Sohbet yanıtları, bir ajan bir sohbette işi bitirdiğinde veya bir hatayla durduğunda size haber verir. Kapalıyken de bir sohbet, girdinize veya bir onaya ihtiyaç duyduğunda haber verir.",
   "mobile.settings.notifications.sound": "Ses",
   "mobile.settings.notifications.playSound": "Ses çal",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -287,14 +287,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Ajan sohbetinde sola kaydır",
   "mobile.settings.conversations.swipeRight": "Ajan sohbetinde sağa kaydır",
   "mobile.settings.conversations.swipeQuestion": "Yan soru",
-  "mobile.settings.conversations.swipeThreads": "Mesaj dizileri",
+  "mobile.settings.conversations.swipeThreads": "Sohbetler",
   "mobile.settings.conversations.swipeBrowser": "Tarayıcı",
   "mobile.settings.conversations.swipeOff": "Kapalı",
   "mobile.settings.conversations.swipeFooter":
     "Bir ajanın sohbetinde Geri'nin tersine kaydırmak bunu açar. Aynı kaydırma bir mesajda mesajların saatlerini gösterir.",
   "mobile.settings.conversations.pullInfo": "Bilgi için yukarı çek",
   "mobile.settings.conversations.pullInfoFooter":
-    "Bir sohbet, kanal veya mesaj dizisinde son mesajın ötesine yukarı çekip bırakarak bilgisini açın.",
+    "Bir sohbet veya kanalda son mesajın ötesine yukarı çekip bırakarak bilgisini açın.",
   "mobile.settings.conversations.fullQualityPhotos": "Fotoğrafları tam kalitede gönder",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Bu kapalıyken uygulama her fotoğrafın daha küçük bir kopyasını gönderir, uzun kenarda en fazla 2048 piksel. Yavaş bağlantıda daha hızlı ulaşır. Orijinal fotoğrafı göndermek için açın.",

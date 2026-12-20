@@ -342,7 +342,7 @@ export const messages = {
   "mobile.agent.calmModel.new": "Neu",
   "mobile.agent.calmModel.olderModels": "Ältere Modelle",
   "mobile.agent.calmModel.threadNote":
-    "Gilt nur für diesen Thread. Der Agent und seine anderen Chats behalten ihr Modell.",
+    "Gilt nur für diesen Chat. Der Agent und seine anderen Chats behalten ihr Modell.",
   "mobile.agent.calmModel.noMatches": "Keine Modelle entsprechen deiner Suche.",
   "mobile.agent.runtime.loadingModels": "Modelle werden geladen…",
   "mobile.agent.runtime.noModels": "Für diesen Anbieter sind keine Modelle verfügbar.",
@@ -413,11 +413,11 @@ export const messages = {
   "mobile.agent.busyMessage.hostDefaultSteer": "Host-Standard (Steuern)",
   "mobile.agent.busyMessage.steerUnsupported":
     "{provider} kann einen laufenden Durchlauf nicht steuern. Während der Arbeit gesendete Nachrichten warten in der Warteschlange.",
-  "mobile.agent.taskLimit.label": "Parallele Threads",
-  "mobile.agent.taskLimit.footer": "Threads, die gleichzeitig laufen",
+  "mobile.agent.taskLimit.label": "Parallele Chats",
+  "mobile.agent.taskLimit.footer": "Chats, die gleichzeitig laufen",
   "mobile.agent.taskLimit.default": "Standard ({count})",
   "mobile.agent.taskLimit.oneTurn":
-    "{provider} führt immer nur einen Durchlauf aus. Die Threads dieses Agenten warten aufeinander.",
+    "{provider} führt immer nur einen Durchlauf aus. Die Chats dieses Agenten warten aufeinander.",
   "mobile.agent.browserProfile.label": "Browser-Profil",
   "mobile.agent.browserProfile.shared": "Gemeinsam",
   "mobile.agent.browserProfile.own": "Nur dieser Agent",
@@ -570,9 +570,9 @@ export const messages = {
   "mobile.agent.list.openPinnedWithTitle": "Angehefteten Chat mit {name} öffnen, {title}",
   "mobile.agent.list.withState": "{label}. {state}",
   "mobile.agent.list.unread": { one: "{count} ungelesene Nachricht", other: "{count} ungelesene Nachrichten" },
-  "mobile.agent.list.unreadThreads": "Ungelesene Nachrichten in Threads",
+  "mobile.agent.list.unreadThreads": "Ungelesene Nachrichten in Chats",
   "mobile.agent.list.chatMeta": "{agent} · {state}",
-  "mobile.agent.list.settled.title": "Erledigt",
+  "mobile.agent.list.settled.title": "Abgeschlossen",
   "mobile.agent.list.settled.more": { one: "{count} weitere zeigen", other: "{count} weitere zeigen" },
   "mobile.agent.list.settled.done": "Chat abgeschlossen",
   "mobile.agent.list.settled.restored": "Chat wiederhergestellt",
@@ -770,13 +770,13 @@ export const messages = {
     "Die Nachrichten dieses Chats werden gelöscht, und der Agent vergisst sie. Seine Einrichtung bleibt.",
   "mobile.agent.deleteHistory.confirmTitle": "Chatverlauf mit {name} löschen?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Alle Nachrichten und Dateien dieses Chats werden aus Pokebots gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Nebenthreads, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht.",
+    "Alle Nachrichten und Dateien dieses Chats werden aus Pokebots gelöscht, und der Agent vergisst sie. Das lässt sich nicht rückgängig machen. Andere Chats, Anweisungen, Modell, Tools, Erinnerungen, Arbeitsbereich und Browser ändern sich nicht.",
   "mobile.agent.deleteHistory.confirm": "Verlauf löschen",
   "mobile.agent.deleteHistory.failed": "Der Verlauf konnte nicht gelöscht werden",
   "mobile.agent.deleteHistory.failedBody": "Der Host konnte den Verlauf nicht löschen.",
   "mobile.agent.instructionsFile.title": "Anweisungsdatei",
   "mobile.agent.instructionsFile.placeholder": "Regeln, die dieser Agent immer befolgt",
-  "mobile.agent.instructionsFile.footer": "Der Agent liest diese Datei in jeder Sitzung. Er kann sie auch ändern.",
+  "mobile.agent.instructionsFile.footer": "Der Agent liest diese Datei in jedem Chat. Er kann sie auch ändern.",
   "mobile.agent.instructionsFile.changed":
     "Der Agent hat seine Anweisungen geändert, während du sie bearbeitet hast. Speichere erneut, um seine Version zu ersetzen.",
   "mobile.agent.instructionsFile.saveFailed": "Die Anweisungsdatei konnte nicht gespeichert werden.",
@@ -789,10 +789,9 @@ export const messages = {
   "mobile.agent.runOn.offline": "Offline",
   "mobile.agent.runOn.note":
     "Ein Umzug behält den Verlauf. Die Arbeit wandert über git, wenn der Ordner ein git-Repository mit einem Remote ist. Prozesse, Browser-Tabs und Dateien außerhalb von git bleiben auf dem alten Computer.",
-  "mobile.agent.runOn.error": "Die Sitzung konnte nicht verschoben werden.",
-  "mobile.agent.runOn.busy":
-    "Beende den laufenden Schritt oder warte, bis er endet, bevor du diese Sitzung verschiebst.",
-  "mobile.agent.runOn.moved": "Diese Sitzung läuft jetzt auf {machine}.",
+  "mobile.agent.runOn.error": "Der Chat konnte nicht verschoben werden.",
+  "mobile.agent.runOn.busy": "Beende den laufenden Schritt oder warte, bis er endet, bevor du diesen Chat verschiebst.",
+  "mobile.agent.runOn.moved": "Dieser Chat läuft jetzt auf {machine}.",
   "mobile.agent.runOn.workMoved": "Die Arbeit ist auf Branch {branch} umgezogen.",
   "mobile.agent.runOn.workNotGit":
     "Der Arbeitsordner ist kein git-Repository, daher bleiben seine Dateien auf dem alten Computer.",

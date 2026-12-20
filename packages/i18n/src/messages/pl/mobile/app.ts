@@ -35,7 +35,7 @@ export const messages = {
   "mobile.app.route.workflow": "Przepływ",
   "mobile.app.route.workflowRun": "Uruchomienie",
   "mobile.app.route.routine": "Rutyna",
-  "mobile.app.route.threads": "Wątki",
+  "mobile.app.route.threads": "Czaty",
   "mobile.app.route.usage": "Użycie",
   "mobile.app.route.marketplace": "Marketplace",
   "mobile.app.route.library": "Biblioteka",

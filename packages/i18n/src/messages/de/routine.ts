@@ -347,9 +347,9 @@ export const messages = {
   "routine.settings.missedPolicy": "Wenn Pokebots zur geplanten Zeit geschlossen war",
   "routine.settings.missedPolicy.skip": "Diese Ausführung überspringen",
   "routine.settings.missedPolicy.runOnce": "Einmal ausführen, wenn Pokebots öffnet",
-  "routine.settings.runInThread": "In einem eigenen Thread ausführen",
+  "routine.settings.runInThread": "In einem eigenen Chat ausführen",
   "routine.settings.runInSaveFailed":
-    "Die Routine ist gespeichert, die Einstellung für den eigenen Thread aber nicht. Versuche es erneut.",
+    "Die Routine ist gespeichert, die Einstellung für den eigenen Chat aber nicht. Versuche es erneut.",
   "routine.settings.resultDestination": "Antworten senden an",
   "routine.settings.resultDestination.none": "Nur dieser Chat",
   "routine.settings.resultDestination.place": "{connection} · {place}",
