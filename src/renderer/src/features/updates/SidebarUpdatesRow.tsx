@@ -10,8 +10,8 @@ import { createMemo } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
 import { remoteUpdateServer } from "../servers/server-capabilities";
-import { serverUpdateRows, showServerUpdate } from "../servers/server-update-flow";
 import { useServerSettings } from "../servers/server-settings";
+import { serverUpdateRows, showServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useUpdates } from "./updates-context";
 
@@ -108,9 +108,7 @@ export function SidebarUpdatesRow() {
             row.state === "current"
               ? undefined
               : (button) =>
-                  row.opensHere
-                    ? showServerUpdate(row.serverId)
-                    : openServerSettings(row.serverId, button, "updates"),
+                  row.opensHere ? showServerUpdate(row.serverId) : openServerSettings(row.serverId, button, "updates"),
         },
       ];
     });

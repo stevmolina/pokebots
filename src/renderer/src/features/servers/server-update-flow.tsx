@@ -125,7 +125,12 @@ function note(target: ServerUpdateTarget, status: HostUpdateStatus): void {
     status.phase === "error" &&
     (status.errorCode === "download_failed" || status.errorCode === "install_failed");
   const seen = untrack(() => checked[id]);
-  if (seen?.name !== target.name || seen.failed !== failed)
+  if (status.remoteUpdates !== "allowed" || status.phase === "unsupported" || status.errorCode === "check_failed") {
+    if (seen)
+      setChecked((draft) => {
+        delete draft[id];
+      });
+  } else if (seen?.name !== target.name || seen.failed !== failed)
     setChecked((draft) => {
       draft[id] = { name: target.name, failed };
     });

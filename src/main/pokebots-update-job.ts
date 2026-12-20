@@ -1,9 +1,19 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
+import { decodeRecord } from "@pokebots/contracts/ipc-decoding";
 import { sourceText } from "@pokebots/i18n/source";
 
 const run = promisify(execFile);
@@ -53,9 +63,10 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   /** The last result of the job (`status.json`). The job writes it; a missing or torn file reads as none. */
   function readJobStatus(): { status: string; commit: string } | null {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(join(stateDirectory, "status.json"), "utf8"));
-      if (typeof parsed !== "object" || parsed === null) return null;
-      const { status, commit } = parsed as Record<string, unknown>;
+      const { status, commit } = decodeRecord(
+        JSON.parse(readFileSync(join(stateDirectory, "status.json"), "utf8")),
+        "update job",
+      );
       return typeof status === "string" && typeof commit === "string" ? { status, commit } : null;
     } catch {
       return null;
@@ -79,7 +90,19 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   function installableCommit(): string | null {
     const staged = readCommit("staged-commit");
     if (!staged || readCommit("built-commit") !== staged || readCommit("failed-commit") === staged) return null;
-    return staged;
+    // A cleanup can remove the app after the job signed and staged it.
+    const dist = join(stateDirectory, "repo", "dist-custom");
+    try {
+      for (const dir of readdirSync(dist)) {
+        const contents = join(dist, dir, "Pokebots.app", "Contents");
+        if (!existsSync(join(contents, "Info.plist"))) continue;
+        accessSync(join(contents, "MacOS", "Pokebots"), constants.X_OK);
+        return staged;
+      }
+    } catch {
+      return null;
+    }
+    return null;
   }
 
   async function isLoaded(): Promise<boolean> {
@@ -176,11 +199,19 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
         return {
           ...base,
           phase: "error",
-          message: sourceText(job.status === "launch_failed" ? "error.update.launchFailed" : "error.update.buildFailed"),
+          message: sourceText(
+            job.status === "launch_failed" ? "error.update.launchFailed" : "error.update.buildFailed",
+          ),
           errorCode: "install_failed",
         };
       default:
-        return { ...base, availableVersion: null, phase: enabled() ? "idle" : "unsupported", message: null, errorCode: null };
+        return {
+          ...base,
+          availableVersion: null,
+          phase: enabled() ? "idle" : "unsupported",
+          message: null,
+          errorCode: null,
+        };
     }
   }
 

@@ -11,7 +11,7 @@
   align-items: center;
   gap: var(--openbot-space-2);
   border: 0;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--openbot-radius-lg);
   outline: 0;
   background: var(--openbot-accent-soft);
   padding: 0 var(--openbot-space-3);
@@ -22,8 +22,7 @@
   cursor: pointer;
 }
 
-.sidebar-updates-trigger:hover,
-.sidebar-updates-trigger[data-expanded] {
+.sidebar-updates-trigger:hover {
   background: var(--openbot-accent-strong);
 }
 
@@ -67,9 +66,11 @@
   z-index: var(--openbot-layer-popover);
   border-radius: var(--openbot-radius-palette);
   outline: 0;
-  background: var(--ui-menu-bg);
+  background: var(--openbot-bg-surface-raised);
+  max-height: min(520px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 520px));
+  overflow-y: auto;
   box-shadow: var(--ui-menu-panel-shadow);
-  padding: var(--openbot-space-4) var(--openbot-space-4) var(--openbot-space-2);
+  padding: var(--openbot-space-4);
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
@@ -125,7 +126,7 @@
 
 .sidebar-updates-row {
   display: flex;
-  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-4));
+  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-4) + var(--openbot-space-1));
   align-items: center;
   gap: var(--openbot-space-3);
   padding-block: var(--openbot-space-1-5);
@@ -161,7 +162,7 @@
 
 .sidebar-updates-row-status {
   overflow: hidden;
-  color: var(--openbot-text-secondary);
+  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -220,7 +221,7 @@
 
 .sidebar-updates-group {
   margin: var(--openbot-space-2) 0 0;
-  color: var(--openbot-text-secondary);
+  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
 }

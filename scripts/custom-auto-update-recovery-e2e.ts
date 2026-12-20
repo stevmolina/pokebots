@@ -39,7 +39,11 @@ const state = join(root, "state");
 const control = join(root, "control");
 mkdirSync(control, { recursive: true });
 // The app's reader of the same state. Its launchd calls fail here, which it reads as a job that runs.
-const reader = createPokebotsUpdateJob({ label: "app.pokebots.autoupdate-recovery-e2e", stateDirectory: state, plist: join(root, "none.plist") });
+const reader = createPokebotsUpdateJob({
+  label: "app.pokebots.autoupdate-recovery-e2e",
+  stateDirectory: state,
+  plist: join(root, "none.plist"),
+});
 const appStatus = () => reader.status("1.0.0");
 
 function sh(command: string, cwd = root): string {
@@ -102,7 +106,9 @@ function run(...args: string[]): { code: number | null; log: string } {
     encoding: "utf8",
     env: { ...process.env, POKEBOTS_REPO: source, POKEBOTS_AUTOUPDATE_STATE: state, HOME: root },
   });
-  const log = existsSync(join(state, "update.log")) ? readFileSync(join(state, "update.log"), "utf8").slice(before) : "";
+  const log = existsSync(join(state, "update.log"))
+    ? readFileSync(join(state, "update.log"), "utf8").slice(before)
+    : "";
   return { code: result.status, log };
 }
 
@@ -252,6 +258,10 @@ try {
     writeFileSync(join(state, "retry-requested"), "");
     assert.equal(appStatus().phase, "downloading", "Retry shows the preparation at once");
     setMode("ok");
+    writeFileSync(join(control, "offline"), "");
+    run();
+    assert.ok(existsSync(join(state, "retry-requested")), "offline fetch keeps the manual retry");
+    rmSync(join(control, "offline"));
     const retried = run();
     assert.match(retried.log, /Retry requested from the app\./);
     assert.equal(lines("builds").length, 2);
@@ -271,6 +281,7 @@ try {
       assert.equal(read("staged-commit"), "");
       assert.equal(read("built-commit"), "");
       assert.equal(status().status, "build_failed");
+      assert.equal(read("failed-commit"), commit);
     }
     return { modes: ["empty", "unsigned"] };
   });
@@ -299,8 +310,10 @@ try {
     setMode("ok");
     run();
     assert.equal(read("staged-commit"), commit);
-    // The bundle disappears after the offer, as on the Mac. Approval must not install nothing.
+    // The bundle disappears after the offer, as on the Mac.
     rmSync(join(state, "repo", "dist-custom"), { recursive: true, force: true });
+    assert.notEqual(appStatus().phase, "ready");
+    assert.throws(() => reader.approve());
     writeFileSync(join(state, "approved-commit"), `${commit}\n`);
     setMode("code");
     const missing = run();

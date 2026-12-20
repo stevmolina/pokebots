@@ -62,7 +62,7 @@ main() {
   local retry_now=0
   if [[ -f "$state/retry-requested" ]]; then
     retry_now=1
-    rm -f "$state/retry-requested" "$state/retry"
+    # Consume this request only after a successful fetch.
     say "Retry requested from the app."
   fi
 
@@ -74,7 +74,7 @@ main() {
   if [[ -n "$staged" ]] && ! staged_build_ok "$staged"; then
     say "The offered build $(short "$staged" 2>/dev/null || echo "$staged") is not complete. Building it again."
     rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"
-    [[ "$(cat "$state/failed-commit" 2>/dev/null || true)" == "$staged" ]] && retry_now=1
+    if [[ "$(cat "$state/failed-commit" 2>/dev/null || true)" == "$staged" ]]; then clear_failure; fi
     staged=""
     approved=""
     write_status interrupted "" "The offered build was not complete. Building it again."
@@ -98,6 +98,7 @@ main() {
     return 0
   fi
   refresh_own_copy_from_main
+  if [[ "$retry_now" == 1 ]]; then rm -f "$state/retry-requested" "$state/retry"; fi
 
   # Keep the offered build while it is still the newest app change. An offer that main has passed
   # is replaced, so an unapproved build never hides newer work.
@@ -228,7 +229,7 @@ status_field() {
 bundle_ok() {
   local app="$1"
   [[ -n "$app" && -f "$app/Contents/Info.plist" ]] || return 1
-  [[ -n "$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -u+x 2>/dev/null | head -n 1)" ]] || return 1
+  [[ -f "$app/Contents/MacOS/Pokebots" && -x "$app/Contents/MacOS/Pokebots" ]] || return 1
   if command -v codesign >/dev/null 2>&1; then
     codesign --verify --strict "$app" >/dev/null 2>&1 || return 1
   fi
@@ -328,11 +329,12 @@ app_changed() {
 build() {
   local commit="$1"
   if [[ ! -d "$worktree/.git" && ! -f "$worktree/.git" ]]; then
-    git -C "$source_repo" worktree add -q --detach "$worktree" "$commit"
+    git -C "$source_repo" worktree add -q --detach "$worktree" "$commit" || return 1
   fi
-  git -C "$worktree" checkout -q --detach -f "$commit"
-  git -C "$worktree" clean -fdq
+  git -C "$worktree" checkout -q --detach -f "$commit" || return 1
+  git -C "$worktree" clean -fdq || return 1
   say "Building $(describe "$commit")."
+  [[ "$(git -C "$worktree" rev-parse HEAD)" == "$commit" ]] || return 1
   (cd "$worktree" && GH_TOKEN="$(gh auth token)" bash scripts/custom-build-install.sh --no-install)
 }
 

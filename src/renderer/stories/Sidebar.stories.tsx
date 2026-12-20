@@ -13,6 +13,7 @@ import {
   type SidebarAgentThreads,
   type SidebarThreadLanes,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
+import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { createSignal, For, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -1079,4 +1080,67 @@ export const QuietSessions: Story = {
     },
   },
   decorators: [(Story) => <div style={{ width: "360px", height: "100vh" }}>{Story()}</div>],
+};
+
+const updateServers: SidebarUpdateItem[] = [
+  { id: "research", name: "Research server", state: "available", onAction: fn() },
+  { id: "acme", name: "Acme HQ", state: "current" },
+  { id: "lab", name: "Home lab", state: "current" },
+];
+
+/** One Updates row above the profile. It opens a list: this app first, then each server. */
+export const Updates: Story = {
+  args: {
+    ...UnifiedRows.args,
+    serverName: "Research server",
+    footer: (
+      <SidebarUpdates
+        app={{ id: "app", name: "Pokebots for Mac", state: "available", onAction: fn() }}
+        servers={updateServers}
+      />
+    ),
+  },
+  decorators: [
+    (Story) => (
+      <div style={{ display: "grid", "grid-template-rows": "minmax(0, 1fr)", width: "360px", height: "100vh" }}>
+        {Story()}
+      </div>
+    ),
+  ],
+};
+
+/** Sample a retry without calling the real Mac updater. */
+function RetryUpdates() {
+  const [state, setState] = createSignal<"failed" | "preparing" | "ready">("failed");
+  async function retry() {
+    if (state() !== "failed") return;
+    setState("preparing");
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    setState("ready");
+  }
+  return (
+    <SidebarUpdates
+      app={{ id: "app", name: "Pokebots for Mac", state: state(), onAction: retry }}
+      servers={updateServers}
+    />
+  );
+}
+
+export const UpdatesFailed: Story = {
+  args: { ...Updates.args, footer: <RetryUpdates /> },
+  decorators: Updates.decorators,
+};
+
+/** A checked build waits. Restart installs it. */
+export const UpdatesReady: Story = {
+  args: {
+    ...Updates.args,
+    footer: (
+      <SidebarUpdates
+        app={{ id: "app", name: "Pokebots for Mac", state: "ready", onAction: fn() }}
+        servers={updateServers}
+      />
+    ),
+  },
+  decorators: Updates.decorators,
 };

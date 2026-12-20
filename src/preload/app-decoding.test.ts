@@ -362,6 +362,17 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { ...updateStatus, phase: "downloading", requiredVersion: "0.70.0" } satisfies UpdateStatus,
   ],
   [
+    "update status of a failed build that retries on its own",
+    decodeUpdateStatus,
+    {
+      ...updateStatus,
+      phase: "error",
+      message: "The update could not reach the network.",
+      errorCode: "download_failed",
+      retryScheduled: true,
+    } satisfies UpdateStatus,
+  ],
+  [
     "update preference",
     decodeUpdatePreference,
     { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false },
@@ -587,6 +598,11 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["update status in an unknown phase", decodeUpdateStatus, { ...updateStatus, phase: "done" }],
   ["update status with an unknown failure", decodeUpdateStatus, { ...updateStatus, errorCode: "boom" }],
   ["update status with a staged release that is not text", decodeUpdateStatus, { ...updateStatus, stagedVersion: 68 }],
+  [
+    "update status with a retry flag that is not a boolean",
+    decodeUpdateStatus,
+    { ...updateStatus, retryScheduled: "yes" },
+  ],
   [
     "update status with a minimum version that is not text",
     decodeUpdateStatus,

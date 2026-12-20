@@ -1,16 +1,5 @@
 import type { AppTextKey } from "@pokebots/i18n";
-import {
-  Button,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Monitor,
-  Popover,
-  RefreshCw,
-  Server,
-  Spinner,
-  X,
-} from "@pokebots/ui";
+import { Button, Check, ChevronDown, ChevronUp, Monitor, Popover, RefreshCw, Server, Spinner, X } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 
@@ -63,13 +52,13 @@ const STATUS_KEY = {
   current: "sidebar.updates.status.current",
 } as const satisfies Record<SidebarUpdateState, AppTextKey>;
 
-const ACTION_KEY = {
+const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   available: "sidebar.updates.action.update",
   ready: "sidebar.updates.action.restart",
   failed: "sidebar.updates.action.retry",
   retrying: "sidebar.updates.action.retry",
   updating: "sidebar.updates.action.show",
-} as const satisfies Partial<Record<SidebarUpdateState, AppTextKey>>;
+};
 
 const BUSY_STATES = new Set<SidebarUpdateState>(["preparing", "installing"]);
 
@@ -87,7 +76,7 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
       return t("sidebar.updates.status.downloading", { percent: Math.round(Math.min(100, Math.max(0, progress))) });
     return t(STATUS_KEY[props.item.state]);
   };
-  const actionKey = () => ACTION_KEY[props.item.state as keyof typeof ACTION_KEY] as AppTextKey | undefined;
+  const actionKey = () => ACTION_KEY[props.item.state];
   const busy = () => acting() || BUSY_STATES.has(props.item.state);
 
   async function act(button: HTMLButtonElement): Promise<void> {
@@ -114,9 +103,7 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
         <span class="sidebar-updates-row-status" title={props.item.detail ?? undefined}>
           {status()}
         </span>
-        <Show when={props.item.detail}>
-          {(detail) => <span class="sr-only">{detail()}</span>}
-        </Show>
+        <Show when={props.item.detail}>{(detail) => <span class="sr-only">{detail()}</span>}</Show>
       </span>
       <span class="sidebar-updates-row-end">
         <Show
