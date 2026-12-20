@@ -205,4 +205,9 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "El repositorio git no tiene remoto, así que su trabajo se queda en el equipo anterior.",
   "composer.runOn.workFailed": "El equipo nuevo no pudo descargar la rama {branch}. Descárgala a mano.",
+  "composer.peer.add": "Añadir servidor",
+  "composer.peer.empty": "Ningún servidor conectado.",
+  "composer.peer.online": "Conectado",
+  "composer.peer.offline": "Sin conexión",
+  "composer.runOn.independentTitle": "Servidores independientes",
 } as const satisfies PartialTranslation<typeof source>;

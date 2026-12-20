@@ -1,59 +1,170 @@
+/* The Independent servers sheet: a small white dialog, a centered bold title, plain rows and filled
+ * fields. No borders and no cards. An open chat makes the sheet wide and tall. It opens above the
+ * workspace gates, so it takes the top dialog step. */
 .ui-dialog-overlay.independent-overlay {
-  padding: 0;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  z-index: 1000;
-  background: var(--openbot-bg-canvas);
+  z-index: calc(var(--openbot-layer-dialog-host) + 2);
 }
-.independent-panel {
+
+.ui-dialog-content.independent-sheet {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  width: min(100%, 56rem);
-  height: 100%;
-  max-height: 100%;
-  margin: 0;
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 2 * var(--openbot-space-6));
   box-sizing: border-box;
   min-width: 0;
-  gap: 0.75rem;
-  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-6);
   overflow: auto;
+  outline: 0;
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-surface);
+  box-shadow: var(--openbot-shadow-overlay);
   color: var(--openbot-text-primary);
 }
-.independent-row {
-  display: flex;
+
+.ui-dialog-content.independent-sheet:has(.independent-chat) {
+  width: min(56rem, 100%);
+  height: calc(100dvh - 2 * var(--openbot-space-6));
+}
+
+.independent-close {
+  position: absolute;
+  top: var(--openbot-space-3);
+  inset-inline-end: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-muted);
+}
+
+.independent-title {
+  margin: 0;
+  padding-inline: var(--openbot-space-8);
+  font-size: var(--openbot-text-2xl);
+  font-weight: var(--openbot-weight-bold);
+  line-height: var(--openbot-leading-2xl);
+  text-align: center;
+}
+
+.independent-meta {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-align: center;
+}
+
+.independent-alert {
+  margin: 0;
+  color: var(--openbot-danger-text);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+/* A plain row: text on the start, an optional muted part or icon on the end, a gray fill on hover. */
+.independent-sheet .independent-item {
+  width: 100%;
+  min-width: 0;
   justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2);
+  font-weight: var(--openbot-weight-regular);
+}
+
+.independent-item > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.independent-item-end {
+  flex: none;
+  color: var(--openbot-text-muted);
+}
+
+.independent-server {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2);
+}
+
+.independent-server-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.independent-server-status {
+  flex: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.independent-form,
+.independent-list,
+.independent-confirm {
+  display: grid;
+  gap: var(--openbot-space-3);
+}
+
+.independent-list {
+  gap: var(--openbot-space-1);
+}
+
+.independent-form label {
+  display: grid;
+  gap: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+/* Fields use the gray fill and no border. */
+.independent-sheet .ui-input {
+  border-color: transparent;
+  background: var(--openbot-bg-sheet-inset);
+}
+
+.independent-sheet .ui-input:focus-visible {
+  border-color: var(--openbot-border-focus);
+}
+
+.independent-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: flex-end;
+  gap: var(--openbot-space-2);
 }
-.independent-panel p {
-  margin: 0;
-  color: var(--openbot-text-secondary);
-}
-.independent-list,
-.independent-login {
-  display: grid;
-  width: min(100%, 32rem);
-  align-self: center;
-  margin-block: auto;
-  padding-block: 1rem;
-  gap: 1rem;
-}
-.independent-list button {
-  max-width: 100%;
-  overflow: hidden;
-}
-.independent-login label {
-  display: grid;
-  gap: 0.5rem;
-}
+
 .conversation.independent-chat {
   display: flex;
   flex: 1;
   min-height: 16rem;
   flex-direction: column;
+}
+
+/* A phone: the sheet takes the full width at the bottom of the screen. */
+@media (max-width: 560px) {
+  .ui-dialog-overlay.independent-overlay {
+    padding: 0;
+    place-items: end stretch;
+  }
+
+  .ui-dialog-content.independent-sheet {
+    width: 100%;
+    max-height: 100dvh;
+    padding: var(--openbot-space-6) var(--openbot-space-4) max(var(--openbot-space-6), env(safe-area-inset-bottom));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .ui-dialog-content.independent-sheet:has(.independent-chat) {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+  }
 }

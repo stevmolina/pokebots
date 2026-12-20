@@ -209,4 +209,9 @@ export const messages = {
     "Le dossier de travail n’est pas un dépôt git, donc ses fichiers restent sur l’ancienne machine.",
   "composer.runOn.workNoRemote": "Le dépôt git n’a pas de distant, donc son travail reste sur l’ancienne machine.",
   "composer.runOn.workFailed": "La nouvelle machine n’a pas pu récupérer la branche {branch}. Récupérez-la à la main.",
+  "composer.peer.add": "Ajouter un serveur",
+  "composer.peer.empty": "Aucun serveur connecté.",
+  "composer.peer.online": "Connecté",
+  "composer.peer.offline": "Hors ligne",
+  "composer.runOn.independentTitle": "Serveurs indépendants",
 } as const satisfies PartialTranslation<typeof source>;

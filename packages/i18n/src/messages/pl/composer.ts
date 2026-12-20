@@ -203,4 +203,9 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "Repozytorium git nie ma zdalnego repozytorium, więc jego praca zostaje na starym komputerze.",
   "composer.runOn.workFailed": "Nowy komputer nie mógł pobrać gałęzi {branch}. Pobierz ją ręcznie.",
+  "composer.peer.add": "Dodaj serwer",
+  "composer.peer.empty": "Brak połączonego serwera.",
+  "composer.peer.online": "Połączono",
+  "composer.peer.offline": "Offline",
+  "composer.runOn.independentTitle": "Niezależne serwery",
 } as const satisfies PartialTranslation<typeof source>;

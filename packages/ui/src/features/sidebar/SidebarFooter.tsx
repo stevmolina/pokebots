@@ -280,6 +280,13 @@ export function SidebarProfileMenu(props: {
               {(notice) => <span class="ui-menu-trailing sidebar-more-notice">{notice()}</span>}
             </Show>
           </DropdownMenu.Item>
+          <Show when={props.pages.onIndependent}>
+            {(open) => (
+              <DropdownMenu.Item onSelectAfterClose={() => open()()}>
+                <span>{t("composer.runOn.independentTitle")}</span>
+              </DropdownMenu.Item>
+            )}
+          </Show>
           <Show when={props.pages.onAddAccount || props.pages.onSignOut}>
             <DropdownMenu.Separator />
             <Show when={props.pages.onAddAccount}>

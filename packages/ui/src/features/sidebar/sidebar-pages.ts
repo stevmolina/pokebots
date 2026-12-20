@@ -94,6 +94,8 @@ export interface SidebarPages {
   onMobileApp?: (() => void) | undefined;
   /** Opens the OpenBot account on X. It sits in the Help submenu of the profile menu. */
   onFollowX?: (() => void) | undefined;
+  /** Opens the Independent servers sheet. It sits in the profile menu. */
+  onIndependent?: (() => void) | undefined;
   /** Signs in with another account. */
   onAddAccount?: (() => void) | undefined;
   /** Signs out of the account. */
