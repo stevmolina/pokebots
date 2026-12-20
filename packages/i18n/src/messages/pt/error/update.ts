@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "Atualizações desativadas.",
   "error.update.jobStartFailed":
     "Não foi possível reativar as atualizações. Execute scripts/custom-auto-update-setup.sh na cópia do Pokebots.",
+  "error.update.buildRetrying": "Não foi possível acessar a rede. O Pokebots tentará novamente de forma automática.",
+  "error.update.buildFailed": "A compilação falhou. O app instalado não foi alterado.",
+  "error.update.launchFailed": "A atualização não iniciou. A versão anterior foi restaurada.",
   "error.update.notInstalled": "A última reinicialização não instalou a atualização. Reinicie para tentar outra vez.",
   "error.update.downloadFailed": "Não foi possível baixar a atualização. Tente novamente.",
   "error.update.checkFailed": "Não foi possível verificar se há atualizações. Tente novamente.",

@@ -10,6 +10,9 @@ export const messages = {
   "error.update.jobOff": "التحديثات متوقفة.",
   "error.update.jobStartFailed":
     "تعذّر إعادة تشغيل التحديثات. شغّل scripts/custom-auto-update-setup.sh في نسخة Pokebots.",
+  "error.update.buildRetrying": "تعذر الاتصال بالشبكة. سيحاول Pokebots مجددًا تلقائيًا.",
+  "error.update.buildFailed": "تعذر إنشاء التحديث. لم يتغير التطبيق المثبت.",
+  "error.update.launchFailed": "تعذر تشغيل التحديث. تمت استعادة الإصدار السابق.",
   "error.update.notInstalled": "لم تُثبِّت إعادة التشغيل الأخيرة التحديث. أعد التشغيل للمحاولة مرة أخرى.",
   "error.update.downloadFailed": "تعذّر تنزيل التحديث. حاول مرة أخرى.",
   "error.update.checkFailed": "تعذّر التحقق من وجود تحديثات. حاول مرة أخرى.",
