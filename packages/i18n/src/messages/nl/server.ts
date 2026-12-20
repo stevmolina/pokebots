@@ -726,6 +726,7 @@ export const messages = {
   "server.update.reason.browserControl": "browserbesturing door een agent",
   "server.update.reason.updateOperation": "een andere updatestap",
   "server.update.reason.initialization": "het starten van Pokebots",
+  "server.update.reason.backup": "de back-up van de gegevens",
   "server.update.reason.other": "ander werk",
   "server.restartNotice.waitingTitle": "{name} herstart om een update te installeren",
   "server.restartNotice.waitingVersionTitle": "{name} herstart om Pokebots {version} te installeren",

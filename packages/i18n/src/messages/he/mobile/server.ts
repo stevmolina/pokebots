@@ -1908,6 +1908,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "שליטה של סוכן בדפדפן",
   "mobile.server.update.reason.updateOperation": "שלב עדכון אחר",
   "mobile.server.update.reason.initialization": "הפעלת Pokebots",
+  "mobile.server.update.reason.backup": "גיבוי הנתונים",
   "mobile.server.update.reason.other": "עבודה אחרת",
   "mobile.server.update.actionFailed": "פעולת השרת נכשלה.",
   "mobile.server.update.unavailable": "יש להתחבר לשרת הזה כדי לראות את עדכוני Pokebots שלו.",

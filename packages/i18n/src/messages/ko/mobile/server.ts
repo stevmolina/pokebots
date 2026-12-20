@@ -1389,6 +1389,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "에이전트의 브라우저 제어",
   "mobile.server.update.reason.updateOperation": "다른 업데이트 단계",
   "mobile.server.update.reason.initialization": "Pokebots 시작",
+  "mobile.server.update.reason.backup": "데이터 백업",
   "mobile.server.update.reason.other": "기타 작업",
   "mobile.server.update.actionFailed": "서버 작업에 실패했어요.",
   "mobile.server.update.unavailable": "Pokebots 업데이트를 보려면 이 서버에 연결하세요.",

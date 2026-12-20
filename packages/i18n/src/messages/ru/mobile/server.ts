@@ -1566,6 +1566,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "управление браузером агентом",
   "mobile.server.update.reason.updateOperation": "другой шаг обновления",
   "mobile.server.update.reason.initialization": "запуск Pokebots",
+  "mobile.server.update.reason.backup": "резервное копирование данных",
   "mobile.server.update.reason.other": "другая работа",
   "mobile.server.update.actionFailed": "Не удалось выполнить действие с сервером.",
   "mobile.server.update.unavailable": "Подключитесь к этому серверу, чтобы увидеть его обновления Pokebots.",

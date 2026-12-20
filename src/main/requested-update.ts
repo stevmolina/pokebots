@@ -99,6 +99,8 @@ interface Schedule {
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
+/** The `waitingFor` reason while the host copies its data before the restart. Older clients show it as other work. */
+const BACKUP_REASON = "backup";
 
 /** `preference`: an admin of a joined server changed the preference; the host Settings show it. */
 export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreference] }> {
@@ -383,14 +385,12 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready") return;
     if (!this.#holdIfBusy(schedule)) return;
-    if (schedule.waitingFor.length > 0) {
-      schedule.waitingFor = [];
-      this.#publish();
-    }
     if (this.#updater.prepareInstall) {
       // The server keeps serving while the host copies its data. Members hear of a restart only after.
       this.#log("Preparing the backup copy while the server serves.");
       this.#preparing = true;
+      // The copy can take minutes. Clients show it as what the restart waits for, not as "in a moment".
+      this.#setWaitingFor(schedule, [BACKUP_REASON]);
       const prepared = yield* this.#updater.prepareInstall().pipe(
         Effect.ensuring(
           Effect.sync(() => {
@@ -399,6 +399,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         ),
       );
       this.#log(`The backup copy is ${prepared}.`);
+      this.#setWaitingFor(schedule, []);
       // A second request can replace this one. Do not let two attempts share the host's request file.
       if (this.#updater.getStatus().phase !== "ready") return;
       if (this.#schedule !== schedule) {
@@ -413,6 +414,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         return;
       }
     }
+    this.#setWaitingFor(schedule, []);
     if (this.#updater.refreshReadyVersion) yield* this.#updater.refreshReadyVersion();
     // The last host read can also race a cancellation or new work.
     if (this.#schedule !== schedule || this.#updater.getStatus().phase !== "ready" || !this.#holdIfBusy(schedule))
@@ -455,6 +457,13 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (clientUse) blockers.add("client-use");
     if (!safeToRestart && blockers.size === 0) blockers.add("other");
     return [...blockers];
+  }
+
+  /** Publishes what `schedule` waits for when it changed. */
+  #setWaitingFor(schedule: Schedule, waitingFor: string[]): void {
+    if (waitingFor.join() === schedule.waitingFor.join()) return;
+    schedule.waitingFor = waitingFor;
+    this.#publish();
   }
 
   #holdIfBusy(schedule: Schedule): boolean {

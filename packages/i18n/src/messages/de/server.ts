@@ -683,6 +683,7 @@ export const messages = {
   "server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "server.update.reason.updateOperation": "einen weiteren Update-Schritt",
   "server.update.reason.initialization": "den Start von Pokebots",
+  "server.update.reason.backup": "die Datensicherung",
   "server.update.reason.other": "andere Aufgaben",
   "server.restartNotice.waitingTitle": "{name} startet neu, um ein Update zu installieren",
   "server.restartNotice.waitingVersionTitle": "{name} startet neu, um Pokebots {version} zu installieren",

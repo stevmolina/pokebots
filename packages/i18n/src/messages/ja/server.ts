@@ -652,6 +652,7 @@ export const messages = {
   "server.update.reason.browserControl": "エージェントによるブラウザー操作",
   "server.update.reason.updateOperation": "別のアップデート手順",
   "server.update.reason.initialization": "Pokebots の起動",
+  "server.update.reason.backup": "データのバックアップ",
   "server.update.reason.other": "その他の作業",
   "server.restartNotice.waitingTitle": "{name} はアップデートをインストールするため再起動します",
   "server.restartNotice.waitingVersionTitle": "{name} は Pokebots {version} をインストールするため再起動します",

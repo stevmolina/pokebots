@@ -50,6 +50,7 @@ const RESTART_REASON_KEYS: Record<string, MobileTextKey> = {
   "browser-control": "mobile.server.update.reason.browserControl",
   "update-operation": "mobile.server.update.reason.updateOperation",
   initialization: "mobile.server.update.reason.initialization",
+  backup: "mobile.server.update.reason.backup",
 };
 
 /** How long the finished steps stay up after the host comes back, before the page settles. */

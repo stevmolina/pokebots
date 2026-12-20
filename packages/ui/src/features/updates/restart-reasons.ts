@@ -14,6 +14,7 @@ const RESTART_REASON_LABELS: Record<string, AppTextKey> = {
   "browser-control": "server.update.reason.browserControl",
   "update-operation": "server.update.reason.updateOperation",
   initialization: "server.update.reason.initialization",
+  backup: "server.update.reason.backup",
 };
 
 /** A reason from a newer version has no label here yet. */
