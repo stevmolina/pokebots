@@ -309,32 +309,13 @@
   order: -1;
 }
 
-/* Their bubble takes a tint of their name colour, so it does not read as the reader's own. */
-.ui-bubble.message-bubble-member {
-  --message-bubble-tint: var(--message-author-color, var(--openbot-accent));
-  --message-bubble-tint-amount: 22%;
-}
-
 /*
- * A chat color tints the bubble: the reader's own, an agent's, or another person's. The author sets
- * it in Settings or in the agent settings, and everyone in the chat sees the same tint.
+ * A chat color tints an agent's bubble in the agent dock. The chat itself draws no chat color: an
+ * agent's reply has no bubble, and every person has the same neutral bubble.
  */
-.ui-bubble.message-bubble-colored {
+.agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored {
   --message-bubble-tint: var(--message-chat-color);
   --message-bubble-tint-amount: 30%;
-}
-
-/* 22% of a color on the dark surface is dull, so the dark theme takes more of a chat color. */
-:root[data-openbot-color-scheme="light"] .ui-bubble.message-bubble-colored {
-  --message-bubble-tint-amount: 22%;
-}
-
-/*
- * The bubble keeps the plain surface values, because its content sets the same tokens again and a
- * token cannot refer to itself. A tinted bubble mixes the tint into the raised surface; an agent's
- * muted bubble mixes it into the surface.
- */
-.ui-bubble:is(.message-bubble-member, .message-bubble-colored) {
   --message-plain-canvas: var(--openbot-bg-canvas);
   --message-plain-sidebar: var(--openbot-bg-sidebar);
   --message-plain-surface: var(--openbot-bg-surface);
@@ -342,32 +323,19 @@
   --message-plain-control: var(--openbot-bg-control);
   --message-plain-control-hover: var(--openbot-bg-control-hover);
   --message-plain-control-active: var(--openbot-bg-control-active);
-  --message-bubble-base: var(--openbot-bg-surface-raised);
-}
-
-/* The agent dock draws an agent's bubble with no message row around it. */
-.message-entry-agent .ui-bubble-variant-muted.message-bubble-colored,
-.agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored {
   --message-bubble-base: var(--openbot-bg-surface);
 }
 
-.ui-bubble.message-bubble-member > .ui-bubble-content {
-  background: color-mix(
-    in srgb,
-    var(--message-bubble-tint) var(--message-bubble-tint-amount),
-    var(--message-bubble-base)
-  );
+/* 22% of a color on the dark surface is dull, so the dark theme takes more of a chat color. */
+:root[data-openbot-color-scheme="light"] .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored {
+  --message-bubble-tint-amount: 22%;
 }
 
 /*
- * Code, tables, quotes, file chips and cards in a bubble with a chat color take the same tint as the bubble, so
- * they do not stand on it as neutral panels. Each surface keeps its step from the next one, as in a
- * plain bubble, and a little of the text colour lifts them all from the bubble: lighter in the dark
- * theme, darker in the light theme. Without the lift, a block on a tinted bubble shows only its
- * border.
+ * Code, tables, quotes, file chips and cards in a tinted bubble take the same tint as the bubble, so
+ * they do not stand on it as neutral panels. Each surface keeps its step from the next one, and a
+ * little of the text colour lifts them all from the bubble.
  */
-.message-entry-user .ui-bubble.message-bubble-colored > .ui-bubble-content,
-.message-entry-agent .ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content,
 .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content {
   --message-surface-lift: 5%;
   --openbot-bg-canvas: color-mix(
@@ -421,54 +389,9 @@
   );
 }
 
-/*
- * A solid bubble: the reader's own bubble in an agent chat, filled with the agent's face color (the
- * Solid bubble style). The color is the whole bubble, in both themes. The text is light, or dark on a
- * light color, and the blocks in the bubble lift from it with more of the text color than on a tint.
- */
-:root .ui-bubble.message-bubble-colored.message-bubble-solid {
-  --message-bubble-tint-amount: 100%;
-  --message-solid-text: var(--openbot-text-on-accent);
-  --message-plain-text-primary: var(--openbot-text-primary);
-  --message-plain-text-secondary: var(--openbot-text-secondary);
-  --message-plain-text-muted: var(--openbot-text-muted);
-  --message-plain-text-dim: var(--openbot-text-dim);
-  --message-plain-accent: var(--openbot-accent);
-  --message-plain-accent-text: var(--openbot-accent-text);
-  --message-plain-accent-soft: var(--openbot-accent-soft);
-  --message-plain-accent-strong: var(--openbot-accent-strong);
-  --message-plain-success: var(--openbot-success);
-  --message-plain-warning: var(--openbot-warning);
-  --message-plain-danger: var(--openbot-danger);
-}
-
-:root .ui-bubble.message-bubble-colored.message-bubble-solid.message-bubble-solid-dark-text {
-  --message-solid-text: var(--openbot-paper-text);
-}
-
-.ui-bubble.message-bubble-colored.message-bubble-solid > .ui-bubble-content {
-  --message-surface-lift: 14%;
-  --openbot-text-primary: var(--message-solid-text);
-  --openbot-text-secondary: color-mix(in srgb, var(--message-solid-text) 86%, transparent);
-  --openbot-text-muted: color-mix(in srgb, var(--message-solid-text) 72%, transparent);
-  /*
-   * Links, code tokens, marks and states take the text color: an accent or a status color can be
-   * the bubble color itself, and then it does not show.
-   */
-  --openbot-text-dim: color-mix(in srgb, var(--message-solid-text) 60%, transparent);
-  --openbot-accent: var(--message-solid-text);
-  --openbot-accent-text: var(--message-solid-text);
-  --openbot-accent-soft: color-mix(in srgb, var(--message-solid-text) 16%, transparent);
-  --openbot-accent-strong: color-mix(in srgb, var(--message-solid-text) 34%, transparent);
-  --openbot-success: var(--message-solid-text);
-  --openbot-warning: var(--message-solid-text);
-  --openbot-danger: var(--message-solid-text);
-  color: var(--message-solid-text);
-}
-
 /* A menu, a tooltip or a popover that opens in a bubble with a chat color covers the chat, so it stays plain. */
-.ui-bubble.message-bubble-colored
-:is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
+.agent-dock-bubble.message-bubble-colored
+  :is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
   --openbot-bg-canvas: var(--message-plain-canvas);
   --openbot-bg-sidebar: var(--message-plain-sidebar);
   --openbot-bg-surface: var(--message-plain-surface);
@@ -478,32 +401,13 @@
   --openbot-bg-control-active: var(--message-plain-control-active);
 }
 
-.ui-bubble.message-bubble-solid
-  :is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
-  --openbot-text-primary: var(--message-plain-text-primary);
-  --openbot-text-secondary: var(--message-plain-text-secondary);
-  --openbot-text-muted: var(--message-plain-text-muted);
-  --openbot-text-dim: var(--message-plain-text-dim);
-  --openbot-accent: var(--message-plain-accent);
-  --openbot-accent-text: var(--message-plain-accent-text);
-  --openbot-accent-soft: var(--message-plain-accent-soft);
-  --openbot-accent-strong: var(--message-plain-accent-strong);
-  --openbot-success: var(--message-plain-success);
-  --openbot-warning: var(--message-plain-warning);
-  --openbot-danger: var(--message-plain-danger);
-  color: var(--openbot-text-primary);
-}
-
 /*
  * A file icon tile is a clear tint of the file colour. On a chat color that tint would mix with the
- * chat color, so the tile lays it on the plain control and keeps its own colour. An audio or video
- * card keeps its neutral control tile, which takes the tint of the bubble as the other cards do.
+ * chat color, so the tile lays it on the plain control and keeps its own colour.
  */
-:is(
-  .message-entry-user .ui-bubble.message-bubble-colored > .ui-bubble-content,
-  .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content,
-  .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content
-) :is(.attachment-file-visual, .attachment-reference-visual):not(.message-attachment[data-media] *) {
+.agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
+  > .ui-bubble-content
+  :is(.attachment-file-visual, .attachment-reference-visual):not(.message-attachment[data-media] *) {
   background: linear-gradient(var(--file-reference-soft) 0 0), var(--message-plain-control);
 }
 
@@ -1611,14 +1515,21 @@ button.chat-action-target:active,
 }
 
 /*
- * Calm bubbles: an agent's text on a soft 6 % ink fill, not a raised card. The text bubble has the same
- * wide width as a table, a code block or a picture, so a long reply shows more lines at once. A bubble
- * with a chat color keeps its tint.
+ * An agent's reply has no bubble: plain text on the page, at the start of the column, as wide as a
+ * table, a code block or a picture. The person's bubble on the other side, and the space between
+ * messages, keep the two apart.
  */
-.message-entry-agent
-  .ui-bubble-variant-muted:not(.message-bubble-colored, .message-bubble-member)
-  > .ui-bubble-content {
-  background: color-mix(in srgb, var(--openbot-text-primary) 6%, transparent);
+.message-entry-agent .ui-bubble-variant-muted > .ui-bubble-content {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+/* One neutral bubble for every person: the light gray fill and the normal ink. */
+.message-entry-user .ui-bubble-variant-secondary > .ui-bubble-content {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
 }
 
 /* An image keeps its size in a person's bubble too: the bubble does not shrink to the text. */

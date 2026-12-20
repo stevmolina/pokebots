@@ -24,7 +24,6 @@ import { documentColorScheme } from "@pokebots/ui/document-color-scheme";
 import { AppearanceSelect } from "@pokebots/ui/features/settings/AppearanceSelect";
 import { ACTION_SOUND_CHOICES, TASK_SOUND_CHOICES } from "@pokebots/ui/features/settings/app-settings";
 import { ChatBackgroundSetting } from "@pokebots/ui/features/settings/ChatBackgroundSetting";
-import { ChatBubbleStyleSelect } from "@pokebots/ui/features/settings/ChatBubbleStyleSelect";
 import { OwnChatColorTrigger } from "@pokebots/ui/features/settings/ChatColorSetting";
 import { LanguageSelect } from "@pokebots/ui/features/settings/LanguageSelect";
 import { NotificationMatrix, NotificationScopeTitle } from "@pokebots/ui/features/settings/NotificationMatrix";
@@ -39,7 +38,6 @@ import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { readActionSoundChoice, setActionSoundChoice } from "../../action-sounds";
 import { setShowAgentSteps, useShowAgentSteps } from "../../agent-steps-preference";
-import { setChatBubbleStyle, useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { setCompactMessageActions, useCompactMessageActions } from "../../compact-message-actions-preference";
 import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-sound";
 import { webReportsEnabled } from "../../error-reports";
@@ -146,7 +144,6 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const layout = useLayout();
   const showAgentSteps = useShowAgentSteps();
   const compactMessageActions = useCompactMessageActions();
-  const bubbleStyle = useChatBubbleStyle();
   const chatBackground = useWebChatBackground();
   const webLiveVoice = useWebLiveVoice();
   // Playback reads the stored value on each event, so the menus follow a change from another tab.
@@ -342,19 +339,6 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 </ItemContent>
                 <ItemActions>
                   <OwnChatColorTrigger value={props.account.chatColor ?? null} onChange={saveChatColor} />
-                </ItemActions>
-              </Item>
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <ItemTitle>{t("settings.bubbleStyle.title")}</ItemTitle>
-                  <ItemDescription>{t("settings.bubbleStyle.description")}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <ChatBubbleStyleSelect
-                    value={bubbleStyle()}
-                    onChange={setChatBubbleStyle}
-                    {...(modalElement ? { mount: modalElement } : {})}
-                  />
                 </ItemActions>
               </Item>
               <Item class="settings-modal-row">

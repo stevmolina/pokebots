@@ -1,6 +1,4 @@
-import { type ChatBackdropBubbles, withChatBackdropBubbles } from "@pokebots/contracts/chat-visual";
 import type { AgentMessage } from "@pokebots/ui/data";
-import { BackdropBubbles } from "@pokebots/ui/features/conversation/BackdropBubbles";
 import { ChatBackdrop } from "@pokebots/ui/features/conversation/ChatBackdrop";
 import { ChatMessageRow } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import { CustomBackdrop } from "@pokebots/ui/features/conversation/CustomBackdrop";
@@ -75,23 +73,15 @@ export const Sunset = sceneStory("sunset");
 export const Snowfall = sceneStory("snowfall");
 export const Fireflies = sceneStory("fireflies");
 
-const AGENT_BUBBLES: ChatBackdropBubbles = { yours: "#7c3aed", agents: "#f59e0b" };
-const AGENT_PAGE = withChatBackdropBubbles(
-  '<!doctype html><html><body style="margin:0;height:100vh;background:linear-gradient(160deg,#1e1b4b,#4c1d95 60%,#9a3412)"></body></html>',
-  AGENT_BUBBLES,
-);
+const AGENT_PAGE =
+  '<!doctype html><html><body style="margin:0;height:100vh;background:linear-gradient(160deg,#1e1b4b,#4c1d95 60%,#9a3412)"></body></html>';
 
-/**
- * A scene that an agent set with `set_backdrop`, with the bubble colors it gave. The reader's and the
- * agent's bubbles take them while that scene shows.
- */
-export const AgentSceneWithBubbles: Story = {
+/** A scene that an agent set with `set_backdrop`. The bubbles stay neutral on it. */
+export const AgentScene: Story = {
   render: () => (
     <>
       <CustomBackdrop source={{ kind: "page", html: AGENT_PAGE }} title="Dusk" />
-      <BackdropBubbles colors={AGENT_BUBBLES}>
-        <ChatRows />
-      </BackdropBubbles>
+      <ChatRows />
     </>
   ),
 };

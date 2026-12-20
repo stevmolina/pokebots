@@ -47,7 +47,6 @@ import { IndependentAccess } from "../agent-threads/IndependentAccess";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame-keys";
-import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
 import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { startConnectionLog } from "./connection-log";
 import { WebLanguageStep } from "./WebLanguageStep";
@@ -238,15 +237,11 @@ function takeStartLink(): WebAppStart | null {
   return start;
 }
 
-/** The browser client. Its chat bubbles take the colors of the backdrop page that shows. */
+/** The browser client. */
 export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
   // Settings can copy the log of each step of opening, for a phone that opens slowly.
   startConnectionLog();
-  return (
-    <WindowBackdropBubbles>
-      <WebAppContent {...props} />
-    </WindowBackdropBubbles>
-  );
+  return <WebAppContent {...props} />;
 }
 
 function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {

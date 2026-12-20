@@ -81,7 +81,6 @@
   background: var(--openbot-bg-control);
   padding-block: 6px;
   padding-inline: 12px 8px;
-  box-shadow: 0 7px 22px var(--openbot-shadow-popover-ambient);
 }
 
 .composer-reply-preview > div {
@@ -181,7 +180,7 @@
     height var(--composer-resize-duration) var(--composer-resize-ease);
 }
 
-/* One 44px pill, as in Grok Bot: a hairline, a soft shadow, and 28px buttons 7px from the edge. */
+/* One 44px pill, as in Grok Bot: a hairline, no shadow, and 28px buttons 7px from the edge. */
 .composer[data-compact] {
   grid-template-columns: 28px minmax(0, 1fr) auto;
   min-height: 44px;
@@ -190,7 +189,7 @@
   border: 0.5px solid color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
   border-radius: var(--composer-pill-radius);
   padding: 7px 8px;
-  box-shadow: 0 2px 8px -1px color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
+  box-shadow: none;
 }
 
 /*

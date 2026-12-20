@@ -7,7 +7,7 @@ import { ComposerEditor } from "@pokebots/ui/features/conversation/ComposerEdito
 import { ComposerNotice } from "@pokebots/ui/features/conversation/ComposerNotice";
 import { ComposerStackCard } from "@pokebots/ui/features/conversation/ComposerStackCard";
 import { formatChatTimestamp } from "@pokebots/ui/features/conversation/chat-timestamp";
-import { type ChatBubbleStyle, ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
+import { ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { For, onSettled, Show } from "solid-js";
@@ -25,8 +25,6 @@ export interface SideQuestionExchange {
 
 export interface SideQuestionPanelProps {
   agent: AgentProfile;
-  /** How the reader's questions look: Classic when absent. */
-  bubbleStyle?: ChatBubbleStyle | undefined;
   agents: AgentProfile[];
   exchanges: readonly SideQuestionExchange[];
   /** The agent's skills, for the `$` picker and the skill tags in messages. */
@@ -94,7 +92,7 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
     message.author === "you"
       ? ownMessageAuthor({
           name: t("chat.message.you"),
-          style: props.bubbleStyle ?? "classic",
+          style: "classic",
           agent: props.agent,
           chatColor: undefined,
         })

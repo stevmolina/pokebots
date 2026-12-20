@@ -21,7 +21,6 @@ import { VoiceTimings } from "@pokebots/ui/features/conversation/VoiceTimings";
 import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
 import { useText } from "@pokebots/ui/text";
 import { actionToast } from "../../action-toast";
-import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import {
   readSidePanelWidth,
   resetSidePanelWidth,
@@ -246,7 +245,6 @@ function VoiceConversation(
 /** @internal Stable HMR boundary for conversation panels. */
 export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined }) {
   const controller = useConversationController();
-  const bubbleStyle = useChatBubbleStyle();
   const phoneWeb = createPhoneWeb();
   const {
     agentReady,
@@ -850,7 +848,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <SideQuestionPanel
             agent={agent()}
-            bubbleStyle={bubbleStyle()}
             agents={props.agents}
             exchanges={sideQuestion().exchanges}
             skills={installedSkills()}

@@ -108,9 +108,8 @@
   border: 1px solid var(--openbot-border-strong);
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-bg-surface-raised);
-  box-shadow:
-    0 8px 24px var(--openbot-shadow-popover-ambient),
-    inset 0 0 0 1px var(--openbot-shadow-ring);
+  /* A floating control has one light shadow. */
+  box-shadow: 0 4px 12px var(--openbot-shadow-popover-ambient);
   color: var(--openbot-text-primary);
   transform: translateX(-50%);
   transition: background-color var(--openbot-duration-hover) ease;
@@ -286,11 +285,10 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  /* A quiet strip, not a bright bar: a hairline under 4 % ink, with the text in the one ink color. */
-  --unread-banner-text: var(--openbot-text-secondary);
+  /* A quiet line on the page, not a strip: no fill and no rule, the text in the muted ink. */
+  --unread-banner-text: var(--openbot-text-muted);
 
-  border-bottom: 0.5px solid color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-  background: color-mix(in srgb, var(--openbot-text-primary) 4%, var(--openbot-bg-canvas));
+  background: transparent;
   padding: 0 12px;
   color: var(--unread-banner-text);
   font-size: var(--openbot-text-sm);
@@ -340,7 +338,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .unread-messages-banner:hover {
-    background-color: color-mix(in srgb, var(--openbot-text-primary) 6%, var(--openbot-bg-canvas));
+    background-color: var(--openbot-hover);
   }
 
   .unread-messages-banner .ui-button:hover:not(:disabled):not([data-disabled]) {
@@ -378,9 +376,6 @@
   border: 1px solid color-mix(in srgb, var(--openbot-accent) 36%, var(--openbot-border));
   border-radius: var(--openbot-radius-pill);
   background: color-mix(in srgb, var(--openbot-accent) 10%, var(--openbot-bg-surface));
-  box-shadow:
-    0 2px 6px -1px color-mix(in srgb, var(--openbot-text-primary) 8%, transparent),
-    0 1px 2px -1px color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
 }
 
 .unread-messages-chip-jump.ui-button,
@@ -503,20 +498,23 @@
   }
 }
 
-/* The time stands in the middle of the space between two messages. The row above it already has
-   12px of padding at its top, so the time gets less margin above than under it. */
+/* The time stands in the middle of the space between two messages, as a small uppercase label in the
+   chat column. The row above it already has 12px of padding at its top, so the time gets less margin
+   above than under it. */
 .time-marker {
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: 656px;
   height: 24px;
   margin: var(--openbot-space-2) auto var(--openbot-space-4);
   padding: 4px 0;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  letter-spacing: 0.06em;
   line-height: 16px;
   text-align: center;
+  text-transform: uppercase;
 }
 
 /* The two lines grow out from the badge. In RTL the first line is on the right. */

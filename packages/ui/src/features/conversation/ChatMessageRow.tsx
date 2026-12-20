@@ -17,18 +17,16 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { BridgedOrigin } from "../channels/ChannelBridgeParts";
 import type { AttachmentDownloads, AttachmentMediaSource } from "./AttachmentCards";
-import { chatBubbleColor, useBackdropBubbles } from "./BackdropBubbles";
 import type { MessageImageFile } from "./MarkdownMessageText";
 import { conversationBubbleVariant, MessageBody } from "./MessageRendering";
-import { solidBubbleTakesDarkText } from "./own-bubble";
 
 /**
  * Who wrote a message, as much as a row needs to draw it.
  *
  * `you` draws neither a face nor a name: a chat does not tell the reader who they are. `member` is
  * another person in an agent chat. People stand on the right and agents on the left, so a member
- * row stands with the reader's own and adds a name, and a bubble in that person's colour. Everything else is an author with an
- * identity, whether it is an agent of this chat or a member of a channel.
+ * row stands with the reader's own and adds a name. Everything else is an author with an identity,
+ * whether it is an agent of this chat or a member of a channel.
  */
 export interface ChatMessageAuthor {
   kind: "you" | "agent" | "member";
@@ -38,15 +36,10 @@ export interface ChatMessageAuthor {
   /** The face to draw when the profile is gone: the author id keeps deleted agents apart. */
   avatarSeed?: string | undefined;
   /**
-   * The tint of the bubble, for a person. An agent's tint comes from its profile. Without a tint, the
-   * reader's and an agent's bubbles stay grey, and another person's bubble takes their name colour.
+   * The chat color of a person. The row does not draw it: every person has the same neutral bubble,
+   * and an agent's reply has no bubble. The agent dock still tints an agent's bubble.
    */
   chatColor?: AvatarColor | undefined;
-  /**
-   * The reader's own bubble in an agent chat fills with `chatColor` instead of a tint of it, as the
-   * Solid bubble style draws it. See `ownMessageAuthor`.
-   */
-  solidBubble?: boolean | undefined;
   /** The other Pokebots server of a message that came through a linked room. Its name shows after the author's. */
   origin?: { server: string; serverKey: string } | undefined;
 }
@@ -134,7 +127,7 @@ export interface ChatMessageRowProps {
  * every part around the bubble - the channel had no entrance animation, no streaming state on the
  * bubble and no toolbar - for as long as each wrote its own row, and this component is what stops
  * that from happening a third time. It reads no store: what a caller knows about a conversation
- * arrives as a prop. The one context is the bubble colors of the backdrop (`BackdropBubbles`).
+ * arrives as a prop.
  */
 export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const { t } = useText();
@@ -147,33 +140,10 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   // A colour literal in an inline style is refused by `check:ui`, and rightly: this is the agent's
   // own head colour, read through the same helper the action markers use, so a name matches the
   // face beside it.
-  // The colors of the backdrop that shows now go before the chat colors, so the scene and the
-  // bubbles make one theme.
-  const backdropBubbles = useBackdropBubbles();
-  const chatColor = () => chatBubbleColor(backdropBubbles(), props.author);
   const authorStyle = () => {
     const currentSeed = seed();
-    const tint = chatColor();
-    const styles = [
-      own() || currentSeed === undefined
-        ? undefined
-        : `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`,
-      tint === undefined ? undefined : `--message-chat-color: ${tint}`,
-    ].filter((style) => style !== undefined);
-    return styles.length > 0 ? styles.join("; ") : undefined;
-  };
-  const solidColor = () => {
-    const tint = chatColor();
-    return own() && props.author.solidBubble === true ? tint : undefined;
-  };
-  const bubbleClass = () => {
-    const solid = solidColor();
-    return {
-      "message-bubble-member": member(),
-      "message-bubble-colored": chatColor() !== undefined,
-      "message-bubble-solid": solid !== undefined,
-      "message-bubble-solid-dark-text": solid !== undefined && solidBubbleTakesDarkText(solid),
-    };
+    if (own() || currentSeed === undefined) return undefined;
+    return `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`;
   };
   const rowClass = () => [
     "message-entry",
@@ -269,7 +239,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const bubble = (content: JSX.Element): JSX.Element => (
     <Bubble
-      class={bubbleClass()}
       align={person() ? "end" : "start"}
       variant={variant()}
       data-author={person() ? "user" : "assistant"}

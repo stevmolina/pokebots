@@ -388,9 +388,14 @@ function rank<T>(
     .map((match) => match.item);
 }
 
+/** The "Your bubbles" setting has no control now. Its id stays, so a link in an older chat still opens. */
+const SEARCHABLE_SETTING_LINK_IDS = SETTING_LINK_IDS.filter((id) => id !== "appearance.bubble-style");
+
 /** The settings that fit the query best. */
 export function searchSettingLinks(query: string, limit = 5): SettingLinkSummary[] {
-  return rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true).map(settingLinkSummary);
+  return rank(SEARCHABLE_SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true).map(
+    settingLinkSummary,
+  );
 }
 
 const SERVER_LIST = "On a computer: in the server list on the left, right-click the server";
