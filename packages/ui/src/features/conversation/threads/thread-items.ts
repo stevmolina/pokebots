@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { type ChatPhase, taskChatPhase } from "@pokebots/team-client/chat-state";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID, type ThreadItem, type ThreadStatus } from "./thread-types";
 
@@ -20,11 +21,12 @@ export function agentTaskThreadStatus(task: AgentTask, waitsFor: SidebarWaitReas
   return task.awaitedReplies?.length ? { kind: "awaiting" } : { kind: "idle" };
 }
 
-/** The thread item of a side thread, as the header and the sidebar show it. */
+/** The thread item of a side thread, as the header and the sidebar show it. `busy`: a message is on its way to it. */
 export function sideThreadItem(
   task: AgentTask,
   waitsFor: SidebarWaitReason | undefined,
   unread: number | undefined,
+  busy?: boolean | undefined,
 ): ThreadItem {
   const item: ThreadItem = {
     id: task.id,
@@ -32,6 +34,7 @@ export function sideThreadItem(
     title: task.title,
     updatedAt: task.updatedAt,
     status: agentTaskThreadStatus(task, waitsFor),
+    phase: taskChatPhase(task, { waiting: waitsFor !== undefined, busy }),
   };
   if (unread !== undefined) item.unread = unread;
   return item;
@@ -39,7 +42,13 @@ export function sideThreadItem(
 
 export interface ThreadListsInput {
   /** The agent's own chat, as its session row shows it. */
-  main: { title: string; updatedAt: string; status?: ThreadStatus | undefined };
+  main: {
+    title: string;
+    updatedAt: string;
+    status?: ThreadStatus | undefined;
+    phase?: ChatPhase | undefined;
+    unread?: number | undefined;
+  };
   /** The side threads of the agent: open ones and archived (`closed`) ones. */
   tasks: readonly AgentTask[];
   /** The main session: the session on screen. */
@@ -53,6 +62,8 @@ export interface ThreadListsInput {
   waitsFor: (task: AgentTask) => SidebarWaitReason | undefined;
   /** The agent messages of an open side thread that the user has not read. */
   unread?: ((task: AgentTask) => number) | undefined;
+  /** A message is on its way to the side thread, and the task does not show it yet. */
+  busy?: ((task: AgentTask) => boolean) | undefined;
 }
 
 export interface ThreadLists {
@@ -75,11 +86,13 @@ export function threadLists(input: ThreadListsInput): ThreadLists {
       title: input.main.title,
       updatedAt: input.main.updatedAt,
       status: input.main.status ?? { kind: "idle" },
+      phase: input.main.phase,
+      unread: input.main.unread,
     },
   ];
   for (const task of input.tasks) {
     if (input.hidden.has(task.id)) continue;
-    const item = sideThreadItem(task, input.waitsFor(task), input.unread?.(task));
+    const item = sideThreadItem(task, input.waitsFor(task), input.unread?.(task), input.busy?.(task));
     if (task.state === "closed") archived.push(item);
     else open.push(item);
   }

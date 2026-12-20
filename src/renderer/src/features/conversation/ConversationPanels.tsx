@@ -289,6 +289,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     settingsOpen,
     skillSettingsRequest,
     instructionsSettingsRequest,
+    chatsTabRequest,
     agentSettingRowRequest,
     handleAgentSettingRowRequest,
     routineSettingsRequest,
@@ -1178,6 +1179,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               instructionsRequest={
                 instructionsSettingsRequest()?.agentId === props.agent?.id ? instructionsSettingsRequest() : null
               }
+              chatsRequest={chatsTabRequest()?.agentId === props.agent?.id ? chatsTabRequest() : null}
               settingReveal={agentSettingRowRequest()?.agentId === props.agent?.id ? agentSettingRowRequest() : null}
               onSettingRevealHandled={handleAgentSettingRowRequest}
               routineSelectionRequest={

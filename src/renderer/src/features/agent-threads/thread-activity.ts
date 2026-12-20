@@ -13,7 +13,9 @@ import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useConversation } from "../conversation/conversation-context";
+import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { useAgentThreads } from "./agent-threads-context";
+import type { MainChatActivity } from "./conversation-threads";
 
 /** What a thread needs now: the user, or nothing while it works. Null for a thread at rest. */
 export type ThreadActivityState = SidebarThreadEntry["state"];
@@ -26,7 +28,7 @@ export type ThreadActivityState = SidebarThreadEntry["state"];
 export function createThreadActivity() {
   const { agentList } = useAgents();
   const turns = useTurns();
-  const { unreadReplies, agentUnreadReplies, recentReplies } = useConversation();
+  const { conversations, unreadReplies, agentUnreadReplies, recentReplies } = useConversation();
   const tasks = useAgentTasks();
   const tabs = useAgentThreads();
 
@@ -79,6 +81,26 @@ export function createThreadActivity() {
     return { kind: "idle" };
   }
 
+  /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
+  function mainChat(agentId: string): MainChatActivity {
+    const unread = unreadReplies()[agentId] ?? 0;
+    const { phase } = sidebarMainThreadActivity({
+      state: mainStates()[agentId],
+      updatedAt: undefined,
+      workId:
+        turns.activeTurns()[agentId] ??
+        turns.subagentTurns()[agentId] ??
+        (turns.sendingTurns()[agentId] !== undefined ? "sending" : undefined),
+      failed: Boolean(turns.failedTurns()[agentId]),
+      limited: turns.usageLimits()[agentId] !== undefined,
+      messages: conversations[agentId]?.messages ?? [],
+      queue: turns.queues()[agentId]?.deliveries ?? [],
+      userAuthor: "you",
+      unread: unread > 0,
+    });
+    return { status: threadStatus(agentId, MAIN_THREAD_ID), phase, unread };
+  }
+
   /** Each thread that needs the user or works, of every agent. */
   const entries = createMemo((): SidebarThreadEntry[] => {
     const hidden = tabs.hidden();
@@ -123,5 +145,5 @@ export function createThreadActivity() {
     return new Set(Object.keys(unread).filter((agentId) => (unread[agentId] ?? 0) > 0));
   });
 
-  return { entries, latestThreadUpdatedAt, threadStatus, unreadAgentIds };
+  return { entries, latestThreadUpdatedAt, mainChat, threadStatus, unreadAgentIds };
 }

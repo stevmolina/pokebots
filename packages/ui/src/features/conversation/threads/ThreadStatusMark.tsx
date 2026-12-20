@@ -24,6 +24,7 @@ import { SidebarWaitIcon } from "@pokebots/ui/features/sidebar/SidebarAgentIndic
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { type TextValue, useText } from "@pokebots/ui/text";
 import { Show } from "solid-js";
+import type { SessionChat } from "./session-chats";
 import { pickThreadTopicIcon, type ThreadTopicIconKind } from "./thread-topic-icon";
 import type { ThreadStatus } from "./thread-types";
 
@@ -55,11 +56,47 @@ function threadStatusLabel(status: ThreadStatus, t: TextValue["t"]): string {
  * The mark of a thread: its state, or a dot for agent messages that the user has not read. A state
  * outranks the dot, as working and waiting outrank unread on a sidebar row.
  */
-type ThreadMark = ThreadStatus | { kind: "unread" };
+type ThreadMark = ThreadStatus | { kind: "unread" } | { kind: "limited" };
 
 function threadMark(status: ThreadStatus, unread: number | undefined): ThreadMark {
   // No turn runs in a thread that waits for other agents, so a message to read comes first there too.
   return (status.kind === "idle" || status.kind === "awaiting") && (unread ?? 0) > 0 ? { kind: "unread" } : status;
+}
+
+/** What a chat waits for. A client that does not know the reason shows a question. */
+function chatWait(chat: SessionChat): ThreadStatus {
+  return chat.session.status.kind === "waiting" ? chat.session.status : { kind: "waiting", reason: "question" };
+}
+
+/** The mark of a chat in the Chats tab and the header switcher. Only the state of the shared rule decides it. */
+function chatMark(chat: SessionChat): ThreadMark {
+  switch (chat.state) {
+    case "needsYou":
+      if (chat.phase === "limited") return { kind: "limited" };
+      return chat.phase === "waiting" ? chatWait(chat) : { kind: "failed" };
+    case "working":
+      return { kind: "working" };
+    case "doneUnread":
+      return { kind: "unread" };
+    default:
+      return { kind: "idle" };
+  }
+}
+
+/** The state of a chat in words, for a screen reader and the tooltip of its mark. Empty for a chat at rest. */
+function chatStateLabel(chat: SessionChat, t: TextValue["t"]): string {
+  switch (chat.state) {
+    case "needsYou":
+      if (chat.phase === "limited") return t("sidebar.state.usageLimit");
+      if (chat.phase === "interrupted") return t("conversation.chats.state.interrupted");
+      return chat.phase === "waiting" ? threadStatusLabel(chatWait(chat), t) : t("conversation.threads.state.failed");
+    case "working":
+      return t("sidebar.state.working");
+    case "doneUnread":
+      return t("sidebar.state.unread", { count: chat.session.unread ?? 1 });
+    default:
+      return "";
+  }
 }
 
 /** A thread that needs the user wears the tint of its badge. */
@@ -93,7 +130,7 @@ function StatusBadge(props: { status: ThreadMark }) {
           <Clock3 />
         </span>
       </Show>
-      <Show when={props.status.kind === "awaiting"}>
+      <Show when={props.status.kind === "awaiting" || props.status.kind === "limited"}>
         <span class="agent-threads-state agent-threads-state-icon">
           <Hourglass />
         </span>
@@ -197,12 +234,14 @@ export function ThreadStatusText(props: { status: ThreadStatus; unread?: number 
   );
 }
 
-/** The state of a thread or its unread dot, as on a sidebar row, with its label for a screen reader. */
-export function ThreadStatusMark(props: { status: ThreadStatus; unread?: number | undefined }) {
+/** The state of a chat as a badge or the unread dot, with its words for a screen reader and a tooltip. */
+export function ChatStateMark(props: { chat: SessionChat }) {
+  const { t } = useText();
+  const label = () => chatStateLabel(props.chat, t);
   return (
-    <>
-      <StatusIcon status={threadMark(props.status, props.unread)} />
-      <ThreadStatusText status={props.status} unread={props.unread} />
-    </>
+    <span class="agent-chat-state" title={label() || undefined}>
+      <StatusIcon status={chatMark(props.chat)} />
+      <Show when={label()}>{(text) => <span class="sr-only">{text()}</span>}</Show>
+    </span>
   );
 }

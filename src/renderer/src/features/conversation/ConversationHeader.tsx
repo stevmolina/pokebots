@@ -9,7 +9,7 @@ import {
 import { reasoningLabel } from "@pokebots/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@pokebots/ui/components/provider-accounts";
 import { ConversationHeader as SharedConversationHeader } from "@pokebots/ui/features/conversation/ConversationHeader";
-import { ThreadMenu } from "@pokebots/ui/features/conversation/threads/ThreadMenu";
+import { ThreadMenu, ThreadSwitcher } from "@pokebots/ui/features/conversation/threads/ThreadMenu";
 import type { ThreadPhoneActions } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { createSignal, Show } from "solid-js";
@@ -39,6 +39,7 @@ export function ConversationHeader() {
     channel,
     openSidePanelPane,
     jumpToUnreadMessages,
+    openChatsTab,
     markUnreadMessages,
     markingRead,
     props,
@@ -60,12 +61,6 @@ export function ConversationHeader() {
   /** A desktop chat with threads keeps its new session and its pins in the details pane. */
   const sessionsInPane = () => !phoneWeb() && props.threads !== undefined;
   const runningThreads = () => props.threads?.running ?? 0;
-  /** The title of the open session in the header pill. The agent's own chat shows only the agent. */
-  const sessionTitle = () => {
-    const header = props.threads?.header;
-    if (!header || !sideThreadOpen()) return undefined;
-    return header.sessions.find((session) => session.id === header.activeId)?.title;
-  };
   const chatPins = useChatPinnedMessages();
   /** The pins list stays in the header only on a phone, where the thread menu opens it. A desktop has it in the details pane. */
   const pinnedMessages = () => {
@@ -154,11 +149,18 @@ export function ConversationHeader() {
       session={
         props.threads
           ? {
-              title: sessionTitle(),
               canStartNew: props.threads.header.canStartNew,
               onNew: props.threads.header.onNew,
             }
           : undefined
+      }
+      switcher={
+        // A channel and a host without side threads have one chat, so there is nothing to switch.
+        props.threads && !channel ? (
+          <Show when={props.threads}>
+            {(threads) => <ThreadSwitcher {...threads().header} onOpenAll={openChatsTab} sheet={phoneMenu()} />}
+          </Show>
+        ) : undefined
       }
       pendingModel={pendingModel()}
       activity={

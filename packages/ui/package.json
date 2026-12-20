@@ -148,6 +148,7 @@
     "./features/conversation/threads/ChatLineage": "./src/features/conversation/threads/ChatLineage.tsx",
     "./features/conversation/threads/ParentChatBar": "./src/features/conversation/threads/ParentChatBar.tsx",
     "./features/conversation/threads/ThreadMenu": "./src/features/conversation/threads/ThreadMenu.tsx",
+    "./features/conversation/threads/session-chats": "./src/features/conversation/threads/session-chats.ts",
     "./features/conversation/threads/session-groups": "./src/features/conversation/threads/session-groups.ts",
     "./features/conversation/threads/thread-items": "./src/features/conversation/threads/thread-items.ts",
     "./features/conversation/threads/thread-types": "./src/features/conversation/threads/thread-types.ts",

@@ -7,6 +7,7 @@ import type {
   ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
 import { isAgentTaskActive, taskApproval } from "@pokebots/team-client/agent-tasks";
+import { type ChatPhase, chatSettledBy } from "@pokebots/team-client/chat-state";
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import {
@@ -23,15 +24,6 @@ import {
   type ThreadStatus,
   threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
-import {
-  type SidebarThreadActivity,
-  type SidebarThreadPhase,
-  type SidebarThreadPreference,
-  sidebarEventTime,
-  sidebarThreadSettlePatch,
-  sidebarThreadShelf,
-  sidebarThreadUnsettlePatch,
-} from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
@@ -42,11 +34,7 @@ import type {
   SideThread,
   ThreadPlacement,
 } from "../conversation/conversation-types";
-import {
-  type ServerThreadSettlementSource,
-  serverPreference,
-  threadSettlementPatch,
-} from "../sidebar/sidebar-active-threads";
+import type { ServerThreadSettlementSource } from "../sidebar/sidebar-active-threads";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
 
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
@@ -56,8 +44,8 @@ export interface ConversationThreadsInput {
   agent: { id: string; updatedAt: string };
   /** The title of the agent's own chat in the session list. */
   mainTitle: string;
-  /** What the agent's own chat does now. Missing where the client does not know: the row then has no badge. */
-  mainStatus?: (() => ThreadStatus) | undefined;
+  /** What the agent's own chat does now, and its unread messages. */
+  mainChat: () => MainChatActivity;
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
   /** The approvals that wait on the server. A side thread's turn waits for the one of its own thread. */
@@ -94,9 +82,16 @@ export interface ConversationThreadsInput {
   /**
    * The settle state that the host of the agent keeps for the user (`thread-settlement-v1`), the same
    * state that the sidebar shows. Missing when the host does not keep it, or before the first read:
-   * the Sessions list then shows every open session by day, and Settle archives.
+   * the Chats tab then settles only archived sessions, and Settle archives.
    */
   settlement?: ConversationThreadSettlement | undefined;
+}
+
+/** The agent's own chat for its row: the caller reads it from its turns, because it has no task. */
+export interface MainChatActivity {
+  status: ThreadStatus;
+  phase: ChatPhase;
+  unread: number;
 }
 
 /** The settle state of the agent's host, as the sidebar reads and changes it. */
@@ -111,7 +106,7 @@ interface ConversationThreadSettlement {
 
 /**
  * The settle state of one agent from the store that the sidebar uses. Undefined when the host does not
- * keep it or has not answered the first read yet, so the Sessions list keeps its own behavior.
+ * keep it or has not answered the first read yet, so Settle archives a session.
  */
 export function agentThreadSettlement(
   source: ServerThreadSettlementSource,
@@ -146,7 +141,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const list = snapshot?.tasks ?? [];
   const activeId = tabs.activeId(agentId);
   const listInput: ThreadListsInput = {
-    main: { title: input.mainTitle, updatedAt: agent.updatedAt, status: input.mainStatus?.() },
+    main: { title: input.mainTitle, updatedAt: agent.updatedAt, ...input.mainChat() },
     activeId,
     draft: tabs.hasDraft(agentId),
     tasks: list,
@@ -154,6 +149,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     hidden: tabs.hidden(),
     waitsFor: (task) => taskWaitsFor(task, { approvals, prompts, takeovers }),
     unread: (task) => tasks.unreadCount(task),
+    busy: (task) => tasks.sendingToTask(task.id),
   };
   const lists = threadLists(listInput);
   const open =
@@ -226,8 +222,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     };
   };
   const mainBusy = () => {
-    const status = input.mainStatus?.();
-    return status !== undefined && (threadBusy(status) || status.kind === "queued");
+    const { status } = input.mainChat();
+    return threadBusy(status) || status.kind === "queued";
   };
   /** A thread in the side panel, with the actions of its own message box. */
   const sideThread = (id: string): SideThread | undefined => {
@@ -305,7 +301,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
     onDelete: editable ? (id) => void tabs.remove(agentId, id) : undefined,
     onCopyLink: input.onCopyLink,
-    settlement: input.settlement ? sessionSettlement(agentId, lists.sessions, input.settlement) : undefined,
+    // The archived sessions too: a host that keeps two states can hold a settle for one.
+    settlement: input.settlement
+      ? sessionSettlement(agentId, [...lists.sessions, ...lists.archived], input.settlement)
+      : undefined,
   };
   return {
     background: list.filter((task) => task.state === "running" || task.state === "queued"),
@@ -446,52 +445,34 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   };
 }
 
-/** The phase of a session as the sidebar names it. A queued message or a wait for other agents counts as work. */
-function sessionPhase(status: ThreadStatus): SidebarThreadPhase {
-  if (status.kind === "waiting" || status.kind === "failed") return status.kind;
-  if (status.kind === "idle") return "done";
-  return "working";
-}
-
-function sessionActivity(session: ThreadItem): SidebarThreadActivity {
-  return {
-    phase: sessionPhase(session.status),
-    eventAt: sidebarEventTime(session.updatedAt),
-    unread: (session.unread ?? 0) > 0,
-  };
-}
-
 /**
- * The settled sessions of the agent, and the Settle and Unsettle actions, with the same rule and the same
- * writes as the sidebar. A pinned, snoozed, running or waiting session, or one with unread output that the
- * host settled by itself, stays open.
+ * Who settled each session on the host, and the Settle and Unsettle actions for all devices of the user.
+ * `chatState` decides from it, the phase and the unread mark if a session shows as settled.
  */
 function sessionSettlement(
   agentId: string,
   sessions: readonly ThreadItem[],
   settlement: ConversationThreadSettlement,
 ): ThreadSettlementActions {
-  const now = Date.now();
-  const settledIds = new Set(
+  const settledBy = new Map(
     sessions.flatMap((session) => {
+      // A session that reconnects has a stale state, so it shows open until its host answers.
       if (session.kind === "draft" || session.reconnecting) return [];
-      const state = settlement.state(session.id);
-      if (state?.settledAt === undefined) return [];
-      const activity = sessionActivity(session);
-      if (activity.phase !== "done") return [];
-      return sidebarThreadShelf(activity, serverPreference(state), now) === "settled" ? [session.id] : [];
+      const by = chatSettledBy(settlement.state(session.id));
+      return by ? [[session.id, by] as const] : [];
     }),
   );
-  const write = (id: string, patch: SidebarThreadPreference) =>
-    settlement.update([threadSettlementPatch(agentId, id, patch)]);
   return {
-    settledIds,
+    settledBy,
     archivedSettled: settlement.archivedSettled,
     onSettle: (id) => {
       const session = sessions.find((entry) => entry.id === id);
-      if (session) write(id, sidebarThreadSettlePatch(sessionActivity(session), Date.now()));
+      if (!session) return;
+      // Never before the activity of the chat: a host whose clock runs ahead would undo the settle at once.
+      const settledAt = Math.max(Date.now(), Date.parse(session.updatedAt) || 0);
+      settlement.update([{ agentId, threadId: id, settledAt, reopenedAt: null, snoozed: null }]);
     },
-    onUnsettle: (id) => write(id, sidebarThreadUnsettlePatch(Date.now())),
+    onUnsettle: (id) => settlement.update([{ agentId, threadId: id, settledAt: null, reopenedAt: Date.now() }]),
   };
 }
 

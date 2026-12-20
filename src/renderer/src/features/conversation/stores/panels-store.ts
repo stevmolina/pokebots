@@ -141,6 +141,14 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     setInstructionsSettingsRequest({ agentId });
     setActiveRightPanel("settings", agentId);
   }
+  const [chatsTabRequest, setChatsTabRequest] = createSignal<{ agentId: string } | null>(null);
+  /** Opens the details of the chat's agent at its Chats tab. A new object shows the tab again. */
+  function openChatsTab(): void {
+    const agentId = deps.props.agent?.id;
+    if (!agentId) return;
+    setChatsTabRequest({ agentId });
+    setActiveRightPanel("settings", agentId);
+  }
   const [agentSettingRowRequest, setAgentSettingRowRequest] = createSignal<AgentSettingRowRequest | null>(null);
   let agentSettingRowNonce = 0;
   /** Opens the settings of the chat's agent at one row, as a setting card asks. Each call shows the row again. */
@@ -247,6 +255,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     if (mode !== "settings") {
       setSkillSettingsRequest(null);
       setInstructionsSettingsRequest(null);
+      setChatsTabRequest(null);
       setAgentSettingRowRequest(null);
       setRoutineSettingsRequest((current) => (current?.agentId === agentId ? null : current));
     }
@@ -782,6 +791,8 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     openSkillSettings,
     instructionsSettingsRequest,
     openInstructionsSettings,
+    chatsTabRequest,
+    openChatsTab,
     agentSettingRowRequest,
     openAgentSettingRow,
     handleAgentSettingRowRequest,

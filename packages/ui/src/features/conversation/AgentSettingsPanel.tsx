@@ -212,10 +212,12 @@ export interface AgentSettingsPanelProps {
    * `detailOpen`, only the page changes.
    */
   reveal?: AgentSettingReveal | null | undefined;
+  /** Shows the Chats tab. A new object shows it again. */
+  chatsRequest?: object | null | undefined;
   /** Inline muted metadata under the agent's name (model picker and computer status). */
   heroMeta?: JSX.Element;
   /**
-   * The Sessions tab under the agent's face: the session timeline.
+   * The Chats tab under the agent's face: the chats of the agent.
    */
   overview?: JSX.Element;
   /** The Routines tab content. The tab shows only when this is set. */
@@ -428,6 +430,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       if (pageShown && revealSettingRow(root, label)) return;
       // The user went to another page: the row is not wanted there.
       return waitForSettingRow(root, () => untrack(page) !== row.page || revealSettingRow(root, label));
+    },
+  );
+
+  createEffect(
+    () => props.chatsRequest,
+    (request) => {
+      if (!request) return;
+      setPage(null);
+      setDetailsTab("activity");
     },
   );
 
@@ -1441,7 +1452,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       }
                     >
                       <SlidingTabs.List aria-label={t("agentSettings.tabs.label")}>
-                        <SlidingTabs.Trigger value="activity">{t("conversation.sessions.title")}</SlidingTabs.Trigger>
+                        <SlidingTabs.Trigger value="activity">{t("conversation.chats.title")}</SlidingTabs.Trigger>
                         <Show when={props.routinesOverview}>
                           <SlidingTabs.Trigger value="routines">
                             {t("agentSettings.links.routines")}

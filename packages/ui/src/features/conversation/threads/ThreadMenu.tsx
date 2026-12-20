@@ -1,50 +1,54 @@
 import {
-  Archive,
   buttonVariants,
-  ChevronRight,
+  ChevronDown,
   DropdownMenu,
   Ellipsis,
   Link2,
   MessageCirclePlus,
+  MessageSquareText,
   PanelRight,
   Pin,
 } from "@pokebots/ui";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
-import { For, onSettled, Show } from "solid-js";
-import { ThreadStatusMark } from "./ThreadStatusMark";
+import type { JSX } from "@solidjs/web";
+import { createMemo, For, onSettled, Show } from "solid-js";
+import { asksForUser, type SessionChat, sessionChats } from "./session-chats";
+import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
 import type { ThreadHeaderProps } from "./thread-types";
 
-/** The sessions in the phone sheet. The list scrolls without a scrollbar, and fades at an edge with more threads. */
-function ThreadMenuList(props: ThreadHeaderProps) {
+/** The rows of the switcher. The chats that are not settled come first; "All chats" shows the rest. */
+const SWITCHER_ROWS = 12;
+
+export interface ThreadSwitcherProps extends ThreadHeaderProps {
+  /** Opens the Chats tab of the bot, which lists every chat. */
+  onOpenAll: () => void;
+  /** A phone shows the list as a sheet at the bottom of the screen. */
+  sheet?: boolean | undefined;
+}
+
+/** The chats of the switcher. The list scrolls without a scrollbar, and fades at an edge with more chats. */
+function SwitcherList(props: ThreadHeaderProps & { chats: readonly SessionChat[] }) {
   const { format } = useText();
   const fades = createScrollFades();
   onSettled(() => fades.stop);
-  const current = (id: string) => (id === props.activeId ? "true" : undefined);
   return (
     <div class={["agent-threads-menu-list", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
-      <For each={props.sessions}>
-        {(thread) => (
+      <For each={props.chats} keyed={(chat) => chat.key}>
+        {(chat) => (
           <DropdownMenu.Item
             class="agent-threads-menu-item"
-            aria-current={current(thread.id)}
-            onSelectAfterClose={() => props.onOpen(thread.id)}
+            aria-current={chat().key === props.activeId ? "true" : undefined}
+            data-state={chat().state}
+            onSelectAfterClose={() => (chat().closed ? props.onRestore(chat().key) : props.onOpen(chat().key))}
           >
-            <Show when={thread.stem}>
-              {(stem) => (
-                <span class="agent-threads-menu-stem" aria-hidden="true">
-                  <For each={stem().through}>
-                    {(line) => <span class={["agent-threads-stem-rail", line && "agent-threads-stem-line"]} />}
-                  </For>
-                  <span class={["agent-threads-stem-elbow", stem().last && "agent-threads-stem-last"]} />
-                </span>
-              )}
-            </Show>
-            <ThreadTitle class="agent-threads-menu-title" title={thread.title} />
-            <ThreadStatusMark status={thread.status} unread={thread.unread} />
-            <span class="agent-threads-menu-time ui-menu-trailing">{sidebarMessageTime(thread.updatedAt, format)}</span>
+            <ThreadTitle class="agent-threads-menu-title" title={chat().session.title} />
+            <ChatStateMark chat={chat()} />
+            <span class="agent-threads-menu-time ui-menu-trailing">
+              {chat().session.kind === "draft" ? "" : sidebarMessageTime(chat().session.updatedAt, format)}
+            </span>
           </DropdownMenu.Item>
         )}
       </For>
@@ -52,92 +56,97 @@ function ThreadMenuList(props: ThreadHeaderProps) {
   );
 }
 
-/** The "More" button at the end of the header. */
-function ThreadMenuTrigger(props: Pick<ThreadHeaderProps, "sessions" | "activeId">) {
-  const { t } = useText();
-  // A session with unread replies, other than the open one: the button shows the dot of the thread list.
-  const unreadInMenu = () => props.sessions.some((thread) => (thread.unread ?? 0) > 0 && thread.id !== props.activeId);
+/** A menu that opens under its trigger, or on a phone as a sheet at the bottom of the screen. */
+function HeaderMenu(props: { sheet?: boolean | undefined; trigger: JSX.Element; children: JSX.Element }) {
+  const content = () => (
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content class={["agent-threads-menu", { "agent-threads-sheet": props.sheet === true }]}>
+        <Show when={props.sheet}>
+          <span class="agent-threads-sheet-handle" aria-hidden="true" />
+        </Show>
+        {props.children}
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  );
   return (
-    <DropdownMenu.Trigger
-      class={buttonVariants({
-        variant: "ghost",
-        size: "icon-sm",
-        class: "agent-threads-icon-button agent-threads-menu-button agent-threads-phone-more no-drag",
-      })}
-      aria-label={t("agent.dock.more")}
-      aria-description={unreadInMenu() ? t("conversation.threads.allUnread") : undefined}
-      title={t("agent.dock.more")}
+    <Show
+      when={props.sheet}
+      fallback={
+        <DropdownMenu.Root placement="bottom" gutter={6}>
+          {props.trigger}
+          {content()}
+        </DropdownMenu.Root>
+      }
     >
-      <Ellipsis aria-hidden="true" />
-      <Show when={unreadInMenu()}>
-        <span class="agent-threads-menu-unread" aria-hidden="true" />
-      </Show>
-    </DropdownMenu.Trigger>
+      <DropdownMenu.Root
+        placement="top"
+        gutter={0}
+        sameWidth
+        flip={false}
+        overflowPadding={0}
+        getAnchorRect={screenBottomEdge}
+      >
+        {props.trigger}
+        {content()}
+      </DropdownMenu.Root>
+    </Show>
   );
 }
 
-/** The actions of the sheet: a new session, the pins and the side panel. */
-function ThreadMenuActions(props: ThreadHeaderProps) {
+/**
+ * The chat switcher of the header: the title of the open chat, which opens the chats of the bot. The chats
+ * that are not settled come first, then the last settled ones, up to `SWITCHER_ROWS`. New chat and All
+ * chats follow.
+ */
+export function ThreadSwitcher(props: ThreadSwitcherProps) {
   const { t } = useText();
+  const chats = createMemo(() => sessionChats(props));
+  const current = () => props.sessions.find((session) => session.id === props.activeId)?.title ?? "";
+  const listed = createMemo(() => {
+    const { open, settled } = chats();
+    const shown = [...open, ...settled].slice(0, SWITCHER_ROWS);
+    // The open chat always shows, also when it is settled or old.
+    const active = [...open, ...settled].find((chat) => chat.key === props.activeId);
+    return active && !shown.includes(active) ? [...shown, active] : shown;
+  });
+  /** A chat other than the open one asks for the user: the trigger shows the dot of the list. */
+  const othersAsk = () => chats().open.some((chat) => chat.key !== props.activeId && asksForUser(chat.state));
   return (
-    <>
-      <DropdownMenu.Item disabled={!props.canStartNew} onSelectAfterClose={props.onNew}>
-        <MessageCirclePlus aria-hidden="true" />
-        {t("conversation.sessions.new")}
-      </DropdownMenu.Item>
-      <Show when={props.activeId !== "draft" && props.onCopyLink}>
-        {(copyLink) => (
-          <DropdownMenu.Item onSelectAfterClose={() => copyLink()(props.activeId)}>
-            <Link2 aria-hidden="true" />
-            {t("plugin.copyLink")}
-          </DropdownMenu.Item>
-        )}
+    <HeaderMenu
+      sheet={props.sheet}
+      trigger={
+        <DropdownMenu.Trigger
+          class={buttonVariants({ variant: "ghost", size: "sm", class: "conversation-chat-switcher no-drag" })}
+          aria-label={t("conversation.chats.switch", { title: current() })}
+          aria-description={othersAsk() ? t("conversation.chats.othersAsk") : undefined}
+          title={current()}
+        >
+          <ThreadTitle class="conversation-session-title" title={current()} />
+          <ChevronDown aria-hidden="true" />
+          <Show when={othersAsk()}>
+            <span class="agent-threads-menu-unread" aria-hidden="true" />
+          </Show>
+        </DropdownMenu.Trigger>
+      }
+    >
+      <Show when={props.sheet}>
+        {/* A heading for the eye; the menu items already name each chat. */}
+        <div class="agent-threads-sheet-title" aria-hidden="true">
+          {t("conversation.chats.title")}
+        </div>
       </Show>
-      <Show when={props.phoneActions?.onOpenPins}>
-        {(openPins) => (
-          <DropdownMenu.Item onSelectAfterClose={openPins()}>
-            <Pin aria-hidden="true" />
-            {t("chat.pins.title")}
-          </DropdownMenu.Item>
-        )}
-      </Show>
-      <Show when={props.phoneActions?.onToggleSidePanel}>
-        {(togglePanel) => (
-          <DropdownMenu.Item onSelectAfterClose={togglePanel()}>
-            <PanelRight aria-hidden="true" />
-            {t(props.phoneActions?.sidePanelOpen ? "conversation.sidePanel.close" : "conversation.sidePanel.open")}
-          </DropdownMenu.Item>
-        )}
-      </Show>
-    </>
-  );
-}
-
-/** The archived threads, in a submenu. Opening an archived thread restores it. */
-function ThreadMenuArchived(props: ThreadHeaderProps) {
-  const { t, format } = useText();
-  return (
-    <DropdownMenu.Sub>
-      <DropdownMenu.SubTrigger>
-        <Archive class="agent-context-icon size-4" aria-hidden="true" />
-        <span>{t("conversation.threads.archived")}</span>
-        <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
-      </DropdownMenu.SubTrigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.SubContent class="ui-action-menu agent-context-menu agent-context-submenu agent-threads-archived">
-          <For each={props.archived}>
-            {(thread) => (
-              <DropdownMenu.Item class="agent-threads-menu-item" onSelectAfterClose={() => props.onRestore(thread.id)}>
-                <ThreadTitle class="agent-threads-menu-title" title={thread.title} />
-                <span class="agent-threads-menu-time ui-menu-trailing">
-                  {sidebarMessageTime(thread.updatedAt, format)}
-                </span>
-              </DropdownMenu.Item>
-            )}
-          </For>
-        </DropdownMenu.SubContent>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Sub>
+      <SwitcherList {...props} chats={listed()} />
+      <div class={props.sheet ? "agent-threads-sheet-group" : "agent-threads-menu-actions"}>
+        <DropdownMenu.Item disabled={!props.canStartNew} onSelectAfterClose={() => props.onNew()}>
+          <MessageCirclePlus aria-hidden="true" />
+          {t("conversation.chats.new")}
+        </DropdownMenu.Item>
+        <DropdownMenu.Item onSelectAfterClose={() => props.onOpenAll()}>
+          <MessageSquareText aria-hidden="true" />
+          {t("conversation.chats.all")}
+        </DropdownMenu.Item>
+      </div>
+    </HeaderMenu>
   );
 }
 
@@ -148,42 +157,60 @@ function screenBottomEdge() {
 }
 
 /**
- * The "More" menu of a phone chat header: a sheet at the bottom of the screen. The sessions come first,
- * in reach of the thumb, and the actions follow in one group. A desktop header has no menu: its sessions
- * and pins are in the details pane.
+ * The "More" menu of a phone chat header, for the actions that its header has no room for: a new chat,
+ * the link, the pins and the side panel. The chats are in the switcher. A desktop header has no such menu.
  */
 export function ThreadMenu(props: ThreadHeaderProps) {
   const { t } = useText();
   return (
     <div class="agent-threads-header">
-      <DropdownMenu.Root
-        placement="top"
-        gutter={0}
-        sameWidth
-        flip={false}
-        overflowPadding={0}
-        getAnchorRect={screenBottomEdge}
+      <HeaderMenu
+        sheet
+        trigger={
+          <DropdownMenu.Trigger
+            class={buttonVariants({
+              variant: "ghost",
+              size: "icon-sm",
+              class: "agent-threads-icon-button agent-threads-menu-button agent-threads-phone-more no-drag",
+            })}
+            aria-label={t("agent.dock.more")}
+            title={t("agent.dock.more")}
+          >
+            <Ellipsis aria-hidden="true" />
+          </DropdownMenu.Trigger>
+        }
       >
-        <ThreadMenuTrigger sessions={props.sessions} activeId={props.activeId} />
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class="agent-threads-menu agent-threads-sheet">
-            <span class="agent-threads-sheet-handle" aria-hidden="true" />
-            <Show when={props.sessions.length > 0}>
-              {/* A heading for the eye; the menu items already name each session. */}
-              <div class="agent-threads-sheet-title" aria-hidden="true">
-                {t("conversation.sessions.title")}
-              </div>
-              <ThreadMenuList {...props} />
-            </Show>
-            <div class="agent-threads-sheet-group">
-              <ThreadMenuActions {...props} />
-              <Show when={props.archived.length > 0}>
-                <ThreadMenuArchived {...props} />
-              </Show>
-            </div>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+        <div class="agent-threads-sheet-group">
+          <DropdownMenu.Item disabled={!props.canStartNew} onSelectAfterClose={() => props.onNew()}>
+            <MessageCirclePlus aria-hidden="true" />
+            {t("conversation.chats.new")}
+          </DropdownMenu.Item>
+          <Show when={props.activeId !== "draft" && props.onCopyLink}>
+            {(copyLink) => (
+              <DropdownMenu.Item onSelectAfterClose={() => copyLink()(props.activeId)}>
+                <Link2 aria-hidden="true" />
+                {t("plugin.copyLink")}
+              </DropdownMenu.Item>
+            )}
+          </Show>
+          <Show when={props.phoneActions?.onOpenPins}>
+            {(openPins) => (
+              <DropdownMenu.Item onSelectAfterClose={openPins()}>
+                <Pin aria-hidden="true" />
+                {t("chat.pins.title")}
+              </DropdownMenu.Item>
+            )}
+          </Show>
+          <Show when={props.phoneActions?.onToggleSidePanel}>
+            {(togglePanel) => (
+              <DropdownMenu.Item onSelectAfterClose={togglePanel()}>
+                <PanelRight aria-hidden="true" />
+                {t(props.phoneActions?.sidePanelOpen ? "conversation.sidePanel.close" : "conversation.sidePanel.open")}
+              </DropdownMenu.Item>
+            )}
+          </Show>
+        </div>
+      </HeaderMenu>
     </div>
   );
 }
