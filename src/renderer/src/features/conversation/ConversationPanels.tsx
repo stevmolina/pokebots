@@ -12,6 +12,7 @@ import { PanelResizer } from "@pokebots/ui/components/PanelResizer";
 import { SettingsLinkGroup, SettingsLinkRow, settingsPanelMaxWidth } from "@pokebots/ui/components/SettingsPanel";
 import { BROWSER_NEW_TAB_URL } from "@pokebots/ui/features/browser/browser-suggestions";
 import { ActivityPanel } from "@pokebots/ui/features/conversation/ActivityPanel";
+import { AgentChatsPage } from "@pokebots/ui/features/conversation/threads/AgentChatsPage";
 import { ComputerIcon } from "@pokebots/ui/features/conversation/ConversationIcons";
 import { SidePanelHeader, SidePanelLauncher, type SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import { SideQuestionPanel } from "@pokebots/ui/features/conversation/SideQuestionPanel";
@@ -337,6 +338,23 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const agentModelPicker = useAgentModelPicker();
   const chatPins = useChatPinnedMessages();
   const cloudComputer = useChatCloudComputer(() => props.agent?.name);
+  /**
+   * The bot whose All chats page covers the chat. The page uses the chats that the Chats tab shows, so it
+   * works the same on this computer, on a joined server and in the web client. Another bot closes it.
+   */
+  const [allChatsAgentId, setAllChatsAgentId] = createSignal<string | null>(null);
+  const openAllChats = () => {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    setAllChatsAgentId(agentId);
+    // The page has the same list as the sheet, so the sheet closes.
+    closeSidePanelPane("settings");
+  };
+  const allChats = () => {
+    const agent = props.agent;
+    const threads = props.threads;
+    return agent && threads && !channel && allChatsAgentId() === agent.id ? { agent, threads } : undefined;
+  };
   // Each side thread has its own pill, so a pill for another thread does not stay in view.
   const chatAgentKey = () => {
     const target = voiceTarget();
@@ -743,6 +761,16 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         />
       </Show>
 
+      <Show when={allChats()}>
+        {(shown) => (
+          <AgentChatsPage
+            name={shown().agent.name}
+            sessions={shown().threads.header}
+            onClose={() => setAllChatsAgentId(null)}
+          />
+        )}
+      </Show>
+
       <Show when={launcherShown()}>
         <aside
           id="side-panel-launcher"
@@ -950,7 +978,11 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <Loading>
             <AgentSettingsPanel
-              sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
+              sessions={
+                props.threads
+                  ? { ...props.threads.header, onMoveToSide: moveThreadToPanel, onAllChats: openAllChats }
+                  : undefined
+              }
               lineage={lineage()}
               modelPicker={agentModelPicker()}
               modelNote={props.threads?.runtime ? t("conversation.threads.runtimeNote") : undefined}

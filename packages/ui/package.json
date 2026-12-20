@@ -141,6 +141,7 @@
     "./features/conversation/VideoGeneration": "./src/features/conversation/VideoGeneration.tsx",
     "./features/conversation/VoicePlayer": "./src/features/conversation/VoicePlayer.tsx",
     "./features/conversation/branch-points": "./src/features/conversation/branch-points.ts",
+    "./features/conversation/threads/AgentChatsPage": "./src/features/conversation/threads/AgentChatsPage.tsx",
     "./features/conversation/threads/AgentSessions": "./src/features/conversation/threads/AgentSessions.tsx",
     "./features/conversation/chat-grouping": "./src/features/conversation/chat-grouping.ts",
     "./features/conversation/threads/AgentThreadView": "./src/features/conversation/threads/AgentThreadView.tsx",

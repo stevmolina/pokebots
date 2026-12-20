@@ -88,6 +88,16 @@ export const messages = {
   "conversation.chats.title": "الدردشات",
   "conversation.chats.new": "دردشة جديدة",
   "conversation.chats.all": "كل الدردشات",
+  "conversation.chats.count": {
+    zero: "لا دردشات",
+    one: "دردشة واحدة",
+    two: "دردشتان",
+    few: "{count} دردشات",
+    many: "{count} دردشة",
+    other: "{count} دردشة",
+  },
+  "conversation.chats.search": "البحث في الدردشات",
+  "conversation.chats.noMatch": "لا توجد دردشات مطابقة",
   "conversation.chats.switch": "تبديل الدردشة: {title}",
   "conversation.chats.othersAsk": "دردشات أخرى تحتاج إليك أو فيها ردود جديدة",
   "conversation.chats.more": {
