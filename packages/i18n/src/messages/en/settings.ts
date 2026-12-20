@@ -862,7 +862,7 @@ export const messages = defineMessages("settings", {
   "settings.transfer.part.settings": "Server settings",
   "settings.transfer.part.chats": "Chat history",
   "settings.transfer.part.chatsDescription":
-    "The chats and side threads with their files, and the run history of the routines. The agents continue these chats with their context.",
+    "The chats with their files, and the run history of the routines. The agents continue these chats with their context.",
   "settings.transfer.part.channels": "Channel messages",
   "settings.transfer.part.channelsDescription":
     "The messages of the channels that the exported agents are in, with their files and the run history of the channel routines.",
@@ -874,7 +874,7 @@ export const messages = defineMessages("settings", {
   "settings.transfer.export.settingsDescription":
     "MCP servers, custom model providers, sidebar sections, routine flows, and shared skills.",
   "settings.transfer.export.historyDescription":
-    "The chats, side threads, and channel messages, with the files of the chat messages. The file can be large.",
+    "The chats and channel messages, with the files of the chat messages. The file can be large.",
   "settings.transfer.export.chooseAgents": "Choose agents ({selected} of {total})",
   "settings.transfer.export.hideAgents": "Hide agents",
   "settings.transfer.export.agentsLabel": "Agents to export",

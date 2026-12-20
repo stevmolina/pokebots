@@ -42,7 +42,7 @@ export const messages = {
   "island.action.collapse": "{label} を折りたたむ",
   "island.failure.fallback": "タスクは完了する前に停止しました。",
   "island.failure.title": "タスクが失敗しました",
-  "island.failure.detail": "タスクは完了する前に停止しました。会話を開いて、もう一度お試しください。",
+  "island.failure.detail": "タスクは完了する前に停止しました。チャットを開いて、もう一度お試しください。",
   "island.takeover.fallback": "エージェントが続行できるように、ブラウザーでの手順を完了してください。",
   "island.takeover.title": "ブラウザーでの操作が必要です",
   "island.takeover.detail": "ブラウザーでサインイン、確認、または同意を完了してください。",

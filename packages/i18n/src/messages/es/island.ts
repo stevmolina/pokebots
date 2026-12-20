@@ -47,7 +47,7 @@ export const messages = {
   "island.action.collapse": "Contraer {label}",
   "island.failure.fallback": "La tarea se detuvo antes de terminar.",
   "island.failure.title": "Tarea fallida",
-  "island.failure.detail": "La tarea se detuvo antes de terminar. Abre la conversación para volver a intentarlo.",
+  "island.failure.detail": "La tarea se detuvo antes de terminar. Abre el chat para volver a intentarlo.",
   "island.takeover.fallback": "Completa el paso del navegador para que el agente pueda continuar.",
   "island.takeover.title": "El paso del navegador te necesita",
   "island.takeover.detail": "Completa el inicio de sesión, la verificación o el consentimiento en el navegador.",

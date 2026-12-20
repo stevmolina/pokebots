@@ -35,6 +35,7 @@ export const messages = {
   "menu.selectAll": "すべてを選択",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "新しいチャット",
+  "menu.newAgent": "新しいエージェント",
   "menu.search": "検索…",
   "menu.searchInBot": "現在のボット内を検索…",
   "menu.findInChat": "チャット内を検索…",

@@ -36,6 +36,7 @@ import { useAgentThreads } from "./features/agent-threads/agent-threads-context"
 import { useAgents } from "./features/agents/agents-context";
 import { desktopBrowserProfileCalls } from "./features/browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "./features/browser/stores/browser-profiles-store";
+import { useChannels } from "./features/channels/channels-context";
 import { useConnectors } from "./features/connectors/connectors-context";
 import { appendDraftText, EMPTY_DRAFT } from "./features/conversation/composer-draft";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
@@ -1333,9 +1334,17 @@ function WorkspacePickers() {
   const tasks = useAgentTasks();
   const threads = useAgentThreads();
   const { t } = useText();
+  const channels = useChannels();
+  // ⌘N starts a new chat with the open bot. With no bot open, such as in a channel, it opens the bot picker.
   onSettled(() =>
     onShortcutCommand("newInstance", () => {
       if (platform.chatWindow || !tasks.available()) return false;
+      const agentId = channels.state.selectedId ? undefined : activeAgentId();
+      if (agentId && selectAgent(agentId)) {
+        setGlobalSearchVisibility(false);
+        threads.startNew(agentId);
+        return true;
+      }
       setGlobalSearchVisibility(true, "newSession");
       return true;
     }),

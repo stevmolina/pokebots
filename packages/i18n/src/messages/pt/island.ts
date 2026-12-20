@@ -41,7 +41,7 @@ export const messages = {
   "island.action.collapse": "Recolher {label}",
   "island.failure.fallback": "A tarefa parou antes de terminar.",
   "island.failure.title": "A tarefa falhou",
-  "island.failure.detail": "A tarefa parou antes de terminar. Abra a conversa para tentar novamente.",
+  "island.failure.detail": "A tarefa parou antes de terminar. Abra o chat para tentar novamente.",
   "island.takeover.fallback": "Conclua a etapa no navegador para que o agente possa continuar.",
   "island.takeover.title": "A etapa no navegador precisa de você",
   "island.takeover.detail": "Conclua o login, a verificação ou o consentimento no navegador.",

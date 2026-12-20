@@ -772,7 +772,7 @@ export const messages = {
   "settings.transfer.part.settings": "サーバー設定",
   "settings.transfer.part.chats": "チャット履歴",
   "settings.transfer.part.chatsDescription":
-    "チャットとサイドスレッド、そのファイル、およびルーティンの実行履歴です。エージェントはコンテキストを保ったままこれらのチャットを続けます。",
+    "チャットと他のチャット、そのファイル、およびルーティンの実行履歴です。エージェントはコンテキストを保ったままこれらのチャットを続けます。",
   "settings.transfer.part.channels": "チャンネルのメッセージ",
   "settings.transfer.part.channelsDescription":
     "エクスポートするエージェントが参加しているチャンネルのメッセージと、そのファイル、チャンネルのルーティンの実行履歴です。",

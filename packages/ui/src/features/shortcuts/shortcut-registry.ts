@@ -113,17 +113,22 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     ...both([{ key: "k", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
-    id: "newChat",
-    group: "navigation",
-    label: "app.shortcuts.newChat",
-    ...both([{ key: "n", mod: "primary", inTextFields: true }]),
-  },
-  {
+    // A new chat with the open bot; with no bot open, the bot picker. ⌘⇧O is the older key, as in T3 Code.
+    // The released command name `newInstance` stays, because the native menu sends it.
     id: "newInstance",
     group: "navigation",
-    label: "app.shortcuts.newInstance",
-    // Opens a new instance on an existing bot, as in T3 Code.
-    ...both([{ key: "o", mod: "primary", shift: true, inTextFields: true }]),
+    label: "app.shortcuts.newChat",
+    ...both([
+      { key: "n", mod: "primary", inTextFields: true },
+      { key: "o", mod: "primary", shift: true, inTextFields: true },
+    ]),
+  },
+  {
+    // A new agent, as the sidebar's New does. The released command name `newChat` stays.
+    id: "newChat",
+    group: "navigation",
+    label: "app.shortcuts.newAgent",
+    ...both([{ key: "n", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
     id: "previousChat",

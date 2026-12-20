@@ -219,9 +219,9 @@ export const messages = {
     "Affiche le début d’une réponse, une question ou l’action à approuver. Apple et le service de compte Pokebots ne peuvent pas le lire.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Affiche le début d’une réponse, une question ou l’action à approuver. Google et le service de compte Pokebots ne peuvent pas le lire.",
-  "mobile.settings.notifications.threadReplies": "Réponses dans les fils",
+  "mobile.settings.notifications.threadReplies": "Réponses dans les discussions",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Les réponses dans les fils vous préviennent quand un agent termine ou s’arrête sur une erreur dans un fil. Sans elles, un fil vous prévient toujours quand il attend votre réponse ou une approbation.",
+    "Les réponses dans les discussions vous préviennent quand un agent termine ou s’arrête sur une erreur dans une discussion. Sans elles, une discussion vous prévient toujours quand elle attend votre réponse ou une approbation.",
   "mobile.settings.notifications.sound": "Son",
   "mobile.settings.notifications.playSound": "Jouer un son",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -291,14 +291,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Balayer à gauche dans un chat",
   "mobile.settings.conversations.swipeRight": "Balayer à droite dans un chat",
   "mobile.settings.conversations.swipeQuestion": "Question annexe",
-  "mobile.settings.conversations.swipeThreads": "Fils",
+  "mobile.settings.conversations.swipeThreads": "Discussions",
   "mobile.settings.conversations.swipeBrowser": "Navigateur",
   "mobile.settings.conversations.swipeOff": "Désactivé",
   "mobile.settings.conversations.swipeFooter":
     "Un balayage opposé à Retour dans le chat d’un agent ouvre ceci. Le même balayage sur un message affiche l’heure des messages.",
   "mobile.settings.conversations.pullInfo": "Tirer vers le haut pour les infos",
   "mobile.settings.conversations.pullInfoFooter":
-    "Dans un chat, un canal ou un fil, tirez vers le haut après le dernier message, puis relâchez pour ouvrir ses infos.",
+    "Dans une discussion ou un canal, tirez vers le haut après le dernier message, puis relâchez pour ouvrir ses infos.",
   "mobile.settings.conversations.fullQualityPhotos": "Envoyer les photos en qualité maximale",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Si cette option est désactivée, l’app envoie une copie plus petite de chaque photo, jusqu’à 2048 pixels sur le grand côté. Elle arrive plus vite sur une connexion lente. Activez-la pour envoyer la photo d’origine.",

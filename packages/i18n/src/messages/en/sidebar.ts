@@ -133,7 +133,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.agentMenu.restore": "Restore",
   "sidebar.agentMenu.restoreTo": "Restore to {section}",
   "sidebar.agentMenu.openWindow": "Open in new window",
-  "sidebar.agentMenu.newThread": "New thread",
+  "sidebar.agentMenu.newThread": "New chat",
   "sidebar.agentMenu.inWindow": "Open in its own window",
   "sidebar.threads.more": { one: "Show {count} more", other: "Show {count} more" },
   "sidebar.channelMenu.label": "Channel actions",
@@ -146,10 +146,10 @@ export const messages = defineMessages("sidebar", {
   "sidebar.people.online": "Online now",
   "sidebar.people.offline": "Offline",
   "sidebar.people.unread": { one: "{count} unread direct message", other: "{count} unread direct messages" },
-  "sidebar.state.working": "Thinking",
+  "sidebar.state.working": "Working",
   "sidebar.state.responded": "Responded",
   "sidebar.state.unread": { one: "{count} new reply", other: "{count} new replies" },
-  "sidebar.state.unreadThreads": "New replies in threads",
+  "sidebar.state.unreadThreads": "New replies in chats",
   "sidebar.state.waitingQuestion": "Waiting for your answer",
   "sidebar.state.waitingApproval": "Waiting for your approval",
   "sidebar.state.waitingTakeover": "Waiting for you in the browser",
@@ -194,7 +194,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.delete.pending": "Deleting…",
   "sidebar.delete.title": "Delete {name}?",
   "sidebar.delete.agentDescription":
-    "This removes the agent and its Pokebots conversation from the app. Its queue, memories, routines, and workspace are deleted. History stored separately by the connected CLI provider is not deleted.",
+    "This removes the agent and its Pokebots chats from the app. Its queue, memories, routines, and workspace are deleted. History stored separately by the connected CLI provider is not deleted.",
   "sidebar.delete.channelDescription":
     "This stops the channel. Its history stays in Deleted channels for preview only. You can restore it from there. Member agents are kept.",
   "sidebar.delete.sectionDescription":

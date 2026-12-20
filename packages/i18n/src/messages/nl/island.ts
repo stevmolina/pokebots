@@ -41,7 +41,7 @@ export const messages = {
   "island.action.collapse": "{label} samenvouwen",
   "island.failure.fallback": "De taak is gestopt voordat hij klaar was.",
   "island.failure.title": "Taak mislukt",
-  "island.failure.detail": "De taak is gestopt voordat hij klaar was. Open het gesprek om het opnieuw te proberen.",
+  "island.failure.detail": "De taak is gestopt voordat hij klaar was. Open de chat om het opnieuw te proberen.",
   "island.takeover.fallback": "Voltooi de stap in de browser zodat de agent verder kan.",
   "island.takeover.title": "Browserstap heeft je nodig",
   "island.takeover.detail": "Voltooi het inloggen, de verificatie of de toestemming in de browser.",

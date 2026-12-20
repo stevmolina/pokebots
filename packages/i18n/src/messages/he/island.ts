@@ -45,7 +45,7 @@ export const messages = {
   "island.action.collapse": "כיווץ {label}",
   "island.failure.fallback": "המשימה נעצרה לפני שהסתיימה.",
   "island.failure.title": "המשימה נכשלה",
-  "island.failure.detail": "המשימה נעצרה לפני שהסתיימה. יש לפתוח את השיחה כדי לנסות שוב.",
+  "island.failure.detail": "המשימה נעצרה לפני שהסתיימה. יש לפתוח את הצ'אט כדי לנסות שוב.",
   "island.takeover.fallback": "יש להשלים את השלב בדפדפן כדי שהסוכן יוכל להמשיך.",
   "island.takeover.title": "שלב בדפדפן דורש את התערבותך",
   "island.takeover.detail": "יש להשלים בדפדפן את ההתחברות, האימות או ההסכמה.",

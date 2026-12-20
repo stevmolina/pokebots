@@ -35,7 +35,7 @@ export const messages = {
   "mobile.app.route.workflow": "ワークフロー",
   "mobile.app.route.workflowRun": "実行",
   "mobile.app.route.routine": "ルーティン",
-  "mobile.app.route.threads": "スレッド",
+  "mobile.app.route.threads": "チャット",
   "mobile.app.route.usage": "使用量",
   "mobile.app.route.marketplace": "マーケットプレイス",
   "mobile.app.route.library": "ライブラリ",

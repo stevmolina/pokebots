@@ -137,7 +137,7 @@ export const messages = {
   "sidebar.agentMenu.restore": "Przywróć",
   "sidebar.agentMenu.restoreTo": "Przywróć do: {section}",
   "sidebar.agentMenu.openWindow": "Otwórz w nowym oknie",
-  "sidebar.agentMenu.newThread": "Nowy wątek",
+  "sidebar.agentMenu.newThread": "Nowy czat",
   "sidebar.agentMenu.inWindow": "Otwarty we własnym oknie",
   "sidebar.threads.more": {
     one: "Pokaż jeszcze {count}",
@@ -165,7 +165,7 @@ export const messages = {
     many: "{count} nieprzeczytanych wiadomości prywatnych",
     other: "{count} nieprzeczytanej wiadomości prywatnej",
   },
-  "sidebar.state.working": "Myśli",
+  "sidebar.state.working": "Pracuje",
   "sidebar.state.responded": "Odpowiedział",
   "sidebar.state.unread": {
     one: "{count} nowa odpowiedź",
@@ -173,19 +173,19 @@ export const messages = {
     many: "{count} nowych odpowiedzi",
     other: "{count} nowej odpowiedzi",
   },
-  "sidebar.state.unreadThreads": "Nowe odpowiedzi w wątkach",
+  "sidebar.state.unreadThreads": "Nowe odpowiedzi w czatach",
   "sidebar.state.waitingQuestion": "Czeka na twoją odpowiedź",
   "sidebar.state.waitingApproval": "Czeka na twoje zatwierdzenie",
   "sidebar.state.waitingTakeover": "Czeka na ciebie w przeglądarce",
   "sidebar.state.waitingDetail": "{state}: {detail}",
-  "sidebar.waiting.title": "Potrzebują cię",
+  "sidebar.waiting.title": "Czeka na ciebie",
   "sidebar.waiting.action.question": "Odpowiedz",
   "sidebar.waiting.action.approval": "Przejrzyj",
   "sidebar.waiting.action.takeover": "Przejmij",
   "sidebar.waiting.hint.question": "Wybierz, aby odpowiedzieć",
   "sidebar.waiting.hint.approval": "Wybierz, aby przejrzeć",
   "sidebar.waiting.hint.takeover": "Wybierz, aby przejąć",
-  "sidebar.lanes.working": "Pracują",
+  "sidebar.lanes.working": "Pracuje",
   "sidebar.thread.reconnecting": "Łączenie ponownie",
   "sidebar.thread.settle": "Zamknij",
   "sidebar.thread.settledAll": {
@@ -195,7 +195,7 @@ export const messages = {
     other: "Zamknięto {count} czatu",
   },
   "sidebar.thread.unsettle": "Otwórz ponownie",
-  "sidebar.dock.settled": "Załatwione",
+  "sidebar.dock.settled": "Zamknięte",
   "sidebar.dock.noFolder": "Bez folderu",
   "sidebar.dock.days": "{value} d",
   "sidebar.lanes.mainChat": "Główny czat",
@@ -248,7 +248,7 @@ export const messages = {
   "sidebar.delete.pending": "Usuwanie…",
   "sidebar.delete.title": "Usunąć {name}?",
   "sidebar.delete.agentDescription":
-    "To usunie agenta i jego rozmowę Pokebots z aplikacji. Jego kolejka, wspomnienia, rutyny i obszar roboczy zostaną usunięte. Historia przechowywana osobno przez połączonego dostawcę CLI nie zostanie usunięta.",
+    "To usunie agenta i jego czaty Pokebots z aplikacji. Jego kolejka, wspomnienia, rutyny i obszar roboczy zostaną usunięte. Historia przechowywana osobno przez połączonego dostawcę CLI nie zostanie usunięta.",
   "sidebar.delete.channelDescription":
     "To zatrzyma kanał. Jego historia zostanie w sekcji „Usunięte kanały” tylko do podglądu. Można go stamtąd przywrócić. Agenci należący do kanału zostaną zachowani.",
   "sidebar.delete.sectionDescription":

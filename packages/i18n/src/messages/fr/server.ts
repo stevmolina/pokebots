@@ -325,7 +325,7 @@ export const messages = {
   "server.settings.experimentalCrmDescription":
     "Affiche la page CRM aux propriétaires et administrateurs, permet aux agents de lire le CRM et synchronise Stripe. Si vous le désactivez, les données restent.",
   "server.settings.agentDefaultsTitle": "Valeurs par défaut des agents",
-  "server.settings.threadsCard": "Fils et fuseau horaire",
+  "server.settings.threadsCard": "Discussions et fuseau horaire",
   "server.settings.memoryTitle": "Mémoire",
   "server.settings.memoryDescription": "Choisir ce que les agents de ce serveur retiennent et apprennent.",
   "server.settings.memoriesCard": "Souvenirs",
@@ -365,16 +365,16 @@ export const messages = {
     "Les nouvelles routines utilisent ce fuseau horaire quand le message n’indique pas celui de l’expéditeur. Sur un serveur, le navigateur l’utilise aussi après le prochain redémarrage.",
   "server.settings.timezoneAutomatic": "Automatique ({zone})",
   "server.settings.timezoneLoadFailed": "Impossible de charger le fuseau horaire du serveur.",
-  "server.settings.turnLimit": "Fils en même temps",
+  "server.settings.turnLimit": "Discussions en même temps",
   "server.settings.turnLimitDescription":
-    "Le nombre de fils d’agents qui peuvent s’exécuter en même temps sur ce serveur. Plus de fils utilisent plus de mémoire.",
+    "Le nombre de discussions d’agents qui peuvent s’exécuter en même temps sur ce serveur. Plus de discussions utilisent plus de mémoire.",
   "server.settings.turnLimitAutomatic": "Automatique ({count})",
   "server.settings.turnLimitAutomaticUnlimited": "Automatique (sans limite)",
   "server.settings.turnLimitUnlimited": "Sans limite",
-  "server.settings.turnLimitsLoadFailed": "Impossible de charger les limites de fils de ce serveur.",
-  "server.settings.agentTaskLimit": "Fils en parallèle par agent",
+  "server.settings.turnLimitsLoadFailed": "Impossible de charger les limites de discussions de ce serveur.",
+  "server.settings.agentTaskLimit": "Discussions en parallèle par agent",
   "server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de discussions que chaque agent sans limite propre peut exécuter en même temps.",
   "server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "server.settings.threadAutoArchiveIdle": "Fermer les discussions après",
   "server.settings.threadAutoArchiveIdleDescription":
@@ -383,8 +383,9 @@ export const messages = {
   "server.settings.threadAutoArchiveIdleDays": { one: "{count} jour", other: "{count} jours" },
   "server.settings.threadAutoArchivePullRequests": "Clore à la fusion des pull requests",
   "server.settings.threadAutoArchivePullRequestsDescription":
-    "Clôt un fil inactif quand chaque pull request GitHub qu'il lie est fusionnée ou fermée. Le serveur utilise sa connexion GitHub, la commande gh ou les dépôts publics.",
-  "server.settings.threadAutoArchiveLoadFailed": "Impossible de charger le réglage de clôture des fils de ce serveur.",
+    "Clôt une discussion inactive quand chaque pull request GitHub qu'elle lie est fusionnée ou fermée. Le serveur utilise sa connexion GitHub, la commande gh ou les dépôts publics.",
+  "server.settings.threadAutoArchiveLoadFailed":
+    "Impossible de charger le réglage de clôture des discussions de ce serveur.",
   "server.settings.memoryLimit": "Souvenirs par agent",
   "server.settings.memoryLimitDescription": "Nombre de souvenirs que chaque agent de ce serveur peut conserver.",
   "server.settings.memoryLimitLoadFailed": "Impossible de charger la limite de souvenirs de ce serveur.",

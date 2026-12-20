@@ -808,7 +808,7 @@ export const messages = {
   "settings.transfer.part.settings": "Ajustes del servidor",
   "settings.transfer.part.chats": "Historial de chats",
   "settings.transfer.part.chatsDescription":
-    "Los chats y los hilos laterales con sus archivos, y el historial de ejecuciones de las rutinas. Los agentes continúan estos chats con su contexto.",
+    "Los chats con sus archivos, y el historial de ejecuciones de las rutinas. Los agentes continúan estos chats con su contexto.",
   "settings.transfer.part.channels": "Mensajes de canales",
   "settings.transfer.part.channelsDescription":
     "Los mensajes de los canales en los que están los agentes exportados, con sus archivos y el historial de ejecuciones de las rutinas de los canales.",

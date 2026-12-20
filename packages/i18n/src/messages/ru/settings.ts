@@ -803,7 +803,7 @@ export const messages = {
   "settings.transfer.part.settings": "Настройки сервера",
   "settings.transfer.part.chats": "История чатов",
   "settings.transfer.part.chatsDescription":
-    "Чаты и боковые ветки с их файлами, а также история запусков регулярных задач. Агенты продолжат эти чаты с их контекстом.",
+    "Чаты с их файлами, а также история запусков регулярных задач. Агенты продолжат эти чаты с их контекстом.",
   "settings.transfer.part.channels": "Сообщения каналов",
   "settings.transfer.part.channelsDescription":
     "Сообщения каналов, в которых состоят экспортируемые агенты, с их файлами и историей запусков регулярных задач каналов.",

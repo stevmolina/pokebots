@@ -41,7 +41,7 @@ export const messages = defineMessages("island", {
   "island.action.collapse": "Collapse {label}",
   "island.failure.fallback": "The task stopped before it could finish.",
   "island.failure.title": "Task failed",
-  "island.failure.detail": "The task stopped before it could finish. Open the conversation to try again.",
+  "island.failure.detail": "The task stopped before it could finish. Open the chat to try again.",
   "island.takeover.fallback": "Complete the browser step so the agent can continue.",
   "island.takeover.title": "Browser step needs you",
   "island.takeover.detail": "Complete the sign-in, verification, or consent in the browser.",

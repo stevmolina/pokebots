@@ -390,9 +390,9 @@ export const messages = {
   "routine.settings.missedPolicy": "Если Pokebots был закрыт в запланированное время",
   "routine.settings.missedPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy.runOnce": "Запустить один раз при открытии Pokebots",
-  "routine.settings.runInThread": "Запускать в отдельной ветке",
+  "routine.settings.runInThread": "Запускать в отдельном чате",
   "routine.settings.runInSaveFailed":
-    "Регулярная задача сохранена, но настройка отдельной ветки — нет. Повторите попытку.",
+    "Регулярная задача сохранена, но настройка отдельного чата — нет. Повторите попытку.",
   "routine.settings.resultDestination": "Отправлять ответы в",
   "routine.settings.resultDestination.none": "Только этот чат",
   "routine.settings.resultDestination.place": "{connection} · {place}",

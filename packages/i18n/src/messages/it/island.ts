@@ -41,7 +41,7 @@ export const messages = {
   "island.action.collapse": "Comprimi {label}",
   "island.failure.fallback": "L'attività si è interrotta prima di finire.",
   "island.failure.title": "Attività non riuscita",
-  "island.failure.detail": "L'attività si è interrotta prima di finire. Apri la conversazione per riprovare.",
+  "island.failure.detail": "L'attività si è interrotta prima di finire. Apri la chat per riprovare.",
   "island.takeover.fallback": "Completa il passaggio nel browser per permettere all'agente di continuare.",
   "island.takeover.title": "Serve il tuo intervento nel browser",
   "island.takeover.detail": "Completa l'accesso, la verifica o il consenso nel browser.",

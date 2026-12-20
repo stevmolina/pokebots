@@ -35,7 +35,7 @@ export const messages = {
   "mobile.app.route.workflow": "תהליך עבודה",
   "mobile.app.route.workflowRun": "הרצה",
   "mobile.app.route.routine": "שגרה",
-  "mobile.app.route.threads": "שרשורים",
+  "mobile.app.route.threads": "צ'אטים",
   "mobile.app.route.usage": "שימוש",
   "mobile.app.route.remoteDesktop": "שליטה במחשב",
   "mobile.app.route.marketplace": "חנות",

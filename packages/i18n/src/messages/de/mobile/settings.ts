@@ -222,9 +222,9 @@ export const messages = {
     "Zeigt den Anfang einer Antwort, eine Frage oder die zu genehmigende Aktion. Apple und der Pokebots-Kontodienst können sie nicht lesen.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Zeigt den Anfang einer Antwort, eine Frage oder die zu genehmigende Aktion. Google und der Pokebots-Kontodienst können sie nicht lesen.",
-  "mobile.settings.notifications.threadReplies": "Antworten in Threads",
+  "mobile.settings.notifications.threadReplies": "Antworten in Chats",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Antworten in Threads melden, wenn ein Agent in einem Thread fertig ist oder mit einem Fehler anhält. Ohne sie meldet sich ein Thread weiter, wenn er deine Eingabe oder eine Genehmigung braucht.",
+    "Antworten in Chats melden, wenn ein Agent in einem Chat fertig ist oder mit einem Fehler anhält. Ohne sie meldet sich ein Chat weiter, wenn er deine Eingabe oder eine Genehmigung braucht.",
   "mobile.settings.notifications.sound": "Ton",
   "mobile.settings.notifications.playSound": "Ton abspielen",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -295,14 +295,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Wischen nach links im Agent-Chat",
   "mobile.settings.conversations.swipeRight": "Wischen nach rechts im Agent-Chat",
   "mobile.settings.conversations.swipeQuestion": "Nebenfrage",
-  "mobile.settings.conversations.swipeThreads": "Threads",
+  "mobile.settings.conversations.swipeThreads": "Chats",
   "mobile.settings.conversations.swipeBrowser": "Browser",
   "mobile.settings.conversations.swipeOff": "Aus",
   "mobile.settings.conversations.swipeFooter":
     "Ein Wischen weg von Zurück im Chat eines Agenten öffnet dies. Dasselbe Wischen auf einer Nachricht zeigt die Uhrzeiten der Nachrichten.",
   "mobile.settings.conversations.pullInfo": "Nach oben ziehen für Info",
   "mobile.settings.conversations.pullInfoFooter":
-    "Ziehe in einem Chat, Kanal oder Thread über die letzte Nachricht hinaus nach oben und lass los, um die Info zu öffnen.",
+    "Ziehe in einem Chat oder Kanal über die letzte Nachricht hinaus nach oben und lass los, um die Info zu öffnen.",
   "mobile.settings.conversations.fullQualityPhotos": "Fotos in voller Qualität senden",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Wenn dies aus ist, sendet die App eine kleinere Kopie jedes Fotos, bis zu 2048 Pixel an der langen Seite. Sie kommt bei einer langsamen Verbindung schneller an. Schalte dies ein, um das Originalfoto zu senden.",

@@ -222,9 +222,9 @@ export const messages = {
     "Muestra el inicio de una respuesta, una pregunta o la acción que hay que aprobar. Apple y el servicio de cuentas de Pokebots no pueden leerlo.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Muestra el inicio de una respuesta, una pregunta o la acción que hay que aprobar. Google y el servicio de cuentas de Pokebots no pueden leerlo.",
-  "mobile.settings.notifications.threadReplies": "Respuestas en hilos",
+  "mobile.settings.notifications.threadReplies": "Respuestas en chats",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Las respuestas en hilos te avisan cuando un agente termina o se detiene con un error en un hilo. Sin ellas, un hilo te sigue avisando cuando necesita tu respuesta o una aprobación.",
+    "Las respuestas en chats te avisan cuando un agente termina o se detiene con un error en un chat. Sin ellas, un chat te sigue avisando cuando necesita tu respuesta o una aprobación.",
   "mobile.settings.notifications.sound": "Sonido",
   "mobile.settings.notifications.playSound": "Reproducir sonido",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -294,14 +294,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Deslizar a la izquierda en un chat",
   "mobile.settings.conversations.swipeRight": "Deslizar a la derecha en un chat",
   "mobile.settings.conversations.swipeQuestion": "Pregunta aparte",
-  "mobile.settings.conversations.swipeThreads": "Hilos",
+  "mobile.settings.conversations.swipeThreads": "Chats",
   "mobile.settings.conversations.swipeBrowser": "Navegador",
   "mobile.settings.conversations.swipeOff": "Desactivado",
   "mobile.settings.conversations.swipeFooter":
     "Deslizar en sentido contrario a Atrás en el chat de un agente abre esto. El mismo gesto sobre un mensaje muestra la hora de los mensajes.",
   "mobile.settings.conversations.pullInfo": "Deslizar arriba para ver info",
   "mobile.settings.conversations.pullInfoFooter":
-    "Desliza hacia arriba más allá del último mensaje en un chat, canal o hilo y suelta para abrir su información.",
+    "Desliza hacia arriba más allá del último mensaje en un chat o canal y suelta para abrir su información.",
   "mobile.settings.conversations.fullQualityPhotos": "Enviar fotos en calidad completa",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Si está desactivado, la app envía una copia más pequeña de cada foto, de hasta 2048 píxeles en el lado largo. Llega antes con una conexión lenta. Actívalo para enviar la foto original.",

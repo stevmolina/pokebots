@@ -228,9 +228,9 @@ export const messages = {
     "تعرض بداية الرد، أو السؤال، أو الإجراء المطلوب الموافقة عليه. لا تستطيع Apple ولا خدمة حساب Pokebots قراءتها.",
   "mobile.settings.notifications.previewFooterAndroid":
     "تعرض بداية الرد، أو السؤال، أو الإجراء المطلوب الموافقة عليه. لا تستطيع Google ولا خدمة حساب Pokebots قراءتها.",
-  "mobile.settings.notifications.threadReplies": "ردود السلاسل",
+  "mobile.settings.notifications.threadReplies": "ردود الدردشات",
   "mobile.settings.notifications.threadRepliesFooter":
-    "ردود السلاسل تُعلمك عندما ينتهي وكيل أو يتوقف بسبب خطأ في سلسلة. من دونها، تبقى السلسلة تُعلمك عندما تحتاج إلى إدخالك أو موافقتك.",
+    "ردود الدردشات تُعلمك عندما ينتهي وكيل أو يتوقف بسبب خطأ في دردشة. من دونها، تبقى الدردشة تُعلمك عندما تحتاج إلى إدخالك أو موافقتك.",
   "mobile.settings.notifications.sound": "الصوت",
   "mobile.settings.notifications.playSound": "تشغيل الصوت",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -298,14 +298,13 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "السحب لليسار في محادثة وكيل",
   "mobile.settings.conversations.swipeRight": "السحب لليمين في محادثة وكيل",
   "mobile.settings.conversations.swipeQuestion": "سؤال جانبي",
-  "mobile.settings.conversations.swipeThreads": "السلاسل",
+  "mobile.settings.conversations.swipeThreads": "الدردشات",
   "mobile.settings.conversations.swipeBrowser": "المتصفح",
   "mobile.settings.conversations.swipeOff": "إيقاف",
   "mobile.settings.conversations.swipeFooter":
     "السحب عكس اتجاه الرجوع في محادثة وكيل يفتح هذا. السحب نفسه على رسالة يعرض أوقات الرسائل.",
   "mobile.settings.conversations.pullInfo": "السحب لأعلى للمعلومات",
-  "mobile.settings.conversations.pullInfoFooter":
-    "اسحب لأعلى بعد آخر رسالة في محادثة أو قناة أو سلسلة ثم أفلت لفتح معلوماتها.",
+  "mobile.settings.conversations.pullInfoFooter": "اسحب لأعلى بعد آخر رسالة في دردشة أو قناة ثم أفلت لفتح معلوماتها.",
   "mobile.settings.conversations.fullQualityPhotos": "إرسال الصور بالجودة الكاملة",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "عند إيقاف هذا الخيار، يرسل التطبيق نسخة أصغر من كل صورة، حتى 2048 بكسل في الضلع الأطول. تصل أسرع على اتصال بطيء. فعّل هذا الخيار لإرسال الصورة الأصلية.",

@@ -805,7 +805,7 @@ export const messages = {
   "settings.transfer.part.settings": "Ustawienia serwera",
   "settings.transfer.part.chats": "Historia czatów",
   "settings.transfer.part.chatsDescription":
-    "Czaty i wątki boczne wraz z ich plikami oraz historia uruchomień rutyn. Agenci kontynuują te czaty z ich kontekstem.",
+    "Czaty wraz z ich plikami oraz historia uruchomień rutyn. Agenci kontynuują te czaty z ich kontekstem.",
   "settings.transfer.part.channels": "Wiadomości kanałów",
   "settings.transfer.part.channelsDescription":
     "Wiadomości z kanałów, w których są eksportowani agenci, wraz z ich plikami i historią uruchomień rutyn kanałów.",

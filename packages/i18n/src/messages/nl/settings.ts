@@ -772,7 +772,7 @@ export const messages = {
   "settings.transfer.part.settings": "Serverinstellingen",
   "settings.transfer.part.chats": "Chatgeschiedenis",
   "settings.transfer.part.chatsDescription":
-    "De chats en zijthreads met hun bestanden, en de rungeschiedenis van de routines. De agents zetten deze chats voort met hun context.",
+    "De chats met hun bestanden, en de rungeschiedenis van de routines. De agents zetten deze chats voort met hun context.",
   "settings.transfer.part.channels": "Kanaalberichten",
   "settings.transfer.part.channelsDescription":
     "De berichten van de kanalen waarin de geëxporteerde agents zitten, met hun bestanden en de rungeschiedenis van de kanaalroutines.",

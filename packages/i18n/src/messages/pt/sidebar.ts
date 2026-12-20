@@ -122,7 +122,7 @@ export const messages = {
   "sidebar.agentMenu.restore": "Restaurar",
   "sidebar.agentMenu.restoreTo": "Restaurar em {section}",
   "sidebar.agentMenu.openWindow": "Abrir em nova janela",
-  "sidebar.agentMenu.newThread": "Novo tópico",
+  "sidebar.agentMenu.newThread": "Novo chat",
   "sidebar.agentMenu.inWindow": "Aberto em uma janela própria",
   "sidebar.threads.more": { one: "Mostrar mais {count}", other: "Mostrar mais {count}" },
   "sidebar.channelMenu.label": "Ações do canal",
@@ -135,10 +135,10 @@ export const messages = {
   "sidebar.people.online": "Online agora",
   "sidebar.people.offline": "Offline",
   "sidebar.people.unread": { one: "{count} mensagem direta não lida", other: "{count} mensagens diretas não lidas" },
-  "sidebar.state.working": "Pensando",
+  "sidebar.state.working": "Trabalhando",
   "sidebar.state.responded": "Respondeu",
   "sidebar.state.unread": { one: "{count} nova resposta", other: "{count} novas respostas" },
-  "sidebar.state.unreadThreads": "Novas respostas em tópicos",
+  "sidebar.state.unreadThreads": "Novas respostas em chats",
   "sidebar.state.waitingQuestion": "Aguardando sua resposta",
   "sidebar.state.waitingApproval": "Aguardando sua aprovação",
   "sidebar.state.waitingTakeover": "Aguardando você no navegador",
@@ -183,7 +183,7 @@ export const messages = {
   "sidebar.delete.pending": "Excluindo…",
   "sidebar.delete.title": "Excluir {name}?",
   "sidebar.delete.agentDescription":
-    "Isso remove do aplicativo o agente e sua conversa no Pokebots. A fila, as memórias, as rotinas e o espaço de trabalho são excluídos. O histórico armazenado separadamente pelo provedor de CLI conectado não é excluído.",
+    "Isso remove do aplicativo o agente e seus chats no Pokebots. A fila, as memórias, as rotinas e o espaço de trabalho são excluídos. O histórico armazenado separadamente pelo provedor de CLI conectado não é excluído.",
   "sidebar.delete.channelDescription":
     "Isso para o canal. O histórico continua em Canais excluídos, somente para visualização. Você pode restaurá-lo de lá. Os agentes membros são mantidos.",
   "sidebar.delete.sectionDescription":

@@ -41,7 +41,7 @@ export const messages = {
   "island.action.collapse": "{label} 접기",
   "island.failure.fallback": "작업이 끝나기 전에 중단됐어요.",
   "island.failure.title": "작업 실패",
-  "island.failure.detail": "작업이 끝나기 전에 중단됐어요. 대화를 열어 다시 시도해 주세요.",
+  "island.failure.detail": "작업이 끝나기 전에 중단됐어요. 채팅을 열어 다시 시도해 주세요.",
   "island.takeover.fallback": "에이전트가 계속할 수 있도록 브라우저 단계를 마무리해 주세요.",
   "island.takeover.title": "브라우저 단계에 도움이 필요해요",
   "island.takeover.detail": "브라우저에서 로그인, 인증 또는 동의를 마무리해 주세요.",

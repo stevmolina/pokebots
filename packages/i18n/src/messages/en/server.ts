@@ -384,7 +384,7 @@ export const messages = defineMessages("server", {
   "server.settings.experimentalCrmDescription":
     "Show the CRM page to owners and admins, let agents read the CRM, and sync Stripe. When you turn it off, the data stays.",
   "server.settings.agentDefaultsTitle": "Agent defaults",
-  "server.settings.threadsCard": "Threads and timezone",
+  "server.settings.threadsCard": "Chats and timezone",
   "server.settings.memoryTitle": "Memory",
   "server.settings.memoryDescription": "Choose what agents on this server remember and learn.",
   "server.settings.memoriesCard": "Memories",
@@ -464,16 +464,16 @@ export const messages = defineMessages("server", {
     "New routines use this timezone when the message does not give the sender's timezone. On a server, the browser also uses it after the next restart.",
   "server.settings.timezoneAutomatic": "Automatic ({zone})",
   "server.settings.timezoneLoadFailed": "Could not load the server timezone.",
-  "server.settings.turnLimit": "Threads at the same time",
+  "server.settings.turnLimit": "Chats at the same time",
   "server.settings.turnLimitDescription":
-    "How many agent threads can run at the same time on this server. More threads use more memory.",
+    "How many agent chats can run at the same time on this server. More chats use more memory.",
   "server.settings.turnLimitAutomatic": "Automatic ({count})",
   "server.settings.turnLimitAutomaticUnlimited": "Automatic (no limit)",
   "server.settings.turnLimitUnlimited": "Unlimited",
-  "server.settings.turnLimitsLoadFailed": "Could not load the thread limits of this server.",
-  "server.settings.agentTaskLimit": "Parallel threads per agent",
+  "server.settings.turnLimitsLoadFailed": "Could not load the chat limits of this server.",
+  "server.settings.agentTaskLimit": "Parallel chats per agent",
   "server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many chats each agent can run at the same time when the agent has no limit of its own.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.threadAutoArchiveIdle": "Close chats after",
   "server.settings.threadAutoArchiveIdleDescription":
@@ -482,8 +482,8 @@ export const messages = defineMessages("server", {
   "server.settings.threadAutoArchiveIdleDays": { one: "{count} day", other: "{count} days" },
   "server.settings.threadAutoArchivePullRequests": "Settle when pull requests merge",
   "server.settings.threadAutoArchivePullRequestsDescription":
-    "Settle an idle thread when every GitHub pull request that it links is merged or closed. The server uses its GitHub connection, the gh command, or public repositories.",
-  "server.settings.threadAutoArchiveLoadFailed": "Could not load the thread settle setting of this server.",
+    "Settle an idle chat when every GitHub pull request that it links is merged or closed. The server uses its GitHub connection, the gh command, or public repositories.",
+  "server.settings.threadAutoArchiveLoadFailed": "Could not load the chat settle setting of this server.",
   "server.settings.memoryLimit": "Memories per agent",
   "server.settings.memoryLimitDescription": "How many memories each agent on this server can keep.",
   "server.settings.memoryLimitLoadFailed": "Could not load the memory limit of this server.",

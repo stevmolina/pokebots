@@ -55,7 +55,7 @@ export const messages = {
   "island.action.collapse": "طي {label}",
   "island.failure.fallback": "توقفت المهمة قبل أن تكتمل.",
   "island.failure.title": "فشلت المهمة",
-  "island.failure.detail": "توقفت المهمة قبل أن تكتمل. افتح المحادثة لإعادة المحاولة.",
+  "island.failure.detail": "توقفت المهمة قبل أن تكتمل. افتح الدردشة لإعادة المحاولة.",
   "island.takeover.fallback": "أكمل خطوة المتصفح ليتمكن الوكيل من المتابعة.",
   "island.takeover.title": "خطوة في المتصفح تحتاج إليك",
   "island.takeover.detail": "أكمل تسجيل الدخول أو التحقق أو الموافقة في المتصفح.",

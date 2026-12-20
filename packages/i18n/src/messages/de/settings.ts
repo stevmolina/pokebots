@@ -795,7 +795,7 @@ export const messages = {
   "settings.transfer.part.settings": "Servereinstellungen",
   "settings.transfer.part.chats": "Chatverlauf",
   "settings.transfer.part.chatsDescription":
-    "Die Chats und Nebenthreads mit ihren Dateien sowie der Ausführungsverlauf der Routinen. Die Agenten führen diese Chats mit ihrem Kontext fort.",
+    "Die Chats mit ihren Dateien sowie der Ausführungsverlauf der Routinen. Die Agenten führen diese Chats mit ihrem Kontext fort.",
   "settings.transfer.part.channels": "Kanalnachrichten",
   "settings.transfer.part.channelsDescription":
     "Die Nachrichten der Kanäle, in denen die exportierten Agenten sind, mit ihren Dateien und dem Ausführungsverlauf der Kanalroutinen.",

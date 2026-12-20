@@ -51,7 +51,7 @@ export const messages = {
   // The page rail and the settings page of the desktop window.
   "app.rail.label": "页面",
   "app.rail.schedule": "日程",
-  "app.rail.tasks": "任务",
+  "app.rail.tasks": "对话",
   "app.rail.workflows": "工作流",
   "app.rail.usage": "用量",
   "app.rail.library": "资料库",
@@ -126,7 +126,7 @@ export const messages = {
   "app.shortcuts.search": "搜索全部",
   "app.shortcuts.searchInBot": "在当前机器人中搜索",
   "app.shortcuts.newChat": "新对话",
-  "app.shortcuts.newInstance": "在机器人上新建实例",
+  "app.shortcuts.newAgent": "新建助手",
   "app.shortcuts.previousChat": "上一个对话",
   "app.shortcuts.nextChat": "下一个对话",
   "app.shortcuts.previousUnreadChat": "上一个未读对话",

@@ -204,9 +204,9 @@ export const messages = {
     "显示回复的开头、问题内容或待批准的操作。Apple 与 Pokebots 账号服务都无法读取。",
   "mobile.settings.notifications.previewFooterAndroid":
     "显示回复的开头、问题内容或待批准的操作。Google 与 Pokebots 账号服务都无法读取。",
-  "mobile.settings.notifications.threadReplies": "话题回复",
+  "mobile.settings.notifications.threadReplies": "对话回复",
   "mobile.settings.notifications.threadRepliesFooter":
-    "开启话题回复后，助手在话题中完成或出错停止时会通知你。关闭后，话题需要你输入或审批时仍会通知你。",
+    "开启对话回复后，助手在对话中完成或出错停止时会通知你。关闭后，对话需要你输入或审批时仍会通知你。",
   "mobile.settings.notifications.sound": "提示音",
   "mobile.settings.notifications.playSound": "播放提示音",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -272,13 +272,13 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "在助手聊天中向左滑动",
   "mobile.settings.conversations.swipeRight": "在助手聊天中向右滑动",
   "mobile.settings.conversations.swipeQuestion": "旁问",
-  "mobile.settings.conversations.swipeThreads": "话题",
+  "mobile.settings.conversations.swipeThreads": "对话",
   "mobile.settings.conversations.swipeBrowser": "浏览器",
   "mobile.settings.conversations.swipeOff": "关闭",
   "mobile.settings.conversations.swipeFooter":
     "在助手聊天中朝返回的反方向滑动会打开此项。在消息上同样滑动会显示消息的时间。",
   "mobile.settings.conversations.pullInfo": "上拉查看信息",
-  "mobile.settings.conversations.pullInfoFooter": "在聊天、频道或话题中越过最新消息继续上拉并松开，即可打开其信息。",
+  "mobile.settings.conversations.pullInfoFooter": "在对话或频道中越过最新消息继续上拉并松开，即可打开其信息。",
   "mobile.settings.conversations.fullQualityPhotos": "以原始画质发送照片",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "关闭时，应用会发送每张照片的较小副本，长边最多 2048 像素，在慢速连接上更快送达。打开后发送原始照片。",

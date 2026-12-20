@@ -51,7 +51,7 @@ export const messages = defineMessages("app", {
   // The page rail and the settings page of the desktop window.
   "app.rail.label": "Pages",
   "app.rail.schedule": "Schedule",
-  "app.rail.tasks": "Tasks",
+  "app.rail.tasks": "Chats",
   "app.rail.workflows": "Workflows",
   "app.rail.usage": "Usage",
   "app.rail.library": "Library",
@@ -127,7 +127,7 @@ export const messages = defineMessages("app", {
   "app.shortcuts.search": "Search everything",
   "app.shortcuts.searchInBot": "Search in current bot",
   "app.shortcuts.newChat": "New chat",
-  "app.shortcuts.newInstance": "New instance on a bot",
+  "app.shortcuts.newAgent": "New agent",
   "app.shortcuts.previousChat": "Previous chat",
   "app.shortcuts.nextChat": "Next chat",
   "app.shortcuts.previousUnreadChat": "Previous unread chat",

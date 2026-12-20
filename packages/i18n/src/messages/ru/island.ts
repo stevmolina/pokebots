@@ -51,7 +51,7 @@ export const messages = {
   "island.action.collapse": "Свернуть: {label}",
   "island.failure.fallback": "Задача остановилась, не успев завершиться.",
   "island.failure.title": "Сбой задачи",
-  "island.failure.detail": "Задача остановилась, не успев завершиться. Откройте диалог, чтобы повторить.",
+  "island.failure.detail": "Задача остановилась, не успев завершиться. Откройте чат, чтобы повторить.",
   "island.takeover.fallback": "Выполните шаг в браузере, чтобы агент мог продолжить.",
   "island.takeover.title": "В браузере нужно ваше действие",
   "island.takeover.detail": "Выполните вход, проверку или подтвердите согласие в браузере.",

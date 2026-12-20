@@ -226,9 +226,9 @@ export const messages = {
     "Pokazuje początek odpowiedzi, pytanie albo działanie do zatwierdzenia. Apple i usługa kont Pokebots nie mogą go odczytać.",
   "mobile.settings.notifications.previewFooterAndroid":
     "Pokazuje początek odpowiedzi, pytanie albo działanie do zatwierdzenia. Google i usługa kont Pokebots nie mogą go odczytać.",
-  "mobile.settings.notifications.threadReplies": "Odpowiedzi w wątkach",
+  "mobile.settings.notifications.threadReplies": "Odpowiedzi w czatach",
   "mobile.settings.notifications.threadRepliesFooter":
-    "Odpowiedzi w wątkach powiadomią cię, gdy agent skończy albo zatrzyma się z błędem w wątku. Bez nich wątek nadal powiadomi cię, gdy będzie potrzebować twojej odpowiedzi lub zatwierdzenia.",
+    "Odpowiedzi w czatach powiadomią cię, gdy agent skończy albo zatrzyma się z błędem w czacie. Bez nich czat nadal powiadomi cię, gdy będzie potrzebować twojej odpowiedzi lub zatwierdzenia.",
   "mobile.settings.notifications.sound": "Dźwięk",
   "mobile.settings.notifications.playSound": "Odtwarzaj dźwięk",
   "mobile.settings.notifications.sound.openbot": "Pokebots",
@@ -298,14 +298,14 @@ export const messages = {
   "mobile.settings.conversations.swipeLeft": "Przesunięcie w lewo w czacie agenta",
   "mobile.settings.conversations.swipeRight": "Przesunięcie w prawo w czacie agenta",
   "mobile.settings.conversations.swipeQuestion": "Pytanie poboczne",
-  "mobile.settings.conversations.swipeThreads": "Wątki",
+  "mobile.settings.conversations.swipeThreads": "Czaty",
   "mobile.settings.conversations.swipeBrowser": "Przeglądarka",
   "mobile.settings.conversations.swipeOff": "Wyłączone",
   "mobile.settings.conversations.swipeFooter":
     "Przesunięcie w stronę przeciwną do Wstecz w czacie agenta otwiera to. To samo przesunięcie na wiadomości pokazuje godziny wiadomości.",
   "mobile.settings.conversations.pullInfo": "Pociągnięcie w górę: informacje",
   "mobile.settings.conversations.pullInfoFooter":
-    "Pociągnij w górę za ostatnią wiadomość w czacie, kanale lub wątku i puść, aby otworzyć informacje.",
+    "Pociągnij w górę za ostatnią wiadomość w czacie lub kanale i puść, aby otworzyć informacje.",
   "mobile.settings.conversations.fullQualityPhotos": "Wysyłaj zdjęcia w pełnej jakości",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Gdy to jest wyłączone, aplikacja wysyła mniejszą kopię każdego zdjęcia, do 2048 pikseli na dłuższym boku. Dociera szybciej przy wolnym połączeniu. Włącz, aby wysyłać oryginalne zdjęcie.",

@@ -759,7 +759,7 @@ export const messages = {
   "settings.transfer.part.settings": "서버 설정",
   "settings.transfer.part.chats": "채팅 기록",
   "settings.transfer.part.chatsDescription":
-    "채팅과 사이드 스레드, 그 파일, 그리고 루틴의 실행 기록이에요. 에이전트가 맥락을 유지한 채 이 채팅을 이어가요.",
+    "채팅과 다른 채팅, 그 파일, 그리고 루틴의 실행 기록이에요. 에이전트가 맥락을 유지한 채 이 채팅을 이어가요.",
   "settings.transfer.part.channels": "채널 메시지",
   "settings.transfer.part.channelsDescription":
     "내보내는 에이전트가 속한 채널의 메시지와 그 파일, 채널 루틴의 실행 기록이에요.",
