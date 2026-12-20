@@ -1,14 +1,12 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
-import {
-  type SidebarUpdateItem,
-  type SidebarUpdateState,
-  SidebarUpdates,
-} from "@pokebots/ui/features/updates/SidebarUpdates";
+import { toast } from "@pokebots/ui";
+import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { useText } from "@pokebots/ui/text";
 import { createMemo } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
+import { beam } from "../../theme-sweep";
 import { remoteUpdateServer } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateRows, showServerUpdate } from "../servers/server-update-flow";
@@ -18,7 +16,7 @@ import { useUpdates } from "./updates-context";
 const UPDATE_FAILED_TOAST_ID = "app-update-action-failed";
 
 /** The row state of this app's updater. Null: nothing to show for the app (no updater, or none waits). */
-function appState(status: UpdateStatus): SidebarUpdateState | null {
+function appState(status: UpdateStatus) {
   switch (status.phase) {
     case "available":
       return "available";
@@ -61,7 +59,16 @@ export function SidebarUpdatesRow() {
     }
   };
 
-  async function runAppAction(): Promise<void> {
+  async function runAppAction(button: HTMLButtonElement): Promise<void> {
+    toast.dismiss(UPDATE_FAILED_TOAST_ID);
+    const phase = updates.status().phase;
+    if (phase === "ready" || phase === "available") {
+      try {
+        void beam(button, phase === "ready" ? "out" : "in");
+      } catch (cause) {
+        reportError(cause);
+      }
+    }
     try {
       await updates.runAction();
     } catch (cause) {

@@ -1128,7 +1128,7 @@ function RetryUpdates() {
 
 export const UpdatesFailed: Story = {
   args: { ...Updates.args, footer: <RetryUpdates /> },
-  decorators: Updates.decorators,
+  decorators: Updates.decorators ?? [],
 };
 
 /** A checked build waits. Restart installs it. */
@@ -1142,5 +1142,5 @@ export const UpdatesReady: Story = {
       />
     ),
   },
-  decorators: Updates.decorators,
+  decorators: Updates.decorators ?? [],
 };
