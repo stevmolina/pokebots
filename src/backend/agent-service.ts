@@ -2737,7 +2737,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   hasActiveWork(): string[] {
     const reasons: string[] = [];
     for (const [, snapshot] of this.#conversation.activeSnapshots()) {
-      if (snapshot.activeTurnId && !this.#conversation.isExecutionThread(snapshot.threadId)) {
+      // Side threads can run independently of the main chat and its delivery queue.
+      if (snapshot.activeTurnId) {
         reasons.push("agent-turn");
         break;
       }

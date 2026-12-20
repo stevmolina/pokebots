@@ -511,7 +511,10 @@ about 9 s there; without the agent `node_modules` folders it walks about 1.6 s. 
 starting container every 0.25 s (`POLL_SECONDS`).
 
 `sudo openbot-vps-update status` shows the running and the staged build, the mirror, and the last
-install and archive. `sudo openbot-vps-update install` installs the staged build from the shell. Each
+install and archive. `sudo openbot-vps-update install` checks `restart_ready` before preparation
+and again after the live copy. A busy or unreachable server leaves the build staged and returns
+exit code 75. Run the command again when the server is idle. A shell install with no newer build
+leaves the server running. An app request still completes the shutdown that the app started. Each
 install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with the seconds from the
 stop to online (`downtimeSeconds`), from the request (`fromRequestSeconds`), from the time of the
 install request file to online (`unavailableSeconds`) and of each phase. The app stops its work just
