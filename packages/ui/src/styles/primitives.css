@@ -1879,6 +1879,8 @@ html.ui-textarea-resizing {
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
   text-wrap: pretty;
+  /* A toast that lists several reports puts each on its own line. */
+  white-space: pre-line;
 }
 
 .ui-error-reference {
