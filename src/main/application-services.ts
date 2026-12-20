@@ -3465,9 +3465,18 @@ export async function createApplicationServices({
   providerRuntimes.on("ready", (runtime) => {
     if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes());
   });
-  // A deleted or renamed agent changes every scope, so no surface keeps its old answer.
+  // A deleted, created, renamed, or moved agent changes storage scopes. Turn activity ticks also
+  // emit `agents-changed`, so only invalidate when agent identities/names/workspaces actually change.
+  let storageAgentsKey = service
+    .listAgents()
+    .map((agent) => `${agent.id}\0${agent.name}\0${agent.workspacePath}`)
+    .join("\n");
   service.on("event", (event) => {
-    if (event.type === "agents-changed") storageUsage.invalidate();
+    if (event.type !== "agents-changed") return;
+    const nextKey = event.agents.map((agent) => `${agent.id}\0${agent.name}\0${agent.workspacePath}`).join("\n");
+    if (nextKey === storageAgentsKey) return;
+    storageAgentsKey = nextKey;
+    storageUsage.invalidate();
   });
   // A grant changed on this computer must reach the phones and web clients that show it.
   approvalAutomation.subscribe(() => service.notifyAgentsChanged());
@@ -5080,7 +5089,7 @@ export async function createApplicationServices({
       write: (line) => process.stdout.write(line),
     });
   }
-  configureAttachmentProtocol({ mailbox, agents: service, remoteServers });
+  configureAttachmentProtocol({ mailbox, agents: service, remoteServers, attachmentPreviews });
   configureServerLogoProtocols({ teamStore, remoteServers });
   // After the servers: the view it opens belongs to one of them, and it has to stop before they do.
   const browserView = new BrowserViewClient({

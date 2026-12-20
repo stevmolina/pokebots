@@ -121,7 +121,7 @@ describe("AttachmentCards inline HTML auto-preview", () => {
     expect(screen.getByRole("button", { name: "Preview archive.html" })).toBeInTheDocument();
   });
 
-  it("uses ?preview=1 thumbnail URL for remote raster images while preserving GIFs and local files", () => {
+  it("uses ?preview=1 thumbnail URL for remote and local raster images while preserving GIFs", () => {
     const remotePng: AttachmentSummary = {
       id: "att-remote-png",
       name: "mockup.png",
@@ -158,7 +158,7 @@ describe("AttachmentCards inline HTML auto-preview", () => {
     expect(imgs).toEqual([
       "openbot-remote-attachment://srv-1/att-remote-png?preview=1",
       "openbot-remote-attachment://srv-1/att-remote-gif",
-      "openbot-attachment://file/att-local-png",
+      "openbot-attachment://file/att-local-png?preview=1",
     ]);
   });
 });

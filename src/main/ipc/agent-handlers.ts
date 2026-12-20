@@ -1500,21 +1500,48 @@ export function agentIpcHandlers({
           const withRuntime = remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY);
           return runCauseEffect(
             Effect.gen(function* () {
-              let snapshot = yield* remoteServers.request(
-                serverId,
-                AGENT_TASKS_ROUTES.list,
-                decodeRemoteAgentTasks,
-                init,
+              // All five read-only queries take `{ agentId }` and do not depend on each other;
+              // running them concurrently turns a 5-RTT serial waterfall into 1 RTT.
+              const [initialSnapshot, links, requests, runtimes, queues] = yield* Effect.all(
+                [
+                  remoteServers.request(serverId, AGENT_TASKS_ROUTES.list, decodeRemoteAgentTasks, init),
+                  branched
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_BRANCHES_ROUTES.list,
+                        decodeRemoteAgentThreadBranches,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                  requested
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_REQUESTS_ROUTES.list,
+                        decodeRemoteAgentThreadRequests,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                  withRuntime
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_RUNTIME_ROUTES.list,
+                        decodeRemoteAgentThreadRuntimes,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                  queued
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_QUEUE_ROUTES.list,
+                        decodeRemoteAgentThreadQueues,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
               );
-              if (branched) {
-                const links = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_BRANCHES_ROUTES.list,
-                  decodeRemoteAgentThreadBranches,
-                  init,
-                );
-                snapshot = withAgentThreadBranches(snapshot, links.branches);
-              }
+              let snapshot = initialSnapshot;
+              if (links) snapshot = withAgentThreadBranches(snapshot, links.branches);
               if (
                 remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY) &&
                 snapshot.tasks.some((task) => task.activeTurnId && task.origin === "agent")
@@ -1524,32 +1551,10 @@ export function agentIpcHandlers({
                   yield* remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init),
                 );
               }
-              if (requested) {
-                const requests = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_REQUESTS_ROUTES.list,
-                  decodeRemoteAgentThreadRequests,
-                  init,
-                );
-                snapshot = withAgentThreadRequests(snapshot, requests);
-              }
+              if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
               // A thread that picked its own model shows it; one that follows its agent shows none.
-              if (withRuntime) {
-                const runtimes = yield* remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_RUNTIME_ROUTES.list,
-                  decodeRemoteAgentThreadRuntimes,
-                  init,
-                );
-                snapshot = withAgentThreadRuntimes(snapshot, runtimes);
-              }
-              if (!queued) return snapshot;
-              const queues = yield* remoteServers.request(
-                serverId,
-                AGENT_THREAD_QUEUE_ROUTES.list,
-                decodeRemoteAgentThreadQueues,
-                init,
-              );
+              if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
+              if (!queues) return snapshot;
               return withAgentThreadQueues(snapshot, queues);
             }),
           );

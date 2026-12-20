@@ -1,5 +1,6 @@
 import { createEffect } from "solid-js";
 import { documentColorScheme } from "../../document-color-scheme";
+import { documentFocused } from "../../document-focus";
 import { REDUCED_MOTION_QUERY } from "../../utils";
 import { CHAT_BACKDROP_BASE, type ChatBackdropScene, paintChatBackdrop } from "./chat-backdrop";
 
@@ -19,8 +20,8 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
   let host: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
   createEffect(
-    () => ({ scene: props.scene, dark: documentColorScheme() === "dark" }),
-    ({ scene, dark }) => {
+    () => ({ scene: props.scene, dark: documentColorScheme() === "dark", focused: documentFocused() }),
+    ({ scene, dark, focused }) => {
       const box = host;
       const context = canvas?.getContext("2d");
       if (!box || !canvas || !context) return;
@@ -47,7 +48,7 @@ export function ChatBackdrop(props: { scene: ChatBackdropScene }) {
         schedule();
       };
       function schedule(): void {
-        if (request !== 0 || !visible || reducedMotion.matches) return;
+        if (request !== 0 || !visible || !focused || document.hidden || reducedMotion.matches) return;
         request = window.requestAnimationFrame(tick);
       }
       const resize = () => {

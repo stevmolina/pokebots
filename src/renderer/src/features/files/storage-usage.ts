@@ -11,7 +11,7 @@ import { classifyFailure } from "@pokebots/telemetry";
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { StoredFileAction, StoredFileRow } from "@pokebots/ui/features/files/files-view";
 import { currentText } from "@pokebots/ui/text";
-import { type Accessor, createEffect, createSignal, createStore, untrack } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentProfile } from "../../app-message-projection";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
@@ -150,8 +150,10 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
   }
 
   // A new target never shows the numbers of the previous one, even for the length of a scan.
+  // Memoize the key so Solid 2.0 `createEffect` does not re-run on equal keys when parent props update.
+  const activeTargetKey = createMemo(() => targetKey(target()));
   createEffect(
-    () => targetKey(target()),
+    () => activeTargetKey(),
     () => {
       setState((draft) => {
         draft.usage = null;

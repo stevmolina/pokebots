@@ -3,7 +3,11 @@ import { EventEmitter } from "node:events";
 import { inflateRaw } from "node:zlib";
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
-import { COMPACT_RPC_CAPABILITY, compressedRpcResult } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import {
+  COMPACT_RPC_CAPABILITY,
+  COMPACT_RPC_UNKNOWN_KEY_CODE,
+  compressedRpcResult,
+} from "@pokebots/contracts/team-protocol/compact-rpc-v1";
 import {
   decodeTeamProtocolSupportExpanded,
   teamCapabilitiesForProtocol,
@@ -56,6 +60,10 @@ import type {
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 
 const slowCallLogger = createOpenBotLogger("slow-call");
+
+function capabilityListKey(protocol: number | undefined): string {
+  return `p${protocol ?? 0}`;
+}
 
 interface ExchangeResponseMeta {
   result: TeamProtocolV2Json;
@@ -205,6 +213,8 @@ interface ActiveHost {
   expiresAt: number;
   principalId: string;
   connected: boolean;
+  /** compact-rpc-v1: `auth-complete` was sent and RPCs are pipelined while `auth-confirmed` is still in flight. */
+  awaitingConfirmation: boolean;
   connecting: Deferred.Deferred<void, RemoteWorkflowError> | null;
   cancelled: boolean;
   /** Closed by `stop` with its session kept for the next run, so nothing may end that session. */
@@ -257,10 +267,21 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   readonly #operations = new Set<Deferred.Deferred<void>>();
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #hostProtocols = new Map<string, number>();
+  /** Last negotiated protocol per host, remembered across reconnects to skip the bootstrap compatibility RTT. */
+  readonly #rememberedProtocols = new Map<string, number>();
+  /** Hosts known to support `compact-rpc-v1`, remembered across reconnects to pipeline `auth-complete`. */
+  readonly #knownCompactRpc = new Set<string>();
   /** What each host advertises. A request names only what both ends know, within the host limit. */
   readonly #hostCapabilities = new Map<string, readonly string[]>();
+  /** `compact-rpc-v1`: `${channel}:${capabilitiesKey}` keys already sent in full on the active connection. */
+  readonly #sentCapabilityKeys = new Map<string, Set<string>>();
   /** Peers with an open secondary `rpc-bulk` channel (orthogonal to peer readiness). */
   readonly #rpcBulkPeers = new Set<string>();
+  /** Coalesced event-ack state per host so high-rate streaming events do not fire an ack per frame. */
+  readonly #eventAckPending = new Map<
+    string,
+    { sequence: number; count: number; timer: ReturnType<typeof setTimeout> | null }
+  >();
   readonly #active = new Map<string, ActiveHost>();
   // A failed attempt used to end its session, so each retry against an offline host was a create, a
   // ticket and an end: three Worker requests and a Signal webhook. Only `disconnect` ends it now.
@@ -691,10 +712,16 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         const binary = binaryBody(init.body);
         const sideRoute = teamSideRouteCodec(path);
         const knownProtocol = this.#hostProtocols.get(hostId);
+        const rememberedV10 =
+          path === "/v1/compatibility" &&
+          knownProtocol === undefined &&
+          (this.#rememberedProtocols.get(hostId) ?? 0) >= TEAM_PROTOCOL_V10;
         const capabilityProtocol =
           path !== "/v1/compatibility" || (knownProtocol !== undefined && knownProtocol >= TEAM_PROTOCOL_V10)
             ? knownProtocol
-            : undefined;
+            : rememberedV10
+              ? TEAM_PROTOCOL_V10
+              : undefined;
         const bodyTransferId = binary
           ? yield* this.#files.send(hostId, {
               name: "upload",
@@ -703,61 +730,65 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               onProgress: init.uploadProgress,
             })
           : null;
-        const requestId = crypto.randomUUID();
-        const compressResponse = this.#hostCapabilities.get(hostId)?.includes(COMPACT_RPC_CAPABILITY) === true;
-        const frame = yield* remoteDecode(() =>
-          encodeTeamProtocolV2Frame({
-            version: 2,
-            type: "request",
-            requestId,
-            operation: "http.request",
-            payload: {
-              method,
-              path,
-              body: binary
-                ? null
-                : sideRoute
-                  ? sideRoute.request(path, init.body, {
-                      channelIsolation: true,
-                      channelPicture: true,
-                      channelBrowser: true,
-                      channelBridge: true,
-                    })
-                  : encodeTeamProtocolV9WebRtcHttpRequest(method, path, init.body, {
-                      ...(init.preserveSemanticTags === undefined
-                        ? {}
-                        : { preserveSemanticTags: init.preserveSemanticTags }),
-                      ...(init.agentCreateModel === undefined ? {} : { agentCreateModel: init.agentCreateModel }),
-                    }),
-              // The first compatibility read of a connection sends the bootstrap list. A later one of
-              // protocol 10 sends the protocol 10 lists, so the host answers with its full set.
-              // Pokebots: a protocol 9 list names what both ends know, within the host limit.
-              ...teamCapabilityLists(
-                capabilityProtocol,
-                teamCapabilitiesForProtocol(capabilityProtocol, this.#hostCapabilities.get(hostId)),
-              ),
-              ...(bodyTransferId ? { bodyTransferId } : {}),
-              ...(init.contentType ? { contentType: init.contentType } : {}),
-              // compact-rpc-v1: a host that advertises it sends a large JSON body deflated. A host
-              // without it never gets the field.
-              ...(compressResponse ? { compressResponse: true } : {}),
-            },
-          }),
-        );
-        // A closed channel refuses the frame before any byte leaves, so the host did not get the
-        // request. After the computer sleeps, main can read the host as connected on a connection
-        // that the host closed. Connect again and send the same frame once. An upload stays on the
-        // connection that carried its body. Only the connection that refused the frame is marked
-        // lost: a request that fails late must not drop the connection another request just made.
-        if (!authorizing) profile = startRemoteRequest(method, path, frame);
-        const refusedBy = this.#active.get(hostId);
-        // The host sends the file before the answer that names it. A stopped request refuses the file.
-        const progress = init.fileProgress;
-        const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
-        reqStartedAt = performance.now();
-        reqBytes = Buffer.byteLength(frame, "utf8");
-        // Uploads stay on `rpc` with the file channel that already carried their body.
         const hostCapabilities = this.#hostCapabilities.get(hostId);
+        const compressResponse = hostCapabilities?.includes(COMPACT_RPC_CAPABILITY) === true;
+        const capabilitiesKey = compressResponse ? capabilityListKey(capabilityProtocol) : null;
+        const sentCapabilities = teamCapabilitiesForProtocol(capabilityProtocol, hostCapabilities);
+        const encodedBody = binary
+          ? null
+          : sideRoute
+            ? sideRoute.request(path, init.body, {
+                channelIsolation: true,
+                channelPicture: true,
+                channelBrowser: true,
+                channelBridge: true,
+              })
+            : encodeTeamProtocolV9WebRtcHttpRequest(method, path, init.body, {
+                ...(init.preserveSemanticTags === undefined ? {} : { preserveSemanticTags: init.preserveSemanticTags }),
+                ...(init.agentCreateModel === undefined ? {} : { agentCreateModel: init.agentCreateModel }),
+              });
+        const buildFrame = (
+          requestId: string,
+          rpcChannel: "rpc" | "rpc-bulk",
+          forceFullCapabilities = false,
+        ): Effect.Effect<{ frame: string; sentKey: string | null; listSent: boolean }, RemoteWorkflowError> => {
+          const sentKey = capabilitiesKey === null ? null : `${rpcChannel}:${capabilitiesKey}`;
+          const hostSent = this.#sentCapabilityKeys.get(hostId);
+          const listSent = !forceFullCapabilities && sentKey !== null && hostSent?.has(sentKey) === true;
+          return remoteDecode(() => ({
+            frame: encodeTeamProtocolV2Frame({
+              version: 2,
+              type: "request",
+              requestId,
+              operation: "http.request",
+              payload: {
+                method,
+                path,
+                body: encodedBody,
+                // compact-rpc-v1: send the full capability list once per `(channel, key)` per connection,
+                // then reference it by `capabilitiesKey` to cut ~1.2 KiB off every subsequent RPC.
+                ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
+                ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
+                ...(bodyTransferId ? { bodyTransferId } : {}),
+                ...(init.contentType ? { contentType: init.contentType } : {}),
+                // compact-rpc-v1: a host that advertises it sends a large JSON body deflated. A host
+                // without it never gets the field.
+                ...(compressResponse ? { compressResponse: true } : {}),
+              },
+            }),
+            sentKey,
+            listSent,
+          }));
+        };
+        const recordCapabilityKey = (sentKey: string | null, listSent: boolean) => {
+          if (sentKey === null || listSent) return;
+          let keys = this.#sentCapabilityKeys.get(hostId);
+          if (!keys) {
+            keys = new Set();
+            this.#sentCapabilityKeys.set(hostId, keys);
+          }
+          keys.add(sentKey);
+        };
         const rpcChannel = bodyTransferId
           ? "rpc"
           : selectRpcChannel({
@@ -767,23 +798,68 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               ...(hostCapabilities ? { hostCapabilities } : {}),
               rpcBulkOpen: this.#rpcBulkPeers.has(hostId),
             });
+        const requestId = crypto.randomUUID();
+        const initialBuilt = yield* buildFrame(requestId, rpcChannel);
+        // A closed channel refuses the frame before any byte leaves, so the host did not get the
+        // request. After the computer sleeps, main can read the host as connected on a connection
+        // that the host closed. Connect again and send the same frame once. An upload stays on the
+        // connection that carried its body. Only the connection that refused the frame is marked
+        // lost: a request that fails late must not drop the connection another request just made.
+        if (!authorizing) profile = startRemoteRequest(method, path, initialBuilt.frame);
+        const refusedBy = this.#active.get(hostId);
+        // The host sends the file before the answer that names it. A stopped request refuses the file.
+        const progress = init.fileProgress;
+        const watch = progress ? this.#files.watchIncoming(hostId, progress.size, progress.onProgress) : null;
+        reqStartedAt = performance.now();
+        reqBytes = Buffer.byteLength(initialBuilt.frame, "utf8");
         // A closed primary channel means the computer slept or the host dropped. Connect once and
-        // send the same frame again. A closed bulk channel falls back to that primary retry.
+        // send the same frame again (with full capabilities on the new connection).
         const retryOnPrimaryRpc = () =>
           Effect.gen({ self: this }, function* () {
             if (refusedBy?.connected && this.#active.get(hostId) === refusedBy) this.#onDisconnected(hostId);
             yield* this.#ensureConnected(hostId);
-            return yield* this.#exchange(hostId, requestId, frame, profile, remainingMs, undefined, "rpc");
+            const rebuilt = yield* buildFrame(requestId, "rpc", true);
+            const result = yield* this.#exchange(
+              hostId,
+              requestId,
+              rebuilt.frame,
+              profile,
+              remainingMs,
+              undefined,
+              "rpc",
+            );
+            recordCapabilityKey(rebuilt.sentKey, rebuilt.listSent);
+            return result;
           });
-        const exchange = yield* this.#exchange(
-          hostId,
-          requestId,
-          frame,
-          profile,
-          remainingMs,
-          integration || authorizing ? active : undefined,
-          rpcChannel,
-        ).pipe(
+        const runExchange = (
+          activeRequestId: string,
+          built: { frame: string; sentKey: string | null; listSent: boolean },
+          channel: "rpc" | "rpc-bulk",
+        ) =>
+          this.#exchange(
+            hostId,
+            activeRequestId,
+            built.frame,
+            profile,
+            remainingMs,
+            integration || authorizing ? active : undefined,
+            channel,
+          ).pipe(Effect.tap(() => Effect.sync(() => recordCapabilityKey(built.sentKey, built.listSent))));
+        const exchange = yield* runExchange(requestId, initialBuilt, rpcChannel).pipe(
+          Effect.catchIf(
+            (error) =>
+              initialBuilt.listSent &&
+              error.cause instanceof TeamWebRtcRequestError &&
+              error.cause.status === 409 &&
+              error.cause.code === COMPACT_RPC_UNKNOWN_KEY_CODE,
+            () =>
+              Effect.gen({ self: this }, function* () {
+                if (initialBuilt.sentKey !== null) this.#sentCapabilityKeys.get(hostId)?.delete(initialBuilt.sentKey);
+                const retryId = crypto.randomUUID();
+                const fullBuilt = yield* buildFrame(retryId, rpcChannel, true);
+                return yield* runExchange(retryId, fullBuilt, rpcChannel);
+              }),
+          ),
           Effect.catchIf(
             (error) =>
               rpcChannel === "rpc-bulk" &&
@@ -791,12 +867,14 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               !authorizing &&
               !bodyTransferId &&
               isClosedChannelError(error.cause),
-            () => {
-              this.#rpcBulkPeers.delete(hostId);
-              return this.#exchange(hostId, requestId, frame, profile, remainingMs, undefined, "rpc").pipe(
-                Effect.catchIf((fallbackError) => isClosedChannelError(fallbackError.cause), retryOnPrimaryRpc),
-              );
-            },
+            () =>
+              Effect.gen({ self: this }, function* () {
+                this.#rpcBulkPeers.delete(hostId);
+                const fallbackBuilt = yield* buildFrame(requestId, "rpc");
+                return yield* runExchange(requestId, fallbackBuilt, "rpc").pipe(
+                  Effect.catchIf((fallbackError) => isClosedChannelError(fallbackError.cause), retryOnPrimaryRpc),
+                );
+              }),
           ),
           Effect.catchIf(
             (error) =>
@@ -808,7 +886,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             retryOnPrimaryRpc,
           ),
           Effect.onInterrupt(() => watch?.stop ?? Effect.void),
-          Effect.onError(() => Effect.sync(() => watch?.end(null))),
+          Effect.onError(() =>
+            Effect.sync(() => {
+              if (rememberedV10) this.#rememberedProtocols.delete(hostId);
+              watch?.end(null);
+            }),
+          ),
         );
         const envelope = exchange.result;
         const serverMs =
@@ -904,8 +987,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         ) {
           const support = yield* remoteDecode(() => decodeTeamProtocolSupportExpanded(body));
           // The highest protocol of both sides: a newer host must not get lists that this app cannot make.
-          this.#hostProtocols.set(hostId, Math.min(support.protocol.maximum, LOCAL_TEAM_PROTOCOL.maximum));
+          const negotiatedProtocol = Math.min(support.protocol.maximum, LOCAL_TEAM_PROTOCOL.maximum);
+          this.#hostProtocols.set(hostId, negotiatedProtocol);
+          this.#rememberedProtocols.set(hostId, negotiatedProtocol);
           this.#hostCapabilities.set(hostId, support.capabilities);
+          if (support.capabilities.includes(COMPACT_RPC_CAPABILITY)) this.#knownCompactRpc.add(hostId);
+          else this.#knownCompactRpc.delete(hostId);
         }
         return { status: envelope.status, body, ...(file ? { file } : {}) };
       }).pipe(
@@ -1086,7 +1173,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#closes.set(hostId, (this.#closes.get(hostId) ?? 0) + 1);
     this.#hostProtocols.delete(hostId);
     this.#hostCapabilities.delete(hostId);
+    this.#sentCapabilityKeys.delete(hostId);
     this.#rpcBulkPeers.delete(hostId);
+    this.#clearEventAck(hostId);
     this.#lastAnswerAt.delete(hostId);
     this.#files.setPeerAuthenticated(hostId, false);
     const disconnected = yield* TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.result);
@@ -1208,6 +1297,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       expiresAt: current?.expiresAt ?? 0,
       principalId,
       connected: false,
+      awaitingConfirmation: false,
       connecting: null,
       cancelled: false,
       released: false,
@@ -1221,7 +1311,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#retainedSessions.delete(hostId);
     this.#hostProtocols.delete(hostId);
     this.#hostCapabilities.delete(hostId);
+    this.#sentCapabilityKeys.delete(hostId);
     this.#rpcBulkPeers.delete(hostId);
+    this.#clearEventAck(hostId);
     this.#active.set(hostId, active);
     const closes = this.#closes.get(hostId) ?? 0;
     const attemptId = this.#options.connectTrace?.begin(hostId);
@@ -1286,7 +1378,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     // The Signal socket opens while the ticket is made, at the address of the last ticket. The hello
     // with the ticket goes on it only when the ticket names the same address. A failure is ignored:
     // `bridge.connect` then opens its own socket, as before.
-    const preparedSignalUrl = this.#options.sessionCache?.signalUrl(active.principalId) ?? this.#signalUrl;
+    // Skip speculative Signal WSS pre-open while a host is already in failure backoff so offline hosts
+    // do not churn TLS sockets on every retry.
+    const preparedSignalUrl = this.#connectRetries.has(hostId)
+      ? null
+      : (this.#options.sessionCache?.signalUrl(active.principalId) ?? this.#signalUrl);
     const preparingSignal = preparedSignalUrl
       ? yield* Effect.forkChild(
           TeamClientBridge.use((bridge) => bridge.prepareSignal(hostId, preparedSignalUrl)).pipe(Effect.ignore),
@@ -1635,10 +1731,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     );
   });
 
-  #finishConnected(hostId: string, active: ActiveHost): void {
-    this.#files.setPeerAuthenticated(hostId, true);
+  #finishConnected(hostId: string, active: ActiveHost, pipelined = false): void {
+    if (!pipelined) this.#files.setPeerAuthenticated(hostId, true);
     this.#connectRetries.delete(hostId);
     active.connected = true;
+    active.awaitingConfirmation = pipelined;
     active.connecting = null;
     this.#options.connectTrace?.mark(hostId, "auth");
     this.#sendRecoverable(
@@ -1664,7 +1761,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       );
     this.#files.setPeerAuthenticated(hostId, false);
     this.#rpcBulkPeers.delete(hostId);
+    this.#sentCapabilityKeys.delete(hostId);
+    this.#clearEventAck(hostId);
     active.connected = false;
+    active.awaitingConfirmation = false;
     this.#lastEventSequence.delete(hostId);
     for (const [requestId, pending] of this.#pending) {
       if (pending.hostId !== hostId) continue;
@@ -1683,6 +1783,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
 
   readonly #onRpcBulkClosed = (hostId: string): void => {
     this.#rpcBulkPeers.delete(hostId);
+    const keys = this.#sentCapabilityKeys.get(hostId);
+    if (keys) {
+      for (const key of keys) {
+        if (key.startsWith("rpc-bulk:")) keys.delete(key);
+      }
+    }
     for (const [requestId, pending] of this.#pending) {
       if (pending.hostId !== hostId || pending.channel !== "rpc-bulk") continue;
       clearTimeout(pending.timer);
@@ -1777,6 +1883,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           }),
         ),
       );
+      // compact-rpc-v1: when this host is known to support pipelined auth, start RPC traffic right
+      // after `auth-complete` without waiting an extra RTT for `auth-confirmed`.
+      if (this.#knownCompactRpc.has(hostId) && !active.connected && this.#active.get(hostId) === active) {
+        this.#finishConnected(hostId, active, true);
+      }
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
@@ -1795,11 +1906,16 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     if (
       !active ||
       !authentication?.completed ||
-      active.connected ||
+      (active.connected && !active.awaitingConfirmation) ||
       frame.clientNonce !== authentication.clientNonce ||
       frame.hostNonce !== authentication.hostNonce
     ) {
       this.#failProtocol(hostId, "The host returned an invalid authentication confirmation.");
+      return;
+    }
+    if (active.awaitingConfirmation) {
+      active.awaitingConfirmation = false;
+      this.#files.setPeerAuthenticated(hostId, true);
       return;
     }
     this.#finishConnected(hostId, active);
@@ -1838,6 +1954,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     try {
       const frame = decodeTeamProtocolV2EventFrame(data);
       if (frame.type === "event-reset") {
+        this.#clearEventAck(hostId);
         this.#lastEventSequence.set(hostId, frame.nextSequence - 1);
         this.#sendRecoverable(
           hostId,
@@ -1889,14 +2006,47 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         this.emit("event", hostId, decoded.event);
       }
       this.#lastEventSequence.set(hostId, frame.sequence);
-      this.#sendRecoverable(
-        hostId,
-        "events",
-        encodeTeamProtocolV2Frame({ version: 2, type: "event-ack", throughSequence: frame.sequence }),
-      );
+      this.#scheduleEventAck(hostId, frame.sequence);
     } catch {
       this.#failProtocol(hostId, "The host returned an invalid event frame.");
     }
+  }
+
+  #scheduleEventAck(hostId: string, sequence: number): void {
+    let pending = this.#eventAckPending.get(hostId);
+    if (!pending) {
+      pending = { sequence, count: 1, timer: null };
+      this.#eventAckPending.set(hostId, pending);
+    } else {
+      pending.sequence = Math.max(pending.sequence, sequence);
+      pending.count += 1;
+    }
+    if (pending.count >= 32) {
+      this.#flushEventAck(hostId);
+      return;
+    }
+    if (!pending.timer) {
+      pending.timer = setTimeout(() => this.#flushEventAck(hostId), 250);
+    }
+  }
+
+  #flushEventAck(hostId: string): void {
+    const pending = this.#eventAckPending.get(hostId);
+    if (!pending) return;
+    if (pending.timer) clearTimeout(pending.timer);
+    this.#eventAckPending.delete(hostId);
+    this.#sendRecoverable(
+      hostId,
+      "events",
+      encodeTeamProtocolV2Frame({ version: 2, type: "event-ack", throughSequence: pending.sequence }),
+    );
+  }
+
+  #clearEventAck(hostId: string): void {
+    const pending = this.#eventAckPending.get(hostId);
+    if (!pending) return;
+    if (pending.timer) clearTimeout(pending.timer);
+    this.#eventAckPending.delete(hostId);
   }
 
   /** A protocol 9 host adds `skillSuggestion` for this client, which advertises skill-learning-v1. */

@@ -44,13 +44,14 @@ export interface ChatVirtualizer<TItemElement extends Element> {
   scrollToOffset: (offset: number) => void;
 }
 
-const STATIC_CHAT_LIMIT = 100;
+const STATIC_CHAT_LIMIT = 25;
 /**
  * A virtual chat draws all its rows again when it becomes static. A send adds a row and a reply can
  * remove one, so a chat near the limit would change mode at each turn: the chat stops for a moment
  * and leaves the end. It becomes static again only when it is this many rows below the limit.
  */
-const STATIC_CHAT_RETURN = 10;
+const STATIC_CHAT_RETURN = 5;
+const MAX_ITEM_SIZE_CACHE_ENTRIES = 500;
 const SCROLL_END_THRESHOLD = 80;
 /** How long the chat keeps the reader's row in place after an older page, for its rows and images to settle. */
 const OLDER_PAGE_SETTLE_MS = 2000;
@@ -240,12 +241,24 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     for (const key of stableItems.keys()) {
       if (!activeKeys.has(key)) stableItems.delete(key);
     }
+    if (virtualizer.itemSizeCache.size > MAX_ITEM_SIZE_CACHE_ENTRIES) {
+      for (const key of virtualizer.itemSizeCache.keys()) {
+        if (virtualizer.itemSizeCache.size <= MAX_ITEM_SIZE_CACHE_ENTRIES) break;
+        if (!activeKeys.has(key)) virtualizer.itemSizeCache.delete(key);
+      }
+    }
     setVirtualItems((current) =>
       current.length === nextItems.length && current.every((item, index) => item === nextItems[index])
         ? current
         : nextItems,
     );
     setTotalSize(virtualizer.getTotalSize() || count * options.estimateSize(0));
+    // SolidJS `ref` callbacks never invoke with `null` on unmount, so `@tanstack/virtual-core`'s
+    // `elementsCache` + `ResizeObserver` otherwise pin every unmounted `.virtual-chat-row` subtree
+    // forever across scrolls and agent switches (measured at 114k-567k leaked DOM nodes).
+    // Calling `measureElement(null)` after the DOM update evicts and unobserves every disconnected node.
+    virtualizer.measureElement(null);
+    queueMicrotask(() => virtualizer.measureElement(null));
   };
 
   const scheduleRefresh = (): void => {
@@ -321,6 +334,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       releaseOlderPage?.();
       if (reanchorFrame !== undefined) cancelAnimationFrame(reanchorFrame);
       endPointerGesture?.();
+      virtualizer.measureElement(null);
+      virtualizer.elementsCache.clear();
+      virtualizer.itemSizeCache.clear();
       cleanup();
     };
   });

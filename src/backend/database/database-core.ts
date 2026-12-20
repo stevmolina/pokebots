@@ -88,6 +88,9 @@ export class DatabaseCore {
           db.exec("PRAGMA foreign_keys = ON");
           db.exec("PRAGMA busy_timeout = 5000");
           db.exec("PRAGMA synchronous = NORMAL");
+          db.exec("PRAGMA cache_size = -64000");
+          db.exec("PRAGMA temp_store = MEMORY");
+          db.exec("PRAGMA mmap_size = 268435456");
           db.function(COLLAPSE_WHITESPACE_FUNCTION, { deterministic: true }, (value) =>
             typeof value === "string" ? value.replace(/\s+/gu, " ") : value,
           );

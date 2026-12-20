@@ -2443,6 +2443,7 @@ export function createConversationViewScope(props: ConversationProps) {
     () => props.browserEnabled !== false && browserPageVisible() && !props.runtime && props.server?.kind === "local",
     (shown) => (shown ? holdNativeBrowserPage() : undefined),
   );
+  let lastBrowserVisible = false;
   createEffect(
     () => ({
       agentId: props.agent?.id,
@@ -2460,9 +2461,15 @@ export function createConversationViewScope(props: ConversationProps) {
       browserWindowResizeHandler = undefined;
       if (browserBoundsFrame !== undefined) cancelAnimationFrame(browserBoundsFrame);
       browserBoundsFrame = undefined;
-      if (!browserEnabled) return;
+      if (!browserEnabled) {
+        lastBrowserVisible = false;
+        return;
+      }
       if (!visible) {
-        void conversationRuntime(props).browser.setVisible({ visible: false });
+        if (lastBrowserVisible) {
+          lastBrowserVisible = false;
+          void conversationRuntime(props).browser.setVisible({ visible: false });
+        }
         return;
       }
       browserVisibilityFrame = requestAnimationFrame(() => {
@@ -2485,6 +2492,7 @@ export function createConversationViewScope(props: ConversationProps) {
             return;
           }
           const bounds = surface.getBoundingClientRect();
+          lastBrowserVisible = true;
           void conversationRuntime(props).browser.setVisible({
             visible: true,
             target: "main",
@@ -2513,14 +2521,22 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
 
+  let lastBrowserPipOpen = false;
   createEffect(
     () => ({ agentId: props.agent?.id, open: browserPipOpen(), browserEnabled: props.browserEnabled !== false }),
     ({ open, browserEnabled }) => {
-      if (!browserEnabled) return;
-      if (!open) {
-        void conversationRuntime(props).browser.closePictureInPicture();
+      if (!browserEnabled) {
+        lastBrowserPipOpen = false;
         return;
       }
+      if (!open) {
+        if (lastBrowserPipOpen) {
+          lastBrowserPipOpen = false;
+          void conversationRuntime(props).browser.closePictureInPicture();
+        }
+        return;
+      }
+      lastBrowserPipOpen = true;
       void conversationRuntime(props)
         .browser.openPictureInPicture(untrack(browserPipBounds) ?? undefined)
         .then(saveBrowserPipBounds);

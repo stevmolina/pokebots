@@ -100,6 +100,7 @@ interface Computer {
   name: string;
   seenAt: number;
   tools: { at: number; result: ListToolsResult } | null;
+  toolsInFlight: Deferred.Deferred<ListToolsResult, RemoteComputerError> | null;
 }
 
 interface PendingCall {
@@ -258,6 +259,7 @@ export class RemoteComputerHost {
       name,
       seenAt: now,
       tools: null,
+      toolsInFlight: null,
     });
     this.#startSweep();
     this.#emit();
@@ -536,12 +538,23 @@ export class RemoteComputerHost {
     signal: AbortSignal,
   ): Effect.fn.Return<ListToolsResult, RemoteComputerError> {
     if (computer.tools && this.#now() - computer.tools.at < TOOL_LIST_TTL_MS) return computer.tools.result;
-    const value = yield* this.#call(computer, { operation: "list-tools" }, signal);
-    const parsed = ListToolsResultSchema.safeParse(value);
-    if (!parsed.success)
-      return yield* new RemoteComputerError({ cause: new Error("The computer sent a tool list that is not valid.") });
-    computer.tools = { at: this.#now(), result: parsed.data };
-    return parsed.data;
+    if (computer.toolsInFlight) return yield* Deferred.await(computer.toolsInFlight);
+    const pending = Deferred.makeUnsafe<ListToolsResult, RemoteComputerError>();
+    computer.toolsInFlight = pending;
+    return yield* Effect.gen({ self: this }, function* () {
+      const value = yield* this.#call(computer, { operation: "list-tools" }, signal);
+      const parsed = ListToolsResultSchema.safeParse(value);
+      if (!parsed.success)
+        return yield* new RemoteComputerError({ cause: new Error("The computer sent a tool list that is not valid.") });
+      computer.tools = { at: this.#now(), result: parsed.data };
+      return parsed.data;
+    }).pipe(
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (computer.toolsInFlight === pending) computer.toolsInFlight = null;
+        }).pipe(Effect.andThen(Deferred.done(pending, exit))),
+      ),
+    );
   });
 
   readonly #callTool = Effect.fn("RemoteComputerHost.callTool")(function* (

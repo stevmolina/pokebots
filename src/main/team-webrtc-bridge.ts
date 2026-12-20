@@ -345,13 +345,17 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
             contextIsolation: true,
             nodeIntegration: false,
             webSecurity: true,
+            backgroundThrottling: false,
           },
         }),
     );
     this.#window = window;
     this.#lostWindow?.destroy();
     this.#lostWindow = null;
-    yield* remoteDecode(() => window.webContents.setWindowOpenHandler(() => ({ action: "deny" })));
+    yield* remoteDecode(() => {
+      window.webContents.setBackgroundThrottling(false);
+      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    });
     yield* remoteCall(() =>
       this.#options.developmentUrl
         ? window.loadURL(new URL("team-webrtc.html", `${this.#options.developmentUrl}/`).toString())

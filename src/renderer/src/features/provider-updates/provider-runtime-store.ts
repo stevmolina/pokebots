@@ -17,7 +17,7 @@ import {
   providerUpdatesToAnnounce,
 } from "@pokebots/ui/features/provider-updates/provider-update";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
@@ -519,9 +519,11 @@ export function createProviderRuntimeStore(
   });
 
   // The first value is the connection that the read above already loads from.
+  // Memoize so Solid 2.0 `createEffect` only runs when the host connection key actually changes.
+  const memoizedHostConnection = createMemo(() => owners.hostConnection?.());
   let firstConnection = true;
   createEffect(
-    () => owners.hostConnection?.(),
+    () => memoizedHostConnection(),
     (connection) => {
       const first = firstConnection;
       firstConnection = false;

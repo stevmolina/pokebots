@@ -108,6 +108,7 @@ interface PeerState {
   /** A client hello asks Signal to wait for an offline host. Main asks for it while a hosted server starts. */
   waitForHost: boolean;
   channels: Partial<Record<"rpc" | "rpc-bulk" | "events" | "files" | "desktop", RTCDataChannel>>;
+  sendChains: Partial<Record<"rpc" | "rpc-bulk" | "events" | "files" | "desktop", Promise<void>>>;
   payloadDecoders: Partial<Record<"rpc" | "rpc-bulk" | "events" | "files" | "desktop", TeamWebRtcPayloadDecoder>>;
   /**
    * The optional `browser-egress-v1` channel. It is not one of the four channels that make the
@@ -238,6 +239,7 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         privateNetwork: command.peer === "host" && command.privateNetwork === true,
         waitForHost: command.peer === "client" && command.waitForHost === true,
         channels: {},
+        sendChains: {},
         payloadDecoders: {},
         egress: null,
         egressChain: Promise.resolve(),
@@ -273,10 +275,11 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
       else disconnectPeerConnection(state);
     } else if (command.type === "send") {
       const state = requirePeer(command.peerId);
-      const channel = command.channel ? state.channels[command.channel] : null;
-      if (channel?.readyState !== "open" || command.data === undefined)
+      const kind = command.channel;
+      const channel = kind ? state.channels[kind] : null;
+      if (!kind || channel?.readyState !== "open" || command.data === undefined)
         throw new Error(sourceText("error.remote.channelNotOpen"));
-      await sendChannelPayload(state, channel, command.data);
+      await sendChannelPayload(state, kind, channel, command.data);
     } else if (command.type === "open-egress") {
       const state = requirePeer(command.peerId);
       // Only a client opens it, and only on a connection that is up. A new connection needs a new one.
@@ -610,6 +613,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         connectionId: null,
         peerConnection: null,
         channels: {},
+        sendChains: {},
         payloadDecoders: {},
         reconnectTimer: null,
         turnRefreshTimer: null,
@@ -820,14 +824,27 @@ function createDataChannel(
   bindDataChannel(state, channel, connection.createDataChannel(label, { ordered: true }));
 }
 
+function channelBackpressureLimits(kind: "rpc" | "rpc-bulk" | "events" | "files" | "desktop"): {
+  highWater: number;
+  lowWater: number;
+} {
+  // Bulk and file transfers share one SCTP association with interactive `rpc` and `events`.
+  // Keeping their queued bytes low prevents multi-second bufferbloat on interactive calls.
+  if (kind === "files" || kind === "rpc-bulk") {
+    return { highWater: 256 * 1024, lowWater: 64 * 1024 };
+  }
+  return { highWater: 1024 * 1024, lowWater: 256 * 1024 };
+}
+
 function bindDataChannel(
   state: PeerState,
   kind: "rpc" | "events" | "files" | "desktop",
   channel: RTCDataChannel,
 ): void {
   channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = 1024 * 1024;
+  channel.bufferedAmountLowThreshold = channelBackpressureLimits(kind).lowWater;
   state.channels[kind] = channel;
+  delete state.sendChains[kind];
   state.payloadDecoders[kind]?.reset();
   const decoder = new TeamWebRtcPayloadDecoder();
   state.payloadDecoders[kind] = decoder;
@@ -904,7 +921,8 @@ function bindRpcBulkChannel(state: PeerState, channel: RTCDataChannel): void {
   const decoder = new TeamWebRtcPayloadDecoder();
   state.payloadDecoders["rpc-bulk"] = decoder;
   channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = 256 * 1024;
+  channel.bufferedAmountLowThreshold = channelBackpressureLimits("rpc-bulk").lowWater;
+  delete state.sendChains["rpc-bulk"];
   let opened = false;
   const markOpen = () => {
     if (opened || state.closed || state.channels["rpc-bulk"] !== channel) return;
@@ -973,21 +991,45 @@ function sdpFingerprint(sdp: string | undefined): string | undefined {
     .toUpperCase();
 }
 
-async function sendChannelPayload(
+function sendChannelPayload(
   state: PeerState,
+  kind: "rpc" | "rpc-bulk" | "events" | "files" | "desktop",
   channel: RTCDataChannel,
   data: string | ArrayBuffer,
 ): Promise<void> {
+  const { highWater } = channelBackpressureLimits(kind);
   const maximumMessageSize = state.peerConnection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
-  for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize)) {
-    await waitForWritableChannel(channel);
-    if (isString(frame)) channel.send(frame);
-    else channel.send(frame);
+  const frames = encodeTeamWebRtcPayload(data, maximumMessageSize);
+  const previous = state.sendChains[kind];
+  // Fast path: when nothing is queued on this channel and the buffer is below highWater, send
+  // single-frame payloads synchronously without microtask churn.
+  if (!previous && frames.length === 1 && channel.bufferedAmount <= highWater) {
+    const frame = frames[0];
+    if (frame !== undefined) {
+      if (isString(frame)) channel.send(frame);
+      else channel.send(frame);
+    }
+    return Promise.resolve();
   }
+  const run = (previous ?? Promise.resolve()).then(async () => {
+    for (const frame of frames) {
+      if (channel.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
+      if (channel.bufferedAmount > highWater) await waitForWritableChannel(channel, highWater);
+      if (channel.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
+      if (isString(frame)) channel.send(frame);
+      else channel.send(frame);
+    }
+  });
+  const settled = run.catch(() => undefined);
+  state.sendChains[kind] = settled;
+  void settled.then(() => {
+    if (state.sendChains[kind] === settled) delete state.sendChains[kind];
+  });
+  return run;
 }
 
-function waitForWritableChannel(channel: RTCDataChannel): Promise<void> {
-  if (channel.bufferedAmount <= 4 * 1024 * 1024) return Promise.resolve();
+function waitForWritableChannel(channel: RTCDataChannel, highWater = 1024 * 1024): Promise<void> {
+  if (channel.bufferedAmount <= highWater) return Promise.resolve();
   return new Promise((resolve, reject) => {
     let settled = false;
     const timer = window.setTimeout(() => {

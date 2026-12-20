@@ -27,7 +27,7 @@ import {
   type StoragePlacement,
   type StorageThread,
   storagePlacementPage,
-  storageThreadSize,
+  storageThreadSizesByGroup,
   storageThreads,
 } from "./database/storage-usage-queries";
 import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
@@ -83,6 +83,8 @@ const STORAGE_WALK_ENTRY_LIMIT = 100_000;
 const STAT_BATCH = 64;
 const LOG_FILE = /\.log(\.\d+)?$/;
 const CACHE_TTL_MS = 60_000;
+const TREE_CACHE_TTL_MS = 5 * 60_000;
+const TREE_SCAN_CONCURRENCY = 4;
 
 const yieldToEventLoop = Effect.callback<void>((resume) => {
   const pending = setImmediate(() => resume(Effect.void));
@@ -199,10 +201,33 @@ function largestFirst<T extends { bytes: number }>(rows: T[], limit: number): { 
 
 export class StorageUsageScanner {
   readonly #sources: StorageUsageSources;
+  readonly #now: () => number;
+  // Directory walks (up to 100k entries per workspace) dominate scan time; cache them independently
+  // so single file deletions do not force full workspace re-walks.
+  readonly #treeCache = new Map<string, { at: number; size: TreeSize }>();
 
-  constructor(sources: StorageUsageSources) {
+  constructor(sources: StorageUsageSources, now: () => number = Date.now) {
     this.#sources = sources;
+    this.#now = now;
   }
+
+  forgetTrees(): void {
+    this.#treeCache.clear();
+  }
+
+  #measureTreeCached = Effect.fn("StorageUsage.measureTreeCached")(function* (
+    this: StorageUsageScanner,
+    path: string,
+    force = false,
+  ): Effect.fn.Return<TreeSize, StoredStateFailure> {
+    if (!force) {
+      const cached = this.#treeCache.get(path);
+      if (cached && this.#now() - cached.at < TREE_CACHE_TTL_MS) return cached.size;
+    }
+    const size = yield* measureTree(path);
+    this.#treeCache.set(path, { at: this.#now(), size });
+    return size;
+  });
 
   scan = Effect.fn("StorageUsage.scan")(function* (
     this: StorageUsageScanner,
@@ -233,10 +258,18 @@ export class StorageUsageScanner {
     const threadById = new Map(threads.map((thread) => [thread.threadId, thread]));
     const placements = yield* this.#placements(db, threadById);
     const files = yield* this.#measureFiles(input, placements, threadById, channelFiles);
-    const threadSizes = new Map<string, { messageCount: number; bytes: number }>();
+    const threadSizes =
+      threads.length === 0
+        ? new Map<string, { messageCount: number; bytes: number }>()
+        : yield* storedSync(() =>
+            storageThreadSizesByGroup(
+              db,
+              input.scope === "agent" ? input.agentId : undefined,
+              input.scope === "conversation" ? input.conversationId : undefined,
+            ),
+          );
     for (const thread of threads) {
-      threadSizes.set(thread.threadId, yield* storedSync(() => storageThreadSize(db, thread.threadId)));
-      yield* yieldToEventLoop;
+      if (!threadSizes.has(thread.threadId)) threadSizes.set(thread.threadId, { messageCount: 0, bytes: 0 });
     }
 
     const filesByThread = new Map<string, MeasuredFile[]>();
@@ -265,7 +298,7 @@ export class StorageUsageScanner {
     let breakdown: StorageBreakdown[];
     let agentRows: AgentStorageRow[] = [];
     if (input.scope === "host") {
-      const measured = yield* this.#hostFolders(agents);
+      const measured = yield* this.#hostFolders(agents, input.force === true);
       truncated ||= !measured.complete;
       breakdown = [
         breakdownRow("workspaces", measured.workspaces),
@@ -288,7 +321,7 @@ export class StorageUsageScanner {
       agentRows = agentList.rows;
       truncated ||= agentList.cut;
     } else if (input.scope === "agent" && scopeAgent) {
-      const workspace = yield* measureTree(scopeAgent.workspacePath);
+      const workspace = yield* this.#measureTreeCached(scopeAgent.workspacePath, input.force === true);
       truncated ||= !workspace.complete;
       breakdown = [
         breakdownRow("workspaces", workspace.bytes),
@@ -468,30 +501,42 @@ export class StorageUsageScanner {
   #hostFolders = Effect.fn("StorageUsage.hostFolders")(function* (
     this: StorageUsageScanner,
     agents: readonly StorageAgent[],
+    force = false,
   ) {
     const roots = this.#sources.roots;
     let complete = true;
     const measure = (path: string) =>
-      Effect.gen(function* () {
-        const size = yield* measureTree(path);
+      Effect.gen({ self: this }, function* () {
+        const size = yield* this.#measureTreeCached(path, force);
         complete &&= size.complete;
         return size.bytes;
       });
-    // Two agents can share a workspace folder; the disk holds it once.
-    const byWorkspace = new Map<string, number>();
-    for (const path of new Set(agents.map((agent) => agent.workspacePath))) byWorkspace.set(path, yield* measure(path));
-    let caches = 0;
-    for (const path of roots.caches) caches += yield* measure(path);
+    // Two agents can share a workspace folder; the disk holds it once. Walk distinct roots with bounded concurrency.
+    const workspacePaths = [...new Set(agents.map((agent) => agent.workspacePath))];
+    const workspaceEntries = yield* Effect.forEach(
+      workspacePaths,
+      (path) => measure(path).pipe(Effect.map((bytes) => [path, bytes] as const)),
+      { concurrency: TREE_SCAN_CONCURRENCY },
+    );
+    const byWorkspace = new Map<string, number>(workspaceEntries);
+    const cacheSizes = yield* Effect.forEach(roots.caches, (path) => measure(path), {
+      concurrency: TREE_SCAN_CONCURRENCY,
+    });
+    const caches = cacheSizes.reduce((total, bytes) => total + bytes, 0);
     let logs = 0;
     for (const directory of roots.logs)
       for (const size of yield* Effect.forEach(yield* logFiles(directory), fileSize, { concurrency: "unbounded" }))
         logs += size;
+    const [downloads, runtimes] = yield* Effect.all(
+      [measure(roots.downloads), roots.runtimes ? measure(roots.runtimes) : Effect.succeed(0)],
+      { concurrency: 2 },
+    );
     return {
       byWorkspace,
       workspaces: [...byWorkspace.values()].reduce((total, bytes) => total + bytes, 0),
-      downloads: yield* measure(roots.downloads),
+      downloads,
       caches,
-      runtimes: roots.runtimes ? yield* measure(roots.runtimes) : 0,
+      runtimes,
       logs,
       complete,
     };
@@ -542,7 +587,7 @@ function scopeKey(input: GetStorageUsageInput): string {
  * drops every answer, and a scan that was running at that moment is not kept.
  */
 export class StorageUsageService {
-  readonly #scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> };
+  readonly #scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]>; forgetTrees?: () => void };
   readonly #sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles">;
   readonly #now: () => number;
   readonly #cache = new Map<string, { at: number; usage: StorageUsage }>();
@@ -552,7 +597,7 @@ export class StorageUsageService {
   #generation = 0;
 
   constructor(
-    scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> },
+    scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]>; forgetTrees?: () => void },
     sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles">,
     now: () => number = Date.now,
   ) {
@@ -610,7 +655,12 @@ export class StorageUsageService {
 
   clear(category: ClearableStorageCategory) {
     return clearStorageCategory(this.#sources.roots, category).pipe(
-      Effect.ensuring(Effect.sync(() => this.#afterRemove())),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#scanner.forgetTrees?.();
+          this.#afterRemove();
+        }),
+      ),
     );
   }
 

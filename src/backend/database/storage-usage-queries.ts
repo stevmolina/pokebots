@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { cachedStatement } from "./statement-cache";
 
 /**
  * Read-only queries for the Storage surfaces. `DatabaseSync` runs on the main thread, so every read
@@ -31,12 +32,20 @@ const STORAGE_PLACEMENT_PAGE = 500;
 
 /** Agent chats only. A channel context thread is internal: the user never sees it as a chat. */
 export function storageThreads(db: DatabaseSync, agentId?: string): StorageThread[] {
-  const agentFilter = agentId === undefined ? "" : "AND agent_id = ?";
-  const statement = db.prepare(
-    `SELECT thread_id, agent_id, title FROM projection_threads
-     WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts) ${agentFilter}
-     ORDER BY thread_id`,
-  );
+  const statement =
+    agentId === undefined
+      ? cachedStatement(
+          db,
+          `SELECT thread_id, agent_id, title FROM projection_threads
+           WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)
+           ORDER BY thread_id`,
+        )
+      : cachedStatement(
+          db,
+          `SELECT thread_id, agent_id, title FROM projection_threads
+           WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts) AND agent_id = ?
+           ORDER BY thread_id`,
+        );
   return databaseRows(agentId === undefined ? statement.all() : statement.all(agentId)).map((row) => ({
     threadId: requiredStringColumn(row, "thread_id"),
     agentId: requiredStringColumn(row, "agent_id"),
@@ -47,15 +56,63 @@ export function storageThreads(db: DatabaseSync, agentId?: string): StorageThrea
 /** One thread at a time, on the primary key prefix, so the caller can yield between threads. */
 export function storageThreadSize(db: DatabaseSync, threadId: string): StorageThreadSize {
   const row = databaseRow(
-    db
-      .prepare(
-        `SELECT COUNT(*) AS message_count, COALESCE(SUM(length(CAST(message_json AS BLOB))), 0) AS bytes
-         FROM projection_thread_messages WHERE thread_id = ?`,
-      )
-      .get(threadId),
+    cachedStatement(
+      db,
+      `SELECT COUNT(*) AS message_count, COALESCE(SUM(length(CAST(message_json AS BLOB))), 0) AS bytes
+       FROM projection_thread_messages WHERE thread_id = ?`,
+    ).get(threadId),
   );
   if (!row) return { messageCount: 0, bytes: 0 };
   return { messageCount: requiredNumberColumn(row, "message_count"), bytes: requiredNumberColumn(row, "bytes") };
+}
+
+/**
+ * Grouped message count and JSON byte totals for a batch of threads (or all threads for one agent /
+ * host), avoiding N+1 queries over `projection_thread_messages`.
+ */
+export function storageThreadSizesByGroup(
+  db: DatabaseSync,
+  agentId?: string,
+  conversationId?: string,
+): Map<string, StorageThreadSize> {
+  const sizes = new Map<string, StorageThreadSize>();
+  const rows =
+    conversationId !== undefined
+      ? databaseRows(
+          cachedStatement(
+            db,
+            `SELECT thread_id, COUNT(*) AS message_count, COALESCE(SUM(length(CAST(message_json AS BLOB))), 0) AS bytes
+             FROM projection_thread_messages
+             WHERE thread_id = ?
+             GROUP BY thread_id`,
+          ).all(conversationId),
+        )
+      : agentId !== undefined
+        ? databaseRows(
+            cachedStatement(
+              db,
+              `SELECT m.thread_id, COUNT(*) AS message_count, COALESCE(SUM(length(CAST(m.message_json AS BLOB))), 0) AS bytes
+               FROM projection_thread_messages m
+               INNER JOIN projection_threads t ON t.thread_id = m.thread_id
+               WHERE t.agent_id = ?
+               GROUP BY m.thread_id`,
+            ).all(agentId),
+          )
+        : databaseRows(
+            cachedStatement(
+              db,
+              `SELECT thread_id, COUNT(*) AS message_count, COALESCE(SUM(length(CAST(message_json AS BLOB))), 0) AS bytes
+               FROM projection_thread_messages
+               GROUP BY thread_id`,
+            ).all(),
+          );
+  for (const row of rows) {
+    sizes.set(requiredStringColumn(row, "thread_id"), {
+      messageCount: requiredNumberColumn(row, "message_count"),
+      bytes: requiredNumberColumn(row, "bytes"),
+    });
+  }
+  return sizes;
 }
 
 /**
@@ -69,13 +126,12 @@ export function storagePlacementPage(
   limit = STORAGE_PLACEMENT_PAGE,
 ): { placements: StoragePlacement[]; nextId: string | null } {
   const rows = databaseRows(
-    db
-      .prepare(
-        `SELECT attachment_id, owner_id, created_at FROM projection_attachments
-         WHERE owner_kind = 'thread-message' AND attachment_id > ?
-         ORDER BY attachment_id LIMIT ?`,
-      )
-      .all(afterId, limit),
+    cachedStatement(
+      db,
+      `SELECT attachment_id, owner_id, created_at FROM projection_attachments
+       WHERE owner_kind = 'thread-message' AND attachment_id > ?
+       ORDER BY attachment_id LIMIT ?`,
+    ).all(afterId, limit),
   );
   const placements: StoragePlacement[] = [];
   for (const row of rows) {

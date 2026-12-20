@@ -9,6 +9,7 @@ import { createVerticalDragPreview } from "../../components/createVerticalDragPr
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
 import { fileBadge } from "./AttachmentCards";
+import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
 
@@ -493,7 +494,12 @@ export function QueuePanel(props: QueuePanelProps) {
                             when={attachment().previewKind === "image" && attachment().previewUrl}
                             fallback={<span>{fileBadge(attachment())}</span>}
                           >
-                            <img src={attachment().previewUrl ?? ""} alt="" />
+                            <img
+                              src={attachmentThumbnailUrl(attachment()) ?? ""}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                            />
                           </Show>
                         </span>
                       )}

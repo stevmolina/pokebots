@@ -158,7 +158,10 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
   function watch(agentId: string): () => void {
     const entry = readsOf(agentId);
     entry.watchers += 1;
-    entry.repeat ??= setInterval(() => void refresh(agentId), WATCH_MS);
+    entry.repeat ??= setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void refresh(agentId);
+    }, WATCH_MS);
     void refresh(agentId);
     let ended = false;
     return () => {

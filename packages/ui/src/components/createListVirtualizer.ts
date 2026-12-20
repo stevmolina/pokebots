@@ -72,6 +72,10 @@ export function createListVirtualizer(options: ListVirtualizerOptions): ListVirt
     setItems(() => virtualizer.getVirtualItems());
     setTotalSize(virtualizer.getTotalSize());
     setEndIndex(virtualizer.range?.endIndex ?? 0);
+    // SolidJS refs do not fire with `null` on unmount; `measureElement(null)` unobserves and
+    // evicts every disconnected node from `@tanstack/virtual-core`'s `elementsCache`.
+    virtualizer.measureElement(null);
+    queueMicrotask(() => virtualizer.measureElement(null));
   };
 
   // The virtualizer reports each scroll and measure; one update per task is enough to render.
@@ -112,7 +116,12 @@ export function createListVirtualizer(options: ListVirtualizerOptions): ListVirt
     const cleanup = virtualizer._didMount();
     virtualizer._willUpdate();
     scheduleRefresh();
-    return cleanup;
+    return () => {
+      virtualizer.measureElement(null);
+      virtualizer.elementsCache.clear();
+      virtualizer.itemSizeCache.clear();
+      cleanup();
+    };
   });
 
   function reveal(fromIndex: number, toIndex: number): void {

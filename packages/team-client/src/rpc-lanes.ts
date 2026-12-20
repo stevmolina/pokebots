@@ -9,6 +9,13 @@ import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-spee
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_QUEUE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
+import { AGENT_THREAD_REQUESTS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
+import { AGENT_THREAD_RUNTIME_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
+import { AGENT_WORKERS_ROUTES } from "@pokebots/contracts/team-protocol/agent-workers-v1";
+import { BROWSER_PROFILES_ROUTES } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
+import { BROWSER_PROXIES_ROUTES } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { CHANNEL_PICTURE_ROUTES } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@pokebots/contracts/team-protocol/conversation-file-search-v1";
@@ -23,8 +30,12 @@ import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@pokebots/contracts/team-protoco
 import { PROVIDER_ACCOUNTS_ROUTES } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DETECTION_ROUTES } from "@pokebots/contracts/team-protocol/provider-detection-v1";
 import { PROVIDER_MODEL_SOURCE_ROUTES } from "@pokebots/contracts/team-protocol/provider-model-source-v1";
+import { ROUTINE_PAUSE_REASONS_ROUTES } from "@pokebots/contracts/team-protocol/routine-pause-reasons-v1";
+import { ROUTINE_RUN_PLACE_ROUTES } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
+import { ROUTINES_ONCE_ROUTES } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { RPC_BULK_CAPABILITY } from "@pokebots/contracts/team-protocol/rpc-bulk-v1";
 import { SERVER_AUDIT_ROUTES } from "@pokebots/contracts/team-protocol/server-audit-v1";
+import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { STORAGE_CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/storage-channel-v1";
 import { STORAGE_DISK_ROUTES } from "@pokebots/contracts/team-protocol/storage-disk-v1";
 import { STORAGE_USER_FILES_ROUTES } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
@@ -65,6 +76,19 @@ const BULK_POST_PATHS: ReadonlySet<string> = new Set([
   AGENT_THREAD_BRANCHES_ROUTES.list,
   AGENT_TASKS_ROUTES.read,
   AGENT_TASKS_ROUTES.list,
+  AGENT_WORKERS_ROUTES.list,
+  AGENT_THREAD_REQUESTS_ROUTES.list,
+  AGENT_THREAD_RUNTIME_ROUTES.list,
+  AGENT_THREAD_QUEUE_ROUTES.list,
+  AGENT_THREAD_PLACEMENT_ROUTES.machines,
+  SESSION_RUNNER_V2_ROUTES.machinesV2,
+  AGENT_THREAD_PLACEMENT_ROUTES.list,
+  ROUTINE_RUN_PLACE_ROUTES.list,
+  ROUTINE_PAUSE_REASONS_ROUTES.list,
+  ROUTINES_ONCE_ROUTES.list,
+  BROWSER_PROFILES_ROUTES.list,
+  BROWSER_PROFILES_ROUTES.agent,
+  BROWSER_PROXIES_ROUTES.list,
   CHANNEL_ROUTES.read,
   MESSAGE_PINS_ROUTES.readThread,
   AGENT_MEMORIES_PAGE_ROUTE,

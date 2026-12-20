@@ -611,7 +611,7 @@ function createSmoothSizeResize(options: SmoothSizeResizeOptions): void {
   let sharedLeadingEnabled = untrack(options.sharedLeadingEnabled);
   let sharedTrailingEnabled = untrack(options.sharedTrailingEnabled);
   let compactContentEnabled = untrack(options.compactContentEnabled);
-  const previousCompactContentSizes = new Map<HTMLElement, { width: number; height: number } | undefined>();
+  const previousCompactContentSizes = new WeakMap<HTMLElement, { width: number; height: number } | undefined>();
   let compactContentAnimating = false;
   let compactResizeSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let compactSettledTimer: ReturnType<typeof setTimeout> | undefined;

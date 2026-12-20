@@ -898,30 +898,68 @@ function ScreenAgentDock(props: { serverId: string }) {
     }),
   );
 
-  /* One publish at a time; the newest presentation goes next. A fast stream then waits for main. */
+  /* Coalesce & deduplicate dock presentations so streaming deltas do not flood IPC every chunk. */
+  const DOCK_PUBLISH_INTERVAL_MS = 150;
   let disposed = false;
   let publishing = false;
   let pending: AgentDockPresentation | null = null;
+  let publishTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastPublishedAt = 0;
+  let lastPublishedJson = "";
+  const drain = (): Promise<void> => {
+    const value = pending;
+    pending = null;
+    if (!value || disposed) {
+      publishing = false;
+      return Promise.resolve();
+    }
+    const serialized = JSON.stringify(value);
+    if (serialized === lastPublishedJson) {
+      publishing = false;
+      return Promise.resolve();
+    }
+    lastPublishedJson = serialized;
+    lastPublishedAt = performance.now();
+    // A clone error throws at the call. It must not reach the effect, which would halt this renderer.
+    return Promise.resolve()
+      .then(() => agentDockPort().agentDock.publishPresentation(value))
+      .catch(() => {
+        lastPublishedJson = "";
+      })
+      .then(() => {
+        if (!pending || disposed) {
+          publishing = false;
+          return;
+        }
+        const wait = lastPublishedAt + DOCK_PUBLISH_INTERVAL_MS - performance.now();
+        if (wait > 0) {
+          publishTimer = setTimeout(() => {
+            publishTimer = undefined;
+            void drain();
+          }, wait);
+          return;
+        }
+        return drain();
+      });
+  };
   const publish = (next: AgentDockPresentation) => {
     pending = next;
     if (publishing) return;
     publishing = true;
-    const drain = (): Promise<void> => {
-      const value = pending;
-      pending = null;
-      if (!value || disposed) {
-        publishing = false;
-        return Promise.resolve();
-      }
-      // A clone error throws at the call. It must not reach the effect, which would halt this renderer.
-      return Promise.resolve()
-        .then(() => agentDockPort().agentDock.publishPresentation(value))
-        .catch(() => undefined)
-        .then(drain);
-    };
+    const wait = lastPublishedAt + DOCK_PUBLISH_INTERVAL_MS - performance.now();
+    if (wait > 0) {
+      publishTimer = setTimeout(() => {
+        publishTimer = undefined;
+        void drain();
+      }, wait);
+      return;
+    }
     void drain();
   };
   createEffect(presentation, (next) => publish(next));
+  onCleanup(() => {
+    if (publishTimer !== undefined) clearTimeout(publishTimer);
+  });
 
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onAction((action) => {
