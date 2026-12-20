@@ -239,6 +239,12 @@
   content: "";
 }
 
+/* The press scale of a section toggle would make the toggle the box of its ::after, so the target
+   shrinks to the name under the pointer and the click lands on the heading instead. */
+.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button:active {
+  scale: none;
+}
+
 .sidebar-chat .sidebar-shelf-head[data-has-action]:has(> .sidebar-dock-head:is(:hover, :focus-visible)) {
   color: var(--openbot-text-primary);
 }
