@@ -10,7 +10,7 @@ export interface BackgroundWorker {
   agent: AgentProfile | undefined;
   title: string;
   since: string;
-  state: "running";
+  state: "running" | "completed" | "failed" | "stopped";
   activity?: string | null | undefined;
   step?: number | undefined;
   total?: number | undefined;
@@ -22,10 +22,18 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
   const [now, setNow] = createSignal(Date.now());
   const [collapsed, setCollapsed] = createSignal<string>();
   const listId = createUniqueId();
-  const expanded = () => !props.items.some((item) => item.id === collapsed());
+  const [opened, setOpened] = createSignal(false);
+  const running = () => props.items.filter((item) => item.state === "running");
+  // The rows of ended workers stay closed until the person opens them, so the message box stays quiet.
+  const expanded = () => (running().length > 0 ? !props.items.some((item) => item.id === collapsed()) : opened());
+  const toggle = () => {
+    if (running().length === 0) setOpened(!expanded());
+    else setCollapsed(expanded() ? props.items[0]?.id : undefined);
+  };
   createEffect(
-    () => props.items.length > 0,
+    () => running().length > 0,
     (active) => {
+      setOpened(false);
       if (!active) {
         setCollapsed(undefined);
         return;
@@ -54,10 +62,12 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
           class="worker-heading"
           aria-expanded={expanded() ? "true" : "false"}
           aria-controls={listId}
-          onClick={() => setCollapsed(expanded() ? props.items[0]?.id : undefined)}
+          onClick={toggle}
         >
-          <AgentAvatar agent={props.items[0]?.agent} mood="working" />
-          {t("chat.subagents.running", { count: props.items.length })}
+          <AgentAvatar agent={props.items[0]?.agent} mood={running().length > 0 ? "working" : "idle"} />
+          {running().length > 0
+            ? t("chat.subagents.running", { count: running().length })
+            : t("chat.subagents.ran", { count: props.items.length })}
           <ChevronUp aria-hidden="true" />
         </Button>
         <ul class="sidebar-tree-list" id={listId} hidden={!expanded()}>
@@ -65,17 +75,24 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
             {(item) => {
               const step = () => item().step ?? 0;
               const total = () => item().total ?? 0;
+              const activity = () => {
+                const { state } = item();
+                return state === "running"
+                  ? item().activity || t("chat.workers.running")
+                  : t(`chat.subagents.state.${state}`);
+              };
               return (
                 <li>
                   <Button
                     variant="ghost"
                     class="worker-line"
-                    title={[item().title, item().activity].filter(Boolean).join(" · ")}
+                    data-state={item().state}
+                    title={[item().title, activity()].filter(Boolean).join(" · ")}
                     onClick={() => item().onOpen()}
                   >
                     <span class="worker-name">{item().title}</span>
-                    <span class="worker-activity">{item().activity || t("chat.workers.running")}</span>
-                    <Show when={step() > 0 && step() <= total()}>
+                    <span class="worker-activity">{activity()}</span>
+                    <Show when={item().state === "running" && step() > 0 && step() <= total()}>
                       <span class="worker-meter" aria-hidden="true">
                         <For each={Array.from({ length: Math.min(total(), 16) }, (_, i) => i)}>
                           {(i) => <span data-filled={i < Math.ceil((step() * Math.min(total(), 16)) / total())} />}
@@ -83,7 +100,9 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
                       </span>
                       <span class="worker-step">{t("chat.workers.step", { current: step(), total: total() })}</span>
                     </Show>
-                    <span class="worker-time">{elapsed(item().since)}</span>
+                    <Show when={item().state === "running"}>
+                      <span class="worker-time">{elapsed(item().since)}</span>
+                    </Show>
                   </Button>
                 </li>
               );

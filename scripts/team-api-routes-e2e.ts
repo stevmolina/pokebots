@@ -182,6 +182,10 @@ import {
   AGENT_THREAD_FILES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import {
+  AGENT_THREAD_LINEAGE_CAPABILITY,
+  AGENT_THREAD_LINEAGE_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
+import {
   AGENT_THREAD_PAGES_CAPABILITY,
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
@@ -1824,6 +1828,8 @@ let longThreadQueue = false;
 /** The thread "task-queued" has picked its own model for `agent-thread-runtime-v1`. */
 let runtimeThread = false;
 let workerThread = false;
+/** The agent whose own chat started the idle thread, as a worker that ended. */
+let lineageParent: string | null = null;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1936,7 +1942,17 @@ const fakeAgentTasks: TeamApiAgentTasks = {
               activeTurnId: "child",
               worker: { parentAgentId: agentId, parentThreadId: "parent", step: 2, total: 3 },
             }
-          : asking,
+          : lineageParent
+            ? {
+                ...asking,
+                parent: {
+                  parentAgentId: lineageParent,
+                  parentTaskId: null,
+                  parentThreadId: "parent",
+                  parentTitle: null,
+                },
+              }
+            : asking,
       ],
       limit: 10,
     };
@@ -15074,6 +15090,40 @@ async function runRouteChecks() {
           ],
         }),
       [summary(missing), summary(result)],
+    );
+  }
+  // ---- The parent chat of a worker, also after its turn (agent-thread-lineage-v1) ----
+  {
+    const json = { agentId: "agent-ada" };
+    const v10 = { capabilities: [AGENT_THREAD_LINEAGE_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    lineageParent = "agent-ada";
+    const missing = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json });
+    const result = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json, ...v10 });
+    const hiddenBefore = hidden;
+    hidden = { agents: [...hidden.agents, { agentId: "agent-pi", hiddenAt: new Date(clock).toISOString() }] };
+    lineageParent = "agent-pi";
+    const hiddenParent = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, { token: bobToken, json, ...v10 });
+    lineageParent = null;
+    hidden = hiddenBefore;
+    check(
+      "only a negotiated lineage list names the parent of an ended worker, and never a hidden parent",
+      missing.status === 400 &&
+        result.status === 200 &&
+        isDeepStrictEqual(result.body, {
+          ...json,
+          parents: [
+            {
+              taskId: "task-idle",
+              parentAgentId: "agent-ada",
+              parentTaskId: null,
+              parentThreadId: "parent",
+              parentTitle: null,
+            },
+          ],
+        }) &&
+        hiddenParent.status === 200 &&
+        isDeepStrictEqual(hiddenParent.body, { ...json, parents: [] }),
+      [summary(missing), summary(result), summary(hiddenParent)],
     );
   }
   // ---- The requests of a side thread to other agents (agent-thread-requests-v1) ----

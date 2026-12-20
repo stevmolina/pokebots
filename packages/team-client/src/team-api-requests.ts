@@ -117,6 +117,11 @@ import {
   isAgentThreadBranchLinks,
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import {
+  AGENT_THREAD_LINEAGE_ROUTES,
+  type AgentThreadLineage,
+  isAgentThreadLineage,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
@@ -582,6 +587,19 @@ export const listAgentThreadBranches = Effect.fn("TeamClient.listAgentThreadBran
     request("POST", AGENT_THREAD_BRANCHES_ROUTES.list, decodeThreadBranches, { agentId }),
   );
   return answer.branches;
+});
+
+const decodeThreadLineage = guardedDecoder(isAgentThreadLineage, "thread lineage");
+
+/**
+ * The chat that started each worker of the agent. `withAgentThreadLineage` puts it on the listed tasks as
+ * `parent`. Send it only to a host that serves `agent-thread-lineage-v1`.
+ */
+export const listAgentThreadLineage = Effect.fn("TeamClient.listAgentThreadLineage")(function* (
+  request: TeamApiRequest,
+  agentId: string,
+): Effect.fn.Return<AgentThreadLineage, TeamRequestError> {
+  return yield* teamCall(() => request("POST", AGENT_THREAD_LINEAGE_ROUTES.list, decodeThreadLineage, { agentId }));
 });
 
 const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "thread runtimes");

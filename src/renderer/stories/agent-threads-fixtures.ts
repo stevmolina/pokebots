@@ -1,5 +1,6 @@
 import {
   type AgentTask,
+  type AgentTaskParent,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   type ConversationSnapshot,
@@ -491,6 +492,12 @@ export const THREAD_WAIT_OPTIONS: MockOpenBotOptions = {
 };
 
 export function workerOptions(plans: boolean): MockOpenBotOptions {
+  const parent = {
+    parentAgentId: AGENT_ID,
+    parentTaskId: PRICING.id,
+    parentThreadId: PRICING.threadId,
+    parentTitle: PRICING.title,
+  };
   const workers = ["Headroom", "Notch Tasks"].map((title, i) =>
     thread(`worker-${i}`, title, new Date(Date.now() - (i ? 9 : 14) * 60000).toISOString(), {
       state: "running",
@@ -498,6 +505,7 @@ export function workerOptions(plans: boolean): MockOpenBotOptions {
       activeTurnId: `run-${i}`,
       outcome: null,
       progress: i ? "Checking the app signature" : "Testing the menu bar",
+      parent,
       worker: {
         parentAgentId: AGENT_ID,
         parentThreadId: PRICING.threadId,
@@ -506,6 +514,30 @@ export function workerOptions(plans: boolean): MockOpenBotOptions {
       },
     }),
   );
+  return workerTaskOptions([...workers, ...endedWorkers(parent)]);
+}
+
+/** The chat after its workers ended: their rows stay as "Ran N", and in Previous agents. */
+export function endedWorkerOptions(): MockOpenBotOptions {
+  return workerTaskOptions(
+    endedWorkers({
+      parentAgentId: AGENT_ID,
+      parentTaskId: PRICING.id,
+      parentThreadId: PRICING.threadId,
+      parentTitle: PRICING.title,
+    }),
+  );
+}
+
+function endedWorkers(parent: AgentTaskParent): AgentTask[] {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+  return [
+    thread("worker-done", "Compare plan limits", at(22), { origin: "agent", outcome: "completed", parent }),
+    thread("worker-failed", "Read the billing export", at(31), { origin: "agent", outcome: "failed", parent }),
+  ];
+}
+
+function workerTaskOptions(workers: AgentTask[]): MockOpenBotOptions {
   return {
     ...THREAD_OPTIONS,
     tasks: { [AGENT_ID]: [...workers, ...THREADS] },

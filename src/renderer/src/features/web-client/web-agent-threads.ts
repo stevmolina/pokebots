@@ -7,6 +7,10 @@ import {
   withAgentThreadBranches,
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import {
+  AGENT_THREAD_LINEAGE_CAPABILITY,
+  withAgentThreadLineage,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
@@ -48,6 +52,7 @@ import {
   deleteAgentThread,
   listAgentTasks,
   listAgentThreadBranches,
+  listAgentThreadLineage,
   listSessionMachines,
   listSessionMachinesV2,
   listSessionPlacements,
@@ -109,6 +114,7 @@ function webAgentTasksPort(
   branchable: () => boolean,
   queued: () => boolean,
   workers: () => boolean,
+  lineage: () => boolean,
   requested: () => boolean,
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
@@ -154,6 +160,9 @@ function webAgentTasksPort(
             agentId,
           }),
         );
+      // Only a thread that an agent started can have a parent chat.
+      if (untrack(lineage) && snapshot.tasks.some((task) => task.origin === "agent"))
+        snapshot = withAgentThreadLineage(snapshot, await run((host) => listAgentThreadLineage(host, agentId)));
       const withRequests = untrack(requested)
         ? withAgentThreadRequests(
             snapshot,
@@ -235,6 +244,7 @@ export function createWebAgentThreads(options: {
     branchable,
     queued,
     () => workspace.state.capabilities.includes(AGENT_WORKERS_CAPABILITY),
+    () => workspace.state.capabilities.includes(AGENT_THREAD_LINEAGE_CAPABILITY),
     requested,
     queueOnlySupported,
     runtimeSettable,

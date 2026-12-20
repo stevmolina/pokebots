@@ -506,9 +506,10 @@ export function ConversationComposer() {
     backgroundWorkerItems({
       agent: props.agent,
       messages: props.messages,
-      tasks: channel ? [] : (props.workersFor?.(props.agent?.threadId ?? undefined) ?? []),
+      tasks: channel ? [] : (props.lineage?.workersOf(null) ?? []),
+      ended: channel ? undefined : props.lineage?.of(null).previous,
       onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: props.onOpenWorker,
+      onOpenTask: props.lineage?.open,
     }),
   );
   return (

@@ -13,6 +13,7 @@ import {
   type AgentTask,
   type AgentTaskBranch,
   type AgentTaskHold,
+  type AgentTaskParent,
   type AgentTaskRuntime,
   type AgentTasksSnapshot,
   type AttachmentSummary,
@@ -242,10 +243,11 @@ export class AgentTasks implements TaskLanes {
    */
   openTasks(agentId: string): AgentTask[] {
     const awaited = this.#mailbox.awaitedThreadRequests();
+    const origins = this.#mailbox.launchOrigins();
     return this.#store
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .map((task) => this.#publicTask(task, awaited));
+      .map((task) => this.#publicTask(task, awaited, origins));
   }
 
   /** Every task thread of this agent, open or closed. */
@@ -304,9 +306,10 @@ export class AgentTasks implements TaskLanes {
 
   snapshot(agentId: string): AgentTasksSnapshot {
     const awaited = this.#mailbox.awaitedThreadRequests();
+    const origins = this.#mailbox.launchOrigins();
     return {
       agentId,
-      tasks: this.#listed(agentId).map((task) => this.#publicTask(task, awaited)),
+      tasks: this.#listed(agentId).map((task) => this.#publicTask(task, awaited, origins)),
       limit: this.limit(agentId),
     };
   }
@@ -1466,7 +1469,11 @@ export class AgentTasks implements TaskLanes {
     return this.#store.taskForThread(threadId);
   }
 
-  #publicTask(task: AgentThreadRecord, awaited = this.#mailbox.awaitedThreadRequests()): AgentTask {
+  #publicTask(
+    task: AgentThreadRecord,
+    awaited = this.#mailbox.awaitedThreadRequests(),
+    origins = this.#mailbox.launchOrigins(),
+  ): AgentTask {
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
     const queuedMessages =
@@ -1508,6 +1515,7 @@ export class AgentTasks implements TaskLanes {
       hold,
       activeTurnId,
       worker,
+      parent: this.#publicParent(origins.get(task.taskId)),
       progress: activeTurnId ? (this.#progress.get(task.taskId) ?? null) : null,
       error: task.outcome === "failed" ? task.error : null,
       queuedMessages,
@@ -1525,6 +1533,23 @@ export class AgentTasks implements TaskLanes {
       routineId: task.routineId,
       runtime: task.runtime,
       runOn: task.runOn,
+    };
+  }
+
+  /**
+   * The chat that launched a worker, as its brief names it. Null when no chat did, or when the agent of
+   * that chat was deleted. A deleted parent thread keeps its id and has no title.
+   */
+  #publicParent(origin: { agentId: string; threadId: string } | undefined): AgentTaskParent | null {
+    const agent = origin && this.#hooks.agent(origin.agentId);
+    if (!origin || !agent) return null;
+    const own = agent.threadId === origin.threadId;
+    const thread = own ? null : this.#store.taskForThread(origin.threadId);
+    return {
+      parentAgentId: origin.agentId,
+      parentTaskId: own ? null : (thread?.taskId ?? origin.threadId),
+      parentThreadId: origin.threadId,
+      parentTitle: thread?.title ?? null,
     };
   }
 

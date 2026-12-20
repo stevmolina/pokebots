@@ -145,6 +145,12 @@ export interface UpdateAgentTaskRuntimeInput extends AgentTaskInput {
 export interface AgentTask {
   /** Only the original start_agent_task delivery, while running. */
   worker?: { parentAgentId: string; parentThreadId: string; step: number; total: number } | null;
+  /**
+   * The chat that started this thread as a worker (`start_agent_task`). It stays after the turn ends,
+   * unlike `worker`. Null for a thread that no chat started. A joined server sends it through
+   * `agent-thread-lineage-v1`; the frozen `agent-tasks-v1` routes do not.
+   */
+  parent?: AgentTaskParent | null;
   id: string;
   agentId: string;
   threadId: string;
@@ -203,6 +209,16 @@ export interface AgentTask {
    * The frozen agent-tasks-v1 response omits this field.
    */
   firstMessageId?: string;
+}
+
+/** The chat that started a worker. */
+export interface AgentTaskParent {
+  parentAgentId: string;
+  /** The parent side thread, or null for the parent agent's own chat. The id stays when the thread is deleted. */
+  parentTaskId: string | null;
+  parentThreadId: string;
+  /** The title of the parent side thread. Null for the agent's own chat and for a deleted thread. */
+  parentTitle: string | null;
 }
 
 /** Where a branch was copied from. */
@@ -357,6 +373,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
         isIdentifier(value.worker.parentThreadId) &&
         Number.isSafeInteger(value.worker.step) &&
         Number.isSafeInteger(value.worker.total))) &&
+    (value.parent == null || isAgentTaskParent(value.parent)) &&
     (value.origin === "user" || value.origin === "agent") &&
     isBoundedString(value.title, INPUT_LIMITS.agentTaskTitle) &&
     isOneOf(AGENT_TASK_STATES, value.state) &&
@@ -379,6 +396,16 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime)) &&
     (value.runOn === undefined || value.runOn === null || isIdentifier(value.runOn)) &&
     (value.firstMessageId === undefined || isIdentifier(value.firstMessageId))
+  );
+}
+
+export function isAgentTaskParent(value: unknown): value is AgentTaskParent {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.parentAgentId) &&
+    (value.parentTaskId === null || isIdentifier(value.parentTaskId)) &&
+    isIdentifier(value.parentThreadId) &&
+    isNullableBoundedString(value.parentTitle, INPUT_LIMITS.agentTaskTitle)
   );
 }
 

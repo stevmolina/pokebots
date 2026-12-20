@@ -343,6 +343,8 @@ export function ConversationThread() {
       onOpen: source.onOpen,
     };
   };
+  /** The chat that started the open thread, when the thread is a worker. */
+  const parentChat = ({ open }: ConversationThreads) => (open ? props.lineage?.parentOf(open) : undefined);
   /** The message that the open thread scrolls to once, after a click on "Branched from". */
   const focusMessage = (threads: ConversationThreads) => {
     const focus = threads.focusMessage;
@@ -543,6 +545,7 @@ export function ConversationThread() {
             canDeleteMessage={props.canDeleteMessage}
             backdropAction={backdropAction}
             branchSource={branchSource(current().threads, current().agent.name)}
+            parentChat={parentChat(current().threads)}
             focusMessage={focusMessage(current().threads)}
             onReply={reply(current().threads)}
             replyTo={replyTo()}

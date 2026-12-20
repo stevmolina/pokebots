@@ -10,6 +10,10 @@ import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/agent-access-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import {
+  AGENT_THREAD_LINEAGE_ROUTES,
+  isAgentThreadLineage,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
 import {
   decodeHomeAgentRulesResponse,
@@ -670,6 +674,15 @@ try {
     return snapshot.tasks;
   };
   const task = async (agentId: string, taskId: string) => (await tasks(agentId)).find(({ id }) => id === taskId);
+  /** The chat that started a worker, as a client with `agent-thread-lineage-v1` reads it. */
+  const parentOf = async (agentId: string, taskId: string) => {
+    const lineage = await call(AGENT_THREAD_LINEAGE_ROUTES.list, 200, token, { agentId });
+    assert.ok(isAgentThreadLineage(lineage));
+    const link = lineage.parents.find((parent) => parent.taskId === taskId);
+    if (!link) return undefined;
+    const { taskId: _, ...parent } = link;
+    return parent;
+  };
   const targetTaskIds = async () => (await tasks(target.id, ownerToken)).map(({ id }) => id).sort();
   const resultIn = (result: string, taskId?: string) =>
     waitFor(result, async () => {
@@ -779,8 +792,20 @@ try {
     return snapshot.messages.some(({ text }) => text === "RESULT WHILE-WORKER-RUNS") ? snapshot : undefined;
   });
   assert.ok(!launchingChat.messages.some(({ text }) => text === workerProof));
+  const ownChatParent = {
+    parentAgentId: caller.id,
+    parentTaskId: null,
+    parentThreadId: launchingChat.threadId,
+    parentTitle: null,
+  };
+  assert.deepEqual(await parentOf(target.id, proofTask.threadId), ownChatParent);
   await writeFile(join(root, "release-PROOF-WORKER"), "");
   const proofResult = await resultIn(workerProof);
+  await waitFor("the worker to end", async () =>
+    (await task(target.id, proofTask.threadId))?.state === "running" ? undefined : true,
+  );
+  assert.deepEqual(await parentOf(target.id, proofTask.threadId), ownChatParent);
+  report.checks.workerKeepsItsParentAfterItsTurn = true;
   assert.ok(
     launchingChat.messages.some(
       ({ id, turnId, text }) =>
@@ -903,6 +928,15 @@ try {
   const noticeOfStop = await resultIn(sourceText("status.agent.agentTaskStopped"), side.id);
   assert.equal(noticeOfStop.turnId, waiting.turnId);
   assert.equal(mailbox.launchedTaskDelivery(lost.threadId)?.delivery.status, "interrupted");
+  const sideParent = await task(caller.id, side.id);
+  assert.deepEqual(await parentOf(target.id, lost.threadId), {
+    parentAgentId: caller.id,
+    parentTaskId: side.id,
+    parentThreadId: sideParent?.threadId,
+    parentTitle: sideParent?.title,
+  });
+  assert.equal(await parentOf(caller.id, side.id), undefined);
+  report.checks.stoppedWorkerKeepsItsSideThreadParent = true;
   const persisted = new MailboxStore(userData, store.sharedRoot, database);
   persisted.restorePersistedState();
   assert.ok(persisted.getDelivery(noticeOfStop.id)?.agentTaskResult, "Missing durable parent wake-up");

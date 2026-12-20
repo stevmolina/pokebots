@@ -267,6 +267,7 @@ it("links only the live launch turn to the exact calling thread and reports its 
   const task = tasks.snapshot("chief").tasks[0];
   if (!task) throw new Error("Missing launched task");
   expect(task.worker).toBeNull();
+  expect(task.parent).toMatchObject({ parentAgentId: "chief", parentThreadId: "parent-side" });
   const delivery = mailbox.launchedTaskDelivery(task.id)?.delivery;
   if (!delivery) throw new Error("Missing launch delivery");
   await runCauseEffect(mailbox.markStarting(delivery.id));
@@ -294,6 +295,8 @@ it("links only the live launch turn to the exact calling thread and reports its 
   expect(worker()).toMatchObject({ step: 2, total: 2 });
   live.activeTurnId = null;
   expect(worker()).toBeNull();
+  // The link to the chat that started the worker stays after the turn.
+  expect(tasks.snapshot("chief").tasks[0]?.parent).toEqual(task.parent);
   live.activeTurnId = "later-user-turn";
   expect(worker()).toBeNull();
 });

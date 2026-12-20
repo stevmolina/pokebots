@@ -50,6 +50,7 @@ import type { SidebarAgentWait } from "@pokebots/ui/features/sidebar/sidebar-age
 import type { JSX } from "@solidjs/web";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { AppSettingLinkId } from "../settings/setting-link-targets";
+import type { ConversationLineage } from "./conversation-lineage";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
 import type { TurnStepLines } from "./turn-step-lines";
@@ -308,9 +309,9 @@ export interface ConversationProps {
   settingsRequest: AgentSettingsRequest | null;
   messageFocusRequest: { agentId: string; messageId: string; nonce: number } | null;
   queue: QueueSnapshot | undefined;
+  /** The workers that each chat of the agent started, and the parent of a worker's chat. */
+  lineage?: ConversationLineage | undefined;
   /** The agent's open waits. Absent where the host does not keep them. */
-  workersFor?: (threadId: string | undefined) => readonly AgentTask[];
-  onOpenWorker?: (agentId: string, taskId: string) => void;
   waits?: readonly AgentWait[] | undefined;
   /** The agent's threads. Absent where the host keeps only the agent's own chat. */
   threads?: ConversationThreads | undefined;

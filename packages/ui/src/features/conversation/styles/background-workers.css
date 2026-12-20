@@ -105,3 +105,6 @@
     display: none;
   }
 }
+.worker-line[data-state="failed"] .worker-activity {
+  color: var(--openbot-danger);
+}
