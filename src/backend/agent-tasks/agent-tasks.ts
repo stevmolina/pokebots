@@ -686,6 +686,11 @@ export class AgentTasks implements TaskLanes {
     };
   }
 
+  /** When a newer chat that the agent started took over the work of a side thread that ended. */
+  settlementReplacement(task: { agentId: string; id: string; threadId: string; createdAt: string }): string | null {
+    return this.#store.replacementTime(task.agentId, task.threadId, task.id, task.createdAt);
+  }
+
   /** The texts of a thread's messages that name a GitHub pull request, also for the agent's own chat. */
   pullRequestTextsOf(threadId: string): string[] {
     return this.#store.pullRequestTexts(threadId);

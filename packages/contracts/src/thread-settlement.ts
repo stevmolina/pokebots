@@ -11,6 +11,9 @@ import { isDynamicRecord } from "./runtime-values";
 /** A done and read chat settles after this idle time. */
 export const THREAD_SETTLE_IDLE_MS = 30 * 60_000;
 
+/** A read chat whose last turn failed or was interrupted settles after this time with no new work. */
+export const THREAD_SETTLE_ENDED_MS = 24 * 60 * 60_000;
+
 /** The most chats in one snapshot or one update. */
 export const THREAD_SETTLEMENT_LIMIT = 5000;
 
@@ -169,19 +172,25 @@ export function threadSettlementKey(agentId: string, threadId: string): string {
  * What the host knows about one chat, at one moment. Every time is from the host clock.
  * - `status`: `busy` while a turn runs or starts, a message waits in its queue, a plan continues, or
  *   background work or a worker of the chat runs. `needs-user` while a question, an approval or a
- *   browser takeover waits. `failed` and `limited` for the last turn. `completed` when the last turn
- *   completed. `other` for a chat with no completed turn, such as one that a person stopped.
- * - `activityAt`: the latest message, queued message or turn of the chat. Clients see the same times.
+ *   browser takeover waits. `failed`, `interrupted` and `limited` for the last turn: a person stopped
+ *   it, or a restart cut it. `completed` when the last turn completed. `other` for a chat whose latest
+ *   message is a person's message that no turn answered yet.
+ * - `activityAt`: the latest message of a person, output that the person reads, queued message or
+ *   turn of the chat. Output that does not count as unread (a quiet routine answer, an exchange
+ *   between agents) is not activity: it does not wake a settled chat.
  * - `completedAt`: the end of the last turn, when it completed.
  * - `userAt`: the latest message of a person in the chat.
+ * - `replacedAt`: for a chat that failed or was interrupted, the time a newer chat of the agent took
+ *   over its work and named it. Null when no chat did.
  */
 export interface ThreadSettlementFacts {
   agentId: string;
   threadId: string;
-  status: "busy" | "needs-user" | "failed" | "limited" | "completed" | "other";
+  status: "busy" | "needs-user" | "failed" | "interrupted" | "limited" | "completed" | "other";
   activityAt: number;
   completedAt: number | null;
   userAt: number;
+  replacedAt?: number | null | undefined;
 }
 
 /** What the host knows about the reading of one member: when the mark moved, and whether output came after it. */
@@ -201,7 +210,10 @@ export interface ThreadSettlementMerge {
 export type ThreadSettlementDecision =
   /** Change the stored state to `next`. `reason` names the rule, for the log and the tests. */
   | { kind: "change"; next: ThreadSettlementState | null; reason: "wake" | "snooze-end" | "idle" | "merged" }
-  /** No change now. `dueAt` is the next time the rule can settle the chat, or null for an event. */
+  /**
+   * No change now. `dueAt` is the next time the rule can settle the chat, or null for an event.
+   * `needsMerge`: the rule needs the state of the linked pull requests (`merge`, `pullRequestOpen`).
+   */
   | { kind: "none"; dueAt: number | null; needsMerge: boolean };
 
 /** The latest time the idle timer counts from. */
@@ -229,13 +241,18 @@ export function hasValues(state: ThreadSettlementState): boolean {
  * The automatic rule for one chat of one member. It is a pure function of what the host knows, so a
  * restart, a second device or a sweep that runs twice gives the same result.
  *
- * 1. New work after a settle wakes the chat: a settle never hides newer work.
+ * 1. New work after a settle wakes the chat: a settle never hides newer work. A turn that runs wakes
+ *    it, and so does a question to the user in a chat that the host settled.
  * 2. A snooze ends at its time, or at a new message of a person, or when the chat asks for the user.
- * 3. The host settles only a chat whose last turn completed, that the member read after that, and that
- *    is not pinned, snoozed, running, queued, waiting for the user, failed or limited.
- * 4. A reopened chat settles again only after a new turn completes.
- * 5. It settles 30 minutes after the later of the completion and the read. It settles at once when
- *    every linked pull request is done, one merged, and the merge came after the person's latest message.
+ * 3. The host settles a chat that is not pinned, snoozed, running, queued, waiting for the user or
+ *    limited, and that the member read: the read mark covers all output that counts as unread.
+ * 4. A reopened chat settles again only after a new turn.
+ * 5. A completed chat settles 30 minutes after the later of the completion and the read. It settles at
+ *    once when every linked pull request is done, one merged, and the merge came after the person's
+ *    latest message.
+ * 6. A chat whose last turn failed or was interrupted settles when a newer chat of the agent took over
+ *    its work, read or not. A read one settles also after 24 hours with no new work, when no linked
+ *    pull request is open.
  */
 export function decideThreadSettlement(input: {
   now: number;
@@ -246,16 +263,19 @@ export function decideThreadSettlement(input: {
   legacyPinned?: boolean | undefined;
   /** The checked merge, or undefined when nobody checked it yet. */
   merge?: ThreadSettlementMerge | null | undefined;
+  /** Whether a linked pull request is open or not known, or undefined when nobody checked it yet. */
+  pullRequestOpen?: boolean | undefined;
 }): ThreadSettlementDecision {
   const { now, facts, state, read } = input;
   if (state?.settledAt !== undefined) {
-    // New work wakes the chat. A turn that runs or waits counts too, so work that came in the same
-    // millisecond as the settle is not hidden. The host settles by itself only a completed chat, so any
-    // other state wakes it; a chat that the user settled while it waited or failed stays until new work.
+    // New work wakes the chat. A turn that runs counts too, so work that came in the same millisecond
+    // as the settle is not hidden. A question to the user wakes a chat that the host settled; a chat
+    // that the user settled while it waited stays until new work. A failed or interrupted turn with no
+    // new output does not wake a chat: the host settles such chats too.
     const woken =
       facts.activityAt > state.settledAt ||
       facts.status === "busy" ||
-      (state.settledBy !== "user" && facts.status !== "completed");
+      (state.settledBy !== "user" && facts.status === "needs-user");
     if (woken) return { kind: "change", next: withoutSettle(state), reason: "wake" };
     return { kind: "none", dueAt: null, needsMerge: false };
   }
@@ -270,13 +290,11 @@ export function decideThreadSettlement(input: {
     return { kind: "none", dueAt: snooze.until, needsMerge: false };
   }
   if (state?.pinned || input.legacyPinned) return { kind: "none", dueAt: null, needsMerge: false };
-  if (facts.status !== "completed" || facts.completedAt === null)
-    return { kind: "none", dueAt: null, needsMerge: false };
-  const completedAt = facts.completedAt;
-  // No read mark, or output after it: the member did not read the result.
-  if (!read || read.unread || read.readAt < completedAt) return { kind: "none", dueAt: null, needsMerge: false };
-  if (state?.reopenedAt !== undefined && completedAt <= state.reopenedAt)
-    return { kind: "none", dueAt: null, needsMerge: false };
+  const wait = { kind: "none", dueAt: null, needsMerge: false } as const;
+  const ended = facts.status === "failed" || facts.status === "interrupted";
+  if (!ended && (facts.status !== "completed" || facts.completedAt === null)) return wait;
+  const completedAt = facts.completedAt ?? facts.activityAt;
+  if (state?.reopenedAt !== undefined && completedAt <= state.reopenedAt) return wait;
   const settle = (reason: "idle" | "merged"): ThreadSettlementDecision => {
     const { wokeAt: _wokeAt, ...rest } = state ?? { agentId: facts.agentId, threadId: facts.threadId };
     return {
@@ -286,12 +304,25 @@ export function decideThreadSettlement(input: {
         ...rest,
         agentId: facts.agentId,
         threadId: facts.threadId,
-        settledAt: Math.min(now, Math.max(facts.activityAt, completedAt, read.readAt)),
+        settledAt: Math.min(now, Math.max(facts.activityAt, completedAt, read?.readAt ?? 0)),
         settledBy: reason,
       },
       reason,
     };
   };
+  // A newer chat took over the work of a failed or interrupted chat: nothing in it waits for the person.
+  if (ended && facts.replacedAt != null && facts.replacedAt <= now) return settle("idle");
+  // No read mark, or output after it that counts as unread: the member did not read the result. The
+  // mark is compared by message, not by time: output that does not count (a quiet routine answer, an
+  // exchange between agents) or the end of a reply that the member saw arrive does not keep it unread.
+  if (!read || read.unread) return wait;
+  if (ended) {
+    const endedDue = Math.max(facts.activityAt, read.readAt, state?.wokeAt ?? 0) + THREAD_SETTLE_ENDED_MS;
+    if (now < endedDue) return { kind: "none", dueAt: endedDue, needsMerge: false };
+    if (input.pullRequestOpen === undefined) return { kind: "none", dueAt: null, needsMerge: true };
+    // An open pull request keeps the chat; the next sweeps read it again.
+    return input.pullRequestOpen ? wait : settle("idle");
+  }
   if (input.merge && input.merge.mergedAt > facts.userAt && input.merge.mergedAt <= now) return settle("merged");
   const dueAt = idleAnchor(state, completedAt, read) + THREAD_SETTLE_IDLE_MS;
   if (now >= dueAt) return settle("idle");

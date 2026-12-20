@@ -19,7 +19,7 @@ import type { OpenBotDatabase } from "./openbot-database";
 export type { ConversationMarkerExclusions } from "./database/conversation-queries";
 
 /** The rows that make a chat unread, by the rule that the apps use to move the read mark. */
-const UNREAD_FILTER = [
+export const UNREAD_FILTER = [
   "author != 'user'",
   ...READ_EXCLUDED_ITEM_TYPES.map((itemType) => `COALESCE(item_type, '') != '${itemType}'`),
   ...READ_EXCLUDED_ITEM_TYPE_PREFIXES.map((prefix) => `COALESCE(item_type, '') NOT LIKE '${prefix}%'`),
