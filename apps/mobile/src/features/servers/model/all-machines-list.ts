@@ -1,10 +1,13 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, type SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
+import { type AgentChat, workingChats } from "../../workspace/model/chats";
 import {
-  type MobileLane,
-  mobileLaneItems,
+  type MobileSidebarItem,
+  mobileSettledItems,
+  mobileSidebarItemKey,
   mobileSidebarItems,
-  mobileWaitingItems,
+  mobileWorkingItems,
+  SETTLED_OPEN,
   snoozeKey,
 } from "../../workspace/model/sidebar-layout";
 import type { MobileAgent } from "../../workspace/model/workspace-types";
@@ -16,9 +19,12 @@ export interface AllMachinesMachine {
   agents: MobileAgent[];
 }
 
+type ChatItemKind = "working" | "chat" | "settled" | "settledMore";
+
 export type AllMachinesItem =
-  | { kind: "group"; key: string; group: MobileLane; count: number; agents: MobileAgent[] }
-  /** The one thin line between the lanes and the folders. */
+  /** The sections of chats, as on the home of one server. */
+  | { kind: "chats"; key: string; item: Extract<MobileSidebarItem, { kind: ChatItemKind }> }
+  /** The one thin line between "Working" and the folders. */
   | { kind: "divider"; key: string }
   | {
       kind: "folder";
@@ -35,19 +41,13 @@ export type AllMachinesItem =
       /** The unread chats in a closed folder and in the folders in it; 0 for an open folder. */
       unread: number;
     }
-  | { kind: "agent"; key: string; agent: MobileAgent; lane?: MobileLane; folder?: string };
+  | { kind: "agent"; key: string; agent: MobileAgent };
 
 export interface AllMachinesState {
-  /** `snoozeKey` of each agent that waits for the user. */
-  waiting: ReadonlySet<string>;
-  /** `snoozeKey` of each agent that runs a turn now. */
-  working: ReadonlySet<string>;
-  /** The ids of the agents with unread messages, in their chat or a side thread. */
-  unread: ReadonlySet<string>;
-  /** The end of each snooze, by `snoozeKey`. */
-  snoozes: Readonly<Record<string, number>>;
-  now: number;
-  /** The lanes and merged folders that the user closed (`folder:<path>` for a folder). */
+  /** The chats of every server. */
+  chats: readonly AgentChat[];
+  settledPages: number;
+  /** The sections and merged folders that the user closed, and `SETTLED_OPEN` while "Settled" is open. */
   collapsed: ReadonlySet<string>;
 }
 
@@ -69,9 +69,8 @@ interface MergedFolder {
 }
 
 /**
- * The list of All machines: "Needs you", "Working", "Snoozed" and "Done" over all servers, one
- * divider, then the folders with the chats that are in no lane. A settled bot is back in its
- * folder. Folders with the same path merge across machines, with no machine headers; a folder
+ * The list of All machines: "Working" over all servers, one divider, then the folders with every bot,
+ * then "Settled". Folders with the same path merge across machines, with no machine headers; a folder
  * with nothing in it stays hidden. A closed folder hides the folders in it too.
  */
 export function allMachinesItems(
@@ -79,17 +78,8 @@ export function allMachinesItems(
   state: AllMachinesState,
   t: MobileTranslate,
 ): AllMachinesItem[] {
-  const { waiting, working, unread, snoozes, now, collapsed } = state;
+  const { chats, settledPages, collapsed } = state;
   const key = (agent: MobileAgent) => snoozeKey(agent.serverId, agent.id);
-  const snoozeEnd = (agent: MobileAgent) => snoozes[key(agent)] ?? 0;
-  const inLane = (agent: MobileAgent) =>
-    waiting.has(key(agent)) || working.has(key(agent)) || snoozeEnd(agent) > now || unread.has(agent.id);
-  const groups: Record<MobileLane, Extract<AllMachinesItem, { kind: "agent" }>[]> = {
-    waiting: [],
-    working: [],
-    snoozed: [],
-    done: [],
-  };
   const folders = new Map<string, MergedFolder>();
   const ensureFolder = (path: string, title: string): MergedFolder => {
     const folder = folders.get(path) ?? {
@@ -103,47 +93,12 @@ export function allMachinesItems(
     return folder;
   };
   for (const { layout, agents } of machines) {
-    const rest = agents.filter((agent) => !waiting.has(key(agent)));
-    const idle = rest.filter((agent) => !working.has(key(agent)));
-    const awake = idle.filter((agent) => snoozeEnd(agent) <= now);
-    const items = [
-      ...mobileWaitingItems(
-        layout,
-        agents.filter((agent) => waiting.has(key(agent))),
-      ),
-      ...mobileLaneItems(
-        "working",
-        layout,
-        rest.filter((agent) => working.has(key(agent))),
-      ),
-      ...mobileLaneItems(
-        "snoozed",
-        layout,
-        idle.filter((agent) => snoozeEnd(agent) > now),
-      ),
-      ...mobileLaneItems(
-        "done",
-        layout,
-        awake.filter((agent) => unread.has(agent.id)),
-      ),
-    ];
-    for (const item of items) {
-      if (item.kind !== "agent" || !item.lane) continue;
-      groups[item.lane].push({
-        kind: "agent",
-        key: `lane:${key(item.agent)}`,
-        agent: item.agent,
-        lane: item.lane,
-        ...(item.folder ? { folder: item.folder } : null),
-      });
-    }
-    const settled = agents.filter((agent) => !inLane(agent));
     if (!layout) {
       const folder = ensureFolder(SIDEBAR_UNASSIGNED_SECTION_ID, t("mobile.workspace.section.agents"));
-      folder.agents.push(...settled);
+      folder.agents.push(...agents);
       continue;
     }
-    const sections = mobileSidebarItems(layout, settled, [], new Set(), t);
+    const sections = mobileSidebarItems(layout, agents, [], new Set(), t);
     const paths = new Map(sections.flatMap((item) => (item.kind === "section" ? [[item.id, item.name] as const] : [])));
     let folder: MergedFolder | null = null;
     for (const item of sections) {
@@ -158,23 +113,8 @@ export function allMachinesItems(
       }
     }
   }
-  groups.snoozed.sort((a, b) => snoozeEnd(a.agent) - snoozeEnd(b.agent));
-  groups.done.sort((a, b) => updatedAt(b.agent) - updatedAt(a.agent));
-
-  const lanes: AllMachinesItem[] = (["waiting", "working", "snoozed", "done"] as const).flatMap(
-    (group): AllMachinesItem[] => {
-      const rows = groups[group];
-      if (rows.length === 0) return [];
-      const heading: AllMachinesItem = {
-        kind: "group",
-        key: `heading:${group}`,
-        group,
-        count: rows.length,
-        agents: rows.map((row) => row.agent),
-      };
-      return collapsed.has(group) ? [heading] : [heading, ...rows];
-    },
-  );
+  const working = chatItems(mobileWorkingItems(workingChats(chats), collapsed.has("working")));
+  const settled = chatItems(mobileSettledItems(chats, !collapsed.has(SETTLED_OPEN), settledPages));
 
   // A folder shows when it holds a chat, or a folder in it does.
   const held = new Set<string>();
@@ -183,10 +123,14 @@ export function allMachinesItems(
     held.add(folder.path);
     for (const ancestor of folder.ancestorPaths) held.add(ancestor);
   }
+  // The bots with an unread chat that the user did not settle.
+  const unread = new Set(
+    chats.filter((chat) => chat.unread && chat.state !== "settled").map((chat) => key(chat.agent)),
+  );
   const unreadHeld = new Map<string, number>();
   for (const folder of folders.values()) {
     for (const agent of folder.agents) {
-      if (!unread.has(agent.id)) continue;
+      if (!unread.has(key(agent))) continue;
       for (const path of [folder.path, ...folder.ancestorPaths]) {
         unreadHeld.set(path, (unreadHeld.get(path) ?? 0) + 1);
       }
@@ -213,6 +157,15 @@ export function allMachinesItems(
     for (const agent of rows) below.push({ kind: "agent", key: `agent:${key(agent)}`, agent });
   }
 
-  if (lanes.length === 0 || below.length === 0) return [...lanes, ...below];
-  return [...lanes, { kind: "divider", key: "divider:lanes-folders" }, ...below];
+  const divider: AllMachinesItem[] =
+    working.length > 0 && below.length > 0 ? [{ kind: "divider", key: "divider:working-folders" }] : [];
+  return [...working, ...divider, ...below, ...settled];
+}
+
+function chatItems(items: readonly MobileSidebarItem[]): AllMachinesItem[] {
+  return items.flatMap((item): AllMachinesItem[] =>
+    item.kind === "working" || item.kind === "chat" || item.kind === "settled" || item.kind === "settledMore"
+      ? [{ kind: "chats", key: mobileSidebarItemKey(item), item }]
+      : [],
+  );
 }

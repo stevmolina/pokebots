@@ -5,10 +5,12 @@ import {
   isAgentThreadRequests,
   withAgentThreadRequests,
 } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
+import { isAgentWorkers } from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "./query-keys";
 
 export const decodeThreadRequests = guardedDecoder(isAgentThreadRequests, "agent thread requests response");
+export const decodeAgentWorkers = guardedDecoder(isAgentWorkers, "agent workers response");
 
 export function threadWorking(task: AgentTask): boolean {
   return task.state === "running" || (task.state === "idle" && !!task.awaitedReplies?.length);

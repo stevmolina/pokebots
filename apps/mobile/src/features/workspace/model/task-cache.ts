@@ -77,11 +77,12 @@ function queueTaskDelta(queryClient: QueryClient, scope: QueryScope, serverId: s
 }
 
 /**
- * The list of an event, with the branch link and the own model of each task that the stored list has.
- * The `agent-tasks-v1` events carry neither. A link does not change; a model change reads the list again.
+ * The list of an event, with the branch link, the own model and the parent chat of each task that the
+ * stored list has. The `agent-tasks-v1` events carry none of them. A link does not change; a model change reads the list again.
  */
 function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnapshot | undefined): AgentTasksSnapshot {
-  if (!stored?.tasks.some((task) => task.branch || task.runtime || task.awaitedReplies?.length)) return snapshot;
+  if (!stored?.tasks.some((task) => task.branch || task.runtime || task.worker || task.awaitedReplies?.length))
+    return snapshot;
   const held = new Map(stored.tasks.map((task) => [task.id, task] as const));
   return {
     ...snapshot,
@@ -90,12 +91,18 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
       const branch = task.branch === undefined ? before?.branch : undefined;
       const runtime = task.runtime === undefined ? before?.runtime : undefined;
       const awaitedReplies = task.awaitedReplies ?? before?.awaitedReplies;
-      return branch || runtime || awaitedReplies?.length
+      // A thread is a worker for one turn: another turn of it is a chat of its own.
+      const worker =
+        task.worker === undefined && task.activeTurnId && task.activeTurnId === before?.activeTurnId
+          ? before.worker
+          : undefined;
+      return branch || runtime || worker || awaitedReplies?.length
         ? {
             ...task,
             ...(awaitedReplies ? { awaitedReplies } : {}),
             ...(branch ? { branch } : {}),
             ...(runtime ? { runtime } : {}),
+            ...(worker ? { worker } : {}),
           }
         : task;
     }),
@@ -122,8 +129,21 @@ export function applyTaskEvent(
     const stored = queryClient.getQueryData<AgentTasksSnapshot>(key);
     queryClient.setQueryData(key, withStoredBranches(event.snapshot, stored));
     // The event carries no branch link. A task that the list did not have can be a branch from
-    // another device, so the list loads again with the links.
-    if (stored && event.snapshot.tasks.some((task) => !stored.tasks.some((entry) => entry.id === task.id)))
+    // another device, so the list loads again with the links. The event carries no worker link either: a
+    // thread that the agent started can start a new turn as a worker, so its list loads again too.
+    if (
+      stored &&
+      event.snapshot.tasks.some((task) => {
+        const entry = stored.tasks.find((held) => held.id === task.id);
+        return (
+          !entry ||
+          (task.origin === "agent" &&
+            task.worker === undefined &&
+            task.activeTurnId !== null &&
+            task.activeTurnId !== entry.activeTurnId)
+        );
+      })
+    )
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
     // A new answer in a thread, or a thread that starts or goes, changes what is unread. The host
     // sends no event when a read mark moves, so the marks load again with the list. Each progress

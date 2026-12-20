@@ -1,5 +1,6 @@
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
+import type { LucideIcon } from "lucide-react-native";
 import Pin from "lucide-react-native/icons/pin";
 import PinOff from "lucide-react-native/icons/pin-off";
 import type { PropsWithChildren } from "react";
@@ -15,17 +16,24 @@ import { END_X } from "@/shared/lib/text-direction";
 
 import { PIN_COMMIT_DISTANCE, PIN_REVEAL_DISTANCE, useAgentPinSwipe } from "./use-agent-pin-swipe";
 
-function PinAction({
-  agentName,
-  pinned = false,
-  pinBlocked,
+/** What the swipe of a row does: its icon, its short text, and its name for a screen reader. */
+interface SwipeAction {
+  icon: LucideIcon;
+  /** The icon is a solid shape. */
+  filled?: boolean;
+  text: string;
+  label: string;
+  /** The action is not possible now, and why. The row shows it in the danger color. */
+  blocked?: string | undefined;
+}
+
+function SwipeActionButton({
+  action,
   revealed,
   translation,
   onPress,
 }: {
-  agentName: string;
-  pinned?: boolean;
-  pinBlocked: boolean;
+  action: SwipeAction;
   revealed: boolean;
   translation: SharedValue<number>;
   onPress: () => void;
@@ -36,7 +44,9 @@ function PinAction({
     "danger",
     "danger-foreground",
   ]);
-  const foreground = pinBlocked ? dangerForeground : accentForeground;
+  const blocked = action.blocked !== undefined;
+  const Icon = action.icon;
+  const foreground = blocked ? dangerForeground : accentForeground;
   const reducedMotion = useReducedMotion();
   const circleStyle = useAnimatedStyle(() => ({
     transform: [
@@ -48,7 +58,6 @@ function PinAction({
     ],
   }));
 
-  const { t } = useText();
   const actionStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: END_X * Math.min(0, (translation.get() * END_X + PIN_REVEAL_DISTANCE) / 2) }],
   }));
@@ -61,11 +70,9 @@ function PinAction({
       importantForAccessibility={revealed ? "auto" : "no-hide-descendants"}
     >
       <Pressable
-        accessibilityLabel={t(pinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", {
-          name: agentName,
-        })}
+        accessibilityLabel={action.label}
         accessibilityRole="button"
-        accessibilityHint={pinBlocked ? t("mobile.agent.pin.limitReached") : undefined}
+        accessibilityHint={action.blocked}
         className="size-16 items-center justify-center"
         onPress={onPress}
         style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })}
@@ -73,21 +80,23 @@ function PinAction({
         <Animated.View
           pointerEvents="none"
           className="absolute size-16 rounded-full"
-          style={[{ backgroundColor: pinBlocked ? danger : accent }, circleStyle]}
+          style={[{ backgroundColor: blocked ? danger : accent }, circleStyle]}
         />
-        {pinned ? (
-          <PinOff color={String(foreground)} size={22} strokeWidth={1.8} />
-        ) : (
-          <Pin color={String(foreground)} fill={String(foreground)} size={22} strokeWidth={1.8} />
-        )}
+        <Icon
+          color={String(foreground)}
+          fill={action.filled ? String(foreground) : "none"}
+          size={22}
+          strokeWidth={action.filled ? 1.8 : 2}
+        />
         <Typography.Paragraph type="body-xs" weight="semibold" style={{ color: foreground }}>
-          {t(pinned ? "mobile.agent.pin.unpin" : "mobile.agent.pin.pin")}
+          {action.text}
         </Typography.Paragraph>
       </Pressable>
     </Animated.View>
   );
 }
 
+/** The swipe that pins an agent or takes its pin away. */
 export function AgentPinSwipeRow({
   agentName,
   pinned = false,
@@ -103,16 +112,47 @@ export function AgentPinSwipeRow({
   /** The hold-and-move drag of the row (`useChatDrag`). */
   drag?: ReturnType<typeof useChatDrag>;
 }>) {
+  const { t } = useText();
+  return (
+    <SwipeActionRow
+      name={agentName}
+      action={{
+        icon: pinned ? PinOff : Pin,
+        filled: !pinned,
+        text: t(pinned ? "mobile.agent.pin.unpin" : "mobile.agent.pin.pin"),
+        label: t(pinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", { name: agentName }),
+        blocked: pinBlocked ? t("mobile.agent.pin.limitReached") : undefined,
+      }}
+      onAction={onPin}
+      drag={drag}
+    >
+      {children}
+    </SwipeActionRow>
+  );
+}
+
+/** A row with one action that a swipe toward its start reveals; a long swipe runs it at once. */
+export function SwipeActionRow({
+  name,
+  action,
+  onAction,
+  drag,
+  children,
+}: PropsWithChildren<{
+  /** The name of the chat, for the button that closes the swipe. */
+  name: string;
+  action: SwipeAction;
+  onAction: (withHaptic: boolean) => void;
+  drag?: ReturnType<typeof useChatDrag> | undefined;
+}>) {
   const [background] = useThemeColor(["background"]);
   const { openingGesture } = useAppDrawer();
-  const swipe = useAgentPinSwipe(openingGesture, onPin, pinBlocked, drag?.gesture);
+  const swipe = useAgentPinSwipe(openingGesture, onAction, action.blocked !== undefined, drag?.gesture);
   const { t } = useText();
-  const renderPin = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
-    <PinAction
+  const renderAction = (_progress: SharedValue<number>, translation: SharedValue<number>) => (
+    <SwipeActionButton
+      action={action}
       revealed={swipe.revealed}
-      agentName={agentName}
-      pinned={pinned}
-      pinBlocked={pinBlocked}
       translation={translation}
       onPress={() => swipe.pin()}
     />
@@ -138,8 +178,8 @@ export function AgentPinSwipeRow({
         onSwipeableWillOpen={swipe.onWillOpen}
         onSwipeableWillClose={swipe.onWillClose}
         onSwipeableClose={swipe.onClose}
-        renderRightActions={END_X === 1 ? renderPin : undefined}
-        renderLeftActions={END_X === -1 ? renderPin : undefined}
+        renderRightActions={END_X === 1 ? renderAction : undefined}
+        renderLeftActions={END_X === -1 ? renderAction : undefined}
       >
         <View
           pointerEvents={swipe.revealed ? "none" : "auto"}
@@ -152,7 +192,7 @@ export function AgentPinSwipeRow({
           <Pressable
             className="absolute inset-0"
             accessibilityRole="button"
-            accessibilityLabel={t("mobile.agent.pin.closeAction", { name: agentName })}
+            accessibilityLabel={t("mobile.agent.pin.closeAction", { name })}
             onPress={swipe.close}
           />
         ) : null}

@@ -290,8 +290,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
       />
       {tab === "activity" && tasksSupported ? (
         <AgentSessionsSection
-          serverId={serverId}
-          agentId={agent.id}
+          agent={agent}
           activeId={mainId}
           color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
           limit={SESSIONS_SHOWN}

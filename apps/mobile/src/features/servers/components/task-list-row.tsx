@@ -1,12 +1,11 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
-import { taskTone } from "@pokebots/team-client/agent-tasks";
 import { Typography } from "heroui-native";
 import { memo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { AgentTaskMark } from "@/features/servers/components/agent-task-mark";
-import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
+import { chatStatus, chatStopped } from "@/features/servers/model/agent-task-text";
+import type { TaskChat } from "@/features/workspace/model/chats";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
@@ -43,14 +42,11 @@ function rowMetaLine(
 }
 
 interface TaskListRowProps {
-  task: AgentTask;
+  /** A side thread, with its state from the shared rule. */
+  chat: TaskChat;
   agent?: MobileAgent;
   /** The server name, when the list shows threads of more than one server. */
   serverName?: string;
-  /** A closed task. */
-  dimmed?: boolean;
-  /** The person has not read the latest answer. Only an answered thread shows it. */
-  unread?: boolean;
   onPress: (task: AgentTask) => void;
   /** The thread's actions, which a long press on the row opens. */
   menu?: { actions: MenuAction[]; onAction: (task: AgentTask, id: string) => void };
@@ -62,12 +58,11 @@ interface TaskListRowProps {
 }
 
 /**
- * One task as the Tasks screen and the search show it: the agent, the title, and a line with the
- * agent, the state in its color and the time. Without `agent`, the screen of one agent, the row
- * leaves out the avatar and the name. A running task shows what it does now, a waiting one that it
- * waits, and a failed or stopped one its state in bold red with a dot in the same color. An
- * answered thread stays quiet, as a home row: the agent and the time, with an unread dot only while
- * the person has not read it. The group says the rest.
+ * One side thread as the Tasks screen and the search show it: the agent, the title, and a line with the
+ * agent, the state of the shared rule and the time. Without `agent`, the screen of one agent, the row
+ * leaves out the avatar and the name. A thread that works shows what it does now, one that waits says
+ * for what, and a failure that the person did not see is bold red with a dot in the same color. An
+ * answered thread and a settled one stay quiet: the agent and the time, with a dot only while unread.
  *
  * The row renders again only when its data changes. The menu actions are new arrays on each render
  * of the screen, so the row compares their content.
@@ -75,43 +70,35 @@ interface TaskListRowProps {
 export const TaskListRow = memo(
   TaskListRowContent,
   (previous, next) =>
-    previous.task === next.task &&
+    previous.chat.task === next.chat.task &&
+    previous.chat.phase === next.chat.phase &&
+    previous.chat.state === next.chat.state &&
+    previous.chat.wait === next.chat.wait &&
     previous.agent === next.agent &&
     previous.serverName === next.serverName &&
-    previous.dimmed === next.dimmed &&
-    previous.unread === next.unread &&
     previous.onPress === next.onPress &&
     previous.slotWidth === next.slotWidth &&
     sameMenu(previous.menu, next.menu),
 );
 
-function TaskListRowContent({
-  task,
-  agent,
-  serverName,
-  dimmed = false,
-  unread = false,
-  onPress,
-  menu,
-  slotWidth,
-}: TaskListRowProps) {
+function TaskListRowContent({ chat, agent, serverName, onPress, menu, slotWidth }: TaskListRowProps) {
   const { t, format } = useText();
   const { theme } = useUniwind();
   const menuRef = useRef<MenuComponentRef | null>(null);
   // The iOS menu host takes the size of its content, so the row gets the width of its slot.
   const [measuredWidth, setMeasuredWidth] = useState<number>();
   const width = slotWidth ?? measuredWidth;
-  const status = agentTaskStatus(task, t);
+  const { task, state } = chat;
+  const status = chatStatus(chat, t) ?? t("mobile.server.threads.state.new");
   const when = formatUpdatedAt(task.closedAt ?? task.updatedAt, format);
-  const tone = taskTone(task);
-  // `taskTone` says "attention" for an answer and "danger" for a failure or a stop. An answer says
-  // nothing new: the group already says whether the person read it.
-  const quiet = tone === "attention";
+  // An answer says nothing new: the dot or the group already says whether the person read it.
+  const quiet = state === "settled" || chat.phase === "done";
   const line = rowMetaLine(t, quiet, agent, serverName, when);
   const [before = "", after = ""] = line.split(STATUS_MARK);
   const [danger, accent] = useCSSVariable(["--openbot-danger-text", "--openbot-accent"]);
-  // Only a failure or a stop colors its state. An answer stays quiet; see `quiet` above.
-  const mark = tone === "danger" ? String(danger) : null;
+  // Only a failure, a stop or a limit that the person did not see colors its state.
+  const mark = chatStopped(chat) ? String(danger) : null;
+  const dot = mark ?? (state === "doneUnread" || state === "working" || chat.wait ? String(accent) : null);
   const menuItems = menu ? leafActions(menu.actions) : [];
   const row = (
     <Pressable
@@ -152,7 +139,7 @@ function TaskListRowContent({
       ) : null}
       <View className="min-w-0 flex-1 gap-0.5">
         <Typography.Paragraph
-          className={dimmed ? "font-medium text-muted" : "font-medium"}
+          className={state === "settled" ? "font-medium text-muted" : "font-medium"}
           numberOfLines={1}
           style={typeScale.body}
         >
@@ -180,29 +167,15 @@ function TaskListRowContent({
           )}
         </Typography.Paragraph>
       </View>
-      {quiet ? (
-        // An answered thread: an unread dot only, as a home row. The group says the rest.
-        unread ? (
-          <View
-            className="size-4 items-center justify-center"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <View className="size-2 rounded-full" style={{ backgroundColor: String(accent) }} />
-          </View>
-        ) : null
-      ) : mark ? (
-        // A failed or stopped task: a dot in the color of its state.
+      {dot ? (
         <View
           className="size-4 items-center justify-center"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View className="size-2 rounded-full" style={{ backgroundColor: mark }} />
+          <View className="size-2 rounded-full" style={{ backgroundColor: dot }} />
         </View>
-      ) : (
-        <AgentTaskMark task={task} />
-      )}
+      ) : null}
     </Pressable>
   );
   if (!menu) return row;

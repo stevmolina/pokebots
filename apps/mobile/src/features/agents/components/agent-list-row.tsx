@@ -8,13 +8,12 @@ import {
   memo,
   type PropsWithChildren,
   type ReactNode,
-  useCallback,
   useEffect,
   useId,
   useMemo,
   useState,
 } from "react";
-import { ActivityIndicator, type LayoutChangeEvent, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   interpolate,
@@ -28,20 +27,17 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useAgentChatPreview } from "@/features/agents/components/agent-chat-preview";
 import { AgentAndroidMenu, AgentContextMenuLink } from "@/features/agents/components/agent-context-menu";
-import { AgentLiveThreads } from "@/features/agents/components/agent-live-threads";
 import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
-import { AgentSettleButton, useSettle } from "@/features/agents/components/agent-settle";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
-import { AGENT_WAIT_STATE, AgentWaitBadge, AgentWaitChip } from "@/features/agents/components/agent-wait-badge";
+import { AGENT_WAIT_STATE } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { AgentDragPreview, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useChatRowBackground, useChatRowSelected } from "@/features/agents/components/chat-list-pane-context";
-import { useDoneConversation } from "@/features/agents/components/use-done-conversation";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
-import { rowTitleLayout } from "@/features/agents/model/row-title-layout";
+import { elapsedText } from "@/features/agents/model/elapsed-text";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
 import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
@@ -55,8 +51,6 @@ import {
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
-import type { MobileLane } from "@/features/workspace/model/sidebar-layout";
-import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -128,97 +122,10 @@ interface AgentListRowProps {
   scrolling?: boolean;
   /** The row's place in the list. Rows that mount together add their menus a few at a time. */
   index?: number;
-  /**
-   * Set on a row of a lane above the folders: "working" shows a spinner, "snoozed" is faint. A lane
-   * row takes no drag, as the agent's folder row does.
-   */
-  lane?: MobileLane | undefined;
-  /** The folder of a lane row, quiet after the name. */
-  folderName?: string | undefined;
-  /** The end of the snooze of a snoozed row, in ms since epoch. */
+  /** The end of the snooze of a snoozed agent, in ms since epoch. Its row is faint. */
   snoozedUntil?: number | undefined;
-  /** The minute clock of the list, for the time a turn has run or a snooze has left. */
+  /** The minute clock of the list, for the time that a snooze has left. */
   now?: number | undefined;
-  /** Shows the agent's live side threads under the row, as the desktop chat list does. */
-  liveThreads?: boolean;
-}
-
-type DoneConversation = ReturnType<typeof useDoneConversation>;
-
-type ListTranslate = ReturnType<typeof useText>["t"];
-type ListFormat = ReturnType<typeof useText>["format"];
-
-/** A short span of time, as the desktop list writes it: now, minutes, hours, or days. */
-function shortSpan(ms: number, t: ListTranslate, format: ListFormat): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return t("mobile.agent.list.elapsed.now");
-  if (minutes < 60) return t("mobile.agent.list.elapsed.minutes", { value: format.number(minutes) });
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("mobile.agent.list.elapsed.hours", { value: format.number(hours) });
-  return t("mobile.agent.list.elapsed.days", { value: format.number(Math.floor(hours / 24)) });
-}
-
-/** What a lane row shows in place of the time: how long a turn has run, or how long a snooze has left. */
-function laneNote(
-  props: Pick<AgentListRowProps, "agent" | "lane" | "snoozedUntil" | "now">,
-  t: ListTranslate,
-  format: ListFormat,
-): string | null {
-  const now = props.now ?? Date.now();
-  if (props.lane === "snoozed" && props.snoozedUntil) {
-    // A snooze counts up to the next minute, so it never shows "now" while it lasts.
-    return shortSpan(Math.max(60_000, Math.ceil((props.snoozedUntil - now) / 60_000) * 60_000), t, format);
-  }
-  if (props.lane === "working") {
-    const since = props.agent.updatedAt ? Date.parse(props.agent.updatedAt) : Number.NaN;
-    return Number.isNaN(since) ? "" : shortSpan(Math.max(0, now - since), t, format);
-  }
-  return null;
-}
-
-/**
- * The title line of a lane row with a folder: the name keeps its full width, the folder label
- * takes what is left, and the time never shrinks. Measures the line, the full name (in a hidden
- * copy with the same style) and the time, then caps the name and the label from that. Until the
- * measures arrive, the label shows with a high shrink so it still gives way first.
- */
-function useRowTitleLayout(
-  folderName: string | undefined,
-  gaps: { gap: number; gapsWithLabel: number; gapsWithoutLabel: number },
-  resetKey: string,
-) {
-  const [widths, setWidths] = useState<{ row: number | null; name: number | null; trailing: number | null }>({
-    row: null,
-    name: null,
-    trailing: null,
-  });
-  const [key, setKey] = useState(resetKey);
-  if (key !== resetKey) {
-    setKey(resetKey);
-    setWidths({ row: null, name: null, trailing: null });
-  }
-  const onLayout = useCallback(
-    (field: "row" | "name" | "trailing") => (event: LayoutChangeEvent) => {
-      const value = event.nativeEvent.layout.width;
-      setWidths((prev) => (prev[field] === value ? prev : { ...prev, [field]: value }));
-    },
-    [],
-  );
-  const onRowLayout = useMemo(() => onLayout("row"), [onLayout]);
-  const onNameLayout = useMemo(() => onLayout("name"), [onLayout]);
-  const onTrailingLayout = useMemo(() => onLayout("trailing"), [onLayout]);
-  const layout =
-    folderName !== undefined && widths.row !== null && widths.name !== null && widths.trailing !== null
-      ? rowTitleLayout({ row: widths.row, name: widths.name, trailing: widths.trailing }, gaps)
-      : null;
-  return {
-    showLabel: layout?.showLabel ?? true,
-    nameMaxWidth: layout?.nameMaxWidth ?? null,
-    labelMaxWidth: layout?.labelMaxWidth ?? null,
-    onRowLayout,
-    onNameLayout,
-    onTrailingLayout,
-  };
 }
 
 /**
@@ -229,19 +136,17 @@ function useRowTitleLayout(
 export const AgentMachineRow = memo(function AgentMachineRow({
   onOpen,
   ...props
-}: Pick<AgentListRowProps, "agent" | "lane" | "folderName" | "snoozedUntil" | "now"> & {
+}: Pick<AgentListRowProps, "agent" | "snoozedUntil" | "now"> & {
   /** Runs before the chat opens. */
   onOpen: (agent: MobileAgent) => void;
 }) {
   const { agent } = props;
   const [menuKey, setMenuKey] = useState(0);
-  const conversation = useDoneConversation(agent, props.lane === "done");
-  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
-  const preview = useAgentChatPreview(agent, conversation?.reply?.text);
+  const href = { pathname: "/chat/[agentId]", params: { agentId: agent.id } } as const;
+  const preview = useAgentChatPreview(agent);
   const row = (
     <AgentRowBody
       {...props}
-      conversation={conversation}
       leftInset={20}
       rightInset={20}
       beforeOpen={() => onOpen(agent)}
@@ -272,67 +177,22 @@ export const AgentMachineRow = memo(function AgentMachineRow({
  * the menu mount when the list stops. Building both for every chat a fast scroll passed left the
  * screen empty until that work finished.
  */
-export const AgentListRow = memo(function AgentListRow({
-  scrolling = false,
-  index = 0,
-  liveThreads = false,
-  ...props
-}: AgentListRowProps) {
+export const AgentListRow = memo(function AgentListRow({ scrolling = false, index = 0, ...props }: AgentListRowProps) {
   const chrome = useListRowChrome(true, scrolling, index);
-  const row = chrome ? <InteractiveAgentListRow {...props} /> : <PlainAgentListRow {...props} />;
-  return liveThreads ? (
-    <View>
-      {row}
-      <AgentRowLiveThreads agent={props.agent} leftInset={props.leftInset ?? 20} rightInset={props.rightInset ?? 20} />
-    </View>
-  ) : (
-    row
-  );
+  return chrome ? <InteractiveAgentListRow {...props} /> : <PlainAgentListRow {...props} />;
 });
 
-/** The live side threads under a row, lined up with the agent's name in either row look. */
-function AgentRowLiveThreads({
-  agent,
-  leftInset,
-  rightInset,
-}: {
-  agent: MobileAgent;
-  leftInset: number;
-  rightInset: number;
-}) {
-  const calm = useCalmRows();
-  const calmColors = usePreviewColors();
-  const background = useChatRowBackground(agent.id);
+function PlainAgentListRow({ agent, leftInset = 20, rightInset = 20, ...snooze }: AgentListRowProps) {
   return (
-    <AgentLiveThreads
-      agent={agent}
-      indent={calm ? previewSize.rowAvatarInset + previewSize.rowAvatar + previewSize.rowTextGap : leftInset + 54 + 12}
-      trailingInset={calm ? previewSize.rowTrailingInset : rightInset}
-      background={calm ? calmColors.background : background}
-    />
-  );
-}
-
-function PlainAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: AgentListRowProps) {
-  const conversation = useDoneConversation(agent, lane.lane === "done");
-  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
-  return (
-    <Link href={href} asChild>
+    <Link href={{ pathname: "/chat/[agentId]", params: { agentId: agent.id } }} asChild>
       <Link.Trigger>
-        <AgentRowBody
-          agent={agent}
-          leftInset={leftInset}
-          rightInset={rightInset}
-          {...lane}
-          conversation={conversation}
-        />
+        <AgentRowBody agent={agent} leftInset={leftInset} rightInset={rightInset} {...snooze} />
       </Link.Trigger>
     </Link>
   );
 }
 
-function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...lane }: AgentListRowProps) {
-  const from = lane.lane ? "lane" : undefined;
+function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...snooze }: AgentListRowProps) {
   const pinBlocked = useMobileWorkspaceSelector(
     ({ pinnedAgentIds, pinnedChannelIds }) => !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),
   );
@@ -346,16 +206,14 @@ function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...la
     preview: <AgentDragPreview agent={agent} />,
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const conversation = useDoneConversation(agent, lane.lane === "done");
-  const href = conversation?.href ?? { pathname: "/chat/[agentId]", params: { agentId: agent.id } };
-  const agentChatPreview = useAgentChatPreview(agent, conversation?.reply?.text);
+  const href = { pathname: "/chat/[agentId]", params: { agentId: agent.id } } as const;
+  const agentChatPreview = useAgentChatPreview(agent);
   const row = (
     <AgentRowBody
       agent={agent}
       leftInset={leftInset}
       rightInset={rightInset}
-      {...lane}
-      conversation={conversation}
+      {...snooze}
       onPressIn={agentChatPreview.onPressIn}
       onLongPress={holdMenu.onLongPress}
       onPressOut={holdMenu.onPressOut}
@@ -378,9 +236,8 @@ function InteractiveAgentListRow({ agent, leftInset = 20, rightInset = 20, ...la
     <AgentPinSwipeRow
       agentName={agent.name}
       pinBlocked={pinBlocked}
-      onPin={(withHaptic) => toggleAgentPinAnimated(agent.id, { haptic: withHaptic, from })}
-      // Two rows of one agent would share one drag frame, so only the folder row drags.
-      drag={lane.lane ? undefined : drag}
+      onPin={(withHaptic) => toggleAgentPinAnimated(agent.id, { haptic: withHaptic })}
+      drag={drag}
     >
       {linked}
     </AgentPinSwipeRow>
@@ -397,9 +254,6 @@ function AgentRowBody({
   onPressOut,
   measurer,
   beforeOpen,
-  conversation,
-  lane,
-  folderName,
   snoozedUntil,
   now,
 }: AgentListRowProps & {
@@ -409,24 +263,20 @@ function AgentRowBody({
   onPressOut?: () => void;
   measurer?: ReactNode;
   beforeOpen?: () => void;
-  conversation: DoneConversation;
 }) {
   const { t, format } = useText();
   const background = useChatRowBackground(agent.id);
   const selected = useChatRowSelected(agent.id);
   const { toggleAgentPinAnimated, transition } = useAgentPinTransition();
-  const settle = useSettle();
-  // The row reads the activity once and gives it to the avatar, the badge and the channel line.
+  // The face shows the mood of the activity. The work and the waits are rows of the Working section.
   const activity = useAgentListActivity(agent.id, agent.serverId);
   // An agent that waits in a channel says so, as its last message in its own chat is not the wait.
   const waitingChannel = useWaitingChannel(activity, agent.serverId);
-  const previewText = conversation?.reply?.text ?? agent.preview;
-  const lastMessage = useMemo(() => markdownPreviewText(previewText), [previewText]);
-  const updatedLabel = conversation?.reply ? formatUpdatedAt(conversation.reply.createdAt, format) : agent.updatedLabel;
+  const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
   const previewLine = waitingChannel
     ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
     : lastMessage;
-  const unreadCount = useAgentListUnreadCount(agent.id);
+  const unreadCount = useAgentListUnreadCount(agent.id, agent.serverId);
   const unreadThreads = useAgentListUnreadThreads(agent.id, agent.serverId);
   const waitReason = agentListWaitReason(activity);
   const isUnpinTarget = transition?.chatId === agent.id && transition.target === "row";
@@ -448,69 +298,35 @@ function AgentRowBody({
       activityMood={agentActivityMood(activity)}
     />
   );
-  // As on the desktop, a wait outranks the unread count in the corner of the avatar.
   // The calm row shows unread as a dot at the end of the preview, as the design preview does.
-  const waitBadge = waitReason ? (
-    <AgentWaitBadge reason={waitReason} />
-  ) : !calm && (unreadCount > 0 || unreadThreads) ? (
-    <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} />
-  ) : null;
+  const unreadBadge =
+    !calm && (unreadCount > 0 || unreadThreads) ? (
+      <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} />
+    ) : null;
   const avatar = (
-    <AgentPinAvatar agentId={agent.id} location={lane ? "lane" : "row"} size={avatarSize}>
+    <AgentPinAvatar agentId={agent.id} location="row" size={avatarSize}>
       {bloub}
-      {waitBadge}
+      {unreadBadge}
     </AgentPinAvatar>
   );
-  const note = laneNote({ agent, lane, snoozedUntil, now }, t, format);
-  const working = lane === "working";
-  const snoozed = lane === "snoozed" && note !== null;
+  // A snooze counts up to the next minute, so it never shows "now" while it lasts.
+  const snoozeLeft = snoozedUntil
+    ? elapsedText(Math.max(60_000, Math.ceil((snoozedUntil - (now ?? Date.now())) / 60_000) * 60_000), t, format)
+    : null;
   const baseLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.open", { name: agent.name });
-  const contextLabel = conversation?.title ?? folderName;
-  const folderLabel = contextLabel
-    ? t("mobile.agent.list.withState", { label: baseLabel, state: contextLabel })
+  const openLabel = snoozeLeft
+    ? t("mobile.agent.list.withState", {
+        label: baseLabel,
+        state: t("mobile.agent.list.snoozedFor", { time: snoozeLeft }),
+      })
     : baseLabel;
-  const openLabel = snoozed
-    ? t("mobile.agent.list.withState", { label: folderLabel, state: t("mobile.agent.list.snoozedFor", { time: note }) })
-    : folderLabel;
-  const folderNote = (maxWidth: number | null) =>
-    folderName ? (
-      <Typography
-        numberOfLines={1}
-        style={[
-          previewType.rowTime,
-          { flexShrink: 100, lineHeight: previewType.rowTitle.lineHeight, color: calmColors.section },
-          maxWidth === null ? null : { maxWidth },
-        ]}
-      >
-        {folderName}
-      </Typography>
-    ) : null;
-  const titleResetKey = `${agent.id}:${agent.name}:${folderName ?? ""}`;
-  const calmTitle = useRowTitleLayout(
-    folderName,
-    { gap: previewSize.rowTrailingGap, gapsWithLabel: 3, gapsWithoutLabel: 2 },
-    titleResetKey,
-  );
-  // The classic line uses gap-2 (8 pt) and adds its spacer with the label.
-  const classicTitle = useRowTitleLayout(folderName, { gap: 8, gapsWithLabel: 3, gapsWithoutLabel: 1 }, titleResetKey);
-  const showCalmFolder = folderName !== undefined && calmTitle.showLabel;
-  const showClassicFolder = folderName !== undefined && classicTitle.showLabel;
-  const trailing = waitReason ? (
-    <AgentWaitChip reason={waitReason} />
-  ) : working ? (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <ActivityIndicator size="small" color={calmColors.accent} />
-      {note ? <Typography style={[previewType.rowTime, { color: calmColors.preview }]}>{note}</Typography> : null}
-    </View>
-  ) : (
-    <Typography style={[previewType.rowTime, { color: calmColors.time }]}>{note ?? updatedLabel}</Typography>
-  );
+  const timeLabel = snoozeLeft ?? agent.updatedLabel;
 
   return (
     <ChatLinkPressable
-      chatId={conversation?.title === undefined ? agent.id : undefined}
+      chatId={agent.id}
       accessibilityLabel={
         waitReason
           ? t("mobile.agent.list.withState", { label: openLabel, state: t(AGENT_WAIT_STATE[waitReason]) })
@@ -525,17 +341,9 @@ function AgentRowBody({
             : openLabel
       }
       accessibilityRole="button"
-      accessibilityActions={[
-        { name: "pin", label: t("mobile.agent.pin.pinNamed", { name: agent.name }) },
-        // The settle button sits inside the row, so a screen reader reaches it as an action of the row.
-        ...(lane === "done"
-          ? [{ name: "settle", label: t("mobile.agent.list.settleNamed", { name: agent.name }) }]
-          : []),
-      ]}
+      accessibilityActions={[{ name: "pin", label: t("mobile.agent.pin.pinNamed", { name: agent.name }) }]}
       onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === "settle") settle([agent]);
-        if (event.nativeEvent.actionName === "pin")
-          toggleAgentPinAnimated(agent.id, { from: lane ? "lane" : undefined });
+        if (event.nativeEvent.actionName === "pin") toggleAgentPinAnimated(agent.id);
       }}
       className="w-full"
       // Link injects navigation into this component. Every row look must pass it to the pressable:
@@ -559,51 +367,19 @@ function AgentRowBody({
               alignItems: "center",
               // The chat open beside the list keeps its highlight.
               backgroundColor: selected ? background : calmColors.background,
-              opacity: pressed ? 0.58 : snoozed ? 0.55 : 1,
+              opacity: pressed ? 0.58 : snoozeLeft ? 0.55 : 1,
               paddingLeft: previewSize.rowAvatarInset,
               paddingRight: previewSize.rowTrailingInset,
             }}
           >
             {avatar}
             <View style={{ flex: 1, minWidth: 0, marginLeft: previewSize.rowTextGap }}>
-              <View
-                style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}
-                onLayout={folderName ? calmTitle.onRowLayout : undefined}
-              >
-                <Typography
-                  numberOfLines={1}
-                  style={[
-                    previewType.rowTitle,
-                    { flexShrink: 1, color: calmColors.title },
-                    calmTitle.nameMaxWidth === null ? null : { maxWidth: calmTitle.nameMaxWidth },
-                  ]}
-                >
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
+                <Typography numberOfLines={1} style={[previewType.rowTitle, { flex: 1, color: calmColors.title }]}>
                   {agent.name}
                 </Typography>
-                {showCalmFolder ? folderNote(calmTitle.labelMaxWidth) : null}
-                <View style={{ flex: 1 }} />
-                <View onLayout={folderName ? calmTitle.onTrailingLayout : undefined} style={{ flexShrink: 0 }}>
-                  {trailing}
-                </View>
-                {folderName ? (
-                  <View
-                    style={{ position: "absolute", opacity: 0 }}
-                    pointerEvents="none"
-                    accessible={false}
-                    aria-hidden
-                    importantForAccessibility="no-hide-descendants"
-                  >
-                    <Typography onLayout={calmTitle.onNameLayout} style={previewType.rowTitle}>
-                      {agent.name}
-                    </Typography>
-                  </View>
-                ) : null}
+                <Typography style={[previewType.rowTime, { color: calmColors.time }]}>{timeLabel}</Typography>
               </View>
-              {conversation?.title ? (
-                <Typography numberOfLines={1} style={[previewType.rowPreview, { color: calmColors.section }]}>
-                  {conversation.title}
-                </Typography>
-              ) : null}
               <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
                 <Typography
                   numberOfLines={1}
@@ -615,10 +391,9 @@ function AgentRowBody({
                 >
                   {previewLine}
                 </Typography>
-                <UnreadDot shown={lane !== "done" && (unreadCount > 0 || unreadThreads)} />
+                <UnreadDot shown={unreadCount > 0 || unreadThreads} />
               </View>
             </View>
-            {lane === "done" ? <AgentSettleButton agent={agent} /> : null}
             {measurer}
           </View>
         ) : (
@@ -626,7 +401,7 @@ function AgentRowBody({
             className="min-h-20 w-full flex-row items-center gap-3 py-1"
             style={{
               backgroundColor: background,
-              opacity: pressed ? 0.58 : snoozed ? 0.55 : 1,
+              opacity: pressed ? 0.58 : snoozeLeft ? 0.55 : 1,
               paddingLeft: leftInset,
               paddingRight: rightInset,
             }}
@@ -634,56 +409,21 @@ function AgentRowBody({
             {avatar}
             <AgentRowTextReveal active={isUnpinTarget}>
               <View className="min-w-0 flex-1 gap-0.5">
-                <View
-                  className="flex-row items-center gap-2"
-                  onLayout={folderName ? classicTitle.onRowLayout : undefined}
-                >
+                <View className="flex-row items-center gap-2">
                   <Typography.Paragraph
-                    className={showClassicFolder ? "font-semibold min-w-0 shrink" : "font-semibold min-w-0 flex-1"}
+                    className="min-w-0 flex-1 font-semibold"
                     numberOfLines={1}
-                    style={[
-                      typeScale.rowTitle,
-                      classicTitle.nameMaxWidth === null ? null : { maxWidth: classicTitle.nameMaxWidth },
-                    ]}
+                    style={typeScale.rowTitle}
                   >
                     {agent.name}
                   </Typography.Paragraph>
-                  {showClassicFolder ? (
-                    <>
-                      {folderNote(classicTitle.labelMaxWidth)}
-                      <View className="flex-1" />
-                    </>
-                  ) : null}
-                  <View onLayout={folderName ? classicTitle.onTrailingLayout : undefined} style={{ flexShrink: 0 }}>
-                    {waitReason ? (
-                      <AgentWaitChip reason={waitReason} />
-                    ) : (
-                      <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-                        {note ?? updatedLabel}
-                      </Typography.Paragraph>
-                    )}
-                  </View>
-                  {folderName ? (
-                    <View
-                      style={{ position: "absolute", opacity: 0 }}
-                      pointerEvents="none"
-                      accessible={false}
-                      aria-hidden
-                      importantForAccessibility="no-hide-descendants"
-                    >
-                      <Typography.Paragraph
-                        className="font-semibold"
-                        style={typeScale.rowTitle}
-                        onLayout={classicTitle.onNameLayout}
-                      >
-                        {agent.name}
-                      </Typography.Paragraph>
-                    </View>
-                  ) : null}
+                  <Typography.Paragraph className="text-muted" style={typeScale.caption}>
+                    {timeLabel}
+                  </Typography.Paragraph>
                 </View>
-                {(conversation?.title ?? agent.title.trim()) ? (
+                {agent.title.trim() ? (
                   <Typography.Paragraph className="text-muted" numberOfLines={1} style={typeScale.caption}>
-                    {conversation?.title ?? agent.title.trim()}
+                    {agent.title.trim()}
                   </Typography.Paragraph>
                 ) : null}
                 <Typography.Paragraph
@@ -695,7 +435,6 @@ function AgentRowBody({
                 </Typography.Paragraph>
               </View>
             </AgentRowTextReveal>
-            {lane === "done" ? <AgentSettleButton agent={agent} /> : null}
             {measurer}
           </View>
         )

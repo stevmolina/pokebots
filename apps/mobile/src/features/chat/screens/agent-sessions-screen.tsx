@@ -10,7 +10,9 @@ import Info from "lucide-react-native/icons/info";
 import Link2 from "lucide-react-native/icons/link-2";
 import Pin from "lucide-react-native/icons/pin";
 import { useState } from "react";
-import { AgentSessionsSection } from "@/features/chat/components/agent-sessions-section";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -19,18 +21,18 @@ import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
-/** The route names in the app stack: `app/(app)/task/[taskId].tsx` and `app/(app)/server-tasks.tsx`. */
+/** The route names in the app stack, such as `app/(app)/task/[taskId].tsx`. */
 const TASK_ROUTE = "task/[taskId]";
-const TASKS_ROUTE = "server-tasks";
 const AGENT_INFO_ROUTE = "agent-info/[agentId]";
 const PINS_ROUTE = "pinned-messages";
 
 /**
- * The sessions of an agent, from its name in the chat header. A tap opens a session and makes it the
+ * The chats of an agent by day, from its name in the chat header. A tap opens a session and makes it the
  * main session, which the agent shows when it opens. "New session" starts one, and it becomes the main
  * session with its first message.
  */
@@ -44,6 +46,7 @@ export function AgentSessionsScreen() {
     activeId: string;
   }>();
   const { agents } = useMobileWorkspace();
+  const insets = useSafeAreaInsets();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
   // The new design puts the agent's model on top and the pinned messages under the sessions, as the
@@ -94,72 +97,70 @@ export function AgentSessionsScreen() {
   };
 
   return (
-    <SettingsContent>
-      {calm && agent?.provider && !agent.foreignProvider ? (
-        <SettingsSection>
-          <SettingsRow
-            leading={<ProviderMark provider={agent.provider} size={22} />}
-            value={agent.model ?? providerDisplayName(agent.provider)}
-            onPress={() => {
-              void haptics.impact("soft");
-              // A full address: the profile opens under the model list, so Back goes to the profile.
-              router.replace({ pathname: "/agent-info/[agentId]/models", params: { agentId, serverId } });
-            }}
-          >
-            <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : null}
-      {agent ? (
-        <AgentSessionsSection
-          serverId={serverId}
-          agentId={agentId}
-          activeId={current}
-          color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
-          onOpen={open}
-          onNew={() => open(DRAFT_THREAD_ID)}
-          onAll={() => {
-            void haptics.impact("soft");
-            sheetStack?.dispatch(StackActions.replace(TASKS_ROUTE, { serverId, agentId }));
-          }}
-        />
-      ) : null}
-      {calm ? (
-        pinsEnabled ? (
+    <View className="flex-1">
+      <SettingsContent>
+        {calm && agent?.provider && !agent.foreignProvider ? (
           <SettingsSection>
             <SettingsRow
-              leading={<RowIcon icon={Pin} />}
+              leading={<ProviderMark provider={agent.provider} size={22} />}
+              value={agent.model ?? providerDisplayName(agent.provider)}
               onPress={() => {
                 void haptics.impact("soft");
-                sheetStack?.dispatch(StackActions.replace(PINS_ROUTE, { agentId, serverId }));
+                // A full address: the profile opens under the model list, so Back goes to the profile.
+                router.replace({ pathname: "/agent-info/[agentId]/models", params: { agentId, serverId } });
               }}
             >
-              <Typography.Paragraph>{t("mobile.chat.pins.title")}</Typography.Paragraph>
+              <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
             </SettingsRow>
           </SettingsSection>
-        ) : null
-      ) : (
-        <SettingsSection>
-          <SettingsRow
-            leading={<RowIcon icon={Info} />}
-            onPress={() => {
-              void haptics.impact("soft");
-              sheetStack?.dispatch(StackActions.replace(AGENT_INFO_ROUTE, { agentId, serverId }));
-            }}
-          >
-            <Typography.Paragraph>{t("mobile.chat.threads.agentInfo")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      )}
-      {agent ? (
-        <SettingsSection>
-          <SettingsRow leading={<RowIcon icon={copiedLink ? Check : Link2} />} onPress={copySessionLink}>
-            <Typography.Paragraph>
-              {copiedLink ? t("common.copied") : t("mobile.server.members.copyLink")}
-            </Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : null}
-    </SettingsContent>
+        ) : null}
+        {agent ? (
+          <AgentChatSwitcher
+            agent={agent}
+            activeId={current}
+            color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
+            onOpen={open}
+            onNew={() => open(DRAFT_THREAD_ID)}
+          />
+        ) : null}
+        {calm ? (
+          pinsEnabled ? (
+            <SettingsSection>
+              <SettingsRow
+                leading={<RowIcon icon={Pin} />}
+                onPress={() => {
+                  void haptics.impact("soft");
+                  sheetStack?.dispatch(StackActions.replace(PINS_ROUTE, { agentId, serverId }));
+                }}
+              >
+                <Typography.Paragraph>{t("mobile.chat.pins.title")}</Typography.Paragraph>
+              </SettingsRow>
+            </SettingsSection>
+          ) : null
+        ) : (
+          <SettingsSection>
+            <SettingsRow
+              leading={<RowIcon icon={Info} />}
+              onPress={() => {
+                void haptics.impact("soft");
+                sheetStack?.dispatch(StackActions.replace(AGENT_INFO_ROUTE, { agentId, serverId }));
+              }}
+            >
+              <Typography.Paragraph>{t("mobile.chat.threads.agentInfo")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        )}
+        {agent ? (
+          <SettingsSection>
+            <SettingsRow leading={<RowIcon icon={copiedLink ? Check : Link2} />} onPress={copySessionLink}>
+              <Typography.Paragraph>
+                {copiedLink ? t("common.copied") : t("mobile.server.members.copyLink")}
+              </Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
+      </SettingsContent>
+      <SettleUndoBar bottom={insets.bottom + 16} />
+    </View>
   );
 }

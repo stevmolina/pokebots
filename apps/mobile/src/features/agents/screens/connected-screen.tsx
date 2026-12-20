@@ -33,7 +33,6 @@ import {
 } from "@/features/agents/components/agent-list-reveal";
 import { AgentListRow } from "@/features/agents/components/agent-list-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
-import { useSettle } from "@/features/agents/components/agent-settle";
 import { AgentUnreadGroupHeader } from "@/features/agents/components/agent-wait-badge";
 import {
   ChatDragProvider,
@@ -43,6 +42,7 @@ import {
 } from "@/features/agents/components/chat-drag";
 import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
 import { ChatListRail } from "@/features/agents/components/chat-list-rail";
+import { ChatRow, ShowMoreSettled } from "@/features/agents/components/chat-row";
 import { EmptyAgentsScene, type WelcomeHandOff } from "@/features/agents/components/empty-agents-scene";
 import {
   HOME_CARD_RADIUS,
@@ -92,8 +92,8 @@ import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import { snoozeKey, toggleChatGroup, useChatListView } from "@/features/settings/model/chat-list-view";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
-import { useWaitingAgentIds, useWorkingAgentIds } from "@/features/workspace/components/use-agent-activity";
-import { useHomeThreadState } from "@/features/workspace/components/use-home-thread-state";
+import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
+import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import { useUnreadAgentIds, useUnreadCounts } from "@/features/workspace/components/use-live-workspace";
 import {
   type MobileAgent,
@@ -103,22 +103,23 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canAddChatPin } from "@/features/workspace/model/agent-pins";
 import type { DropChange } from "@/features/workspace/model/chat-drag";
+import { workingChats } from "@/features/workspace/model/chats";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import {
+  isMobileChatRow,
   isMobileGroupHeading,
   MOBILE_CHAT_ORDERS,
   type MobileChatOrder,
-  type MobileLane,
   type MobileSidebarItem,
   mobileChatOrderSortsSections,
-  mobileLaneItems,
+  mobileSettledItems,
   mobileSidebarItemKey,
   mobileSidebarItems,
   mobileUnreadItems,
-  mobileWaitingItems,
+  mobileWorkingItems,
+  SETTLED_OPEN,
 } from "@/features/workspace/model/sidebar-layout";
-import { useEffectiveSnoozes, useThreadStatus } from "@/features/workspace/model/thread-settlement";
-import { inDone } from "@/features/workspace/model/thread-status";
+import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { useAppLoadingOverlay, useScreenLoadingLabel } from "@/shared/components/app-loading-overlay";
@@ -160,13 +161,6 @@ interface ChatRowTarget {
  * A list row that a closed folder folds to no height. The list keeps the cell, and the height changes
  * on the UI thread.
  */
-const LANE_TITLES = {
-  waiting: "mobile.agent.list.waiting.title",
-  working: "mobile.agent.list.working.title",
-  snoozed: "mobile.agent.list.snoozed.title",
-  done: "mobile.agent.list.done.title",
-} as const;
-
 function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
   const [initiallyExpanded] = useState(!collapsed);
   const [contentMounted, setContentMounted] = useState(!collapsed);
@@ -256,17 +250,11 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
   collapsed,
   scrolling,
   holdOpen,
-  lane,
-  folderName,
   snoozedUntil,
   now,
 }: ChatRowTarget & {
-  /** The lane of an agent row above the folders. Unset for a folder row. */
-  lane?: MobileLane | undefined;
-  /** The folder of a lane row. */
-  folderName?: string | undefined;
   snoozedUntil?: number | undefined;
-  /** The minute clock, for the time a card has worked or a snooze has left. */
+  /** The minute clock, for the time that a snooze has left. */
   now?: number | undefined;
   index: number;
   reveal: AgentListRevealState;
@@ -289,11 +277,8 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
               rightInset={24}
               scrolling={scrolling}
               index={index}
-              lane={lane}
-              folderName={folderName}
               snoozedUntil={snoozedUntil}
               now={now}
-              liveThreads
             />
           ) : channel && serverId && channelAgents ? (
             <ChannelListRow
@@ -354,6 +339,11 @@ function changeChatOrder(order: MobileChatOrder): void {
 }
 
 const NO_CHAT_IDS: ReadonlySet<string> = new Set();
+
+/** Only a snoozed row gets the clock, so the other rows do not render each minute. */
+function snoozeProps(until: number | undefined, now: number) {
+  return until !== undefined && until > now ? { snoozedUntil: until, now } : null;
+}
 
 const HEADER_RIPPLE = { borderless: true, radius: 20 } as const;
 /**
@@ -585,17 +575,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return activeAgents.filter((agent) => !pinned.has(agent.id) && agent.id !== heroAgent?.id);
   }, [activeAgents, pinnedAgentIds, heroAgent]);
   const sidebar = sidebarByServer[activeServer.id];
-  // A waiting agent shows in "Needs you" and in its section. A pinned agent stays in its tile, which shows the same badge.
-  const waitingAgentIds = useWaitingAgentIds();
-  // As on the desktop, an agent at work also shows in "Working", and an agent that finished with a reply
-  // the user did not read also shows in "Done".
-  const workingAgentIds = useWorkingAgentIds();
-  // Loads the read marks of the agents' side threads for their badges. As on the desktop, an unread
-  // reply in a side thread also puts its agent in "Done", but adds no number to the count of a folder.
-  const doneThreads = useHomeThreadState(activeServer.id, activeAgents);
-  const unreadAgentIdSet = useMemo(() => new Set(unreadAgentIds), [unreadAgentIds]);
+  // Every chat of the shown agents, also of the pinned ones: a chat in "Working" is not its agent's tile.
+  const chats = useAgentChats(activeAgents);
   // This phone's own choice. "Recent activity" sorts each section by last activity with unread chats
-  // on top. "Unread in a group" takes the unread channels out of their sections, under the lanes;
+  // on top. "Unread in a group" takes the unread channels out of their sections, under "Working";
   // "Unread first in folders" puts them first in each section. None of them changes the layout.
   const chatOrder = useChatOrderPreference((state) => state.order);
   // The manual order does not read the unread state, so a read does not build the list again.
@@ -612,46 +595,26 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // The snoozed agents: this phone's own choice, as on the desktop.
   // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
-  const status = useThreadStatus();
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
-  const settle = useSettle();
+  const workingCollapsed = collapsedGroups.includes("working");
+  const settledCollapsed = !collapsedGroups.includes(SETTLED_OPEN);
+  const [settledPages, setSettledPages] = useState(1);
   const snoozeNow = useMinuteClock();
   const [dragging, setDragging] = useState(false);
   // As on the desktop, an order other than manual holds still during a drag: a reply then does not move the rows
   // under the finger. The list takes the new order when the drag ends.
   const heldItems = useRef<MobileSidebarItem[] | null>(null);
-  const allItems = useMemo(() => {
+  const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
-    // The lanes on top are a view of the agents by state. The folders below always hold every chat, so
-    // they do not move when an agent starts, waits or finishes.
-    const laneAgents = unpinnedAgents.filter((agent) => !waitingAgentIds.has(agent.id));
-    const snoozeEnd = (agent: MobileAgent) => snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0;
-    const workingAgents = laneAgents.filter((agent) => workingAgentIds.has(agent.id));
-    // As on the desktop, a working agent stays in "Working"; the snooze that ends first is first.
-    const snoozedAgents = laneAgents
-      .filter((agent) => !workingAgentIds.has(agent.id) && snoozeEnd(agent) > snoozeNow)
-      .sort((a, b) => snoozeEnd(a) - snoozeEnd(b));
-    const snoozedIds = new Set(snoozedAgents.map((agent) => agent.id));
-    // A main chat that the host settled, on any device, leaves "Done"; an unread side thread keeps the agent there.
-    const doneAgents = laneAgents.filter(
-      (agent) =>
-        !workingAgentIds.has(agent.id) &&
-        !snoozedIds.has(agent.id) &&
-        (doneThreads.has(agent.id) || inDone(status(agent.serverId, agent.id, "main"), unreadAgentIdSet.has(agent.id))),
-    );
+    // "Working" and "Settled" are lists of chats. The folders between them hold each bot once, so they do
+    // not move when a chat starts, waits or finishes.
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
-    // Only channels go to "Unread": an unread agent is in a lane already.
+    // Only channels go to "Unread": an unread chat of an agent is in "Working" already.
     const groupedChannels =
       chatOrder === "unread-group" ? listedChannels.filter((channel) => unreadChatIds.has(channel.id)) : [];
     const groups = [
-      ...mobileWaitingItems(
-        layout,
-        unpinnedAgents.filter((agent) => waitingAgentIds.has(agent.id)),
-      ),
-      ...mobileLaneItems("working", layout, workingAgents),
-      ...mobileLaneItems("snoozed", layout, snoozedAgents),
-      ...mobileLaneItems("done", layout, doneAgents),
+      ...mobileWorkingItems(workingChats(chats), workingCollapsed),
       ...mobileUnreadItems(layout, groupedChannels),
     ];
     const folders = mobileSidebarItems(layout, unpinnedAgents, listedChannels, undefined, t, {
@@ -670,31 +633,24 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ...groups,
       ...(groups.length > 0 && below.length > 0 ? [{ kind: "divider" as const, id: "lanes-folders" }] : []),
       ...below,
+      ...mobileSettledItems(chats, settledCollapsed, settledPages),
     ];
     heldItems.current = next;
     return next;
   }, [
     sidebar?.layout,
     unpinnedAgents,
-    waitingAgentIds,
-    workingAgentIds,
-    unreadAgentIdSet,
-    status,
-    doneThreads,
+    chats,
+    workingCollapsed,
+    settledCollapsed,
+    settledPages,
     openChannels,
     pinnedChannelIds,
     chatOrder,
     unreadChatIds,
     dragging,
-    snoozes,
-    snoozeNow,
     t,
   ]);
-  // A closed group keeps its heading and its count, and gives up its rows.
-  const items = useMemo(
-    () => allItems.filter((item) => !(item.kind === "agent" && item.lane && collapsedGroups.includes(item.lane))),
-    [allItems, collapsedGroups],
-  );
   // The calm look shows the number of chats beside each folder name: the chats right under it.
   const sectionChatCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -702,7 +658,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     for (const item of items) {
       if (item.kind === "section") current = item.id;
       else if (isMobileGroupHeading(item)) current = null;
-      else if (item.kind !== "divider" && current) counts.set(current, (counts.get(current) ?? 0) + 1);
+      else if (isMobileChatRow(item) && current) counts.set(current, (counts.get(current) ?? 0) + 1);
     }
     return counts;
   }, [items]);
@@ -810,7 +766,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // Enable cell reflow again when a host layout update moves agents or sections.
   const [collapseLayout, setCollapseLayout] = useState<SidebarLayoutSnapshot | null>(null);
   // The keys of the rows that a closed folder hides: its chats, and the folders in it with their chats.
-  // A lane row of the same agent has another key, so it stays.
   const collapsedRowIds = useMemo(() => {
     const ids = new Set<string>();
     let sectionCollapsed = false;
@@ -837,7 +792,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       if (isMobileGroupHeading(item)) folderIds = [];
       else if (item.kind === "section")
         folderIds = [...item.ancestorIds, item.id].filter((id) => collapsedSectionIds.has(id));
-      else {
+      else if (isMobileChatRow(item)) {
         const count =
           item.kind === "channel"
             ? item.channel.unreadCount
@@ -892,25 +847,36 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const holdOpen = scrolling || openedByScroll;
   const renderRow = useCallback(
     ({ item, index }: { item: MobileSidebarItem; index: number }) =>
-      item.kind === "waiting" || item.kind === "working" || item.kind === "done" || item.kind === "snoozed" ? (
+      item.kind === "working" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
           <CalmGroupLabel
-            title={t(LANE_TITLES[item.kind])}
+            title={t("mobile.agent.list.working.title")}
             count={item.count}
-            collapsed={collapsedGroups.includes(item.kind)}
-            onToggle={() => toggleChatGroup(item.kind)}
-            action={
-              item.kind === "done"
-                ? {
-                    label: t("mobile.agent.list.settleAll"),
-                    // The rows of a closed group are not in `items`, so this reads all of them.
-                    onPress: () =>
-                      settle(
-                        allItems.flatMap((row) => (row.kind === "agent" && row.lane === "done" ? [row.agent] : [])),
-                      ),
-                  }
-                : undefined
-            }
+            collapsed={item.collapsed}
+            onToggle={() => toggleChatGroup("working")}
+          />
+        </AgentListRowReveal>
+      ) : item.kind === "settled" ? (
+        <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
+          <CalmGroupLabel
+            title={t("mobile.agent.list.settled.title")}
+            count={item.count}
+            collapsed={item.collapsed}
+            onToggle={() => {
+              setSettledPages(1);
+              toggleChatGroup(SETTLED_OPEN);
+            }}
+          />
+        </AgentListRowReveal>
+      ) : item.kind === "settledMore" ? (
+        <ShowMoreSettled count={item.count} onPress={() => setSettledPages((pages) => pages + 1)} />
+      ) : item.kind === "chat" ? (
+        <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
+          <ChatRow
+            chat={item.chat}
+            now={item.chat.state === "working" ? snoozeNow : undefined}
+            scrolling={scrolling}
+            index={index}
           />
         </AgentListRowReveal>
       ) : item.kind === "chats" ? (
@@ -964,10 +930,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ) : (
         <TransitioningChatRow
           agent={item.agent}
-          lane={item.lane}
-          folderName={item.folder}
-          snoozedUntil={item.lane === "snoozed" ? snoozes[snoozeKey(item.agent.serverId, item.agent.id)] : undefined}
-          now={item.lane === "working" || item.lane === "snoozed" ? snoozeNow : undefined}
+          {...snoozeProps(snoozes[snoozeKey(item.agent.serverId, item.agent.id)], snoozeNow)}
           index={index + rowOffset}
           reveal={listReveal}
           collapsed={collapsedRowIds.has(mobileSidebarItemKey(item))}
@@ -976,9 +939,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         />
       ),
     [
-      allItems,
-      collapsedGroups,
-      settle,
       activeServer.id,
       calm,
       channelAgents,
@@ -1502,6 +1462,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             shortPlaceholder={calm}
           />
         ) : null}
+
+        {/* Above the search field, which stays in reach. */}
+        {searchShows && !search.open ? <SettleUndoBar bottom={insets.bottom + HOME_SEARCH_HEIGHT + 12} /> : null}
 
         {onboardingReady ? (
           // The flow fades out over the home, which comes in under it with its own reveal.

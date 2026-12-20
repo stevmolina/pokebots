@@ -223,11 +223,6 @@ export const messages = {
   "mobile.server.threads.agentLabel": "Rozpocznij wątek z {name}",
   "mobile.server.threads.section.needsYou": "Czeka na ciebie",
   "mobile.server.threads.section.working": "Pracuje",
-  "mobile.server.threads.section.waiting": "Czeka",
-  "mobile.server.threads.section.unread": "Nieprzeczytane",
-  "mobile.server.threads.section.read": "Przeczytane",
-  "mobile.server.threads.section.closed": "Załatwione",
-  "mobile.server.threads.showAll": { one: "Pokaż wszystkie ({count})", other: "Pokaż wszystkie ({count})" },
   "mobile.server.drawer.threadsUnread": {
     one: "{count} nieprzeczytany",
     few: "{count} nieprzeczytane",

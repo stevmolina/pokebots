@@ -3,14 +3,13 @@ import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { type ReactElement, useCallback, useMemo } from "react";
+import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentMachineRow } from "@/features/agents/components/agent-list-row";
-import { useSettle } from "@/features/agents/components/agent-settle";
 import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
-import { useDoneThreadAgentIds } from "@/features/chat/components/use-agent-thread-reads";
+import { ChatRow, ShowMoreSettled } from "@/features/agents/components/chat-row";
 import { CalmGroupLabel } from "@/features/design-preview/components/calm-home";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
@@ -23,16 +22,16 @@ import {
   allMachinesItems,
 } from "@/features/servers/model/all-machines-list";
 import { snoozeKey, toggleChatGroup, useChatListView } from "@/features/settings/model/chat-list-view";
-import { useAllMachinesActivity } from "@/features/workspace/components/use-agent-activity";
-import { useUnreadAgentIds } from "@/features/workspace/components/use-live-workspace";
+import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import {
   type MobileAgent,
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import type { AgentChat } from "@/features/workspace/model/chats";
 import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
-import { useEffectiveSnoozes, useThreadStatus } from "@/features/workspace/model/thread-settlement";
-import { inDone } from "@/features/workspace/model/thread-status";
+import { SETTLED_OPEN } from "@/features/workspace/model/sidebar-layout";
+import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
@@ -78,13 +77,6 @@ function useAllMachineAgents(): MobileAgent[] {
   }, [agents, servers, hidden]);
 }
 
-const GROUP_TITLES = {
-  waiting: "mobile.agent.list.waiting.title",
-  working: "mobile.agent.list.working.title",
-  snoozed: "mobile.agent.list.snoozed.title",
-  done: "mobile.agent.list.done.title",
-} as const;
-
 /** A merged folder: its path and count. A tap opens or closes it, as on one server's home. */
 function MachineFolderRow({
   item,
@@ -129,9 +121,8 @@ function MachineFolderRow({
 }
 
 /**
- * Home in All machines: "Needs you", "Working", "Snoozed" and "Done" over every server, one
- * divider, then the merged folders with the chats that are in no lane. A row opens that
- * server's agent. Channels and the add actions stay per server.
+ * Home in All machines: the Working chats of every server, one divider, the merged folders with
+ * every bot, then the settled chats. A row opens the chat on its server. Channels and the add actions stay per server.
  */
 export function AllMachinesList({
   header,
@@ -153,13 +144,10 @@ export function AllMachinesList({
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const sidebars = useMobileWorkspaceSelector((current) => current.sidebarByServer);
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
-  const settle = useSettle();
-  const { waiting, working } = useAllMachinesActivity();
-  const unreadChats = useUnreadAgentIds();
-  const unreadThreads = useDoneThreadAgentIds(agents);
+  const chats = useAgentChats(agents);
+  const [settledPages, setSettledPages] = useState(1);
   // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
-  const status = useThreadStatus();
   const now = useMinuteClock();
   const items = useMemo(
     () =>
@@ -170,22 +158,13 @@ export function AllMachinesList({
           agents: agents.filter((agent) => agent.serverId === server.id),
         })),
         {
-          waiting,
-          working,
-          // A main chat that the host settled leaves "Done"; an unread side thread keeps the agent there.
-          unread: new Set([
-            ...agents
-              .filter((agent) => inDone(status(agent.serverId, agent.id, "main"), unreadChats.includes(agent.id)))
-              .map((agent) => agent.id),
-            ...unreadThreads,
-          ]),
-          snoozes,
-          now,
+          chats,
+          settledPages,
           collapsed: new Set(collapsedGroups),
         },
         t,
       ),
-    [servers, sidebars, agents, waiting, working, unreadChats, unreadThreads, status, snoozes, now, collapsedGroups, t],
+    [servers, sidebars, agents, chats, settledPages, collapsedGroups, t],
   );
   const toggleFolder = useCallback((path: string) => toggleChatGroup(allMachinesFolderKey(path)), []);
   // Only a truly unreachable server names its state here. A reconnect in progress stays quiet;
@@ -199,6 +178,7 @@ export function AllMachinesList({
     },
     [selectServer, activeServerId],
   );
+  const openServerOfChat = useCallback((chat: AgentChat) => openServerOf(chat.agent), [openServerOf]);
   return (
     <Animated.FlatList
       data={items}
@@ -227,31 +207,34 @@ export function AllMachinesList({
         </Typography>
       }
       renderItem={({ item }) => {
-        if (item.kind === "group") {
+        if (item.kind === "chats") {
+          const row = item.item;
+          if (row.kind === "chat")
+            return (
+              <ChatRow chat={row.chat} now={row.chat.state === "working" ? now : undefined} onOpen={openServerOfChat} />
+            );
+          if (row.kind === "settledMore")
+            return <ShowMoreSettled count={row.count} onPress={() => setSettledPages((pages) => pages + 1)} />;
           return (
             <CalmGroupLabel
-              title={t(GROUP_TITLES[item.group])}
-              count={item.count}
-              collapsed={collapsedGroups.includes(item.group)}
-              onToggle={() => toggleChatGroup(item.group)}
-              action={
-                item.group === "done"
-                  ? { label: t("mobile.agent.list.settleAll"), onPress: () => settle(item.agents) }
-                  : undefined
-              }
+              title={t(row.kind === "working" ? "mobile.agent.list.working.title" : "mobile.agent.list.settled.title")}
+              count={row.count}
+              collapsed={row.collapsed}
+              onToggle={() => {
+                if (row.kind === "settled") setSettledPages(1);
+                toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : "working");
+              }}
             />
           );
         }
         if (item.kind === "divider") return <ChatListDivider />;
         if (item.kind === "folder") return <MachineFolderRow item={item} onToggle={toggleFolder} />;
+        const until = snoozes[snoozeKey(item.agent.serverId, item.agent.id)] ?? 0;
         return (
           <AgentMachineRow
             agent={item.agent}
             onOpen={openServerOf}
-            lane={item.lane}
-            folderName={item.folder}
-            snoozedUntil={item.lane === "snoozed" ? snoozes[snoozeKey(item.agent.serverId, item.agent.id)] : undefined}
-            now={item.lane === "working" || item.lane === "snoozed" ? now : undefined}
+            {...(until > now ? { snoozedUntil: until, now } : null)}
           />
         );
       }}

@@ -1,21 +1,19 @@
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
+import type { ChatState } from "@pokebots/team-client/chat-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { useSettleChat } from "@/features/workspace/components/use-settle-chat";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import {
-  sendThreadSettlement,
-  useArchivedSettled,
-  useThreadStatus,
-} from "@/features/workspace/model/thread-settlement";
+import { useThreadSettled } from "@/features/workspace/model/thread-settlement";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -24,22 +22,17 @@ type ControlAction = "stop" | "close" | "reopen";
 export type ThreadAction = ControlAction | "rename" | "delete";
 
 const CONTROL_TEXT = {
-  stop: { label: "mobile.server.threads.stop", error: "mobile.server.threads.error.stop", icon: "stop.circle" },
-  close: { label: "mobile.server.threads.close", error: "mobile.server.threads.error.close", icon: "archivebox" },
-  reopen: {
-    label: "mobile.server.threads.reopen",
-    error: "mobile.server.threads.error.reopen",
-    icon: "arrow.clockwise",
-  },
-} as const satisfies Record<ControlAction, { label: MobileTextKey; error: MobileTextKey; icon: string }>;
+  stop: { label: "mobile.server.threads.stop", icon: "stop.circle" },
+  close: { label: "mobile.server.threads.close", icon: "archivebox" },
+  reopen: { label: "mobile.server.threads.reopen", icon: "arrow.clockwise" },
+} as const satisfies Record<ControlAction, { label: MobileTextKey; icon: string }>;
 
 /** A turn runs or waits in the thread. As on desktop, the person stops it before a delete. */
 const threadBusy = (task: AgentTask) => task.state === "running" || task.state === "queued";
 
 /**
  * As on desktop: a running or waiting thread can stop, another open thread can settle, and a settled or
- * archived one can restore. `settled` is true for an open thread that the person settled on a host where
- * archived and settled are one state.
+ * archived one can restore. `settled` is true for an open thread that the person or the host settled.
  */
 function controlAction(task: AgentTask, settled: boolean): ControlAction {
   if (threadBusy(task)) return "stop";
@@ -65,8 +58,8 @@ export function useThreadActions(
   const { controlAgentTask, deleteAgentThread } = useMobileWorkspaceActions();
   const [acting, setActing] = useState<ReadonlySet<string>>(() => new Set());
   const canEditThreads = useMobileWorkspaceSelector((workspace) => workspace.canEditThreads);
-  const threadStatus = useThreadStatus();
-  const archivedSettled = useArchivedSettled();
+  const settledBy = useThreadSettled();
+  const { settle, restore } = useSettleChat();
   const resolveServer = useCallback(
     (task: AgentTask) => (typeof serverId === "function" ? serverId(task) : serverId),
     [serverId],
@@ -116,13 +109,11 @@ export function useThreadActions(
     [track, deleteAgentThread, resolveServer, queryClient, queryScope, onDeleted],
   );
 
-  /** The host of the thread keeps one settle state for archived and settled threads. */
-  const settles = (task: AgentTask) => archivedSettled(resolveServer(task));
-  const settled = (task: AgentTask) =>
-    settles(task) && threadStatus(resolveServer(task), task.agentId, task.id) === "settled";
+  const settled = (task: AgentTask) => settledBy(resolveServer(task), task.agentId, task.id) !== undefined;
 
-  function menu(task: AgentTask): MenuAction[] {
-    const control = controlAction(task, settled(task));
+  /** `state` is the state of the shared rule, when the caller has it: the row then offers the same action. */
+  function menu(task: AgentTask, state?: ChatState): MenuAction[] {
+    const control = controlAction(task, state ? state === "settled" : settled(task));
     const busy = acting.has(requestKey(task));
     const editable = canEditThreads(resolveServer(task));
     return [
@@ -169,15 +160,17 @@ export function useThreadActions(
       return;
     }
     void haptics.impact("light");
-    // On a host where archived and settled are one state, Settle and Restore change the settle state for
-    // every device of the person. The host restores an archived thread on the unsettle.
-    if ((id === "close" || id === "reopen") && settles(task)) {
-      const now = Date.now();
-      const patch =
-        id === "close"
-          ? { settledAt: Math.max(now, Date.parse(task.updatedAt) || 0), reopenedAt: null, snoozed: null }
-          : { settledAt: null, reopenedAt: now };
-      if (sendThreadSettlement(taskServer, [{ agentId: task.agentId, threadId: task.id, ...patch }])) return;
+    if (id === "close" || id === "reopen") {
+      const chat = {
+        id: task.id,
+        agent: { id: task.agentId, serverId: taskServer },
+        task,
+        changedAt: Date.parse(task.updatedAt) || 0,
+        snoozedUntil: undefined,
+      };
+      if (id === "close") settle(chat);
+      else restore(chat);
+      return;
     }
     if (id === "delete") {
       Alert.alert(t("mobile.chat.threads.delete.title"), t("mobile.chat.threads.delete.body"), [
@@ -186,8 +179,8 @@ export function useThreadActions(
       ]);
       return;
     }
-    void track(task, CONTROL_TEXT[id].error, () =>
-      controlAgentTask(id, { agentId: task.agentId, taskId: task.id }, taskServer),
+    void track(task, "mobile.server.threads.error.stop", () =>
+      controlAgentTask("stop", { agentId: task.agentId, taskId: task.id }, taskServer),
     );
   }
 

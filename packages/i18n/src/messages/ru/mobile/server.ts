@@ -223,11 +223,6 @@ export const messages = {
   "mobile.server.threads.agentLabel": "Начать ветку с {name}",
   "mobile.server.threads.section.needsYou": "Ждёт вас",
   "mobile.server.threads.section.working": "Работает",
-  "mobile.server.threads.section.waiting": "Ожидает",
-  "mobile.server.threads.section.unread": "Непрочитанные",
-  "mobile.server.threads.section.read": "Прочитанные",
-  "mobile.server.threads.section.closed": "Завершённые",
-  "mobile.server.threads.showAll": { one: "Показать все ({count})", other: "Показать все ({count})" },
   "mobile.server.drawer.threadsUnread": {
     one: "{count} непрочитанная",
     few: "{count} непрочитанные",

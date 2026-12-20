@@ -1,51 +1,39 @@
-import type { AgentTask } from "@pokebots/contracts/ipc";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
-import { memo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { previewType as type } from "@/features/design-preview/model/preview-tokens";
-import { agentTaskStatus } from "@/features/servers/model/agent-task-text";
+import { chatStatus } from "@/features/servers/model/agent-task-text";
+import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
+import { type TaskChat, taskChats, workingChats } from "@/features/workspace/model/chats";
+import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { threadWorking } from "../../workspace/model/thread-work";
 import { useRevealChatListEnd } from "./chat-list-end";
 
 /**
- * The agent's active side sessions, above the composer, as the desktop "background workers" tray.
- * Closed, it is one quiet row under a small divider pill: the count and what the newest session does
- * now. A tap opens the list; each row opens its session. It shows nothing while no session runs or waits.
+ * The side chats of the agent that need the user or work, above the composer. Closed, it is one quiet row under a small divider pill: the count and what the
+ * newest chat does now. A tap opens the list; each row opens its chat. It shows nothing with no such chat.
  * The tray sits at the end of the chat list, so an open list scrolls the chat to its end and shows in
  * full above the composer, with or without the keyboard.
  */
-export const ChatSessionsTray = memo(function ChatSessionsTray({
-  tasks,
-  serverId,
-  agentId,
-}: {
-  tasks: readonly AgentTask[];
-  serverId: string;
-  agentId: string;
-}) {
+export const ChatSessionsTray = memo(function ChatSessionsTray({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
   const colors = usePreviewColors();
   const [open, setOpen] = useState(false);
   const revealEnd = useRevealChatListEnd();
   // Set on a tap that opens the list: the next layout, with the rows, scrolls the chat to its end.
   const revealOnLayout = useRef(false);
-  const active = tasks
-    .filter((task) => threadWorking(task) || task.state === "queued")
-    // Running sessions first, then the newest.
-    .sort(
-      (left, right) =>
-        Number(right.state === "running") - Number(left.state === "running") ||
-        right.updatedAt.localeCompare(left.updatedAt),
-    );
+  const agents = useMemo(() => [agent], [agent]);
+  const chats = useAgentChats(agents);
+  const active = useMemo(() => taskChats(workingChats(chats)).filter((chat) => chat.state !== "doneUnread"), [chats]);
+  const status = (chat: TaskChat) => chatStatus(chat, t) ?? t("mobile.server.threads.state.new");
   const first = active[0];
   if (!first) return null;
   const openTask = (taskId: string) => {
     void haptics.selection();
-    router.replace({ pathname: "/task/[taskId]", params: { serverId, agentId, taskId } });
+    router.replace({ pathname: "/task/[taskId]", params: { serverId: agent.serverId, agentId: agent.id, taskId } });
   };
   return (
     <View
@@ -89,16 +77,16 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({
         </Typography>
         {!open ? (
           <Typography numberOfLines={1} style={[type.quietLine, { color: colors.quietLine, flex: 1 }]}>
-            {`${first.title} · ${agentTaskStatus(first, t)}`}
+            {`${first.task.title} · ${status(first)}`}
           </Typography>
         ) : null}
       </Pressable>
       {open
-        ? active.map((task) => (
+        ? active.map((chat) => (
             <Pressable
-              key={task.id}
+              key={chat.key}
               accessibilityRole="button"
-              onPress={() => openTask(task.id)}
+              onPress={() => openTask(chat.id)}
               style={({ pressed }) => ({
                 minHeight: 36,
                 justifyContent: "center",
@@ -107,10 +95,10 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({
               })}
             >
               <Typography numberOfLines={1} style={[type.quietLine, { color: colors.title }]}>
-                {task.title}
+                {chat.task.title}
               </Typography>
               <Typography numberOfLines={1} style={[type.rowDetail, { color: colors.quietLine }]}>
-                {agentTaskStatus(task, t)}
+                {status(chat)}
               </Typography>
             </Pressable>
           ))

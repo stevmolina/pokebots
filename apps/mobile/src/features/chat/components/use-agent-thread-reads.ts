@@ -1,14 +1,13 @@
 import type { AgentTask, AgentTaskReadState } from "@pokebots/contracts/ipc";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { sendThreadSettlement, useThreadStatus } from "@/features/workspace/model/thread-settlement";
-import { inDone } from "@/features/workspace/model/thread-status";
+import { useThreadSettled } from "@/features/workspace/model/thread-settlement";
 
 const NO_READS: ReadonlyMap<string, AgentTaskReadState> = new Map();
 
@@ -131,97 +130,6 @@ function threadReadsQuery(
 }
 
 /**
- * The person's read mark of each open thread in `tasks`, for every server. The key is
- * `${serverId}:${taskId}`, because the same task id can exist on two servers. Null only when no
- * server in `tasks` keeps read marks. A thread on a server without read marks is absent, and the
- * list counts it as read. One read per agent that has an open thread on an online server that keeps
- * the marks.
- */
-export function useAllThreadReads(
-  tasks: readonly AgentTask[],
-  serverOf: (task: AgentTask) => string,
-): ReadonlyMap<string, AgentTaskReadState> | null {
-  const queryScope = useQueryScope();
-  const workspace = useMobileWorkspaceReader();
-  const canReadThreads = useMobileWorkspaceSelector((current) => current.canReadThreads);
-  const onlineKey = useMobileWorkspaceSelector((current) =>
-    current.servers
-      .filter((server) => server.state === "online")
-      .map((server) => server.id)
-      .join("\n"),
-  );
-  const online = useMemo(() => new Set(onlineKey ? onlineKey.split("\n") : []), [onlineKey]);
-  const pairs = useMemo(() => {
-    const seen = new Set<string>();
-    const next: { serverId: string; agentId: string }[] = [];
-    for (const task of tasks) {
-      if (task.state === "closed") continue;
-      const serverId = serverOf(task);
-      if (!serverId || !online.has(serverId) || !canReadThreads(serverId)) continue;
-      const key = `${serverId}\n${task.agentId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      next.push({ serverId, agentId: task.agentId });
-    }
-    next.sort((a, b) => a.serverId.localeCompare(b.serverId) || a.agentId.localeCompare(b.agentId));
-    return next;
-  }, [tasks, serverOf, online, canReadThreads]);
-  const keepsMarks = useMemo(() => {
-    for (const task of tasks) {
-      const serverId = serverOf(task);
-      if (serverId && canReadThreads(serverId)) return true;
-    }
-    return false;
-  }, [tasks, serverOf, canReadThreads]);
-  return useQueries({
-    queries: pairs.map((pair) => threadReadsQuery(queryScope, workspace, pair.serverId, pair.agentId, true)),
-    combine: (results): ReadonlyMap<string, AgentTaskReadState> | null => {
-      if (!keepsMarks) return null;
-      const reads = new Map<string, AgentTaskReadState>();
-      for (let index = 0; index < results.length; index += 1) {
-        const pair = pairs[index];
-        const data = results[index]?.data;
-        if (!pair || !data) continue;
-        for (const read of data) reads.set(`${pair.serverId}:${read.taskId}`, read);
-      }
-      return reads;
-    },
-  });
-}
-
-/** Agents with open side threads in Done. Read marks remain intact for badges and the NEW line. */
-export function useDoneThreadAgentIds(agents: readonly { id: string; serverId: string }[]): ReadonlySet<string> {
-  const queryScope = useQueryScope();
-  const workspace = useMobileWorkspaceReader();
-  const enabledKey = useMobileWorkspaceSelector((current) =>
-    current.servers
-      .filter((server) => server.state === "online" && current.canReadThreads(server.id))
-      .map((server) => server.id)
-      .join("\n"),
-  );
-  const enabled = useMemo(() => new Set(enabledKey.split("\n")), [enabledKey]);
-  const status = useThreadStatus();
-  const key = useQueries({
-    queries: agents.map((agent) =>
-      threadReadsQuery(queryScope, workspace, agent.serverId, agent.id, enabled.has(agent.serverId)),
-    ),
-    combine: (results) =>
-      results
-        .flatMap((result, index) => {
-          const agent = agents[index];
-          const unread =
-            agent &&
-            (result.data ?? []).some((read) =>
-              inDone(status(agent.serverId, agent.id, read.taskId), read.unreadCount > 0),
-            );
-          return agent && unread && enabled.has(agent.serverId) ? [agent.id] : [];
-        })
-        .join("\n"),
-  });
-  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
-}
-
-/**
  * The unread messages of the open threads of one agent, from the marks that the home list reads. It
  * starts no read of its own. Opening the agent's own chat does not change it.
  */
@@ -229,11 +137,17 @@ export function useAgentThreadUnread(serverId: string, agentId: string): number 
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabled = useThreadReadsEnabled(serverId);
+  const settledBy = useThreadSettled();
   // A real query function, not `skipToken`: each observer writes its options into the shared query,
   // and a later invalidation of the key fetches with them.
   const unread = useQuery({
     ...threadReadsQuery(queryScope, workspace, serverId, agentId, false),
-    select: (reads) => reads.reduce((sum, read) => sum + read.unreadCount, 0),
+    // As in the shared rule, a settle of the user covers the unread output of the thread.
+    select: (reads) =>
+      reads.reduce(
+        (sum, read) => sum + (settledBy(serverId, agentId, read.taskId) === "user" ? 0 : read.unreadCount),
+        0,
+      ),
   }).data;
   return enabled ? (unread ?? 0) : 0;
 }
@@ -261,71 +175,4 @@ export function useThreadOpeningUnread(
   // A paused read, such as while the phone is offline, gives no marks for this visit.
   if (reads.fetchStatus === "fetching") return { firstUnread: undefined, keptUnread };
   return { firstUnread: read?.firstUnreadMessageId ?? null, keptUnread };
-}
-
-/** Settles these chats of an agent on its host, which keeps them for all devices. A host without it does nothing. */
-function settleOnHost(serverId: string, agentId: string, threadIds: readonly string[]): void {
-  const now = Date.now();
-  sendThreadSettlement(
-    serverId,
-    (threadIds.length > 0 ? threadIds : ["main"]).map((threadId) => ({
-      agentId,
-      threadId,
-      settledAt: now,
-      reopenedAt: null,
-      snoozed: null,
-    })),
-  );
-}
-
-/**
- * "Settle": reads an agent's chat and its side threads through the newest message, so the agent
- * leaves "Done". The agents can be of different servers.
- */
-export function useSettleAgents(): (agents: readonly { id: string; serverId: string }[]) => Promise<void> {
-  const queryScope = useQueryScope();
-  const queryClient = useQueryClient();
-  const workspace = useMobileWorkspaceReader();
-  const status = useThreadStatus();
-  return useCallback(
-    async (agents) => {
-      // On a host with `thread-settlement-v1`, the main chat settles for every device of the user.
-      for (const agent of agents) settleOnHost(agent.serverId, agent.id, []);
-      const settleThreads = async ({ id: agentId, serverId }: { id: string; serverId: string }) => {
-        if (!workspace().canReadThreads(serverId)) return;
-        const reads = await workspace().loadAgentThreadReads(agentId, serverId);
-        settleOnHost(
-          serverId,
-          agentId,
-          reads
-            .filter((read) => inDone(status(serverId, agentId, read.taskId), read.unreadCount > 0))
-            .map((read) => read.taskId),
-        );
-        await Promise.all(
-          reads
-            .filter((read) => read.unreadCount > 0)
-            .map(async ({ taskId }) => {
-              const thread = await workspace().loadAgentTaskConversation({ agentId, taskId }, serverId);
-              const throughMessageId = thread.messages.at(-1)?.id;
-              if (throughMessageId)
-                await workspace().markAgentThreadRead({ agentId, taskId, throughMessageId }, serverId);
-            }),
-        );
-        await queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadReads(queryScope, serverId, agentId) });
-      };
-      const serverIds = [...new Set(agents.map((agent) => agent.serverId))];
-      const results = await Promise.allSettled([
-        ...serverIds.map((serverId) =>
-          workspace().settleAgentChats(
-            serverId,
-            agents.filter((agent) => agent.serverId === serverId).map((agent) => agent.id),
-          ),
-        ),
-        ...agents.map(settleThreads),
-      ]);
-      const failure = results.find((result) => result.status === "rejected");
-      if (failure) throw failure.reason;
-    },
-    [queryScope, queryClient, workspace, status],
-  );
 }
