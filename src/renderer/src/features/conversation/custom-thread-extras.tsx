@@ -22,13 +22,13 @@ export function useCustomThreadExtras(input: {
   /** The same worker rows as the chat. Rows are keyed by id, so a streamed token does not draw them again. */
   const workers = createMemo(() => {
     const id = input.excludeTaskId();
-    const threadId = props.threads?.tasks.find((task) => task.id === id)?.threadId;
     return backgroundWorkerItems({
       agent: props.agent,
       messages: input.messages,
-      tasks: props.workersFor?.(threadId) ?? [],
+      tasks: id ? (props.lineage?.workersOf(id) ?? []) : [],
+      ended: id ? props.lineage?.of(id).previous : undefined,
       onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: props.onOpenWorker,
+      onOpenTask: props.lineage?.open,
     });
   });
   return {

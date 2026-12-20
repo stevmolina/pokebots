@@ -90,6 +90,7 @@ import {
   unreadMessagesDividerIsVisible,
 } from "../UnreadMessages";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
+import { type ParentChat, ParentChatBar } from "./ParentChatBar";
 import { MAIN_THREAD_ID } from "./thread-types";
 
 const HOLD_TEXT = {
@@ -388,6 +389,8 @@ export interface AgentThreadViewProps {
   backdropAction?: ((message: AgentMessage) => (() => void) | undefined) | undefined;
   /** Where the thread came from, when it is a branch. A line shows after the copied messages. */
   branchSource?: AgentThreadBranchSource | undefined;
+  /** The chat that started this thread, when the thread is a worker. A bar at the top opens it. */
+  parentChat?: ParentChat | undefined;
   /** Makes the draft a reply to a message of the thread. Missing where the host cannot take a reply in a thread. */
   onReply?: ((message: AgentMessage) => void) | undefined;
   /** The message that the draft replies to. It shows above the message box. */
@@ -1098,6 +1101,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <span>{title()}</span>
         </div>
       </Show>
+      <Show when={props.parentChat}>{(parent) => <ParentChatBar parent={parent()} />}</Show>
       <Show when={props.selectionActions}>
         {(actions) => (
           <MessageSelectionActions

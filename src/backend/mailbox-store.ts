@@ -2326,6 +2326,19 @@ export class MailboxStore {
     return delivery ? this.#context(delivery) : null;
   }
 
+  /**
+   * The agent and the thread that launched each worker, by task id. The launch stays on the brief of the
+   * worker for as long as the worker exists, so this link needs no row of its own.
+   */
+  launchOrigins(): Map<string, { agentId: string; threadId: string }> {
+    const origins = new Map<string, { agentId: string; threadId: string }>();
+    for (const { taskId, agentTaskRequest, sender } of this.#state.messages) {
+      if (taskId && agentTaskRequest && sender.kind === "agent" && !origins.has(taskId))
+        origins.set(taskId, { agentId: sender.agentId, threadId: agentTaskRequest.threadId });
+    }
+    return origins;
+  }
+
   /** The initial brief recorded by the task start tool. Later messages cannot establish ownership. */
   originalTaskBrief(agentId: string, taskId: string) {
     const candidates = this.#state.messages.filter(

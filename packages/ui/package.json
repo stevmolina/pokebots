@@ -145,6 +145,8 @@
     "./features/conversation/chat-grouping": "./src/features/conversation/chat-grouping.ts",
     "./features/conversation/threads/AgentThreadView": "./src/features/conversation/threads/AgentThreadView.tsx",
     "./features/conversation/threads/BranchDivider": "./src/features/conversation/threads/BranchDivider.tsx",
+    "./features/conversation/threads/ChatLineage": "./src/features/conversation/threads/ChatLineage.tsx",
+    "./features/conversation/threads/ParentChatBar": "./src/features/conversation/threads/ParentChatBar.tsx",
     "./features/conversation/threads/ThreadMenu": "./src/features/conversation/threads/ThreadMenu.tsx",
     "./features/conversation/threads/session-groups": "./src/features/conversation/threads/session-groups.ts",
     "./features/conversation/threads/thread-items": "./src/features/conversation/threads/thread-items.ts",

@@ -52,6 +52,7 @@
     "./plan-limits": "./src/plan-limits.ts",
     "./agent-tasks": "./src/agent-tasks.ts",
     "./chat-state": "./src/chat-state.ts",
+    "./chat-lineage": "./src/chat-lineage.ts",
     "./stored-files": "./src/stored-files.ts",
     "./workflow-decoding": "./src/workflow-decoding.ts",
     "./crm-decoding": "./src/crm-decoding.ts",

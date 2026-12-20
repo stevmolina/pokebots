@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-function makeWorker(id: string, title: string, state: "running" = "running"): BackgroundWorker {
+function makeWorker(id: string, title: string, state: BackgroundWorker["state"] = "running"): BackgroundWorker {
   return {
     id,
     agent: undefined,
@@ -37,5 +37,14 @@ describe("Background workers", () => {
     expect(await screen.findByRole("button", { name: /Beta/ })).toBeTruthy();
     setItems([]);
     await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+  });
+  it("keeps the ended workers as one closed row", async () => {
+    const [items, setItems] = createSignal([makeWorker("a", "Alpha")]);
+    render(() => <BackgroundWorkers items={items()} />);
+    setItems([makeWorker("a", "Alpha", "completed"), makeWorker("b", "Beta", "failed")]);
+    const header = await screen.findByRole("button", { name: /Ran 2 subagents/ });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Alpha/ })).toBeNull());
+    fireEvent.click(header);
+    expect(await screen.findByRole("button", { name: /Beta.*Failed/ })).toBeTruthy();
   });
 });

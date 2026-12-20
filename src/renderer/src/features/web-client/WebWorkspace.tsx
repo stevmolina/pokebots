@@ -323,6 +323,7 @@ import { clearStoredQueueEdit } from "../conversation/composer-draft";
 import { computerLiveViewOpener, openInBrowserTab } from "../conversation/computer-live-view-opener";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
+import { conversationLineage } from "../conversation/conversation-lineage";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
@@ -3373,6 +3374,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ),
     });
   });
+  /** The workers of the open chat, and the chat that started it. */
+  const lineage = createMemo(() => {
+    const current = agentThreads();
+    if (!current) return undefined;
+    return conversationLineage({
+      agent: workspace.selected,
+      agents: workspace.profiles,
+      tasks: current.tasks,
+      tabs: current.tabs,
+      selectAgent: (agentId) => {
+        setMobilePane("conversation");
+        void select(agentId);
+      },
+    });
+  });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
   const browserTakeover = createMemo(() => {
@@ -5149,6 +5165,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   routines={routineSnapshot()?.routines}
                   modelOptions={models()}
                   threads={threads()}
+                  lineage={lineage()}
                   messages={view.messages}
                   messageReferences={view.messageReferences()}
                   missingMessageReferences={view.missingMessageReferences()}

@@ -641,6 +641,17 @@ note for a failed request starts the thread), and on each event while a request 
 start or be cancelled with no change of the thread's state). `src/main/team-api/route-agent-thread-requests.ts` owns it. Without the
 capability a thread shows no requests.
 
+The optional `agent-thread-lineage-v1` capability (protocol 10 only) adds
+`POST /v1/agent-thread-lineage/list` (`agentId`). It gives, for each side thread of the agent that a
+chat started as a worker, the chat that started it: the parent agent, its side thread (null for its own
+chat), the provider thread and the title. `agent-workers-v1` names a worker only while its first turn
+runs; this link stays after the turn. The host reads it from the mailbox message that holds the brief
+of the worker, so there is no stored field and no migration. A member needs a visible agent (else 404)
+and `chat` on it (else 403). The host leaves out a parent agent that is hidden, deleted, or below
+`chat` for the member. `agent-tasks-changed` has no parent, so a client keeps the parent it read.
+`src/main/team-api/route-agent-thread-lineage.ts` owns it. Without the capability a client shows no
+Lineage and no "From" bar; the rows of the running workers stay.
+
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry

@@ -1041,3 +1041,134 @@ body:has(.agent-threads-sheet[data-expanded])::after {
   align-self: flex-start;
   margin-top: var(--openbot-space-2);
 }
+
+/* The chat that started the open thread, and the way back to it. */
+.parent-chat-bar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-2) var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.parent-chat-bar > svg {
+  flex: none;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+.parent-chat-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parent-chat-bar > .ui-button {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* The workers of the open chat, above its sessions. */
+.chat-lineage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.chat-lineage-title {
+  margin: 0;
+  padding: var(--openbot-space-1) var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.chat-lineage-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-lineage-row.ui-button,
+.chat-lineage-previous.ui-button {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-3);
+  font-weight: var(--openbot-weight-regular);
+  text-align: start;
+}
+
+.chat-lineage-previous.ui-button {
+  justify-content: space-between;
+  color: var(--openbot-text-secondary);
+}
+
+.chat-lineage-row > svg,
+.chat-lineage-previous > svg {
+  flex: none;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  color: var(--openbot-text-muted);
+}
+
+.chat-lineage-previous[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.chat-lineage-row[data-state="running"] > svg {
+  color: var(--openbot-accent);
+  animation: ui-spin 1s linear infinite;
+}
+
+.chat-lineage-row[data-state="completed"] > svg {
+  color: var(--openbot-success);
+}
+
+.chat-lineage-row[data-state="failed"] > svg {
+  color: var(--openbot-danger);
+}
+
+.chat-lineage-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.chat-lineage-name,
+.chat-lineage-state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-lineage-name {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+}
+
+.chat-lineage-state,
+.chat-lineage-time {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.chat-lineage-time {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-lineage-row[data-state="running"] > svg {
+    animation: none;
+  }
+}

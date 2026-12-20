@@ -597,6 +597,12 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   });
   /** All panes of the side panel have one width, so they also have one largest width. */
   const sidePanelMaxWidth = () => settingsPanelMaxWidth(conversationPanelElement());
+  /** The workers of the open chat. A new thread draft has none, and its details show no Lineage. */
+  const lineage = () => {
+    const open = props.threads?.open;
+    if (!props.lineage || open === null) return undefined;
+    return { ...props.lineage.of(open?.id ?? null), onOpen: props.lineage.open };
+  };
   /** Agent settings > Files. */
   const agentFiles = (server: ServerSummary | undefined, agentId: string): AgentFilesOptions | undefined => {
     if (!storageReachable() || !serverHasStorage(server)) return undefined;
@@ -944,6 +950,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           <Loading>
             <AgentSettingsPanel
               sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
+              lineage={lineage()}
               modelPicker={agentModelPicker()}
               modelNote={props.threads?.runtime ? t("conversation.threads.runtimeNote") : undefined}
               pins={chatPins()}

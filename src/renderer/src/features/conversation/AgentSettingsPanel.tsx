@@ -49,6 +49,7 @@ import { AttachmentReferenceVisual } from "@pokebots/ui/features/conversation/At
 import type { AgentSettingLinkId, AgentSettingReveal } from "@pokebots/ui/features/conversation/agent-setting-links";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
 import { AgentSessions, type AgentSessionsProps } from "@pokebots/ui/features/conversation/threads/AgentSessions";
+import { ChatLineage, type ChatLineageProps } from "@pokebots/ui/features/conversation/threads/ChatLineage";
 import { agentFilesLinkValue } from "@pokebots/ui/features/files/AgentFilesView";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
@@ -115,6 +116,8 @@ interface AgentSettingsPanelProps
   onWidthChange: (width: number) => void;
   /** The agent's sessions, at the top of the panel. Missing on a host without side threads. */
   sessions?: AgentSessionsProps | undefined;
+  /** The workers that the open chat started. Missing in a chat that cannot have any. */
+  lineage?: ChatLineageProps | undefined;
   /** The agent's model, as a row under the sessions. The message box has no model chip. */
   modelPicker?: ComponentProps<typeof ProviderModelPicker> | undefined;
   /** Says that the model above changes only the open thread, not the agent. Present with a thread's own picker. */
@@ -757,6 +760,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       overview={
         <>
           <Show when={props.cloudComputer}>{(computer) => <AgentComputerCard {...computer()} />}</Show>
+          <Show when={props.lineage}>{(lineage) => <ChatLineage {...lineage()} />}</Show>
           <Show when={props.sessions}>{(sessions) => <AgentSessions {...sessions()} />}</Show>
         </>
       }

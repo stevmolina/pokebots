@@ -126,6 +126,11 @@ import {
   AGENT_THREAD_FILES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import {
+  AGENT_THREAD_LINEAGE_CAPABILITY,
+  AGENT_THREAD_LINEAGE_ROUTES,
+  withAgentThreadLineage,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
+import {
   AGENT_THREAD_PAGES_CAPABILITY,
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
@@ -249,6 +254,7 @@ import {
   decodeRemoteAgentTask,
   decodeRemoteAgentTasks,
   decodeRemoteAgentThreadBranches,
+  decodeRemoteAgentThreadLineage,
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
   decodeRemoteAgentThreadRuntimes,
@@ -1542,15 +1548,28 @@ export function agentIpcHandlers({
               );
               let snapshot = initialSnapshot;
               if (links) snapshot = withAgentThreadBranches(snapshot, links.branches);
-              if (
-                remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY) &&
-                snapshot.tasks.some((task) => task.activeTurnId && task.origin === "agent")
-              ) {
-                snapshot = withAgentWorkers(
-                  snapshot,
-                  yield* remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init),
-                );
-              }
+              // Read after the list, so that each listed worker has them. Only a thread that an agent
+              // started can have a parent chat.
+              const started = snapshot.tasks.filter((task) => task.origin === "agent");
+              const [workers, lineage] = yield* Effect.all(
+                [
+                  started.some((task) => task.activeTurnId) &&
+                  remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY)
+                    ? remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init)
+                    : Effect.succeed(null),
+                  started.length > 0 && remoteServers.supportsCapability(serverId, AGENT_THREAD_LINEAGE_CAPABILITY)
+                    ? remoteServers.request(
+                        serverId,
+                        AGENT_THREAD_LINEAGE_ROUTES.list,
+                        decodeRemoteAgentThreadLineage,
+                        init,
+                      )
+                    : Effect.succeed(null),
+                ],
+                { concurrency: "unbounded" },
+              );
+              if (workers) snapshot = withAgentWorkers(snapshot, workers);
+              if (lineage) snapshot = withAgentThreadLineage(snapshot, lineage);
               if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
               // A thread that picked its own model shows it; one that follows its agent shows none.
               if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);

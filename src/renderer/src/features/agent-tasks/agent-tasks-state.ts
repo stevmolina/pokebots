@@ -63,6 +63,7 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
     const next = { ...task };
     if (task.worker === undefined && held.worker && task.activeTurnId === held.activeTurnId)
       next.worker = { ...held.worker };
+    if (task.parent === undefined && held.parent) next.parent = { ...held.parent };
     if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
     // A remote event carries no own model: keep the one that the last list gave.
     if (task.runtime === undefined && held.runtime) next.runtime = { ...held.runtime };
@@ -615,6 +616,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
             for (const task of current.snapshots[agentId]?.tasks ?? []) {
               const fresh = snapshot.tasks.find((entry) => entry.id === task.id);
               if (fresh?.worker && task.activeTurnId === fresh.activeTurnId) task.worker = { ...fresh.worker };
+              if (fresh?.parent) task.parent = { ...fresh.parent };
               const runtime = runtimes.get(task.id);
               if (runtime !== undefined) task.runtime = runtime;
             }

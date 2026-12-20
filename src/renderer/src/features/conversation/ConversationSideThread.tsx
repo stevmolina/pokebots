@@ -327,6 +327,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               messagePins={threadPins(current().thread.task.id)}
               canDeleteMessage={view.canDeleteMessage}
               branchSource={branchSource(current().thread, current().agent.name)}
+              parentChat={view.lineage?.parentOf(current().thread.task)}
               onReply={reply()}
               replyTo={replyTo()}
               onCancelReply={() => threadComposer.setReply(draftKey(), null)}

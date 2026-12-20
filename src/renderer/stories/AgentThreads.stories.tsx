@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
 import {
   AGENT_ID,
+  endedWorkerOptions,
   SERVER_BUSY_OPTIONS,
   SUBAGENT_THREAD_FALLBACK_OPTIONS,
   SUBAGENT_THREAD_OPTIONS,
@@ -222,6 +223,18 @@ export const FailedSend: Story = {
 
 export const WorkerProgress: Story = {
   render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(true)} />,
+};
+/** The details of a chat with workers at work and ended ones. */
+export const LineageRunning: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(true)} panel />,
+};
+/** All workers ended: "Ran N" above the message box, and Previous agents in the details. */
+export const LineagePrevious: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={endedWorkerOptions()} panel />,
+};
+/** The chat of a worker: the "From" bar opens its parent. */
+export const LineageChild: Story = {
+  render: () => <AgentThreadsApp open={["worker-0"]} active="worker-0" options={workerOptions(true)} />,
 };
 export const WorkersWithoutPlans: Story = {
   render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={workerOptions(false)} />,

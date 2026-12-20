@@ -77,6 +77,7 @@ import { computerLiveViewOpener, openWithShell } from "./computer-live-view-open
 import { useConversation } from "./conversation-context";
 import { useConversationController } from "./conversation-controller-context";
 import { messagePromptRequestKey, promptRequestKey } from "./conversation-keys";
+import { conversationLineage } from "./conversation-lineage";
 import type { ConversationThreads } from "./conversation-types";
 import { startChatMcpSignIn } from "./mcp-chat-sign-in";
 import {
@@ -554,6 +555,19 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       ),
     });
   });
+  const lineage = conversationLineage({
+    agent: activeAgent,
+    agents: agentList,
+    tasks: agentTasks,
+    tabs: agentThreads,
+    selectAgent,
+  });
+  // A worker can belong to another agent. The sidebar reads those lists in the main window; a chat
+  // window has no sidebar.
+  createEffect(
+    () => (platform.chatWindow && agentTasks.available() ? agentList().map((agent) => agent.id) : []),
+    (ids) => agentTasks.loadTasksInBackground(ids),
+  );
   const alwaysAllowThreadApproval = createMemo(() => alwaysAllowFor(threads()?.approval));
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
@@ -855,39 +869,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         onCompactAgentContext={compactActiveAgentContext()}
         onRespondToBrowserTakeover={(decision, options) => respondToBrowserTakeover(decision, openThreadId(), options)}
         onCancelQueuedMessage={cancelQueuedMessage}
-        workersFor={(threadId) => {
-          const parent = activeAgent();
-          if (!parent || !threadId) return [];
-          return agentList().flatMap((agent) =>
-            (agentTasks.snapshot(agent.id)?.tasks ?? []).flatMap((task) => {
-              if (
-                task.state !== "running" ||
-                !task.activeTurnId ||
-                !task.worker ||
-                task.worker.parentAgentId !== parent.id ||
-                task.worker.parentThreadId !== threadId
-              )
-                return [];
-              const conversation = agentTasks.conversation(task.id);
-              const plan = conversation?.messages.findLast(
-                (message) => message.turnId === task.activeTurnId && message.plan,
-              )?.plan;
-              return plan
-                ? [
-                    {
-                      ...task,
-                      worker: {
-                        ...task.worker,
-                        step: plan.steps.findIndex((step) => step.status === "inProgress") + 1,
-                        total: plan.steps.length,
-                      },
-                    },
-                  ]
-                : [task];
-            }),
-          );
-        }}
-        onOpenWorker={openAgentThread}
+        lineage={lineage}
         waits={activeWaits()}
         threads={threads()}
         onCancelWait={cancelWait}

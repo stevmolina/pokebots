@@ -77,6 +77,7 @@ import {
 import { decodeRecord, guardedDecoder, guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { isAgentThreadBranchLinks } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
+import { isAgentThreadLineage } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { isAgentThreadQueues } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
 import { isAgentThreadRequests } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { isAgentThreadRuntimes } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
@@ -97,6 +98,7 @@ export const decodeAgentNotificationLevelsFromHost = guardedDecoder(
 export const decodeRemoteAgentTasks = guardedDecoder(isAgentTasksSnapshot, "remote agent tasks");
 export const decodeRemoteAgentTask = guardedDecoder(isAgentTask, "remote agent task");
 export const decodeRemoteAgentThreadBranches = guardedDecoder(isAgentThreadBranchLinks, "remote thread branches");
+export const decodeRemoteAgentThreadLineage = guardedDecoder(isAgentThreadLineage, "remote thread lineage");
 export const decodeRemoteAgentThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "remote thread runtimes");
 export const decodeRemoteAgentThreadQueues = guardedDecoder(isAgentThreadQueues, "remote thread queues");
 export const decodeRemoteAgentWorkers = guardedDecoder(isAgentWorkers, "remote workers");
