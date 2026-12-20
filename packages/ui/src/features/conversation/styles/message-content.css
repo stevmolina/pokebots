@@ -337,10 +337,8 @@
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-bg-surface-raised);
   padding: 4px;
-  box-shadow:
-    0 14px 34px var(--openbot-shadow-popover-ambient),
-    0 3px 10px var(--openbot-shadow-popover-ambient),
-    inset 0 0 0 1px var(--openbot-shadow-ring);
+  /* A floating control has one light shadow. */
+  box-shadow: 0 4px 12px var(--openbot-shadow-popover-ambient);
   color: var(--openbot-text-primary);
   transition: width var(--openbot-duration-overlay) cubic-bezier(0.23, 1, 0.32, 1);
 }

@@ -561,7 +561,8 @@ and keeps the list in its state.
 
 ## Agent chat colours
 
-An agent can have a chat colour, `chatColor` (`#rrggbb`, lower case), for its chat bubbles. It is
+An agent can have a chat colour, `chatColor` (`#rrggbb`, lower case), for its chat bubbles. On the
+desktop and in the web client, only the agent dock draws it; the chat draws neutral bubbles. It is
 not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
 removes it. The colour is in `agent_json`, and an instance transfer carries it. A team member record
 has an optional `chatColor` that comes from the member's account.
@@ -1224,11 +1225,9 @@ frame of a custom backdrop and gets no input.
 
 The optional `bubbles` argument (`yours`, `agents`: `#rrggbb`) goes in the page as
 `<meta name="openbot-bubbles" content="yours=#…; agents=#…">` (`withChatBackdropBubbles`), so each
-client gets the colors with the page file and the protocol does not change. `WindowBackdrop` reads
-them with `chatBackdropBubbles` while that page shows and sets them in
-`features/window/backdrop-bubbles.tsx`; the render root gives them to `ChatMessageRow` through the
-`BackdropBubbles` context of `@pokebots/ui`. They replace the chat color of the reader's own bubbles
-and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
+client gets the colors with the page file and the protocol does not change. The phone app reads them
+with `chatBackdropBubbles`. The desktop and the web client ignore them: an agent's reply there has no
+bubble, and every person has the same neutral bubble. A built-in scene or a picture has no bubble
 colors.
 
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
