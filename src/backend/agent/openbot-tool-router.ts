@@ -3574,6 +3574,18 @@ export class OpenBotToolRouter {
     if (params.tool === START_AGENT_TASK_TOOL) {
       const parsed = startAgentTaskToolSchema.safeParse(params.arguments);
       if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
+      // A worker result must not turn into an endless sequence of identical fresh launches.
+      if (
+        deliveries.every((item) => item.agentTaskResult) &&
+        deliveries.some(
+          ({ senderTaskId }) =>
+            senderTaskId &&
+            this.#mailbox.launchedTaskDelivery(senderTaskId)?.delivery.text === parsed.data.brief.trim(),
+        )
+      )
+        return openBotToolFailure(
+          "This task already returned. Check its result and continue without repeating the brief.",
+        );
       return yield* this.#tasks.launch(params, agentId, parsed.data, {
         threadId,
         turnId: params.turnId,

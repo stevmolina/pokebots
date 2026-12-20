@@ -187,6 +187,18 @@ function lastLine(answer: string | undefined): string {
   return (answer?.trimEnd().split("\n").at(-1) ?? "").replace(/[*_`>#]/g, "").trim();
 }
 
+/** A short promise to wait for CI. Real waits and provider wake-ups are checked by the caller. */
+function waitsForChecks(answer: string | undefined): boolean {
+  return (
+    !!answer &&
+    answer.length <= NEXT_STEP_ANSWER_MAX &&
+    !/[?？]|\b(?:permission|approval|confirmation|you|your)\b/i.test(answer) &&
+    /(?:^|[.!]\s+)(?:(?:i['’]m |i am )?(?:still )?waiting|i(?:['’]ll| will) wait) (?:for|on) (?:the )?(?:ci(?: checks)?|(?:pr|github) checks)(?: to (?:finish|pass|complete|go green))?[.!…]*$/i.test(
+      lastLine(answer),
+    )
+  );
+}
+
 function asksToContinue(answer: string | undefined): boolean {
   return ASKS_TO_CONTINUE.test(lastLine(answer));
 }
@@ -198,7 +210,7 @@ function asksToContinue(answer: string | undefined): boolean {
  */
 export function waitsForUser(answer: string | undefined): boolean {
   const line = lastLine(answer);
-  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || WAITS_FOR_USER.test(line);
+  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || (WAITS_FOR_USER.test(line) && !waitsForChecks(answer));
 }
 
 /** Whether a turn stopped before the next step: it named the step, or asked whether to continue. */
@@ -225,6 +237,7 @@ interface Chain {
   kind: ContinuationKind;
   /** The number and the limit that the chat line and the note show for the last continuation. */
   shown: ContinuationCount;
+  checks?: boolean;
   /** The next-step continuations of the chain. */
   nextSteps: number;
   /** Whether a failed compaction or a provider exit continued the chain already. A second one ends it. */
@@ -305,15 +318,20 @@ export class PlanContinuation {
     if (count >= this.#limit) return chained && open.length > 0 ? STOPPED : null;
     const nextSteps = chained ? previous.nextSteps : 0;
     let kind: ContinuationKind;
-    if (open.length > 0) {
+    const checks = waitsForChecks(input.answer);
+    if (checks) {
+      if (count > 0) return null;
+      kind = "nextStep";
+    } else if (open.length > 0) {
       const signature = JSON.stringify(open.map(stepKey));
       // A continuation after a failed compaction keeps the plan of the turn before it.
       if (chained && previous.kind !== "nextStep" && previous.openSteps === signature) return STOPPED;
       kind = "plan";
     } else if (nextSteps < NEXT_STEP_LIMIT && stoppedBeforeNextStep(input.answer)) kind = "nextStep";
     else return null;
-    const shown =
-      kind === "plan"
+    const shown = checks
+      ? { current: 1, limit: 1 }
+      : kind === "plan"
         ? { current: count + 1, limit: this.#limit }
         : { current: nextSteps + 1, limit: nextSteps + Math.min(NEXT_STEP_LIMIT - nextSteps, this.#limit - count) };
     this.#chains.set(key, {
@@ -321,6 +339,7 @@ export class PlanContinuation {
       count: count + 1,
       kind,
       shown,
+      checks,
       nextSteps: kind === "nextStep" ? nextSteps + 1 : nextSteps,
       failureContinued: chained ? previous.failureContinued : false,
       plan,
@@ -414,7 +433,7 @@ export class PlanContinuation {
     if (chain.kind === "providerExit") return providerExitContinuationPrompt();
     return chain.kind === "plan" && chain.plan
       ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown.current, chain.shown.limit)
-      : nextStepContinuationPrompt(chain.shown.current, chain.shown.limit);
+      : nextStepContinuationPrompt(chain.shown.current, chain.shown.limit, chain.checks);
   }
 
   /** Ends the chain of one lane, or of every lane of the agent when `taskId` is undefined. */

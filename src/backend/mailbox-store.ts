@@ -74,6 +74,7 @@ export const AGENT_TASK_START_KEY_PREFIX = "start-task:";
 
 /** Host-only return address and member permissions for a brief sent by start_agent_task. */
 export interface AgentTaskRequest {
+  parentStopped?: true;
   threadId: string;
   turnId: string;
   messageId: string;
@@ -96,6 +97,8 @@ export interface MessagingOrigin {
 }
 
 interface StoredMessage {
+  /** Its chat copy is already stored with the launch. Only the original parent can run it. */
+  agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
   /** Requesters inherited by a task whose result stays in its own chat. */
   taskRequesterIds?: string[];
@@ -295,6 +298,7 @@ export interface MailboxStoredFile {
 }
 
 export interface DeliveryContext {
+  agentTaskResult?: true;
   delivery: QueueDelivery;
   agentTaskRequest?: AgentTaskRequest;
   taskRequesterIds?: string[];
@@ -1922,7 +1926,8 @@ export class MailboxStore {
     const entries: ConversationIndexEntry[] = [];
     for (let position = index.messages.length - 1; position >= 0; position -= 1) {
       const message = index.messages[position];
-      if (!message || message.channelId || message.messaging || message.agentTaskRequest) continue;
+      if (!message || message.channelId || message.messaging || message.agentTaskRequest || message.agentTaskResult)
+        continue;
       const ownMessage = message.sender.kind === "agent" && message.sender.agentId === agentId;
       const deliveries = index.deliveriesByMessage.get(message.id) ?? [];
       // A task message runs in a side thread of its recipient. A teammate's answer to that thread
@@ -2217,7 +2222,7 @@ export class MailboxStore {
     const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
     if (delivery?.status !== "queued") return false;
     const message = this.#requireMessage(delivery.messageId);
-    if (message.channelId || message.messaging || message.taskId) return false;
+    if (message.channelId || message.messaging || message.taskId || message.agentTaskResult) return false;
     if (message.replyToMessageId !== null && message.expectsReply !== false) return false;
     return (
       !isAnswer(message) ||
@@ -2240,6 +2245,78 @@ export class MailboxStore {
   getDelivery(deliveryId: string): DeliveryContext | null {
     const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
     return delivery ? this.#context(delivery) : null;
+  }
+
+  /** Called inside the transaction that posts the result. No attachments or provider calls. */
+  queueAgentTaskResult(
+    agentId: string,
+    taskId: string | null,
+    request: AgentTaskRequest,
+    result: ConversationMessage,
+  ): void {
+    if (!result.senderAgentId || this.#state.deliveries.some((item) => item.id === result.id)) return;
+    requireNativeWriter(this.#database, agentId, taskId);
+    this.prepareDelivery([agentId])();
+    const createdAt = new Date().toISOString();
+    const message: StoredMessage = {
+      id: randomUUID(),
+      agentTaskResult: true,
+      sender: { kind: "agent", agentId: result.senderAgentId },
+      ...(result.exchange?.senderTaskId ? { senderTaskId: result.exchange.senderTaskId } : {}),
+      ...(taskId ? { taskId } : {}),
+      taskRequesterIds: request.requesterIds,
+      replyToMessageId: request.messageId,
+      expectsReply: false,
+      text: result.text.slice(0, INPUT_LIMITS.messageText),
+      attachments: [],
+      createdAt,
+    };
+    this.#state.messages.push(message);
+    this.#state.deliveries.push({
+      id: result.id,
+      messageId: message.id,
+      recipientAgentId: agentId,
+      queueOrder: this.#nextQueueOrder(agentId),
+      status: "queued",
+      turnId: null,
+      error: null,
+      createdAt,
+    });
+    this.#changes.messageIds.add(message.id);
+    this.#changes.deliveryIds.add(result.id);
+    this.#persist("mailbox.agent-task-result");
+    recordRestartActivity();
+  }
+
+  /** Stop on the waiting parent suppresses the wake-up, even if its launch turn already ended. */
+  stopWaitingForLaunches(agentId: string, threadId: string): void {
+    const active = new Set(this.#state.deliveries.filter(isActiveDelivery).map((item) => item.messageId));
+    let changed = false;
+    for (const message of this.#state.messages) {
+      const request = message.agentTaskRequest;
+      if (
+        request?.threadId !== threadId ||
+        request.parentStopped ||
+        !active.has(message.id) ||
+        message.sender.kind !== "agent" ||
+        message.sender.agentId !== agentId
+      )
+        continue;
+      request.parentStopped = true;
+      this.#changes.messageIds.add(message.id);
+      changed = true;
+    }
+    if (changed) this.#persist("mailbox.agent-task-parent-stopped");
+  }
+
+  hasPendingLaunch(agentId: string, turnId: string): boolean {
+    return this.#state.messages.some(
+      (message) =>
+        message.agentTaskRequest?.turnId === turnId &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId === agentId &&
+        this.#state.deliveries.some((item) => item.messageId === message.id && isActiveDelivery(item)),
+    );
   }
 
   /** The original brief of a launched task, even after its delivery ends. */
@@ -2268,7 +2345,8 @@ export class MailboxStore {
   /** The requesters of the agent-authored brief, including during a provider-started turn. */
   taskBriefRequesters(taskId: string): readonly string[] {
     const brief = this.#state.messages.find(
-      (message) => message.taskId === taskId && (message.agentTaskRequest || message.taskRequesterIds),
+      (message) =>
+        message.taskId === taskId && !message.agentTaskResult && (message.agentTaskRequest || message.taskRequesterIds),
     );
     return brief?.agentTaskRequest?.requesterIds ?? brief?.taskRequesterIds ?? [];
   }
@@ -3488,7 +3566,7 @@ export class MailboxStore {
       !message ||
       (delivery.status !== "starting" && delivery.status !== "running") ||
       message.sender.kind !== "agent" ||
-      message.sender.agentId === delivery.recipientAgentId ||
+      (message.sender.agentId === delivery.recipientAgentId && !message.agentTaskResult) ||
       message.replyToMessageId === null ||
       message.expectsReply !== false ||
       message.channelId ||
@@ -4031,6 +4109,7 @@ export class MailboxStore {
     return {
       delivery: this.#publicDelivery(delivery, positions, message),
       ...(message.agentTaskRequest ? { agentTaskRequest: message.agentTaskRequest } : {}),
+      ...(message.agentTaskResult ? { agentTaskResult: true as const } : {}),
       ...(message.taskRequesterIds ? { taskRequesterIds: message.taskRequesterIds } : {}),
       ...(delivery.resumeAfterUsageLimit ? { resumeAfterUsageLimit: delivery.resumeAfterUsageLimit } : {}),
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
@@ -4459,8 +4538,10 @@ function messageFiles(message: StoredMessage): StoredAttachment[] {
 function isStoredMessage(value: unknown): value is StoredMessage {
   return (
     isRecord(value) &&
+    (value.agentTaskResult === undefined || value.agentTaskResult === true) &&
     (value.agentTaskRequest === undefined ||
       (isRecord(value.agentTaskRequest) &&
+        (value.agentTaskRequest.parentStopped === undefined || value.agentTaskRequest.parentStopped === true) &&
         isString(value.agentTaskRequest.threadId) &&
         isString(value.agentTaskRequest.turnId) &&
         isString(value.agentTaskRequest.messageId) &&
@@ -4608,7 +4689,12 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
 }
 
 function isTaskAnswer(message: StoredMessage, agentId: string): boolean {
-  return !message.agentTaskRequest && message.sender.kind === "agent" && message.sender.agentId !== agentId;
+  return (
+    !message.agentTaskRequest &&
+    !message.agentTaskResult &&
+    message.sender.kind === "agent" &&
+    message.sender.agentId !== agentId
+  );
 }
 
 /** An agent's answer to a request. A linked message that asks for a reply is a new request. */
