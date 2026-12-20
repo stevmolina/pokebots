@@ -56,7 +56,7 @@ export interface ServerThreadSettlementSource {
 }
 
 /** The wire change for a sidebar change: a field set to undefined is cleared on the host. */
-function threadSettlementPatch(
+export function threadSettlementPatch(
   agentId: string,
   threadId: string,
   patch: SidebarThreadPreference,
@@ -69,7 +69,7 @@ function threadSettlementPatch(
   return wire;
 }
 
-function serverPreference(state: ThreadSettlementState | undefined): SidebarThreadPreference {
+export function serverPreference(state: ThreadSettlementState | undefined): SidebarThreadPreference {
   return {
     pinned: state?.pinned,
     settledAt: state?.settledAt,

@@ -97,8 +97,24 @@ export interface ThreadHeaderProps {
   onMoveToSide?: ((id: string) => void) | undefined;
   /** Copies a shareable deep link for a session (main chat or side thread). */
   onCopyLink?: ((id: string) => void) | undefined;
+  /**
+   * The settle state that the host keeps for the user (`thread-settlement-v1`), as the sidebar shows it.
+   * Missing on a host that does not keep it: Settle then archives the thread.
+   */
+  settlement?: ThreadSettlementActions | undefined;
   /** The header actions of the phone "More" menu, listed after the sessions. */
   phoneActions?: ThreadPhoneActions | undefined;
+}
+
+/**
+ * The sessions that the host settled, and the actions that settle and unsettle a session for all devices
+ * of the user. A settled session shows in the Settled section with the archived ones.
+ */
+export interface ThreadSettlementActions {
+  /** The ids of the open sessions that are settled. A pinned, running or waiting session is never in it. */
+  settledIds: ReadonlySet<string>;
+  onSettle: (id: string) => void;
+  onUnsettle: (id: string) => void;
 }
 
 /** The id of the agent's own chat in the thread lists. A side thread has the id of its task. */

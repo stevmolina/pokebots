@@ -15,6 +15,7 @@ import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-prot
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
+import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { isConnectorId } from "@pokebots/ui/features/connectors/connectors";
 import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/BackupModels";
@@ -35,7 +36,7 @@ import { turnsPort } from "../../turns-port";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import { conversationThreads } from "../agent-threads/conversation-threads";
+import { agentThreadSettlement, conversationThreads } from "../agent-threads/conversation-threads";
 import { openIndependent } from "../agent-threads/IndependentAccess";
 import { createThreadActivity } from "../agent-threads/thread-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
@@ -63,6 +64,8 @@ import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
+import { sidebarPort } from "../sidebar/sidebar-port";
+import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { useUsage } from "../usage/usage-context";
@@ -100,7 +103,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   const serverScope = useServerScope();
   const platform = usePlatform();
   const connectors = useConnectors();
-  const { servers, serversLoaded, activeServer, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { servers, serversLoaded, activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } =
+    useServers();
   const { select: selectServer } = useServerActions();
   const { serverSettingsOpen, openServerSettings } = useServerSettings();
   const {
@@ -491,6 +495,23 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
   const threadActivity = createThreadActivity();
+  const settlementServer = (serverId?: string) => serverId ?? activeServerId();
+  /**
+   * The settle state that the sidebar shows, from the same window store. The sidebar of the main window
+   * reads it; a chat window has no sidebar, so it reads it here.
+   */
+  const threadSettlement = createServerThreadSettlement({
+    supported: (serverId) =>
+      (serverId === undefined || serverId === settlementServer()) &&
+      activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
+    server: settlementServer,
+    servers: () => (platform.chatWindow ? [settlementServer()] : []),
+    connection: () => activeServer()?.connectionSequence,
+    scope: settlementServer,
+    read: (serverId) => sidebarPort().agent.getThreadSettlement(settlementServer(serverId)),
+    update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, settlementServer(serverId)),
+    seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
+  });
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
@@ -523,6 +544,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         }),
       // A chat window shows one agent, so its new session does not move to another agent.
       draftAgents: platform.chatWindow ? undefined : { agents: agentList(), open: openAgentThread },
+      // The Sessions list settles as the sidebar does, for all devices of the user.
+      settlement: agentThreadSettlement(threadSettlement, undefined, agent.id),
     });
   });
   const alwaysAllowThreadApproval = createMemo(() => alwaysAllowFor(threads()?.approval));

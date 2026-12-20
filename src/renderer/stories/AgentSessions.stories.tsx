@@ -43,12 +43,19 @@ const ARCHIVED: ThreadItem[] = [
  * The chat header with the session pill over the agent panel's Sessions card. A click on a row makes it
  * the main session: its title shows in the pill and the card keeps its order. "+" makes a new session main.
  */
-function SessionsStory(props: { active?: string; archived?: ThreadItem[]; editable?: boolean }) {
+function SessionsStory(props: {
+  active?: string;
+  archived?: ThreadItem[];
+  editable?: boolean;
+  /** The sessions that the host settled. Missing for a host that does not keep the settle state. */
+  settled?: string[];
+}) {
   const [state, setState] = createStore({
     sessions: [MAIN, ...STATES],
     archived: props.archived ?? [],
     active: props.active ?? "pricing",
     draft: false,
+    settled: props.settled ?? [],
   });
   const ordered = (): ThreadItem[] => {
     const draft: ThreadItem[] = state.draft
@@ -115,6 +122,21 @@ function SessionsStory(props: { active?: string; archived?: ThreadItem[]; editab
           }
           onDelete={editable ? fn() : undefined}
           onMoveToSide={fn()}
+          settlement={
+            props.settled
+              ? {
+                  settledIds: new Set(state.settled),
+                  onSettle: (id) =>
+                    setState((draft) => {
+                      if (!draft.settled.includes(id)) draft.settled.push(id);
+                    }),
+                  onUnsettle: (id) =>
+                    setState((draft) => {
+                      draft.settled = draft.settled.filter((entry) => entry !== id);
+                    }),
+                }
+              : undefined
+          }
         />
       </div>
     </div>
@@ -137,6 +159,14 @@ export const MainChatMain: Story = { render: () => <SessionsStory active={MAIN_T
 
 /** More sessions than the card shows, and archived ones: "All sessions" shows them. */
 export const WithArchived: Story = { render: () => <SessionsStory archived={ARCHIVED} /> };
+
+/**
+ * A host that keeps the settle state for the user: the sessions that it settled leave the day groups and
+ * show in the Settled section, above the archived ones. Settle and Unsettle in a row menu move a session.
+ */
+export const WithSettled: Story = {
+  render: () => <SessionsStory archived={ARCHIVED} settled={[MAIN_THREAD_ID, "press", "kickoff", "audit"]} />,
+};
 
 /** A host that cannot rename or delete a thread: the row menu has no Rename and no Delete. */
 export const NoRenameOrDelete: Story = { render: () => <SessionsStory editable={false} /> };
