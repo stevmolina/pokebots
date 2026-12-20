@@ -305,6 +305,12 @@ const answer = (request) => {
           item({ type: "commandExecution", id: randomUUID(), command: "save-checkpoint " + caseId, cwd: params.cwd, status: "completed", exitCode: 0, aggregatedOutput: "checkpoint-result=" + caseId });
           if (!current.includes("usage-tool-only")) item({ type: "agentMessage", id: randomUUID(), phase: "commentary", text: "Checkpoint saved for " + caseId + ". Only the final step remains." });
         }
+        if (caseId === "workerexit") {
+          setInterval(() => {
+            if (fs.existsSync(${JSON.stringify(join(root, "exit-worker"))})) process.exit(1);
+          }, 20);
+          return;
+        }
         if (current.includes("usage-wait")) return;
         if (limited) {
           const error = current.includes("usage-spent")
@@ -808,6 +814,25 @@ try {
         model: PRIMARY,
       }),
     );
+  await check("a failed side worker releases the server restart on a different default provider", async () => {
+    const agent = await create("Workerexit");
+    const agentId = agent.id;
+    await waitFor("the first message", () => !mailbox.hasUnfinishedDelivery(agentId));
+    const runtime = { provider: "codex", model: CODEX_MODEL, reasoningEffort: agent.reasoningEffort } as const;
+    const worker = await runCauseEffect(service.startTask({ agentId, text: "case:workerexit", runtime }));
+    const turnId = await waitFor("the Codex worker", () => service.readTask(agentId, worker.id).activeTurnId);
+    const delivery = await waitFor("the running delivery", () => mailbox.findDeliveryByTurn(turnId)?.delivery);
+    assert.ok(service.hasActiveWork().includes("queued-delivery"));
+    writeFileSync(join(root, "exit-worker"), "");
+    await waitFor(
+      "the stopped worker to release the update",
+      () => !service.readTask(agentId, worker.id).activeTurnId && !mailbox.hasUnfinishedDelivery(agentId),
+    );
+    assert.equal(mailbox.getDelivery(delivery.id)?.delivery.status, "interrupted");
+    assert.ok(!service.hasActiveWork().includes("queued-delivery"));
+    return { main: "claude", worker: "codex", status: "interrupted" };
+  });
+  await restart();
   const mover = await create("Mover");
   const stayer = await create("Stayer");
   await waitFor(

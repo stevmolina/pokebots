@@ -350,6 +350,7 @@ export interface TurnHooks {
 
 /** When the drain took a delivery from the queue, and its provider process start (null: it was running). */
 export interface DeliveryStart {
+  client: WeakRef<AgentClient>;
   pickedAt: number;
   providerStartMs: number | null;
 }
@@ -518,7 +519,7 @@ export class TurnLifecycle {
    * restart also ends that work.
    */
   readonly #lastResults = new Map<string, { turnIds: readonly string[]; requests: readonly DeliveryContext[] }>();
-  /** The drain's start of each starting delivery, until its turn starts. */
+  /** Recent delivery starts, including the process that accepted each batch. */
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   /** The timing of each finished turn, until host analytics takes it. */
   readonly #turnTimings = new Map<string, TurnTiming>();
@@ -754,6 +755,11 @@ export class TurnLifecycle {
 
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void {
     for (const id of deliveryIds) keepBounded(this.#deliveryStarts, id, start);
+  }
+
+  deliveryClient(id: string, turnId: string | null): AgentClient | undefined {
+    const running = turnId ? this.#runningTurns.get(turnId) : undefined;
+    return running?.client ?? this.#deliveryStarts.get(id)?.client.deref();
   }
 
   /** Where the time of this finished turn went. Once: a second call gives null. */
@@ -1510,8 +1516,7 @@ export class TurnLifecycle {
             )?.delivery;
         const sentAt = starting ? Date.parse(starting.createdAt) : Number.NaN;
         const start = starting ? (this.#deliveryStarts.get(starting.id) ?? null) : null;
-        // The other deliveries of the batch share this start and start no turn of their own.
-        for (const [id, candidate] of this.#deliveryStarts) if (candidate === start) this.#deliveryStarts.delete(id);
+        // Keep the bounded start record. A process can exit before markRunning saves the turn id.
         this.#runningTurns.set(turnId, {
           client: source,
           agentId,
