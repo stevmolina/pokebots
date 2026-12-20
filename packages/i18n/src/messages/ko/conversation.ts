@@ -184,7 +184,7 @@ export const messages = {
   "conversation.speech.stop": "읽기 중지",
   "conversation.panels.openWorkspaceFailed": "워크스페이스 폴더를 열 수 없어요",
   "conversation.panels.tryAgain": "다시 시도해 주세요.",
-  "conversation.view.label": "대화",
+  "conversation.view.label": "채팅",
   "conversation.view.drop": "파일을 놓아 첨부",
   "conversation.view.dropFolder": "폴더를 놓으면 {agent}이(가) 그 안의 파일을 변경할 수 있어요",
   "conversation.direct.loadingLabel": "1:1 대화를 불러오는 중",

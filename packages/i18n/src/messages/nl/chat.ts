@@ -497,7 +497,7 @@ export const messages = {
   "chat.scrollRail.earlier": "Eerdere berichten",
   "chat.scrollRail.earlierSince": "Eerder, sinds {date}",
   "chat.day.now": "nu",
-  "chat.errorStatus.readState": "Kan het gesprek niet als gelezen markeren",
+  "chat.errorStatus.readState": "Kan de chat niet als gelezen markeren",
   "chat.errorStatus.deleteMessage": "Kan het bericht niet verwijderen",
   "chat.errorStatus.send": "Kan het bericht niet versturen",
   "chat.send.failed": "Niet verstuurd",

@@ -211,7 +211,7 @@ export const messages = {
   "mobile.server.threads.state.failed": "실패",
   "mobile.server.threads.state.interrupted": "중지됨",
   "mobile.server.threads.hold.threadLimit": {
-    other: "빈 채팅을 기다리는 중이에요. 지금 채팅 {count}개가 실행 중이에요.",
+    other: "빈 자리를 기다리는 중이에요. 지금 채팅 {count}개가 실행 중이에요.",
   },
   "mobile.server.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
   "mobile.server.threads.hold.usageLimit": "제공자 사용 한도가 초기화되기를 기다리는 중이에요.",

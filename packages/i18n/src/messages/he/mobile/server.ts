@@ -333,9 +333,9 @@ export const messages = {
   "mobile.server.threads.state.failed": "נכשל",
   "mobile.server.threads.state.interrupted": "נעצר",
   "mobile.server.threads.hold.threadLimit": {
-    one: "ממתין לצ'אט פנוי. צ'אט אחד רץ עכשיו.",
-    two: "ממתין לצ'אט פנוי. שני צ'אטים רצים עכשיו.",
-    other: "ממתין לצ'אט פנוי. {count} צ'אטים רצים עכשיו.",
+    one: "ממתין למקום פנוי. צ'אט אחד רץ עכשיו.",
+    two: "ממתין למקום פנוי. שני צ'אטים רצים עכשיו.",
+    other: "ממתין למקום פנוי. {count} צ'אטים רצים עכשיו.",
   },
   "mobile.server.threads.hold.agentRestarting": "ממתין שהסוכן יופעל מחדש.",
   "mobile.server.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",

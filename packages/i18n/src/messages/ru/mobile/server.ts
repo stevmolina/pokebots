@@ -253,8 +253,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Не удалась",
   "mobile.server.threads.state.interrupted": "Остановлена",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Ожидание свободного чата. Сейчас работает {count} чат.",
-    other: "Ожидание свободного чата. Сейчас работает чатов: {count}.",
+    one: "Ожидание свободного места. Сейчас работает {count} чат.",
+    other: "Ожидание свободного места. Сейчас работает чатов: {count}.",
   },
   "mobile.server.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
   "mobile.server.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",

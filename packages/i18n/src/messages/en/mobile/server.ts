@@ -356,8 +356,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.state.failed": "Failed",
   "mobile.server.threads.state.interrupted": "Stopped",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Waiting for a free chat. {count} chat runs now.",
-    other: "Waiting for a free chat. {count} chats run now.",
+    one: "Waiting for a free slot. {count} chat runs now.",
+    other: "Waiting for a free slot. {count} chats run now.",
   },
   "mobile.server.threads.hold.agentRestarting": "Waiting for the agent to restart.",
   "mobile.server.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",

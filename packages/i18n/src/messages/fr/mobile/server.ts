@@ -220,8 +220,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Échouée",
   "mobile.server.threads.state.interrupted": "Arrêtée",
   "mobile.server.threads.hold.threadLimit": {
-    one: "En attente d’une discussion libre. {count} discussion est en cours.",
-    other: "En attente d’une discussion libre. {count} discussions sont en cours.",
+    one: "En attente d’une place libre. {count} discussion est en cours.",
+    other: "En attente d’une place libre. {count} discussions sont en cours.",
   },
   "mobile.server.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
   "mobile.server.threads.hold.usageLimit":

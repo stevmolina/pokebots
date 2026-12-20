@@ -38,6 +38,8 @@ export interface ShortcutSheetProps {
   platform: ShortcutPlatform;
   /** Shortcuts this surface does not have, such as the native menu keys in the web client. */
   hidden?: readonly ShortcutId[] | undefined;
+  /** The sheet is in a browser tab, so it leaves out the keys that the browser keeps. */
+  inBrowser?: boolean | undefined;
 }
 
 interface SheetRow {
@@ -56,7 +58,7 @@ export function ShortcutSheet(props: ShortcutSheetProps): JSX.Element {
     return SHORTCUTS.filter((shortcut) => !hidden.has(shortcut.id)).map((shortcut) => ({
       shortcut,
       label: t(shortcut.label),
-      chords: shortcutKeys(shortcut.id, props.platform),
+      chords: shortcutKeys(shortcut.id, props.platform, props.inBrowser),
     }));
   });
 

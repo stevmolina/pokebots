@@ -218,8 +218,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Fehlgeschlagen",
   "mobile.server.threads.state.interrupted": "Gestoppt",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Warten auf einen freien Chat. {count} Chat läuft gerade.",
-    other: "Warten auf einen freien Chat. {count} Chats laufen gerade.",
+    one: "Warten auf einen freien Platz. {count} Chat läuft gerade.",
+    other: "Warten auf einen freien Platz. {count} Chats laufen gerade.",
   },
   "mobile.server.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
   "mobile.server.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",

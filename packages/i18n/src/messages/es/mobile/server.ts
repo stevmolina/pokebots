@@ -223,8 +223,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Fallida",
   "mobile.server.threads.state.interrupted": "Detenida",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Esperando un chat libre. Se ejecuta {count} chat.",
-    other: "Esperando un chat libre. Se ejecutan {count} chats.",
+    one: "Esperando un hueco libre. Se ejecuta {count} chat.",
+    other: "Esperando un hueco libre. Se ejecutan {count} chats.",
   },
   "mobile.server.threads.hold.agentRestarting": "Esperando a que el agente se reinicie.",
   "mobile.server.threads.hold.usageLimit": "Esperando a que se restablezca el límite de uso del proveedor.",

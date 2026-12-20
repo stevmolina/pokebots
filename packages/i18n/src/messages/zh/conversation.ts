@@ -213,7 +213,7 @@ export const messages = {
   "conversation.tasks.error.send": "无法把消息发送到对话。",
   "conversation.tasks.error.start": "无法启动对话。",
   "conversation.tasks.error.stop": "无法停止对话。",
-  "conversation.tasks.page.agent": "把对话交给 {name}",
+  "conversation.tasks.page.agent": "与 {name} 开始对话",
   "conversation.tasks.page.agents": "智能体",
   "conversation.tasks.page.ask": "你想让助手做什么？",
   "conversation.tasks.page.dismiss": "忽略",

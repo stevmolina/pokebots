@@ -216,8 +216,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Non riuscita",
   "mobile.server.threads.state.interrupted": "Interrotta",
   "mobile.server.threads.hold.threadLimit": {
-    one: "In attesa di una chat libera. {count} chat è in esecuzione.",
-    other: "In attesa di una chat libera. {count} chat sono in esecuzione.",
+    one: "In attesa di un posto libero. {count} chat è in esecuzione.",
+    other: "In attesa di un posto libero. {count} chat sono in esecuzione.",
   },
   "mobile.server.threads.hold.agentRestarting": "In attesa del riavvio dell'agente.",
   "mobile.server.threads.hold.usageLimit": "In attesa del ripristino del limite di utilizzo del provider.",

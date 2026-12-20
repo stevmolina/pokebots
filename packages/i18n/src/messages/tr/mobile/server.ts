@@ -221,8 +221,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Başarısız",
   "mobile.server.threads.state.interrupted": "Durduruldu",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Boş bir sohbet bekleniyor. Şu anda {count} sohbet çalışıyor.",
-    other: "Boş bir sohbet bekleniyor. Şu anda {count} sohbet çalışıyor.",
+    one: "Boş bir yer bekleniyor. Şu anda {count} sohbet çalışıyor.",
+    other: "Boş bir yer bekleniyor. Şu anda {count} sohbet çalışıyor.",
   },
   "mobile.server.threads.hold.agentRestarting": "Ajanın yeniden başlaması bekleniyor.",
   "mobile.server.threads.hold.usageLimit": "Sağlayıcının kullanım sınırının sıfırlanması bekleniyor.",

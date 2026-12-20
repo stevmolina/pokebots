@@ -214,8 +214,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "失敗",
   "mobile.server.threads.state.interrupted": "停止",
   "mobile.server.threads.hold.threadLimit": {
-    one: "空きチャットを待っています。実行中のチャット: {count} 件",
-    other: "空きチャットを待っています。実行中のチャット: {count} 件",
+    one: "空きを待っています。実行中のチャット: {count} 件",
+    other: "空きを待っています。実行中のチャット: {count} 件",
   },
   "mobile.server.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
   "mobile.server.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",

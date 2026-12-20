@@ -216,8 +216,8 @@ export const messages = {
   "mobile.server.threads.state.failed": "Mislukt",
   "mobile.server.threads.state.interrupted": "Gestopt",
   "mobile.server.threads.hold.threadLimit": {
-    one: "Wachten op een vrije chat. Er draait nu {count} chat.",
-    other: "Wachten op een vrije chat. Er draaien nu {count} chats.",
+    one: "Wachten op een vrije plek. Er draait nu {count} chat.",
+    other: "Wachten op een vrije plek. Er draaien nu {count} chats.",
   },
   "mobile.server.threads.hold.agentRestarting": "Wacht tot de agent opnieuw is gestart.",
   "mobile.server.threads.hold.usageLimit": "Wacht tot de gebruikslimiet van de aanbieder wordt hersteld.",
