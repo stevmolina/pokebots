@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AppTextKey } from "@pokebots/i18n";
 import {
   Archive,
+  ArchiveRestore,
   Button,
   buttonVariants,
   ChevronRight,
@@ -25,11 +26,19 @@ import { type ThreadHeaderProps, type ThreadItem, threadBusy } from "./thread-ty
 
 export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions">;
 
-/** The actions of one session row: rename, stop, open beside the chat, archive and delete. */
-function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRename: () => void }) {
+/**
+ * The actions of one session row: rename, stop, open beside the chat, settle or unsettle, and delete. On a
+ * host that keeps the settle state, Settle and Unsettle change it for all devices of the user, as the
+ * sidebar does; on another host, Settle archives the thread.
+ */
+function SessionRowMenu(props: SessionRowProps & { onRename: () => void }) {
   const { t } = useText();
   const side = () => props.session.kind === "side";
   const busy = () => threadBusy(props.session.status);
+  /** A host that keeps the settle state settles the agent's own chat too. */
+  const settleable = () => side() || (props.session.kind === "main" && props.settlement !== undefined);
+  const settle = () =>
+    props.settlement ? props.settlement.onSettle(props.session.id) : props.onArchive(props.session.id);
   return (
     <DropdownMenu.Root placement="bottom-end" gutter={4}>
       <DropdownMenu.Trigger
@@ -75,11 +84,23 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
             A running thread stops first. The archive of a delete cancels the queued messages, and Undo
             cannot bring them back, so a queued thread has no delete.
           */}
-          <Show when={side()}>
-            <DropdownMenu.Item disabled={busy()} onSelect={() => props.onArchive(props.session.id)}>
-              <Archive aria-hidden="true" />
-              {t("conversation.threads.archive")}
-            </DropdownMenu.Item>
+          <Show
+            when={props.settled && props.settlement}
+            fallback={
+              <Show when={settleable()}>
+                <DropdownMenu.Item disabled={busy()} onSelect={settle}>
+                  <Archive aria-hidden="true" />
+                  {t("conversation.threads.archive")}
+                </DropdownMenu.Item>
+              </Show>
+            }
+          >
+            {(settlement) => (
+              <DropdownMenu.Item onSelect={() => settlement().onUnsettle(props.session.id)}>
+                <ArchiveRestore aria-hidden="true" />
+                {t("sidebar.thread.unsettle")}
+              </DropdownMenu.Item>
+            )}
           </Show>
           <Show when={side() && props.onDelete}>
             {(remove) => (
@@ -99,13 +120,21 @@ function SessionRowMenu(props: AgentSessionsProps & { session: ThreadItem; onRen
   );
 }
 
+interface SessionRowProps extends AgentSessionsProps {
+  session: ThreadItem;
+  /** The host settled the session: it shows in the Settled section, and its menu unsettles it. */
+  settled?: boolean | undefined;
+}
+
 /** One open session. A click opens it and makes it the main session. */
-function SessionRow(props: AgentSessionsProps & { session: ThreadItem; now: number }) {
+function SessionRow(props: SessionRowProps & { now: number }) {
   const { t, format } = useText();
   const [renaming, setRenaming] = createSignal(false);
   const current = () => (props.session.id === props.activeId ? "true" : undefined);
-  /** Side threads have full actions; the agent's own chat gets the menu when Copy link is available. */
-  const actions = () => props.session.kind === "side" || (props.session.kind === "main" && Boolean(props.onCopyLink));
+  /** Side threads have full actions; the agent's own chat gets the menu when Copy link or Settle is available. */
+  const actions = () =>
+    props.session.kind === "side" ||
+    (props.session.kind === "main" && (Boolean(props.onCopyLink) || props.settlement !== undefined));
   const finishRename = (value: string | null) => {
     if (!renaming()) return;
     setRenaming(false);
@@ -181,7 +210,8 @@ const GROUP_TEXT = {
 
 /**
  * The sessions of an agent as a timeline: Today, Yesterday and Earlier, newest first. A click on a row
- * opens that session. "+" starts one. "All N sessions" shows the rest; "Archived" expands archived sessions.
+ * opens that session. "+" starts one. "All N sessions" shows the rest; "Settled" expands the sessions that
+ * the host settled and the archived ones.
  */
 export function AgentSessions(props: AgentSessionsProps) {
   const { t, format } = useText();
@@ -192,8 +222,21 @@ export function AgentSessions(props: AgentSessionsProps) {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
+  /** The sessions that are not settled. They show by day. */
+  const open = createMemo(() => {
+    const settled = props.settlement?.settledIds;
+    return settled ? props.sessions.filter((session) => !settled.has(session.id)) : props.sessions;
+  });
+  /** The open sessions that the host settled, newest first. They show above the archived ones. */
+  const settledSessions = createMemo(() => {
+    const settled = props.settlement?.settledIds;
+    if (!settled) return [];
+    return props.sessions
+      .filter((session) => settled.has(session.id))
+      .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+  });
   const groups = createMemo(() => {
-    const shown = groupSessionsByDay(props.sessions, now());
+    const shown = groupSessionsByDay(open(), now());
     if (all()) return shown;
     let room = SESSIONS_SHOWN;
     return shown
@@ -204,8 +247,8 @@ export function AgentSessions(props: AgentSessionsProps) {
       })
       .filter((group) => group.items.length > 0);
   });
-  const hasMoreActive = () => props.sessions.length > SESSIONS_SHOWN;
-  const hasArchived = () => props.archived.length > 0;
+  const hasMoreActive = () => open().length > SESSIONS_SHOWN;
+  const hasArchived = () => settledSessions().length > 0 || props.archived.length > 0;
   const showFooter = () => hasMoreActive() || hasArchived();
   const newSession = (
     <Button
@@ -277,6 +320,9 @@ export function AgentSessions(props: AgentSessionsProps) {
       </Show>
       <Show when={archivedOpen() && hasArchived()}>
         <div class="agent-sessions-list agent-sessions-archived-list">
+          <For each={settledSessions()} keyed={(session) => session.id}>
+            {(session) => <SessionRow {...props} session={session()} settled now={now()} />}
+          </For>
           <For each={props.archived} keyed={(session) => session.id}>
             {(session) => (
               <div class="agent-sessions-row" data-archived="">

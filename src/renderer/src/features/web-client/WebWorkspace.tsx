@@ -297,7 +297,7 @@ import {
   SharedAgentInstallOverlay,
 } from "../../WorkspaceOverlayViews";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
-import { conversationThreads } from "../agent-threads/conversation-threads";
+import { agentThreadSettlement, conversationThreads } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { type NewAgentDraft, newAgentInput } from "../agents/agent-create-input";
 import { type CreationPreference, resolveCreationModel } from "../agents/agent-creation-model";
@@ -3363,6 +3363,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           agentId: agent.id,
           sessionId: id === MAIN_THREAD_ID ? null : id,
         }),
+      // The Sessions list settles as the sidebar does, for all devices of the user.
+      settlement: agentThreadSettlement(shelfServer, undefined, agent.id),
     });
   });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
