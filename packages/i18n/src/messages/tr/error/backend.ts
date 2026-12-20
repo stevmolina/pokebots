@@ -428,10 +428,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Bu görev hâlâ çalışıyor. Durmasını bekleyin, ardından kapatın.",
   "error.backend.threadNotFound": "Bu mesaj dizisi kullanılamıyor.",
   "error.backend.threadStillRunning": "Bu mesaj dizisi hâlâ çalışıyor. Durdurun, ardından yeniden deneyin.",
-  "error.backend.threadArchived": "Bu mesaj dizisi arşivlendi. Mesaj göndermek için geri yükleyin.",
+  "error.backend.threadArchived": "Bu mesaj dizisi kapatıldı. Mesaj göndermek için geri yükleyin.",
   "error.backend.threadTitleRequired": "Mesaj dizisine kısa bir başlık verin.",
   "error.backend.threadOpenLimitReached":
-    "Bu ajanın {count} açık mesaj dizisi var. Bir mesaj dizisini arşivleyin, ardından başka birini başlatın veya geri yükleyin.",
+    "Bu ajanın {count} açık mesaj dizisi var. Bir mesaj dizisini kapatın, ardından başka birini başlatın veya geri yükleyin.",
   "error.backend.threadRemoteUnsupported": "Mesaj dizileri yalnızca bu bilgisayardaki ajanlar için kullanılabilir.",
   "error.backend.branchSourceBusy": "Bu sohbeti dallandırmadan önce geçerli turu durdurun.",
   "error.backend.branchMessageNotFound": "Yalnızca ajanın tamamlanmış bir yanıtından dallandırabilirsiniz.",

@@ -454,10 +454,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Esta tarefa ainda está em execução. Aguarde até ela parar e depois feche-a.",
   "error.backend.threadNotFound": "Este tópico não está disponível.",
   "error.backend.threadStillRunning": "Este tópico ainda está em execução. Interrompa-o e tente de novo.",
-  "error.backend.threadArchived": "Este tópico está arquivado. Restaure-o para enviar uma mensagem.",
+  "error.backend.threadArchived": "Este tópico está resolvido. Restaure-o para enviar uma mensagem.",
   "error.backend.threadTitleRequired": "Dê um título curto ao tópico.",
   "error.backend.threadOpenLimitReached":
-    "Este agente tem {count} tópicos abertos. Arquive um tópico e depois inicie ou restaure outro.",
+    "Este agente tem {count} tópicos abertos. Resolva um tópico e depois inicie ou restaure outro.",
   "error.backend.threadRemoteUnsupported": "Os tópicos só estão disponíveis para agentes neste computador.",
   "error.backend.branchSourceBusy": "Interrompa o turno atual antes de criar uma ramificação deste chat.",
   "error.backend.branchMessageNotFound":

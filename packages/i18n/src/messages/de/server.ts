@@ -379,16 +379,16 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
-  "server.settings.threadAutoArchiveIdle": "Inaktive Threads archivieren",
+  "server.settings.threadAutoArchiveIdle": "Inaktive Threads abschließen",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Archiviert einen Thread nach dieser Zeit ohne Aktivität. Ein Thread, der läuft oder Nachrichten in der Warteschlange hat, bleibt offen. Du kannst einen archivierten Thread wiederherstellen.",
+    "Schließt einen Thread nach dieser Zeit ohne Aktivität ab. Ein Thread, der läuft oder Nachrichten in der Warteschlange hat, bleibt offen. Du kannst einen abgeschlossenen Thread wiederherstellen.",
   "server.settings.threadAutoArchiveIdleOff": "Aus",
   "server.settings.threadAutoArchiveIdleDays": { one: "Nach {count} Tag", other: "Nach {count} Tagen" },
-  "server.settings.threadAutoArchivePullRequests": "Bei gemergten Pull-Requests archivieren",
+  "server.settings.threadAutoArchivePullRequests": "Bei gemergten Pull-Requests abschließen",
   "server.settings.threadAutoArchivePullRequestsDescription":
-    "Archiviert einen inaktiven Thread, wenn jeder verlinkte GitHub-Pull-Request gemergt oder geschlossen ist. Der Server nutzt seine GitHub-Verbindung, den Befehl gh oder öffentliche Repositorys.",
+    "Schließt einen inaktiven Thread ab, wenn jeder verlinkte GitHub-Pull-Request gemergt oder geschlossen ist. Der Server nutzt seine GitHub-Verbindung, den Befehl gh oder öffentliche Repositorys.",
   "server.settings.threadAutoArchiveLoadFailed":
-    "Die Thread-Archiv-Einstellung dieses Servers konnte nicht geladen werden.",
+    "Die Einstellung zum Abschließen von Threads dieses Servers konnte nicht geladen werden.",
   "server.settings.memoryLimit": "Erinnerungen pro Agent",
   "server.settings.memoryLimitDescription": "Wie viele Erinnerungen jeder Agent auf diesem Server behalten kann.",
   "server.settings.memoryLimitLoadFailed": "Das Erinnerungslimit dieses Servers konnte nicht geladen werden.",

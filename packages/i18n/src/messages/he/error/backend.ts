@@ -413,10 +413,10 @@ export const messages = {
   "error.backend.taskStillRunning": "המשימה הזו עדיין רצה. יש להמתין עד שתיעצר ואז לסגור אותה.",
   "error.backend.threadNotFound": "השרשור הזה אינו זמין.",
   "error.backend.threadStillRunning": "השרשור הזה עדיין רץ. יש לעצור אותו ואז לנסות שוב.",
-  "error.backend.threadArchived": "השרשור הזה בארכיון. יש לשחזר אותו כדי לשלוח הודעה.",
+  "error.backend.threadArchived": "השרשור הזה נסגר. יש לשחזר אותו כדי לשלוח הודעה.",
   "error.backend.threadTitleRequired": "יש לתת לשרשור כותרת קצרה.",
   "error.backend.threadOpenLimitReached":
-    "לסוכן הזה יש {count} שרשורים פתוחים. יש להעביר שרשור לארכיון ואז להתחיל או לשחזר אחר.",
+    "לסוכן הזה יש {count} שרשורים פתוחים. יש לסגור שרשור ואז להתחיל או לשחזר אחר.",
   "error.backend.threadRemoteUnsupported": "שרשורים זמינים רק לסוכנים שנמצאים במחשב הזה.",
   "error.backend.branchSourceBusy": "יש לעצור את התור הנוכחי לפני שמפצלים את הצ'אט הזה.",
   "error.backend.branchMessageNotFound": "אפשר לפצל רק מתשובה שהסוכן סיים.",

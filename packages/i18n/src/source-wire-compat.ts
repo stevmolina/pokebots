@@ -4,12 +4,17 @@ import type { source } from "./messages/en/source";
 // Keep the sent value when the catalog changes only what the reader sees.
 export const fixedSourceMessages = {
   "error.backend.moonlightWebNotEmbedded": "Moonlight Web is not an Pokebots embedded build.",
+  "error.backend.threadArchived": "This thread is archived. Restore it to send a message.",
+  "error.backend.threadOpenLimitReached":
+    "This agent has {count} open threads. Archive a thread, then start or restore another one.",
   "error.import.notAgentExport": "{manifest} is not an Pokebots agent export.",
   "error.import.transferNotFile": "This file is not an Pokebots transfer file.",
   "error.remote.hostOffline": "The host is offline.",
   "error.team.hostUpdateRequired": "Update Pokebots on the host before connecting.",
   "error.team.inviteInvalid": "The invitation is invalid or expired.",
   "error.team.ownerNotLinked": "This host is not linked to an Pokebots owner account.",
+  "error.team.threadAutoArchiveInvalid": "The automatic thread archive setting is not valid.",
+  "error.team.threadAutoArchiveUnsupported": "This server does not support the automatic thread archive.",
 } satisfies PartialTranslation<typeof source>;
 
 // English wire values from before PR #335 (c5e850e77^). Keep them while supported peers read them.

@@ -574,7 +574,7 @@ export const messages = {
   "mobile.agent.list.done.title": "Hecho",
   "mobile.agent.list.settleAll": "Archivar todo",
   "mobile.agent.list.settleNamed": "Archivar {name}",
-  "mobile.agent.list.settleFailed": "No se pudo archivar",
+  "mobile.agent.list.settleFailed": "No se pudo resolver",
   "mobile.agent.list.snoozed.title": "Pospuestos",
   "mobile.agent.list.snoozedFor": "Pospuesto por {time}",
   "mobile.agent.snooze.menu": "Posponer",

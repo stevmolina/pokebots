@@ -419,10 +419,10 @@ export const messages = {
   "error.backend.taskStillRunning": "لا تزال هذه المهمة قيد التشغيل. انتظر حتى تتوقف، ثم أغلقها.",
   "error.backend.threadNotFound": "هذه السلسلة غير متاحة.",
   "error.backend.threadStillRunning": "لا تزال هذه السلسلة قيد التشغيل. أوقفها، ثم حاول مرة أخرى.",
-  "error.backend.threadArchived": "هذه السلسلة مؤرشفة. استعدها لإرسال رسالة.",
+  "error.backend.threadArchived": "تمت تسوية هذه السلسلة. استعدها لإرسال رسالة.",
   "error.backend.threadTitleRequired": "امنح السلسلة عنوانًا قصيرًا.",
   "error.backend.threadOpenLimitReached":
-    "لدى هذا الوكيل {count} سلاسل مفتوحة. أرشف سلسلة، ثم ابدأ سلسلة أخرى أو استعدها.",
+    "لدى هذا الوكيل {count} سلاسل مفتوحة. سوِّ سلسلة، ثم ابدأ سلسلة أخرى أو استعدها.",
   "error.backend.threadRemoteUnsupported": "السلاسل متاحة فقط للوكلاء على هذا الحاسوب.",
   "error.backend.branchSourceBusy": "أوقف الدور الحالي قبل تفريع هذه الدردشة.",
   "error.backend.branchMessageNotFound": "يمكنك التفريع فقط من إجابة مكتملة للوكيل.",

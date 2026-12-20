@@ -456,10 +456,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Cette tâche est toujours en cours. Attendez qu’elle s’arrête, puis fermez-la.",
   "error.backend.threadNotFound": "Ce fil n’est pas disponible.",
   "error.backend.threadStillRunning": "Ce fil est toujours en cours. Arrêtez-le, puis réessayez.",
-  "error.backend.threadArchived": "Ce fil est archivé. Restaurez-le pour envoyer un message.",
+  "error.backend.threadArchived": "Ce fil est clos. Restaurez-le pour envoyer un message.",
   "error.backend.threadTitleRequired": "Donnez un titre court au fil.",
   "error.backend.threadOpenLimitReached":
-    "Cet agent a {count} fils ouverts. Archivez un fil, puis lancez-en ou restaurez-en un autre.",
+    "Cet agent a {count} fils ouverts. Closez un fil, puis lancez-en ou restaurez-en un autre.",
   "error.backend.threadRemoteUnsupported": "Les fils sont disponibles uniquement pour les agents de cet ordinateur.",
   "error.backend.branchSourceBusy": "Arrêtez le tour en cours avant de créer une branche de ce chat.",
   "error.backend.branchMessageNotFound":

@@ -465,10 +465,11 @@ export const messages = {
   "error.backend.taskStillRunning": "Diese Aufgabe läuft noch. Warte, bis sie stoppt, und schließe sie dann.",
   "error.backend.threadNotFound": "Dieser Thread ist nicht verfügbar.",
   "error.backend.threadStillRunning": "Dieser Thread läuft noch. Stoppe ihn und versuche es dann erneut.",
-  "error.backend.threadArchived": "Dieser Thread ist archiviert. Stelle ihn wieder her, um eine Nachricht zu senden.",
+  "error.backend.threadArchived":
+    "Dieser Thread ist abgeschlossen. Stelle ihn wieder her, um eine Nachricht zu senden.",
   "error.backend.threadTitleRequired": "Gib dem Thread einen kurzen Titel.",
   "error.backend.threadOpenLimitReached":
-    "Dieser Agent hat {count} offene Threads. Archiviere einen Thread und starte dann einen anderen oder stelle einen wieder her.",
+    "Dieser Agent hat {count} offene Threads. Schließe einen Thread ab und starte dann einen anderen oder stelle einen wieder her.",
   "error.backend.threadRemoteUnsupported": "Threads sind nur für Agenten auf diesem Computer verfügbar.",
   "error.backend.branchSourceBusy": "Stoppe die laufende Runde, bevor du diesen Chat abzweigst.",
   "error.backend.branchMessageNotFound": "Du kannst nur von einer fertigen Antwort des Agenten abzweigen.",

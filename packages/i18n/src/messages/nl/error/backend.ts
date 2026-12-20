@@ -452,10 +452,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Deze taak draait nog. Wacht tot de taak stopt en sluit hem dan.",
   "error.backend.threadNotFound": "Deze thread is niet beschikbaar.",
   "error.backend.threadStillRunning": "Deze thread draait nog. Stop de thread en probeer het opnieuw.",
-  "error.backend.threadArchived": "Deze thread is gearchiveerd. Herstel de thread om een bericht te sturen.",
+  "error.backend.threadArchived": "Deze thread is afgerond. Herstel de thread om een bericht te sturen.",
   "error.backend.threadTitleRequired": "Geef de thread een korte titel.",
   "error.backend.threadOpenLimitReached":
-    "Deze agent heeft {count} open threads. Archiveer een thread en start of herstel dan een andere.",
+    "Deze agent heeft {count} open threads. Rond een thread af en start of herstel dan een andere.",
   "error.backend.threadRemoteUnsupported": "Threads zijn alleen beschikbaar voor agents op deze computer.",
   "error.backend.branchSourceBusy": "Stop de huidige beurt voordat je een aftakking van deze chat maakt.",
   "error.backend.branchMessageNotFound": "Je kunt alleen aftakken vanaf een voltooid antwoord van de agent.",

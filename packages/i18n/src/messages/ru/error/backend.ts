@@ -436,10 +436,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Эта задача ещё выполняется. Дождитесь её остановки, затем закройте её.",
   "error.backend.threadNotFound": "Эта ветка недоступна.",
   "error.backend.threadStillRunning": "Эта ветка ещё выполняется. Остановите её и повторите попытку.",
-  "error.backend.threadArchived": "Эта ветка в архиве. Восстановите её, чтобы отправить сообщение.",
+  "error.backend.threadArchived": "Эта ветка завершена. Восстановите её, чтобы отправить сообщение.",
   "error.backend.threadTitleRequired": "Дайте ветке короткое название.",
   "error.backend.threadOpenLimitReached":
-    "У этого агента открыто веток: {count}. Архивируйте ветку, затем начните или восстановите другую.",
+    "У этого агента открыто веток: {count}. Завершите ветку, затем начните или восстановите другую.",
   "error.backend.threadRemoteUnsupported": "Ветки доступны только для агентов на этом компьютере.",
   "error.backend.branchSourceBusy": "Остановите текущий ход, прежде чем создать ответвление этого чата.",
   "error.backend.branchMessageNotFound": "Ответвление можно создать только от завершённого ответа агента.",
