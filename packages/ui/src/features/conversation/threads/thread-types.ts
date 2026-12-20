@@ -113,6 +113,11 @@ export interface ThreadHeaderProps {
 export interface ThreadSettlementActions {
   /** The ids of the open sessions that are settled. A pinned, running or waiting session is never in it. */
   settledIds: ReadonlySet<string>;
+  /**
+   * The host reads each archived session as settled (`thread-settlement-archived-v1`): the archived
+   * sessions show in the Settled section as settled sessions, and Unsettle restores them.
+   */
+  archivedSettled?: boolean | undefined;
   onSettle: (id: string) => void;
   onUnsettle: (id: string) => void;
 }

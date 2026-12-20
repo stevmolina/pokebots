@@ -245,6 +245,21 @@ export class AgentThreadStore {
     ).map((row) => requiredStringColumn(row, "task_id"));
   }
 
+  /** The task ids of the archived threads of this agent, with the time of each archive. */
+  archivedTasks(agentId: string): Array<{ taskId: string; archivedAt: string }> {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT COALESCE(legacy_task_id, thread_id) AS task_id, archived_at FROM projection_agent_threads
+           WHERE agent_id = ? AND archived_at IS NOT NULL`,
+        )
+        .all(agentId),
+    ).map((row) => ({
+      taskId: requiredStringColumn(row, "task_id"),
+      archivedAt: requiredStringColumn(row, "archived_at"),
+    }));
+  }
+
   taskIdsForAgent(agentId: string): string[] {
     return databaseRows(
       this.#database.connection

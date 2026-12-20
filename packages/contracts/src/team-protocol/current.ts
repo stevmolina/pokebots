@@ -228,6 +228,7 @@ import { STORAGE_USER_FILES_CAPABILITY } from "./storage-user-files-v1";
 import { TEAM_SUBAGENTS_CAPABILITY } from "./subagents-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "./thread-auto-archive-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "./thread-message-search-v1";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "./thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "./thread-settlement-v1";
 import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "./ui-block-auto-answer-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "./ui-block-preview-edit-v1";
@@ -905,6 +906,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_WORKERS_CAPABILITY, POKEBOTS],
   [THREAD_SETTLEMENT_CAPABILITY, POKEBOTS],
   [RPC_BULK_CAPABILITY, POKEBOTS],
+  [THREAD_SETTLEMENT_ARCHIVED_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

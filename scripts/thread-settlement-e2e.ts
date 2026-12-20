@@ -6,12 +6,16 @@
 // one member get each change; simultaneous changes both land; and a seed keeps the earlier states. Chats
 // that ended settle too: an interrupted chat that a newer worker took over settles at once, a read one
 // settles after 24 idle hours unless a linked pull request is open, and quiet output after the read (a
-// quiet routine answer) does not keep the main chat open or wake it.
+// quiet routine answer) does not keep the main chat open or wake it. Archived and settled are one state
+// (`thread-settlement-archived-v1`): an archive from an older client reads as settled, an unsettle or a
+// message restores it, the automatic archive settles instead, and settled threads do not count toward the
+// open thread limit.
 // Run: bun scripts/thread-settlement-e2e.ts. Report: .openbot-build/thread-settlement-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   type AgentTask,
@@ -33,6 +37,7 @@ import {
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import {
   THREAD_SETTLEMENT_CAPABILITY,
   THREAD_SETTLEMENT_ROUTES,
@@ -42,6 +47,7 @@ import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { AgentThreadRecord } from "../src/backend/agent-threads/agent-thread-store";
 import type { TeamApiBrowser, TeamApiThreadSettlement } from "../src/main/team-api/dependencies";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thread-settlement-e2e");
@@ -310,7 +316,7 @@ async function createSettlement() {
   const settlementStore = new ThreadSettlementStore(settlementPath);
   await runCauseEffect(settlementStore.load());
   const github = githubStates();
-  return new ThreadSettlementService({
+  const service = new ThreadSettlementService({
     store: settlementStore,
     facts: (agentIds) => agents.threadSettlementFacts(agentIds),
     readMarks: (threadId) => agents.threadReadMarks(threadId),
@@ -322,8 +328,35 @@ async function createSettlement() {
     pullRequests: (threadId, activityAt) => agents.threadSettlementPullRequests(threadId, activityAt),
     pullRequestDetails: github.details,
     beginPullRequestSweep: () => github.beginSweep(),
+    archived: (agentIds) => agents.archivedThreads(agentIds),
+    restoreArchived: (agentId, threadId) => agents.restoreArchivedThread(agentId, threadId),
+    personKeys: () => team.listMembers().map((entry) => settlementKey(entry.id)),
+    ownerKey: OWNER_SETTLEMENT_KEY,
     now: hostNow,
   });
+  // As `application-services.ts` connects it: the host settles side threads instead of archiving them.
+  const autoSettle = (task: AgentThreadRecord, reason: "idle" | "merged") => ({
+    agentId: task.agentId,
+    threadId: task.taskId,
+    storageThreadId: task.threadId,
+    activityAt: Date.parse(task.updatedAt) || 0,
+    reason,
+  });
+  agents.useThreadSettlement({
+    settled: (agentId, taskId) => service.settledByAnyone(agentId, taskId),
+    pending: (task) => service.autoSettlePending(autoSettle(task, "idle")),
+    settle: (entries) =>
+      service.settleThreads(entries.map(({ task, reason }) => autoSettle(task, reason))).pipe(
+        Effect.map((settled) => {
+          const ids = new Set<string>();
+          for (const { task } of entries)
+            if (settled.has(JSON.stringify([task.agentId, task.taskId]))) ids.add(task.taskId);
+          return ids;
+        }),
+        Effect.orDie,
+      ),
+  });
+  return service;
 }
 const settlementKey = (memberId: string) => (memberId === team.getOwnerMemberId() ? OWNER_SETTLEMENT_KEY : memberId);
 // The Team API subscribes once; a restart builds a new service, which sends its changes to the same listeners.
@@ -367,7 +400,11 @@ interface Report {
   error?: string;
 }
 const report: Report = { passed: false, checks: {} };
-const capabilities = [...teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10), THREAD_SETTLEMENT_CAPABILITY];
+const capabilities = [
+  ...teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+  THREAD_SETTLEMENT_CAPABILITY,
+  THREAD_SETTLEMENT_ARCHIVED_CAPABILITY,
+];
 let port: number;
 async function request(path: string, token: string | undefined, body?: TeamProtocolV2Json) {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -939,6 +976,102 @@ try {
     interruptedWithOpenPullRequest: "stays",
     mainQuietAnswerAfterRead: "idle",
     mainLaterQuietAnswer: "stays settled",
+  };
+
+  // 14. Archived and settled are one state (`thread-settlement-archived-v1`).
+  assert.ok(
+    JSON.stringify(await call(TEAM_API_ROUTES.compatibility, 200)).includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
+    "The host serves the archived-is-settled capability.",
+  );
+  const closedTask = (taskId: string) => threads.task(taskId)?.closedAt ?? null;
+  // An older client still archives. The host reads the archived thread as settled, for each person, and
+  // each device of the owner gets the change.
+  const oldArchive = seedThread("archived by an older client");
+  const phoneEventsBefore = phone.events.length;
+  await call(AGENT_TASKS_ROUTES.close, 200, ownerToken, { agentId: agent.id, taskId: oldArchive });
+  assert.ok(closedTask(oldArchive), "The archive of an older client still archives.");
+  const archivedState = stateOf(await read(), oldArchive);
+  assert.equal(archivedState?.settledBy, "user", "The archived thread reads as settled.");
+  assert.equal(archivedState?.settledAt, Date.parse(closedTask(oldArchive) ?? ""), "It settled at the archive.");
+  assert.ok(stateOf(await read(memberToken), oldArchive)?.settledAt, "It reads as settled for the member too.");
+  await waitFor("the phone gets the archived thread as settled", async () =>
+    phone.events.slice(phoneEventsBefore).some((event) => stateOf(event, oldArchive)?.settledAt !== undefined)
+      ? true
+      : undefined,
+  );
+  // An unsettle restores the archived thread.
+  await update(ownerToken, { threadId: oldArchive, settledAt: null, reopenedAt: Date.now() });
+  assert.equal(closedTask(oldArchive), null, "An unsettle restores the archived thread.");
+  assert.equal(stateOf(await read(), oldArchive)?.settledAt, undefined, "The restored thread is not settled.");
+  // A message to an archived thread restores it and wakes it: no "archived" error.
+  await call(AGENT_TASKS_ROUTES.close, 200, ownerToken, { agentId: agent.id, taskId: oldArchive });
+  assert.ok(stateOf(await read(), oldArchive)?.settledAt, "Archived again, it reads as settled again.");
+  await send(oldArchive, "RUN ARCHIVED-SEND");
+  assert.equal(closedTask(oldArchive), null, "A message restores the archived thread.");
+  await idle(oldArchive);
+  assert.equal(stateOf(await read(), oldArchive)?.settledAt, undefined, "The new work wakes it.");
+
+  // The automatic archive settles instead: nothing is archived, and the owner gets the thread as settled.
+  const autoIdle = seedThread("idle for the automatic archive");
+  const closedBefore = (await list()).filter((task) => task.state === "closed").length;
+  const autoResult = await runCauseEffect(
+    agents.autoArchiveThreads({
+      idleBefore: new Date(Date.now() + MINUTE).toISOString(),
+      pullRequestIdleBefore: new Date(0).toISOString(),
+      pullRequests: null,
+    }),
+  );
+  assert.ok(autoResult.idle >= 1, "The automatic archive settled the idle threads.");
+  assert.equal(closedTask(autoIdle), null, "The automatic archive does not archive.");
+  assert.equal(
+    (await list()).filter((task) => task.state === "closed").length,
+    closedBefore,
+    "No thread was archived.",
+  );
+  assert.equal(stateOf(await read(), autoIdle)?.settledBy, "idle", "The idle thread settled for the owner.");
+  const autoAgain = await runCauseEffect(
+    agents.autoArchiveThreads({
+      idleBefore: new Date(Date.now() + MINUTE).toISOString(),
+      pullRequestIdleBefore: new Date(0).toISOString(),
+      pullRequests: null,
+    }),
+  );
+  assert.equal(autoAgain.idle, 0, "A settled thread does not settle again.");
+
+  // Settled threads do not count toward the open thread limit: a full list of settled threads takes a new
+  // thread, and nothing is archived to make room.
+  const openNow = (await list()).filter((task) => task.state !== "closed").length;
+  for (let index = openNow; index < INPUT_LIMITS.agentTasks; index += 1) seedThread(`filler ${index}`);
+  await runCauseEffect(
+    agents.autoArchiveThreads({
+      idleBefore: new Date(Date.now() + MINUTE).toISOString(),
+      pullRequestIdleBefore: new Date(0).toISOString(),
+      pullRequests: null,
+    }),
+  );
+  const full = await list();
+  assert.ok(full.filter((task) => task.state !== "closed").length >= INPUT_LIMITS.agentTasks, "The list is full.");
+  const started = await call(AGENT_TASKS_ROUTES.start, 200, ownerToken, { agentId: agent.id, text: "RUN PAST-LIMIT" });
+  assert.ok(isDynamicRecord(started) && isString(started.id), "A full list of settled threads takes a new thread.");
+  const startedId = started.id;
+  assert.ok(threads.openTaskIds(agent.id).length > INPUT_LIMITS.agentTasks, "Open threads pass the list limit.");
+  assert.ok(
+    (await list()).some((task) => task.id === startedId),
+    "The new thread shows in the task list before the settled ones.",
+  );
+  assert.equal(
+    (await list()).filter((task) => task.state === "closed").length,
+    closedBefore,
+    "Nothing was archived to make room.",
+  );
+  report.checks.archivedIsSettled = {
+    olderClientArchiveReadsSettled: true,
+    memberReadsSettled: true,
+    unsettleRestores: true,
+    messageRestoresAndWakes: true,
+    autoArchiveSettles: true,
+    settledNotCountedTowardLimit: true,
+    openThreads: full.filter((task) => task.state !== "closed").length,
   };
 
   for (const device of [phone, laptopAgain, memberDevice]) device.socket.close();

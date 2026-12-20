@@ -15,6 +15,7 @@ import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-prot
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { isConnectorId } from "@pokebots/ui/features/connectors/connectors";
@@ -545,7 +546,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       // A chat window shows one agent, so its new session does not move to another agent.
       draftAgents: platform.chatWindow ? undefined : { agents: agentList(), open: openAgentThread },
       // The Sessions list settles as the sidebar does, for all devices of the user.
-      settlement: agentThreadSettlement(threadSettlement, undefined, agent.id),
+      settlement: agentThreadSettlement(
+        threadSettlement,
+        undefined,
+        agent.id,
+        activeServerSupportsCapability(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
+      ),
     });
   });
   const alwaysAllowThreadApproval = createMemo(() => alwaysAllowFor(threads()?.approval));

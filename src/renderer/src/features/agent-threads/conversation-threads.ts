@@ -105,6 +105,8 @@ interface ConversationThreadSettlement {
   state: (threadId: string) => ThreadSettlementState | undefined;
   /** Shows the changes at once and sends them to the host. */
   update: (patches: ThreadSettlementPatch[]) => void;
+  /** The host reads archived side threads as settled, and an unsettle restores them (`thread-settlement-archived-v1`). */
+  archivedSettled: boolean;
 }
 
 /**
@@ -115,6 +117,7 @@ export function agentThreadSettlement(
   source: ServerThreadSettlementSource,
   serverId: string | undefined,
   agentId: string,
+  archivedSettled = false,
 ): ConversationThreadSettlement | undefined {
   if (!source.supported(serverId)) return undefined;
   const snapshot = source.snapshot(serverId);
@@ -122,7 +125,11 @@ export function agentThreadSettlement(
   const states = new Map(
     snapshot.threads.flatMap((state) => (state.agentId === agentId ? [[state.threadId, state] as const] : [])),
   );
-  return { state: (threadId) => states.get(threadId), update: (patches) => source.update(serverId, patches) };
+  return {
+    state: (threadId) => states.get(threadId),
+    update: (patches) => source.update(serverId, patches),
+    archivedSettled,
+  };
 }
 
 interface DraftAgentsInput {
@@ -479,6 +486,7 @@ function sessionSettlement(
     settlement.update([threadSettlementPatch(agentId, id, patch)]);
   return {
     settledIds,
+    archivedSettled: settlement.archivedSettled,
     onSettle: (id) => {
       const session = sessions.find((entry) => entry.id === id);
       if (session) write(id, sidebarThreadSettlePatch(sessionActivity(session), Date.now()));

@@ -19,6 +19,7 @@ import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { useArchivedSettled, useThreadStatus } from "@/features/workspace/model/thread-settlement";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
@@ -267,13 +268,22 @@ function ThreadList({
         .map((task) => taskKey(task))
         .join("\n")
     : null;
+  // On a host where archived and settled are one state, a settled thread shows in the Settled section.
+  const threadStatus = useThreadStatus();
+  const archivedSettled = useArchivedSettled();
   const items = useMemo(() => {
     if (note) return [];
     const unread = unreadKey === null ? null : new Set(unreadKey ? unreadKey.split("\n") : []);
     const isUnread = unread ? (task: AgentTask) => unread.has(taskKey(task)) : undefined;
-    const sections = taskSections(shownTasks, showAllClosed, isUnread).filter((section) => section.tasks.length > 0);
+    const settled = (task: AgentTask) => {
+      const taskServer = serverOf(task);
+      return archivedSettled(taskServer) && threadStatus(taskServer, task.agentId, task.id) === "settled";
+    };
+    const sections = taskSections(shownTasks, showAllClosed, isUnread, undefined, settled).filter(
+      (section) => section.tasks.length > 0,
+    );
     return listItems(sections, showAllClosed, taskKey, isUnread);
-  }, [note, shownTasks, showAllClosed, unreadKey, taskKey]);
+  }, [note, shownTasks, showAllClosed, unreadKey, taskKey, serverOf, threadStatus, archivedSettled]);
 
   const renderItem = ({ item }: { item: ThreadListItem }) =>
     item.kind === "header" ? (

@@ -5,7 +5,7 @@ import {
   type ThreadSettlementSnapshot,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
 import { threadStatusIndex } from "./thread-status";
@@ -13,6 +13,11 @@ import { threadStatusIndex } from "./thread-status";
 interface ThreadSettlementStoreState {
   /** The states that each host gave last, by server id. Only servers with `thread-settlement-v1` have one. */
   byServer: Readonly<Record<string, ThreadSettlementSnapshot>>;
+  /**
+   * The servers whose host reads archived threads as settled (`thread-settlement-archived-v1`). Their
+   * Settle and Unsettle change the settle state, and their settled threads show in the Settled section.
+   */
+  archivedSettled: Readonly<Record<string, true>>;
 }
 
 /**
@@ -20,7 +25,26 @@ interface ThreadSettlementStoreState {
  * snoozed. A server whose host keeps them uses the host's states, so the phone shows what the desktop
  * and the web client show. A server without the capability keeps this phone's own snoozes.
  */
-const useThreadSettlement = create<ThreadSettlementStoreState>(() => ({ byServer: {} }));
+const useThreadSettlement = create<ThreadSettlementStoreState>(() => ({ byServer: {}, archivedSettled: {} }));
+
+/** Keeps whether the host of a server reads archived threads as settled, from its capabilities at connect. */
+export function setArchivedSettled(serverId: string, supported: boolean): void {
+  useThreadSettlement.setState((state) => {
+    if (Boolean(state.archivedSettled[serverId]) === supported) return state;
+    const { [serverId]: _removed, ...rest } = state.archivedSettled;
+    return { archivedSettled: supported ? { ...rest, [serverId]: true } : rest };
+  });
+}
+
+/** Whether the host of a server reads archived threads as settled and keeps the settle state. */
+export function useArchivedSettled(): (serverId: string) => boolean {
+  const archivedSettled = useThreadSettlement((state) => state.archivedSettled);
+  const byServer = useThreadSettlement((state) => state.byServer);
+  return useCallback(
+    (serverId: string) => archivedSettled[serverId] === true && byServer[serverId] !== undefined,
+    [archivedSettled, byServer],
+  );
+}
 
 /** Whether `next` is not older than `held`: an answer after a newer event does not undo the event. */
 function newer(next: ThreadSettlementSnapshot, held: ThreadSettlementSnapshot | undefined): boolean {
@@ -40,7 +64,8 @@ export function forgetThreadSettlement(serverId: string): void {
   useThreadSettlement.setState((state) => {
     if (!state.byServer[serverId]) return state;
     const { [serverId]: _removed, ...rest } = state.byServer;
-    return { byServer: rest };
+    const { [serverId]: _archived, ...archivedSettled } = state.archivedSettled;
+    return { byServer: rest, archivedSettled };
   });
 }
 

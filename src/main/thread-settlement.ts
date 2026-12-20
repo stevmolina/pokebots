@@ -1,11 +1,13 @@
 import {
   applyThreadSettlementPatch,
   decideThreadSettlement,
+  THREAD_SETTLEMENT_LIMIT,
   type ThreadSettlementFacts,
   type ThreadSettlementMerge,
   type ThreadSettlementPatch,
   type ThreadSettlementRead,
   type ThreadSettlementSnapshot,
+  type ThreadSettlementState,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -25,6 +27,27 @@ const FIRST_SWEEP_DELAY_MS = 5_000;
 
 export type SettlementFacts = ThreadSettlementFacts & { storageThreadId: string };
 
+/** An archived side thread. It reads as settled (`thread-settlement-archived-v1`). */
+interface ArchivedSettlementThread {
+  agentId: string;
+  /** The task id of the side thread. */
+  threadId: string;
+  /** The time of the archive, in milliseconds of the host clock. */
+  archivedAt: number;
+}
+
+/** A side thread that the host settles by itself, as its automatic archive did. */
+export interface AutoSettleThread {
+  agentId: string;
+  /** The task id of the side thread. */
+  threadId: string;
+  /** The thread that keeps the messages and the read marks. */
+  storageThreadId: string;
+  /** The latest activity of the thread. A person who reopened the thread after it keeps it open. */
+  activityAt: number;
+  reason: "idle" | "merged";
+}
+
 export interface ThreadSettlementServiceOptions {
   store: ThreadSettlementStore;
   /** What the host knows now about the chats, of some agents or all. */
@@ -41,6 +64,22 @@ export interface ThreadSettlementServiceOptions {
   pullRequestDetails?: ((ref: PullRequestRef) => Effect.Effect<PullRequestDetails>) | undefined;
   /** Starts the GitHub budget of one sweep. */
   beginPullRequestSweep?: (() => void) | undefined;
+  /**
+   * The archived side threads (`thread-settlement-archived-v1`). Each one reads as settled for each
+   * person. Absent on a host that does not read archived threads as settled.
+   */
+  archived?: ((agentIds?: ReadonlySet<string>) => readonly ArchivedSettlementThread[]) | undefined;
+  /** Restores an archived side thread, for an unsettle or a reopen of it. */
+  restoreArchived?:
+    | ((agentId: string, threadId: string) => Effect.Effect<void, { readonly cause: unknown }>)
+    | undefined;
+  /**
+   * The keys of the people who can read the states: the owner and each member. A change of the archived
+   * threads goes to each of them. The automatic settle settles a thread for the owner always.
+   */
+  personKeys?: (() => readonly string[]) | undefined;
+  /** The key of the person who owns this host. */
+  ownerKey?: string | undefined;
   now?: () => number;
   intervalMs?: number;
 }
@@ -81,6 +120,10 @@ export class ThreadSettlementService {
   /** Agents named by events since the last sweep; null means all agents. */
   #pendingAgents: Set<string> | null | undefined;
   #closed = false;
+  /** The listeners of `subscribe`, for a change that the store does not save: an archive or a restore. */
+  readonly #listeners = new Set<(key: string) => void>();
+  /** The archived side threads of each agent at the last sweep, to see an archive or a restore. */
+  #archivedSeen: Map<string, string> | null = null;
 
   constructor(options: ThreadSettlementServiceOptions) {
     this.#options = options;
@@ -260,6 +303,7 @@ export class ThreadSettlementService {
       return writes;
     });
     this.#scheduleDue(nextDue === null ? null : Math.max(nextDue, now + 1_000), !agentIds);
+    this.#checkArchived(agentIds);
     return { changed: changed.size, nextDue };
   });
 
@@ -317,6 +361,17 @@ export class ThreadSettlementService {
     seed = false,
   ) {
     const visible = patches.filter((patch) => !hidden.has(patch.agentId));
+    // An unsettle or a reopen of an archived side thread restores it, so archived and settled stay one state.
+    const restore = this.#options.restoreArchived;
+    if (restore && !seed) {
+      const archived = this.#archivedKeys(new Set(visible.map((patch) => patch.agentId)));
+      for (const patch of visible) {
+        const unsettles = patch.settledAt === null || (patch.reopenedAt !== undefined && patch.reopenedAt !== null);
+        if (unsettles && archived.has(threadSettlementKey(patch.agentId, patch.threadId)))
+          yield* restore(patch.agentId, patch.threadId);
+      }
+      if (archived.size > 0) this.#checkArchived(new Set(visible.map((patch) => patch.agentId)));
+    }
     const facts = new Map(
       this.#options
         .facts(new Set(visible.map((patch) => patch.agentId)))
@@ -342,13 +397,146 @@ export class ThreadSettlementService {
     return this.snapshot(key, hidden);
   });
 
+  /**
+   * The states of one person. On a host that reads archived side threads as settled, each archived
+   * thread is settled (`settledBy: "user"`, at the time of the archive), so archived and settled show as
+   * one state. The newest archived threads come first when the list is full.
+   */
   snapshot(key: string, hidden: ReadonlySet<string> = new Set()): ThreadSettlementSnapshot {
-    return this.#options.store.snapshot(key, hidden);
+    const stored = this.#options.store.snapshot(key, hidden);
+    const archived = this.#options.archived?.();
+    if (!archived || archived.length === 0) return stored;
+    const states = new Map(stored.threads.map((state) => [threadSettlementKey(state.agentId, state.threadId), state]));
+    const added: ThreadSettlementState[] = [];
+    for (const thread of [...archived].sort((left, right) => right.archivedAt - left.archivedAt)) {
+      if (hidden.has(thread.agentId)) continue;
+      const id = threadSettlementKey(thread.agentId, thread.threadId);
+      const held = states.get(id);
+      const settled = { settledAt: thread.archivedAt, settledBy: "user" as const };
+      if (held) {
+        if (held.settledAt === undefined) {
+          const { snoozed: _snoozed, reopenedAt: _reopenedAt, wokeAt: _wokeAt, ...rest } = held;
+          states.set(id, { ...rest, ...settled });
+        }
+      } else added.push({ agentId: thread.agentId, threadId: thread.threadId, ...settled });
+    }
+    return { threads: [...states.values(), ...added].slice(0, THREAD_SETTLEMENT_LIMIT), updatedAt: stored.updatedAt };
   }
 
-  /** Calls `listener` with the key of a person after each saved change of their states. */
+  /** Whether a person settled a chat. A settled side thread does not count toward the open thread limit. */
+  settledByAnyone(agentId: string, threadId: string): boolean {
+    const store = this.#options.store;
+    return store.keys().some((key) => store.state(key, agentId, threadId)?.settledAt !== undefined);
+  }
+
+  /**
+   * The people for whom the automatic settle settles a thread: the owner, and each person who has a state
+   * for it or a read mark in it. Pinned, snoozed or settled threads, and threads that the person reopened
+   * after their latest activity, stay as they are.
+   */
+  #autoSettlePeople(thread: AutoSettleThread): string[] {
+    const { store, ownerKey, keyForReader, readMarks } = this.#options;
+    const people = new Set<string>(ownerKey ? [ownerKey] : []);
+    for (const key of store.keys()) if (store.state(key, thread.agentId, thread.threadId)) people.add(key);
+    for (const mark of readMarks(thread.storageThreadId)) {
+      const key = keyForReader(mark.memberId);
+      if (key !== null) people.add(key);
+    }
+    return [...people].filter((key) => {
+      const state = store.state(key, thread.agentId, thread.threadId);
+      if (!state) return true;
+      if (state.settledAt !== undefined || state.pinned || state.snoozed) return false;
+      return state.reopenedAt === undefined || state.reopenedAt < thread.activityAt;
+    });
+  }
+
+  /** Whether the automatic settle would settle the thread for a person who did not settle it yet. */
+  autoSettlePending(thread: AutoSettleThread): boolean {
+    return this.#autoSettlePeople(thread).length > 0;
+  }
+
+  /**
+   * Settles side threads for each person, as the automatic archive archived them for everyone. New work
+   * wakes them, as after any settle. Answers the keys (`threadSettlementKey`) of the threads that it
+   * settled for at least one person.
+   */
+  readonly settleThreads = Effect.fn("ThreadSettlement.settleThreads")(function* (
+    this: ThreadSettlementService,
+    threads: readonly AutoSettleThread[],
+  ) {
+    const settled = new Set<string>();
+    const now = this.#now();
+    yield* this.#options.store.update((read) => {
+      const writes: ThreadSettlementWrite[] = [];
+      for (const thread of threads) {
+        for (const key of this.#autoSettlePeople(thread)) {
+          const { wokeAt: _wokeAt, ...rest } = read(key, thread.agentId, thread.threadId) ?? {
+            agentId: thread.agentId,
+            threadId: thread.threadId,
+          };
+          writes.push({
+            key,
+            agentId: thread.agentId,
+            threadId: thread.threadId,
+            next: { ...rest, settledAt: now, settledBy: thread.reason },
+          });
+          settled.add(threadSettlementKey(thread.agentId, thread.threadId));
+        }
+      }
+      return writes;
+    });
+    return settled;
+  });
+
+  /** The keys (`threadSettlementKey`) of the archived side threads of these agents. */
+  #archivedKeys(agentIds?: ReadonlySet<string>): Set<string> {
+    return new Set(
+      (this.#options.archived?.(agentIds) ?? []).map((thread) => threadSettlementKey(thread.agentId, thread.threadId)),
+    );
+  }
+
+  /**
+   * Sends the states again to each person when an archive or a restore changed the archived side threads
+   * of these agents: the store saves no change for them. The first check only records them.
+   */
+  #checkArchived(agentIds?: ReadonlySet<string>): void {
+    const read = this.#options.archived;
+    if (!read) return;
+    const current = new Map<string, string[]>();
+    for (const thread of read(agentIds)) {
+      const ids = current.get(thread.agentId) ?? [];
+      ids.push(`${thread.threadId}@${thread.archivedAt}`);
+      current.set(thread.agentId, ids);
+    }
+    const signatures = new Map([...current].map(([agentId, ids]) => [agentId, ids.sort().join(",")]));
+    const seen = this.#archivedSeen;
+    if (!seen) {
+      if (!agentIds) this.#archivedSeen = signatures;
+      return;
+    }
+    let changed = false;
+    const agents = agentIds ?? new Set([...seen.keys(), ...signatures.keys()]);
+    for (const agentId of agents) {
+      const next = signatures.get(agentId) ?? "";
+      if ((seen.get(agentId) ?? "") === next) continue;
+      changed = true;
+      if (next) seen.set(agentId, next);
+      else seen.delete(agentId);
+    }
+    if (!changed) return;
+    const keys = new Set([...this.#options.store.keys(), ...(this.#options.personKeys?.() ?? [])]);
+    if (this.#options.ownerKey) keys.add(this.#options.ownerKey);
+    for (const key of keys) for (const listener of this.#listeners) listener(key);
+  }
+
+  /** Calls `listener` with the key of a person after each change of their states. */
   subscribe(listener: (key: string) => void): () => void {
-    return this.#options.store.subscribe(listener);
+    this.#listeners.add(listener);
+    const stop = this.#options.store.subscribe(listener);
+    return () => {
+      this.#listeners.delete(listener);
+      stop();
+    };
   }
 
   removeMember(key: string) {

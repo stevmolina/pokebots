@@ -313,7 +313,12 @@ import {
   type ImportHistoryThreadInput,
 } from "./agent-history-transfer";
 import type { AgentStore } from "./agent-store";
-import { type AgentTaskBranchFailed, AgentTasks } from "./agent-tasks/agent-tasks";
+import {
+  type AgentTaskBranchFailed,
+  AgentTasks,
+  type AgentThreadSettlement,
+  type AgentThreadSettleReason,
+} from "./agent-tasks/agent-tasks";
 import { codingComputer } from "./agent-tasks/coding-computer";
 import { CodingJobs } from "./agent-tasks/coding-jobs";
 import {
@@ -761,6 +766,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #attention: AttentionRegistry;
   /** The pull requests that each side thread links, by thread id, with the activity time that they were read at. */
   readonly #pullRequestScans = new Map<string, { updatedAt: string; refs: PullRequestRef[] | null }>();
+  /** The settle state of each person, on a host that settles side threads instead of archiving them. */
+  #threadSettlement: AgentThreadSettlement | null = null;
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #codexIdleSessions: CodexIdleSessions;
@@ -1006,6 +1013,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         backgroundWorkTracked: ({ agentId, threadId }) => this.#turn.threadHasTrackedBackgroundWork(agentId, threadId),
         backgroundWorkRunning: (threadId) => this.#threads.threadRunsBackgroundWork(threadId),
         agentActivityChanged: () => this.#emit({ type: "agents-changed", agents: this.listAgents() }),
+        threadSettlement: () => this.#threadSettlement,
       },
     });
     this.#messageDeletion = new MessageDeletion({
@@ -7463,7 +7471,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }).bind(this);
 
   /**
+   * Connects the settle state of each person (`thread-settlement-archived-v1`). From then on the host
+   * settles side threads instead of archiving them, and a settled thread does not count toward the open
+   * thread limit. Null disconnects it.
+   */
+  useThreadSettlement(settlement: AgentThreadSettlement | null): void {
+    this.#threadSettlement = settlement;
+  }
+
+  /**
+   * The archived side threads of the agents, or of some agents. On a host that settles side threads, each
+   * one reads as settled (`thread-settlement-archived-v1`). `archivedAt` is the time of the archive.
+   */
+  archivedThreads(agentIds?: ReadonlySet<string>): Array<{ agentId: string; threadId: string; archivedAt: number }> {
+    const deleting = this.#removal.deleting();
+    return this.#store
+      .list()
+      .filter((agent) => !deleting.has(agent.id) && (!agentIds || agentIds.has(agent.id)))
+      .flatMap((agent) =>
+        this.#tasks.archivedTasks(agent.id).map((task) => ({
+          agentId: agent.id,
+          threadId: task.taskId,
+          archivedAt: Date.parse(task.archivedAt) || 0,
+        })),
+      );
+  }
+
+  /** Restores an archived side thread for an unsettle: it takes an open thread slot again. */
+  readonly restoreArchivedThread = Effect.fn("AgentService.restoreArchivedThread")(function* (
+    this: AgentService,
+    agentId: string,
+    taskId: string,
+  ) {
+    const task = yield* lifecycleStep("find task to restore", () => this.#tasks.require(agentId, taskId));
+    if (task.closedAt === null) return;
+    yield* this.reopenTask({ agentId, taskId });
+  }).bind(this);
+
+  /**
    * Archives the idle side threads of every agent, as the person's Archive does (`thread-auto-archive-v1`).
+   * On a host that settles side threads (`useThreadSettlement`), it settles them for each person instead.
    * An eligible thread is archived when its last activity is before `idleBefore`, or when it passes the separate pull
    * request inactivity cutoff and every linked GitHub pull request is merged or closed.
    * Each agent gets one change event.
@@ -7480,8 +7527,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (policy.idleBefore === null && policy.pullRequests === null) return result;
     for (const agent of this.#store.list()) {
       if (this.#removal.deleting().has(agent.id)) continue;
+      const settlement = this.#threadSettlement;
       const chosen: Array<{ task: AgentThreadRecord; reason: "idle" | "pullRequests" }> = [];
       for (const task of this.#tasks.autoArchivable(agent.id)) {
+        // A thread that each person already settled needs no check, also no pull request check.
+        if (settlement && !settlement.pending(task)) continue;
         let reason: "idle" | "pullRequests" | null =
           policy.idleBefore !== null && task.updatedAt < policy.idleBefore ? "idle" : null;
         if (!reason && policy.pullRequests && task.updatedAt < policy.pullRequestIdleBefore) {
@@ -7501,6 +7551,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (reason) chosen.push({ task, reason });
       }
       if (chosen.length === 0) continue;
+      if (settlement) {
+        const settleReason = (reason: "idle" | "pullRequests"): AgentThreadSettleReason =>
+          reason === "pullRequests" ? "merged" : "idle";
+        const settled = yield* this.#tasks.autoSettle(
+          agent.id,
+          chosen.map(({ task, reason }) => ({ task, reason: settleReason(reason) })),
+          settlement,
+        );
+        for (const { task, reason } of chosen) if (settled.has(task.taskId)) result[reason] += 1;
+        if (settled.size > 0) logger.info("Settled idle threads.", { agentId: agent.id, count: settled.size });
+        continue;
+      }
       const archivedTasks = yield* this.#tasks.autoArchive(
         agent.id,
         chosen.map(({ task }) => task),
@@ -7537,7 +7599,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agents = this.#store
       .list()
       .filter((agent) => !deleting.has(agent.id) && (!agentIds || agentIds.has(agent.id)));
-    const snapshots = agents.map((agent) => ({ agent, tasks: this.#tasks.snapshot(agent.id).tasks }));
+    // Every open side thread, also past the task list's limit: a settled thread there keeps its state.
+    const snapshots = agents.map((agent) => ({ agent, tasks: this.#tasks.openTasks(agent.id) }));
     // A worker that runs for a chat keeps that chat at work.
     const workingParents = new Set(
       snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),

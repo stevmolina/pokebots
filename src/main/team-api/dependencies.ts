@@ -396,7 +396,8 @@ export interface TeamApiThreadSettlement {
     patches: readonly ThreadSettlementPatch[],
     hidden: ReadonlySet<string>,
     seed: boolean,
-  ): Effect.Effect<ThreadSettlementSnapshot, PreferenceFileFailure>;
+    // An unsettle of an archived side thread restores it, and the restore can fail (`thread-settlement-archived-v1`).
+  ): Effect.Effect<ThreadSettlementSnapshot, PreferenceFileFailure | { readonly cause: unknown }>;
   /** Calls `listener` with the member after each change of their states, from a device or the host. */
   subscribe(listener: (memberId: string) => void): () => void;
 }

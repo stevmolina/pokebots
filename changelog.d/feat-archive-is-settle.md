@@ -1,0 +1,3 @@
+### Changed
+
+- Archived and settled are now one state: settled. The server no longer archives side threads by itself. The automatic archive settings settle idle threads, and threads whose pull requests merged, for each person instead. Your archived threads show as settled in the Settled section of the Sessions tab, with no separate archive mark, and nothing is deleted. Unsettle, or a new message, opens an archived thread again. Settled threads no longer count toward the open thread limit of an agent. An older app that archives a thread still archives it, and the server shows it as settled. The server must also be updated to this version.

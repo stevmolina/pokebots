@@ -147,6 +147,7 @@ import {
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { decodeRecord, requiredString } from "@pokebots/contracts/ipc-decoding";
 import { isValidSemver } from "@pokebots/contracts/release-version";
@@ -178,6 +179,7 @@ import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { AgentMemoryStore } from "../backend/agent-memory-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { AgentStore } from "../backend/agent-store";
+import type { AgentThreadRecord } from "../backend/agent-threads/agent-thread-store";
 import { BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
@@ -524,7 +526,7 @@ import {
   type ThreadAutoArchiveControl,
   ThreadAutoArchiveScheduler,
 } from "./thread-auto-archive";
-import { ThreadSettlementService } from "./thread-settlement";
+import { type AutoSettleThread, ThreadSettlementService } from "./thread-settlement";
 import { OWNER_SETTLEMENT_KEY, ThreadSettlementStore } from "./thread-settlement-store";
 import { TraceFile } from "./trace-file";
 import {
@@ -572,6 +574,17 @@ import { WebhookRelay } from "./webhook-relay";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 
 const logger = createOpenBotLogger("application-services");
+
+/** A side thread as the automatic settle reads it (`thread-settlement-archived-v1`). */
+function autoSettleThread(task: AgentThreadRecord, reason: AutoSettleThread["reason"]): AutoSettleThread {
+  return {
+    agentId: task.agentId,
+    threadId: task.taskId,
+    storageThreadId: task.threadId,
+    activityAt: Date.parse(task.updatedAt) || 0,
+    reason,
+  };
+}
 const SETUP_FILE = "openbot-setup-v2.json";
 const ANALYTICS_PREFERENCE_FILE = "openbot-analytics-preference-v1.json";
 const ANALYTICS_INVENTORY_FILE = "openbot-analytics-inventory-v1.json";
@@ -3520,7 +3533,39 @@ export async function createApplicationServices({
     pullRequests: (threadId, activityAt) => service.threadSettlementPullRequests(threadId, activityAt),
     pullRequestDetails: settlementPullRequests.details,
     beginPullRequestSweep: () => settlementPullRequests.beginSweep(),
+    // Archived and settled are one state (`thread-settlement-archived-v1`): an archived side thread reads
+    // as settled, and an unsettle restores it.
+    archived: (agentIds) => service.archivedThreads(agentIds),
+    restoreArchived: (agentId, threadId) => service.restoreArchivedThread(agentId, threadId),
+    personKeys: () =>
+      teamStore.configured
+        ? teamStore
+            .listMembers()
+            .map((member) => (member.id === teamStore.getOwnerMemberId() ? OWNER_SETTLEMENT_KEY : member.id))
+        : [],
+    ownerKey: OWNER_SETTLEMENT_KEY,
     ...(devThreadSweepMs === null ? {} : { intervalMs: devThreadSweepMs }),
+  });
+  // The host settles side threads instead of archiving them, and a settled thread does not count toward
+  // the open thread limit.
+  service.useThreadSettlement({
+    settled: (agentId, taskId) => threadSettlement.settledByAnyone(agentId, taskId),
+    pending: (task) => threadSettlement.autoSettlePending(autoSettleThread(task, "idle")),
+    settle: (entries) =>
+      threadSettlement.settleThreads(entries.map(({ task, reason }) => autoSettleThread(task, reason))).pipe(
+        Effect.map((settled) => {
+          const ids = new Set<string>();
+          for (const { task } of entries)
+            if (settled.has(threadSettlementKey(task.agentId, task.taskId))) ids.add(task.taskId);
+          return ids;
+        }),
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            logger.warn("The automatic thread settle could not save.", { cause: String(cause) });
+            return new Set<string>();
+          }),
+        ),
+      ),
   });
   service.on("event", (event) => {
     const agentId = "agentId" in event && typeof event.agentId === "string" ? event.agentId : undefined;

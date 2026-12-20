@@ -11,6 +11,11 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import {
+  sendThreadSettlement,
+  useArchivedSettled,
+  useThreadStatus,
+} from "@/features/workspace/model/thread-settlement";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -31,10 +36,14 @@ const CONTROL_TEXT = {
 /** A turn runs or waits in the thread. As on desktop, the person stops it before a delete. */
 const threadBusy = (task: AgentTask) => task.state === "running" || task.state === "queued";
 
-/** As on desktop: a running or waiting thread can stop, another open thread can archive, and an archived one can restore. */
-function controlAction(task: AgentTask): ControlAction {
+/**
+ * As on desktop: a running or waiting thread can stop, another open thread can settle, and a settled or
+ * archived one can restore. `settled` is true for an open thread that the person settled on a host where
+ * archived and settled are one state.
+ */
+function controlAction(task: AgentTask, settled: boolean): ControlAction {
   if (threadBusy(task)) return "stop";
-  return task.state === "closed" ? "reopen" : "close";
+  return task.state === "closed" || settled ? "reopen" : "close";
 }
 
 const isThreadAction = (id: string): id is ThreadAction =>
@@ -56,6 +65,8 @@ export function useThreadActions(
   const { controlAgentTask, deleteAgentThread } = useMobileWorkspaceActions();
   const [acting, setActing] = useState<ReadonlySet<string>>(() => new Set());
   const canEditThreads = useMobileWorkspaceSelector((workspace) => workspace.canEditThreads);
+  const threadStatus = useThreadStatus();
+  const archivedSettled = useArchivedSettled();
   const resolveServer = useCallback(
     (task: AgentTask) => (typeof serverId === "function" ? serverId(task) : serverId),
     [serverId],
@@ -105,8 +116,13 @@ export function useThreadActions(
     [track, deleteAgentThread, resolveServer, queryClient, queryScope, onDeleted],
   );
 
+  /** The host of the thread keeps one settle state for archived and settled threads. */
+  const settles = (task: AgentTask) => archivedSettled(resolveServer(task));
+  const settled = (task: AgentTask) =>
+    settles(task) && threadStatus(resolveServer(task), task.agentId, task.id) === "settled";
+
   function menu(task: AgentTask): MenuAction[] {
-    const control = controlAction(task);
+    const control = controlAction(task, settled(task));
     const busy = acting.has(requestKey(task));
     const editable = canEditThreads(resolveServer(task));
     return [
@@ -153,6 +169,16 @@ export function useThreadActions(
       return;
     }
     void haptics.impact("light");
+    // On a host where archived and settled are one state, Settle and Restore change the settle state for
+    // every device of the person. The host restores an archived thread on the unsettle.
+    if ((id === "close" || id === "reopen") && settles(task)) {
+      const now = Date.now();
+      const patch =
+        id === "close"
+          ? { settledAt: Math.max(now, Date.parse(task.updatedAt) || 0), reopenedAt: null, snoozed: null }
+          : { settledAt: null, reopenedAt: now };
+      if (sendThreadSettlement(taskServer, [{ agentId: task.agentId, threadId: task.id, ...patch }])) return;
+    }
     if (id === "delete") {
       Alert.alert(t("mobile.chat.threads.delete.title"), t("mobile.chat.threads.delete.body"), [
         { text: t("common.cancel"), style: "cancel" },
