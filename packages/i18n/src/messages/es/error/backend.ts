@@ -449,10 +449,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Esta tarea sigue en ejecución. Espera a que se detenga y después ciérrala.",
   "error.backend.threadNotFound": "Este hilo no está disponible.",
   "error.backend.threadStillRunning": "Este hilo sigue en ejecución. Detenlo y vuelve a intentarlo.",
-  "error.backend.threadArchived": "Este hilo está archivado. Restáuralo para enviar un mensaje.",
+  "error.backend.threadArchived": "Este hilo está resuelto. Restáuralo para enviar un mensaje.",
   "error.backend.threadTitleRequired": "Dale al hilo un título corto.",
   "error.backend.threadOpenLimitReached":
-    "Este agente tiene {count} hilos abiertos. Archiva un hilo y después inicia o restaura otro.",
+    "Este agente tiene {count} hilos abiertos. Resuelve un hilo y después inicia o restaura otro.",
   "error.backend.threadRemoteUnsupported": "Los hilos solo están disponibles para los agentes de este equipo.",
   "error.backend.branchSourceBusy": "Detén el turno actual antes de crear una rama de este chat.",
   "error.backend.branchMessageNotFound": "Solo puedes crear una rama desde una respuesta terminada del agente.",

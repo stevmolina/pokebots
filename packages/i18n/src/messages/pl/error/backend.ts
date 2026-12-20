@@ -436,10 +436,10 @@ export const messages = {
   "error.backend.taskStillRunning": "To zadanie nadal działa. Poczekaj, aż się zatrzyma, a potem je zamknij.",
   "error.backend.threadNotFound": "Ten wątek jest niedostępny.",
   "error.backend.threadStillRunning": "Ten wątek nadal działa. Zatrzymaj go, a potem spróbuj ponownie.",
-  "error.backend.threadArchived": "Ten wątek jest zarchiwizowany. Przywróć go, aby wysłać wiadomość.",
+  "error.backend.threadArchived": "Ten wątek jest zamknięty. Przywróć go, aby wysłać wiadomość.",
   "error.backend.threadTitleRequired": "Nadaj wątkowi krótki tytuł.",
   "error.backend.threadOpenLimitReached":
-    "Liczba otwartych wątków tego agenta: {count}. Zarchiwizuj wątek, a potem rozpocznij lub przywróć inny.",
+    "Liczba otwartych wątków tego agenta: {count}. Zamknij wątek, a potem rozpocznij lub przywróć inny.",
   "error.backend.threadRemoteUnsupported": "Wątki są dostępne tylko dla agentów na tym komputerze.",
   "error.backend.branchSourceBusy": "Zatrzymaj bieżącą turę, zanim utworzysz odgałęzienie tego czatu.",
   "error.backend.branchMessageNotFound": "Odgałęzienie możesz utworzyć tylko od ukończonej odpowiedzi agenta.",

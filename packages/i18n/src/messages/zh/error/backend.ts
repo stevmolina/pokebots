@@ -392,9 +392,10 @@ export const messages = {
   "error.backend.taskStillRunning": "该任务仍在运行。请等它停止后再关闭。",
   "error.backend.threadNotFound": "该话题不可用。",
   "error.backend.threadStillRunning": "该话题仍在运行。请先停止它，然后重试。",
-  "error.backend.threadArchived": "该话题已归档，请恢复后再发送消息。",
+  "error.backend.threadArchived": "该话题已处理，请恢复后再发送消息。",
   "error.backend.threadTitleRequired": "请给话题起一个简短的标题。",
-  "error.backend.threadOpenLimitReached": "该助手有 {count} 个未归档的话题。请归档一个话题，再启动或恢复其他话题。",
+  "error.backend.threadOpenLimitReached":
+    "该助手有 {count} 个打开的话题。请将一个话题归入已处理，再启动或恢复其他话题。",
   "error.backend.threadRemoteUnsupported": "话题仅适用于本电脑上的助手。",
   "error.backend.branchSourceBusy": "请先停止当前回合，再为此聊天创建分支。",
   "error.backend.branchMessageNotFound": "只能从助手已完成的回答创建分支。",

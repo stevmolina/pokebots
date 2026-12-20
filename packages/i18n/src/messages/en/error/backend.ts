@@ -459,10 +459,10 @@ export const messages = defineMessages("error.backend", {
   // Side threads. Hosts before side threads send the task texts above, so those keys stay.
   "error.backend.threadNotFound": "This thread is not available.",
   "error.backend.threadStillRunning": "This thread still runs. Stop it, then try again.",
-  "error.backend.threadArchived": "This thread is archived. Restore it to send a message.",
+  "error.backend.threadArchived": "This thread is settled. Restore it to send a message.",
   "error.backend.threadTitleRequired": "Give the thread a short title.",
   "error.backend.threadOpenLimitReached":
-    "This agent has {count} open threads. Archive a thread, then start or restore another one.",
+    "This agent has {count} open threads. Settle a thread, then start or restore another one.",
   "error.backend.threadRemoteUnsupported": "Threads are only available for agents on this computer.",
   "error.backend.branchSourceBusy": "Stop the current turn before you branch this chat.",
   "error.backend.branchMessageNotFound": "You can branch only from a finished answer of the agent.",

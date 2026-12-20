@@ -447,10 +447,10 @@ export const messages = {
   "error.backend.taskStillRunning": "このタスクはまだ実行中です。停止するまで待ってから閉じてください。",
   "error.backend.threadNotFound": "このスレッドは利用できません。",
   "error.backend.threadStillRunning": "このスレッドはまだ実行中です。停止してから、もう一度お試しください。",
-  "error.backend.threadArchived": "このスレッドはアーカイブされています。メッセージを送信するには、復元してください。",
+  "error.backend.threadArchived": "このスレッドは片付け済みです。メッセージを送信するには、復元してください。",
   "error.backend.threadTitleRequired": "スレッドに短いタイトルを付けてください。",
   "error.backend.threadOpenLimitReached":
-    "このエージェントには {count} 件の開いているスレッドがあります。スレッドをアーカイブしてから、別のスレッドを開始するか復元してください。",
+    "このエージェントには {count} 件の開いているスレッドがあります。スレッドを片付けてから、別のスレッドを開始するか復元してください。",
   "error.backend.threadRemoteUnsupported": "スレッドは、このコンピューター上のエージェントでのみ利用できます。",
   "error.backend.branchSourceBusy": "このチャットを分岐する前に、現在のターンを停止してください。",
   "error.backend.branchMessageNotFound": "分岐できるのは、エージェントの完了した回答からのみです。",

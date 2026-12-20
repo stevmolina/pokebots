@@ -446,10 +446,10 @@ export const messages = {
   "error.backend.taskStillRunning": "Questa attività è ancora in corso. Attendi che si fermi, poi chiudila.",
   "error.backend.threadNotFound": "Questo thread non è disponibile.",
   "error.backend.threadStillRunning": "Questo thread è ancora in esecuzione. Interrompilo, poi riprova.",
-  "error.backend.threadArchived": "Questo thread è archiviato. Ripristinalo per inviare un messaggio.",
+  "error.backend.threadArchived": "Questo thread è chiuso. Ripristinalo per inviare un messaggio.",
   "error.backend.threadTitleRequired": "Dai al thread un titolo breve.",
   "error.backend.threadOpenLimitReached":
-    "Questo agente ha {count} thread aperti. Archivia un thread, poi avviane o ripristinane un altro.",
+    "Questo agente ha {count} thread aperti. Chiudi un thread, poi avviane o ripristinane un altro.",
   "error.backend.threadRemoteUnsupported": "I thread sono disponibili solo per gli agenti su questo computer.",
   "error.backend.branchSourceBusy": "Interrompi il turno in corso prima di creare un ramo di questa chat.",
   "error.backend.branchMessageNotFound": "Puoi creare un ramo solo da una risposta completata dell'agente.",

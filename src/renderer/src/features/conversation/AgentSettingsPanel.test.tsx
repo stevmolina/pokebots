@@ -18,7 +18,7 @@ function makeSession(id: string, title: string, minutesAgo: number): ThreadItem 
 }
 
 describe("AgentSessions timeline", () => {
-  it("groups sessions by day, shows 8 by default, and keeps New, All N sessions, and Archived", async () => {
+  it("groups sessions by day, shows 8 by default, and keeps New, All N sessions, and Settled", async () => {
     const onNew = vi.fn();
     const sessions = [
       makeSession("s1", "Minimalist UI mockups", 1),
@@ -66,7 +66,7 @@ describe("AgentSessions timeline", () => {
       expect(screen.queryByText("Old archived session")).toBeNull();
     });
 
-    const archivedBtn = screen.getByRole("button", { name: "Archived" });
+    const archivedBtn = screen.getByRole("button", { name: "Settled" });
     expect(archivedBtn.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(archivedBtn);
 
