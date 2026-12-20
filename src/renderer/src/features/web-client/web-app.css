@@ -41,7 +41,7 @@ html:has(.web-app-frame) body {
 /* The browser has no window controls, so the rail starts at the top. */
 .web-app-frame > .server-rail,
 .web-other-tab-window > .server-rail {
-  padding-top: var(--openbot-space-3);
+  padding-top: calc(var(--openbot-space-3) + var(--web-phone-top-inset, 0px));
 }
 
 .web-app-frame > .server-rail::before,
