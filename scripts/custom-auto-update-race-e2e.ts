@@ -178,7 +178,11 @@ try {
     const directory = join(root, "install");
     const commit = "a".repeat(40);
     const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist });
-    mkdirSync(join(directory, "repo", "dist-custom", "Test.app"), { recursive: true });
+    const contents = join(directory, "repo", "dist-custom", "mac-arm64", "Pokebots.app", "Contents");
+    mkdirSync(join(contents, "MacOS"), { recursive: true });
+    writeFileSync(join(contents, "Info.plist"), "<plist/>");
+    writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(join(directory, "built-commit"), commit);
     writeFileSync(join(directory, "staged-commit"), commit);
     writeFileSync(join(directory, "approved-commit"), commit);
     // Use the real lock, probes and swap in a temporary folder. The test process stands in
@@ -196,6 +200,7 @@ try {
         echo "  123 $target/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
         if [[ ! -e "$state/exited" ]]; then echo "  $TEST_PID $target/Contents/MacOS/Test"; fi
       }
+      codesign() { return 0; }
       stage_bundle() { mkdir "$2" && touch "$state/copied"; }
       open() { rm -f "$state/exited"; }
       describe() { echo "test build"; }

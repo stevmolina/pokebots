@@ -72,6 +72,11 @@ const [openId, setOpenId] = createSignal<string | null>(null);
 const runtimes = new Map<string, Runtime>();
 /** The version that each joined server can update to, from its last status read. The header shows it. */
 const [available, setAvailable] = createStore<Record<string, string>>({});
+/**
+ * Each joined server whose update status this session read, for the Updates list: its name, and
+ * whether its last status was a failed download or install.
+ */
+const [checked, setChecked] = createStore<Record<string, { name: string; failed: boolean }>>({});
 /** The calls and the last status of each server in `available`, so the header can open its update. */
 const known = new Map<string, { target: ServerUpdateTarget; status: HostUpdateStatus }>();
 /** The server that the user entered last. An offer for an earlier server is dropped. */
@@ -115,6 +120,20 @@ function updatable(status: HostUpdateStatus): boolean {
 
 function note(target: ServerUpdateTarget, status: HostUpdateStatus): void {
   const id = target.serverId;
+  const failed =
+    status.remoteUpdates === "allowed" &&
+    status.phase === "error" &&
+    (status.errorCode === "download_failed" || status.errorCode === "install_failed");
+  const seen = untrack(() => checked[id]);
+  if (status.remoteUpdates !== "allowed" || status.phase === "unsupported" || status.errorCode === "check_failed") {
+    if (seen)
+      setChecked((draft) => {
+        delete draft[id];
+      });
+  } else if (seen?.name !== target.name || seen.failed !== failed)
+    setChecked((draft) => {
+      draft[id] = { name: target.name, failed };
+    });
   const version = updatable(status) ? status.availableVersion : null;
   if (version) known.set(id, { target, status });
   else known.delete(id);
@@ -144,23 +163,48 @@ export function serverUpdateBadge(serverId: string): { version: string; running:
   return version ? { version, running: false } : null;
 }
 
+export interface ServerUpdateRow {
+  serverId: string;
+  name: string;
+  state: "available" | "updating" | "failed" | "current";
+  /** True when `showServerUpdate` opens the update here. Otherwise Server Settings > Updates holds it. */
+  opensHere: boolean;
+}
+
+/**
+ * The update state of each joined server that this session read, for the one Updates row of the
+ * sidebar. Only a server whose owner, admin or permitted member may update it is read, so the list
+ * holds no server that the user cannot update.
+ */
+export function serverUpdateRows(): ServerUpdateRow[] {
+  return Object.entries(checked).map(([serverId, entry]) => {
+    const flow = flows[serverId];
+    const opensHere = runtimes.has(serverId) || known.has(serverId);
+    if (flow?.result === "failed" || (!flow && entry.failed))
+      return { serverId, name: entry.name, state: "failed", opensHere };
+    if (flow && running(flow)) return { serverId, name: entry.name, state: "updating", opensHere };
+    if (available[serverId]) return { serverId, name: entry.name, state: "available", opensHere };
+    return { serverId, name: entry.name, state: "current", opensHere };
+  });
+}
+
 /** Reads the update status of a joined server for the header, with no dialog. */
 export async function checkServerUpdate(target: ServerUpdateTarget): Promise<void> {
   await readStatus(target);
 }
 
 /**
- * The user entered a server: its update dialog opens each time while the host has a new version.
+ * Entering a server reads its update for the sidebar even when automatic dialogs are off.
  * Null is a server with no update access; it drops the offer of the server entered before.
  */
 export async function offerServerUpdate(target: ServerUpdateTarget | null): Promise<void> {
   entered = target?.serverId ?? null;
-  if (!target || !statusAlertsShown()) return;
+  if (!target) return;
   const id = target.serverId;
   // A running update keeps its notice and the header button.
   if (runtimes.has(id)) return;
   const status = await readStatus(target);
-  if (!status || entered !== id || runtimes.has(id) || !offerable(status)) return;
+  if (!statusAlertsShown() || !status || entered !== id || runtimes.has(id) || !offerable(status)) return;
   begin(target, status);
 }
 

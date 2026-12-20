@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StaticI18nProvider } from "../../i18n-context";
 import type { HostRestartView } from "../updates/host-restart-toast";
 import {
+  checkServerUpdate,
   followsServerUpdate,
+  offerServerUpdate,
   openServerUpdate,
   ServerUpdateDialogHost,
   type ServerUpdateTarget,
   serverUpdateBadge,
+  serverUpdateRows,
   showServerUpdate,
 } from "./server-update-flow";
 
@@ -95,6 +98,38 @@ describe("ServerUpdateDialogHost auto-hide", () => {
       },
     };
   }
+
+  it("checks the active server on entry without showing a dialog or starting an update", async () => {
+    const target = makeTarget("active-on-entry");
+    await offerServerUpdate(target);
+    expect(target.calls.getUpdateStatus).toHaveBeenCalledOnce();
+    expect(serverUpdateRows().find((row) => row.serverId === target.serverId)?.state).toBe("available");
+    expect(followsServerUpdate(target.serverId)).toBe(false);
+    expect(target.calls.startUpdate).not.toHaveBeenCalled();
+    await offerServerUpdate(null);
+  });
+
+  it("keeps offers, failures and disabled servers separate without starting an update", async () => {
+    const offer = makeTarget("row-offer");
+    const failed = makeTarget("row-failure", {
+      getUpdateStatus: async () => makeStatus({ phase: "error", errorCode: "install_failed" }),
+    });
+    await checkServerUpdate(offer);
+    await checkServerUpdate(failed);
+    const rows = () => serverUpdateRows().filter((row) => row.serverId.startsWith("row-"));
+    expect(rows()).toMatchObject([
+      { serverId: offer.serverId, state: "available", opensHere: true },
+      { serverId: failed.serverId, state: "failed", opensHere: false },
+    ]);
+    await checkServerUpdate(
+      makeTarget(offer.serverId, {
+        getUpdateStatus: async () => makeStatus({ remoteUpdates: "disabled" }),
+      }),
+    );
+    expect(rows().map((row) => row.serverId)).toEqual([failed.serverId]);
+    expect(offer.calls.startUpdate).not.toHaveBeenCalled();
+    expect(failed.calls.startUpdate).not.toHaveBeenCalled();
+  });
 
   it("automatically hides the dialog when starting an update and keeps tracking it", async () => {
     const serverId = "srv-auto-hide-start";

@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "업데이트가 꺼져 있어요.",
   "error.update.jobStartFailed":
     "업데이트를 다시 켤 수 없었어요. Pokebots 체크아웃에서 scripts/custom-auto-update-setup.sh를 실행해 주세요.",
+  "error.update.buildRetrying": "네트워크에 연결할 수 없습니다. Pokebots가 자동으로 다시 시도합니다.",
+  "error.update.buildFailed": "업데이트 빌드에 실패했습니다. 설치된 앱은 변경되지 않았습니다.",
+  "error.update.launchFailed": "새 버전이 시작되지 않아 이전 버전으로 복원했습니다.",
   "error.update.notInstalled": "마지막 재시작에서 업데이트가 설치되지 않았어요. 다시 시작해서 다시 시도해 주세요.",
   "error.update.downloadFailed": "업데이트를 다운로드할 수 없었어요. 다시 시도해 주세요.",
   "error.update.checkFailed": "업데이트를 확인할 수 없었어요. 다시 시도해 주세요.",

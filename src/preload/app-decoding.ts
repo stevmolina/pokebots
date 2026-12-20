@@ -477,7 +477,16 @@ export function decodeAccountSessions(value: unknown): AccountSession[] {
 
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
-  const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const {
+    phase,
+    errorCode,
+    managedByHost,
+    scheduledRestart,
+    idleRestart,
+    stagedVersion,
+    requiredVersion,
+    retryScheduled,
+  } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
@@ -485,6 +494,7 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
   if (managedByHost !== undefined && !isBoolean(managedByHost)) throw new Error("Invalid managedByHost.");
   if (stagedVersion !== undefined && !isString(stagedVersion)) throw new Error("Invalid stagedVersion.");
   if (requiredVersion !== undefined && !isString(requiredVersion)) throw new Error("Invalid requiredVersion.");
+  if (retryScheduled !== undefined && !isBoolean(retryScheduled)) throw new Error("Invalid retryScheduled.");
   return {
     phase,
     currentVersion: requiredString(status, "currentVersion"),
@@ -498,6 +508,7 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
     ...(idleRestart === undefined ? {} : { idleRestart: decodeIdleRestart(idleRestart) }),
     ...(stagedVersion === undefined ? {} : { stagedVersion }),
     ...(requiredVersion === undefined ? {} : { requiredVersion }),
+    ...(retryScheduled === undefined ? {} : { retryScheduled }),
   };
 }
 

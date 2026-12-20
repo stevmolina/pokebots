@@ -102,6 +102,11 @@ export interface UpdateStatus {
    */
   stagedVersion?: string;
   /**
+   * True while a failed update tries again on its own, after a network failure. Only with phase
+   * `error`. Retry still tries at once. Absent when no automatic retry waits.
+   */
+  retryScheduled?: boolean;
+  /**
    * The supported minimum, while this version is below it: the app shows "Update required". Absent
    * when the version is supported or no check succeeded.
    */

@@ -10,6 +10,9 @@ export const messages = defineMessages("error.update", {
   "error.update.jobOff": "Updates are off.",
   "error.update.jobStartFailed":
     "Could not turn updates back on. Run scripts/custom-auto-update-setup.sh in the Pokebots checkout.",
+  "error.update.buildRetrying": "The update could not reach the network. Pokebots tries again on its own.",
+  "error.update.buildFailed": "The update did not build. The installed app did not change.",
+  "error.update.launchFailed": "The update did not start. The previous app is back.",
   "error.update.notInstalled": "The last restart did not install the update. Restart to try again.",
   "error.update.downloadFailed": "Could not download the update. Try again.",
   "error.update.checkFailed": "Could not check for updates. Try again.",

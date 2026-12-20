@@ -37,7 +37,12 @@ export function updateIpcHandlers({
         await checkPokebotsUpdate();
         return getStatus();
       }),
-      download: handler(() => runCauseEffect(updater.downloadUpdate())),
+      download: handler(async () => {
+        if (!usePokebotsUpdateJob) return runCauseEffect(updater.downloadUpdate());
+        // The job has no download: Retry of a failed build starts a run that builds it again.
+        await checkPokebotsUpdate();
+        return getStatus();
+      }),
       install: handler(() =>
         usePokebotsUpdateJob ? approvePokebotsUpdate() : runCauseEffect(updater.installUpdate()),
       ),

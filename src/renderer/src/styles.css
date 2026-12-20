@@ -107,6 +107,7 @@
 @import "@pokebots/ui/features/updates/whats-new.css";
 @import "@pokebots/ui/features/updates/update-required.css";
 @import "@pokebots/ui/features/updates/app-update-screen.css";
+@import "@pokebots/ui/features/updates/sidebar-updates.css";
 @import "@pokebots/ui/features/billing/billing.css";
 @import "@pokebots/ui/features/crm/crm.css";
 @import "@pokebots/ui/features/mobile-app/open-in-app-banner.css";

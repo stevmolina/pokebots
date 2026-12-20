@@ -43,7 +43,7 @@ import { useSettings } from "../settings/settings-context";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { createMachineIcons } from "../sidebar/machine-icons";
 import { usePresence } from "../team/team-context";
-import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
+import { SidebarUpdatesRow } from "../updates/SidebarUpdatesRow";
 import { useWindowPage } from "../window/window-page-context";
 import { useWorkspaceSidebarPages } from "../window/workspace-sidebar-pages";
 import { useCustomSidebarThreadLanes } from "./custom-sidebar-thread-lanes";
@@ -483,6 +483,9 @@ export function WorkspaceSidebar(props: {
           onForward: chatHistory.goForward,
         }}
         serverUpdate={(() => {
+          // The open sidebar shows server updates in its one Updates row. The compact sidebar has no
+          // footer, so its header keeps the update of the active server.
+          if (!layout.leftPanelCompact()) return undefined;
           const server = activeServer();
           const badge = server ? serverUpdateBadge(server.id) : null;
           return server && badge ? { ...badge, onOpen: () => void showServerUpdate(server.id) } : undefined;
@@ -636,9 +639,10 @@ export function WorkspaceSidebar(props: {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <SidebarUpdateIsland />
             {/* Cold entry to independent threads: manual URL and login, works with home down. */}
             <IndependentEntryButton />
+            {/* One Updates row above the profile: this app and each server that the user may update. */}
+            <SidebarUpdatesRow />
           </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}

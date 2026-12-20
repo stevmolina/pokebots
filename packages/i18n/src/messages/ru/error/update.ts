@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "Обновления выключены.",
   "error.update.jobStartFailed":
     "Не удалось снова включить обновления. Запустите scripts/custom-auto-update-setup.sh в копии Pokebots.",
+  "error.update.buildRetrying": "Нет подключения к сети. Pokebots автоматически повторит попытку.",
+  "error.update.buildFailed": "Не удалось собрать обновление. Установленное приложение не изменилось.",
+  "error.update.launchFailed": "Новая версия не запустилась. Восстановлена предыдущая версия.",
   "error.update.notInstalled": "Последний перезапуск не установил обновление. Перезапустите, чтобы повторить попытку.",
   "error.update.downloadFailed": "Не удалось загрузить обновление. Повторите попытку.",
   "error.update.checkFailed": "Не удалось проверить обновления. Повторите попытку.",
