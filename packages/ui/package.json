@@ -411,7 +411,6 @@
     "./features/sidebar/SidebarSectionHeader": "./src/features/sidebar/SidebarSectionHeader.tsx",
     "./features/sidebar/SidebarToggle": "./src/features/sidebar/SidebarToggle.tsx",
     "./features/sidebar/sidebar-working-badge.css": "./src/features/sidebar/sidebar-working-badge.css",
-    "./features/sidebar/sidebar-filter.css": "./src/features/sidebar/sidebar-filter.css",
     "./features/sidebar/sidebar-felt-badges.css": "./src/features/sidebar/sidebar-felt-badges.css",
     "./features/sidebar/sidebar-chat.css": "./src/features/sidebar/sidebar-chat.css",
     "./features/sidebar/sidebar-pages": "./src/features/sidebar/sidebar-pages.ts",
