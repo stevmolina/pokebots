@@ -81,6 +81,7 @@ await writeFile(join(rulesDirectory, "approval.md"), approvalMarker);
 await writeFile(join(rulesDirectory, "other.md"), "SYNTHETIC UNSELECTED FILE");
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_OPENCODE_PATH = fakeOpencode;
 
 // The main process imports Electron for its windows and IPC. No check here opens a window.
 plugin({
@@ -294,6 +295,19 @@ read.on("line", (line) => {
       }
       respond({ turn: { id: turnId, status: "inProgress", items: [] } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      if (currentText.includes("Independent task result from ")) {
+        log({ tag: "WAKE", threadId, turnId, text: currentText });
+        if (currentText.includes("RESULT LOOP") && !existsSync(join(${JSON.stringify(root)}, "repeat-attempted"))) {
+          const id = "repeat-" + turnId;
+          appendFileSync(join(${JSON.stringify(root)}, "repeat-attempted"), "");
+          waiting.set(id, { tag: "repeat-brief", threadId, turnId });
+          return write({ id, method: "item/tool/call", params: {
+            threadId, turnId, callId: id, namespace: "openbot", tool: "tool_call",
+            arguments: { name: "openbot.start_agent_task", arguments: { brief: "RUN LOOP" } },
+          } });
+        }
+        return setImmediate(() => finish(threadId, turnId, "I checked the worker result."));
+      }
       const call = [...currentText.matchAll(/<<CALL([^\\n]+)CALL>>/g)].at(-1);
       if (call) {
         const { tag, tool, args } = JSON.parse(call[1]);
@@ -357,6 +371,7 @@ read.on("line", (line) => {
       }
       held.set(turnId, file);
       return afterRelease(file, () => {
+        if (tag === "UNEXPECTED") return finish(threadId, turnId, null, "interrupted");
         if (mode === "PLAN") write({ method: "turn/plan/updated", params: {
           threadId, turnId, plan: [{ step: "Finish the remaining work", status: "pending" }],
         } });
@@ -373,6 +388,11 @@ read.on("line", (line) => {
       if (turn) {
         waiting.delete(message.id);
         log({ tag: turn.tag, threadId: turn.threadId, turnId: turn.turnId, result: message.result });
+        if (turn.tag === "waiting-parent") {
+          write({ method: "turn/plan/updated", params: { threadId: turn.threadId, turnId: turn.turnId,
+            plan: [{ step: "Review the worker result", status: "pending" }] } });
+          return finish(turn.threadId, turn.turnId, "I'm waiting for the worker.");
+        }
         finish(turn.threadId, turn.turnId, turn.answer ?? "Tool call ended.");
       } else if (message.id !== undefined) write({ id: message.id, error: { code: -32601, message: "Method not found" } });
     }
@@ -789,6 +809,13 @@ try {
   const self = await start("self", "HOLD SELF");
   const selfWork = await fixtureLog("SELF");
   const selfResult = await resultIn("RESULT SELF");
+  await waitFor("the main chat to read its own worker result", async () =>
+    mailbox.getDelivery(selfResult.id)?.delivery.status === "completed" ? true : undefined,
+  );
+  assert.equal(
+    (await fixtureEntries()).filter(({ tag, text }) => tag === "WAKE" && text?.includes("RESULT SELF")).length,
+    1,
+  );
   const selfThread = await chat(caller.id, self.threadId);
   assert.equal(selfThread.threadId, self.threadId);
   assert.equal(selfResult.senderAgentId, caller.id);
@@ -865,6 +892,63 @@ try {
 
   const side = await call(AGENT_TASKS_ROUTES.start, 200, token, { agentId: caller.id, text: "Side chat" });
   assert.ok(isAgentTask(side));
+  const lost = await start("waiting-parent", "HOLD UNEXPECTED", target.id, side.id);
+  await fixtureLog("UNEXPECTED");
+  const waiting = await fixtureLog("waiting-parent");
+  await waitFor("the parent to finish its launch turn", async () =>
+    (await chat(caller.id, side.id)).activeTurnId === null ? true : undefined,
+  );
+  assert.ok(!(await chat(caller.id, side.id)).messages.some(({ id }) => id === `${waiting.turnId}:plan-continuation`));
+  await writeFile(join(root, "release-UNEXPECTED"), "");
+  const noticeOfStop = await resultIn(sourceText("status.agent.agentTaskStopped"), side.id);
+  assert.equal(noticeOfStop.turnId, waiting.turnId);
+  assert.equal(mailbox.launchedTaskDelivery(lost.threadId)?.delivery.status, "interrupted");
+  const persisted = new MailboxStore(userData, store.sharedRoot, database);
+  persisted.restorePersistedState();
+  assert.ok(persisted.getDelivery(noticeOfStop.id)?.agentTaskResult, "Missing durable parent wake-up");
+  assert.equal(persisted.taskIdForDelivery(noticeOfStop.id), side.id);
+  const resumed = await waitFor("a new turn in the original side chat", async () => {
+    const snapshot = await chat(caller.id, side.id);
+    return snapshot.messages.find(({ text }) => text === "I checked the worker result.");
+  });
+  assert.notEqual(resumed.turnId, waiting.turnId);
+  const wakes = (await fixtureEntries()).filter(({ turnId }) => turnId === resumed.turnId);
+  assert.equal(wakes.length, 1);
+  assert.equal(wakes[0]?.threadId, waiting.threadId);
+  assert.ok(wakes[0]?.text?.includes(sourceText("status.agent.agentTaskStopped")));
+  assert.ok(!wakes[0]?.text?.includes("<<CALL"));
+  assert.equal((await chat(caller.id, side.id)).messages.filter(({ id }) => id === noticeOfStop.id).length, 1);
+  report.checks.interruptedWorkerWakesSideParent = true;
+
+  const stoppedByUser = await start("user-stop", "HOLD USER-STOP", target.id, side.id);
+  await fixtureLog("USER-STOP");
+  await call(AGENT_TASKS_ROUTES.stop, 200, token, { agentId: target.id, taskId: stoppedByUser.threadId });
+  const stoppedLaunch = await fixtureLog("user-stop");
+  const directStop = await waitFor("a user stop to be recorded", async () =>
+    (await chat(caller.id, side.id)).messages.find(
+      ({ source, turnId }) => source === "agent" && turnId === stoppedLaunch.turnId,
+    ),
+  );
+  assert.equal(directStop.text, sourceText("status.agent.agentTaskStopped"));
+  assert.equal(mailbox.getDelivery(directStop.id), null);
+  report.checks.userStopDoesNotWakeParent = true;
+
+  await start("parent-stop", "HOLD AFTER-STOP", target.id, side.id);
+  await fixtureLog("AFTER-STOP");
+  await waitFor("the parent to be idle before Stop", async () =>
+    (await chat(caller.id, side.id)).activeTurnId === null ? true : undefined,
+  );
+  await call(AGENT_TASKS_ROUTES.stop, 200, token, { agentId: caller.id, taskId: side.id });
+  await writeFile(join(root, "release-AFTER-STOP"), "");
+  assert.equal(mailbox.getDelivery((await resultIn("RESULT AFTER-STOP", side.id)).id), null);
+  report.checks.stoppedParentStaysIdle = true;
+
+  await start("repeat", "RUN LOOP");
+  const repeat = await fixtureLog("repeat-brief");
+  assert.equal(repeat.result?.success, false);
+  assert.match(repeat.result.contentItems[0]?.text ?? "", /already returned/);
+  report.checks.repeatedBriefRejected = true;
+
   await send(target.id, "HOLD TARGET-MAIN");
   const targetMain = await fixtureLog("TARGET-MAIN");
   const first = await start("first", "HOLD FIRST", target.id);
@@ -928,6 +1012,7 @@ try {
     [sourceText("status.agent.agentTaskStopped")],
   );
   database.persistConversationChanges = saveConversation;
+  for (const result of await launchResults(queuedOrigin)) assert.equal(mailbox.getDelivery(result.id), null);
   report.checks.stoppedResultRetry = true;
   assert.equal(await stop("wrong-chat", first.threadId, side.id), false);
   assert.equal(await stop("stop-first", first.threadId), true);
@@ -946,6 +1031,7 @@ try {
   await writeFile(join(root, "release-SECOND"), "");
   const otherResult = await resultIn("RESULT SECOND", side.id);
   assert.equal(otherResult.senderAgentId, target.id);
+  assert.equal(mailbox.getDelivery(otherResult.id), null);
   assert.ok(!mailbox.awaitedThreadRequests().some((request) => request.taskId === side.id));
   report.checks.parentTracksWorkers = true;
   assert.ok(!(await chat(caller.id)).messages.some(({ text }) => text === "RESULT SECOND"));
@@ -1094,9 +1180,22 @@ try {
   assert.equal((await chat(target.id)).activeTurnId, targetMain.turnId);
   report.checks.backgroundStopWaitsForUnload = true;
 
+  const saveMailbox = database.applyMailboxChanges.bind(database);
+  let writes = 0;
+  database.applyMailboxChanges = (...args) => {
+    if (args[3] === "mailbox.agent-task-result" && ++writes === 1) throw new Error("Fixture failed the wake-up write.");
+    return saveMailbox(...args);
+  };
   const failed = await start("failed", "FAIL FAILED", target.id);
   const failedResult = await resultIn(sourceText("status.agent.agentTaskFailed"));
+  database.applyMailboxChanges = saveMailbox;
+  assert.equal(writes, 2);
   assert.equal(failedResult.turnId, (await fixtureLog("failed")).turnId);
+  assert.equal((await launchResults(failedResult.turnId ?? "")).length, 1);
+  report.checks.atomicResultRetry = true;
+  await waitFor("the parent to process a failure", async () =>
+    mailbox.getDelivery(failedResult.id)?.delivery.status === "completed" ? true : undefined,
+  );
   assert.equal((await task(target.id, failed.threadId))?.outcome, "failed");
   report.checks.reasonlessFailure = true;
 

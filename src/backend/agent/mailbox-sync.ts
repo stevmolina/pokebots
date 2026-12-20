@@ -68,7 +68,8 @@ export class MailboxSync {
   syncDeliveryMessage(snapshot: ConversationSnapshot, deliveryId: string): void {
     const context = this.#mailbox.getDelivery(deliveryId);
     const message = snapshot.messages.find((candidate) => candidate.id === deliveryId);
-    if (!context || !message) return;
+    // An independent result stays in the turn that launched it, even after its parent resumes.
+    if (!context || !message || context.agentTaskResult) return;
     // A plan continuation keeps the request in its first turn, so that turn's plan and answer stay
     // between the request and the continuation's answer. So does work that a backup model continues:
     // with the request in the continuation's turn, its answer showed above the text of the stopped

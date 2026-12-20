@@ -992,15 +992,18 @@ export class TurnLifecycle {
     if (deliveries.length === 0 || this.#planContinuation.limit <= 0) return false;
     if (
       !deliveries.every(
-        ({ delivery, channelId }) =>
+        ({ delivery, channelId, agentTaskResult }) =>
           channelId === undefined &&
-          (delivery.sender.kind === "user" ||
+          (agentTaskResult ||
+            delivery.sender.kind === "user" ||
             (delivery.sender.kind === "agent" &&
               (delivery.sender.agentId === agentId || this.#mailbox.answersRequestOf(agentId, delivery.messageId)))),
       )
     )
       return false;
     if (waitsForUser(answer)) return false;
+    // The worker's result will wake the parent. Advancing its open plan now can start the work twice.
+    if (this.#mailbox.hasPendingLaunch(agentId, turnId)) return false;
     return (
       !this.#hooks.turnStopped(agentId, taskId, turnId) &&
       !this.#hooks.hasOpenWait(
@@ -3075,7 +3078,13 @@ export class TurnLifecycle {
         toTurnOperationFailed,
         Effect.tap(() =>
           Effect.sync(() => {
-            if (stopped) this.#hooks.postAgentTaskResult(context, sourceText("status.agent.agentTaskStopped"));
+            if (context.agentTaskRequest)
+              this.#hooks.postAgentTaskResult(
+                context,
+                stopped || terminal === "interrupted"
+                  ? sourceText("status.agent.agentTaskStopped")
+                  : sourceText("status.agent.agentTaskFailed"),
+              );
           }),
         ),
         Effect.catchCause(report),

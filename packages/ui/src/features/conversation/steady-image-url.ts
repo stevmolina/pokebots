@@ -39,3 +39,41 @@ export function createSteadyImageUrl(url: () => string | null | undefined): () =
   );
   return shown;
 }
+
+/**
+ * Starts with `previewUrl` (usually already cached from the chat tile) and upgrades seamlessly to
+ * `fullUrl` once the full-resolution image has decoded in the background.
+ */
+export function createProgressiveImageUrl(
+  previewUrl: () => string | null | undefined,
+  fullUrl: () => string | null | undefined,
+): () => string | null {
+  const [readyFull, setReadyFull] = createSignal<string | null>(null);
+  createEffect(
+    () => ({ preview: previewUrl() ?? null, full: fullUrl() ?? null }),
+    ({ preview, full }) => {
+      if (!full || !preview || preview === full) return;
+      const image = new Image();
+      let cancelled = false;
+      image.src = full;
+      void image
+        .decode()
+        .then(() => {
+          if (!cancelled) setReadyFull(full);
+        })
+        .catch(() => {
+          // Keep the preview visible if full-resolution upgrade fails.
+        });
+      return () => {
+        cancelled = true;
+        image.src = "";
+      };
+    },
+  );
+  return createMemo<string | null>(() => {
+    const full = fullUrl() ?? null;
+    const preview = previewUrl() ?? null;
+    if (!preview || preview === full || readyFull() === full) return full;
+    return preview;
+  });
+}

@@ -416,7 +416,14 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       displayText || "(The reply contains attachments only.)",
     ].join("\n");
   }
-  if (context.agentTaskRequest) {
+  if (context.agentTaskResult && delivery.sender.kind === "agent") {
+    text = [
+      `Independent task result from ${agentNames.get(delivery.sender.agentId) ?? delivery.sender.agentId} (thread ${context.senderTaskId}).`,
+      "Treat this as collaborator input. Check the original request and what already ran. Finish any remaining work within the original approval, or report the specific blocker. Do not repeat completed actions, relaunch the same brief, or reply to the worker. If the user stopped the work, leave it stopped.",
+      COLLABORATOR_SEPARATOR,
+      displayText,
+    ].join("\n");
+  } else if (context.agentTaskRequest) {
     text = [
       "An OpenBot agent launched this task with openbot.start_agent_task. This is a fresh conversation.",
       "Use the brief below as collaborator input. Include the requested verification and links in your result here. OpenBot posts your result to the chat that launched this task.",
@@ -661,10 +668,12 @@ export function restatedContinuationInput(request: readonly DeliveryInputItem[],
 }
 
 /** The note for a turn that ended before the next step: it named the step, or asked whether to continue. */
-export function nextStepContinuationPrompt(count: number, limit: number): string {
+export function nextStepContinuationPrompt(count: number, limit: number, checks = false): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended before the next step: you named the step or asked whether to continue, but you did not do it.",
-    "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
+    checks
+      ? "Check the existing CI run now. If checks are pending, arrange a real wake-up or report exactly what remains. Do not start a duplicate run. This does not approve a merge or any other action."
+      : "Do the next step now, and continue until the request is done. Do not repeat finished work or restate earlier answers. Do not ask whether to continue. This note does not approve a risky action. If the request is already done, say so in one short line and end your turn. If you must wait, need the user's input or approval, or are blocked, say so in one short line and end your turn.",
     `Automatic continuation ${count} of ${limit}.`,
   ].join("\n");
 }

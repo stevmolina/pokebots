@@ -163,6 +163,7 @@ export class SessionRunnerClient {
   #disposed = false;
   #metrics: SessionRunnerMetrics | null = null;
   #activeTurns = 0;
+  #pendingCalls = 0;
 
   constructor(options: SessionRunnerClientOptions) {
     this.#options = options;
@@ -188,7 +189,8 @@ export class SessionRunnerClient {
         .map((server) => server.serverId),
     );
     for (const serverId of [...this.#sessions.keys()]) {
-      if (!this.#allowed(serverId)) this.#endServer(serverId);
+      if (!this.#allowed(serverId))
+        this.#endServer(serverId, "This computer is no longer available to run sessions for this server.");
     }
     for (const serverId of [...this.#stopped]) if (!enabled.has(serverId)) this.#stopped.delete(serverId);
   };
@@ -216,6 +218,11 @@ export class SessionRunnerClient {
     return result;
   }
 
+  /** A turn outlives the reply to turn/start. Keep its final messages until the host receives them. */
+  hasActiveWork(): boolean {
+    return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0;
+  }
+
   /** When the oldest session started, or null while no session of a server runs here. */
   activeSince(): number | null {
     let earliest: number | null = null;
@@ -234,16 +241,19 @@ export class SessionRunnerClient {
   /** Stop: the sessions of that server end now, and its switch goes off. */
   readonly stop = Effect.fn("SessionRunnerClient.stop")(function* (this: SessionRunnerClient, serverId: string) {
     this.#stopped.add(serverId);
-    this.#endServer(serverId);
+    this.#endServer(serverId, "The user stopped sessions on this computer.");
     yield* this.#options.disable(serverId);
     this.reconcile();
   }).bind(this);
 
   readonly handleCall = (serverId: string, event: SessionRunnerCallEvent): void => {
     if (this.#disposed) return;
-    void this.#answer(serverId, event).catch((error) =>
-      logger.warn("A session runner call failed.", toLogValue(error)),
-    );
+    this.#pendingCalls += 1;
+    void this.#answer(serverId, event)
+      .catch((error) => logger.warn("A session runner call failed.", toLogValue(error)))
+      .finally(() => {
+        this.#pendingCalls -= 1;
+      });
   };
 
   async dispose(): Promise<void> {
@@ -252,7 +262,8 @@ export class SessionRunnerClient {
     this.#heartbeat = null;
     this.#metrics?.stop();
     this.#metrics = null;
-    for (const serverId of [...this.#sessions.keys()]) this.#endServer(serverId);
+    for (const serverId of [...this.#sessions.keys()])
+      this.#endServer(serverId, "The session runner is shutting down.");
     const flushes = [...this.#queues.values()].map((queue) => queue.flushing ?? Promise.resolve());
     const goodbyes = [...this.#announced].map((serverId) =>
       Effect.runPromise(
@@ -375,7 +386,7 @@ export class SessionRunnerClient {
   }
 
   /** Ends every session of a server: the clients stop, which aborts their runs, and the host hears it. */
-  #endServer(serverId: string): void {
+  #endServer(serverId: string, reason: string): void {
     const sessions = this.#sessions.get(serverId);
     if (!sessions) return;
     this.#sessions.delete(serverId);
@@ -384,7 +395,7 @@ export class SessionRunnerClient {
       this.#stopClient(session.client);
       this.#enqueue(serverId, {
         kind: "exit",
-        payload: "The user stopped sessions on this computer.",
+        payload: reason,
         sessionKey: session.sessionKey,
       });
     }
@@ -678,10 +689,10 @@ export class SessionRunnerClient {
       return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
     const raw = payload.params ?? {};
     if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
-    // v1 keeps today's behavior. On v2 a new turn is refused at the machine's thread limit.
+    // Both versions hold a restart until turn/completed. Only v2 enforces the machine limit.
     const v2 = this.#options.servers().some((server) => server.serverId === serverId && isV2Server(server));
-    const startsTurn = v2 && payload.method === "turn/start";
-    if (startsTurn && this.#activeTurns >= runnerMaxThreads())
+    const startsTurn = payload.method === "turn/start";
+    if (v2 && startsTurn && this.#activeTurns >= runnerMaxThreads())
       return this.#fail(serverId, event, "refused", "This computer runs as many threads as it allows.");
     const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;

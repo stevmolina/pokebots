@@ -51,17 +51,22 @@ const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png" } as const;
 const SOURCE_MARK = "src";
 
 /**
- * A copy of a PNG or JPEG file whose longest side is at most `edge`, upright: a browser turns a JPEG
- * by its EXIF orientation, and the copy has no EXIF data. It is a JPEG, or a PNG when the picture has
- * clear pixels. Null when the file is of another type, too large to decode, or already small, or when
- * the copy is not smaller than the file.
+ * A copy of a PNG, JPEG, or WebP file whose longest side is at most `edge`, upright: a browser
+ * turns a JPEG by its EXIF orientation, and the copy has no EXIF data. It is a JPEG, or a PNG when
+ * the picture has clear pixels. Null when the file is of another type, too large to decode, or
+ * already small, or when the copy is not smaller than the file.
  */
 function previewImage(bytes: Uint8Array, edge: number): Encoded | null {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const jpeg = file[0] === 0xff && file[1] === 0xd8;
-  const png = file.length >= 24 && file.subarray(0, 8).equals(PNG_SIGNATURE);
-  if (!jpeg && !png) return null;
-  const facts = jpeg ? jpegFacts(file) : { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20) };
+  const png = file.length >= 26 && file.subarray(0, 8).equals(PNG_SIGNATURE);
+  const webp = isWebpHeader(file);
+  if (!jpeg && !png && !webp) return null;
+  const facts = jpeg
+    ? jpegFacts(file)
+    : png
+      ? { orientation: 1, pixels: file.readUInt32BE(16) * file.readUInt32BE(20) }
+      : webpFacts(file);
   if (facts.pixels === 0 || facts.pixels > PREVIEW_SOURCE_PIXELS) return null;
   const source = nativeImage.createFromBuffer(file);
   if (source.isEmpty()) return null;
@@ -77,15 +82,72 @@ function previewImage(bytes: Uint8Array, edge: number): Encoded | null {
         })
       : source;
   const fitted = upright(resized, facts.orientation);
+  // Skip expensive RGBA bitmap extraction for opaque PNGs (color types 0 and 2 without tRNS) and JPEGs.
+  const mayHaveAlpha = (png && pngMayHaveAlpha(file)) || (webp && webpMayHaveAlpha(file));
   const encoded: Encoded =
-    png && hasClearPixels(fitted.toBitmap())
+    mayHaveAlpha && hasClearPixels(fitted.toBitmap())
       ? { bytes: fitted.toPNG(), mimeType: "image/png" }
       : { bytes: fitted.toJPEG(JPEG_QUALITY), mimeType: "image/jpeg" };
   return encoded.bytes.length > 0 && encoded.bytes.length < file.length ? encoded : null;
 }
 
+function isWebpHeader(file: Buffer): boolean {
+  return file.length >= 30 && file.toString("ascii", 0, 4) === "RIFF" && file.toString("ascii", 8, 12) === "WEBP";
+}
+
+function webpFacts(file: Buffer): { orientation: number; pixels: number } {
+  const chunk = file.toString("ascii", 12, 16);
+  if (chunk === "VP8X" && file.length >= 30) {
+    const width = 1 + ((file[24] ?? 0) | ((file[25] ?? 0) << 8) | ((file[26] ?? 0) << 16));
+    const height = 1 + ((file[27] ?? 0) | ((file[28] ?? 0) << 8) | ((file[29] ?? 0) << 16));
+    return { orientation: 1, pixels: width * height };
+  }
+  if (chunk === "VP8 " && file.length >= 30 && file[23] === 0x9d && file[24] === 0x01 && file[25] === 0x2a) {
+    const width = file.readUInt16LE(26) & 0x3fff;
+    const height = file.readUInt16LE(28) & 0x3fff;
+    return { orientation: 1, pixels: width * height };
+  }
+  if (chunk === "VP8L" && file.length >= 25 && file[20] === 0x2f) {
+    const bits = file.readUInt32LE(21);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >> 14) & 0x3fff) + 1;
+    return { orientation: 1, pixels: width * height };
+  }
+  return { orientation: 1, pixels: 0 };
+}
+
+function webpMayHaveAlpha(file: Buffer): boolean {
+  const chunk = file.toString("ascii", 12, 16);
+  if (chunk === "VP8X" && file.length >= 21) return ((file[20] ?? 0) & 0x10) !== 0;
+  if (chunk === "VP8L" && file.length >= 25) return ((file.readUInt32LE(21) >>> 28) & 1) !== 0;
+  return false;
+}
+
+/** True when a PNG's color type can carry alpha (4, 6, 3) or an explicit `tRNS` chunk precedes `IDAT`. */
+function pngMayHaveAlpha(file: Buffer): boolean {
+  const colorType = file[25];
+  if (colorType === 3 || colorType === 4 || colorType === 6) return true;
+  // Color types 0 (grayscale) and 2 (RGB) only have transparency if a `tRNS` chunk appears before `IDAT`.
+  let offset = 8;
+  while (offset + 8 <= file.length) {
+    const length = file.readUInt32BE(offset);
+    const type = file.toString("ascii", offset + 4, offset + 8);
+    if (type === "tRNS") return true;
+    if (type === "IDAT" || type === "IEND") return false;
+    offset += 12 + length;
+  }
+  return false;
+}
+
 /** True when a pixel of the bitmap (4 bytes a pixel, alpha last) is not fully opaque. */
 function hasClearPixels(bitmap: Buffer): boolean {
+  if (bitmap.byteOffset % 4 === 0 && bitmap.byteLength % 4 === 0) {
+    const pixels = new Uint32Array(bitmap.buffer, bitmap.byteOffset, bitmap.byteLength / 4);
+    for (let index = 0; index < pixels.length; index += 1) {
+      if ((pixels[index] ?? 0xffffffff) >>> 24 < 255) return true;
+    }
+    return false;
+  }
   for (let index = 3; index < bitmap.length; index += 4) if ((bitmap[index] ?? 255) < 255) return true;
   return false;
 }
@@ -111,6 +173,35 @@ export class AttachmentPreviews {
    * the attachment itself when it is small. Null for a larger file with no copy. A failure is treated
    * as no copy, and the next request tries again.
    */
+  /**
+   * A preview already on disk, or null. Does not read or hash the original image, so a repeat
+   * view after a restart stays a stat of a small file.
+   */
+  readonly cachedCopy = Effect.fn("AttachmentPreviews.cachedCopy")(function* (
+    this: AttachmentPreviews,
+    attachmentId: string,
+  ) {
+    const key = hash(`${PREVIEW_FORMAT}:${attachmentId}`);
+    const known = this.#known.get(key);
+    if (known && known !== "source") {
+      this.#remember(key, known);
+      return known;
+    }
+    if (known === "source") return null;
+    const copies = Object.entries(EXTENSIONS).map(([mimeType, extension]) => ({
+      path: join(this.#root, `${key}.${extension}`),
+      mimeType,
+    }));
+    const found = yield* Effect.all(
+      copies.map((copy) => exists(copy.path)),
+      { concurrency: "unbounded" },
+    );
+    const copy = copies.find((_, index) => found[index]);
+    if (!copy) return null;
+    this.#remember(key, copy);
+    return copy;
+  });
+
   readonly file = Effect.fn("AttachmentPreviews.file")(function* (
     this: AttachmentPreviews,
     attachmentId: string,

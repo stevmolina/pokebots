@@ -9,13 +9,13 @@
 #      commits change only files that are not in the app (docs, mobile, account service, CI).
 #   2. Build the newest commit in its own worktree with `scripts/custom-build-install.sh --no-install`.
 #      When `main` moved during the build, build the newest commit again (3 builds at most).
-#   3. Stage the build for approval. An approved build waits for local agents for up to 10 minutes.
-#   4. Quit the app, back it up, install the approved build, and open it. Restore the backup if
+#   3. Stage the build for approval. The app checks for work before the copy and before it quits.
+#   4. After the app exits, back it up, install the approved build, and open it. Restore the backup if
 #      the new app does not stay up.
 #   5. Record the result in `status.json` and the log.
 #
 # Every start touches `last-check`, also when another run holds the lock. The app reads it, with the
-# launchd state, to show that updates are off. A run that finds "building", "waiting" or
+# launchd state, to show that updates are off. A run that finds "building" or
 # "installing" from a run that is gone (stopped by a reload, a crash or a restart) says so and
 # starts again.
 #
@@ -43,7 +43,6 @@ main() {
   log="$state/update.log"
   target="/Applications/Pokebots.app"
   legacy_target="/Applications/OpenBot Custom.app"
-  app_process="^/Applications/(Pokebots|OpenBot Custom)\\.app/Contents/MacOS/(Pokebots|OpenBot)"
   mkdir -p "$state"
   touch "$state/last-check"
   # Keep the log small: the last 2000 lines.
@@ -80,9 +79,13 @@ main() {
     write_status interrupted "" "The offered build was not complete. Building it again."
   fi
   if [[ -n "$staged" ]] && [[ "$apply" == 1 || "$approved" == "$staged" ]]; then
-    wait_for_idle_agents
-    # Clear the offer before installing so an interrupted install cannot restart the app again.
-    rm -f "$state/staged-commit" "$state/approved-commit"
+    if [[ "$apply" == 1 ]]; then
+      printf '%s\n' "$staged" >"$state/approved-commit"
+    fi
+    if ! ask_app probe "$staged"; then
+      defer_install "$staged"
+      return 0
+    fi
     install_app "$staged"
     return
   fi
@@ -287,6 +290,7 @@ take_lock() {
     if [[ -n "$owner" ]] && kill -0 "$owner" 2>/dev/null; then
       return 1
     fi
+    rm -f "$lock/install-request" "$lock/idle"
     echo $$ >"$lock/pid"
   fi
   staging_dir=""
@@ -299,7 +303,7 @@ recover_stale_status() {
   local previous commit
   previous="$(sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p' "$state/status.json" 2>/dev/null || true)"
   case "$previous" in
-    building | waiting | installing) ;;
+    building | installing) ;;
     *) return 0 ;;
   esac
   commit="$(sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p' "$state/status.json" 2>/dev/null || true)"
@@ -338,54 +342,38 @@ build() {
   (cd "$worktree" && GH_TOKEN="$(gh auth token)" bash scripts/custom-build-install.sh --no-install)
 }
 
-# The total CPU of the app's own child processes (agent runtimes and their tools), without the
-# Electron helpers. Idle runtimes use a few percent; an agent at work uses much more.
-agents_cpu() {
-  local main_pid
-  main_pid="$(pgrep -f "$app_process" | head -n 1 || true)"
-  [[ -n "$main_pid" ]] || { echo 0; return; }
-  ps -axo pid=,ppid=,%cpu=,comm= | awk -v root="$main_pid" '
-    { pid[NR] = $1; parent[NR] = $2; cpu[NR] = $3; name[NR] = $0 }
-    END {
-      inside[root] = 1
-      do {
-        grown = 0
-        for (i = 1; i <= NR; i++) if (inside[parent[i]] && !inside[pid[i]]) { inside[pid[i]] = 1; grown = 1 }
-      } while (grown)
-      for (i = 1; i <= NR; i++)
-        if (inside[pid[i]] && pid[i] != root && name[i] !~ /Helper|crashpad|cua-driver/) total += cpu[i]
-      printf "%d\n", total
-    }'
+# Use the executable path. The command line that pgrep -f sees can differ from it.
+app_pids() {
+  ps -axo pid=,comm= | awk -v app="$target/Contents/MacOS/" -v legacy="$legacy_target/Contents/MacOS/" '
+    { pid = $1; sub(/^ *[0-9]+ +/, "") }
+    index($0, app) == 1 || index($0, legacy) == 1 { print pid }'
 }
 
-wait_for_idle_agents() {
-  local waited=0 first second
-  while ((waited < 600)); do
-    first="$(agents_cpu)"
-    sleep 10
-    second="$(agents_cpu)"
-    if ((first < 25 && second < 25)); then
+# The app polls the lock every three seconds. It checks live work again before it quits,
+# even if the first probe passed. An older app cannot answer, so wait for a normal exit.
+ask_app() {
+  local action="$1" commit="$2" pid token limit=12 current i
+  pid="$(app_pids)" || return 1
+  [[ -n "$pid" ]] || return 0
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  token="$$ $pid $commit"
+  [[ "$action" == quit ]] && limit=60
+  printf '%s %s\n' "$action" "$token" >"$state/lock/install-request" || return 1
+  for ((i=0; i<limit; i++)); do
+    sleep 1
+    current="$(app_pids)" || return 1
+    [[ -n "$current" ]] || return 0
+    [[ "$current" == "$pid" ]] || return 1
+    if [[ "$action" == probe && "$(cat "$state/lock/idle" 2>/dev/null || true)" == "$token" ]]; then
       return 0
     fi
-    ((waited == 0)) && say "An agent is working (CPU $first%, $second%). Waiting up to 10 minutes."
-    write_status waiting "" "Waiting for local agents to finish."
-    sleep 20
-    waited=$((waited + 30))
   done
-  say "Agents still work after 10 minutes. Installing now."
+  return 1
 }
 
-quit_app() {
-  pgrep -f "$app_process" >/dev/null || return 0
-  say "Quitting Pokebots."
-  osascript -e 'tell application id "app.openbot.custom" to quit' >/dev/null 2>&1 || true
-
-  for _ in $(seq 60); do pgrep -f "$app_process" >/dev/null || return 0; sleep 1; done
-  say "The app did not quit in 60 seconds. Stopping it."
-  pkill -TERM -f "$app_process" || true
-  for _ in $(seq 20); do pgrep -f "$app_process" >/dev/null || return 0; sleep 1; done
-  pkill -KILL -f "$app_process" || true
-  sleep 2
+defer_install() {
+  say "The app is busy or did not confirm readiness. Keeping the approved build for the next check."
+  write_status waiting "$1" "Waiting for the app to finish its work or exit."
 }
 
 # Copy a bundle to a non-.app staging path and verify it before moving it into place, so macOS
@@ -426,7 +414,7 @@ install_app() {
   local commit="$1" built target_dir staging previous backup legacy_backup restore_target
   built="$(built_app)"
   if ! bundle_ok "$built"; then
-    rm -f "$state/built-commit"
+    rm -f "$state/built-commit" "$state/approved-commit" "$state/staged-commit"
     say "No complete app in $worktree/dist-custom. The installed app did not change."
     write_status install_failed "$commit" "The build of $(describe "$commit") was not complete. The installed app did not change. The next check builds it again."
     return 1
@@ -438,14 +426,20 @@ install_app() {
   if ! stage_bundle "$built" "$staging"; then
     rm -rf "$staging"
     staging_dir=""
+    rm -f "$state/built-commit" "$state/approved-commit" "$state/staged-commit"
     say "Failed to stage $(describe "$commit"). The installed app did not change."
     write_status install_failed "$commit" "Failed to stage $(describe "$commit"). The installed app did not change."
     notify "Failed to stage $(describe "$commit"). The installed app did not change."
     return 1
   fi
 
+  if ! ask_app quit "$commit"; then
+    defer_install "$commit"
+    return 0
+  fi
+  # Clear the offer only after exit. A deferred run keeps the same approval.
+  rm -f "$state/staged-commit" "$state/approved-commit"
   write_status installing "$commit" "Installing $(describe "$commit")."
-  quit_app
   mkdir -p "$HOME/OpenBot/backups"
   previous=""
   backup=""
@@ -494,7 +488,7 @@ install_app() {
   open -a "$target" || true
   sleep 20
 
-  if pgrep -f "$app_process" >/dev/null; then
+  if [[ -n "$(app_pids)" ]]; then
     if [[ -n "$previous" && -d "$previous" ]]; then
       if [[ -f "$previous/Contents/Info.plist" ]]; then
         if ! mv "$previous" "$backup" 2>/dev/null; then

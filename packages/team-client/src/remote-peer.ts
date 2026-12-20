@@ -138,7 +138,10 @@ export type RemoteLargeDownload = {
   mimeType?: string | undefined;
 };
 
-export type RemoteTeamCommand =
+/** Mobile commands cross a JSON bridge. Only direct calls to the peer can carry raw bytes. */
+export type RemoteTeamCommand = PeerCommand<Omit<RemoteFileUpload, "bytes">>;
+
+type PeerCommand<Upload> =
   | { id: string; type: "connect"; hostId: string; hostPublicKey: string }
   | { id: string; type: "disconnect" }
   | {
@@ -147,7 +150,7 @@ export type RemoteTeamCommand =
       method: string;
       path: string;
       body: TeamProtocolV2Json;
-      upload?: RemoteFileUpload | undefined;
+      upload?: Upload | undefined;
       timeoutMs?: number | undefined;
       hardTimeout?: boolean | undefined;
       /** A larger cap for the one file that answers this request, such as a transfer file. */
@@ -205,7 +208,10 @@ export function createRemoteCommandMailbox(deliver: (command: RemoteTeamCommand)
     }
   };
   return {
-    send(command: RemoteTeamCommand, timeoutMs?: number): Promise<RemoteTeamCommandResult> {
+    send(command: PeerCommand<RemoteFileUpload>, timeoutMs?: number): Promise<RemoteTeamCommandResult> {
+      if (command.type === "request" && command.upload?.bytes !== undefined) {
+        return Promise.resolve({ commandId: command.id, ok: false, error: sourceText("error.remote.uploadCancelled") });
+      }
       if (command.type === "disconnect") {
         cancel();
         target = null;
@@ -797,7 +803,7 @@ export function createRemoteTeamPeer(
       if (!state || !isSideChannelOnline(state)) return;
       void runPeerEffect(sendEventControl(state, { type: "team-typing", agentId, typing })).catch(() => undefined);
     },
-    execute: (command: RemoteTeamCommand) => runPeerEffect(executeCommand(command, actions)),
+    execute: (command: PeerCommand<RemoteFileUpload>) => runPeerEffect(executeCommand(command, actions)),
     /** Changes `waitForHost` for the next Signal hello, such as when a status connection becomes the opened host. */
     setWaitForHost(value: boolean) {
       waitForHost = value;
@@ -1146,7 +1152,7 @@ export function createRemoteTeamPeer(
   }
 
   function executeCommand(
-    command: RemoteTeamCommand,
+    command: PeerCommand<RemoteFileUpload>,
     actions: ActionsRef,
   ): Effect.Effect<RemoteTeamCommandResult, RemotePeerError, RemotePeerIO> {
     return Effect.fn("RemotePeer.executeCommand")(function* () {

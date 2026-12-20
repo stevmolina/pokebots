@@ -124,7 +124,7 @@ export interface AgentTasksHooks {
   backgroundWorkRunning?(threadId: string): Effect.Effect<boolean>;
   /** A side thread updated the agent's last-used timestamp, so agent lists should refresh. */
   agentActivityChanged?(agentId: string): void;
-  appendLaunchResult?(agentId: string, threadId: string, originMessageId: string, result: ConversationMessage): void;
+  appendLaunchResult?(agentId: string, request: AgentTaskRequest, result: ConversationMessage, wake: boolean): void;
 }
 
 /** Where `start_task` was called, as the tool router knows it. */
@@ -965,6 +965,15 @@ export class AgentTasks implements TaskLanes {
     return launch;
   }
 
+  canReceiveResult(callerId: string, targetId: string, requesterIds: readonly string[]): boolean {
+    return (
+      !!this.#hooks.agent(callerId) &&
+      !!this.#hooks.agent(targetId) &&
+      this.#canChat(callerId, requesterIds) &&
+      this.#canChat(targetId, requesterIds)
+    );
+  }
+
   /** Posts the terminal result to the exact originating chat, including an archived side thread. */
   postLaunchResult({ delivery, agentTaskRequest }: DeliveryContext, text: string): void {
     if (delivery.sender.kind !== "agent" || !agentTaskRequest) return;
@@ -972,37 +981,45 @@ export class AgentTasks implements TaskLanes {
     const targetId = delivery.recipientAgentId;
     const { threadId, turnId, messageId, requesterIds } = agentTaskRequest;
     const caller = this.#hooks.agent(callerId);
-    if (!caller || !this.#hooks.agent(targetId)) return;
-    if (!this.#canChat(callerId, requesterIds) || !this.#canChat(targetId, requesterIds)) return;
+    if (!caller || !this.canReceiveResult(callerId, targetId, requesterIds)) return;
     if (caller.threadId !== threadId) {
       if (this.#store.taskForThread(threadId)?.agentId !== callerId) return;
       this.#conversation.registerTaskThread(callerId, threadId);
     }
     const id = `agent-task-result:${delivery.id}`;
     const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
-    this.#hooks.appendLaunchResult?.(callerId, threadId, messageId, {
-      id,
-      turnId,
-      author: "agent",
-      source: "agent",
-      status: "completed",
-      // Keep the result with the originating turn, before any later context reset.
-      createdAt: delivery.createdAt,
-      senderAgentId: targetId,
-      replyToMessageId: messageId,
-      itemType: AGENT_EXCHANGE_ITEM_TYPE,
-      exchange: {
-        direction: "incoming",
-        messageId: id,
+    const wake =
+      !this.#mailbox.getDelivery(delivery.id)?.agentTaskRequest?.parentStopped &&
+      !this.#mailbox.agentTaskStopRequested(delivery.id) &&
+      !(taskId && delivery.turnId && this.stoppedTurn(taskId) === delivery.turnId);
+    this.#hooks.appendLaunchResult?.(
+      callerId,
+      agentTaskRequest,
+      {
+        id,
+        turnId,
+        author: "agent",
+        source: "agent",
+        status: "completed",
+        // Keep the result with the originating turn, before any later context reset.
+        createdAt: delivery.createdAt,
         senderAgentId: targetId,
-        recipientAgentIds: [callerId],
         replyToMessageId: messageId,
-        expectsReply: false,
-        deliveries: [],
-        ...(taskId ? { senderTaskId: taskId } : {}),
+        itemType: AGENT_EXCHANGE_ITEM_TYPE,
+        exchange: {
+          direction: "incoming",
+          messageId: id,
+          senderAgentId: targetId,
+          recipientAgentIds: [callerId],
+          replyToMessageId: messageId,
+          expectsReply: false,
+          deliveries: [],
+          ...(taskId ? { senderTaskId: taskId } : {}),
+        },
+        text,
       },
-      text,
-    });
+      wake,
+    );
   }
 
   /**

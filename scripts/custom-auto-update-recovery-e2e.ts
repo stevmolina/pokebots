@@ -89,8 +89,9 @@ build() {
     empty) mkdir -p "$worktree/dist-custom"; return 0 ;;
   esac
 }
-wait_for_idle_agents() { :; }
+ask_app() { [[ ! -f "${control}/busy" ]]; }
 install_app() {
+  rm -f "$state/staged-commit" "$state/approved-commit"
   echo "$1" >>"${control}/installs"
   echo "$1" >"$state/installed-commit"
   rm -f "$state/failed-commit" "$state/retry" "$state/built-commit"
@@ -325,6 +326,12 @@ try {
     run();
     assert.equal(read("staged-commit"), commit);
     writeFileSync(join(state, "approved-commit"), `${commit}\n`);
+    writeFileSync(join(control, "busy"), "");
+    run();
+    rmSync(join(control, "busy"));
+    assert.deepEqual(lines("installs"), [], "an active app defers the installation");
+    assert.equal(read("approved-commit"), commit);
+    assert.equal(status().status, "waiting");
     run();
     run();
     assert.deepEqual(lines("installs"), [commit], "one install, no repeated restart");

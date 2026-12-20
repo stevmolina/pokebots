@@ -275,7 +275,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const before = draft(key).text;
     const requestId = crypto.randomUUID();
     trackImport(requestId, key);
-    const previews = pastePreviewTracker(key, deps.setPastePreviews);
+    const previews = pastePreviewTracker(key, deps.setPastePreviews, target.serverId !== LOCAL_SERVER_ID);
     try {
       const imported = await importPastedFiles(
         files,

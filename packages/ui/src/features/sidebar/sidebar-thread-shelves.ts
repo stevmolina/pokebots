@@ -358,3 +358,15 @@ export function threadSnoozeUntil(preset: "hour" | "threeHours" | "tomorrow" | "
   wake.setDate(wake.getDate() + days);
   return wake.setHours(9, 0, 0, 0);
 }
+
+/** The quiet mark of a session row: a ring, a spinning ring while it works, a diamond when it needs the user. */
+export function sidebarSessionMark(activity: {
+  phase: SidebarThreadPhase;
+  reconnecting?: boolean | undefined;
+}): "idle" | "working" | "waiting" | "failed" {
+  if (activity.reconnecting) return "idle";
+  if (activity.phase === "working") return "working";
+  if (activity.phase === "waiting" || activity.phase === "limited") return "waiting";
+  if (activity.phase === "failed") return "failed";
+  return "idle";
+}

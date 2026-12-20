@@ -52,7 +52,7 @@
 #   openbot-vps-update stage                Pulls and stages a newer build.
 #   openbot-vps-update request              Acts on the requests of the app (the path unit runs it): stage,
 #                                           prepare or install.
-#   openbot-vps-update install              Installs the staged build now, as an Install in the app.
+#   openbot-vps-update install              Installs only when idle. Exit 75 means try again later.
 #   openbot-vps-update precopy              Fills the mirror while the server runs (a background job).
 #   openbot-vps-update archive              Archives a stopped mirror (a background job).
 #   openbot-vps-update status               Shows the running and the staged build.
@@ -266,8 +266,19 @@ image_id() {
 }
 
 read_status() {
-  "$DOCKER" exec "$CONTAINER_NAME" curl -fsS --max-time 5 \
-    --unix-socket /run/openbot/control.sock http://localhost/v1/status 2>/dev/null || true
+  local response
+  response=$("$DOCKER" exec "$CONTAINER_NAME" curl -fsS --max-time 5 \
+    --unix-socket /run/openbot/control.sock http://localhost/v1/status 2>/dev/null) || return 0
+  printf '%s\n' "$response"
+}
+
+# A timer or shell invokes install while the app still accepts work. Only an explicit
+# answer from the running server permits a stop. Never infer idle from a failed probe.
+require_idle() {
+  if [ "$(status_value "$(read_status)" restart_ready)" != true ]; then
+    log "Install deferred: the server is busy or readiness is unknown. Retry later."
+    return 75
+  fi
 }
 
 status_value() {
@@ -789,10 +800,10 @@ check_compose() {
     fail "Compose in $STACK_DIR does not run $CURRENT_TAG. Run 'openbot-vps-update setup' first."
 }
 
-# Installs the staged image. The lock is held. The container has stopped its work: the app runs its
-# shutdown before it asks for the install, so each second from here on is downtime. The pre-copy
-# filled the mirror before, while the server ran; here only the final sync runs.
+# The app shuts down before writing update-install. A shell install has no such handoff,
+# so check again after the live copy and mirror lock, before changing tags or stopping.
 install_staged() {
+  local source=$1
   local staged_id running_id data online=0 old_previous from to stamp result phases
   local t_stop t_stopped t_synced t_started t_online
   staged_id=$(cat "$HOST/staged-image" 2>/dev/null || true)
@@ -808,12 +819,17 @@ install_staged() {
   read_build "$(labels "$staged_id")"
   to="$BUILD_VERSION ${BUILD_REVISION:-?}"
   if ! mirror_lock stop-jobs; then
+    if [ "$source" = shell ]; then
+      log "Install deferred: a background copy holds the mirror. Retry later."
+      return 75
+    fi
     "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null || true
     fail "A background copy holds the mirror and did not stop. $CONTAINER_NAME runs $from again."
   fi
   log "Installing $to over $from. The mirror is $(mirror_state | cut -d ' ' -f 1) from $(mirror_age) s ago."
 
   old_previous=$(image_id "$PREVIOUS_TAG")
+  if [ "$source" = shell ]; then require_idle || return 75; fi
   "$DOCKER" tag "$running_id" "$PREVIOUS_TAG"
   t_stop=$(now_ms)
   "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null
@@ -923,13 +939,17 @@ prepare_install() {
 # The app writes `update-stage`, `update-prepare` or `update-install`. It waits while the request is
 # there, then reads the state, so the state comes first. The time of the state changes while the
 # request runs. A prepare writes its result before it removes status/state.
-# `request install` installs without a request file, so the path unit does not take it at the same time.
+# A shell install never consumes a concurrent request from the app.
 request() {
-  local install=0 prepare=0 result=0 keeper
+  local install=0 prepare=0 result=0 keeper source=app
   REQUEST_MS=$(now_ms)
   INSTALL_REQUEST_MS=$REQUEST_MS
   lock
-  if [ "${1:-}" = install ] || [ -e "$REQUESTS/update-install" ] || [ -L "$REQUESTS/update-install" ]; then
+  if [ "${1:-}" = install ]; then
+    source=shell
+    require_idle || return 75
+    install=1
+  elif [ -e "$REQUESTS/update-install" ] || [ -L "$REQUESTS/update-install" ]; then
     install=1
     # The app is unavailable from its shutdown, which comes just before it writes this file. The file
     # is older than this run when the script waited for the lock.
@@ -950,7 +970,7 @@ request() {
   fi
   # Leave a different request that arrived after the selection for the next path activation.
   if [ "$install" -eq 1 ]; then
-    rm -rf -- "$REQUESTS/update-install"
+    if [ "$source" = app ]; then rm -rf -- "$REQUESTS/update-install"; fi
   elif [ "$prepare" -eq 1 ]; then
     rm -rf -- "$REQUESTS/update-prepare"
   else
@@ -972,8 +992,8 @@ request() {
       # One live copy when the mirror is older than the short limit (a prepare made it fresh before,
       # while the server served), then the stopped final sync.
       consider_precopy install "$MIRROR_INSTALL_SECONDS"
-      (install_staged) || result=$?
-    else
+      (install_staged "$source") || result=$?
+    elif [ "$source" = app ]; then
       # The app stopped its work for the install. Start it again on the same image.
       log "Nothing newer to install. Restarting $CONTAINER_NAME on its image."
       "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null || result=1

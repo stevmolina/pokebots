@@ -208,7 +208,7 @@ import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
-import { ConversationRuntime } from "./agent/conversation-runtime";
+import { ConversationRuntime, withDatabaseTransaction } from "./agent/conversation-runtime";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
 import { agentNamesById, displayMessageReferences, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
@@ -341,6 +341,7 @@ import { ChannelService } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import type { ConversationMarkerExclusions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
+import { HistoryReferenceUnavailable } from "./database/agent-history-queries";
 import type { ProviderSession } from "./database/provider-sessions";
 import { reportOriginalFailure } from "./effect-boundary";
 import { encodedModelId } from "./encoded-model-id";
@@ -947,13 +948,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
         autoApproves: (agentId) => options.approvalAutomation?.autoApproves(agentId) ?? false,
-        appendLaunchResult: (agentId, threadId, originMessageId, result) => {
+        appendLaunchResult: (agentId, request, result, wake) => {
+          const { threadId, messageId: originMessageId, turnId } = request;
           // A deleted chat cannot receive a late result. The result ID makes repeat delivery safe.
           const database = this.#store.database;
           const known = database.readConversationMessages(agentId, threadId, [originMessageId, result.id]);
           if (known.length !== 1 || known[0]?.id !== originMessageId) return;
           if (database.deletedConversationMessageIds(threadId).has(result.id)) return;
-          this.#appendThreadMessage(agentId, threadId, result, "thread.agent-task-result");
+          const taskId = this.#tasks.taskForThread(threadId);
+          const origin = this.#mailbox.getDelivery(originMessageId);
+          const resume =
+            wake &&
+            origin &&
+            origin.delivery.recipientAgentId === agentId &&
+            origin.delivery.status !== "cancelled" &&
+            origin.delivery.status !== "interrupted" &&
+            this.#stoppedTurn(agentId, taskId) !== turnId &&
+            (taskId
+              ? this.#tasks.threadId(taskId) === threadId
+              : !this.#requestedNewChats.has(agentId) && this.#currentChatMessage(agentId, threadId, originMessageId));
+          // The chat entry and its work must survive a restart together. Never run an archived
+          // thread's result in the main chat, even when the two chats have the same owner.
+          withDatabaseTransaction(
+            database,
+            () => {
+              this.#appendThreadMessage(agentId, threadId, result, "thread.agent-task-result");
+              if (resume) this.#mailbox.queueAgentTaskResult(agentId, taskId, request, result);
+            },
+            () => this.#mailbox.restorePersistedState(),
+            () => {
+              if (!resume) return;
+              this.#mailboxSync.emitQueue(agentId);
+              this.#drain.scheduleDrain(agentId);
+            },
+          );
         },
         defaultTaskLimit: () => this.#defaultTaskLimit(),
         // Read late: the drain is built further down this constructor.
@@ -1282,9 +1310,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         sharedRoot: () => this.#store.sharedRoot,
         isStopping: () => this.#stopping,
-        isProviderBusy: (provider) => this.#isProviderBusy(provider),
-        isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
-        isAgentBusy: (agentId) => this.#runsTurn(agentId),
+        isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
+        isAgentBusy: (agentId, provider) =>
+          this.#drain.hasStartingDeliveries(provider, { agentId }) || this.#runsProviderTurn(provider, agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
@@ -1671,6 +1699,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         taskThreads: () => this.#tasks.executionThreads(),
         deliveryThreadId: (deliveryId) => this.#deliveryThreadId(deliveryId),
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
+        postAgentTaskResult: (delivery, text) => this.#postAgentTaskResult(delivery, text),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
       },
     });
@@ -2046,10 +2075,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         redactMcp: (text) => this.#mcp.redact(text),
-        mayRunAgentTask: ({ delivery, agentTaskRequest }) =>
-          delivery.sender.kind === "agent" &&
-          agentTaskRequest !== undefined &&
-          this.#tasks.canLaunch(delivery.sender.agentId, delivery.recipientAgentId, agentTaskRequest.requesterIds),
+        mayRunAgentTask: ({ delivery, agentTaskRequest, agentTaskResult, taskRequesterIds }) => {
+          if (delivery.sender.kind !== "agent") return false;
+          if (agentTaskResult) {
+            const origin = delivery.replyToMessageId && this.#mailbox.getDelivery(delivery.replyToMessageId);
+            return (
+              !!origin &&
+              origin.delivery.status !== "interrupted" &&
+              origin.delivery.status !== "cancelled" &&
+              this.#tasks.canReceiveResult(delivery.recipientAgentId, delivery.sender.agentId, taskRequesterIds ?? [])
+            );
+          }
+          return (
+            agentTaskRequest !== undefined &&
+            this.#tasks.canLaunch(delivery.sender.agentId, delivery.recipientAgentId, agentTaskRequest.requesterIds)
+          );
+        },
         backgroundLaunchStopping: (threadId) => this.#turn.backgroundLaunchStopping(threadId),
         interruptStoppedLaunch: (delivery, threadId, turnId) =>
           this.#interruptStoppedLaunch(delivery, threadId, turnId),
@@ -2696,7 +2737,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   hasActiveWork(): string[] {
     const reasons: string[] = [];
     for (const [, snapshot] of this.#conversation.activeSnapshots()) {
-      if (snapshot.activeTurnId && !this.#conversation.isExecutionThread(snapshot.threadId)) {
+      // Side threads can run independently of the main chat and its delivery queue.
+      if (snapshot.activeTurnId) {
         reasons.push("agent-turn");
         break;
       }
@@ -5176,14 +5218,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #postAgentTaskResult(context: DeliveryContext, text: string): boolean {
+  /** A context reset keeps the result with the old turn but must not start work in the new chat. */
+  #currentChatMessage(agentId: string, threadId: string, messageId: string): boolean {
     try {
-      this.#tasks.postLaunchResult(context, this.#mcp.redact(text));
+      this.#store.database.readAgentHistory(agentId, threadId, { messageId, limit: 1 });
       return true;
     } catch (error) {
-      this.#emitError("agent_task_result_failed", error, context.delivery.recipientAgentId);
-      return false;
+      if (error instanceof HistoryReferenceUnavailable) return false;
+      throw error;
     }
+  }
+
+  #postAgentTaskResult(context: DeliveryContext, text: string): boolean {
+    // A terminal provider turn won't return again. Retry just its idempotent write once.
+    // Explicit stops have their own retry path in stopLaunchedTask.
+    const attempts = this.#mailbox.agentTaskStopRequested(context.delivery.id) ? 1 : 2;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        this.#tasks.postLaunchResult(context, this.#mcp.redact(text));
+        return true;
+      } catch (error) {
+        if (attempt === attempts) this.#emitError("agent_task_result_failed", error, context.delivery.recipientAgentId);
+      }
+    }
+    return false;
   }
 
   /**
@@ -6444,36 +6502,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  /**
-   * True while the CLI runs a turn for this agent. A channel turn runs on a thread of its own, so the
-   * agent's own conversation holds no turn id while the CLI works. `workingSnapshot` reads the
-   * execution threads as well.
-   *
-   * A compaction is a provider turn as well, and it holds no active turn id: its `turn/started`
-   * belongs to the compaction, not to the agent, so `claimTurn` takes it away. Only its own guard
-   * reports the turn the CLI is running.
-   */
-  #isProviderBusy(provider: AgentProvider): boolean {
+  #isProviderBusy(provider: AgentProvider, exceptDeliveryId?: string): boolean {
     return (
       this.#profileClients.usesProvider(provider) ||
-      this.#drain.hasStartingDeliveries(provider) ||
-      this.#store.list().some((agent) => providerForAgent(agent) === provider && this.#runsTurn(agent.id))
+      this.#drain.hasStartingDeliveries(provider, { exceptDeliveryId }) ||
+      this.#runsProviderTurn(provider)
     );
   }
 
-  /** `#isProviderBusy` without this agent: another agent's turn runs, or its delivery starts. */
-  #isProviderBusyApartFrom(provider: AgentProvider, agentId: string): boolean {
-    return (
-      this.#profileClients.usesProvider(provider) ||
-      this.#store
-        .list()
-        .some(
-          (agent) =>
-            agent.id !== agentId &&
-            providerForAgent(agent) === provider &&
-            (this.#runsTurn(agent.id) || this.#mailbox.startingDeliveriesForAgent(agent.id).length > 0),
-        )
-    );
+  /** A main chat and several side threads of one agent can use different providers at once. */
+  #runsProviderTurn(provider: AgentProvider, agentId?: string): boolean {
+    for (const [id, snapshot] of this.#conversation.activeSnapshots()) {
+      if (!snapshot.activeTurnId || (agentId !== undefined && id !== agentId)) continue;
+      const agent = this.#store.get(id);
+      if (!agent) continue;
+      const session = this.#runningSession(agent, snapshot.threadId);
+      if (this.#sessionProvider(agent, snapshot.threadId, session) === provider) return true;
+    }
+    // Compaction owns a provider session without an active turn in the conversation.
+    for (const agent of this.#store.list()) {
+      if (agentId !== undefined && agent.id !== agentId) continue;
+      for (const session of this.#compaction.heldThreads(agent.id)) {
+        const threadId = this.#conversation.publicThreadId(agent.id, session);
+        if (this.#sessionProvider(agent, threadId, session) === provider) return true;
+      }
+    }
+    return false;
+  }
+
+  #sessionProvider(agent: AgentSummary, threadId: string | null, session: string | undefined): AgentProvider {
+    const client = session ? this.#conversation.openClientFor(session) : undefined;
+    return client?.provider ?? threadRuntime(this.#store.database, threadId)?.provider ?? agent.provider;
   }
 
   #runsTurn(agentId: string): boolean {
@@ -7249,6 +7308,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: AgentTaskInput,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
+    yield* lifecycleStep("stop waiting for workers", () =>
+      this.#mailbox.stopWaitingForLaunches(task.agentId, task.threadId),
+    );
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     // A teammate's answer stays in the open thread, so it runs with the other answers to the same request.
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
@@ -7256,6 +7318,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;
     if (turnId) {
       this.#tasks.markStopped(task.taskId, turnId);
+      const launch = this.#mailbox.launchedTaskDelivery(task.taskId);
+      if (launch?.delivery.turnId === turnId)
+        yield* this.#mailbox
+          .requestAgentTaskStop(launch.delivery.id)
+          .pipe(
+            Effect.mapError(
+              (failure) => new AgentLifecycleFailed({ operation: "record task stop", cause: failure.cause }),
+            ),
+          );
       yield* this.#interruptTurn(task.agentId, turnId, task.threadId);
     }
     const owner = this.#conversation.requireKnownAgent(task.agentId);

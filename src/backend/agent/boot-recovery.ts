@@ -1,6 +1,7 @@
 import {
   CONVERSATION_PLAN_ITEM_TYPE,
   type ConversationMessage,
+  latestTurnAnswer,
   PLAN_CONTINUATION_ITEM_TYPE,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
@@ -46,6 +47,7 @@ export interface BootRecoveryHooks {
   deliverySettled?(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
   /** Whether this task is still open, so the note for a stopped teammate request can go to its thread. */
   taskOpen(taskId: string): boolean;
+  postAgentTaskResult(delivery: DeliveryContext, text: string): void;
   /**
    * Whether this routine delivery can have ended quiet: a scheduled run, or a run of a deleted
    * routine, whose record is gone. A Test, script or webhook run cannot.
@@ -363,6 +365,23 @@ export class BootRecovery {
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
+        const context = this.#mailbox.getDelivery(id);
+        if (context?.agentTaskRequest) {
+          const text =
+            this.#mailbox.agentTaskStopRequested(id) || terminal === "interrupted"
+              ? sourceText("status.agent.agentTaskStopped")
+              : terminal === "failed"
+                ? sourceText("status.agent.agentTaskFailed")
+                : (target &&
+                    context.delivery.turnId &&
+                    latestTurnAnswer(
+                      this.#conversation.ensureSnapshot(target.agent.id, target.threadId).messages,
+                      context.delivery.turnId,
+                    )?.text) ||
+                  sourceText("status.agent.agentTaskNoResult");
+          this.#hooks.postAgentTaskResult(context, text);
+          continue;
+        }
         const requesterId = yield* this.#mailbox
           .answerFailedRequest(
             id,

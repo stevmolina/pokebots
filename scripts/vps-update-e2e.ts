@@ -19,7 +19,8 @@
 //   the mirror to an archive, and only the newest archives stay;
 // - an image that does not come back is rolled back to the old image and the data of the mirror,
 //   and the caches and the agent node_modules folders on the volume stay;
-// - an install request with nothing newer only restarts the container;
+// - a shell install defers when work starts, readiness is unknown, or there is no newer build;
+// - only an app request with nothing newer restarts the container;
 // - the prepare step: the app asks the host for `update-prepare` while the server still serves, and
 //   the host makes the mirror fresh with a slow live copy. The container is not stopped, and the app
 //   does not shut down before the host reports "ready". Work that starts during the copy makes the
@@ -173,6 +174,13 @@ case "$1" in
     id=$(cat "$F/container")
     server=online
     if grep -qxF "$id" "$F/offline-images" 2>/dev/null; then server=offline; fi
+    case "$(cat "$F/readiness" 2>/dev/null)" in
+      unavailable) printf 'restart_ready=true\n'; exit 1 ;;
+      missing) ;;
+      busy) printf 'restart_ready=false\nrestart_blockers=agent-turn\n' ;;
+      race) printf 'restart_ready=true\n'; echo busy >"$F/readiness" ;;
+      *) printf 'restart_ready=true\n' ;;
+    esac
     printf 'version=%s\nserver=%s\n' "$(cut -d'|' -f1 "$F/images/$id" | sed 's/-custom$//')" "$server" ;;
   tag) id=$(resolve "$2") || exit 1; echo "$id" >"$(tagfile "$3")" ;;
   # OpenBot writes its last changes when it stops, as SQLite does when it closes.
@@ -919,6 +927,23 @@ async function main(): Promise<void> {
     await setRegistry(BROKEN);
     await writeFile(join(work, "update/host/server-state"), "online\n");
     result = script("stage");
+    const offered = await read(join(work, "update/status/staged.ready"));
+    for (const readiness of ["busy", "missing", "unavailable", "race"]) {
+      await writeFile(join(fake, "readiness"), readiness);
+      const before = (await fakeLog()).length;
+      result = script("install");
+      const calls = (await fakeLog()).slice(before);
+      check(
+        `shell install defers when readiness is ${readiness}`,
+        result.status === 75 &&
+          offered !== "" &&
+          (await read(join(work, "update/status/staged.ready"))) === offered &&
+          !(await read(join(work, "update/status/state"))) &&
+          !calls.some((line) => /^(stop|restart|tag|compose up)/u.test(line)),
+        `exit ${result.status}, probes ${calls.filter((line) => line.startsWith("exec ")).length}`,
+      );
+    }
+    await writeFile(join(fake, "readiness"), "idle");
     // This install first runs the pre-copy in its own process (the mirror counts as old). It must
     // give the mirror lock back, or the final sync finds the lock held and stops the install.
     result = shell(
@@ -974,12 +999,22 @@ async function main(): Promise<void> {
       `staged "${await read(join(work, "update/status/staged.ready"))}"`,
     );
 
-    // An install request with nothing newer only restarts the container.
-    const beforeRestart = (await fakeLog()).length;
+    const beforeShell = (await fakeLog()).length;
     result = script("install");
+    check(
+      "a shell install with nothing staged leaves the container alone",
+      result.status === 0 &&
+        !(await fakeLog()).slice(beforeShell).some((line) => /^(restart|stop|compose up)/u.test(line)),
+      `exit ${result.status}`,
+    );
+    // The app already shut down and cannot answer a probe. Its handoff still needs a restart.
+    await writeFile(join(fake, "readiness"), "missing");
+    await writeFile(join(work, "update/requests/update-install"), "");
+    const beforeRestart = (await fakeLog()).length;
+    result = script("request");
     const restartLog = (await fakeLog()).slice(beforeRestart);
     check(
-      "install with nothing staged restarts only",
+      "an app handoff with nothing staged restarts only",
       result.status === 0 &&
         restartLog.some((line) => line.startsWith("restart")) &&
         !restartLog.some((line) => line.startsWith("compose up")),

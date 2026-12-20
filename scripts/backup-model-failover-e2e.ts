@@ -26,7 +26,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -41,7 +41,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
@@ -131,6 +131,16 @@ const turn = (message) => {
   const fails = failing.includes(model);
   const input = JSON.stringify(message);
   const acts = input.includes("act-then-fail");
+  if (input.includes("hold-worker")) {
+    fs.writeFileSync(${JSON.stringify(join(root, "worker-ready"))}, "");
+    const timer = setInterval(() => {
+      if (!fs.existsSync(${JSON.stringify(join(root, "finish-worker"))})) return;
+      clearInterval(timer);
+      assistant("Worker finished.");
+      result({ is_error: false, result: "Worker finished." });
+    }, 20);
+    return;
+  }
   fs.appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ model, failed: fails, input, pid: process.pid }) + "\\n");
   // The turn starts a background subagent and ends. When the subagent ends, Claude starts a turn by
   // itself to read its report, and the plan refuses that turn at once (#9493). With "usage-report-read",
@@ -348,6 +358,8 @@ interface ClientEvents {
  */
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
+  beforeStart: (() => Promise<void>) | undefined;
+  replaceForNextTurn = () => Effect.succeed(false);
   readonly contextCompaction = "native";
   readonly #real: InstanceType<typeof ClaudeAgentClient>;
   readonly readHistory: ReadProviderHistory;
@@ -411,6 +423,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           }),
         );
       case "turn/start": {
+        if (this.beforeStart)
+          return Effect.promise(this.beforeStart).pipe(
+            Effect.andThen(this.#real.request(method, params, decoder, timeoutMs)),
+          );
         const messageId = isDynamicRecord(params) ? params.clientUserMessageId : undefined;
         const again = typeof messageId === "string" && this.#started.has(messageId);
         if (typeof messageId === "string") this.#started.add(messageId);
@@ -691,8 +707,95 @@ async function verifyHistoryKeepsRequests(agentId: string) {
   assert.equal(new Set(texts).size, texts.length, "History import adds no second copy of a user request.");
 }
 
+// Run the real idle timer on a moved clock, and wait for its work before checking the clients.
+async function checkWorkerCleanup() {
+  const timers: Array<() => unknown> = [];
+  const interval = globalThis.setInterval;
+  globalThis.setInterval = new Proxy(interval, {
+    apply(target, _receiver, [callback, delay, ...args]) {
+      if (delay === 60_000) timers.push(() => callback(...args));
+      return target(callback, delay, ...args);
+    },
+  });
+  try {
+    await runCauseEffect(service.initialize());
+  } finally {
+    globalThis.setInterval = interval;
+  }
+  const now = Date.now;
+  let elapsed = 0;
+  const sweep = async (minutes: number) => {
+    elapsed += minutes * 60_000;
+    Date.now = () => now() + elapsed;
+    try {
+      for (const tick of timers) {
+        let work = tick();
+        while (Fiber.isFiber(work)) work = await Effect.runPromise(Fiber.join(work));
+      }
+    } finally {
+      Date.now = now;
+    }
+  };
+  const agent = await createCodex("Concurrent workers");
+  const agentId = agent.id;
+  const claude = clients.at(-1);
+  assert.ok(claude?.running);
+  const runtime = { provider: "claude", model: PRIMARY, reasoningEffort: agent.reasoningEffort } as const;
+  const receipt = await runCauseEffect(service.sendMessage({ agentId, text: "usage-wait case:parallel" }));
+  const main = receipt.deliveries[0];
+  assert.ok(main);
+  const mainTurn = await waitFor("the Codex turn", () => mailbox.getDelivery(main.id)?.delivery.turnId);
+  const start = Promise.withResolvers<void>();
+  let starting = false;
+  claude.beforeStart = () => {
+    starting = true;
+    return start.promise;
+  };
+  const worker = await runCauseEffect(service.startTask({ agentId, text: "hold-worker", runtime }));
+  await waitFor("Claude to receive the start request", () => starting);
+  assert.ok(timers.length);
+  await sweep(2);
+  assert.ok(claude.running, "Keep the worker while its turn starts.");
+  claude.beforeStart = undefined;
+  claude.replaceForNextTurn = () => Effect.succeed(true);
+  const runSibling = async (phase: string) => {
+    const sibling = await runCauseEffect(service.startTask({ agentId, text: `quick worker while ${phase}`, runtime }));
+    await waitFor("the second worker", () => {
+      const chat = service.readTask(agentId, sibling.id);
+      return !chat.activeTurnId && chat.messages.some((m) => m.text === "Done.");
+    });
+    assert.ok(claude.running, `A sibling start must keep the ${phase} provider.`);
+  };
+  try {
+    await runSibling("starting");
+  } finally {
+    start.resolve();
+  }
+  await waitFor(
+    "the Claude worker",
+    () => existsSync(join(root, "worker-ready")) && service.readTask(agentId, worker.id).activeTurnId,
+  );
+  await sweep(11);
+  assert.ok(claude.running, "Keep Claude while the same agent runs Codex and Claude.");
+  await runSibling("active");
+  writeFileSync(join(root, "finish-worker"), "");
+  await waitFor("the worker result", () => {
+    const chat = service.readTask(agentId, worker.id);
+    return !chat.activeTurnId && chat.messages.some((m) => m.text === "Worker finished.");
+  });
+  await sweep(2);
+  assert.ok(!claude.running, "Release idle Claude while Codex still works.");
+  await runCauseEffect(service.interrupt(agentId, mainTurn));
+  await waitFor(
+    "the original Codex process to answer",
+    () => mailbox.getDelivery(main.id)?.delivery.status === "interrupted",
+  );
+  return { main: "codex", worker: "claude", elapsedMinutes: elapsed / 60_000 };
+}
+
 try {
-  await runCauseEffect(service.initialize());
+  await check("idle cleanup protects starting and running workers on another provider", checkWorkerCleanup);
+  await restart();
   const create = (name: string) =>
     runCauseEffect(
       service.createAgent({
