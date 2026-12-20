@@ -313,7 +313,9 @@
     pointer-events: none;
   }
 
-  .agent-sessions-row:is(:hover, :has(:focus-visible)) .agent-sessions-trail:has(.agent-sessions-actions) .agent-sessions-time,
+  .agent-sessions-row:is(:hover, :has(:focus-visible))
+    .agent-sessions-trail:has(.agent-sessions-actions)
+    .agent-sessions-time,
   .agent-sessions-trail:has([aria-expanded="true"]) .agent-sessions-time {
     display: none;
   }
@@ -321,11 +323,6 @@
   .agent-sessions-open.ui-button:hover,
   :is(.agent-sessions-footer-link, .agent-sessions-all).ui-button:hover:not(:disabled) {
     background: var(--openbot-hover);
-  }
-
-  /* The chevron of Settled shows only while the label is under the pointer. */
-  .agent-sessions-settled-toggle.ui-button:hover .agent-sessions-chevron {
-    opacity: 1;
   }
 }
 
@@ -375,10 +372,6 @@
   text-transform: inherit;
 }
 
-.agent-sessions-settled-toggle.ui-button:focus-visible .agent-sessions-chevron {
-  opacity: 1;
-}
-
 .agent-sessions-settled-toggle .agent-sessions-chevron {
   align-self: center;
   opacity: 0;
@@ -386,6 +379,17 @@
 
 .agent-sessions-settled-toggle[aria-expanded="true"] .agent-sessions-chevron {
   transform: rotate(90deg);
+}
+
+/* The chevron of Settled shows only while the label is under the pointer or has keyboard focus. */
+.agent-sessions-settled-toggle.ui-button:focus-visible .agent-sessions-chevron {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-sessions-settled-toggle.ui-button:hover .agent-sessions-chevron {
+    opacity: 1;
+  }
 }
 
 /* The state of a chat after its title. A chat at rest has no mark and takes no room. */
