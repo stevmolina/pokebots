@@ -7556,7 +7556,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.threadHasTrackedBackgroundWork(agent.id, threadId) ||
           workingParents.has(threadId) ||
           unfinishedPlan;
-        const completedAt = times ? Math.max(time(times.replyAt), time(times.replyEndedAt)) : 0;
+        // Only output that the person reads counts: a quiet routine answer or an exchange between agents
+        // after the read neither keeps the chat unread nor wakes it.
+        const completedAt = times ? Math.max(time(times.shownReplyAt), time(times.shownReplyEndedAt)) : 0;
         const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, threadId)
           ? "needs-user"
           : busy
@@ -7565,17 +7567,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? "limited"
               : times?.replyStatus === "failed"
                 ? "failed"
-                : // A person's message after the last reply is not answered yet, also when no turn started.
-                  times?.replyStatus === "completed" && !times.userLast
-                  ? "completed"
-                  : "other";
+                : times?.replyStatus === "interrupted"
+                  ? "interrupted"
+                  : // A person's message after the last reply is not answered yet, also when no turn started.
+                    times?.replyStatus === "completed" && !times.userLast
+                    ? "completed"
+                    : "other";
         if (times)
           facts.push({
             agentId: agent.id,
             threadId: "main",
             storageThreadId: threadId,
             status,
-            activityAt: Math.max(time(times.lastAt), completedAt),
+            activityAt: Math.max(time(times.userAt), time(times.outputAt), completedAt),
             completedAt: status === "completed" ? completedAt : null,
             userAt: time(times.userAt),
           });
@@ -7598,10 +7602,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? "limited"
               : task.outcome === "failed"
                 ? "failed"
-                : task.outcome === "completed" && !times?.userLast
-                  ? "completed"
-                  : "other";
+                : task.outcome === "interrupted"
+                  ? "interrupted"
+                  : task.outcome === "completed" && !times?.userLast
+                    ? "completed"
+                    : "other";
         const updatedAt = time(task.updatedAt);
+        // A worker that the agent started again, for a chat that failed or was interrupted.
+        const replacedAt =
+          status === "failed" || status === "interrupted" ? this.#tasks.settlementReplacement(task) : null;
         facts.push({
           agentId: agent.id,
           threadId: task.id,
@@ -7610,6 +7619,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           activityAt: updatedAt,
           completedAt: status === "completed" ? updatedAt : null,
           userAt: Math.max(time(times?.userAt), ...task.queuedMessages.map((message) => time(message.createdAt))),
+          replacedAt: replacedAt === null ? null : time(replacedAt),
         });
       }
     }

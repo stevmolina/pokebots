@@ -3,7 +3,10 @@
 // that completed and that the member read settles after 30 idle minutes, for that member only; unread,
 // running, failed, pinned, snoozed and reopened chats stay; a merged pull request settles at once; new
 // work wakes a chat; a stale settle cannot hide newer work; the states survive a restart; two devices of
-// one member get each change; simultaneous changes both land; and a seed keeps the earlier states.
+// one member get each change; simultaneous changes both land; and a seed keeps the earlier states. Chats
+// that ended settle too: an interrupted chat that a newer worker took over settles at once, a read one
+// settles after 24 idle hours unless a linked pull request is open, and quiet output after the read (a
+// quiet routine answer) does not keep the main chat open or wake it.
 // Run: bun scripts/thread-settlement-e2e.ts. Report: .openbot-build/thread-settlement-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -15,6 +18,7 @@ import {
   decideThreadSettlement,
   isAgentTasksSnapshot,
   isThreadSettlementSnapshot,
+  THREAD_SETTLE_ENDED_MS,
   THREAD_SETTLE_IDLE_MS,
   type ThreadSettlementSnapshot,
   type ThreadSettlementState,
@@ -831,6 +835,110 @@ try {
     workDuringPullRequestLookup: "stays open",
     runningTurnWakesAtTheSameTime: true,
     unansweredMainMessage: mainFact?.status ?? "missing",
+  };
+
+  // 13. Chats that ended. Real data from 2026-12-20: interrupted workers, and main chats with a quiet
+  // routine answer after the read, stayed open for days.
+  const factOf = (threadId: string) =>
+    agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === threadId);
+  const interrupt = async (taskId: string, tag: string, extra = "") => {
+    await send(taskId, `HOLD ${tag}${extra}`);
+    await waitFor(`thread ${tag} turn started`, async () =>
+      (await list()).find(({ id }) => id === taskId)?.activeTurnId ? true : undefined,
+    );
+    await call(AGENT_TASKS_ROUTES.stop, 200, ownerToken, { agentId: agent.id, taskId });
+    await waitFor(`thread ${tag} interrupted`, async () =>
+      factOf(taskId)?.status === "interrupted" ? true : undefined,
+    );
+  };
+  /** Adds a message of the agent's own kind to a thread, as the host writes it. */
+  const persistMessage = (threadId: string | null, message: Record<string, string>) => {
+    const conversation = database.readConversation(agent.id, threadId);
+    const last = conversation.messages.at(-1);
+    conversation.messages.push({
+      id: message.id ?? `message-${conversation.messages.length}`,
+      author: message.author === "agent" ? "agent" : "assistant",
+      text: message.text ?? "",
+      itemType: message.itemType,
+      createdAt: new Date(Math.max(Date.now(), last ? Date.parse(last.createdAt) + 1 : 0)).toISOString(),
+      status: "completed",
+    });
+    database.persistConversation(conversation, "conversation.snapshot-updated");
+  };
+
+  // An interrupted worker whose parent started a new worker that names it settles at once, read or not.
+  const cut = seedThread("cut by a restart");
+  await interrupt(cut, "CUT");
+  const cutThreadId = threads.task(cut)?.threadId ?? null;
+  assert.ok(cutThreadId);
+  await sweepAt(Date.now() + MINUTE);
+  assert.equal(stateOf(await read(), cut), undefined, "An interrupted chat that nobody took over stays.");
+  const resumed = seedThread("resumed");
+  persistMessage(threads.task(resumed)?.threadId ?? null, {
+    author: "agent",
+    itemType: "agent-exchange",
+    text: `Continue the work of the interrupted thread ${cutThreadId}.`,
+  });
+  assert.ok(factOf(cut)?.replacedAt, "The host sees the newer worker that names the chat.");
+  await sweepAt(Date.now() + MINUTE);
+  assert.equal(stateOf(await read(), cut)?.settledBy, "idle", "The interrupted chat that a worker took over settles.");
+  await sweepAt(clock + MINUTE);
+  assert.equal(stateOf(await read(), cut)?.settledBy, "idle", "Its interrupted status does not wake it again.");
+
+  // A read interrupted chat settles after 24 hours with no new work. An open linked pull request keeps it.
+  const stopped = seedThread("stopped and read");
+  await interrupt(stopped, "STOPPED");
+  const stoppedReadAt = await markRead(stopped);
+  pullRequests.set(21, { state: "open", merged: false, merged_at: null });
+  const stoppedOpen = seedThread("stopped with an open pull request");
+  await interrupt(stoppedOpen, "STOPPED-OPEN", ` ${link(21)}`);
+  await markRead(stoppedOpen);
+  await sweepAt(stoppedReadAt + THREAD_SETTLE_ENDED_MS - MINUTE);
+  assert.equal(stateOf(await read(), stopped), undefined, "23 hours and 59 minutes after the read it stays.");
+  await sweepAt(Math.max(Date.now(), stoppedReadAt) + THREAD_SETTLE_ENDED_MS + MINUTE);
+  const ended = await read();
+  assert.equal(stateOf(ended, stopped)?.settledBy, "idle", "24 hours after the read the interrupted chat settles.");
+  assert.equal(stateOf(ended, stoppedOpen), undefined, "An open linked pull request keeps the interrupted chat.");
+
+  // Quiet output after the read: the main chat settles, and the next quiet answer does not wake it.
+  const mainReplies = () =>
+    database
+      .readConversation(agent.id, mainThreadId)
+      .messages.filter((message) => message.author === "assistant" && message.status === "completed");
+  const repliesBefore = mainReplies().length;
+  await call(TEAM_API_ROUTES.agent.messages(agent.id), 202, ownerToken, { text: "RUN MAIN-QUIET" });
+  const quietReply = await waitFor("the main reply before the quiet answer", async () => {
+    const replies = mainReplies();
+    return replies.length > repliesBefore ? replies.at(-1) : undefined;
+  });
+  await waitFor("the main turn ends again", async () => (factOf("main")?.status === "completed" ? true : undefined));
+  await call(TEAM_API_ROUTES.agent.conversationRead(agent.id), 200, ownerToken, { throughMessageId: quietReply.id });
+  const quietReadAt = Date.now();
+  await Bun.sleep(5);
+  persistMessage(mainThreadId, { itemType: "routine_quiet_answer", text: "Nothing new." });
+  const quietFact = factOf("main");
+  assert.equal(quietFact?.status, "completed", "The quiet answer completed.");
+  assert.ok((quietFact?.activityAt ?? Infinity) <= quietReadAt, "The quiet answer is not new activity.");
+  await sweepAt(quietReadAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  const quietSettle = stateOf(await read(), "main");
+  assert.equal(quietSettle?.settledBy, "idle", "A quiet answer after the read does not keep the main chat open.");
+  await Bun.sleep(5);
+  persistMessage(mainThreadId, { itemType: "routine_quiet_answer", text: "Still nothing new." });
+  await sweepAt(clock + MINUTE);
+  assert.equal(
+    stateOf(await read(), "main")?.settledAt,
+    quietSettle?.settledAt,
+    "A later quiet answer does not wake it.",
+  );
+  report.checks.endedChats = {
+    interruptedNotTakenOver: "stays",
+    interruptedTakenOver: "settles at once",
+    interruptedStaysSettled: true,
+    interruptedReadPlus23h59: "stays",
+    interruptedReadPlus24h: "idle",
+    interruptedWithOpenPullRequest: "stays",
+    mainQuietAnswerAfterRead: "idle",
+    mainLaterQuietAnswer: "stays settled",
   };
 
   for (const device of [phone, laptopAgain, memberDevice]) device.socket.close();

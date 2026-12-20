@@ -54,8 +54,15 @@ function sameFacts(left: SettlementFacts, right: SettlementFacts): boolean {
     left.status === right.status &&
     left.activityAt === right.activityAt &&
     left.completedAt === right.completedAt &&
-    left.userAt === right.userAt
+    left.userAt === right.userAt &&
+    (left.replacedAt ?? null) === (right.replacedAt ?? null)
   );
+}
+
+/** What the linked pull requests of a chat say: the merge, and whether one is open or not known. */
+interface PullRequestCheck {
+  merge: ThreadSettlementMerge | null;
+  open: boolean;
 }
 
 /**
@@ -179,16 +186,18 @@ export class ThreadSettlementService {
     const known = latest(facts);
     const keys = options.store.keys();
     options.beginPullRequestSweep?.();
-    const merges = new Map<string, ThreadSettlementMerge | null>();
+    const merges = new Map<string, PullRequestCheck>();
     let nextDue: number | null = null;
     const now = at ?? this.#now();
     // Decisions that need a pull request check, read before the write permit.
     const plans: { key: string; fact: SettlementFacts; read: ThreadSettlementRead | null }[] = [];
     for (const fact of facts) {
       const reads = this.#reads(fact);
+      // A chat that a newer worker took over settles for each person, also one who never opened it.
+      const replaced = fact.replacedAt != null && (fact.status === "failed" || fact.status === "interrupted");
       const people = new Set([
         ...reads.keys(),
-        ...keys.filter((key) => options.store.state(key, fact.agentId, fact.threadId)),
+        ...(replaced ? keys : keys.filter((key) => options.store.state(key, fact.agentId, fact.threadId))),
       ]);
       for (const key of people) plans.push({ key, fact, read: reads.get(key) ?? null });
     }
@@ -222,13 +231,15 @@ export class ThreadSettlementService {
           reads = held.get(plan.key) ?? null;
         }
         const state = read(plan.key, fact.agentId, fact.threadId);
+        const check = merges.get(threadSettlementKey(fact.agentId, fact.threadId));
         const decision = decideThreadSettlement({
           now,
           facts: fact,
           state,
           read: reads,
           legacyPinned: fact.threadId === "main" && options.legacyPinned?.(plan.key, fact.agentId),
-          merge: merges.get(threadSettlementKey(fact.agentId, fact.threadId)) ?? null,
+          merge: check?.merge ?? null,
+          pullRequestOpen: check?.open,
         });
         if (decision.kind === "change") {
           writes.push({ key: plan.key, agentId: fact.agentId, threadId: fact.threadId, next: decision.next });
@@ -252,10 +263,13 @@ export class ThreadSettlementService {
     return { changed: changed.size, nextDue };
   });
 
-  /** The read of each person of a chat, by key. Only a completed chat can settle by itself, so only its marks are read. */
+  /**
+   * The read of each person of a chat, by key. Only a chat whose last turn ended can settle by itself,
+   * so only its marks are read.
+   */
   #reads(fact: SettlementFacts): Map<string, ThreadSettlementRead> {
     const reads = new Map<string, ThreadSettlementRead>();
-    if (fact.status !== "completed") return reads;
+    if (fact.status !== "completed" && fact.status !== "failed" && fact.status !== "interrupted") return reads;
     for (const mark of this.#options.readMarks(fact.storageThreadId)) {
       const key = this.#options.keyForReader(mark.memberId);
       if (key === null) continue;
@@ -268,21 +282,26 @@ export class ThreadSettlementService {
     return reads;
   }
 
-  /** Whether every pull request that the chat links is done and one merged, with the latest merge. */
-  #merge(fact: SettlementFacts): Effect.Effect<ThreadSettlementMerge | null> {
+  /**
+   * The pull requests that the chat links: the latest merge when every one is done and one merged, and
+   * whether one is open or not known now. A chat that links too many is a review or a list: no rule
+   * reads them.
+   */
+  #merge(fact: SettlementFacts): Effect.Effect<PullRequestCheck> {
+    const none: PullRequestCheck = { merge: null, open: false };
     const { pullRequests, pullRequestDetails } = this.#options;
-    if (!pullRequests || !pullRequestDetails) return Effect.succeed(null);
+    if (!pullRequests || !pullRequestDetails) return Effect.succeed(none);
     return Effect.gen(function* () {
       const refs = pullRequests(fact.storageThreadId, fact.activityAt);
-      if (!refs || refs.length === 0) return null;
+      if (!refs || refs.length === 0) return none;
       let mergedAt: number | null = null;
       for (const ref of refs) {
         const details = yield* pullRequestDetails(ref);
         if (details.state === "merged" && details.mergedAt !== null)
           mergedAt = Math.max(mergedAt ?? 0, details.mergedAt);
-        else if (details.state !== "closed") return null;
+        else if (details.state !== "closed") return { merge: null, open: true };
       }
-      return mergedAt === null ? null : { mergedAt };
+      return { merge: mergedAt === null ? null : { mergedAt }, open: false };
     });
   }
 

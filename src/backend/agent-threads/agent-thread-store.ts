@@ -11,6 +11,7 @@ import {
   parseConversationPlanText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
+import { UNREAD_FILTER } from "../conversation-read-store";
 import { ORDER_KEY_DESC } from "../database/conversation-queries";
 import { deleteAggregateHistory, deleteThreadAttachments } from "../database/database-core";
 import {
@@ -290,14 +291,18 @@ export class AgentThreadStore {
 
   /**
    * The times of a thread that the automatic settle reads: the latest message of a person, the latest
-   * message, and the status and end of the latest reply of the agent. Null for a thread with no message.
+   * message, the status of the latest reply of the agent, and the time and end of the latest output that
+   * counts as unread. Null for a thread with no message.
    */
   settlementTimes(threadId: string): {
     userAt: string | null;
     lastAt: string;
     replyStatus: string | null;
-    replyAt: string | null;
-    replyEndedAt: string | null;
+    /** The latest message that counts as unread, of any author but a person. */
+    outputAt: string | null;
+    /** The start and end of the latest reply of the agent that counts as unread. */
+    shownReplyAt: string | null;
+    shownReplyEndedAt: string | null;
     /** The latest message is a person's: the agent has not answered it yet. */
     userLast: boolean;
   } | null {
@@ -307,30 +312,56 @@ export class AgentThreadStore {
         `SELECT
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND author = 'user') AS user_at,
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1) AS last_at,
+           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND ${UNREAD_FILTER}) AS output_at,
            reply.status AS reply_status,
-           reply.created_at AS reply_at,
-           json_extract(reply.message_json, '$.trace.endedAt') AS reply_ended_at,
+           shown.created_at AS shown_at,
+           json_extract(shown.message_json, '$.trace.endedAt') AS shown_ended_at,
            (SELECT author FROM projection_thread_messages WHERE thread_id = ?1
             ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS last_author
          FROM (SELECT 1) LEFT JOIN (
-           SELECT status, created_at, message_json FROM projection_thread_messages
+           SELECT status FROM projection_thread_messages
            WHERE thread_id = ?1 AND author IN ('assistant', 'agent')
            ORDER BY created_at DESC, ordinal DESC LIMIT 1
-         ) AS reply`,
+         ) AS reply LEFT JOIN (
+           SELECT created_at, message_json FROM projection_thread_messages
+           WHERE thread_id = ?1 AND author IN ('assistant', 'agent') AND ${UNREAD_FILTER}
+           ORDER BY created_at DESC, ordinal DESC LIMIT 1
+         ) AS shown`,
       ).get(threadId),
     );
     if (!row) return null;
     const lastAt = optionalStringColumn(row, "last_at");
     if (!lastAt) return null;
-    const endedAt = row.reply_ended_at;
+    const endedAt = row.shown_ended_at;
     return {
       userAt: optionalStringColumn(row, "user_at"),
       lastAt,
       replyStatus: optionalStringColumn(row, "reply_status"),
-      replyAt: optionalStringColumn(row, "reply_at"),
-      replyEndedAt: isString(endedAt) ? endedAt : null,
+      outputAt: optionalStringColumn(row, "output_at"),
+      shownReplyAt: optionalStringColumn(row, "shown_at"),
+      shownReplyEndedAt: isString(endedAt) ? endedAt : null,
       userLast: row.last_author === "user",
     };
+  }
+
+  /**
+   * When a newer chat that the agent started took over the work of this thread: the first message of
+   * another agent in it that names this thread, at or after `since`. A parent agent names the chat that
+   * ended when it starts a worker to continue its work. Null when no chat did.
+   */
+  replacementTime(agentId: string, threadId: string, taskId: string, since: string): string | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        `SELECT MIN(message.created_at) AS replaced_at
+         FROM projection_agent_threads AS other
+         JOIN projection_thread_messages AS message ON message.thread_id = other.thread_id
+         WHERE other.agent_id = ?1 AND other.origin = 'agent' AND other.thread_id != ?2
+           AND other.created_at >= ?4 AND message.author = 'agent' AND message.created_at >= ?4
+           AND (instr(message.message_json, ?2) > 0 OR instr(message.message_json, ?3) > 0)`,
+      ).get(agentId, threadId, taskId, since),
+    );
+    return row ? optionalStringColumn(row, "replaced_at") : null;
   }
 
   /** Whether the latest turn with assistant output left an unfinished plan. */
