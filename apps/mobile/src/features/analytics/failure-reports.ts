@@ -86,6 +86,23 @@ export function reportMobileNotification(
     );
 }
 
+const recentAlerts = new Set<string>();
+
+/** Only combine plain notices. An alert with actions or dismissal options must always reach its caller. */
+function repeatedAlert(
+  severity: "error" | "warning",
+  operation: FailureProperties["operation"],
+  [title, message, buttons, options]: Parameters<typeof Alert.alert>,
+  reference?: string | null,
+): boolean {
+  if (buttons?.length || options) return false;
+  const key = JSON.stringify([severity, operation, title, message, reference]);
+  if (recentAlerts.has(key)) return true;
+  recentAlerts.add(key);
+  setTimeout(() => recentAlerts.delete(key), 15_000);
+  return false;
+}
+
 /**
  * Classify the original failure before the native alert receives its display text. When the failure
  * has a code, the alert shows the code under the message and adds a button that copies it.
@@ -95,8 +112,9 @@ export function showFailureAlert(
   operation: FailureProperties["operation"],
   ...args: Parameters<typeof Alert.alert>
 ): void {
-  reportMobileNotification(error, operation, "alert");
   const reference = errorReference(error);
+  if (repeatedAlert("error", operation, args, reference)) return;
+  reportMobileNotification(error, operation, "alert");
   if (!reference) {
     Alert.alert(...args);
     return;
@@ -125,6 +143,7 @@ export function showWarningAlert(
   operation: FailureProperties["operation"],
   ...args: Parameters<typeof Alert.alert>
 ): void {
+  if (repeatedAlert("warning", operation, args)) return;
   reportMobileNotification(undefined, operation, "alert", { severity: "warning", source: "system" });
   Alert.alert(...args);
 }

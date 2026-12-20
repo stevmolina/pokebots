@@ -242,6 +242,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({
           align="center"
           className="w-full text-text-secondary"
           numberOfLines={1}
+          weight={hero ? "semibold" : undefined}
           style={hero ? [previewType.heroLabel, { color: calmColors.title, marginTop: 2 }] : typeScale.small}
         >
           {agent.name}
@@ -282,7 +283,7 @@ export function PinnedChatItem({ children, wide = false }: PropsWithChildren<{ w
       entering={PINNED_ENTER}
       exiting={PINNED_EXIT}
       layout={PINNED_ITEM_LAYOUT}
-      style={{ width: wide ? "40%" : `${100 / PINNED_COLUMNS}%`, alignItems: "center" }}
+      style={{ width: wide ? "75%" : `${100 / PINNED_COLUMNS}%`, alignItems: "center" }}
     >
       {place ? (
         <AgentListRowReveal index={place.index} reveal={place.reveal} style={TILE_REVEAL_STYLE}>

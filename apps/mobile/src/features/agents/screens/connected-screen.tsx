@@ -1013,7 +1013,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [renderRow, homeCard, cardBackground, serverId, cardServer, listReveal.finished],
   );
   const listRef = useRef<FlatList>(null);
-  // The floating "N unread" pill of the calm look, which jumps to the next unread chat out of view.
+  // The "N unread" header pill of the calm look, which jumps to the next unread chat out of view.
   const calmUnread = useCalmUnread({ items, collapsedRowIds, unreadAgentIds, listRef });
   /** The scroll of the list while a drag scrolls it. The user cannot scroll during a drag. */
   const dragScroll = useRef({ offset: 0, content: 0, viewport: 0 });
@@ -1132,6 +1132,19 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     const order = MOBILE_CHAT_ORDERS.find((candidate) => event === `sort:${candidate}`);
     if (order) changeChatOrder(order);
   };
+  // The unread shortcut follows one server's list. A connection message always takes priority.
+  const showUnread = calm && !allMachines && searchShows && !search.open && !updateHeader.expanded && !statusShows;
+  const machineTitle =
+    calm && isIOS && headerActions && !search.open && !statusShows ? (
+      <Typography
+        numberOfLines={1}
+        style={{ fontSize: 17, lineHeight: 22, fontWeight: "600", color: iconColor, textAlign: "center" }}
+      >
+        {allMachines ? t("mobile.agent.machines.all") : activeServer.name}
+      </Typography>
+    ) : null;
+  const homeTitle = showUnread ? <CalmUnreadPill unread={calmUnread}>{machineTitle}</CalmUnreadPill> : machineTitle;
+
   // The bar buttons that the screen draws: the Android header of the screen, and the bar of the pane.
   // In the pane, the status takes the room that the buttons leave: the pane can be 320 pt wide.
   const headerLeading = (
@@ -1143,7 +1156,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       >
         <PanelLeft color={iconColor} size={22} strokeWidth={2} style={MIRROR_IN_RTL} />
       </HeaderIconButton>
-      <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} fill={pane} />
+      {(pane || isAndroid) && showUnread ? (
+        <CalmUnreadPill unread={calmUnread} />
+      ) : (
+        <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} fill={pane} />
+      )}
     </View>
   );
   const headerTrailing = (
@@ -1474,21 +1491,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           </LargeTitleBar>
         )}
 
-        {/* The calm look names the open machine, or All machines, in the middle of the bar. */}
-        {calm && isIOS && headerActions && !pane && !search.open && !statusShows ? (
-          <View
-            pointerEvents="none"
-            style={{ position: "absolute", top: insets.top, left: 72, right: 72, height: 54, justifyContent: "center" }}
-          >
-            <Typography
-              numberOfLines={1}
-              style={{ fontSize: 17, lineHeight: 22, fontWeight: "600", color: iconColor, textAlign: "center" }}
-            >
-              {allMachines ? t("mobile.agent.machines.all") : activeServer.name}
-            </Typography>
-          </View>
-        ) : null}
-
         {/* The results lie over the bar's edge, so its blur cannot soften them; they have their own. */}
         {searchShows ? <HomeSearchResults search={search} barHeight={searchBarOffset} /> : null}
 
@@ -1499,10 +1501,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             sideInset={calm ? previewSize.bottomBarInset : undefined}
             shortPlaceholder={calm}
           />
-        ) : null}
-        {/* The pill follows the list of one server, which All machines does not draw. */}
-        {calm && !allMachines && searchShows && !search.open && !updateHeader.expanded ? (
-          <CalmUnreadPill unread={calmUnread} />
         ) : null}
 
         {onboardingReady ? (
@@ -1539,6 +1537,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               headerShown: !onboarding.active,
               headerLeft: isAndroid && headerActions && !search.open ? () => headerLeading : undefined,
               headerRight: isAndroid && headerActions && !search.open ? () => headerTrailing : undefined,
+              headerTitle: isIOS && homeTitle ? () => homeTitle : undefined,
               headerTintColor: foreground,
               headerTransparent: true,
               scrollEdgeEffects: { top: "hidden" },
@@ -1568,7 +1567,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               ) : (
                 <Stack.Toolbar.Button icon="sidebar.leading" hidden={search.open} onPress={openDrawer} />
               )}
-              <Stack.Toolbar.View hidesSharedBackground hidden={search.open}>
+              <Stack.Toolbar.View hidesSharedBackground hidden={search.open || !statusShows}>
                 <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} />
               </Stack.Toolbar.View>
             </Stack.Toolbar>
