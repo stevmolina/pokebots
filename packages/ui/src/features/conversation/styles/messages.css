@@ -2197,9 +2197,13 @@ button.chat-action-target:active,
   }
 }
 
-/* A failed send, beside the time under the bubble. A send in flight leaves it empty. */
+/*
+ * The status of a message the host has not stored yet: one short line under the bubble, beside the
+ * time. A send in flight leaves it empty. A wait reads muted; only a failure takes the danger colour.
+ */
 .pending-send-status {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -2211,8 +2215,13 @@ button.chat-action-target:active,
 
 .pending-send-label {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+}
+
+.pending-send-status[data-tone="danger"] .pending-send-label {
   color: var(--openbot-danger-text);
 }
 
@@ -2227,6 +2236,7 @@ button.chat-action-target:active,
 }
 
 .pending-send-error {
+  min-width: 0;
   color: var(--openbot-text-muted);
   overflow-wrap: anywhere;
 }
@@ -2234,6 +2244,40 @@ button.chat-action-target:active,
 .pending-send-error::before {
   content: "·";
   margin-inline-end: var(--openbot-space-1);
+}
+
+.pending-send-action {
+  color: var(--openbot-text-secondary);
+}
+
+/* What the status line keeps out of the way: the full reason and the code to copy for support. */
+.pending-send-details {
+  display: grid;
+  max-width: min(320px, calc(100vw - 2 * var(--openbot-space-4)));
+  gap: var(--openbot-space-1);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.pending-send-details-text {
+  color: var(--openbot-text-secondary);
+}
+
+.pending-send-details .ui-error-reference {
+  margin-top: 0;
+}
+
+/*
+ * A status that shows puts the reader's action row under the bubble, at its end, so the line reads
+ * with the message it belongs to and never pushes above it.
+ */
+.message-entry-user.message-entry-actions-beside
+  .message-shell
+  > .message-action-row:has(.pending-send-status:not([data-view="none"])) {
+  order: 1;
+  flex-basis: 100%;
+  justify-content: flex-end;
 }
 
 /*

@@ -78,12 +78,13 @@ import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
 import { createComposerActions } from "./stores/composer-actions";
 import { conversationOwnerId, createComposerStore, currentConversationTarget } from "./stores/composer-store";
+import { createLostSendMatches } from "./stores/lost-send-matches";
 import { createMcpServersStore } from "./stores/mcp-servers-store";
 import { createMessageActions } from "./stores/message-actions";
 import { createMessagePinsStore } from "./stores/message-pins-store";
 import { createPanelsStore, isSidePanelMode } from "./stores/panels-store";
 import { pendingSendMessage } from "./stores/pending-send-message";
-import { PENDING_SEND_ID_PREFIX, type PendingSend } from "./stores/pending-send-store";
+import { PENDING_SEND_ID_PREFIX, type PendingSend, pendingSendHeld } from "./stores/pending-send-store";
 import { createQueueStore } from "./stores/queue-store";
 import { createReplyJumpStore } from "./stores/reply-jump-store";
 import { createScrollStore } from "./stores/scroll-store";
@@ -927,6 +928,15 @@ export function createConversationViewScope(props: ConversationProps) {
     messageId?.startsWith(PENDING_SEND_ID_PREFIX)
       ? currentPendingSends().find((send) => `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}` === messageId)
       : undefined;
+  /** Whether a waiting send stands behind a failed or offline send of the chat. */
+  const pendingSendIsHeld = (send: PendingSend) => pendingSendHeld(currentPendingSends(), send);
+  // A send whose answer was lost and that the chat shows after all: the host stored it.
+  const lostSendMatches = createLostSendMatches({
+    sends: currentPendingSends,
+    hostMessages: () => props.messages,
+    queuedDeliveries: presentedQueueDeliveries,
+    own: channel ? (message) => channel.ownMessage(message) : undefined,
+  });
   // The host id of each sent message, to the key of the row its pending copy drew. The row keeps
   // that key after the send settles, so it stays mounted while the host's message replaces it.
   // A key goes to one message only: when a channel guess took the wrong message and the send's own
@@ -947,9 +957,10 @@ export function createConversationViewScope(props: ConversationProps) {
       target: currentTarget(),
       sent: currentPendingSends().some((send) => send.state === "sent"),
       drawnIds: drawnHostIds(),
+      lost: lostSendMatches(),
     }),
-    ({ target, sent, drawnIds }) => {
-      if (target && sent) pendingSends.settle(target, drawnIds);
+    ({ target, sent, drawnIds, lost }) => {
+      if (target && (sent || lost.size > 0)) pendingSends.settle(target, drawnIds, undefined, lost);
     },
   );
   const scroll = createScrollStore({
@@ -3095,6 +3106,7 @@ export function createConversationViewScope(props: ConversationProps) {
     channel,
     pendingSends,
     pendingSendFor,
+    pendingSendIsHeld,
     retryPendingSend,
     editPendingSend,
     dismissPendingSend,

@@ -1,14 +1,14 @@
-import { uniqueAttachmentName } from "@pokebots/contracts/attachment-files";
-import { rewriteAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import type { QueueDelivery } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { AgentThreadPendingSends } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import { createEffect, createMemo } from "solid-js";
-import { pendingSendMessage } from "./pending-send-message";
+import { createLostSendMatches } from "./lost-send-matches";
+import { pendingSendMessage, sendMatchesStored } from "./pending-send-message";
 import {
   PENDING_SEND_ID_PREFIX,
   type PendingSend,
   type PendingSendStore,
+  pendingSendHeld,
   pendingSendRetrySafe,
 } from "./pending-send-store";
 
@@ -23,36 +23,6 @@ export interface ThreadPendingViewOptions {
   onRetry: (key: string, clientMessageId: string) => void;
   onEdit: (key: string, clientMessageId: string) => void;
   onDismiss: (key: string, clientMessageId: string) => void;
-}
-
-/** Ignore the new file ids the host assigns when it saves a draft. */
-function storedTextKey(value: string, names?: ReadonlyMap<string, string>): string {
-  return rewriteAttachmentReferences(value, (reference) => ({
-    attachmentId: "stored",
-    name: names?.get(reference.attachmentId) ?? reference.name,
-  })).trim();
-}
-
-/** Joined servers return no first message id. Match the text and files as the host saved them. */
-function sendMatchesStored(
-  send: PendingSend,
-  body: string,
-  attachments: readonly { name: string }[] | undefined,
-): boolean {
-  const actual = attachments?.map((file) => file.name).sort();
-  const files = send.draft.attachments;
-  if (actual && actual.length !== files.length) return false;
-  const stored = storedTextKey(body);
-  const matches = (names: string[], byId?: ReadonlyMap<string, string>) =>
-    storedTextKey(send.text, byId) === stored &&
-    (!actual || names.sort().every((name, index) => name === actual[index]));
-
-  // A queue can still show the draft names. A transfer renames repeats, including inline references.
-  if (matches(files.map((file) => file.name))) return true;
-  if (files.length < 2) return false;
-  const used = new Set<string>();
-  const byId = new Map(files.map((file) => [file.id, uniqueAttachmentName(file.name, used)]));
-  return matches([...byId.values()], byId);
 }
 
 /**
@@ -185,6 +155,13 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
     return { key, map: new Map([...base, ...added]) };
   });
 
+  // A send whose answer was lost and that the thread shows after all: the host stored it.
+  const lostSendMatches = createLostSendMatches({
+    sends: currentSends,
+    hostMessages: options.hostMessages,
+    queuedDeliveries: options.queuedDeliveries,
+  });
+
   // Settle any sent pending rows once the host message is drawn in the transcript or queue.
   createEffect(
     () => ({
@@ -192,9 +169,10 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
       sent: currentSends().some((send) => send.state === "sent"),
       drawn: drawnHostIds(),
       matchedClientIds: new Set(contentMatchedHostIds().keys()),
+      lost: lostSendMatches(),
     }),
-    ({ key, sent, drawn, matchedClientIds }) => {
-      if (key && sent) options.pendingSends.settle(key, drawn, matchedClientIds);
+    ({ key, sent, drawn, matchedClientIds, lost }) => {
+      if (key && (sent || lost.size > 0)) options.pendingSends.settle(key, drawn, matchedClientIds, lost);
     },
   );
 
@@ -213,6 +191,8 @@ export function createThreadPendingView(options: ThreadPendingViewOptions) {
         errorReference: send.errorReference,
         retrySafe: pendingSendRetrySafe(send),
         deliveryUnconfirmed: send.deliveryUnconfirmed,
+        check: send.check,
+        held: pendingSendHeld(currentSends(), send),
         clientMessageId: send.clientMessageId,
       };
     },

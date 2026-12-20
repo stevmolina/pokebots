@@ -3,7 +3,7 @@
 // stores each `clientMessageId` once, as the real host route does, and a link that can drop.
 // No app, server or network is started.
 //
-// Run: bun scripts/offline-send-e2e.ts
+// Run: bun --conditions=browser scripts/offline-send-e2e.ts (the chat matcher needs Solid's reactive build).
 // Writes .openbot-build/offline-send-e2e/report.json and exits non-zero on a failure.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 // The store reads `window.setTimeout`.
 Object.assign(globalThis, { window: globalThis });
 
-const { flush } = await import("solid-js");
+const { createRoot, createSignal, flush } = await import("solid-js");
 // The store imports renderer types that this Node project cannot compile, so it loads by a computed
 // path and this script names the part of it that it uses.
 interface StoreTarget {
@@ -26,14 +26,45 @@ interface Store {
     input: { draft: { text: string; attachments: never[]; replyToMessageId: null }; text: string; retrySafe: boolean },
     deliver: Delivery,
   ): void;
-  list(target: StoreTarget): readonly { text: string; state: string; clientMessageId: string; error: string | null }[];
+  list(target: StoreTarget): readonly PendingRow[];
   remove(target: StoreTarget, clientMessageId: string, forEdit?: boolean): { text: string } | undefined;
+  retry(target: StoreTarget, clientMessageId: string): void;
+  settle(
+    target: StoreTarget,
+    drawnIds: ReadonlySet<string>,
+    matched?: ReadonlySet<string>,
+    lost?: ReadonlySet<string>,
+  ): void;
   syncServers(servers: readonly { id: string; ready: boolean; retrySafe?: boolean }[]): void;
   unsentTexts(): Record<string, string[]>;
 }
+interface PendingRow {
+  text: string;
+  state: string;
+  clientMessageId: string;
+  error: string | null;
+  deliveryUnconfirmed: boolean;
+  check: string | null;
+}
+interface ChatMessage {
+  id: string;
+  author: "you" | "agent";
+  body: string;
+  time: string;
+  createdAt: string;
+}
 const storePath = "../src/renderer/src/features/conversation/stores/pending-send-store";
-const storeModule: { createPendingSendStore: () => Store } = await import(storePath);
+const storeModule: { createPendingSendStore: (options?: { checkGraceMs?: number }) => Store } = await import(storePath);
 const createPendingSendStore = storeModule.createPendingSendStore;
+// The view's matcher: it finds a lost send in the chat by its text, as the desktop and the web client do.
+const matcherPath = "../src/renderer/src/features/conversation/stores/lost-send-matches";
+const matcherModule: {
+  createLostSendMatches: (options: {
+    sends: () => readonly PendingRow[];
+    hostMessages: () => readonly ChatMessage[];
+    queuedDeliveries: () => readonly never[];
+  }) => () => ReadonlySet<string>;
+} = await import(matcherPath);
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/offline-send-e2e");
 type Detail = Record<string, string | readonly string[]>;
@@ -317,6 +348,100 @@ await scenario("the text of an offline message stays with the composer drafts (k
   await tick();
   const texts = Object.values(store.unsentTexts()).flat();
   assert.deepEqual(texts, ["keep me"]);
+});
+
+/**
+ * The chat on screen: the host transcript, the store's rows, and the view's matcher. `load` draws the
+ * transcript the host has, as the chat does after a reconnect.
+ */
+function chatView(store: Store, target: StoreTarget, host: ReturnType<typeof fakeHost>) {
+  const [messages, setMessages] = createSignal<readonly ChatMessage[]>([]);
+  const lost = createRoot(() =>
+    matcherModule.createLostSendMatches({
+      sends: () => store.list(target),
+      hostMessages: messages,
+      queuedDeliveries: () => [],
+    }),
+  );
+  return {
+    load() {
+      setMessages(
+        [...host.stored.entries()].map(([id, body], index) => ({
+          id: `msg-${index + 1}-${id.slice(0, 4)}`,
+          author: "you",
+          body,
+          time: "now",
+          createdAt: new Date().toISOString(),
+        })),
+      );
+      flush();
+    },
+    /** What the view's settle effect does on each change. */
+    settle() {
+      flush();
+      store.settle(target, new Set(), undefined, lost());
+    },
+  };
+}
+const row = (store: Store, target: StoreTarget, index = 0) => store.list(target)[index];
+
+await scenario(
+  "lost answer, host cannot drop repeats: the chat shows it, so the row clears by itself",
+  async (detail) => {
+    const store = createPendingSendStore({ checkGraceMs: 0 });
+    const a = fakeHost("A");
+    const target = { serverId: "A", agentId: "agent" };
+    const view = chatView(store, target, a);
+    store.syncServers([{ id: "A", ready: true }]);
+    a.loseReply = true;
+    send(store, "A", "agent", "would this be useful for me?", a, false);
+    send(store, "A", "agent", "and?", a, false);
+    await tick();
+    store.syncServers([{ id: "A", ready: false }]);
+    await tick();
+    detail.whileAway = store.list(target).map((item) => `${item.text}:${item.state}:${item.check}`);
+    assert.equal(row(store, target)?.check, "reconnecting", "waits for the server, without asking the user");
+    assert.equal(row(store, target, 1)?.state, "waiting", "the message behind waits");
+    // Retry does nothing while the app still checks: it never sends twice by itself or early.
+    store.retry(target, row(store, target)?.clientMessageId ?? "");
+    a.up = true;
+    store.syncServers([{ id: "A", ready: true }]);
+    view.load();
+    view.settle();
+    await tick();
+    detail.afterReconnect = states(store, "A", "agent");
+    detail.stored = [...a.stored.values()];
+    assert.deepEqual(states(store, "A", "agent"), ["and?:sent"], "the stored message is drawn, the next one went out");
+    assert.deepEqual([...a.stored.values()], ["would this be useful for me?", "and?"]);
+    assert.equal(a.calls.length, 2, "the lost message was not sent again");
+  },
+);
+
+await scenario("lost answer not in the chat: Not delivered, and Send again sends it once", async (detail) => {
+  const store = createPendingSendStore({ checkGraceMs: 0 });
+  const a = fakeHost("A");
+  const target = { serverId: "A", agentId: "agent" };
+  const view = chatView(store, target, a);
+  store.syncServers([{ id: "A", ready: true }]);
+  // The link drops before the host stores the message.
+  a.reject({ error: "The connection to the server was lost.", reference: "http/503/remote_disconnected" });
+  send(store, "A", "agent", "never arrived", a, false);
+  await tick();
+  assert.equal(row(store, target)?.deliveryUnconfirmed, true);
+  view.load();
+  view.settle();
+  await new Promise((done) => setTimeout(done, 0));
+  await tick();
+  detail.afterCheck = store.list(target).map((item) => `${item.text}:${item.state}:${item.check}`);
+  assert.equal(row(store, target)?.state, "failed");
+  assert.equal(row(store, target)?.check, null, "the check ended: Not delivered");
+  assert.equal(a.calls.length, 1, "nothing went out by itself");
+  store.retry(target, row(store, target)?.clientMessageId ?? "");
+  await tick();
+  detail.afterSendAgain = states(store, "A", "agent");
+  assert.deepEqual(states(store, "A", "agent"), ["never arrived:sent"]);
+  assert.equal(a.stored.size, 1);
+  assert.equal(a.calls.length, 2);
 });
 
 mkdirSync(OUT, { recursive: true });
