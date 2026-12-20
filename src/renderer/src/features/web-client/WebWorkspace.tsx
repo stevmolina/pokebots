@@ -304,6 +304,7 @@ import { type CreationPreference, resolveCreationModel } from "../agents/agent-c
 import { agentErrorDetails, claimErrorToast, createRetryNotices, readableAgentError } from "../agents/agent-error-text";
 import { agentTakeoverTabIds } from "../agents/agent-thread-attention";
 import { withHostAccountUsage, withHostProfileAccount } from "../agents/host-provider-accounts";
+import { showMcpFailureToast } from "../agents/mcp-failure-toast";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
 import type { ServerBrowserProfilesOptions } from "../browser/ServerBrowserProfilesPanel";
 import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-store";
@@ -2603,19 +2604,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         return;
       }
       const description = readableAgentError(event.message);
-      if (!claimErrorToast(description)) return;
-      // As on desktop: an MCP server that a provider could not use is not a failure of the server,
-      // and the button opens the Marketplace, which holds the MCP servers, for a user who can manage them.
+      // As on desktop: an MCP server that a provider could not use is not a failure of the server.
+      // Several servers share one warning, whose button opens the Marketplace for a user who can manage them.
       if (event.code === "mcp_server_not_started") {
-        toast.error(t("agent.error.mcpNotStarted"), {
-          ...{ description },
-          ...(serverCanManageMcp(server())
-            ? { action: { label: t("agent.error.openMarketplace"), onClick: openMarketplace } }
-            : {}),
+        showMcpFailureToast({
+          text: description,
+          openMarketplace: serverCanManageMcp(server()) ? openMarketplace : undefined,
           report: { operation: "provider", source: "provider", cause_code: classifyFailure(event.message) },
         });
         return;
       }
+      if (!claimErrorToast(description)) return;
       toast.error(t("webClient.error.hostReported"), {
         ...{ description },
         report: { operation: "other", source: "system", cause_code: "unknown" },

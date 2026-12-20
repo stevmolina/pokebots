@@ -63,6 +63,7 @@ import {
 } from "./agent-runtime-snapshot";
 import { useAgents } from "./agents-context";
 import { agentsPort } from "./agents-port";
+import { showMcpFailureToast } from "./mcp-failure-toast";
 
 /**
  * The one subscriber to `agent.onEvent`, and the only place a single event is
@@ -544,26 +545,24 @@ export function AgentEventBridge() {
         // No agent to attach it to - a provider that fails to start is the common case - so this
         // one stays global. The message is already redacted in the main process.
         const toastKey = readableAgentError(event.message);
-        if (claimErrorToast(toastKey)) {
-          // An MCP server that a provider was not given or could not use is not the provider failing,
-          // and calling it a provider error sends the user to the wrong settings page. The button
-          // opens the Marketplace, which holds the MCP servers, and shows only to a user who can
-          // manage them.
-          const { t } = currentText();
-          const mcp = event.code === "mcp_server_not_started";
-          toast.error(mcp ? t("agent.error.mcpNotStarted") : providerErrorTitle(event.code), {
-            ...{ description: toastKey },
-            ...(mcp && serverCanManageMcp(activeServer())
-              ? {
-                  action: {
-                    label: t("agent.error.openMarketplace"),
-                    onClick: () => setSkillsMarketplaceOpen(true),
-                  },
-                }
-              : {}),
-            report: { operation: "provider", source: "provider", cause_code: classifyFailure(event.message) },
+        const report = {
+          operation: "provider",
+          source: "provider",
+          cause_code: classifyFailure(event.message),
+        } as const;
+        // An MCP server that a provider was not given or could not use is not the provider failing,
+        // and calling it a provider error sends the user to the wrong settings page. Several servers
+        // share one warning, whose button opens the Marketplace for a user who can manage them.
+        if (event.code === "mcp_server_not_started") {
+          showMcpFailureToast({
+            text: toastKey,
+            openMarketplace: serverCanManageMcp(activeServer()) ? () => setSkillsMarketplaceOpen(true) : undefined,
+            report,
           });
+          return;
         }
+        if (claimErrorToast(toastKey))
+          toast.error(providerErrorTitle(event.code), { ...{ description: toastKey }, report });
       }
     }
   }
