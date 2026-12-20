@@ -29,7 +29,7 @@
 //       note (#8779). The session that ran the request gets the note only (check 1).
 //  10. A restart while a continuation waits completes the request with no new turn.
 // Not checked: a message sent in the short gap before a continuation starts. The drain starts the
-// continuation at once, and a hidden agent refuses new messages. Check 7 covers the same rule.
+// continuation at once. Check 7 covers the same rule.
 // No provider, account or network is used. `bun run test:plan-continuation`.
 // Writes .openbot-build/plan-continuation-e2e/report.json.
 import assert from "node:assert/strict";
@@ -151,7 +151,9 @@ const answer = (message) => {
         scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
       }
       const script = (scripts.get(params.threadId) || []).shift() || { steps: [] };
-      log({ method: "turn", threadId: params.threadId, turnId, note, text });
+      // The side thread's title can arrive during the next check. It is not a conversation turn.
+      if (!text.startsWith("Write a concise 3 to 6 word title"))
+        log({ method: "turn", threadId: params.threadId, turnId, note, text });
       const turn = { threadId: params.threadId, turnId, script, calls: [...(script.calls || [])] };
       return callNext(turn);
     }
@@ -260,6 +262,7 @@ async function check(name: string, run: () => Promise<unknown>) {
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
+let holdNewTurns = false;
 function openService() {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -269,6 +272,7 @@ function openService() {
     mailbox,
     browser,
     preferredProvider: "codex",
+    hostTurnLimits: { turnLimit: () => (holdNewTurns ? 0 : "unlimited"), agentTaskLimit: () => 2 },
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   });
   const events: AgentEvent[] = [];
@@ -523,6 +527,7 @@ try {
       "Should I continue with the deploy?",
       "Should I continue with the rest of the deploy?",
       "I'll now wait for your approval.",
+      "I'll wait for CI and your approval.",
       "Next, I would restart the production service.",
       "The fix is in. Let me know if you need anything else.",
       "I'll implement it after your confirmation.",
@@ -758,6 +763,18 @@ try {
     return { turns: leadTurns.length };
   });
 
+  await check("a promise to wait for CI without a wake-up gets one check", async () => {
+    const agent = await createAgent("Checks");
+    const mark = loggedTurns().length;
+    const waiting: FakeTurn = { steps: [], answer: "The PR is open. I'll wait for CI to pass." };
+    const id = await send(agent.id, `Follow CI. ${plan(waiting, waiting, waiting)}`);
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.equal(turns.length, 2);
+    assert.ok(turns[1]?.text.includes("Check the existing CI run"));
+    return { turns: turns.length };
+  });
+
   await check("a request with no plan continues at most 2 times for a next step", async () => {
     const agent = await createAgent("Repeater");
     const mark = loggedTurns().length;
@@ -839,7 +856,7 @@ try {
           ["Ship", "pending"],
         ],
         calls: [{ tool: "await_event", arguments: { note: "Wait for the build.", routineId: routine.id } }],
-        answer: "I wait for the build.",
+        answer: "I'm waiting for CI.",
       })}`,
     );
     assert.equal(await settled(id), "completed");
@@ -1027,6 +1044,7 @@ try {
 
   await check("a restart while a continuation waits completes the request with no new turn", async () => {
     const agent = await createAgent("Restart");
+    const release = join(root, "restart-first-turn");
     const mark = loggedTurns().length;
     const id = await send(
       agent.id,
@@ -1036,7 +1054,7 @@ try {
             ["Scan", "completed"],
             ["Index", "pending"],
           ],
-          delayMs: 1_500,
+          holdUntil: release,
         },
         {
           steps: [
@@ -1047,8 +1065,9 @@ try {
       )}`,
     );
     await waitFor("the first turn", () => turnsSince(mark).length === 1);
-    // A hidden agent finishes its turn, and its queue waits: the continuation waits too.
-    await runCauseEffect(current.service.setAgentHidden({ agentId: agent.id, hidden: true }));
+    // Simulate a full host. Hiding an agent only changes its visibility.
+    holdNewTurns = true;
+    await writeFile(release, "");
     await waitFor("the continuation to wait", () => continuationLines(agent.id).length === 1);
     assert.equal(
       current.mailbox.getDelivery(id)?.planContinuation?.queued,
@@ -1057,10 +1076,10 @@ try {
     );
     await runCauseEffect(current.service.stop());
     current.database.close();
+    holdNewTurns = false;
     current = openService();
     await runCauseEffect(current.service.initialize());
     const since = current.events.length;
-    await runCauseEffect(current.service.setAgentHidden({ agentId: agent.id, hidden: false }));
     assert.equal(await settled(id), "completed", "The request completes.");
     assert.equal(turnsSince(mark).length, 1, "No continuation turn runs after the restart.");
     assert.equal(

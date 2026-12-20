@@ -1296,7 +1296,8 @@ export class DrainScheduler {
         );
       };
 
-      for (const { delivery: item, senderTaskId } of batch) {
+      for (const { delivery: item, senderTaskId, agentTaskResult } of batch) {
+        if (agentTaskResult) continue;
         if (snapshot.messages.some((message) => message.id === item.id)) continue;
         snapshot.messages.push({
           id: item.id,
@@ -1340,7 +1341,11 @@ export class DrainScheduler {
               "turn/start",
               () => {
                 requireLaunchNotStopped();
-                if (context.agentTaskRequest && !this.#hooks.mayRunAgentTask(context))
+                if (
+                  batch.some(
+                    (item) => (item.agentTaskRequest || item.agentTaskResult) && !this.#hooks.mayRunAgentTask(item),
+                  )
+                )
                   throw new Error(sourceText("error.team.agentNotFound"));
                 const currentAgent = agentForThread(
                   this.#store.database,
