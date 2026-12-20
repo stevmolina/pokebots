@@ -213,7 +213,7 @@ const NARROW_BOTTOM = "calc(env(safe-area-inset-bottom, 0px) + 84px)";
 /** A phone shows few toasts at a time, so they never fill the screen. */
 const NARROW_VISIBLE_TOASTS = 2;
 type ToastOffset = ToasterProps["offset"];
-function narrowOffset(offset: ToastOffset): ToastOffset {
+function narrowOffset(offset: ToastOffset): NonNullable<ToastOffset> {
   if (offset === undefined) return { bottom: NARROW_BOTTOM };
   if (typeof offset === "object") return { bottom: NARROW_BOTTOM, ...offset };
   return offset;
@@ -290,8 +290,7 @@ export function Toaster(props: ToasterProps): JSX.Element {
         class={cx("ui-toaster", (props.closeButton ?? true) && "ui-toaster-closeable", props.class)}
         theme={props.theme ?? documentColorScheme()}
         position={position()}
-        offset={narrow() ? narrowOffset(props.offset) : props.offset}
-        mobileOffset={narrow() ? narrowOffset(props.mobileOffset) : props.mobileOffset}
+        {...(narrow() ? { offset: narrowOffset(props.offset), mobileOffset: narrowOffset(props.mobileOffset) } : {})}
         // A toast past the visible count stays hidden even when hover expands the stack, so an update
         // offer would wait behind another. Six providers can offer an update at once on a computer.
         visibleToasts={visibleToasts()}
