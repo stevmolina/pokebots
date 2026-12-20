@@ -428,6 +428,10 @@ export interface AgentThreadPendingSends {
         errorReference: string | null;
         retrySafe: boolean;
         deliveryUnconfirmed?: boolean;
+        /** How far the app is in finding out whether an unconfirmed message arrived. */
+        check?: "reconnecting" | "checking" | null;
+        /** A waiting message stands behind one that failed or waits for its server. */
+        held?: boolean;
         clientMessageId: string;
       }
     | undefined;
@@ -821,6 +825,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       return (
         <PendingSendStatus
           state={pendingStatus.state}
+          held={pendingStatus.held}
+          deliveryUnconfirmed={pendingStatus.deliveryUnconfirmed}
+          check={pendingStatus.check}
           serverName={pending.serverName}
           error={pendingStatus.error}
           errorReference={pendingStatus.errorReference}

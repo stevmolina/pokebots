@@ -202,6 +202,7 @@ export function ConversationTimeline() {
     openQuote,
     openTaggedReference,
     pendingSendFor,
+    pendingSendIsHeld,
     presentedQueueDeliveries,
     providerUpdateRequired,
     previewAttachment,
@@ -1748,6 +1749,12 @@ export function ConversationTimeline() {
                                 <Show when={pending()}>
                                   <PendingSendStatus
                                     state={pendingState()}
+                                    held={(() => {
+                                      const send = pendingSend();
+                                      return send ? pendingSendIsHeld(send) : false;
+                                    })()}
+                                    deliveryUnconfirmed={pendingSend()?.deliveryUnconfirmed ?? false}
+                                    check={pendingSend()?.check ?? null}
                                     serverName={props.server?.name}
                                     updateRequired={Boolean(providerUpdateRequired())}
                                     error={pendingSend()?.error ?? null}

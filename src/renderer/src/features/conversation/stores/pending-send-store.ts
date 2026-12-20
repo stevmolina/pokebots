@@ -34,6 +34,13 @@ export interface PendingSend {
   retrySafe: boolean;
   /** The host may have stored this message without answering. */
   deliveryUnconfirmed: boolean;
+  /**
+   * How far the app is in finding out whether a `deliveryUnconfirmed` failure arrived, so the user
+   * does not have to look. `reconnecting` waits for the server. `checking` gives the chat a moment to
+   * load after the reconnect: a row that the chat then shows is dropped. Null: the check ended and the
+   * chat does not show the message, or the row needs no check.
+   */
+  check: "reconnecting" | "checking" | null;
   /** What the user said, for a voice message: a local draft that Retry sends again and Dismiss discards. */
   voiceRecordingDraftId: string | null;
   /**
@@ -90,6 +97,12 @@ const LINK_DROPPED_REFERENCE = "http/503/remote_disconnected";
  */
 const OFFLINE_WATCHDOG_MS = 20_000;
 
+/**
+ * How long the chat may take to load after a reconnect. A lost send that the chat does not show in
+ * this time reads as not delivered.
+ */
+const CHECK_GRACE_MS = 5000;
+
 /** How long a send made while the agent was idle may wait to start before the queue panel shows it. */
 const START_GRACE_MS = 3000;
 
@@ -105,6 +118,19 @@ export function pendingSendRetrySafe(send: PendingSend, now = Date.now()): boole
 }
 
 /**
+ * Whether a waiting send stands behind an earlier send of its chat that failed or waits for its
+ * server, so the user reads it as waiting and not as stuck.
+ */
+export function pendingSendHeld(queue: readonly PendingSend[], send: PendingSend): boolean {
+  if (send.state !== "waiting") return false;
+  for (const item of queue) {
+    if (item.clientMessageId === send.clientMessageId) return false;
+    if (item.state === "failed" || item.state === "offline") return true;
+  }
+  return false;
+}
+
+/**
  * Messages the user sent that the host has not drawn yet, per chat (`composerDraftKey`). They live
  * in memory only: after a reload the host transcript is the truth.
  */
@@ -112,8 +138,11 @@ export function createPendingSendStore(
   options: {
     /** The words and the support reference of a failure that a delivery threw. */
     describeError?: (error: unknown) => { message: string | null; reference: string | null };
+    /** How long the chat may take to load after a reconnect. A test sets 0. */
+    checkGraceMs?: number;
   } = {},
 ) {
+  const checkGraceMs = options.checkGraceMs ?? CHECK_GRACE_MS;
   const describeError =
     options.describeError ??
     ((error: unknown) => ({ message: error instanceof Error ? error.message : null, reference: null }));
@@ -168,6 +197,7 @@ export function createPendingSendStore(
     ) {
       next.retrySafe = false;
       next.state = "failed";
+      startCheck(next);
       publish(key);
       return;
     }
@@ -208,6 +238,7 @@ export function createPendingSendStore(
           next.retrySafe = false;
           next.error = result.error;
           next.errorReference = result.reference ?? null;
+          startCheck(next);
         } else if (waitsForReconnect(next, result.reference ?? null)) {
           next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
           next.error = result.error;
@@ -221,6 +252,7 @@ export function createPendingSendStore(
           next.state = "failed";
           next.error = result.error;
           next.errorReference = result.reference ?? null;
+          startCheck(next);
         }
         publish(currentKey);
         pump(currentKey);
@@ -241,9 +273,32 @@ export function createPendingSendStore(
       const live = locate(send.clientMessageId);
       if (!live || live.send !== send || send.state !== "offline" || !serverReady(send.serverId)) return;
       send.state = "failed";
+      startCheck(send);
       publish(live.key);
       pump(live.key);
     }, OFFLINE_WATCHDOG_MS);
+  }
+
+  /**
+   * Starts to find out whether a failure whose answer was lost arrived. The row waits for the server,
+   * then for the chat to load; the view drops it with `settle` when the chat shows the message.
+   */
+  function startCheck(send: PendingSend): void {
+    if (!send.deliveryUnconfirmed) {
+      send.check = null;
+      return;
+    }
+    if (!serverReady(send.serverId)) {
+      send.check = "reconnecting";
+      return;
+    }
+    send.check = "checking";
+    window.setTimeout(() => {
+      const live = locate(send.clientMessageId);
+      if (!live || live.send !== send || send.check !== "checking" || !serverReady(send.serverId)) return;
+      send.check = null;
+      publish(live.key);
+    }, checkGraceMs);
   }
 
   /**
@@ -262,6 +317,8 @@ export function createPendingSendStore(
             send.state = "failed";
             send.retrySafe = false;
           }
+          // The server is gone, so nothing can check the chat.
+          if (send.serverId === id) send.check = null;
         }
         publish(key);
       }
@@ -271,12 +328,25 @@ export function createPendingSendStore(
       serverReadiness.set(server.id, server.ready);
       if (server.retrySafe !== undefined) serverRetrySafe.set(server.id, server.retrySafe);
       if (server.ready && !was) serverGenerations.set(server.id, (serverGenerations.get(server.id) ?? 0) + 1);
+      if (!server.ready && was)
+        for (const [key, queue] of queues) {
+          let paused = false;
+          for (const send of queue)
+            if (send.serverId === server.id && send.check === "checking") {
+              send.check = "reconnecting";
+              paused = true;
+            }
+          if (paused) publish(key);
+        }
       if (!server.ready || was) continue;
       for (const [key, queue] of queues) {
         let resumed = false;
         for (const send of queue)
           if (send.state === "offline" && send.serverId === server.id) {
             send.state = "waiting";
+            resumed = true;
+          } else if (send.serverId === server.id && send.check === "reconnecting") {
+            startCheck(send);
             resumed = true;
           }
         if (resumed) {
@@ -300,6 +370,7 @@ export function createPendingSendStore(
       serverId: typeof target === "string" ? null : target.serverId,
       ...input,
       deliveryUnconfirmed: false,
+      check: null,
       starting: false,
       late: false,
       clientMessageId: crypto.randomUUID(),
@@ -322,17 +393,27 @@ export function createPendingSendStore(
     pump(key);
   }
 
+  /**
+   * Sends a failed message again on the user's click: Retry, or Send again after a lost answer. Retry
+   * needs a host that drops a repeat, inside its window. A lost answer on any host is sent again only
+   * after the check found no copy in the chat: the click is the user's word that the message did not
+   * arrive. The `clientMessageId` stays, so a host that drops repeats stores it once.
+   */
   function retry(target: PendingSendTarget, clientMessageId: string): void {
     const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
-    if (send?.state !== "failed" || !send.retrySafe) return;
+    if (send?.state !== "failed") return;
     if (!pendingSendRetrySafe(send)) {
-      // The host may have forgotten the id, so the row asks the user to check the chat instead.
+      // The host may have forgotten the id, so a plain failure loses Retry.
       send.retrySafe = false;
-      publish(key);
-      return;
+      if (!send.deliveryUnconfirmed || send.check !== null) {
+        publish(key);
+        return;
+      }
+      send.deliveryUnconfirmed = false;
     }
     send.state = "waiting";
+    send.check = null;
     send.error = null;
     send.errorReference = null;
     publish(key);
@@ -375,24 +456,37 @@ export function createPendingSendStore(
     publish(toKey);
   }
 
-  /** Drops the sent rows whose host message is now drawn, in the transcript or the queue panel. */
+  /**
+   * Drops the sent rows whose host message is now drawn, in the transcript or the queue panel, and
+   * the rows whose answer was lost that the chat shows after all (`lostClientMessageIds`). The sends
+   * behind a dropped failure go on.
+   */
   function settle(
     target: PendingSendTarget,
     drawnIds: ReadonlySet<string>,
     matchedClientMessageIds?: ReadonlySet<string>,
+    lostClientMessageIds?: ReadonlySet<string>,
   ): void {
     const key = pendingSendKey(target);
     const queue = queues.get(key) ?? [];
+    const arrived = (send: PendingSend) =>
+      send.deliveryUnconfirmed &&
+      (send.state === "failed" || send.state === "offline") &&
+      (lostClientMessageIds?.has(send.clientMessageId) ?? false);
     const drawn = (send: PendingSend) =>
-      send.state === "sent" &&
-      ((send.messageId !== null && drawnIds.has(send.messageId)) ||
-        (matchedClientMessageIds?.has(send.clientMessageId) ?? false));
+      (send.state === "sent" &&
+        ((send.messageId !== null && drawnIds.has(send.messageId)) ||
+          (matchedClientMessageIds?.has(send.clientMessageId) ?? false))) ||
+      arrived(send);
     if (!queue.some(drawn)) return;
+    const unblocked = queue.some(arrived);
+    for (const send of queue) if (arrived(send)) deliverers.delete(send.clientMessageId);
     queues.set(
       key,
       queue.filter((send) => !drawn(send)),
     );
     publish(key);
+    if (unblocked) pump(key);
   }
 
   /** The composer text of each send the host has not confirmed, per chat, oldest first. */
