@@ -6,6 +6,7 @@ import { TriangleAlert } from "../../icons";
 import { Progress } from "../../progress";
 import { Spinner } from "../../surface";
 import { useText } from "../../text";
+import { updateWaitState } from "./update-status";
 
 const DISMISS_DELAY_MS = 10_000;
 
@@ -23,6 +24,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
 
   const phase = () => props.status.phase;
   const installing = () => phase() === "installing" || (actionPending() && phase() === "ready");
+  const waiting = () => updateWaitState(props.status) === "waiting";
   const downloading = () => phase() === "downloading";
   const ready = () => phase() === "ready" && !installing();
   const failed = () => Boolean(actionError()) || phase() === "error";
@@ -40,6 +42,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
 
   const title = () => {
     if (failed()) return t("account.menu.updateFailed");
+    if (waiting()) return t("status.update.waitingForWork");
     if (installing()) return t("update.screen.installingTitle");
     if (downloading()) return t("update.screen.downloadingTitle");
     if (ready()) return t("update.screen.readyTitle");
@@ -51,6 +54,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
       const reason = actionError() ?? props.status.message;
       return errorMessage(reason, t("update.required.failed"));
     }
+    if (waiting()) return t("update.scheduled.whenIdle");
     if (installing()) return t("update.screen.installingSubtitle");
     if (downloading()) {
       const pct = progress();
@@ -74,6 +78,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
   );
 
   const primaryLabel = () => {
+    if (waiting()) return t("update.action.waiting");
     if (installing()) return t("update.action.restarting");
     if (ready()) return t("update.action.restart");
     if (downloading()) return t("update.action.downloading");
@@ -115,7 +120,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
         <p
           id="app-update-screen-subtitle"
           class={
-            installing()
+            installing() && !waiting()
               ? "sr-only"
               : failed()
                 ? "app-update-screen__subtitle app-update-screen__subtitle--error"
@@ -168,7 +173,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
             )}
           </Show>
 
-          <Show when={(!installing() || longWait()) && props.onDismiss}>
+          <Show when={(!installing() || waiting() || longWait()) && props.onDismiss}>
             {(dismiss) => (
               <Button
                 variant="ghost"

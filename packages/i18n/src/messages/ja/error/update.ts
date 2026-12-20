@@ -5,6 +5,8 @@ export const messages = {
   "error.update.unsupported": "アップデートはインストール済みのデスクトップ版でご利用いただけます。",
   "error.update.notReady": "インストールできるアップデートがありません。",
   "error.update.restartFailed": "アップデートをインストールするための再起動ができませんでした。",
+  "error.update.restartRequired":
+    "アップデートをインストールするには、再試行するか、作業の完了後に Pokebots を終了してください。",
   "error.update.downloadStalled": "アップデートのダウンロードが応答しなくなりました。もう一度お試しください。",
   "error.update.installFailed":
     "アップデートをインストールできませんでした。Pokebots を終了してから開き直し、もう一度お試しください。",

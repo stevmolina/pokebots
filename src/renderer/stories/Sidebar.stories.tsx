@@ -1144,3 +1144,24 @@ export const UpdatesReady: Story = {
   },
   decorators: Updates.decorators ?? [],
 };
+
+export const UpdatesWaiting: Story = {
+  args: {
+    ...Updates.args,
+    footer: <SidebarUpdates app={{ id: "app", name: "Pokebots for Mac", state: "waiting" }} servers={updateServers} />,
+  },
+  decorators: Updates.decorators ?? [],
+};
+
+export const UpdatesRestartRequired: Story = {
+  args: {
+    ...Updates.args,
+    footer: (
+      <SidebarUpdates
+        app={{ id: "app", name: "Pokebots for Mac", state: "restartRequired", onAction: fn() }}
+        servers={updateServers}
+      />
+    ),
+  },
+  decorators: Updates.decorators ?? [],
+};

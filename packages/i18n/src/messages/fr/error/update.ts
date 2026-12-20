@@ -7,6 +7,8 @@ export const messages = {
     "Les mises à jour sont disponibles dans les versions installées de l’application de bureau.",
   "error.update.notReady": "Une mise à jour n’est pas prête à être installée.",
   "error.update.restartFailed": "Pokebots n’a pas pu redémarrer pour installer la mise à jour.",
+  "error.update.restartRequired":
+    "Réessayez ou quittez Pokebots une fois les tâches terminées pour installer la mise à jour.",
   "error.update.downloadStalled": "Le téléchargement de la mise à jour ne répond plus. Réessayez.",
   "error.update.installFailed": "Impossible d’installer la mise à jour. Quittez puis rouvrez Pokebots, et réessayez.",
   "error.update.jobOff": "Mises à jour désactivées.",

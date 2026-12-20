@@ -6,6 +6,7 @@ export const messages = {
   "error.update.unsupported": "仅已安装的桌面版本支持更新。",
   "error.update.notReady": "更新尚未准备好安装。",
   "error.update.restartFailed": "Pokebots 无法重启以安装更新。",
+  "error.update.restartRequired": "请重试，或在任务完成后退出 Pokebots 以安装更新。",
   "error.update.downloadStalled": "更新下载停止响应，请重试。",
   "error.update.installFailed": "无法安装更新。请退出并重新打开 Pokebots 后重试。",
   "error.update.jobOff": "更新已关闭。",

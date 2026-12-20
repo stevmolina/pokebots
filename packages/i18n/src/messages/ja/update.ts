@@ -8,6 +8,7 @@ export const messages = {
   "update.action.downloading": "ダウンロード中…",
   "update.action.restart": "再起動してアップデート",
   "update.action.restarting": "再起動中…",
+  "update.action.waiting": "待機中…",
   "update.action.retryDownload": "ダウンロードを再試行",
   "update.managedByHost": "ホストが管理しています",
   "update.upToDate": "最新です",

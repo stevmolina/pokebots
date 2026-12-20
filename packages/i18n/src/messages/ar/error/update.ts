@@ -5,6 +5,7 @@ export const messages = {
   "error.update.unsupported": "التحديثات متاحة في إصدارات سطح المكتب المثبّتة.",
   "error.update.notReady": "لا يوجد تحديث جاهز للتثبيت.",
   "error.update.restartFailed": "تعذّر على Pokebots إعادة التشغيل لتثبيت التحديث.",
+  "error.update.restartRequired": "حاول مجددًا أو اخرج من Pokebots عند انتهاء المهام لتثبيت التحديث.",
   "error.update.downloadStalled": "توقف تنزيل التحديث عن الاستجابة. حاول مرة أخرى.",
   "error.update.installFailed": "تعذّر تثبيت التحديث. أغلق Pokebots وأعد فتحه، ثم حاول مرة أخرى.",
   "error.update.jobOff": "التحديثات متوقفة.",

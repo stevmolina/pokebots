@@ -82,11 +82,11 @@ main() {
     if [[ "$apply" == 1 ]]; then
       printf '%s\n' "$staged" >"$state/approved-commit"
     fi
-    if ! ask_app probe "$staged"; then
-      defer_install "$staged"
-      return 0
+    if ask_app probe "$staged"; then
+      install_app "$staged"
+    else
+      defer_install "$staged" "$?"
     fi
-    install_app "$staged"
     return
   fi
 
@@ -290,7 +290,7 @@ take_lock() {
     if [[ -n "$owner" ]] && kill -0 "$owner" 2>/dev/null; then
       return 1
     fi
-    rm -f "$lock/install-request" "$lock/idle"
+    rm -f "$lock/install-request" "$lock/idle" "$lock/busy"
     echo $$ >"$lock/pid"
   fi
   staging_dir=""
@@ -351,29 +351,52 @@ app_pids() {
 
 # The app polls the lock every three seconds. It checks live work again before it quits,
 # even if the first probe passed. An older app cannot answer, so wait for a normal exit.
+# Return 1 only for a busy reply to this request and 2 for an unconfirmed state.
 ask_app() {
   local action="$1" commit="$2" pid token limit=12 current i
-  pid="$(app_pids)" || return 1
+  pid="$(app_pids)" || return 2
   [[ -n "$pid" ]] || return 0
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 2
   token="$$ $pid $commit"
   [[ "$action" == quit ]] && limit=60
-  printf '%s %s\n' "$action" "$token" >"$state/lock/install-request" || return 1
+  # Both checks share a token. Never use the first reply for the second check.
+  rm -f "$state/lock/busy" "$state/lock/idle" || return 2
+  printf '%s %s\n' "$action" "$token" >"$state/lock/install-request" || return 2
   for ((i=0; i<limit; i++)); do
     sleep 1
-    current="$(app_pids)" || return 1
+    current="$(app_pids)" || return 2
     [[ -n "$current" ]] || return 0
-    [[ "$current" == "$pid" ]] || return 1
+    [[ "$current" == "$pid" ]] || return 2
+    if [[ "$(cat "$state/lock/busy" 2>/dev/null || true)" == "$token" ]]; then
+      return 1
+    fi
     if [[ "$action" == probe && "$(cat "$state/lock/idle" 2>/dev/null || true)" == "$token" ]]; then
+      rm -f "$state/lock/install-request" || return 2
       return 0
     fi
   done
-  return 1
+  return 2
 }
 
 defer_install() {
-  say "The app is busy or did not confirm readiness. Keeping the approved build for the next check."
-  write_status waiting "$1" "Waiting for the app to finish its work or exit."
+  local commit="$1" reply="$2" installed source reason
+  rm -f "$state/lock/install-request"
+  if [[ "$reply" == 1 ]]; then
+    say "The app has work in progress. Keeping the approved build."
+    write_status waiting "$commit" "Waiting for work to finish."
+    return 0
+  fi
+
+  # The recorded commit is a diagnostic hint only. It never authorizes a restart.
+  reason="The app did not confirm that it can restart."
+  installed="$(cat "$state/installed-commit" 2>/dev/null || true)"
+  if [[ "$installed" =~ ^[0-9a-f]{40}$ ]] &&
+     source="$(git -C "$worktree" show "$installed:src/main/pokebots-update-job.ts" 2>/dev/null)" &&
+     [[ "$source" != *install-request* ]]; then
+    reason="The installed app predates restart checks."
+  fi
+  say "$reason Keeping the approved build for the next check."
+  write_status restart_required "$commit" "$reason After work finishes, quit normally. The next check installs the approved build."
 }
 
 # Copy a bundle to a non-.app staging path and verify it before moving it into place, so macOS
@@ -433,10 +456,10 @@ install_app() {
     return 1
   fi
 
-  if ! ask_app quit "$commit"; then
-    defer_install "$commit"
+  ask_app quit "$commit" || {
+    defer_install "$commit" "$?"
     return 0
-  fi
+  }
   # Clear the offer only after exit. A deferred run keeps the same approval.
   rm -f "$state/staged-commit" "$state/approved-commit"
   write_status installing "$commit" "Installing $(describe "$commit")."
@@ -557,9 +580,11 @@ refresh_own_copy_from_main() {
 }
 
 write_status() {
-  local status="$1" commit="$2" message="$3"
-  printf '{"status":"%s","commit":"%s","message":"%s","at":"%s"}\n' \
-    "$status" "$commit" "${message//\"/\'}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$state/status.json"
+  local status="$1" commit="$2" message="$3" busy=false
+  # Older jobs also wrote "waiting" after silence. Only a confirmed busy reply allows a fast retry.
+  if [[ "$status" == waiting ]]; then busy=true; fi
+  printf '{"status":"%s","commit":"%s","message":"%s","at":"%s","busy":%s}\n' \
+    "$status" "$commit" "${message//\"/\'}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$busy" >"$state/status.json"
 }
 
 # Steven asked for no update alerts, so a result goes only to the log and the status file.

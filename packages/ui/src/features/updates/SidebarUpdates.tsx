@@ -10,6 +10,8 @@ import { useText } from "../../text";
  * - `preparing`: the update downloads or builds; no action.
  * - `ready`: a checked build waits; the action restarts to install it.
  * - `installing`: the restart or the server update runs; no action.
+ * - `waiting`: the approved install waits for work to finish.
+ * - `restartRequired`: the app did not answer the installer. Retry checks the same build.
  * - `failed`: the last try failed; the action tries again.
  * - `retrying`: the last try failed on the network and tries again on its own; the action tries now.
  * - `updating`: a server updates; the action shows its progress.
@@ -20,6 +22,8 @@ export type SidebarUpdateState =
   | "preparing"
   | "ready"
   | "installing"
+  | "waiting"
+  | "restartRequired"
   | "failed"
   | "retrying"
   | "updating"
@@ -46,6 +50,8 @@ const STATUS_KEY = {
   preparing: "sidebar.updates.status.preparing",
   ready: "sidebar.updates.status.ready",
   installing: "sidebar.updates.status.installing",
+  waiting: "status.update.waitingForWork",
+  restartRequired: "error.update.restartRequired",
   failed: "sidebar.updates.status.failed",
   retrying: "sidebar.updates.status.retrying",
   updating: "sidebar.updates.status.updating",
@@ -56,6 +62,7 @@ const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   available: "sidebar.updates.action.update",
   ready: "sidebar.updates.action.restart",
   failed: "sidebar.updates.action.retry",
+  restartRequired: "sidebar.updates.action.retry",
   retrying: "sidebar.updates.action.retry",
   updating: "sidebar.updates.action.show",
 };

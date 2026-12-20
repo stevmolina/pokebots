@@ -5,6 +5,7 @@ export const messages = defineMessages("error.update", {
   "error.update.unsupported": "Updates are available in installed desktop builds.",
   "error.update.notReady": "An update is not ready to install.",
   "error.update.restartFailed": "Pokebots could not restart to install the update.",
+  "error.update.restartRequired": "Try again, or quit Pokebots when work finishes to install the update.",
   "error.update.downloadStalled": "The update download stopped responding. Try again.",
   "error.update.installFailed": "Could not install the update. Quit and reopen Pokebots, then try again.",
   "error.update.jobOff": "Updates are off.",

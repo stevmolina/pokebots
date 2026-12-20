@@ -8,6 +8,7 @@ export const messages = {
   "update.action.downloading": "Güncelleme indiriliyor…",
   "update.action.restart": "Yeniden başlat ve güncelle",
   "update.action.restarting": "Yeniden başlatılıyor…",
+  "update.action.waiting": "Bekleniyor…",
   "update.action.retryDownload": "İndirmeyi tekrar dene",
   "update.managedByHost": "Ana makine tarafından yönetiliyor",
   "update.upToDate": "Güncel",

@@ -12,6 +12,7 @@
 //   5. A run that finds "building" from a dead run says so and starts again.
 //   6. The app's job reader shows "Updates are off" for an unloaded or silent job, and its Retry
 //      loads the job again.
+//   7. A silent app needs a normal exit. A busy app starts one retry when work finishes.
 //
 // The temporary job runs a fake build that uses the real job script's lock, status and recovery
 // functions. macOS only. `bun scripts/custom-auto-update-race-e2e.ts`.
@@ -173,18 +174,20 @@ async function step(name: string, body: () => Promise<object>): Promise<void> {
   }
 }
 
+function stageApprovedBuild(directory: string, commit: string): void {
+  const contents = join(directory, "repo", "dist-custom", "mac-arm64", "Pokebots.app", "Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  writeFileSync(join(contents, "Info.plist"), "<plist/>");
+  writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(directory, "built-commit"), commit);
+  writeFileSync(join(directory, "staged-commit"), commit);
+  writeFileSync(join(directory, "approved-commit"), commit);
+}
+
 try {
   await step("only an idle app can quit for an approved build", async () => {
     const directory = join(root, "install");
-    const commit = "a".repeat(40);
     const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist });
-    const contents = join(directory, "repo", "dist-custom", "mac-arm64", "Pokebots.app", "Contents");
-    mkdirSync(join(contents, "MacOS"), { recursive: true });
-    writeFileSync(join(contents, "Info.plist"), "<plist/>");
-    writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
-    writeFileSync(join(directory, "built-commit"), commit);
-    writeFileSync(join(directory, "staged-commit"), commit);
-    writeFileSync(join(directory, "approved-commit"), commit);
     // Use the real lock, probes and swap in a temporary folder. The test process stands in
     // for the running app. A marker simulates its exit, and the fake open clears the marker.
     const exited = join(directory, "exited");
@@ -206,9 +209,13 @@ try {
       describe() { echo "test build"; }
       sleep() { /bin/sleep 0.05; }
       take_lock
-      if ask_app probe "$3"; then install_app "$3"; else defer_install "$3"; fi
+      if ask_app probe "$3"; then install_app "$3"; else defer_install "$3" "$?"; fi
     `;
-    for (const mode of ["silent", "busy", "busy after copy", "idle"]) {
+    for (const mode of ["silent", "normal exit", "busy", "busy after copy", "idle"]) {
+      const commit = (mode === "silent" || mode === "normal exit" ? "a" : "b").repeat(40);
+      if (mode === "silent" || mode === "busy") stageApprovedBuild(directory, commit);
+      if (mode === "normal exit") writeFileSync(exited, "");
+      rmSync(copied, { force: true });
       const child = spawn("/bin/bash", ["-c", script, "test", realJobCopy, directory, commit], {
         env: { ...process.env, TEST_PID: String(process.pid) },
       });
@@ -224,15 +231,28 @@ try {
       clearInterval(poll);
       assert.equal(result, 0, mode);
       const status = JSON.parse(readFileSync(join(directory, "status.json"), "utf8"));
-      assert.equal(status.status, mode === "idle" ? "installed" : "waiting", mode);
+      const installed = mode === "idle" || mode === "normal exit";
       assert.equal(quits, mode === "idle" ? 1 : 0, mode);
-      assert.equal(existsSync(copied), mode === "idle" || mode === "busy after copy");
+      assert.equal(existsSync(copied), installed || mode === "busy after copy", mode);
       for (const name of ["staged-commit", "approved-commit"]) {
-        if (mode === "idle") assert.ok(!existsSync(join(directory, name)));
+        if (installed) assert.ok(!existsSync(join(directory, name)));
         else assert.equal(readFileSync(join(directory, name), "utf8"), commit);
       }
+      if (installed) {
+        assert.equal(status.status, "installed", mode);
+        assert.equal(readFileSync(join(directory, "installed-commit"), "utf8").trim(), commit);
+      } else {
+        assert.equal(status.status, mode === "silent" ? "restart_required" : "waiting", mode);
+        const update = job.status("0.0.0");
+        assert.equal(update.phase, mode === "silent" ? "error" : "installing", mode);
+        assert.equal(
+          update.message,
+          sourceText(mode === "silent" ? "error.update.restartRequired" : "status.update.waitingForWork"),
+          mode,
+        );
+      }
     }
-    return { deferred: ["silent", "busy", "busy after copy"], installed: "idle" };
+    return { restartRequired: "silent", deferred: ["busy", "busy after copy"], installed: ["normal exit", "idle"] };
   });
 
   await step("install the temporary job", async () => {
@@ -318,6 +338,93 @@ try {
     assert.match(result.output, /Started one run now/);
     await waitFor("the run", () => runCount() > before && readStatus().status === "ready" && !alive(lockOwner()));
     return { output: result.output.trim().split("\n") };
+  });
+
+  await step("a missed install offers Retry and keeps approval", async () => {
+    const directory = join(root, "stalled");
+    let clock = Date.now();
+    const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, now: () => clock });
+    const commit = "e".repeat(40);
+    stageApprovedBuild(directory, commit);
+    writeFileSync(join(directory, "manual-updates"), "");
+    writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "ready", commit }));
+    assert.equal(job.status("0.0.0").phase, "installing");
+    clock += 3 * 60_000;
+    const stalled = job.status("0.0.0");
+    assert.equal(stalled.phase, "error");
+    assert.equal(stalled.message, sourceText("error.update.restartRequired"));
+    const before = runCount();
+    await job.check();
+    await waitFor("the manual retry", () => runCount() > before && !alive(lockOwner()));
+    assert.equal(readFileSync(join(directory, "approved-commit"), "utf8"), commit);
+    return { stalled: stalled.phase, runsStarted: runCount() - before };
+  });
+
+  await step("an approved update starts one run when work finishes", async () => {
+    // The temporary job writes to state. Keep the app's waiting result unchanged across polls.
+    const directory = join(root, "retry");
+    const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist });
+    const commit = "c".repeat(40);
+    stageApprovedBuild(directory, commit);
+    writeFileSync(join(directory, "manual-updates"), "");
+    const before = runCount();
+    writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "restart_required", commit }));
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      false,
+      "no automatic retry after silence",
+    );
+    writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "waiting", commit }));
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      false,
+      "older jobs also reported waiting after silence",
+    );
+    assert.equal(job.status("0.0.0").phase, "error");
+    writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "waiting", commit, busy: true }));
+    writeFileSync(join(directory, "approved-commit"), "d".repeat(40));
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      false,
+      "another build has approval",
+    );
+    writeFileSync(join(directory, "approved-commit"), commit);
+    assert.equal(
+      job.retryWhenIdle(() => false),
+      false,
+      "work is still active",
+    );
+    assert.equal(
+      job.retryWhenIdle(() => {
+        throw new Error("Readiness unavailable");
+      }),
+      false,
+    );
+    const lock = join(directory, "lock");
+    mkdirSync(lock);
+    writeFileSync(join(lock, "pid"), String(process.pid));
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      false,
+      "the previous run still holds the lock",
+    );
+    rmSync(lock, { recursive: true });
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      true,
+      "the first idle poll starts a run",
+    );
+    assert.equal(
+      job.retryWhenIdle(() => true),
+      false,
+      "the same wait cannot start another run",
+    );
+    await waitFor(
+      "the idle retry",
+      () => runCount() > before && readStatus().status === "ready" && !alive(lockOwner()),
+    );
+    assert.equal(runCount(), before + 1);
+    return { runsStarted: runCount() - before };
   });
 
   await step("a refused bootstrap is tried again", async () => {

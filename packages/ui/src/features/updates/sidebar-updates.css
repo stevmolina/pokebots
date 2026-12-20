@@ -63,6 +63,7 @@
 }
 
 .sidebar-updates-panel {
+  max-width: min(var(--kb-popper-anchor-width, 100vw), calc(100vw - 16px));
   z-index: var(--openbot-layer-popover);
   border-radius: var(--openbot-radius-palette);
   outline: 0;
@@ -168,7 +169,13 @@
   white-space: nowrap;
 }
 
-.sidebar-updates-row:is([data-state="failed"], [data-state="retrying"]) .sidebar-updates-row-status {
+.sidebar-updates-row:is([data-state="waiting"], [data-state="restartRequired"]) .sidebar-updates-row-status {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-updates-row:is([data-state="failed"], [data-state="retrying"], [data-state="restartRequired"])
+  .sidebar-updates-row-status {
   color: var(--openbot-warning-text);
 }
 

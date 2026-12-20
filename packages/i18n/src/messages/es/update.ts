@@ -8,6 +8,7 @@ export const messages = {
   "update.action.downloading": "Descargando actualización…",
   "update.action.restart": "Reiniciar para actualizar",
   "update.action.restarting": "Reiniciando…",
+  "update.action.waiting": "En espera…",
   "update.action.retryDownload": "Reintentar descarga",
   "update.managedByHost": "Gestionado por el host",
   "update.upToDate": "Actualizado",
