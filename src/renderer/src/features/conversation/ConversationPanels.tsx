@@ -350,6 +350,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     // The page has the same list as the sheet, so the sheet closes.
     closeSidePanelPane("settings");
   };
+  // A page for another bot does not come back when its chat opens again.
+  createEffect(
+    () => props.agent?.id,
+    (agentId) => {
+      if (agentId !== untrack(allChatsAgentId)) setAllChatsAgentId(null);
+    },
+  );
   const allChats = () => {
     const agent = props.agent;
     const threads = props.threads;
