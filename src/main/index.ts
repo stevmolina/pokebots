@@ -161,7 +161,7 @@ import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
-import { pokebotsUpdateStatus, usesPokebotsUpdateJob } from "./pokebots-update-job";
+import { pokebotsUpdateStatus, shouldQuitForPokebotsUpdate, usesPokebotsUpdateJob } from "./pokebots-update-job";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { notifyRemoteControlStarted } from "./remote-control-question";
 import { watchRemoteHostDirectory } from "./remote-server-host-directory";
@@ -2035,6 +2035,10 @@ if (!hasSingleInstanceLock) {
         const currentVersion = updater.getStatus().currentVersion;
         let previous = pokebotsUpdateStatus(currentVersion);
         const poll = setInterval(() => {
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(() => built.describeRestartReadiness().safeToRestart)) {
+            app.quit();
+            return;
+          }
           const next = pokebotsUpdateStatus(currentVersion);
           if (
             next.phase === previous.phase &&

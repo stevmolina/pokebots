@@ -149,7 +149,31 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     return check();
   }
 
-  return { status, check, approve };
+  // The job asks before copying the bundle, then asks again just before the swap. Only the
+  // app can check for new turns and initiate its own quit in the same event loop turn.
+  function shouldQuitForInstall(safeToRestart: () => boolean): boolean {
+    const lock = join(stateDirectory, "lock");
+    const request = join(lock, "install-request");
+    if (!existsSync(request)) return false;
+    try {
+      const staged = readCommit("staged-commit");
+      if (!staged || staged !== readCommit("approved-commit")) return false;
+      const owner = readFileSync(join(lock, "pid"), "utf8").trim();
+      if (!/^[1-9]\d*$/u.test(owner)) return false;
+      const token = `${owner} ${process.pid} ${staged}`;
+      const command = readFileSync(request, "utf8").trim();
+      if (command !== `probe ${token}` && command !== `quit ${token}`) return false;
+      process.kill(Number(owner), 0);
+      if (!safeToRestart()) return false;
+      if (command === `quit ${token}`) return true;
+      writeFileSync(join(lock, "idle"), token, { mode: 0o600 });
+    } catch {
+      // The lock or the job can disappear at any time. Never quit on incomplete information.
+    }
+    return false;
+  }
+
+  return { status, check, approve, shouldQuitForInstall };
 }
 
 const pokebotsUpdateJob = createPokebotsUpdateJob({
@@ -166,3 +190,4 @@ export function usesPokebotsUpdateJob(executable: string): boolean {
 export const pokebotsUpdateStatus = pokebotsUpdateJob.status;
 export const checkPokebotsUpdate = pokebotsUpdateJob.check;
 export const approvePokebotsUpdate = pokebotsUpdateJob.approve;
+export const shouldQuitForPokebotsUpdate = pokebotsUpdateJob.shouldQuitForInstall;

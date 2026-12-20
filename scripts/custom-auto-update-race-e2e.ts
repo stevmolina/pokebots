@@ -17,7 +17,7 @@
 // functions. macOS only. `bun scripts/custom-auto-update-race-e2e.ts`.
 // Writes .openbot-build/custom-auto-update-race-e2e/report.json.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
@@ -174,6 +174,59 @@ async function step(name: string, body: () => Promise<object>): Promise<void> {
 }
 
 try {
+  await step("only an idle app can quit for an approved build", async () => {
+    const directory = join(root, "install");
+    const commit = "a".repeat(40);
+    const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist });
+    mkdirSync(join(directory, "repo", "dist-custom", "Test.app"), { recursive: true });
+    writeFileSync(join(directory, "staged-commit"), commit);
+    writeFileSync(join(directory, "approved-commit"), commit);
+    // Use the real lock, probes and swap in a temporary folder. The test process stands in
+    // for the running app. A marker simulates its exit, and the fake open clears the marker.
+    const exited = join(directory, "exited");
+    const copied = join(directory, "copied");
+    const script = `
+      source "$1"
+      state="$2"
+      export HOME="$state"
+      worktree="$state/repo"
+      target="$state/Test.app"
+      legacy_target="$state/Legacy.app"
+      app_pids() { if [[ ! -e "$state/exited" ]]; then echo "$TEST_PID"; fi; }
+      stage_bundle() { mkdir "$2" && touch "$state/copied"; }
+      open() { rm -f "$state/exited"; }
+      describe() { echo "test build"; }
+      sleep() { /bin/sleep 0.05; }
+      take_lock
+      if ask_app probe "$3"; then install_app "$3"; else defer_install "$3"; fi
+    `;
+    for (const mode of ["silent", "busy", "busy after copy", "idle"]) {
+      const child = spawn("/bin/bash", ["-c", script, "test", realJobCopy, directory, commit], {
+        env: { ...process.env, TEST_PID: String(process.pid) },
+      });
+      let quits = 0;
+      const poll = setInterval(() => {
+        if (mode === "silent" || existsSync(exited)) return;
+        if (job.shouldQuitForInstall(() => mode === "idle" || (mode === "busy after copy" && !existsSync(copied)))) {
+          quits += 1;
+          writeFileSync(exited, "");
+        }
+      }, 10);
+      const result = await new Promise((resolve) => child.once("close", resolve));
+      clearInterval(poll);
+      assert.equal(result, 0, mode);
+      const status = JSON.parse(readFileSync(join(directory, "status.json"), "utf8"));
+      assert.equal(status.status, mode === "idle" ? "installed" : "waiting", mode);
+      assert.equal(quits, mode === "idle" ? 1 : 0, mode);
+      assert.equal(existsSync(copied), mode === "idle" || mode === "busy after copy");
+      for (const name of ["staged-commit", "approved-commit"]) {
+        if (mode === "idle") assert.ok(!existsSync(join(directory, name)));
+        else assert.equal(readFileSync(join(directory, name), "utf8"), commit);
+      }
+    }
+    return { deferred: ["silent", "busy", "busy after copy"], installed: "idle" };
+  });
+
   await step("install the temporary job", async () => {
     const result = setup([]);
     assert.equal(result.code, 0, result.output);

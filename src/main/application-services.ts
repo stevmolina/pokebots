@@ -5353,6 +5353,7 @@ export async function createApplicationServices({
       // servers on this computer stop with this process, which installs the update for them too.
       agentWork: [
         ...service.hasActiveWork(),
+        ...(sessionRunnerClient?.hasActiveWork() ? ["session-runner"] : []),
         ...(workflowRuntime.working() ? ["routine-run"] : []),
         ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
       ],

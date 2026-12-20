@@ -245,6 +245,7 @@ try {
   assert.equal(back.status, "completed", back.error ?? "");
   assert.equal(turnLog().find((entry) => entry.tag === "b1")?.cwd, threadFolder);
   pass("the runner can run the session again after it comes back");
+  await waitFor("an open idle session to allow a restart", () => !runner.client.hasActiveWork());
 
   const openInput = {
     session: "concurrent-open",
@@ -275,10 +276,15 @@ try {
   const disconnected = await waitFor("the turn to reach the runner", () =>
     turnLog().find((entry) => entry.tag === "drop"),
   );
+  const beforeDisconnect = runner.out.length;
   runner.flags.connected = false;
   h.host.sessionDisconnected(runner.sessionId);
   runner.client.reconcile();
   await waitFor("the disconnected process to exit", () => !isAlive(disconnected.pid));
+  assert.equal(
+    runner.out.slice(beforeDisconnect).find((message) => message.kind === "exit")?.payload,
+    "This computer is no longer available to run sessions for this server.",
+  );
   assert.equal(runner.flags.enabled, true);
   assert.deepEqual(runner.client.sessions(), []);
   await waitFor("the disconnected turn to end", () => {
@@ -301,6 +307,13 @@ try {
   );
   assert.equal(held.cwd, threadFolder);
   assert.ok(isAlive(held.pid), "The stand-in process runs.");
+  await waitFor("the provider to acknowledge turn/start", () =>
+    runner.client.sessions().every((session) => !session.busy),
+  );
+  assert.ok(h.service.hasActiveWork().includes("agent-turn"));
+  assert.ok(runner.client.hasActiveWork());
+  pass("a quiet side turn blocks updates on both the home and the runner after turn/start returns");
+  const beforeStop = runner.out.length;
   await runCauseEffect(runner.client.stop(SERVER));
   assert.equal(runner.flags.enabled, false, "Stop turns the switch off.");
   const ended = await waitFor("the held turn to end", () => {
@@ -308,6 +321,11 @@ try {
     return status === "failed" || status === "interrupted" || status === "completed" ? status : null;
   });
   assert.notEqual(ended, "completed", "A stopped turn must not complete.");
+  assert.equal(
+    runner.out.slice(beforeStop).find((message) => message.kind === "exit")?.payload,
+    "The user stopped sessions on this computer.",
+  );
+  await waitFor("Stop to release the restart guard", () => !runner.client.hasActiveWork());
   assert.deepEqual(runner.client.sessions(), [], "The runner lists no session after Stop.");
   await waitFor("the stand-in process to exit", () => !isAlive(held.pid));
   assert.ok(processesBefore.size > 0);
@@ -386,6 +404,16 @@ try {
   // The work folder stays under the server id and the session.
   assert.ok(threadFolder.startsWith(join(runner.workRoot, SERVER)));
   pass("work folders are under the server id");
+
+  await Effect.runPromise(h.host.open(RUNNER_ID, openInput));
+  const beforeShutdown = runner.out.length;
+  await runner.client.dispose();
+  assert.equal(
+    runner.out.slice(beforeShutdown).find((message) => message.kind === "exit")?.payload,
+    "The session runner is shutting down.",
+  );
+  assert.equal(runner.flags.enabled, true);
+  pass("shutdown reports its own reason and leaves the switch enabled");
 } catch (cause) {
   error = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
 } finally {

@@ -365,8 +365,10 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
 `OpenBot Custom` before. A launchd job on his Mac updates that app; agents do not.
 
 - The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. It builds and stages
-  app changes for approval. After approval, it waits up to 10 minutes for local agents to finish,
-  quits the app, installs the build, and opens it. It keeps the 3 newest backups in
+  app changes for approval. After approval, the app checks for local work and sessions that run
+  here for joined servers before the copy and before it quits. A busy or silent app keeps the
+  approval for the next check. Older apps must exit normally. The job installs the build, opens
+  it and keeps the 3 newest backups in
   `~/OpenBot/backups/` and restores the previous app if the new app fails to start.
 - The source says "Pokebots"; no build step renames text. `scripts/custom-build-install.sh` sets
   `OPENBOT_BRAND_AUTH_API_URL` and `OPENBOT_BRAND_SIGNAL_URL` for the build, and
