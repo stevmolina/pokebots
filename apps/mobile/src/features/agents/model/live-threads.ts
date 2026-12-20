@@ -1,6 +1,7 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { chatState, taskChatPhase } from "@pokebots/team-client/chat-state";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
-import type { ThreadStatus } from "@/features/workspace/model/thread-status";
+import { settledChat, type ThreadStatus } from "../../workspace/model/thread-status";
 
 /** The live threads that show under an agent row before the "Show N more" pill, as on desktop. */
 const LIVE_THREAD_LIMIT = 3;
@@ -38,14 +39,23 @@ export function liveThreadState(
   unread: number,
   status?: ThreadStatus,
 ): LiveThreadState | null {
-  if (task.state === "closed") return null;
-  if (wait) return { kind: "waiting", reason: wait };
-  if (task.state === "running") return { kind: "working" };
-  if (task.state === "queued") return { kind: "queued" };
-  if ((task.awaitedReplies?.length ?? 0) > 0) return { kind: "awaiting" };
-  if (status === "settled") return null;
-  if (status === "reopened" && !unread) return { kind: "reopened" };
-  return unread > 0 ? { kind: "unread" } : null;
+  const phase = taskChatPhase(task, { waiting: wait !== undefined });
+  const state = chatState({
+    // A chat at a usage limit shows here as queued.
+    phase: phase === "limited" ? "working" : phase,
+    unread: unread > 0,
+    // A failed chat shows here only for its unread replies.
+    endedSeen: true,
+    settled: settledChat(status),
+    closed: task.state === "closed",
+  });
+  if (state === "needsYou") return wait ? { kind: "waiting", reason: wait } : null;
+  if (state === "working") {
+    if (task.state === "running") return { kind: "working" };
+    return { kind: task.state === "queued" ? "queued" : "awaiting" };
+  }
+  if (state === "doneUnread") return { kind: "unread" };
+  return state === "quiet" && status === "reopened" ? { kind: "reopened" } : null;
 }
 
 /**

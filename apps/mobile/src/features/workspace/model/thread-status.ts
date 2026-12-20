@@ -1,4 +1,5 @@
 import { type ThreadSettlementSnapshot, threadSettlementKey } from "@pokebots/contracts/ipc";
+import { chatState } from "@pokebots/team-client/chat-state";
 
 export type ThreadStatus = "settled" | "reopened" | undefined;
 
@@ -18,6 +19,13 @@ export function threadStatusIndex(byServer: Readonly<Record<string, ThreadSettle
     servers.get(serverId)?.get(threadSettlementKey(agentId, threadId));
 }
 
+/** The phone hides the unread output of every settled chat, so each settle counts as one of the user. */
+export function settledChat(status: ThreadStatus): "user" | undefined {
+  return status === "settled" ? "user" : undefined;
+}
+
+/** Whether the list shows the chat as done: the user reopened it, or it has unread output and is not settled. */
 export function inDone(status: ThreadStatus, unread: boolean): boolean {
-  return status === "reopened" || (status !== "settled" && unread);
+  if (status === "reopened") return true;
+  return chatState({ phase: "idle", unread, settled: settledChat(status) }) === "doneUnread";
 }

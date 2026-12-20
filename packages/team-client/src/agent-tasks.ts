@@ -1,5 +1,6 @@
 import { chatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { chatState } from "./chat-state";
 
 /** The closed tasks that a task list shows before "Show all". */
 export const TASKS_CLOSED_SHOWN = 2;
@@ -41,7 +42,12 @@ export function taskSections(
   // On a host where archived and settled are one state (`thread-settlement-archived-v1`), an open task
   // that the person settled shows with the archived ones, in the Settled section. Work wakes it.
   const inSettled = (task: AgentTask) =>
-    !isAgentTaskOpen(task) || (settled !== undefined && !isAgentTaskActive(task) && settled(task));
+    chatState({
+      closed: !isAgentTaskOpen(task),
+      phase: isAgentTaskActive(task) ? "working" : "idle",
+      unread: false,
+      settled: settled?.(task) ? "user" : undefined,
+    }) === "settled";
   const open = tasks.filter((task) => !inSettled(task)).sort(newestFirst);
   const closed = tasks
     .filter(inSettled)
