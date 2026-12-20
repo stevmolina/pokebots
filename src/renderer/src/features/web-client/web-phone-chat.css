@@ -95,7 +95,7 @@
     box-shadow: var(--phone-chat-glass-shadow);
   }
 
-  /* The thread menu has "New session", so a phone chat with that menu has no "+" beside the pill. */
+  /* The switcher has "New chat", so a phone chat with that menu has no "+" beside the pill. */
   .web-app-frame[data-web-mobile-pane="conversation"]
     .conversation-header[data-phone-menu]
     .conversation-new-session.ui-button {
@@ -129,16 +129,14 @@
     font-weight: var(--openbot-weight-semibold);
   }
 
-  /* The name, and under it the open session as a quieter second line. Each line ends in an ellipsis. */
+  /* A long name ends in an ellipsis. */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-agent-heading {
     display: grid;
     grid-template-columns: minmax(0, max-content);
     align-content: center;
   }
 
-  .web-app-frame[data-web-mobile-pane="conversation"]
-    .conversation-agent-heading
-    > :is(.conversation-agent-name, .conversation-session-title) {
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-agent-heading > .conversation-agent-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -149,16 +147,31 @@
     line-height: 19px;
   }
 
-  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-agent-heading > .conversation-session-title {
-    font-size: var(--openbot-text-sm);
-    font-weight: var(--openbot-weight-regular);
-    line-height: 16px;
+  /* With the switcher, one glass pill holds the name and the title of the open chat. */
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-session-pill[data-switcher] {
+    height: var(--phone-chat-button);
+    border: 1px solid var(--phone-chat-glass-border);
+    background: var(--phone-chat-glass);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"]
-    .conversation-agent-heading
-    > .conversation-session-title::before {
-    content: none;
+    .conversation-header
+    .conversation-session-pill[data-switcher]
+    .conversation-title.ui-button {
+    border: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding-inline-end: var(--openbot-space-1);
+    box-shadow: none;
+  }
+
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-chat-switcher.ui-button {
+    height: 100%;
+    padding-inline-start: var(--openbot-space-1);
   }
 
   /* Without the thread menu, the pin and the side panel share one round glass control. */

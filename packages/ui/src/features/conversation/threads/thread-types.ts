@@ -1,3 +1,4 @@
+import type { ChatPhase, ChatSettledBy } from "@pokebots/team-client/chat-state";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 
 /** What the agent does in a thread, as a sidebar row shows it for the agent. */
@@ -21,6 +22,8 @@ export interface ThreadItem {
   title: string;
   updatedAt: string;
   status: ThreadStatus;
+  /** What the chat does now, for the shared `chatState` rule. Missing where the client does not know: `idle`. */
+  phase?: ChatPhase | undefined;
   /** A running worker or branch of another session in this bot's tree. */
   parentId?: string;
   /** Current step reported by the running task. */
@@ -107,15 +110,15 @@ export interface ThreadHeaderProps {
 }
 
 /**
- * The sessions that the host settled, and the actions that settle and unsettle a session for all devices
- * of the user. A settled session shows in the Settled section with the archived ones.
+ * Who settled each session on the host, and the actions that settle and unsettle a session for all devices
+ * of the user. `chatState` decides from it if the session shows as settled.
  */
 export interface ThreadSettlementActions {
-  /** The ids of the open sessions that are settled. A pinned, running or waiting session is never in it. */
-  settledIds: ReadonlySet<string>;
+  /** Who settled each session, open or archived, by session id. A session that nobody settled is not in it. */
+  settledBy: ReadonlyMap<string, ChatSettledBy>;
   /**
-   * The host reads each archived session as settled (`thread-settlement-archived-v1`): the archived
-   * sessions show in the Settled section as settled sessions, and Unsettle restores them.
+   * The host reads each archived session as settled (`thread-settlement-archived-v1`), so Unsettle
+   * restores one and leaves the open session as it is. On another host, an archived session opens.
    */
   archivedSettled?: boolean | undefined;
   onSettle: (id: string) => void;

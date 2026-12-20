@@ -1,63 +1,65 @@
 import type { AppFormat, AppTranslate } from "@pokebots/i18n";
 import { sidebarElapsedTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
-import type { ThreadItem } from "./thread-types";
+import type { SessionChat } from "./session-chats";
 
-export type SessionGroupId = "today" | "yesterday" | "earlier";
-
-interface SessionGroup {
-  id: SessionGroupId;
-  items: ThreadItem[];
+/** The chats of one day. */
+export interface SessionDayGroup {
+  /** Local midnight of the day, in milliseconds. Null for chats with no time, which come last. */
+  day: number | null;
+  chats: SessionChat[];
 }
 
 const DAY_MS = 86_400_000;
 
-/** The time a session last changed, in ms. A value that does not parse counts as never. */
-function changedAt(item: ThreadItem): number {
-  const time = Date.parse(item.updatedAt);
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
-}
-
-/** The day group of one time. Days start at local midnight. A time in the future counts as today. */
-function groupOf(time: number, now: number): SessionGroupId {
-  const today = new Date(now);
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  if (time >= startOfToday) return "today";
-  const startOfYesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
-  return time >= startOfYesterday ? "yesterday" : "earlier";
-}
-
-/**
- * Puts sessions under Today, Yesterday and Earlier, newest first, and leaves out a group with no
- * session. A new session that has no message yet (`draft`) comes first, in Today.
- */
-export function groupSessionsByDay(items: readonly ThreadItem[], now: number): SessionGroup[] {
-  const ordered = items.toSorted(
-    (left, right) =>
-      Number(right.kind === "draft") - Number(left.kind === "draft") ||
-      changedAt(right) - changedAt(left) ||
-      left.id.localeCompare(right.id),
-  );
-  const groups: SessionGroup[] = [
-    { id: "today", items: [] },
-    { id: "yesterday", items: [] },
-    { id: "earlier", items: [] },
-  ];
-  for (const item of ordered) {
-    const id = item.kind === "draft" ? "today" : groupOf(changedAt(item), now);
-    groups.find((group) => group.id === id)?.items.push(item);
-  }
-  return groups.filter((group) => group.items.length > 0);
-}
-
-/**
- * The short time of a session row: "now", "2m" or "3h" for the last day, then the weekday ("Mon") for
- * the rest of the week, then the date ("Dec 12"). A new session that has no message yet shows nothing.
- */
-export function sessionRowTime(item: ThreadItem, now: number, t: AppTranslate, format: AppFormat): string {
-  const time = changedAt(item);
-  if (item.kind === "draft" || !Number.isFinite(time)) return "";
-  if (now - time < DAY_MS) return sidebarElapsedTime(item.updatedAt, now, t, format);
+/** Local midnight, `days` days before the day of `time`. The date does the sum, so a clock change keeps the day. */
+function midnight(time: number, days = 0): number {
   const date = new Date(time);
-  if (now - time < 7 * DAY_MS) return format.date(date, { weekday: "short" });
-  return format.date(date, { month: "short", day: "numeric" });
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - days).getTime();
+}
+
+/**
+ * Puts chats that are in order under their days. Days start at local midnight. A new chat that has no
+ * message yet, and a time in the future, count as today.
+ */
+export function groupSessionsByDay(chats: readonly SessionChat[], now: number): SessionDayGroup[] {
+  const today = midnight(now);
+  const groups = new Map<number | null, SessionChat[]>();
+  for (const chat of chats) {
+    const day =
+      chat.session.kind === "draft" ? today : chat.changedAt > 0 ? Math.min(midnight(chat.changedAt), today) : null;
+    const group = groups.get(day);
+    if (group) group.push(chat);
+    else groups.set(day, [chat]);
+  }
+  return [...groups].map(([day, items]) => ({ day, chats: items }));
+}
+
+/** The heading of a day: "Today", "Yesterday", or the date, with the year when it is another year. "Earlier" has no date. */
+export function sessionDayLabel(day: number | null, now: number, t: AppTranslate, format: AppFormat): string {
+  if (day === null) return t("conversation.sessions.group.earlier");
+  if (day === midnight(now)) return t("conversation.sessions.group.today");
+  if (day === midnight(now, 1)) return t("conversation.sessions.group.yesterday");
+  const date = new Date(day);
+  if (date.getFullYear() === new Date(now).getFullYear())
+    return format.date(date, { weekday: "long", month: "short", day: "numeric" });
+  return format.date(date, { month: "short", day: "numeric", year: "numeric" });
+}
+
+/**
+ * The short time of a chat row: "now", "2m" or "3h" for the last day. An older chat shows its time of day
+ * under the heading of its day, and its date where no heading names the day. A new chat shows nothing.
+ */
+export function sessionRowTime(
+  chat: SessionChat,
+  now: number,
+  underDay: boolean,
+  t: AppTranslate,
+  format: AppFormat,
+): string {
+  if (chat.session.kind === "draft" || chat.changedAt <= 0) return "";
+  if (now - chat.changedAt < DAY_MS) return sidebarElapsedTime(chat.session.updatedAt, now, t, format);
+  const date = new Date(chat.changedAt);
+  return underDay
+    ? format.date(date, { hour: "numeric", minute: "2-digit" })
+    : format.date(date, { month: "short", day: "numeric" });
 }

@@ -530,9 +530,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       approvals: approvals(),
       prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
       takeovers: pendingTakeovers(),
-      newThreadTitle: t("conversation.sessions.new"),
+      newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
-      mainStatus: () => threadActivity.threadStatus(agent.id, MAIN_THREAD_ID),
+      mainChat: () => threadActivity.mainChat(agent.id),
       onRespondApproval: (approval, decision, options) =>
         respondToApprovalRequest(approval.agentId, approval.requestId, decision, options),
       contextStates: threadContextStates,
@@ -546,7 +546,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         }),
       // A chat window shows one agent, so its new session does not move to another agent.
       draftAgents: platform.chatWindow ? undefined : { agents: agentList(), open: openAgentThread },
-      // The Sessions list settles as the sidebar does, for all devices of the user.
+      // The Chats tab settles as the sidebar does, for all devices of the user.
       settlement: agentThreadSettlement(
         threadSettlement,
         undefined,

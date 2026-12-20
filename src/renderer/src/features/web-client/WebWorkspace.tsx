@@ -298,7 +298,11 @@ import {
   SharedAgentInstallOverlay,
 } from "../../WorkspaceOverlayViews";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
-import { agentThreadSettlement, conversationThreads } from "../agent-threads/conversation-threads";
+import {
+  agentThreadSettlement,
+  conversationThreads,
+  type MainChatActivity,
+} from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { type NewAgentDraft, newAgentInput } from "../agents/agent-create-input";
 import { type CreationPreference, resolveCreationModel } from "../agents/agent-creation-model";
@@ -3335,6 +3339,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
     });
   });
+  /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
+  const selectedMainChat = (agentId: string): MainChatActivity => {
+    const state = sidebarAgentStates()[agentId];
+    const activity = mainThreadActivity().get(agentId);
+    const phase = activity?.phase ?? "idle";
+    return {
+      status:
+        state?.kind === "waiting"
+          ? { kind: "waiting", reason: state.reason }
+          : { kind: phase === "working" ? "working" : "idle" },
+      phase,
+      unread: workspace.state.reads[agentId]?.unreadCount ?? 0,
+    };
+  };
   /** The selected agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = workspace.selected();
@@ -3352,8 +3370,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       approvals: workspace.state.approvals,
       prompts: workspace.state.prompts,
       takeovers: workspace.state.takeovers,
-      newThreadTitle: t("conversation.sessions.new"),
+      newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
+      mainChat: () => selectedMainChat(agent.id),
       onRespondApproval: (item, decision, options) =>
         reportedFailure(() => workspace.approve({ requestId: item.requestId, decision }), options),
       contextStates: () => workspace.state.threadContextStates,
@@ -3365,7 +3384,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           agentId: agent.id,
           sessionId: id === MAIN_THREAD_ID ? null : id,
         }),
-      // The Sessions list settles as the sidebar does, for all devices of the user.
+      // The Chats tab settles as the sidebar does, for all devices of the user.
       settlement: agentThreadSettlement(
         shelfServer,
         undefined,

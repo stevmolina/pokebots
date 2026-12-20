@@ -17,63 +17,38 @@ function makeSession(id: string, title: string, minutesAgo: number): ThreadItem 
   };
 }
 
-describe("AgentSessions timeline", () => {
-  it("groups sessions by day, shows 8 by default, and keeps New, All N sessions, and Settled", async () => {
+describe("AgentSessions", () => {
+  it("shows the open chats, starts a chat, and adds 25 settled chats at a time", async () => {
     const onNew = vi.fn();
-    const sessions = [
-      makeSession("s1", "Minimalist UI mockups", 1),
-      makeSession("s2", "Main chat", 2),
-      makeSession("s3", "We don't see the models on side chats", 3),
-      makeSession("s4", "Ready reply without tools", 4),
-      makeSession("s5", "Apify chat status idle activity", 5),
-      makeSession("s6", "Older thread 6", 6),
-      makeSession("s7", "Older thread 7", 7),
-      makeSession("s8", "Older thread 8", 8),
-      makeSession("s9", "Older thread 9", 9),
-    ];
-    const archived = [makeSession("a1", "Old archived session", 60)];
-
+    const onRestore = vi.fn();
     render(() => (
       <AgentSessions
-        sessions={sessions}
-        archived={archived}
+        sessions={[makeSession("s1", "Minimalist UI mockups", 1), makeSession("s2", "Main chat", 2)]}
+        archived={Array.from({ length: 30 }, (_, index) =>
+          makeSession(`a${index}`, `Settled chat ${index}`, 60 + index),
+        )}
         activeId="s1"
         canStartNew
         onOpen={vi.fn()}
         onNew={onNew}
         onArchive={vi.fn()}
-        onRestore={vi.fn()}
+        onRestore={onRestore}
       />
     ));
 
     expect(screen.getByText("Minimalist UI mockups")).toBeTruthy();
-    expect(screen.getByText("Apify chat status idle activity")).toBeTruthy();
-    expect(screen.getByText("Older thread 8")).toBeTruthy();
-    expect(screen.queryByText("Older thread 9")).toBeNull();
-    expect(screen.queryByText("Old archived session")).toBeNull();
-
-    const newBtn = screen.getByRole("button", { name: "New session" });
-    fireEvent.click(newBtn);
+    expect(screen.queryByText("Settled chat 0")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
     expect(onNew).toHaveBeenCalledTimes(1);
 
-    const allBtn = screen.getByRole("button", { name: "All 10 sessions" });
-    expect(allBtn.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(allBtn);
+    fireEvent.click(screen.getByRole("button", { name: /^Settled\s*30$/u, expanded: false }));
+    expect(await screen.findByText("Settled chat 24")).toBeTruthy();
+    expect(screen.queryByText("Settled chat 25")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 5 more" }));
+    expect(await screen.findByText("Settled chat 29")).toBeTruthy();
 
-    await waitFor(() => {
-      expect(allBtn.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByText("Older thread 9")).toBeTruthy();
-      expect(screen.queryByText("Old archived session")).toBeNull();
-    });
-
-    const archivedBtn = screen.getByRole("button", { name: "Settled" });
-    expect(archivedBtn.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(archivedBtn);
-
-    await waitFor(() => {
-      expect(archivedBtn.getAttribute("aria-expanded")).toBe("true");
-      expect(screen.getByText("Old archived session")).toBeTruthy();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Bring back: Settled chat 3" }));
+    expect(onRestore).toHaveBeenCalledWith("a3");
   });
 });
 
@@ -106,13 +81,13 @@ describe("SharedAgentSettingsPanel tab layout", () => {
 
     expect(screen.getByText("Inline model and computer status")).toBeTruthy();
     expect(screen.queryByText(STORY_AGENT.title)).toBeNull();
-    expect(screen.getByRole("tab", { name: "Sessions" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Chats" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Routines" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Library" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 
-    // Activity tab is active by default and hides Notifications, Tools, and edit fields
+    // The Chats tab is active by default and hides Notifications, Tools, and edit fields
     expect(screen.getByText("Activity summary content")).toBeTruthy();
     expect(screen.queryByText("Notify me")).toBeNull();
     expect(screen.queryByText("Tools section content")).toBeNull();

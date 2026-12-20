@@ -27,11 +27,12 @@ export interface ConversationHeaderProps {
   /** Compact unread jump and mark-as-read chip shown while the unread divider is above the fold. */
   unread?: UnreadMessagesChipProps | undefined;
   /**
-   * The agent's sessions. The header then shows the agent as a pill with the open session. A phone
-   * header has a "+" that starts a new session; a desktop one does not, the details pane has it.
-   * Missing on a host without side threads.
+   * The agent's sessions. The header then shows the agent as a pill. A header without `sessionsInPane`
+   * has a "+" that starts a new session. Missing on a host without side threads.
    */
   session?: ConversationHeaderSession | undefined;
+  /** The chat switcher in the pill, after the name of the agent. It shows the title of the open chat. */
+  switcher?: JSX.Element | undefined;
   /** The "More" menu of the header, with the actions that the header does not show as buttons. */
   threads?: JSX.Element | undefined;
   /**
@@ -45,15 +46,13 @@ export interface ConversationHeaderProps {
    */
   phoneMenu?: boolean | undefined;
   /**
-   * A desktop chat with threads. The header has no "New session" button and no pin button: the details
-   * pane that the name pill opens has both.
+   * A desktop chat with threads. The header has no "New session" button and no pin button: the switcher
+   * has the first one, and the details pane that the name opens has both.
    */
   sessionsInPane?: boolean | undefined;
 }
 
 export interface ConversationHeaderSession {
-  /** The title of the open session. Missing while the agent's own chat is open. */
-  title?: string | undefined;
   /** False at the limit of threads. */
   canStartNew: boolean;
   onNew: () => void;
@@ -93,14 +92,13 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         <SidebarToggleButton />
         <Show when={props.agent} fallback={props.title}>
           {(agent) => (
-            <div class="conversation-session-pill">
+            <div class="conversation-session-pill" data-switcher={props.switcher ? "" : undefined}>
               <Button
                 variant="ghost"
                 size="sm"
                 type="button"
                 class="conversation-title no-drag"
                 aria-label={t("conversation.header.settings")}
-                title={props.session?.title}
                 onPointerEnter={() => props.onSettingsIntent()}
                 onFocus={() => props.onSettingsIntent()}
                 onClick={() => props.onOpenSettings()}
@@ -108,15 +106,9 @@ export function ConversationHeader(props: ConversationHeaderProps) {
                 <AgentAvatar agent={agent()} />
                 <h1 class="conversation-agent-heading" dir="auto">
                   <span class="conversation-agent-name">{agent().name}</span>
-                  <Show when={props.session?.title}>
-                    {(title) => (
-                      <span class="conversation-session-title" dir="auto">
-                        {title()}
-                      </span>
-                    )}
-                  </Show>
                 </h1>
               </Button>
+              {props.switcher}
               <Show when={agentAccessLockLabel(agent(), t)}>
                 {(label) => (
                   <span class="conversation-access-lock" role="img" aria-label={label()} title={label()}>
@@ -124,7 +116,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
                   </span>
                 )}
               </Show>
-              {/* A desktop chat starts a new session in the details pane, so the pill has no button for it. */}
+              {/* The switcher and the details pane of a desktop chat start a new session, so the pill has no button for it. */}
               <Show when={!props.sessionsInPane ? props.session : undefined}>
                 {(session) => (
                   <Button

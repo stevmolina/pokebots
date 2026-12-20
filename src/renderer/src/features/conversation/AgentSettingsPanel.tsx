@@ -95,6 +95,7 @@ interface AgentSettingsPanelProps
     | "browserProfiles"
     | "notificationLevel"
     | "reveal"
+    | "chatsRequest"
   > {
   remoteClient?: boolean;
   /** The marketplace skills catalog of a remote client. Absent, its skills show only what the host sends. */
@@ -136,6 +137,8 @@ interface AgentSettingsPanelProps
   instructionsFile?: AgentInstructionsCalls | undefined;
   /** Opens the Instructions page, from the chat line that says the agent changed the file. */
   instructionsRequest?: { agentId: string } | null | undefined;
+  /** Shows the Chats tab, from the chat switcher of the header. A new object shows it again. */
+  chatsRequest?: { agentId: string } | null | undefined;
   /** Shows one setting, from a setting card in the chat. A new object shows it again. */
   settingReveal?: AgentSettingReveal | null | undefined;
   /** The panel took the `settingReveal` with this nonce. */
@@ -680,6 +683,23 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     // panel still moves to that page. The skills dialog opens over the page that the panel shows.
     setPanelReveal(detail === "skills" ? null : request);
   }
+  // The header switcher asks for the Chats tab: each detail page closes, after its guard lets go of an edit.
+  const chatsRequest = createMemo(() => props.chatsRequest);
+  const [panelChatsRequest, setPanelChatsRequest] = createSignal<object | null>(null);
+  createEffect(chatsRequest, (request) => {
+    if (!request) return;
+    const show = () => {
+      setDraft((state) => {
+        state.instructions.open = false;
+        state.memories.open = false;
+        state.routines.open = false;
+        state.files.open = false;
+      });
+      setPanelChatsRequest(request);
+    };
+    const guard = detailLeaveGuard;
+    untrack(() => (guard ? guard(show) : show()));
+  });
   /** The page that a link row opens for the setting, when this agent shows that row. */
   function revealDetail(settingId: AgentSettingLinkId): "instructions" | "memories" | "skills" | "routines" | null {
     if (settingId === "agent.instructions" && props.instructionsFile) return "instructions";
@@ -693,6 +713,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     <SharedAgentSettingsPanel
       {...props}
       reveal={panelReveal()}
+      chatsRequest={panelChatsRequest()}
       browserProfiles={browserProfileOptions()}
       notificationLevel={notificationLevelOptions()}
       width={panelWidth()}
