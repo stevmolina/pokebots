@@ -112,6 +112,7 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@pokebots/contracts/team-protocol/sign
 import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/skills-admin-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/ui-block-preview-edit-v1";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
@@ -299,6 +300,7 @@ import {
   forgetThreadSettlement,
   localSnoozeSeed,
   receiveThreadSettlement,
+  setArchivedSettled,
   setThreadSettlementSender,
 } from "@/features/workspace/model/thread-settlement";
 import { reduceThreadWaits } from "@/features/workspace/model/thread-waits";
@@ -1527,6 +1529,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       // Where the host puts each chat, read at each connect: a change made while the phone was away
       // shows now. The first read on a host with no states takes this phone's snoozes. A host without
       // the capability, such as an older one, keeps the phone's own snoozes and "Done".
+      setArchivedSettled(serverId, compatibility.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY));
       if (compatibility.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY))
         void syncThreadSettlement(serverId, (method, path, decode, body) =>
           client.request(method, path, decode, body),

@@ -49,6 +49,8 @@ function SessionsStory(props: {
   editable?: boolean;
   /** The sessions that the host settled. Missing for a host that does not keep the settle state. */
   settled?: string[];
+  /** The host reads archived sessions as settled (`thread-settlement-archived-v1`). */
+  archivedSettled?: boolean;
 }) {
   const [state, setState] = createStore({
     sessions: [MAIN, ...STATES],
@@ -126,6 +128,7 @@ function SessionsStory(props: {
             props.settled
               ? {
                   settledIds: new Set(state.settled),
+                  archivedSettled: props.archivedSettled,
                   onSettle: (id) =>
                     setState((draft) => {
                       if (!draft.settled.includes(id)) draft.settled.push(id);
@@ -133,6 +136,10 @@ function SessionsStory(props: {
                   onUnsettle: (id) =>
                     setState((draft) => {
                       draft.settled = draft.settled.filter((entry) => entry !== id);
+                      // The host restores an archived session on the unsettle.
+                      const session = draft.archived.find((entry) => entry.id === id);
+                      draft.archived = draft.archived.filter((entry) => entry.id !== id);
+                      if (session) draft.sessions.push(session);
                     }),
                 }
               : undefined
@@ -166,6 +173,16 @@ export const WithArchived: Story = { render: () => <SessionsStory archived={ARCH
  */
 export const WithSettled: Story = {
   render: () => <SessionsStory archived={ARCHIVED} settled={[MAIN_THREAD_ID, "press", "kickoff", "audit"]} />,
+};
+
+/**
+ * A host where archived and settled are one state (`thread-settlement-archived-v1`): the archived sessions
+ * are settled sessions in the same Settled list, with no archive mark. Unsettle restores one.
+ */
+export const ArchivedAreSettled: Story = {
+  render: () => (
+    <SessionsStory archived={ARCHIVED} settled={[MAIN_THREAD_ID, "press", "kickoff", "audit"]} archivedSettled />
+  ),
 };
 
 /** A host that cannot rename or delete a thread: the row menu has no Rename and no Delete. */

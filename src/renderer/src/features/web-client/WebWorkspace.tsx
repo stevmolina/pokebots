@@ -130,6 +130,7 @@ import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/ski
 import { STORAGE_CHANNEL_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-channel-v1";
 import { THREAD_AUTO_ARCHIVE_ROUTES } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v1";
@@ -3364,7 +3365,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           sessionId: id === MAIN_THREAD_ID ? null : id,
         }),
       // The Sessions list settles as the sidebar does, for all devices of the user.
-      settlement: agentThreadSettlement(shelfServer, undefined, agent.id),
+      settlement: agentThreadSettlement(
+        shelfServer,
+        undefined,
+        agent.id,
+        workspace.state.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
+      ),
     });
   });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */

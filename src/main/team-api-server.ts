@@ -285,6 +285,7 @@ import { STORAGE_CHANNEL_CAPABILITY } from "@pokebots/contracts/team-protocol/st
 import { STORAGE_DISK_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-disk-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { THREAD_AUTO_ARCHIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-auto-archive-v1";
+import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import {
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
@@ -3367,6 +3368,7 @@ export class TeamApiServer {
           return this.#options.agentNotificationLevels !== undefined;
         if (capability === SIDEBAR_PINS_CAPABILITY) return this.#options.sidebarPins !== undefined;
         if (capability === THREAD_SETTLEMENT_CAPABILITY) return this.#options.threadSettlement !== undefined;
+        if (capability === THREAD_SETTLEMENT_ARCHIVED_CAPABILITY) return this.#options.threadSettlement !== undefined;
         return true;
       },
     );

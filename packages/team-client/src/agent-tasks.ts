@@ -29,17 +29,22 @@ const newestFirst = (a: AgentTask, b: AgentTask) => Date.parse(b.updatedAt) - Da
  * The tasks by what they need: needs you, working, waiting, then the newest closed tasks. A running
  * task that `waitsForYou` (an approval, a question or a browser takeover) needs you too. With
  * `isUnread`, the person's read marks: working (a turn runs or waits to start), unread, read, then
- * the newest closed tasks.
+ * the newest closed tasks. With `settled`, the open tasks that the person settled show with the closed tasks.
  */
 export function taskSections(
   tasks: readonly AgentTask[],
   showAllClosed: boolean,
   isUnread?: (task: AgentTask) => boolean,
   waitsForYou?: (task: AgentTask) => boolean,
+  settled?: (task: AgentTask) => boolean,
 ): TasksSection[] {
-  const open = tasks.filter(isAgentTaskOpen).sort(newestFirst);
+  // On a host where archived and settled are one state (`thread-settlement-archived-v1`), an open task
+  // that the person settled shows with the archived ones, in the Settled section. Work wakes it.
+  const inSettled = (task: AgentTask) =>
+    !isAgentTaskOpen(task) || (settled !== undefined && !isAgentTaskActive(task) && settled(task));
+  const open = tasks.filter((task) => !inSettled(task)).sort(newestFirst);
   const closed = tasks
-    .filter((task) => !isAgentTaskOpen(task))
+    .filter(inSettled)
     .sort((a, b) => Date.parse(b.closedAt ?? b.updatedAt) - Date.parse(a.closedAt ?? a.updatedAt));
   const section = (id: TasksSectionId, shown: AgentTask[], count = shown.length): TasksSection => ({
     id,

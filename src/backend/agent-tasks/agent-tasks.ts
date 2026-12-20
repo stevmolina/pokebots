@@ -125,6 +125,30 @@ export interface AgentTasksHooks {
   /** A side thread updated the agent's last-used timestamp, so agent lists should refresh. */
   agentActivityChanged?(agentId: string): void;
   appendLaunchResult?(agentId: string, request: AgentTaskRequest, result: ConversationMessage, wake: boolean): void;
+  /**
+   * The settle state of each person on a host that settles side threads instead of archiving them
+   * (`thread-settlement-archived-v1`), or null. Read late: the host connects it after the service starts.
+   */
+  threadSettlement?(): AgentThreadSettlement | null;
+}
+
+/** Why the host settles a side thread by itself: the idle time, or its linked pull requests merged. */
+export type AgentThreadSettleReason = "idle" | "merged";
+
+/**
+ * The settle state that the host keeps for each person (`thread-settlement-archived-v1`). On such a
+ * host nothing archives a side thread by itself: the host settles it, and a settled thread does not
+ * count toward the open thread limit.
+ */
+export interface AgentThreadSettlement {
+  /** Whether a person settled the side thread. Then it does not count toward the open thread limit. */
+  settled(agentId: string, taskId: string): boolean;
+  /** Whether the automatic settle would settle the side thread for a person who did not settle it yet. */
+  pending(task: AgentThreadRecord): boolean;
+  /** Settles side threads for each person who uses them. Answers the task ids that it settled for a person. */
+  settle(
+    entries: readonly { task: AgentThreadRecord; reason: AgentThreadSettleReason }[],
+  ): Effect.Effect<ReadonlySet<string>>;
 }
 
 /** Where `start_task` was called, as the tool router knows it. */
@@ -207,6 +231,23 @@ export class AgentTasks implements TaskLanes {
     return this.#store.openTaskIds(agentId);
   }
 
+  /** The archived side threads of this agent, with the time of each archive. It builds no task view. */
+  archivedTasks(agentId: string): Array<{ taskId: string; archivedAt: string }> {
+    return this.#store.archivedTasks(agentId);
+  }
+
+  /**
+   * Every open side thread of this agent as the task list shows it. The task list stops at the newest
+   * `INPUT_LIMITS.agentTasks` threads; this one does not, so a settled thread past it keeps its state.
+   */
+  openTasks(agentId: string): AgentTask[] {
+    const awaited = this.#mailbox.awaitedThreadRequests();
+    return this.#store
+      .openTaskIds(agentId)
+      .flatMap((taskId) => this.#store.task(taskId) ?? [])
+      .map((task) => this.#publicTask(task, awaited));
+  }
+
   /** Every task thread of this agent, open or closed. */
   taskThreadIds(agentId: string): string[] {
     return this.#store.taskIdsForAgent(agentId).flatMap((taskId) => {
@@ -265,9 +306,30 @@ export class AgentTasks implements TaskLanes {
     const awaited = this.#mailbox.awaitedThreadRequests();
     return {
       agentId,
-      tasks: this.#store.list(agentId).map((task) => this.#publicTask(task, awaited)),
+      tasks: this.#listed(agentId).map((task) => this.#publicTask(task, awaited)),
       limit: this.limit(agentId),
     };
+  }
+
+  /**
+   * The threads that the task list shows: at most `INPUT_LIMITS.agentTasks`, open ones first, newest
+   * first. On a host that settles side threads, open threads can be more than the list holds, so the
+   * threads that nobody settled come first: a settled thread never pushes an open one out of the list.
+   */
+  #listed(agentId: string): AgentThreadRecord[] {
+    const settlement = this.#hooks.threadSettlement?.();
+    if (!settlement) return this.#store.list(agentId);
+    const open = this.#store.openTaskIds(agentId).flatMap((taskId) => this.#store.task(taskId) ?? []);
+    if (open.length < INPUT_LIMITS.agentTasks) return this.#store.list(agentId);
+    const settled = new Set(open.filter((task) => settlement.settled(agentId, task.taskId)).map((task) => task.taskId));
+    return open
+      .sort(
+        (left, right) =>
+          Number(settled.has(left.taskId)) - Number(settled.has(right.taskId)) ||
+          right.updatedAt.localeCompare(left.updatedAt) ||
+          left.taskId.localeCompare(right.taskId),
+      )
+      .slice(0, INPUT_LIMITS.agentTasks);
   }
 
   /** The task's conversation. Its thread loads here, also for a task that no turn has used since boot. */
@@ -624,11 +686,20 @@ export class AgentTasks implements TaskLanes {
 
   /** Tries the oldest eligible thread first when the list is full. */
   readonly #makeRoom = Effect.fn("AgentTasks.makeRoom")(function* (this: AgentTasks, agentId: string) {
-    if (this.#store.openTaskIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
+    if (this.#countedOpenIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
+    const settlement = this.#hooks.threadSettlement?.() ?? null;
     for (const candidate of this.autoArchivable(agentId)) {
+      if (settlement?.settled(agentId, candidate.taskId)) continue;
       const task = yield* this.#checkAutoArchive(candidate);
-      if (this.#store.openTaskIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
+      if (this.#countedOpenIds(agentId).length < INPUT_LIMITS.agentTasks) return true;
       if (!task) continue;
+      if (settlement) {
+        // A host that settles does not archive: the settled thread stops counting toward the limit.
+        const settled = yield* settlement.settle([{ task, reason: "idle" }]);
+        if (!settled.has(task.taskId)) continue;
+        logger.info("Settled the oldest eligible thread to make room for a new thread.", { agentId });
+        return true;
+      }
       yield* storedSync(() => {
         this.#closeQuietly(task);
         this.changed(agentId);
@@ -644,6 +715,36 @@ export class AgentTasks implements TaskLanes {
   #logNoRoom(agentId: string): void {
     logger.info("The open thread limit was reached and no thread was eligible for automatic archive.", { agentId });
   }
+
+  /**
+   * The open side threads that count toward the open thread limit. On a host that settles side threads,
+   * a settled thread does not count.
+   */
+  #countedOpenIds(agentId: string): readonly string[] {
+    const open = this.#store.openTaskIds(agentId);
+    const settlement = this.#hooks.threadSettlement?.();
+    return settlement ? open.filter((taskId) => !settlement.settled(agentId, taskId)) : open;
+  }
+
+  /**
+   * Settles the chosen threads that still pass the host checks, as `autoArchive` archives them, on a
+   * host that settles side threads. Answers the task ids that it settled.
+   */
+  readonly autoSettle = Effect.fn("AgentTasks.autoSettle")(function* (
+    this: AgentTasks,
+    agentId: string,
+    chosen: readonly { task: AgentThreadRecord; reason: AgentThreadSettleReason }[],
+    settlement: AgentThreadSettlement,
+  ) {
+    const passed: { task: AgentThreadRecord; reason: AgentThreadSettleReason }[] = [];
+    for (const entry of chosen) {
+      if (entry.task.agentId !== agentId) continue;
+      const task = yield* this.#checkAutoArchive(entry.task);
+      if (task) passed.push({ task, reason: entry.reason });
+    }
+    if (passed.length === 0) return new Set<string>();
+    return yield* settlement.settle(passed);
+  }).bind(this);
 
   /** The open threads that pass the host checks, oldest activity first. */
   autoArchivable(agentId: string): AgentThreadRecord[] {
@@ -1270,6 +1371,7 @@ export class AgentTasks implements TaskLanes {
         // Check all recipients again before changing any thread. No provider call follows this check.
         for (const plan of plans) {
           const open = this.#store.openTaskIds(plan.agentId);
+          const counted = this.#countedOpenIds(plan.agentId);
           const unfinished = open.reduce((count, taskId) => {
             const task = this.#store.task(taskId);
             return task?.routineId === null && !this.#finished(task) ? count + 1 : count;
@@ -1281,7 +1383,7 @@ export class AgentTasks implements TaskLanes {
             };
           }
           plan.archived = plan.archived.flatMap((task) => this.#currentAutoArchiveCandidate(task) ?? []);
-          if (open.length - plan.archived.length >= INPUT_LIMITS.agentTasks) {
+          if (counted.length - plan.archived.length >= INPUT_LIMITS.agentTasks) {
             this.#logNoRoom(plan.agentId);
             return {
               ok: false as const,
@@ -1289,10 +1391,19 @@ export class AgentTasks implements TaskLanes {
             };
           }
         }
-        const threads = plans.map((plan) => {
+        const settlement = this.#hooks.threadSettlement?.() ?? null;
+        const threads = [];
+        for (const plan of plans) {
+          if (settlement) {
+            // A host that settles does not archive: the older finished threads settle, and stay open.
+            if (plan.archived.length > 0)
+              yield* settlement.settle(plan.archived.map((task) => ({ task, reason: "idle" as const })));
+            threads.push({ ...plan, archived: [], task: this.#create(plan.agentId, title, "agent") });
+            continue;
+          }
           for (const task of plan.archived) this.#closeQuietly(task);
-          return { ...plan, task: this.#create(plan.agentId, title, "agent") };
-        });
+          threads.push({ ...plan, task: this.#create(plan.agentId, title, "agent") });
+        }
         return { ok: true as const, threads };
       }),
     );
@@ -1300,10 +1411,14 @@ export class AgentTasks implements TaskLanes {
 
   /** Checks agent-started thread limits and finds finished threads that can be archived. */
   readonly #planAgentThread = Effect.fn("AgentTasks.planAgentThread")(function* (this: AgentTasks, targetId: string) {
-    const open = this.#store.openTaskIds(targetId).flatMap((taskId) => this.#store.task(taskId) ?? []);
-    const finished = open.filter((task) => this.#finished(task));
+    const all = this.#store.openTaskIds(targetId).flatMap((taskId) => this.#store.task(taskId) ?? []);
+    const finishedAll = all.filter((task) => this.#finished(task));
     // A routine thread is the routine's own: its runs do not count as tasks that the agent started.
-    const unfinishedTasks = open.filter((task) => task.routineId === null && !finished.includes(task)).length;
+    const unfinishedTasks = all.filter((task) => task.routineId === null && !finishedAll.includes(task)).length;
+    // A settled thread does not count toward the open thread limit, so it is not trimmed again.
+    const counted = new Set(this.#countedOpenIds(targetId));
+    const open = all.filter((task) => counted.has(task.taskId));
+    const finished = finishedAll.filter((task) => counted.has(task.taskId));
     if (unfinishedTasks >= AGENT_STARTED_UNFINISHED_TASKS) {
       return {
         ok: false as const,
@@ -1322,11 +1437,11 @@ export class AgentTasks implements TaskLanes {
       const task = yield* this.#checkAutoArchive(candidate);
       if (task) archived.push(task);
     }
-    if (this.#store.openTaskIds(targetId).length - archived.length >= INPUT_LIMITS.agentTasks) {
+    if (this.#countedOpenIds(targetId).length - archived.length >= INPUT_LIMITS.agentTasks) {
       // The trim did not free a slot. Try the oldest eligible thread still open.
       const checked = new Set(trim.map((task) => task.taskId));
       for (const candidate of this.autoArchivable(targetId)) {
-        if (checked.has(candidate.taskId)) continue;
+        if (checked.has(candidate.taskId) || !counted.has(candidate.taskId)) continue;
         const task = yield* this.#checkAutoArchive(candidate);
         if (task) {
           archived.push(task);

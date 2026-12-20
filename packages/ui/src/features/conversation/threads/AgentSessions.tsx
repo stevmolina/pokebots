@@ -227,14 +227,21 @@ export function AgentSessions(props: AgentSessionsProps) {
     const settled = props.settlement?.settledIds;
     return settled ? props.sessions.filter((session) => !settled.has(session.id)) : props.sessions;
   });
-  /** The open sessions that the host settled, newest first. They show above the archived ones. */
+  /**
+   * The settled sessions, newest first. On a host where archived and settled are one state, the archived
+   * sessions are settled sessions too, in the same list; on another host they show after the settled ones.
+   */
   const settledSessions = createMemo(() => {
     const settled = props.settlement?.settledIds;
     if (!settled) return [];
-    return props.sessions
+    const rows = props.sessions
       .filter((session) => settled.has(session.id))
-      .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+      .map((session) => ({ session, archived: false }));
+    if (props.settlement?.archivedSettled) rows.push(...props.archived.map((session) => ({ session, archived: true })));
+    return rows.toSorted((left, right) => Date.parse(right.session.updatedAt) - Date.parse(left.session.updatedAt));
   });
+  /** The archived sessions that show apart, with the archive mark: only on a host that keeps two states. */
+  const archivedApart = () => (props.settlement?.archivedSettled ? [] : props.archived);
   const groups = createMemo(() => {
     const shown = groupSessionsByDay(open(), now());
     if (all()) return shown;
@@ -320,10 +327,25 @@ export function AgentSessions(props: AgentSessionsProps) {
       </Show>
       <Show when={archivedOpen() && hasArchived()}>
         <div class="agent-sessions-list agent-sessions-archived-list">
-          <For each={settledSessions()} keyed={(session) => session.id}>
-            {(session) => <SessionRow {...props} session={session()} settled now={now()} />}
+          <For each={settledSessions()} keyed={(row) => row.session.id}>
+            {(row) => (
+              <Show
+                when={row().archived}
+                fallback={<SessionRow {...props} session={row().session} settled now={now()} />}
+              >
+                {/* An archived session opens again when it opens, so it cannot move beside the chat first. */}
+                <SessionRow
+                  {...props}
+                  session={row().session}
+                  settled
+                  now={now()}
+                  onOpen={props.onRestore}
+                  onMoveToSide={undefined}
+                />
+              </Show>
+            )}
           </For>
-          <For each={props.archived} keyed={(session) => session.id}>
+          <For each={archivedApart()} keyed={(session) => session.id}>
             {(session) => (
               <div class="agent-sessions-row" data-archived="">
                 <Button
