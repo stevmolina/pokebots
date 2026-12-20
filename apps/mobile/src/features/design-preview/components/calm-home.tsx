@@ -3,11 +3,9 @@ import { Typography } from "heroui-native";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
-import { type RefObject, useMemo, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useMemo, useRef, useSyncExternalStore } from "react";
 import { type FlatList, type ListViewToken, Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type MobileSidebarItem, mobileSidebarItemKey } from "@/features/workspace/model/sidebar-layout";
-import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
@@ -226,31 +224,20 @@ export function useCalmUnread({
   };
 }
 
-/** The floating blue pill: over the search field when the next unread chat is below, under the header when above. */
-export function CalmUnreadPill({ unread }: { unread: CalmUnread }) {
+/** The header shows the nearest unread chat direction, or its usual title when all are visible. */
+export function CalmUnreadPill({ unread, children }: { unread: CalmUnread; children?: ReactNode }) {
   const { t } = useText();
   const colors = usePreviewColors();
-  const insets = useSafeAreaInsets();
-  const { height, bottomGap } = useBottomFieldMetrics();
   const visible = useSyncExternalStore(unread.visible.subscribe, unread.visible.get);
   const below = visible ? unread.unreadIndexes.filter((index) => index > visible.last) : [];
   const above = visible ? unread.unreadIndexes.filter((index) => index < visible.first) : [];
   const next = below[0] ?? above[above.length - 1];
   const count = below.length + above.length;
-  if (count === 0 || next === undefined) return null;
+  if (count === 0 || next === undefined) return children ?? null;
   const down = below.length > 0;
   const Chevron = down ? ChevronDown : ChevronUp;
   return (
-    <View
-      pointerEvents="box-none"
-      style={{
-        position: "absolute",
-        left: 0,
-        right: 0,
-        alignItems: "center",
-        ...(down ? { bottom: bottomGap + height + size.unreadPillGap } : { top: insets.top + size.unreadPillTopGap }),
-      }}
-    >
+    <View className="shrink items-center">
       <Pressable
         accessibilityRole="button"
         onPress={() => {
@@ -258,6 +245,7 @@ export function CalmUnreadPill({ unread }: { unread: CalmUnread }) {
           unread.scrollTo(next);
         }}
         style={({ pressed }) => ({
+          maxWidth: "100%",
           minHeight: size.unreadPillHeight,
           borderRadius: size.unreadPillHeight / 2,
           borderCurve: "continuous",
@@ -271,7 +259,7 @@ export function CalmUnreadPill({ unread }: { unread: CalmUnread }) {
           boxShadow: "0 4px 12px rgba(47, 124, 246, 0.28)",
         })}
       >
-        <Typography numberOfLines={1} style={[type.pill, { color: colors.onAccent }]}>
+        <Typography numberOfLines={1} style={[type.pill, { color: colors.onAccent, flexShrink: 1 }]}>
           {t("mobile.workspace.preview.unread", { count })}
         </Typography>
         <Chevron size={18} color={colors.onAccent} strokeWidth={2.2} />
