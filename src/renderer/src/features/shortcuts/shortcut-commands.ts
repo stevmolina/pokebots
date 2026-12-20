@@ -65,6 +65,8 @@ const OWNED_KEYS = [
   "steerQueued",
   "openModelPicker",
   "pinChat",
+  "settleChat",
+  "undoSettle",
 ] as const satisfies readonly (ShortcutId & AppShortcutCommand)[];
 
 /** A dialog or a menu keeps its keys: Escape, arrows and letters belong to it. */

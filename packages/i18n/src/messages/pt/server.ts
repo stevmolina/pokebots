@@ -373,11 +373,11 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Quantos tópicos cada agente sem limite próprio pode executar ao mesmo tempo.",
   "server.settings.agentTaskLimitDefault": "Padrão ({count})",
-  "server.settings.threadAutoArchiveIdle": "Resolver threads inativos",
+  "server.settings.threadAutoArchiveIdle": "Fechar conversas após",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Resolve um thread após este tempo sem atividade. Um thread em execução ou com mensagens na fila fica aberto. Você pode restaurar um thread resolvido.",
+    "Uma conversa sem atividade por esse tempo vai para Resolvidos. Uma conversa em execução ou com mensagens na fila continua aberta. Você pode restaurar uma conversa resolvida.",
   "server.settings.threadAutoArchiveIdleOff": "Desligado",
-  "server.settings.threadAutoArchiveIdleDays": { one: "Após {count} dia", other: "Após {count} dias" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} dia", other: "{count} dias" },
   "server.settings.threadAutoArchivePullRequests": "Resolver ao mesclar pull requests",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Resolve um thread inativo quando cada pull request do GitHub que ele cita está mesclado ou fechado. O servidor usa sua conexão com o GitHub, o comando gh ou repositórios públicos.",

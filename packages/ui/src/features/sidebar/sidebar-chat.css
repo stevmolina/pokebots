@@ -118,26 +118,6 @@
   flex: 1 1 0;
 }
 
-/* "Needs you": the count in the warning color, at the end of the heading. */
-.sidebar-chat .sidebar-needs-you > .sidebar-needs-you-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-inline-end: var(--openbot-space-3);
-  margin-bottom: var(--openbot-space-1);
-}
-
-.sidebar-needs-you-count {
-  color: var(--openbot-warning);
-  font-size: var(--openbot-text-sm);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--openbot-weight-medium);
-}
-
-.sidebar-chat-scroll .sidebar-pinned-group + .sidebar-needs-you {
-  margin-top: var(--openbot-space-2);
-}
-
 /* The groups: a quiet heading in line with the rows, then the rows. They scroll with the list. */
 .sidebar-dock {
   display: flex;
@@ -149,14 +129,6 @@
 .sidebar-dock:has(> .sidebar-dock-group) + .sidebar-dock {
   margin-top: var(--openbot-space-3);
   border-top: 1px solid var(--openbot-border);
-}
-
-/* The folder of a row in a session shelf, quiet after the name. A long name cuts it off first. */
-.sidebar-folder-label {
-  margin-inline-start: var(--openbot-space-1-5);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-xs);
-  font-weight: var(--openbot-weight-regular);
 }
 
 .sidebar-chat .sidebar-dock-head.ui-button {
@@ -205,79 +177,6 @@
   flex: none;
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
-}
-
-/* A shelf heading with an inline bulk action (Done > Settle all): keep the name, count and chevron
-   in line with every other shelf, stretch the toggle across the heading, and layer the action above it. */
-.sidebar-shelf-head[data-has-action] {
-  position: relative;
-  display: flex;
-  min-height: 30px;
-  align-items: center;
-  gap: var(--openbot-space-1-5);
-  border-radius: var(--openbot-radius-sm);
-  padding: var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-1);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  line-height: 18px;
-}
-
-.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button {
-  position: static;
-  width: auto;
-  min-width: 0;
-  min-height: 0;
-  flex: 0 1 auto;
-  padding: 0;
-  color: inherit;
-}
-
-.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-}
-
-/* The press scale of a section toggle would make the toggle the box of its ::after, so the target
-   shrinks to the name under the pointer and the click lands on the heading instead. */
-.sidebar-chat .sidebar-shelf-head[data-has-action] > .sidebar-dock-head.ui-button:active {
-  scale: none;
-}
-
-.sidebar-chat .sidebar-shelf-head[data-has-action]:has(> .sidebar-dock-head:is(:hover, :focus-visible)) {
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-shelf-head[data-has-action] > :is(.sidebar-dock-count, .sidebar-chat-unread, .sidebar-dock-chevron) {
-  pointer-events: none;
-}
-
-.sidebar-shelf-head[data-has-action] > .sidebar-dock-count {
-  margin-inline-start: 0;
-}
-
-.sidebar-chat .sidebar-shelf-action.ui-button {
-  position: relative;
-  z-index: 1;
-  height: auto;
-  min-height: 0;
-  flex: none;
-  margin-block: -2px;
-  margin-inline-start: auto;
-  border: 0;
-  border-radius: var(--openbot-radius-sm);
-  padding: 2px var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.sidebar-chat .sidebar-shelf-action.ui-button:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
 }
 
 .sidebar-dock-group {
@@ -357,12 +256,6 @@
   margin-top: var(--openbot-space-2);
 }
 
-.sidebar-chat-folder-title {
-  margin: 0;
-  padding-inline: var(--openbot-space-3);
-}
-
-.sidebar-chat-folder-title,
 .sidebar-chat .sidebar-chat-folder-group > header .sidebar-section-name {
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
@@ -1560,27 +1453,9 @@
     --sidebar-chat-face: 42px;
   }
 
-  /* A row of the list shows its time at the end, as a session row does. The time takes only its
-     own width; hover actions overlay it, so the row never shifts. */
-  .sidebar-chat .sidebar-chat-tree > .sidebar-chat-time {
-    display: inline;
-    flex: none;
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-xs, 11px);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
   /* An unread reply is a bold name, unless the row is the open chat. */
-  .sidebar-chat .sidebar-chat-row .sidebar-chat-name,
-  .sidebar-chat .sidebar-chat-row .sidebar-thread-title {
+  .sidebar-chat .sidebar-chat-row .sidebar-chat-name {
     font-weight: var(--openbot-weight-regular);
-  }
-
-  .sidebar-chat
-    .sidebar-chat-row[data-unread]:not(.sidebar-chat-active)
-    :is(.sidebar-chat-name, .sidebar-thread-title) {
-    font-weight: var(--openbot-weight-semibold);
   }
 
   .sidebar-dock-chevron {
@@ -1807,116 +1682,202 @@
   }
 }
 
-/* Hover actions overlay the end of the row, so the row never shifts. The status already says how
-   long ago, so an Active row has no clock time. Mask the row copy instead of painting a fill behind
-   the buttons, so hover, active, light, dark, custom themes and glass stay seamless. */
-.sidebar-shelf-row {
-  --sidebar-shelf-server-width: 0px;
-  --sidebar-shelf-time-width: 0px;
-  --sidebar-shelf-mask-end: max(
-    0px,
-    calc(var(--sidebar-shelf-actions-width) - var(--sidebar-shelf-server-width) - var(--sidebar-shelf-time-width))
-  );
+/* --- Working and Settled ---
+ * Working lists each live chat as a card: the face, the chat title, the bot and its state, then the
+ * time or a dot for an unread reply. Settled is a closed list at the end of the sidebar. Settle, Stop
+ * and Unsettle show on hover and on keyboard focus. */
 
-  position: relative;
-}
-
-/* The hover actions change with the shelf (one to three buttons), so the fade follows their count. */
-:is(.sidebar-shelf-row, .sidebar-shelf-tree-row) {
-  --sidebar-shelf-actions-width: var(--openbot-control-xs);
-}
-
-:is(.sidebar-shelf-row, .sidebar-shelf-tree-row):has(> .sidebar-thread-actions > :nth-child(2)) {
-  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 2 + var(--openbot-space-0-5));
-}
-
-:is(.sidebar-shelf-row, .sidebar-shelf-tree-row):has(> .sidebar-thread-actions > :nth-child(3)) {
-  --sidebar-shelf-actions-width: calc(var(--openbot-control-xs) * 3 + var(--openbot-space-1));
-}
-
-.sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-chat-server) {
-  --sidebar-shelf-server-width: calc(var(--openbot-icon-md) + 10px);
-}
-
-.sidebar-shelf-row:has(> .sidebar-chat-row > .sidebar-thread-time-end) {
-  --sidebar-shelf-time-width: calc(3ch + 10px);
-}
-
-.sidebar-thread-time-end {
-  min-width: 3ch;
-  flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-  white-space: nowrap;
-}
-
-.sidebar-chat-active .sidebar-thread-time-end {
-  color: var(--openbot-text-secondary);
-}
-
-/* A shelf row is the row of the Folders view: the face spans both lines, then the text, then the time. */
-.sidebar-chat .sidebar-thread-open.ui-button {
-  min-height: 0;
-}
-
-.sidebar-thread-line {
+.sidebar-work-section {
   display: flex;
-  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  padding-bottom: var(--openbot-space-2);
+}
+
+.sidebar-work-head {
+  display: flex;
+  min-height: 30px;
   align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
+  gap: var(--openbot-space-1-5);
+  padding: var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-1);
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   line-height: 18px;
 }
 
-/* The selected row has a darker fill, where muted text is under the 4.5:1 contrast minimum. */
-.sidebar-chat-active .sidebar-thread-line {
-  color: var(--openbot-text-secondary);
+.sidebar-work-heading {
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--openbot-weight-regular);
 }
 
-.sidebar-thread-title,
-.sidebar-thread-agent,
-.sidebar-thread-status {
+.sidebar-work-count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--openbot-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-work-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.sidebar-work-card,
+.sidebar-settled-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.sidebar-chat .sidebar-work-open.ui-button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 54px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface-raised);
+  padding: var(--openbot-space-2);
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+}
+
+.sidebar-chat .sidebar-work-open.ui-button:hover {
+  background: var(--openbot-hover);
+}
+
+.sidebar-chat .sidebar-work-card[data-current] > .sidebar-work-open.ui-button {
+  --agent-avatar-outline: var(--openbot-bg-control-active);
+
+  border-color: transparent;
+  background: var(--openbot-bg-control-active);
+}
+
+.sidebar-work-avatar,
+.sidebar-settled-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.sidebar-work-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.sidebar-settled-avatar {
+  width: 24px;
+  height: 24px;
+}
+
+.sidebar-work-avatar > .agent-avatar,
+.sidebar-settled-avatar > .agent-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.sidebar-work-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.sidebar-work-title,
+.sidebar-settled-title {
+  min-width: 0;
   overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sidebar-thread-title {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  line-height: 20px;
+.sidebar-work-card[data-state="doneUnread"] .sidebar-work-title {
+  font-weight: var(--openbot-weight-semibold);
 }
 
-.sidebar-thread-agent,
-.sidebar-thread-status {
-  flex: 0 1 auto;
+.sidebar-work-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: 18px;
+  white-space: nowrap;
 }
 
-.sidebar-thread-sep {
+.sidebar-work-agent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-work-status {
+  display: inline-flex;
   flex: none;
-}
-
-.sidebar-thread-status {
+  align-items: center;
+  gap: var(--openbot-space-1);
   font-variant-numeric: tabular-nums;
 }
 
-:is(.sidebar-thread-status, .sidebar-thread-time-end)[data-phase="working"] {
-  color: var(--openbot-accent-text);
-}
-
-:is(.sidebar-thread-status, .sidebar-thread-time-end):is(
-  [data-phase="waiting"],
-  [data-phase="failed"],
-  [data-phase="limited"]
-) {
+.sidebar-work-status[data-state="needsYou"] {
   color: var(--openbot-warning-text);
+  font-weight: var(--openbot-weight-medium);
 }
 
-.sidebar-thread-actions {
+.sidebar-work-spinner {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  animation: sidebar-work-spin 1s linear infinite;
+}
+
+@keyframes sidebar-work-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-work-spinner {
+    animation: none;
+  }
+}
+
+.sidebar-work-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.sidebar-work-time,
+.sidebar-settled-time {
+  flex: none;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-work-dot,
+.sidebar-chat-row-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent);
+}
+
+/* Settle, Stop and Unsettle cover the end of the row while the pointer or the focus is on it. */
+.sidebar-work-actions {
   position: absolute;
   inset-block: 0;
   inset-inline-end: var(--openbot-space-2);
@@ -1927,158 +1888,122 @@
   pointer-events: none;
 }
 
-.sidebar-shelf-tree-row > .sidebar-thread-actions {
-  inset-inline-end: var(--openbot-space-1);
-}
-
-/* Keep the full row highlighted when the pointer moves onto the overlaid action buttons or while
-   a row action menu is open. */
-.sidebar-chat
-  .sidebar-shelf-row:is(:hover, :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-chat-row.ui-button:not(.sidebar-chat-active) {
-  background: var(--openbot-hover);
-}
-
-.sidebar-chat
-  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-thread-actions {
+.sidebar-work-card:is(:hover, :focus-within) > .sidebar-work-actions,
+.sidebar-settled-row:is(:hover, :focus-within) > .sidebar-work-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.sidebar-chat
-  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-chat-row
-  > .sidebar-chat-copy {
-  mask-image: linear-gradient(
-    to right,
-    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
-    transparent calc(100% - var(--sidebar-shelf-mask-end))
-  );
-}
-
-.sidebar-chat
-  .sidebar-shelf-row:dir(rtl):is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-chat-row
-  > .sidebar-chat-copy {
-  mask-image: linear-gradient(
-    to left,
-    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
-    transparent calc(100% - var(--sidebar-shelf-mask-end))
-  );
-}
-
-.sidebar-chat
-  .sidebar-shelf-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-chat-row
-  > :is(.sidebar-chat-server, .sidebar-thread-time-end) {
+.sidebar-work-card:is(:hover, :focus-within) .sidebar-work-end,
+.sidebar-settled-row:is(:hover, :focus-within) .sidebar-settled-time {
   visibility: hidden;
 }
 
-.sidebar-chat .sidebar-thread-action.ui-button:is(:hover, [data-expanded], [aria-expanded="true"]):not(:disabled) {
+.sidebar-chat .sidebar-work-action.ui-button {
+  background: var(--openbot-bg-surface-raised);
+  color: var(--openbot-text-secondary);
+}
+
+.sidebar-chat .sidebar-work-action.ui-button:is(:hover, :focus-visible) {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
 }
 
-/* Keep an expanded bot group header transparent at rest; primitives.css tints ghost[aria-expanded="true"]. */
-.sidebar-chat .sidebar-shelf-bot-head.ui-button[aria-expanded="true"]:not(:hover),
-.sidebar-chat .sidebar-chat-tree.ui-button[aria-expanded="true"]:not(:hover):not(.sidebar-chat-active) {
-  background: transparent;
-}
-
-.sidebar-chat
-  .sidebar-shelf-tree-row:is(:hover, :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-tree-session.ui-button:not([aria-current]) {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-chat
-  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-thread-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.sidebar-chat
-  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-tree-session
-  > :is(.sidebar-tree-age, .sidebar-session-label) {
-  visibility: hidden;
-}
-
-.sidebar-chat
-  .sidebar-shelf-tree-row:is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-tree-session
-  > .sidebar-session-copy {
-  mask-image: linear-gradient(
-    to right,
-    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
-    transparent calc(100% - var(--sidebar-shelf-actions-width) + var(--openbot-space-2))
-  );
-}
-
-.sidebar-chat
-  .sidebar-shelf-tree-row:dir(rtl):is(:hover, :has(:focus-visible), :has(.sidebar-thread-action[data-expanded]))
-  > .sidebar-tree-session
-  > .sidebar-session-copy {
-  mask-image: linear-gradient(
-    to left,
-    var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-actions-width) - var(--openbot-space-2)),
-    transparent calc(100% - var(--sidebar-shelf-actions-width) + var(--openbot-space-2))
-  );
-}
-
+/* A touch screen has no hover: the actions stay in the right-click menu and the long press. */
 @media (hover: none) {
-  .sidebar-thread-actions {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  /* Touch keeps New thread in the long-press menu, so the always-on actions stay short. */
-  .sidebar-thread-actions > .sidebar-thread-new {
+  .sidebar-work-actions {
     display: none;
   }
-
-  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-copy {
-    mask-image: linear-gradient(
-      to right,
-      var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
-      transparent calc(100% - var(--sidebar-shelf-mask-end))
-    );
-  }
-
-  .sidebar-chat .sidebar-shelf-row:dir(rtl) > .sidebar-chat-row > .sidebar-chat-copy {
-    mask-image: linear-gradient(
-      to left,
-      var(--openbot-mask-solid) calc(100% - var(--sidebar-shelf-mask-end) - var(--openbot-space-4)),
-      transparent calc(100% - var(--sidebar-shelf-mask-end))
-    );
-  }
-
-  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row > .sidebar-chat-server {
-    visibility: hidden;
-  }
-
-  /* Touch always shows the actions, so the time stands before them and the text needs no fade. */
-  .sidebar-shelf-row > .sidebar-chat-row > .sidebar-thread-time-end {
-    margin-inline-end: max(0px, calc(var(--sidebar-shelf-actions-width) - var(--sidebar-shelf-server-width)));
-  }
-
-  .sidebar-chat .sidebar-shelf-row > .sidebar-chat-row:has(> .sidebar-thread-time-end) > .sidebar-chat-copy {
-    mask-image: none;
-  }
-
-  .sidebar-shelf-tree-row > .sidebar-tree-session > .sidebar-tree-age {
-    margin-inline-end: var(--sidebar-shelf-actions-width);
-  }
 }
 
-/* A session under a grouped bot uses the row of the inline list of a bot (sidebar-threads.css),
-   and keeps the branch line, the time and the hover actions of the shelf. */
-.sidebar-chat .sidebar-shelf-tree-list .sidebar-tree-session.ui-button {
+.sidebar-settled-section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-top: var(--openbot-space-3);
+  border-top: 1px solid var(--openbot-border);
+}
+
+.sidebar-chat .sidebar-settled-head.ui-button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  justify-content: flex-start;
+  gap: var(--openbot-space-1-5);
+  border: 0;
+  padding: var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-1);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+  line-height: 18px;
+}
+
+.sidebar-chat .sidebar-settled-head.ui-button:is(:hover, :focus-visible) {
+  background: transparent;
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-settled-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--openbot-space-2);
+}
+
+.sidebar-chat .sidebar-settled-open.ui-button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  justify-content: flex-start;
   gap: var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
 }
-.sidebar-shelf-tree-list [data-state="failed"] .sidebar-session-mark {
-  border-color: var(--openbot-warning-text);
+
+.sidebar-chat .sidebar-settled-open.ui-button:hover {
+  background: var(--openbot-hover);
+}
+
+.sidebar-chat .sidebar-settled-row[data-current] > .sidebar-settled-open.ui-button {
+  background: var(--openbot-bg-control-active);
+}
+
+.sidebar-settled-title {
+  flex: 1;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.sidebar-chat .sidebar-settled-more.ui-button {
+  justify-content: flex-start;
+  padding-inline: var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+/* The time and the unread dot of a bot row, at the end of the row on a computer. The phone list
+ * places its own time (`web-phone.css`). */
+@media (min-width: 721px) {
+  .sidebar-chat .sidebar-chat-row > .sidebar-chat-time {
+    display: block;
+    flex: none;
+    align-self: flex-start;
+    margin-top: var(--openbot-space-1);
+    color: var(--openbot-text-secondary);
+    font-size: var(--openbot-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (max-width: 720px) {
+  .sidebar-chat-row-dot {
+    display: none;
+  }
 }

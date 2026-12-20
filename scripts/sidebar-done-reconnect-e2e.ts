@@ -1,5 +1,6 @@
 // Replays a server start through the real sidebar helpers: a saved frame first, then the live list.
-// Empty chats must stay out of Done, and real chats keep their own time and order.
+// The sections come from the shared chat rule. Empty chats must stay out of Working, real chats keep
+// their own time and order, and settle, unsettle and undo move a chat between the sections.
 // Run: bun scripts/sidebar-done-reconnect-e2e.ts
 // Writes .openbot-build/sidebar-done-reconnect-e2e/report.json.
 
@@ -7,16 +8,16 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ChatState } from "@pokebots/team-client/chat-state";
+import { sidebarChatState } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
 import {
   retainReconnectingThread,
-  type SidebarShelf,
   type SidebarThreadActivity,
   type SidebarThreadPreference,
   sidebarStaleThreadPatch,
   sidebarThreadActivity,
   sidebarThreadSettlePatch,
-  sidebarThreadShelfGroups,
-  sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 
@@ -78,9 +79,22 @@ interface Row {
   preference: SidebarThreadPreference;
 }
 
-function shelves(rows: Row[], at: number): Partial<Record<SidebarShelf, string[]>> {
-  const placement: Partial<Record<SidebarShelf, string[]>> = {};
-  for (const group of sidebarThreadShelfGroups(rows, at)) placement[group.shelf] = group.rows.map((row) => row.key);
+/**
+ * The keys of each state, the newest change first, as the sidebar lists them: Working holds the chats
+ * that need the user, work or have an unread reply; Settled holds the settled ones; a quiet chat shows
+ * only under its bot.
+ */
+function shelves(rows: Row[]): Partial<Record<ChatState, string[]>> {
+  const placement: Partial<Record<ChatState, string[]>> = {};
+  const sorted = [...rows].sort(
+    (a, b) =>
+      Math.max(b.activity.eventAt, b.activity.startedAt ?? 0) -
+        Math.max(a.activity.eventAt, a.activity.startedAt ?? 0) || a.key.localeCompare(b.key),
+  );
+  for (const row of sorted) {
+    const state = sidebarChatState(row);
+    placement[state] = [...(placement[state] ?? []), row.key];
+  }
   return placement;
 }
 
@@ -102,12 +116,13 @@ for (const source of ["web", "desktop"] as const) {
   // 1. The saved frame, then the live list, a moment later.
   advance(shown, read(false), now - 5 * MINUTE);
   advance(shown, read(true), now - 3 * MINUTE);
-  let placement = shelves(toRows(shown), now);
+  let placement = shelves(toRows(shown));
   report.set(`${source}:afterLoad`, placement);
-  assert.deepEqual(placement.done, ["portfolio", "picanthon", "chief"], `${source}: only real chats are in Done`);
+  assert.equal(placement.working, undefined, `${source}: no chat is in Working after a load`);
+  assert.deepEqual(placement.quiet?.slice(0, 3), ["portfolio", "picanthon", "chief"], `${source}: real chats first`);
   for (const id of empty) {
     assert.equal(shown.get(id)?.phase, "idle", `${source}: ${id} has no history`);
-    assert.ok(placement.settled?.includes(id), `${source}: ${id} stays out of Done`);
+    assert.ok(placement.quiet?.includes(id), `${source}: ${id} shows only under its bot`);
     assert.equal(shown.get(id)?.eventAt, Date.parse(profileUpdatedAt), `${source}: ${id} keeps its profile time`);
   }
   for (const [id, minutes] of Object.entries(real)) {
@@ -125,32 +140,45 @@ for (const source of ["web", "desktop"] as const) {
       ).activity,
     ]),
   );
-  placement = shelves(toRows(held), now);
-  assert.deepEqual(placement.done, ["portfolio", "picanthon", "chief"], `${source}: reconnect keeps the order`);
+  placement = shelves(toRows(held));
+  assert.deepEqual(
+    placement.quiet?.slice(0, 3),
+    ["portfolio", "picanthon", "chief"],
+    `${source}: reconnect keeps the order`,
+  );
   advance(shown, read(true), now); // The live list arrives again after the reconnect.
-  assert.deepEqual(shelves(toRows(shown), now).done, ["portfolio", "picanthon", "chief"]);
+  assert.deepEqual(shelves(toRows(shown)).quiet?.slice(0, 3), ["portfolio", "picanthon", "chief"]);
 
-  // 3. A real new reply in an empty chat puts it in Done at the time of the reply.
+  // 3. A real new reply in an empty chat puts it first, at the time of the reply.
   advance(shown, read(true, { finance: { reply: ago(1) } }), now);
-  placement = shelves(toRows(shown), now);
+  placement = shelves(toRows(shown));
   report.set(`${source}:afterReply`, placement);
-  assert.deepEqual(placement.done, ["finance", "portfolio", "picanthon", "chief"], `${source}: a reply enters Done`);
+  assert.deepEqual(placement.quiet?.slice(0, 4), ["finance", "portfolio", "picanthon", "chief"], `${source}: a reply`);
   assert.equal(shown.get("finance")?.eventAt, now - MINUTE);
 
-  // 4. A turn on an empty chat shows Working, and Done once it ends.
+  // 4. A turn on an empty chat shows in Working, and leaves it once it ends.
   advance(shown, read(true, { "agency-proposal": { workId: "turn-1" } }), now);
-  assert.deepEqual(shelves(toRows(shown), now).working, ["agency-proposal"], `${source}: a turn shows Working`);
+  assert.deepEqual(shelves(toRows(shown)).working, ["agency-proposal"], `${source}: a turn shows Working`);
   advance(shown, read(true, { "agency-proposal": { reply: ago(0) } }), now + MINUTE);
-  assert.equal(shelves(toRows(shown), now + MINUTE).done?.[0], "agency-proposal", `${source}: the turn ends in Done`);
+  const ended = shelves(toRows(shown));
+  assert.equal(ended.working, undefined, `${source}: the turn leaves Working`);
+  assert.equal(ended.quiet?.[0], "agency-proposal", `${source}: the ended turn is the newest chat`);
 
-  // 5. Settle, reopen, and a reply after a settle.
+  // 5. Settle, unsettle, undo of a settle, and a reply after a settle.
   const at = now + 2 * MINUTE;
   const portfolio = shown.get("portfolio");
   assert.ok(portfolio, `${source}: portfolio is shown`);
   let preference: SidebarThreadPreference = sidebarThreadSettlePatch(portfolio, at);
-  assert.ok(shelves([{ key: "portfolio", activity: portfolio, preference }], at).settled?.includes("portfolio"));
+  assert.ok(shelves([{ key: "portfolio", activity: portfolio, preference }]).settled?.includes("portfolio"));
   preference = { ...preference, ...sidebarThreadUnsettlePatch(at) };
-  assert.ok(shelves([{ key: "portfolio", activity: portfolio, preference }], at).done?.includes("portfolio"));
+  assert.ok(shelves([{ key: "portfolio", activity: portfolio, preference }]).quiet?.includes("portfolio"));
+  const before = preference;
+  preference = { ...preference, ...sidebarThreadSettlePatch(portfolio, at) };
+  const undone = { ...preference, ...sidebarThreadUndoSettlePatch(before) };
+  assert.ok(
+    shelves([{ key: "portfolio", activity: portfolio, preference: undone }]).quiet?.includes("portfolio"),
+    `${source}: undo puts the chat back`,
+  );
   preference = sidebarThreadSettlePatch(portfolio, at);
   const replied = sidebarThreadActivity(
     readAgent("portfolio", true, source, { reply: new Date(at + MINUTE).toISOString() }),
@@ -158,24 +186,20 @@ for (const source of ["web", "desktop"] as const) {
     at + MINUTE,
   );
   assert.ok(
-    shelves([{ key: "portfolio", activity: replied, preference }], at + MINUTE).done?.includes("portfolio"),
+    shelves([{ key: "portfolio", activity: replied, preference }]).quiet?.includes("portfolio"),
     `${source}: a reply after a settle reopens the chat`,
   );
   assert.deepEqual(sidebarStaleThreadPatch({ activity: replied, settledAt: preference.settledAt, now: at + MINUTE }), {
     settledAt: undefined,
   });
 
-  // 6. Snooze hides the chat, and a reply after the snooze wakes it.
-  const snooze = sidebarThreadSnoozePatch("hour", portfolio, at);
+  // 6. A snooze from an older version does not hide the chat: it stays where the rule puts it.
+  const snoozed: SidebarThreadPreference = { snoozed: { at, until: at + 60 * MINUTE } };
   assert.ok(
-    shelves([{ key: "portfolio", activity: portfolio, preference: snooze }], at).snoozed?.includes("portfolio"),
-  );
-  assert.ok(
-    shelves(
-      [{ key: "portfolio", activity: { ...portfolio, userAt: at + MINUTE }, preference: snooze }],
-      at + MINUTE,
-    ).done?.includes("portfolio"),
-    `${source}: a new message wakes a snooze`,
+    shelves([
+      { key: "portfolio", activity: { ...portfolio, phase: "working" }, preference: snoozed },
+    ]).working?.includes("portfolio"),
+    `${source}: a snoozed chat that works shows in Working`,
   );
 }
 

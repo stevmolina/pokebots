@@ -17,7 +17,6 @@ export function storySidebarPages(
     onChats: fn(),
     onRoutines: fn(),
     onWorkflows: fn(),
-    onTasks: fn(),
     onSchedule: fn(),
     onUsage: fn(),
     onLibrary: fn(),

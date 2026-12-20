@@ -376,11 +376,11 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
   "server.settings.agentTaskLimitDefault": "Par défaut ({count})",
-  "server.settings.threadAutoArchiveIdle": "Clore les fils inactifs",
+  "server.settings.threadAutoArchiveIdle": "Fermer les discussions après",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Clôt un fil après cette durée sans activité. Un fil en cours ou avec des messages en file d'attente reste ouvert. Vous pouvez restaurer un fil clos.",
+    "Une discussion sans activité pendant ce temps passe dans Réglés. Une discussion qui s’exécute ou a des messages en file reste ouverte. Vous pouvez restaurer une discussion réglée.",
   "server.settings.threadAutoArchiveIdleOff": "Désactivé",
-  "server.settings.threadAutoArchiveIdleDays": { one: "Après {count} jour", other: "Après {count} jours" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} jour", other: "{count} jours" },
   "server.settings.threadAutoArchivePullRequests": "Clore à la fusion des pull requests",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Clôt un fil inactif quand chaque pull request GitHub qu'il lie est fusionnée ou fermée. Le serveur utilise sa connexion GitHub, la commande gh ou les dépôts publics.",

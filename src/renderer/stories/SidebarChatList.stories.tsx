@@ -9,14 +9,11 @@ import { accountUsageProviderRows } from "@pokebots/ui/features/account/account-
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
-import { SidebarToggleButton, SidebarToggleProvider } from "@pokebots/ui/features/sidebar/SidebarToggle";
 import type { SidebarThreadPhase } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
-import {
-  type SidebarActiveThreads,
-  type SidebarAgentState,
-  type SidebarAgentThreads,
-  sidebarShelfBotOpenMarker,
-  sidebarSnoozeMarker,
+import type {
+  SidebarActiveThreads,
+  SidebarAgentState,
+  SidebarAgentThreads,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
@@ -121,8 +118,8 @@ const channels: ChannelSummary[] = [
 /** The agents whose own chat is settled, so they show only in their folder. */
 const settledAgentIds = new Set(["halo-pm", "writer", "designer"]);
 
-/** The session shelves, as the app has them: each main chat takes its shelf from the state of its agent. */
-const shelves: SidebarActiveThreads = {
+/** The chat preferences, as the app has them: the main chats of some agents are settled. */
+const chatPreferences: SidebarActiveThreads = {
   main: () => undefined,
   preference: (_serverId, agentId) => (settledAgentIds.has(agentId) ? { settledAt: Date.now() } : {}),
   update: fn(),
@@ -198,7 +195,7 @@ const args: Parameters<typeof Sidebar>[0] = {
   onExpand: fn(),
   onOpenSearch: fn(),
   onOpenMarketplace: fn(),
-  activeThreads: shelves,
+  activeThreads: chatPreferences,
   pages: storySidebarPages({ usageRows }),
 };
 
@@ -231,7 +228,6 @@ function ChatSidebar(props: Parameters<typeof Sidebar>[0]) {
           current: current(),
           onChats: () => setCurrent("chats"),
           onWorkflows: () => setCurrent("workflows"),
-          onTasks: () => setCurrent("tasks"),
           onCollapse: () => setCompact(true),
         })}
       />
@@ -250,7 +246,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The session shelves on top, then each folder with its bots and "No folder". Every folder is open at first. */
+/** Working on top, then each folder with its bots and "No folder". Every folder is open at first. */
 export const Open: Story = {};
 
 /** Servers reconnecting on their own: a cloud and a count in the top bar. The list has no banner. */
@@ -289,25 +285,6 @@ export const FolderOpen: Story = {
   args: { collapsedSectionIds: [`dock:open:${haloRxId}`] },
 };
 
-/** A snoozed agent is in "Snoozed" with the time left, and it stays in its folder. */
-export const ActiveWithSnoozed: Story = {
-  args: {
-    agentStates: {
-      [secondId]: { kind: "working" },
-      builder: { kind: "working" },
-      rebates: { kind: "unread", count: 1 },
-      empiq: { kind: "unread", count: 3 },
-      [firstId]: { kind: "unread", count: 2 },
-    },
-    agentMoods: { [secondId]: "working", builder: "working" },
-    channels: [],
-    collapsedSectionIds: [
-      sidebarSnoozeMarker("writer", Date.now() + 3 * 24 * 60 * 60_000),
-      sidebarSnoozeMarker("designer", Date.now() + 2 * 60 * 60_000),
-    ],
-  },
-};
-
 function liveThread(id: string, title: string, minutes: number, status: ThreadStatus, unread = 0): ThreadItem {
   return { id, kind: "side", title, updatedAt: minutesAgo(minutes), status, unread };
 }
@@ -341,10 +318,7 @@ const liveAgentThreads: SidebarAgentThreads = {
   onNew: fn(),
 };
 
-/**
- * Bots with side threads: sessions stay collapsed by default behind a subtle `› N` indicator pill.
- * Hovering a bot previews its sessions quickly; clicking the bot or its indicator toggles them inline.
- */
+/** Bots with side threads but no chat state: the rows show only the bots. */
 export const LiveThreads: Story = {
   args: {
     agentStates: { builder: { kind: "working" }, [secondId]: { kind: "working" } },
@@ -354,7 +328,7 @@ export const LiveThreads: Story = {
   },
 };
 
-const shelfThreadPhases = {
+const threadPhases = {
   working: "working",
   waiting: "waiting",
   failed: "failed",
@@ -363,14 +337,13 @@ const shelfThreadPhases = {
   awaiting: "working",
 } satisfies Record<ThreadStatus["kind"], SidebarThreadPhase>;
 
-const threadShelves = {
+const workingChats = {
   ...LiveThreads.args,
   activeThreads: {
     main: () => undefined,
     preference: (_serverId: string | undefined, agentId: string, threadId: string) => {
       if (threadId === "main" && settledAgentIds.has(agentId)) return { settledAt: Date.now() };
-      if (threadId === "b-mobile") return { pinned: true };
-      if (threadId === "b-logs") return { snoozed: { at: Date.now(), until: Date.now() + 3_600_000 } };
+      if (threadId === "b-logs") return { settledAt: Date.now() };
       if (threadId === "r-tiers") return { settledAt: Date.now() };
       return {};
     },
@@ -384,7 +357,7 @@ const threadShelves = {
         id: thread.id,
         title: thread.title,
         activity: {
-          phase: shelfThreadPhases[thread.status.kind],
+          phase: threadPhases[thread.status.kind],
           reconnecting: thread.id === "b-cloud",
           eventAt: Date.parse(thread.updatedAt),
           unread: (thread.unread ?? 0) > 0,
@@ -393,24 +366,26 @@ const threadShelves = {
   },
 } satisfies Story["args"];
 
-export const ThreadShelves: Story = { args: threadShelves };
-export const ThreadShelvesOnPhone: Story = { args: { ...threadShelves, largeTitle: true } };
+/** Live chats as cards in Working, the bots as rows, and Settled closed at the bottom. */
+export const WorkingChats: Story = { args: workingChats };
+export const WorkingChatsOnPhone: Story = { args: { ...workingChats, largeTitle: true } };
 
-/**
- * The whole list: Pinned, Needs you, Working, Done and Snoozed with the folder of each row, then the
- * folders. The settled sessions show only under their bot.
- */
+/** Settled open: the settled chats with their time. Hover shows Unsettle. */
+export const SettledOpen: Story = {
+  args: { ...workingChats, collapsedSectionIds: ["chat-section:settled:open"] },
+};
+
+/** The whole list: Working, the main bot, Pinned, the folders, then Settled. */
 export const UnifiedList: Story = {
   args: {
-    ...threadShelves,
+    ...workingChats,
     agentStates,
     agentMoods,
     channels,
-    collapsedSectionIds: [sidebarSnoozeMarker("empiq", Date.now() + 2 * 60 * 60_000)],
   },
 };
 
-/** No folders: the shelves, then "No folder". */
+/** No folders: Working, then "No folder". */
 export const NoFolders: Story = {
   args: { layout: defaultSidebarLayout() },
 };
@@ -522,16 +497,16 @@ function AllMachinesSidebar(props: {
   compact?: boolean;
   machines?: Machine[];
   withThreads?: boolean;
-  /** Pins one bot's sessions in mixed states, opens its group, and selects one session. */
-  groupedShelf?: boolean;
+  /** Gives one bot chats in mixed states and selects one of them. */
+  mixedChats?: boolean;
 }) {
   const machines = () => props.machines ?? storyMachines;
   const [filter, setFilter] = createSignal<string | null>(props.filter ?? null);
-  const [open, setOpen] = createSignal<string[]>(props.groupedShelf ? groupedShelfOpen : []);
-  const grouped = props.groupedShelf
+  const [open, setOpen] = createSignal<string[]>([]);
+  const grouped = props.mixedChats
     ? {
-        agentThreads: groupedShelfThreads,
-        activeThreads: groupedShelfActive,
+        agentThreads: mixedThreads,
+        activeThreads: mixedActive,
         activeAgentId: "builder",
         collapsedSectionIds: open(),
         onToggleSection: (id: string) =>
@@ -592,55 +567,53 @@ function AllMachinesSidebar(props: {
         onCreateAgent: fn(),
       }}
       {...grouped}
-      collapsedSectionIds={props.groupedShelf ? open() : args.collapsedSectionIds}
+      collapsedSectionIds={props.mixedChats ? open() : args.collapsedSectionIds}
     />
   );
 }
 
-/** One bot with pinned sessions in each state: Needs you, Working, Idle and Done. */
-const groupedShelfSessions: ThreadItem[] = [
+/** One bot with chats in each state: Needs you, Working, Idle and Done. */
+const mixedSessions: ThreadItem[] = [
   liveThread("g-progress", "Sub-agent progress", 3, { kind: "waiting", reason: "question" }),
   { ...liveThread("g-layouts", "Thread layouts", 5, { kind: "working" }), progress: "Comparing designs" },
   liveThread("g-sync", "Multi-device sync", 8, { kind: "working" }),
   liveThread("g-islet", "Isletbar verification", 40, { kind: "idle" }),
   liveThread("g-mac", "Mac build checks", 2 * 60, { kind: "idle" }),
 ];
-const groupedShelfPhases: Record<string, SidebarThreadPhase> = {
+const mixedPhases: Record<string, SidebarThreadPhase> = {
   "g-progress": "waiting",
   "g-layouts": "working",
   "g-sync": "working",
   "g-islet": "idle",
   "g-mac": "done",
 };
-const groupedShelfThreads: SidebarAgentThreads = {
-  threads: (agentId) => (agentId === "builder" ? groupedShelfSessions : []),
+const mixedThreads: SidebarAgentThreads = {
+  threads: (agentId) => (agentId === "builder" ? mixedSessions : []),
   openId: (agentId) => (agentId === "builder" ? "g-layouts" : undefined),
   load: fn(),
   onOpen: fn(),
   onNew: fn(),
   activity: (agentId) =>
     agentId === "builder"
-      ? groupedShelfSessions.map((thread) => ({
+      ? mixedSessions.map((thread) => ({
           id: thread.id,
           title: thread.title,
           activity: {
-            phase: groupedShelfPhases[thread.id] ?? "idle",
+            phase: mixedPhases[thread.id] ?? "idle",
             eventAt: Date.parse(thread.updatedAt),
             unread: false,
           },
         }))
       : [],
 };
-const groupedShelfActive: SidebarActiveThreads = {
+const mixedActive: SidebarActiveThreads = {
   main: () => undefined,
-  preference: (_serverId, agentId, threadId) =>
-    agentId === "builder" && threadId.startsWith("g-") ? { pinned: true } : {},
+  preference: () => ({}),
   update: fn(),
   reconnecting: () => false,
 };
-const groupedShelfOpen = [sidebarShelfBotOpenMarker("pinned", JSON.stringify(["local", "builder"]))];
 
-/** Every machine: the session shelves on top, then the folders of each machine and "No folder". */
+/** Every machine: Working on top, then the folders of each machine and "No folder". */
 export const AllMachines: Story = {
   render: () => <SettledArgs>{() => <AllMachinesSidebar />}</SettledArgs>,
 };
@@ -649,13 +622,9 @@ export const AllMachinesWithThreads: Story = {
   render: () => <SettledArgs>{() => <AllMachinesSidebar withThreads />}</SettledArgs>,
 };
 
-/**
- * A grouped bot in a shelf, open, with one session selected: the session rows show the quiet state
- * mark, a 16px title, a state word (Needs you, Idle, Working, Done), and the progress line of the
- * selected session.
- */
-export const AllMachinesGroupedShelf: Story = {
-  render: () => <SettledArgs>{() => <AllMachinesSidebar groupedShelf />}</SettledArgs>,
+/** One bot with chats in each state, on every machine: the live chats show as cards in Working. */
+export const AllMachinesWorkingChats: Story = {
+  render: () => <SettledArgs>{() => <AllMachinesSidebar mixedChats />}</SettledArgs>,
 };
 
 /** One machine chosen: its chip shows its name, and the rows lose their machine mark. */
@@ -743,7 +712,7 @@ const bigFolderArgs = {
   layout: bigFolderLayout,
   collapsedSectionIds: [`dock:open:${developmentId}`],
   // Every chat is settled, so only the folders show.
-  activeThreads: { ...shelves, preference: () => ({ settledAt: Date.now() }) },
+  activeThreads: { ...chatPreferences, preference: () => ({ settledAt: Date.now() }) },
 };
 
 /** The open folder holds seven agents and shows them all, with the other folders under it. */
@@ -758,124 +727,4 @@ export const BigFolderNeedsYou: Story = {
       scout: { kind: "waiting", reason: "question", detail: "Which month should the report cover?" },
     },
   },
-};
-
-const collapsedTreeProjectsId = "66666666-6666-4666-8666-666666666661";
-const collapsedTreeAgents = [
-  ["builder", "Builder", "Sidebar tree update is ready.", 3],
-  ["writer", "Writer", "Release notes draft is ready.", 8],
-  ["designer", "Designer", "Icon spacing looks clean.", 18],
-].map(([id, name, preview, minutes], index) => ({
-  ...requireFixture(STORY_AGENTS[index % STORY_AGENTS.length], "Story agent"),
-  id: String(id),
-  name: String(name),
-  title: "",
-  threadId: `thread-${String(id)}`,
-  avatarSeed: String(id),
-  preview: String(preview),
-  updatedAt: minutesAgo(Number(minutes)),
-}));
-
-const collapsedTreeLayout: SidebarLayoutSnapshot = {
-  revision: 1,
-  sections: [{ id: collapsedTreeProjectsId, name: "Projects" }],
-  order: [SIDEBAR_PEOPLE_SECTION_ID, collapsedTreeProjectsId, SIDEBAR_UNASSIGNED_SECTION_ID],
-  agentAssignments: { builder: collapsedTreeProjectsId, writer: collapsedTreeProjectsId },
-  agentOrder: [],
-};
-
-const collapsedTreeThreads: Record<string, ThreadItem[]> = {
-  builder: [
-    liveThread("bt-1", "Keep trees collapsed", 4, { kind: "idle" }),
-    liveThread("bt-2", "Keyboard focus check", 14, { kind: "idle" }),
-    liveThread("bt-3", "State persistence", 29, { kind: "idle" }),
-  ],
-  writer: [
-    liveThread("wt-1", "Release notes", 6, { kind: "idle" }, 1),
-    liveThread("wt-2", "Changelog review", 21, { kind: "idle" }),
-  ],
-};
-
-function BotTreesDefaultCollapsedDemo() {
-  const [compact, setCompact] = createSignal(false);
-  const [active, setActive] = createSignal("builder");
-  const [collapsed, setCollapsed] = createSignal<string[]>([]);
-  const toggleSection = (sectionId: string) =>
-    setCollapsed((current) =>
-      current.includes(sectionId) ? current.filter((id) => id !== sectionId) : [...current, sectionId],
-    );
-  const sampleThreads: SidebarAgentThreads = {
-    threads: (agentId) => collapsedTreeThreads[agentId] ?? [],
-    openId: () => undefined,
-    load: fn(),
-    onOpen: fn(),
-    onNew: fn(),
-    activity: (agentId) =>
-      (collapsedTreeThreads[agentId] ?? []).map((thread) => ({
-        id: thread.id,
-        title: thread.title,
-        activity: {
-          phase: "done" as const,
-          eventAt: Date.parse(thread.updatedAt),
-          unread: (thread.unread ?? 0) > 0,
-        },
-      })),
-  };
-  return (
-    <SidebarToggleProvider
-      value={() => ({
-        closed: compact(),
-        onToggle: () => setCompact((was) => !was),
-      })}
-    >
-      <div style={{ display: "flex", height: "100vh", background: "var(--openbot-bg-window)" }}>
-        <div class="app-frame" style={{ width: compact() ? "80px" : "300px", height: "100vh", flex: "none" }}>
-          <Sidebar
-            {...args}
-            serverName="Sample Workspace"
-            agents={collapsedTreeAgents}
-            activeAgentId={active()}
-            onSelectAgent={setActive}
-            agentStates={{ writer: { kind: "unread", count: 1 } }}
-            agentMoods={{}}
-            channels={[]}
-            layout={collapsedTreeLayout}
-            collapsedSectionIds={collapsed()}
-            onToggleSection={toggleSection}
-            compact={compact()}
-            onExpand={() => setCompact(false)}
-            agentThreads={sampleThreads}
-            activeThreads={{
-              main: (agentId) =>
-                agentId === "designer"
-                  ? undefined
-                  : {
-                      phase: "done",
-                      eventAt: Date.now() - (agentId === "builder" ? 180_000 : 480_000),
-                      unread: agentId === "writer",
-                    },
-              preference: (_serverId, agentId) => (agentId === "designer" ? { settledAt: Date.now() } : {}),
-              update: fn(),
-              reconnecting: () => false,
-            }}
-            pages={storySidebarPages({
-              usageRows,
-              onCollapse: () => setCompact(true),
-            })}
-          />
-        </div>
-        <div style={{ padding: "12px", display: "flex", "align-items": "flex-start" }}>
-          <SidebarToggleButton />
-        </div>
-      </div>
-    </SidebarToggleProvider>
-  );
-}
-
-/**
- * Sample workspace proving bot conversation trees start collapsed in both shelves and folders,
- * toggle only on explicit click, keep unread state visible, and survive hiding and reopening.
- */
-export const BotTreesDefaultCollapsed: Story = {
-  render: () => <SettledArgs>{() => <BotTreesDefaultCollapsedDemo />}</SettledArgs>,
 };

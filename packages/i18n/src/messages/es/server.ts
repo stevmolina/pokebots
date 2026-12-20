@@ -374,11 +374,11 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
-  "server.settings.threadAutoArchiveIdle": "Resolver hilos inactivos",
+  "server.settings.threadAutoArchiveIdle": "Cerrar chats tras",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Resuelve un hilo tras este tiempo sin actividad. Un hilo que se ejecuta o tiene mensajes en cola sigue abierto. Puedes restaurar un hilo resuelto.",
+    "Un chat sin actividad durante este tiempo pasa a Resueltos. Un chat que se ejecuta o tiene mensajes en cola sigue abierto. Puedes restaurar un chat resuelto.",
   "server.settings.threadAutoArchiveIdleOff": "Desactivado",
-  "server.settings.threadAutoArchiveIdleDays": { one: "Tras {count} día", other: "Tras {count} días" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} día", other: "{count} días" },
   "server.settings.threadAutoArchivePullRequests": "Resolver al fusionar pull requests",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Resuelve un hilo inactivo cuando todas las pull requests de GitHub que enlaza están fusionadas o cerradas. El servidor usa su conexión con GitHub, el comando gh o los repositorios públicos.",

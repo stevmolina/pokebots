@@ -475,11 +475,11 @@ export const messages = defineMessages("server", {
   "server.settings.agentTaskLimitDescription":
     "How many threads each agent can run at the same time when the agent has no limit of its own.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
-  "server.settings.threadAutoArchiveIdle": "Settle idle threads",
+  "server.settings.threadAutoArchiveIdle": "Close chats after",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Settle a thread after this time with no activity. A thread that runs or has queued messages stays open. You can restore a settled thread.",
+    "A chat with no activity for this time moves to Settled. A chat that runs or has queued messages stays open. You can restore a settled chat.",
   "server.settings.threadAutoArchiveIdleOff": "Off",
-  "server.settings.threadAutoArchiveIdleDays": { one: "After {count} day", other: "After {count} days" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} day", other: "{count} days" },
   "server.settings.threadAutoArchivePullRequests": "Settle when pull requests merge",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Settle an idle thread when every GitHub pull request that it links is merged or closed. The server uses its GitHub connection, the gh command, or public repositories.",

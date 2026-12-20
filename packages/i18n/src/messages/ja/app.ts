@@ -132,6 +132,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "キュー内の最初のメッセージを割り込ませる",
   "app.shortcuts.openModelPicker": "モデルピッカーを開く",
   "app.shortcuts.pinChat": "チャットをピン留め/解除",
+  "app.shortcuts.settleChat": "チャットを片付ける",
+  "app.shortcuts.undoSettle": "片付けを元に戻す",
   "app.shortcuts.historyBack": "戻る",
   "app.shortcuts.historyForward": "進む",
   "app.shortcuts.switchServer": "サーバーを切り替え",

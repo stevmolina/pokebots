@@ -13,16 +13,10 @@ import { createScrollFades } from "../../components/createScrollFades";
 import { createSidebarDragEngine } from "./createSidebarDragEngine";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
 import {
-  parseSidebarSnooze,
   SIDEBAR_DOCK_NONE_ID,
   SIDEBAR_DOCK_OPEN_PREFIX,
   type SidebarProps,
   sidebarChatOrderSortsSections,
-  sidebarShelfBotOpenMarker,
-  sidebarSnoozeMarker,
-  sidebarSnoozes,
-  sidebarThreadsOpenMarker,
-  sidebarTreeOpenMarker,
 } from "./sidebar-types";
 import { createSidebarAnnouncementStore } from "./stores/announcement-store";
 import { createSidebarDataStore } from "./stores/data-store";
@@ -44,28 +38,6 @@ export function createSidebarScope(props: SidebarProps) {
    * after a tap.
    */
   const [pointerInList, setPointerInList] = createSignal(false);
-  const collapsedIdSet = createMemo(() => new Set(props.collapsedSectionIds));
-  /** The agents whose side threads show under their rows. Collapsed by default; saved with collapsed sections. */
-  const agentThreadsOpen = (agentId: string) => collapsedIdSet().has(sidebarThreadsOpenMarker(agentId));
-  const toggleAgentThreads = (agentId: string) => props.onToggleSection(sidebarThreadsOpenMarker(agentId));
-  /** Shows the sessions of an agent under its row. A row that is open stays open. */
-  const openAgentThreads = (agentId: string) => {
-    const marker = sidebarThreadsOpenMarker(agentId);
-    if (!collapsedIdSet().has(marker)) props.onToggleSection(marker);
-  };
-  /** The bots of the folder tree whose sessions are expanded. Collapsed by default; saved with collapsed sections. */
-  const agentTreeThreadsOpen = (agentId: string) => collapsedIdSet().has(sidebarTreeOpenMarker(agentId));
-  const toggleAgentTreeThreads = (agentId: string) => props.onToggleSection(sidebarTreeOpenMarker(agentId));
-  /** Shows the sessions of a bot of the tree. A bot that shows them keeps them. */
-  const openAgentTreeThreads = (agentId: string) => {
-    const marker = sidebarTreeOpenMarker(agentId);
-    if (!collapsedIdSet().has(marker)) props.onToggleSection(marker);
-  };
-  /** The grouped bots of a session shelf whose sessions are expanded. Collapsed by default; saved with collapsed sections. */
-  const shelfBotThreadsOpen = (shelf: string, botId: string) =>
-    collapsedIdSet().has(sidebarShelfBotOpenMarker(shelf, botId));
-  const toggleShelfBotThreads = (shelf: string, botId: string) =>
-    props.onToggleSection(sidebarShelfBotOpenMarker(shelf, botId));
   const {
     assignedSectionId,
     chatIsUnread,
@@ -182,29 +154,10 @@ export function createSidebarScope(props: SidebarProps) {
   const sectionIsCollapsed = (sectionId: string) =>
     dockHolds(sectionId) ? !dockOpenGroups().includes(sectionId) : layoutSectionIsCollapsed(sectionId);
 
-  /** A clock for the snoozes: a snooze ends by itself, so the list reads the time again once a minute. */
-  const [snoozeClock, setSnoozeClock] = createSignal(Date.now());
-  const snoozeTimer = setInterval(() => setSnoozeClock(Date.now()), 60_000);
-  onCleanup(() => clearInterval(snoozeTimer));
-  /** The snoozed agents that have not woken up, as agent id to end time. */
-  const snoozedAgents = createMemo(() => sidebarSnoozes(props.collapsedSectionIds, snoozeClock()));
-  /** Removes the snooze markers of one agent, and every marker that ran out. */
-  const clearSnoozeMarkers = (agentId: string | undefined) => {
-    const now = Date.now();
-    for (const id of props.collapsedSectionIds) {
-      const parsed = parseSidebarSnooze(id);
-      if (parsed && (parsed.agentId === agentId || parsed.until <= now)) props.onToggleSection(id);
-    }
-  };
-  const snoozeAgent = (agentId: string, until: number) => {
-    clearSnoozeMarkers(agentId);
-    props.onToggleSection(sidebarSnoozeMarker(agentId, until));
-    setSnoozeClock(Date.now());
-  };
-  const unsnoozeAgent = (agentId: string) => {
-    clearSnoozeMarkers(agentId);
-    setSnoozeClock(Date.now());
-  };
+  /** A clock for the times of the list and for a settle that newer activity ends: it ticks once a minute. */
+  const [clock, setClock] = createSignal(Date.now());
+  const clockTimer = setInterval(() => setClock(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clockTimer));
   const foldersSupported = () => props.foldersSupported === true && layoutMutable();
   const dragFolders = () =>
     foldersSupported() ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent } : null;
@@ -336,13 +289,6 @@ export function createSidebarScope(props: SidebarProps) {
    * store's writers are deliberately absent: only the engine may move a drag along.
    */
   return {
-    agentThreadsOpen,
-    agentTreeThreadsOpen,
-    openAgentThreads,
-    openAgentTreeThreads,
-    shelfBotThreadsOpen,
-    toggleAgentTreeThreads,
-    toggleShelfBotThreads,
     assignChatSection,
     assignedSectionId,
     cancelSectionEditor,
@@ -357,10 +303,7 @@ export function createSidebarScope(props: SidebarProps) {
     chatIsUnread,
     chatPinnedItems,
     chatsDraggable,
-    snoozeAgent,
-    snoozedAgents,
-    snoozeClock,
-    unsnoozeAgent,
+    clock,
     directThreadByMember,
     dragOffset: dragState.dragOffset,
     dragOverPinnedKey: dragState.dragOverPinnedKey,
@@ -422,7 +365,6 @@ export function createSidebarScope(props: SidebarProps) {
     startRenameSection,
     startSectionDragging,
     stopSidebarDragging,
-    toggleAgentThreads,
     toggleSection,
     unreadChats,
     updateSectionEditorName,

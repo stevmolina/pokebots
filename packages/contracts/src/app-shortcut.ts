@@ -26,6 +26,8 @@ export const APP_SHORTCUT_COMMANDS = [
   "steerQueued",
   "openModelPicker",
   "pinChat",
+  "settleChat",
+  "undoSettle",
 ] as const;
 
 export type AppShortcutCommand = (typeof APP_SHORTCUT_COMMANDS)[number];

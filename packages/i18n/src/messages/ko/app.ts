@@ -127,6 +127,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "대기열의 첫 메시지 끼워 보내기",
   "app.shortcuts.openModelPicker": "모델 선택기 열기",
   "app.shortcuts.pinChat": "채팅 고정 또는 고정 해제",
+  "app.shortcuts.settleChat": "채팅 정리",
+  "app.shortcuts.undoSettle": "정리 취소",
   "app.shortcuts.historyBack": "뒤로",
   "app.shortcuts.historyForward": "앞으로",
   "app.shortcuts.switchServer": "서버 전환",

@@ -56,24 +56,21 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     return (tasks.snapshot(agentId)?.tasks ?? []).filter((task) => task.state !== "closed" && !hidden.has(task.id));
   };
   return {
-    preview: async (agentId, taskId) => {
-      const messages = await tasks.taskMessages(agentId, taskId);
-      return messages
-        .filter((message) => message.author !== "system" && message.text.trim())
-        .slice(-100)
-        .map((message) => ({ mine: message.author === "user", text: message.text }));
-    },
+    // The closed threads too: the Settled section lists them.
     activity: (agentId) => {
       const waits = input.waits();
-      return openTasks(agentId).map((task) =>
-        sidebarTaskActivity(task, {
-          waiting: taskWaitsFor(task, waits),
-          messages: tasks.conversation(task.id)?.messages,
-          unread: tasks.unreadCount(task),
-          sending: tasks.sendingToTask(task.id),
-          reconnecting: input.reconnecting?.(),
-        }),
-      );
+      const hidden = tabs.hidden();
+      return (tasks.snapshot(agentId)?.tasks ?? [])
+        .filter((task) => !hidden.has(task.id))
+        .map((task) =>
+          sidebarTaskActivity(task, {
+            waiting: taskWaitsFor(task, waits),
+            messages: tasks.conversation(task.id)?.messages,
+            unread: tasks.unreadCount(task),
+            sending: tasks.sendingToTask(task.id),
+            reconnecting: input.reconnecting?.(),
+          }),
+        );
     },
     threads: (agentId) => {
       const waits = input.waits();
@@ -125,6 +122,7 @@ export function sidebarTaskActivity(
   return {
     id: task.id,
     title: task.title,
+    closed: task.state === "closed",
     activity: {
       ...activity,
       phase,

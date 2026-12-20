@@ -132,6 +132,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "Eerste wachtrijbericht sturen",
   "app.shortcuts.openModelPicker": "Modelkiezer openen",
   "app.shortcuts.pinChat": "Chat vastzetten of losmaken",
+  "app.shortcuts.settleChat": "Chat afronden",
+  "app.shortcuts.undoSettle": "Afronden ongedaan maken",
   "app.shortcuts.historyBack": "Terug",
   "app.shortcuts.historyForward": "Vooruit",
   "app.shortcuts.switchServer": "Van server wisselen",

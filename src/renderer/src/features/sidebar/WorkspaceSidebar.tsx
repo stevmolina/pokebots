@@ -3,7 +3,9 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
+import { toast } from "@pokebots/ui";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
+import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "@pokebots/ui/features/sidebar/sidebar-pins";
@@ -206,6 +208,18 @@ export function WorkspaceSidebar(props: {
           if (selectAgent(agentId)) agentThreads.startNew(agentId);
         }
       : undefined;
+  /** Stop on a Working card: the running turn of the agent's own chat, or of a side thread. */
+  const stopChat = (agentId: string, threadId: string) => {
+    if (threadId !== MAIN_THREAD_ID) {
+      agentTasks.stopTask(agentId, threadId);
+      return;
+    }
+    const turnId = activeTurns()[agentId] ?? subagentTurns()[agentId];
+    if (!turnId) return;
+    void sidebarPort()
+      .agent.interrupt({ agentId, turnId })
+      .catch(() => toast.error(t("app.errorStatus.stop")));
+  };
   /** What Back opens: the list of an open settings detail page, or else the previous chat. */
   const backTarget = (): { name: string } | null => {
     const pageBack = chatHistory.pageBack();
@@ -408,7 +422,6 @@ export function WorkspaceSidebar(props: {
           },
         ).sort(compareThreadItems);
       },
-      preview: (id, taskId) => (other(id) ? undefined : own?.preview?.(id, taskId)),
       openId: (id) => own?.openId(id),
       load: (id) => {
         if (!other(id)) own?.load(id);
@@ -517,22 +530,6 @@ export function WorkspaceSidebar(props: {
               }
             : undefined
         }
-        chatServer={(() => {
-          // One server needs no mark: every chat is on it. The "All machines" view marks each row itself.
-          const server = activeServer();
-          if (allMachinesOn()) return undefined;
-          return server && serverActions.orderedServers().length > 1
-            ? {
-                id: server.id,
-                name: server.name,
-                logoUrl: server.logoUrl,
-                ...(server.appearance !== undefined ? { appearance: server.appearance } : {}),
-                ...(server.hosted !== undefined ? { hosted: server.hosted } : {}),
-                kind: server.kind,
-                thisComputer: server.thisComputer === true,
-              }
-            : undefined;
-        })()}
         allMachines={(() => {
           const view = allMachinesSidebar();
           return view
@@ -616,6 +613,8 @@ export function WorkspaceSidebar(props: {
         onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}
         onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}
         onNewAgentThread={newAgentThread()}
+        onStopChat={allMachinesOn() ? undefined : stopChat}
+        onShortcut={onShortcutCommand}
         agentThreads={sidebarThreads()}
         reconnectingAgentIds={reconnectingAgentIds()}
         onOpenAgentWindow={

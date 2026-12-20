@@ -101,38 +101,6 @@ export function sidebarThreadActivity(
   };
 }
 
-/**
- * The preference a row uses: the stored one, with the pin and the snooze that the older parts of the
- * sidebar keep for the main chat of an agent.
- */
-export function sidebarThreadPreference(input: {
-  stored: SidebarThreadPreference;
-  activity: SidebarThreadActivity;
-  /** The agent of this main chat is in the pinned strip. */
-  legacyPinned?: boolean | undefined;
-  legacySnooze?: { at: number; until: number } | undefined;
-}): SidebarThreadPreference {
-  return {
-    ...input.stored,
-    pinned: input.stored.pinned ?? input.legacyPinned,
-    snoozed: input.stored.snoozed ?? input.legacySnooze,
-  };
-}
-
-/**
- * The start of a snooze that the older parts of the sidebar keep as a marker with an end time only.
- * It is the moment this client first saw that marker, so a user message sent later wakes the snooze.
- * A marker that names another end time is a new snooze.
- */
-export function sidebarLegacySnooze(
-  held: { at: number; until: number } | undefined,
-  until: number,
-  activity: SidebarThreadActivity,
-): { at: number; until: number } {
-  if (held && held.until === until) return held;
-  return { at: Math.max(activity.eventAt, activity.userAt ?? 0), until };
-}
-
 export function activeThreadSnooze(
   activity: SidebarThreadActivity,
   snoozed: SidebarThreadPreference["snoozed"],
@@ -186,100 +154,6 @@ export function sidebarThreadShelf(
 }
 
 /**
- * The time a shelf orders by, the most recent first. Working orders by the latest activity: a long
- * turn that still writes is worked on more recently than a turn that just began, and the host
- * reports the latest activity for every thread, while it names the start of a turn only sometimes.
- */
-export function sidebarShelfSortTime(
-  shelf: SidebarShelf,
-  activity: SidebarThreadActivity,
-  preference: SidebarThreadPreference,
-): number {
-  if (shelf === "working") return Math.max(activity.eventAt, activity.startedAt ?? 0);
-  if (shelf === "snoozed") return -(preference.snoozed?.until ?? 0);
-  if (shelf === "settled") return Math.max(activity.eventAt, preference.settledAt ?? 0);
-  return Math.max(activity.eventAt, preference.reopenedAt ?? 0);
-}
-
-/** What one row needs to be placed in a shelf and ordered in it. */
-export interface SidebarShelfRow {
-  key: string;
-  activity: SidebarThreadActivity;
-  preference: SidebarThreadPreference;
-  /** The frozen clock of a row whose server reconnects. */
-  reconnectAt?: number | undefined;
-}
-
-/**
- * The rows of every shelf, each with the most recent first. Rows with the same time keep the order
- * of their keys, so a shelf does not reorder when nothing about its rows changed.
- */
-export function sidebarThreadShelfGroups<T extends SidebarShelfRow>(
-  rows: readonly T[],
-  now: number,
-): { shelf: SidebarShelf; rows: T[] }[] {
-  const byShelf = new Map<SidebarShelf, T[]>(sidebarShelfOrder.map((shelf) => [shelf, []]));
-  for (const row of rows) {
-    byShelf.get(sidebarThreadShelf(row.activity, row.preference, row.reconnectAt ?? now))?.push(row);
-  }
-  for (const [shelf, group] of byShelf) {
-    group.sort(
-      (a, b) =>
-        sidebarShelfSortTime(shelf, b.activity, b.preference) - sidebarShelfSortTime(shelf, a.activity, a.preference) ||
-        a.key.localeCompare(b.key),
-    );
-  }
-  return [...byShelf].map(([shelf, group]) => ({ shelf, rows: group }));
-}
-
-export interface SidebarShelfBotGroup<T> {
-  key: string;
-  rows: T[];
-}
-
-/**
- * Groups a shelf's already-sorted rows by bot, keeping the order of the first row seen for each bot
- * and preserving the sorted order of sessions within each bot.
- */
-export function sidebarShelfBotGroups<T extends { serverId?: string | undefined; agentId: string }>(
-  rows: readonly T[],
-): SidebarShelfBotGroup<T>[] {
-  const groups: SidebarShelfBotGroup<T>[] = [];
-  const byBot = new Map<string, SidebarShelfBotGroup<T>>();
-  for (const row of rows) {
-    const key = JSON.stringify([row.serverId ?? null, row.agentId]);
-    let group = byBot.get(key);
-    if (!group) {
-      group = { key, rows: [] };
-      byBot.set(key, group);
-      groups.push(group);
-    }
-    group.rows.push(row);
-  }
-  return groups;
-}
-
-/**
- * Which sessions of a grouped bot show under its shelf row: none when collapsed, all when expanded
- * with "Show more", or up to `limit` (keeping the currently open session visible when further down).
- */
-export function sidebarShelfGroupSessions<T extends { current?: boolean | undefined }>(input: {
-  rows: readonly T[];
-  open: boolean;
-  showAll: boolean;
-  limit: number;
-}): { shown: T[]; hidden: number; pill: boolean } {
-  if (!input.open) return { shown: [], hidden: 0, pill: false };
-  if (input.showAll || input.rows.length <= input.limit) {
-    return { shown: [...input.rows], hidden: 0, pill: input.rows.length > input.limit };
-  }
-  const first = input.rows.slice(0, input.limit);
-  const active = input.rows.find((row) => row.current);
-  const shown = active && !first.includes(active) ? [...first.slice(0, input.limit - 1), active] : first;
-  return { shown, hidden: input.rows.length - shown.length, pill: true };
-}
-
-/**
  * The patch that clears a settle or a snooze the activity has left behind, or undefined when both
  * still hold. A row whose server reconnects keeps both: its activity is the one this client held.
  */
@@ -321,40 +195,4 @@ export function sidebarThreadUndoSettlePatch(previous: SidebarThreadPreference):
     reopenedAt: previous.reopenedAt,
     snoozed: previous.snoozed,
   };
-}
-
-/** What a snooze preset writes. Its start is never before the activity of the row, for the same reason. */
-export function sidebarThreadSnoozePatch(
-  preset: "hour" | "threeHours" | "tomorrow" | "monday",
-  activity: SidebarThreadActivity,
-  now: number,
-): SidebarThreadPreference {
-  const at = latestThreadTime(activity, now);
-  return { settledAt: undefined, snoozed: { at, until: threadSnoozeUntil(preset, at) } };
-}
-
-/** What "Wake" writes. */
-export function sidebarThreadWakePatch(): SidebarThreadPreference {
-  return { snoozed: undefined };
-}
-
-export function threadSnoozeUntil(preset: "hour" | "threeHours" | "tomorrow" | "monday", now: number): number {
-  if (preset === "hour") return now + HOUR;
-  if (preset === "threeHours") return now + 3 * HOUR;
-  const wake = new Date(now);
-  const days = preset === "tomorrow" ? 1 : (8 - wake.getDay()) % 7 || 7;
-  wake.setDate(wake.getDate() + days);
-  return wake.setHours(9, 0, 0, 0);
-}
-
-/** The quiet mark of a session row: a ring, a spinning ring while it works, a diamond when it needs the user. */
-export function sidebarSessionMark(activity: {
-  phase: SidebarThreadPhase;
-  reconnecting?: boolean | undefined;
-}): "idle" | "working" | "waiting" | "failed" {
-  if (activity.reconnecting) return "idle";
-  if (activity.phase === "working") return "working";
-  if (activity.phase === "waiting" || activity.phase === "limited") return "waiting";
-  if (activity.phase === "failed") return "failed";
-  return "idle";
 }

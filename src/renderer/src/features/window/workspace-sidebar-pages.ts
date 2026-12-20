@@ -1,6 +1,5 @@
 import { isUpdateActivePhase } from "@pokebots/contracts/ipc";
 import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
-import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-v1";
@@ -76,11 +75,6 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     if (!isUpdateActivePhase(phase)) return undefined;
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
-  // An older joined server has no task routes.
-  const tasksAvailable = () => {
-    const server = activeServer();
-    return !server || server.kind === "local" || serverSupportsCapability(server, AGENT_TASKS_CAPABILITY);
-  };
   /** Server Settings > Providers of this computer, or of a joined server that this account administers. */
   const openProviders = (): ((button: HTMLElement) => void) | undefined => {
     const server = activeServer();
@@ -111,7 +105,6 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     // A joined server without workflows shows its notice on the page.
     onWorkflows: () => windowPage.openWorkflows(null),
     onSchedule: windowPage.openSchedule,
-    onTasks: tasksAvailable() ? windowPage.openTasks : undefined,
     onUsage: windowPage.openUsage,
     // An older joined server has no storage routes, so it has no Library.
     onLibrary: serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined,

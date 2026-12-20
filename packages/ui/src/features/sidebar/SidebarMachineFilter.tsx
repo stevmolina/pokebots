@@ -40,11 +40,22 @@ export function useSidebarMachineMarks() {
   const machineById = createMemo(
     () => new Map((props.allMachines?.machines ?? []).map((machine) => [machine.id, machine])),
   );
+  const sharedNames = createMemo(() => {
+    const seen = new Set<string>();
+    const shared = new Set<string>();
+    for (const machine of props.allMachines?.machines ?? []) {
+      if (seen.has(machine.name)) shared.add(machine.name);
+      seen.add(machine.name);
+    }
+    return shared;
+  });
   return {
+    /** A bot row marks its machine only when another machine in view has the same name. */
     agent: (agentId: string): Machine | undefined => {
       if (!marksShown()) return undefined;
       const serverId = props.allMachines?.agentServers.get(agentId)?.serverId;
-      return serverId === undefined ? undefined : machineById().get(serverId);
+      const machine = serverId === undefined ? undefined : machineById().get(serverId);
+      return machine && sharedNames().has(machine.name) ? machine : undefined;
     },
     section: (sectionId: string): Machine | undefined => {
       if (!marksShown()) return undefined;

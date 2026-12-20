@@ -136,6 +136,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "توجيه أول رسالة في قائمة الانتظار",
   "app.shortcuts.openModelPicker": "فتح منتقي النموذج",
   "app.shortcuts.pinChat": "تثبيت المحادثة أو إلغاء تثبيتها",
+  "app.shortcuts.settleChat": "تسوية المحادثة",
+  "app.shortcuts.undoSettle": "التراجع عن التسوية",
   "app.shortcuts.historyBack": "رجوع",
   "app.shortcuts.historyForward": "للأمام",
   "app.shortcuts.switchServer": "تبديل الخادم",

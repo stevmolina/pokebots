@@ -134,6 +134,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "引导队列中的第一条消息",
   "app.shortcuts.openModelPicker": "打开模型选择器",
   "app.shortcuts.pinChat": "固定或取消固定聊天",
+  "app.shortcuts.settleChat": "将聊天归入已处理",
+  "app.shortcuts.undoSettle": "撤销归入已处理",
   "app.shortcuts.historyBack": "后退",
   "app.shortcuts.historyForward": "前进",
   "app.shortcuts.switchServer": "切换服务器",

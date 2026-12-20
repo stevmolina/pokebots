@@ -132,6 +132,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "Direcionar a primeira mensagem na fila",
   "app.shortcuts.openModelPicker": "Abrir o seletor de modelo",
   "app.shortcuts.pinChat": "Fixar ou desafixar a conversa",
+  "app.shortcuts.settleChat": "Resolver a conversa",
+  "app.shortcuts.undoSettle": "Desfazer resolver",
   "app.shortcuts.historyBack": "Voltar",
   "app.shortcuts.historyForward": "Avançar",
   "app.shortcuts.switchServer": "Trocar de servidor",
