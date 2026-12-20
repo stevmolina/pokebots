@@ -10,6 +10,9 @@ export const messages = {
   "error.update.jobOff": "העדכונים כבויים.",
   "error.update.jobStartFailed":
     "לא ניתן להפעיל שוב את העדכונים. יש להריץ את scripts/custom-auto-update-setup.sh בעותק של Pokebots.",
+  "error.update.buildRetrying": "לא ניתן להתחבר לרשת. Pokebots ינסה שוב באופן אוטומטי.",
+  "error.update.buildFailed": "בניית העדכון נכשלה. היישום המותקן לא השתנה.",
+  "error.update.launchFailed": "העדכון לא הופעל. הגרסה הקודמת שוחזרה.",
   "error.update.notInstalled": "ההפעלה מחדש האחרונה לא התקינה את העדכון. יש להפעיל מחדש כדי לנסות שוב.",
   "error.update.downloadFailed": "לא ניתן להוריד את העדכון. יש לנסות שוב.",
   "error.update.checkFailed": "לא ניתן לבדוק אם יש עדכונים. יש לנסות שוב.",

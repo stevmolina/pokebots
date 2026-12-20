@@ -194,17 +194,17 @@ export async function checkServerUpdate(target: ServerUpdateTarget): Promise<voi
 }
 
 /**
- * The user entered a server: its update dialog opens each time while the host has a new version.
+ * Entering a server reads its update for the sidebar even when automatic dialogs are off.
  * Null is a server with no update access; it drops the offer of the server entered before.
  */
 export async function offerServerUpdate(target: ServerUpdateTarget | null): Promise<void> {
   entered = target?.serverId ?? null;
-  if (!target || !statusAlertsShown()) return;
+  if (!target) return;
   const id = target.serverId;
   // A running update keeps its notice and the header button.
   if (runtimes.has(id)) return;
   const status = await readStatus(target);
-  if (!status || entered !== id || runtimes.has(id) || !offerable(status)) return;
+  if (!statusAlertsShown() || !status || entered !== id || runtimes.has(id) || !offerable(status)) return;
   begin(target, status);
 }
 

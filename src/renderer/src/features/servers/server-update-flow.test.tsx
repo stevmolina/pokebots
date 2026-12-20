@@ -8,6 +8,7 @@ import type { HostRestartView } from "../updates/host-restart-toast";
 import {
   checkServerUpdate,
   followsServerUpdate,
+  offerServerUpdate,
   openServerUpdate,
   ServerUpdateDialogHost,
   type ServerUpdateTarget,
@@ -97,6 +98,16 @@ describe("ServerUpdateDialogHost auto-hide", () => {
       },
     };
   }
+
+  it("checks the active server on entry without showing a dialog or starting an update", async () => {
+    const target = makeTarget("active-on-entry");
+    await offerServerUpdate(target);
+    expect(target.calls.getUpdateStatus).toHaveBeenCalledOnce();
+    expect(serverUpdateRows().find((row) => row.serverId === target.serverId)?.state).toBe("available");
+    expect(followsServerUpdate(target.serverId)).toBe(false);
+    expect(target.calls.startUpdate).not.toHaveBeenCalled();
+    await offerServerUpdate(null);
+  });
 
   it("keeps offers, failures and disabled servers separate without starting an update", async () => {
     const offer = makeTarget("row-offer");

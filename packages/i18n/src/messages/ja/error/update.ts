@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "アップデートはオフです。",
   "error.update.jobStartFailed":
     "アップデートを再びオンにできませんでした。Pokebots のチェックアウトで scripts/custom-auto-update-setup.sh を実行してください。",
+  "error.update.buildRetrying": "ネットワークに接続できません。Pokebots が自動的に再試行します。",
+  "error.update.buildFailed": "ビルドに失敗しました。インストール済みのアプリに変更はありません。",
+  "error.update.launchFailed": "新しいバージョンが起動しませんでした。以前のバージョンに戻しました。",
   "error.update.notInstalled":
     "前回の再起動ではアップデートがインストールされませんでした。もう一度再起動してお試しください。",
   "error.update.downloadFailed": "アップデートをダウンロードできませんでした。もう一度お試しください。",

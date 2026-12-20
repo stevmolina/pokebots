@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "Güncellemeler kapalı.",
   "error.update.jobStartFailed":
     "Güncellemeler yeniden açılamadı. Pokebots kopyasında scripts/custom-auto-update-setup.sh komutunu çalıştırın.",
+  "error.update.buildRetrying": "Ağa bağlanılamadı. Pokebots otomatik olarak yeniden deneyecek.",
+  "error.update.buildFailed": "Güncelleme derlenemedi. Yüklü uygulama değişmedi.",
+  "error.update.launchFailed": "Yeni sürüm başlatılamadı. Önceki sürüm geri yüklendi.",
   "error.update.notInstalled": "Son yeniden başlatma güncellemeyi yüklemedi. Tekrar denemek için yeniden başlatın.",
   "error.update.downloadFailed": "Güncelleme indirilemedi. Tekrar deneyin.",
   "error.update.checkFailed": "Güncellemeler denetlenemedi. Tekrar deneyin.",

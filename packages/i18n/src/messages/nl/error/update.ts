@@ -11,6 +11,9 @@ export const messages = {
   "error.update.jobOff": "Updates staan uit.",
   "error.update.jobStartFailed":
     "Kan updates niet weer aanzetten. Voer scripts/custom-auto-update-setup.sh uit in de Pokebots-checkout.",
+  "error.update.buildRetrying": "Geen netwerkverbinding. Pokebots probeert het automatisch opnieuw.",
+  "error.update.buildFailed": "De update kon niet worden gebouwd. De geïnstalleerde app is ongewijzigd.",
+  "error.update.launchFailed": "De update startte niet. De vorige versie is hersteld.",
   "error.update.notInstalled":
     "Bij de laatste herstart is de update niet geïnstalleerd. Start opnieuw om het nog eens te proberen.",
   "error.update.downloadFailed": "Kan de update niet downloaden. Probeer het opnieuw.",
