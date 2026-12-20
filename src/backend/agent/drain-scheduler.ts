@@ -1103,7 +1103,11 @@ export class DrainScheduler {
       );
       this.#hooks.deliveriesStarting(
         batch.map((item) => item.delivery.id),
-        { pickedAt, providerStartMs: providerRunning ? null : Date.now() - providerStartedAt },
+        {
+          client: new WeakRef(client),
+          pickedAt,
+          providerStartMs: providerRunning ? null : Date.now() - providerStartedAt,
+        },
       );
       const messaging = this.#messaging;
       const channels = this.#channels;

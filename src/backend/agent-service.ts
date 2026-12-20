@@ -1258,7 +1258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             toProviderOperationFailed,
           ),
         onProviderLost: (client) => {
-          this.#boot.orphanDeliveriesOf(client.provider, (agentId) => this.#providers.runsOnOwnProcess(agentId));
+          this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
           this.#compaction.clientEnded(client);
           this.#codexIdleSessions.clientStopped(client);
           this.#attention.clearPrompts(client);
@@ -1285,7 +1285,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#attention.clearPrompts(client);
             this.#attention.clearBrowserTakeovers(client);
             this.#attention.clearApprovals(client);
-            this.#boot.orphanDeliveriesOfAgent(agentId);
+            this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
             this.#compaction.clientEnded(client);
             yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true });
             // A teammate that asked this agent may hold the other answers until this work ends.

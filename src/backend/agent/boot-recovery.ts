@@ -7,7 +7,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Cause, Effect, Schema } from "effect";
-import { type AgentProvider, RequestTimeoutError } from "../agent-client";
+import { RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { agentForThread } from "../agent-tasks/thread-runtime";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
@@ -29,7 +29,7 @@ import type { PlanContinuation } from "./plan-continuation";
 import type { ProviderRuntime } from "./provider-runtime";
 import { answeredRequestId } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
-import { isCodexMissingRollout, isCodexRolloutPending, providerForAgent } from "./thread-items";
+import { isCodexMissingRollout, isCodexRolloutPending } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
@@ -159,24 +159,10 @@ export class BootRecovery {
     ];
   }
 
-  /**
-   * The provider's shared CLI exited, so the deliveries it was running have no turn left to finish.
-   * An agent that runs on a process of its own (`runsOnOwnProcess`) keeps its turn.
-   */
-  orphanDeliveriesOf(provider: AgentProvider, runsOnOwnProcess: (agentId: string) => boolean): void {
-    const agents = this.#store.list();
+  /** A side task can use a different process from the agent's main chat. */
+  orphanDeliveriesOf(owns: (delivery: UnresolvedDelivery) => boolean): void {
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
-      const agent = agents.find((candidate) => candidate.id === delivery.recipientAgentId);
-      if (agent && providerForAgent(agent) === provider && !runsOnOwnProcess(agent.id)) {
-        this.#orphanedDeliveryIds.add(delivery.id);
-      }
-    }
-  }
-
-  /** Like `orphanDeliveriesOf`, for one agent whose own provider process exited. */
-  orphanDeliveriesOfAgent(agentId: string): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
-      if (delivery.recipientAgentId === agentId) this.#orphanedDeliveryIds.add(delivery.id);
+      if (owns(delivery)) this.#orphanedDeliveryIds.add(delivery.id);
     }
   }
 
