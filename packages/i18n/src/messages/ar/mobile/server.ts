@@ -1907,6 +1907,10 @@ export const messages = {
     "يستخدم {name} الإصدار Pokebots {current}. نُزّل التحديث. يُعاد تشغيل {name} لتثبيته.",
   "mobile.server.update.dialog.waitIdleDescription":
     "تنتظر إعادة التشغيل انتهاء أدوار الوكلاء وتشغيلات المهام الدورية.",
+  "mobile.server.update.dialog.approvalWait": "يحتاج {name} إلى موافقة (ظهر منذ {time})",
+  "mobile.server.update.dialog.openApproval": "فتح الطلب",
+  "mobile.server.update.dialog.declineApproval": "رفض ومتابعة",
+  "mobile.server.update.dialog.approvalPreflight": "تنتظر إعادة التشغيل الموافقات المعلّقة. راجعها في شاشة التحديثات.",
   "mobile.server.update.dialog.updateNow": "التحديث الآن",
   "mobile.server.update.dialog.restartWhenIdle": "إعادة التشغيل عند الخمول",
   "mobile.server.update.reason.agentTurn": "دور وكيل",

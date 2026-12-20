@@ -1402,6 +1402,11 @@ export const messages = {
     "{name} は Pokebots {current} を使用しています。アップデートはダウンロード済みです。{name} はインストールのため再起動します。",
   "mobile.server.update.dialog.waitIdleDescription":
     "再起動は、エージェントのターンとルーティンの実行が終わるまで待機します。",
+  "mobile.server.update.dialog.approvalWait": "{name} が承認を待っています（表示から {time}）",
+  "mobile.server.update.dialog.openApproval": "承認依頼を開く",
+  "mobile.server.update.dialog.declineApproval": "拒否して続行",
+  "mobile.server.update.dialog.approvalPreflight":
+    "承認待ちのため再起動できません。アップデート画面で確認してください。",
   "mobile.server.update.dialog.updateNow": "今すぐアップデート",
   "mobile.server.update.dialog.restartWhenIdle": "アイドル時に再起動",
   "mobile.server.update.reason.agentTurn": "エージェントのターン",

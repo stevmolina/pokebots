@@ -1423,6 +1423,11 @@ export const messages = {
     "{name}, Pokebots {current} kullanıyor. Güncelleme indirildi. {name}, güncellemeyi yüklemek için yeniden başlar.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Yeniden başlatma, ajan turlarının ve rutin çalıştırmalarının bitmesini bekler.",
+  "mobile.server.update.dialog.approvalWait": "{name} onay bekliyor ({time} süredir görünür)",
+  "mobile.server.update.dialog.openApproval": "İsteği aç",
+  "mobile.server.update.dialog.declineApproval": "Reddet ve devam et",
+  "mobile.server.update.dialog.approvalPreflight":
+    "Yeniden başlatma onayları bekliyor. Güncellemeler ekranında istekleri inceleyin.",
   "mobile.server.update.dialog.updateNow": "Şimdi güncelle",
   "mobile.server.update.dialog.restartWhenIdle": "Boşta olduğunda yeniden başlat",
   "mobile.server.update.reason.agentTurn": "bir ajan turu",

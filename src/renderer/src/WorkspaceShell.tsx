@@ -13,6 +13,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";
+import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
 import { useAgents } from "./features/agents/agents-context";
 import { WorkspaceAgentSetup } from "./features/agents/WorkspaceAgentSetup";
 import { useChannels } from "./features/channels/channels-context";
@@ -30,7 +31,9 @@ import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServer
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { WorkspaceRoutineFlows } from "./features/routine-flows/WorkspaceRoutineFlows";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
+import { useAllMachines } from "./features/servers/all-machines-context";
 import { createHostedUpsellOffline } from "./features/servers/hosted-server-upsell-controller";
+import { useOpenMachineAgent } from "./features/servers/machine-agent-open";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerScope } from "./features/servers/server-scope";
@@ -48,6 +51,7 @@ import { WindowPageView } from "./features/window/WindowPageView";
 import { useWindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { usePlatform } from "./platform";
+import { useTurns } from "./turns";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { WorkspaceOverlays } from "./WorkspaceOverlays";
 
@@ -116,10 +120,28 @@ export function WorkspaceShell(props: {
       if (standalone && untrack(remoteDesktopWorkspaceVisible)) hideRemoteDesktopWorkspace();
     },
   );
+  const machines = useAllMachines();
+  const threads = useAgentThreads();
+  const { openAgent } = useOpenMachineAgent();
+  const { approvals, respondToApprovalRequest } = useTurns();
   const agentDockPlacement = useAgentDockPlacement();
   /* The dock in the window keeps a column at the right edge, so it does not cover the panes. */
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
   const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled } = useAgents();
+  const otherApprovals = createMemo(() => {
+    if (!machines.active()) return [];
+    return servers().flatMap((server) => {
+      if (server.id === activeServer()?.id || server.role !== "owner" || server.state !== "online") return [];
+      const entry = machines.sidebarEntry(server.id);
+      if (!entry || entry.stale) return [];
+      const requests = Object.values(machines.activity(server.id)?.pendingApprovals ?? {});
+      return requests.flatMap((request) => {
+        if (!request) return [];
+        const agent = entry.agents.find((item) => item.id === request.agentId);
+        return agent ? [{ serverId: server.id, agent, request }] : [];
+      });
+    });
+  });
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const { activeDirectMember } = useDirectMessages();
@@ -452,7 +474,22 @@ export function WorkspaceShell(props: {
               <RemoteComputerIndicator />
               <SessionRunnerIndicator />
               <Show when={!chatWindow}>
-                <ServerUpdateDialogHost hosts={remoteHosts()} />
+                <ServerUpdateDialogHost
+                  hosts={remoteHosts()}
+                  ownerServerId={activeServer()?.role === "owner" && scope.loaded() ? activeServer()?.id : undefined}
+                  agents={agentList()}
+                  approvals={approvals()}
+                  otherApprovals={otherApprovals()}
+                  openThread={(serverId, agentId, threadId) => {
+                    if (serverId !== activeServer()?.id) {
+                      void openAgent(serverId, agentId, threadId);
+                      return;
+                    }
+                    void openAgent(serverId, agentId);
+                    void threads.openConversation(agentId, threadId);
+                  }}
+                  decline={(approval) => respondToApprovalRequest(approval.agentId, approval.requestId, "decline")}
+                />
                 <AgentDockHost />
               </Show>
             </>

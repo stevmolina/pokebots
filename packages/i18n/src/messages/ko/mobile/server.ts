@@ -1370,6 +1370,11 @@ export const messages = {
   "mobile.server.update.dialog.offerReadyDescription":
     "{name}은(는) Pokebots {current}을(를) 사용 중이에요. 업데이트가 다운로드되었어요. 설치하려면 {name}이(가) 다시 시작돼요.",
   "mobile.server.update.dialog.waitIdleDescription": "에이전트 턴과 루틴 실행이 끝날 때까지 다시 시작을 기다려요.",
+  "mobile.server.update.dialog.approvalWait": "{name} 승인 필요 (표시 후 {time} 경과)",
+  "mobile.server.update.dialog.openApproval": "승인 요청 열기",
+  "mobile.server.update.dialog.declineApproval": "거부하고 계속",
+  "mobile.server.update.dialog.approvalPreflight":
+    "승인 대기 중이라 다시 시작할 수 없습니다. 업데이트 화면에서 요청을 확인하세요.",
   "mobile.server.update.dialog.updateNow": "지금 업데이트",
   "mobile.server.update.dialog.restartWhenIdle": "대기 상태일 때 다시 시작",
   "mobile.server.update.reason.agentTurn": "에이전트 턴",

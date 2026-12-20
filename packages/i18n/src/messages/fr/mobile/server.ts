@@ -1450,6 +1450,11 @@ export const messages = {
     "{name} utilise Pokebots {current}. La mise à jour est téléchargée. {name} redémarre pour l’installer.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Le redémarrage attend la fin des tours d’agent et des exécutions de routine.",
+  "mobile.server.update.dialog.approvalWait": "{name} attend une autorisation (visible depuis {time})",
+  "mobile.server.update.dialog.openApproval": "Voir la demande",
+  "mobile.server.update.dialog.declineApproval": "Refuser et continuer",
+  "mobile.server.update.dialog.approvalPreflight":
+    "Le redémarrage attend les autorisations en attente. Consultez-les dans Mises à jour.",
   "mobile.server.update.dialog.updateNow": "Mettre à jour maintenant",
   "mobile.server.update.dialog.restartWhenIdle": "Redémarrer si inactif",
   "mobile.server.update.reason.agentTurn": "un tour d’agent",

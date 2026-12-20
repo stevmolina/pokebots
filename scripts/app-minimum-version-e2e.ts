@@ -291,6 +291,9 @@ try {
     (status) => status.phase === "ready" && status.scheduledRestart?.waitingFor.includes("agent-turn") === true,
   );
   assert.equal(host.installs, 0, "The required update installed while an agent turn ran.");
+  const preflight = await Effect.runPromise(requested.start({ id: "owner", name: "Owner" }, "when-idle"));
+  assert.deepEqual(preflight.restart?.waitingFor, ["agent-turn"]);
+  assert.equal(host.installs, 0);
   agentTurn = false;
   await waitForStatus(host, "the install after the turn", (status) => status.phase === "installing");
   assert.equal(host.installs, 1);
@@ -306,6 +309,7 @@ try {
       realRoute: realOutcome,
       belowThenOffline: { requiredVersion: old.status.requiredVersion, setRequired: oldRequired },
       neverConfirmed: freshOutcomes,
+      preflight: preflight.restart?.waitingFor,
       installAfterTurn: { waitedFor: waiting.scheduledRestart?.waitingFor ?? [], installs: host.installs },
     },
   };

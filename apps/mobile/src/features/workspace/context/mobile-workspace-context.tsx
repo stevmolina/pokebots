@@ -267,6 +267,7 @@ import {
   InactiveRequestError,
   type PendingApproval,
   reducePendingApprovals,
+  sameApproval,
 } from "@/features/workspace/model/pending-approvals";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 import {
@@ -1667,12 +1668,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       } catch (error) {
         // Another device answered first, or the turn ended. The request is gone on the host too.
         if (error instanceof InactiveRequestError)
-          liveState.update("approvalRequests", (current) => dropApproval(current, serverId, input.requestId));
+          liveState.update("approvalRequests", (current) => dropApproval(current, serverId, approval));
         throw error;
       }
       // The host answered the agent. Its resolved event can arrive after this, or not at all on a
       // connection that drops now, so the card goes at once.
-      liveState.update("approvalRequests", (current) => dropApproval(current, serverId, input.requestId));
+      liveState.update("approvalRequests", (current) => dropApproval(current, serverId, approval));
     },
     [teamApi, liveState],
   );
@@ -2235,13 +2236,17 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         ).catch((error: unknown) => {
           // Another device answered it, or its turn ended. The request is gone on the host too.
           if (error instanceof InactiveRequestError)
-            liveState.update("approvalRequests", (current) => dropApproval(current, serverId, approval.requestId));
+            liveState.update("approvalRequests", (current) => dropApproval(current, serverId, approval));
           throw error;
         });
         liveState.update("approvalRequests", (current) => {
           const previous = current[serverId];
-          if (!previous) return current;
-          const next = withWholeApproval(previous, whole);
+          if (!previous?.some((item) => item.firstSeenAt === approval.firstSeenAt && sameApproval(item, approval)))
+            return current;
+          const next = withWholeApproval<PendingApproval>(previous, {
+            ...whole,
+            firstSeenAt: approval.firstSeenAt ?? Date.now(),
+          });
           return next === previous ? current : { ...current, [serverId]: next };
         });
       },

@@ -364,6 +364,7 @@ const AllMachines = createSimpleContext({
       active,
       setActive,
       machines: store.machines,
+      activity: activity.activity,
       listsFor,
       sidebarEntry: store.sidebarEntry,
       rememberRead: store.rememberRead,

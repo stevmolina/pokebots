@@ -1321,6 +1321,10 @@ export const messages = {
   "mobile.server.update.dialog.offerReadyDescription":
     "{name} 当前使用 Pokebots {current}。更新已下载，{name} 会重启以安装更新。",
   "mobile.server.update.dialog.waitIdleDescription": "重启会等待助手轮次和自动化任务运行结束。",
+  "mobile.server.update.dialog.approvalWait": "{name} 需要审批（已显示 {time}）",
+  "mobile.server.update.dialog.openApproval": "查看请求",
+  "mobile.server.update.dialog.declineApproval": "拒绝并继续",
+  "mobile.server.update.dialog.approvalPreflight": "重启正在等待审批。请在更新页面查看待审批的请求。",
   "mobile.server.update.dialog.updateNow": "立即更新",
   "mobile.server.update.dialog.restartWhenIdle": "空闲时重启",
   "mobile.server.update.reason.agentTurn": "助手轮次",
