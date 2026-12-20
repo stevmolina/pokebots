@@ -121,7 +121,8 @@ function repeatKey(kind: string, message: ToastContent, data: SonnerExternalToas
     return undefined;
   const description = typeof data.description === "string" ? data.description : "";
   const cause = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  return `${data.toasterId ?? ""}\u0000${kind}\u0000${message}\u0000${description}\u0000${cause}`;
+  const reference = errorReference(error) ?? "";
+  return `${data.toasterId ?? ""}\u0000${kind}\u0000${message}\u0000${description}\u0000${cause}\u0000${reference}`;
 }
 function outcomeToast(kind: "error" | "warning") {
   return (message: Parameters<typeof sonnerToast>[0], options?: ExternalToast) => {

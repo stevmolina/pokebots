@@ -656,7 +656,6 @@
     inset-inline-start: 0;
     display: flex;
     width: var(--server-rail-width);
-    padding-top: calc(var(--openbot-space-3) + var(--web-phone-top-inset));
     padding-bottom: var(--web-phone-tab-bar-space);
     transform: translateX(calc(var(--web-phone-dir) * -100%));
     visibility: hidden;
