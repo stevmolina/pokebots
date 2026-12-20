@@ -5,10 +5,11 @@ import {
   type ThreadSettlementSnapshot,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
+import type { ChatSettledBy } from "@pokebots/team-client/chat-state";
 import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
-import { threadStatusIndex } from "./thread-status";
+import { threadSettledIndex } from "./thread-status";
 
 interface ThreadSettlementStoreState {
   /** The states that each host gave last, by server id. Only servers with `thread-settlement-v1` have one. */
@@ -26,6 +27,44 @@ interface ThreadSettlementStoreState {
  * and the web client show. A server without the capability keeps this phone's own snoozes.
  */
 const useThreadSettlement = create<ThreadSettlementStoreState>(() => ({ byServer: {}, archivedSettled: {} }));
+
+/**
+ * This phone's settles of the agents' own chats, on servers whose host keeps no settle state, by
+ * `<server id>:<agent id>:<thread id>`, with the time of the settle. In memory only, so no older app reads it.
+ */
+const useDeviceSettles = create<{ at: Readonly<Record<string, number>> }>(() => ({ at: {} }));
+
+/** Keeps or removes a settle of this phone. `at` null removes it. */
+export function setDeviceSettle(serverId: string, agentId: string, threadId: string, at: number | null): void {
+  useDeviceSettles.setState((state) => {
+    const key = `${serverId}:${agentId}:${threadId}`;
+    const { [key]: _removed, ...rest } = state.at;
+    return { at: at === null ? rest : { ...rest, [key]: at } };
+  });
+}
+
+/**
+ * Who settled a chat, for the shared rule. A host with `thread-settlement-v1` says it. On another host,
+ * a settle of this phone counts while it is not older than the last change of the chat.
+ */
+export function useChatSettledBy(): (
+  serverId: string,
+  agentId: string,
+  threadId: string,
+  changedAt: number,
+) => ChatSettledBy | undefined {
+  const byServer = useThreadSettlement((state) => state.byServer);
+  const device = useDeviceSettles((state) => state.at);
+  const host = settledIndex(byServer);
+  return useCallback(
+    (serverId, agentId, threadId, changedAt) => {
+      if (byServer[serverId]) return host(serverId, agentId, threadId);
+      const at = device[`${serverId}:${agentId}:${threadId}`];
+      return at !== undefined && at >= changedAt ? "user" : undefined;
+    },
+    [byServer, device, host],
+  );
+}
 
 /** Keeps whether the host of a server reads archived threads as settled, from its capabilities at connect. */
 export function setArchivedSettled(serverId: string, supported: boolean): void {
@@ -132,16 +171,27 @@ export function useEffectiveSnoozes(local: Readonly<Record<string, number>>): Re
 }
 
 // Every visible row uses this index. Build it once per immutable store snapshot.
-const indexes = new WeakMap<ThreadSettlementStoreState["byServer"], ReturnType<typeof threadStatusIndex>>();
+const indexes = new WeakMap<ThreadSettlementStoreState["byServer"], ReturnType<typeof threadSettledIndex>>();
 
-/** The host wakes a settled chat on new activity. Never compare its clock to the phone's. */
-export function useThreadStatus() {
-  const byServer = useThreadSettlement((state) => state.byServer);
+function settledIndex(byServer: ThreadSettlementStoreState["byServer"]) {
   const cached = indexes.get(byServer);
   if (cached) return cached;
-  const index = threadStatusIndex(byServer);
+  const index = threadSettledIndex(byServer);
   indexes.set(byServer, index);
   return index;
+}
+
+/**
+ * Who settled a chat, by server, agent and thread. The host wakes a settled chat on new activity. Never
+ * compare its clock to the phone's.
+ */
+export function useThreadSettled() {
+  return settledIndex(useThreadSettlement((state) => state.byServer));
+}
+
+/** Who settled a chat now, for a callback that runs later. */
+export function threadSettledNow(serverId: string, agentId: string, threadId: string) {
+  return settledIndex(useThreadSettlement.getState().byServer)(serverId, agentId, threadId);
 }
 
 /** The changes that this phone's snoozes of a server become, the first time its host keeps the states. */

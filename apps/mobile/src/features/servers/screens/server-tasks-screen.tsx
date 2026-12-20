@@ -1,25 +1,25 @@
-import type { AgentTask, AgentTaskReadState } from "@pokebots/contracts/ipc";
-import type { MobileTextKey } from "@pokebots/i18n/mobile";
-import {
-  TASKS_CLOSED_SHOWN,
-  type TasksSection,
-  type TasksSectionId,
-  taskSections,
-} from "@pokebots/team-client/agent-tasks";
+import type { AgentTask } from "@pokebots/contracts/ipc";
+import type { AppFormat, MobileTranslate } from "@pokebots/i18n/mobile";
+import { SETTLED_PAGE_SIZE, settledSection } from "@pokebots/team-client/chat-state";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useNavigationState, useRoute } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCSSVariable } from "uniwind";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
-import { useAllThreadReads, useServerThreadReads } from "@/features/chat/components/use-agent-thread-reads";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
+import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
+import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { useArchivedSettled, useThreadStatus } from "@/features/workspace/model/thread-settlement";
+import { chatDays, type TaskChat, taskChats, workingChats } from "@/features/workspace/model/chats";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
@@ -28,58 +28,49 @@ import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
-const SECTION_TITLE = {
-  needsYou: "mobile.server.threads.section.needsYou",
-  working: "mobile.server.threads.section.working",
-  waiting: "mobile.server.threads.section.waiting",
-  unread: "mobile.server.threads.section.unread",
-  read: "mobile.server.threads.section.read",
-  closed: "mobile.server.threads.section.closed",
-} as const satisfies Record<TasksSectionId, MobileTextKey>;
-
 /** The first rows that the list renders: more than a phone screen holds. */
 const INITIAL_ROWS = 16;
 
-/** One row of the virtualized list: a section title, a thread, or the "Show all" button of the archive. */
+/** One row of the virtualized list: a section title, a thread, or the next page of the settled threads. */
 type ThreadListItem =
-  | { kind: "header"; key: string; section: TasksSectionId; count: number }
-  | { kind: "task"; key: string; task: AgentTask; dimmed: boolean; unread: boolean }
-  | { kind: "showAll"; key: string; count: number };
+  | { kind: "header"; key: string; title: string; count: number; settledOpen?: boolean }
+  | { kind: "task"; key: string; chat: TaskChat }
+  | { kind: "more"; key: string; count: number };
 
 const itemKey = (item: ThreadListItem) => item.key;
 
-/** The sections as one flat list, in the order of the screen. */
+/** Working, then the other threads by day, then Settled, as one flat list. Each thread is in it once. */
 function listItems(
-  sections: readonly TasksSection[],
-  showAllClosed: boolean,
-  taskKey: (task: AgentTask) => string,
-  isUnread?: (task: AgentTask) => boolean,
+  chats: readonly TaskChat[],
+  settledPages: number,
+  { t, format }: { t: MobileTranslate; format: AppFormat },
 ): ThreadListItem[] {
   const items: ThreadListItem[] = [];
-  for (const section of sections) {
-    items.push({ kind: "header", key: `section:${section.id}`, section: section.id, count: section.count });
-    for (const task of section.tasks) {
-      items.push({
-        kind: "task",
-        key: taskKey(task),
-        task,
-        dimmed: section.id === "closed",
-        unread: isUnread?.(task) ?? false,
-      });
-    }
-    if (section.id === "closed" && !showAllClosed && section.count > TASKS_CLOSED_SHOWN) {
-      items.push({ kind: "showAll", key: "show-all", count: section.count });
-    }
+  const add = (key: string, title: string, shown: readonly TaskChat[], count = shown.length, open?: boolean) => {
+    if (count === 0) return;
+    items.push({ kind: "header", key, title, count, ...(open === undefined ? null : { settledOpen: open }) });
+    for (const chat of shown) items.push({ kind: "task", key: chat.key, chat });
+  };
+  const working = taskChats(workingChats(chats));
+  const inWorking = new Set(working.map((chat) => chat.key));
+  add("section:working", t("mobile.server.threads.section.working"), working);
+  const rest = chats.filter((chat) => !inWorking.has(chat.key));
+  for (const day of chatDays(rest, Date.now())) {
+    const title =
+      day.name === "today"
+        ? t("mobile.server.routines.today")
+        : day.name === "yesterday"
+          ? t("mobile.workspace.preview.yesterday")
+          : format.date(new Date(day.day), { weekday: "short", month: "short", day: "numeric" });
+    add(`day:${day.day}`, title, day.chats);
   }
+  const count = settledSection(rest, Number.POSITIVE_INFINITY).length;
+  const settled = settledPages > 0 ? settledSection(rest, settledPages) : [];
+  add("section:settled", t("mobile.agent.list.settled.title"), settled, count, settledPages > 0);
+  if (settledPages > 0 && count > settled.length)
+    items.push({ kind: "more", key: "more", count: Math.min(count - settled.length, SETTLED_PAGE_SIZE) });
   return items;
 }
-
-/** The same threads in the same order. The task hooks give a new array on each render. */
-function sameTasks(previous: readonly AgentTask[], next: readonly AgentTask[]): boolean {
-  return previous.length === next.length && previous.every((task, index) => task === next[index]);
-}
-
-const taskIdentity = (serverOf: (task: AgentTask) => string, task: AgentTask) => `${serverOf(task)}:${task.id}`;
 
 /**
  * The threads of all agents of one server, or of one agent. An old link that names a server and no
@@ -101,15 +92,6 @@ function OneAgentTasks({ serverId, agentId }: { serverId: string; agentId: strin
   );
   const hasServer = serverName !== undefined;
   const { agents, tasks, online, supported, ready, retry } = useServerTasks(serverId, { agentId });
-  const serverOf = useCallback((_task: AgentTask) => serverId, [serverId]);
-  const actions = useThreadActions(serverId);
-  const rawReads = useServerThreadReads(serverId, tasks).reads;
-  const reads = useMemo(() => {
-    if (!rawReads) return null;
-    const mapped = new Map<string, AgentTaskReadState>();
-    for (const [taskId, read] of rawReads) mapped.set(`${serverId}:${taskId}`, read);
-    return mapped;
-  }, [rawReads, serverId]);
   const agent = agents.find((item) => item.id === agentId);
   const note = !hasServer
     ? t("mobile.server.unavailable")
@@ -128,15 +110,11 @@ function OneAgentTasks({ serverId, agentId }: { serverId: string; agentId: strin
       caption={serverName}
       agents={agents}
       singleAgentId={agentId}
-      tasks={tasks}
-      serverOf={serverOf}
       serverName={() => undefined}
-      reads={reads}
       note={note}
       canStart={hasServer && online && supported && agents.length > 0}
       retry={retry}
       draft={{ serverId, agentId }}
-      actions={actions}
     />
   );
 }
@@ -145,15 +123,10 @@ function OneAgentTasks({ serverId, agentId }: { serverId: string; agentId: strin
 function AllServerTasks() {
   const { t } = useText();
   const hasJoined = useMobileWorkspaceSelector((current) => current.servers.length > 0);
-  const { agents, tasks, serverOf, online, supported, ready, retry, servers } = useAllServerTasks();
-  const reads = useAllThreadReads(tasks, serverOf);
-  const actions = useThreadActions(serverOf);
+  const { agents, tasks, online, supported, ready, retry, servers } = useAllServerTasks();
   const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
   const many = servers.length > 1;
-  const serverName = useCallback(
-    (task: AgentTask) => (many ? names.get(serverOf(task)) : undefined),
-    [many, names, serverOf],
-  );
+  const serverName = useCallback((serverId: string) => (many ? names.get(serverId) : undefined), [many, names]);
   const note = !hasJoined
     ? t("mobile.server.unavailable")
     : !supported
@@ -169,15 +142,11 @@ function AllServerTasks() {
     <ThreadList
       title={t("mobile.app.route.threads")}
       agents={agents}
-      tasks={tasks}
-      serverOf={serverOf}
       serverName={serverName}
-      reads={reads}
       note={note}
       canStart={agents.length > 0}
       retry={retry}
       draft={null}
-      actions={actions}
     />
   );
 }
@@ -188,17 +157,13 @@ interface ThreadListProps {
   agents: readonly MobileAgent[];
   /** Set on one agent's page, so each row leaves out the agent. */
   singleAgentId?: string;
-  tasks: readonly AgentTask[];
-  serverOf: (task: AgentTask) => string;
   /** The server name for a row, or undefined when the list has one server. */
-  serverName: (task: AgentTask) => string | undefined;
-  reads: ReadonlyMap<string, AgentTaskReadState> | null;
+  serverName: (serverId: string) => string | undefined;
   note: string | null;
   canStart: boolean;
   retry: (() => void) | null;
   /** Set on one agent's page: plus starts a thread with that agent. */
   draft: { serverId: string; agentId: string } | null;
-  actions: ReturnType<typeof useThreadActions>;
 }
 
 /** The shared list of a thread screen: the sections, the rows, and the plus button. */
@@ -207,21 +172,24 @@ function ThreadList({
   caption,
   agents,
   singleAgentId,
-  tasks,
-  serverOf,
   serverName,
-  reads,
   note,
   canStart,
   retry,
   draft,
-  actions,
 }: ThreadListProps) {
-  const { t } = useText();
-  const [showAllClosed, setShowAllClosed] = useState(false);
-  const agentById = useMemo(() => new Map(agents.map((item) => [`${item.serverId}:${item.id}`, item])), [agents]);
+  const { t, format } = useText();
+  // The pages of the Settled section: 0 while it is closed.
+  const [settledPages, setSettledPages] = useState(0);
+  const insets = useSafeAreaInsets();
+  const chats = useAgentChats(agents);
+  // A task has no server id, and the same task id can exist on two servers.
+  const serverOf = useCallback(
+    (task: AgentTask) => chats.find((chat) => chat.task === task)?.agent.serverId ?? "",
+    [chats],
+  );
+  const actions = useThreadActions(serverOf);
   const [listWidth, setListWidth] = useState<number>();
-  const taskKey = useCallback((task: AgentTask) => taskIdentity(serverOf, task), [serverOf]);
 
   // One agent's page that opened on top of that agent's chat, from its thread menu or its swipe: a
   // thread from it takes the place of the page, so Back from the thread returns to the chat, as a
@@ -258,52 +226,26 @@ function ThreadList({
   const openTask = useCallback((task: AgentTask) => latest.current.open(task), []);
   const runAction = useCallback((task: AgentTask, id: string) => latest.current.run(task, id), []);
 
-  // Keeps the previous array while the threads are the same, so the sections are not made again.
-  const [shownTasks, setShownTasks] = useState(tasks);
-  if (shownTasks !== tasks && !sameTasks(shownTasks, tasks)) setShownTasks(tasks);
-  // The unread threads as a string, because the read marks are a new map on each render.
-  const unreadKey = reads
-    ? shownTasks
-        .filter((task) => (reads.get(taskKey(task))?.unreadCount ?? 0) > 0)
-        .map((task) => taskKey(task))
-        .join("\n")
-    : null;
-  // On a host where archived and settled are one state, a settled thread shows in the Settled section.
-  const threadStatus = useThreadStatus();
-  const archivedSettled = useArchivedSettled();
-  const items = useMemo(() => {
-    if (note) return [];
-    const unread = unreadKey === null ? null : new Set(unreadKey ? unreadKey.split("\n") : []);
-    const isUnread = unread ? (task: AgentTask) => unread.has(taskKey(task)) : undefined;
-    const settled = (task: AgentTask) => {
-      const taskServer = serverOf(task);
-      return archivedSettled(taskServer) && threadStatus(taskServer, task.agentId, task.id) === "settled";
-    };
-    const sections = taskSections(shownTasks, showAllClosed, isUnread, undefined, settled).filter(
-      (section) => section.tasks.length > 0,
-    );
-    return listItems(sections, showAllClosed, taskKey, isUnread);
-  }, [note, shownTasks, showAllClosed, unreadKey, taskKey, serverOf, threadStatus, archivedSettled]);
+  const items = useMemo(
+    () => (note ? [] : listItems(taskChats(chats), settledPages, { t, format })),
+    [note, chats, settledPages, t, format],
+  );
 
   const renderItem = ({ item }: { item: ThreadListItem }) =>
     item.kind === "header" ? (
-      <View className="flex-row items-center gap-1.5 px-5 pt-3.5 pb-1.5">
-        <Typography.Paragraph accessibilityRole="header" className="font-medium text-muted" style={typeScale.caption}>
-          {t(SECTION_TITLE[item.section])}
-        </Typography.Paragraph>
-        <Typography.Paragraph className="text-muted opacity-60" style={typeScale.caption}>
-          {item.count}
-        </Typography.Paragraph>
-      </View>
+      <SectionHeader
+        title={item.title}
+        count={item.count}
+        open={item.settledOpen}
+        onToggle={() => setSettledPages((pages) => (pages > 0 ? 0 : 1))}
+      />
     ) : item.kind === "task" ? (
       <TaskListRow
-        task={item.task}
-        agent={singleAgentId ? undefined : agentById.get(`${serverOf(item.task)}:${item.task.agentId}`)}
-        serverName={serverName(item.task)}
-        dimmed={item.dimmed}
-        unread={item.unread}
+        chat={item.chat}
+        agent={singleAgentId ? undefined : item.chat.agent}
+        serverName={serverName(item.chat.agent.serverId)}
         onPress={openTask}
-        menu={{ actions: actions.menu(item.task), onAction: runAction }}
+        menu={{ actions: actions.menu(item.chat.task, item.chat.state), onAction: runAction }}
         slotWidth={listWidth}
       />
     ) : (
@@ -313,11 +255,11 @@ function ThreadList({
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         onPress={() => {
           void haptics.selection();
-          setShowAllClosed(true);
+          setSettledPages((pages) => pages + 1);
         }}
       >
         <Typography.Paragraph className="font-medium text-accent-text" style={typeScale.preview}>
-          {t("mobile.server.threads.showAll", { count: item.count })}
+          {t("mobile.agent.list.settled.more", { count: item.count })}
         </Typography.Paragraph>
       </Pressable>
     );
@@ -384,6 +326,7 @@ function ThreadList({
           />
         )}
       />
+      <SettleUndoBar bottom={insets.bottom + 16} />
     </>
   );
 }
@@ -393,5 +336,44 @@ function EmptyNote({ text }: { text: string }) {
     <Typography.Paragraph className="px-5 py-4 text-muted" style={typeScale.preview}>
       {text}
     </Typography.Paragraph>
+  );
+}
+
+/** The title of a section. A tap on "Settled" opens or closes it. */
+function SectionHeader({
+  title,
+  count,
+  open,
+  onToggle,
+}: {
+  title: string;
+  count: number;
+  /** Unset for a section that does not close. */
+  open: boolean | undefined;
+  onToggle: () => void;
+}) {
+  const { format } = useText();
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <Pressable
+      disabled={open === undefined}
+      accessibilityRole={open === undefined ? "header" : "button"}
+      accessibilityState={open === undefined ? undefined : { expanded: open }}
+      className="flex-row items-center gap-1.5 px-5 pt-3.5 pb-1.5"
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      onPress={() => {
+        void haptics.selection();
+        onToggle();
+      }}
+    >
+      <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
+        {title}
+      </Typography.Paragraph>
+      <Typography.Paragraph className="text-muted opacity-60" style={typeScale.caption}>
+        {format.number(count)}
+      </Typography.Paragraph>
+      {open === undefined ? null : <Chevron size={14} color={muted} />}
+    </Pressable>
   );
 }

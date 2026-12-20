@@ -1,6 +1,6 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { rankAgentMentions } from "@pokebots/contracts/agent-mention-rank";
-import { isAgentTaskOpen, taskNeedsYou } from "@pokebots/team-client/agent-tasks";
+import { isAgentTaskOpen } from "@pokebots/team-client/agent-tasks";
 import { type Href, router, useFocusEffect } from "expo-router";
 import { useNavigation } from "expo-router/react-navigation";
 import { Spinner, Typography } from "heroui-native";
@@ -65,11 +65,13 @@ import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { taskStartId } from "@/features/servers/model/task-start-id";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
+import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import {
   type MobileAgent,
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { taskChats, workingChats } from "@/features/workspace/model/chats";
 import { BlurSwap } from "@/shared/components/blur-swap";
 import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
 import { GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-capsule";
@@ -81,7 +83,6 @@ import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-import { threadWorking } from "../../workspace/model/thread-work";
 
 /**
  * Opens an agent chat from the search. In the chat list pane, the chat takes the place of the open
@@ -1152,7 +1153,8 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const ideas = [...new Set(sorted.filter((task) => !isAgentTaskOpen(task)).map((task) => task.title.trim()))]
     .filter(Boolean)
     .slice(0, IDEA_LIMIT);
-  const open = sorted.filter((task) => threadWorking(task) || taskNeedsYou(task));
+  const agents = useMemo(() => [agent], [agent]);
+  const open = taskChats(workingChats(useAgentChats(agents)));
   const [before = "", after = ""] = t("mobile.search.thread.newFor", { name: NAME_MARK }).split(NAME_MARK);
   const message = () => {
     search.leave();
@@ -1228,15 +1230,15 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
       {open.length > 0 ? (
         <View className="pt-1.5">
           <SearchCaption label={t("mobile.search.thread.openWith", { name: agent.name })} />
-          {open.map((task) => (
+          {open.map((chat) => (
             <TaskListRow
-              key={task.id}
-              task={task}
+              key={chat.key}
+              chat={chat}
               onPress={() => {
                 search.leave();
                 router.push({
                   pathname: "/task/[taskId]",
-                  params: { serverId: agent.serverId, agentId: agent.id, taskId: task.id },
+                  params: { serverId: agent.serverId, agentId: agent.id, taskId: chat.id },
                 });
               }}
             />
@@ -1256,35 +1258,33 @@ const SEARCH_TASK_LIMIT = 5;
  */
 function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }) {
   const { t } = useText();
-  const { agents, tasks, serverOf, servers } = useAllServerTasks();
+  // The query cache holds the lists that `useAgentChats` reads.
+  const { agents, servers } = useAllServerTasks({ enabled: false });
+  const chats = taskChats(useAgentChats(agents));
   const names = useMemo(() => new Map(servers.map((server) => [server.id, server.name])), [servers]);
   const many = servers.length > 1;
-  const agentById = useMemo(() => new Map(agents.map((agent) => [`${agent.serverId}:${agent.id}`, agent])), [agents]);
   const needle = query?.toLocaleLowerCase();
-  const shown = tasks
-    .filter((task) =>
-      needle ? task.title.toLocaleLowerCase().includes(needle) : isAgentTaskOpen(task) && taskNeedsYou(task),
-    )
-    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const shown = chats
+    .filter((chat) => (needle ? chat.task.title.toLocaleLowerCase().includes(needle) : chat.state === "needsYou"))
+    .sort((a, b) => b.changedAt - a.changedAt)
     .slice(0, SEARCH_TASK_LIMIT);
   if (shown.length === 0) return null;
   return (
     <View>
       <SearchCaption label={t(needle ? "mobile.app.route.threads" : "mobile.server.threads.section.needsYou")} />
-      {shown.map((task) => {
-        const serverId = serverOf(task);
+      {shown.map((chat) => {
+        const { serverId } = chat.agent;
         return (
           <TaskListRow
-            key={`${serverId}:${task.id}`}
-            task={task}
-            agent={agentById.get(`${serverId}:${task.agentId}`)}
+            key={chat.key}
+            chat={chat}
+            agent={chat.agent}
             serverName={many ? names.get(serverId) : undefined}
-            dimmed={!isAgentTaskOpen(task)}
             onPress={() => {
               onLeave();
               router.push({
                 pathname: "/task/[taskId]",
-                params: { serverId, agentId: task.agentId, taskId: task.id },
+                params: { serverId, agentId: chat.agent.id, taskId: chat.id },
               });
             }}
           />

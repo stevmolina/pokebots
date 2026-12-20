@@ -17,22 +17,17 @@ import { usePreviewColors } from "./preview-parts";
  * keeps its data, its rows and their actions; these draw the parts that the calm look adds or changes.
  */
 
-/**
- * The heading of a group of chats. With `onToggle` a tap opens or closes the group. `action` is one
- * text button at the end of the line, such as "Settle all".
- */
+/** The heading of a group of chats. With `onToggle` a tap opens or closes the group. */
 export function CalmGroupLabel({
   title,
   count,
   collapsed = false,
   onToggle,
-  action,
 }: {
   title: string;
   count: number;
   collapsed?: boolean;
   onToggle?: () => void;
-  action?: { label: string; onPress: () => void };
 }) {
   const { t, format } = useText();
   const colors = usePreviewColors();
@@ -77,16 +72,6 @@ export function CalmGroupLabel({
         <Typography style={[type.section, { color: colors.sectionCount }]}>{format.number(count)}</Typography>
         {onToggle ? <Chevron size={14} color={colors.sectionCount} /> : null}
       </Pressable>
-      {action ? (
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={10}
-          onPress={action.onPress}
-          style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-        >
-          <Typography style={[type.section, { color: colors.accent }]}>{action.label}</Typography>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -204,13 +189,16 @@ export function useCalmUnread({
   }).current;
   const unreadIndexes = useMemo(() => {
     const unread = new Set(unreadAgentIds);
-    // An agent can have a lane row and a folder row: count the chat once, at its first shown row.
+    // The own chat of an agent can be in Working while the agent has its row: count it once, at its first row.
     const counted = new Set<string>();
     return items.flatMap((item, index) => {
+      const agentId =
+        item.kind === "agent" ? item.id : item.kind === "chat" && !item.chat.task ? item.chat.agent.id : null;
+      const chatId = agentId ?? item.id;
       const isUnread =
-        (item.kind === "agent" && unread.has(item.id)) || (item.kind === "channel" && item.channel.unreadCount > 0);
-      if (!isUnread || counted.has(item.id) || collapsedRowIds.has(mobileSidebarItemKey(item))) return [];
-      counted.add(item.id);
+        (agentId !== null && unread.has(agentId)) || (item.kind === "channel" && item.channel.unreadCount > 0);
+      if (!isUnread || counted.has(chatId) || collapsedRowIds.has(mobileSidebarItemKey(item))) return [];
+      counted.add(chatId);
       return [index];
     });
   }, [items, collapsedRowIds, unreadAgentIds]);

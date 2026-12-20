@@ -6,7 +6,9 @@ import {
   sidebarFolderPath,
 } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
+import { SETTLED_PAGE_SIZE, settledSection } from "@pokebots/team-client/chat-state";
 import { currentText } from "@/shared/lib/text";
+import type { AgentChat } from "./chats";
 import type { MobileAgent } from "./workspace-types";
 
 /** One agent of one server, for state that holds every server, such as the snoozes. */
@@ -14,21 +16,26 @@ export function snoozeKey(serverId: string, agentId: string): string {
   return `${serverId}:${agentId}`;
 }
 
-export type MobileLane = "waiting" | "working" | "snoozed" | "done";
+/**
+ * In the saved closed groups while the user has the Settled section of home open: the section is closed
+ * until then.
+ */
+export const SETTLED_OPEN = "settled:open";
 
 export type MobileSidebarItem =
-  | { kind: "waiting"; id: string; count: number }
-  /** The heading of the "Working" lane: the agents that run a turn now, in their chat or a side thread. */
-  | { kind: "working"; id: string; count: number }
-  /** The heading of the "Done" lane: the agents that finished with a reply that the user did not read. */
-  | { kind: "done"; id: string; count: number }
-  /** The heading of the "Snoozed" lane: the agents that the user put away until a time. */
-  | { kind: "snoozed"; id: string; count: number }
+  /** The heading of the Working section: the chats that need the user, work, or are done and not read. */
+  | { kind: "working"; id: string; count: number; collapsed: boolean }
+  /** The heading of the Settled section, closed until the user opens it. */
+  | { kind: "settled"; id: string; count: number; collapsed: boolean }
+  /** Adds the next page of the Settled section. */
+  | { kind: "settledMore"; id: string; count: number }
+  /** A chat in the Working or the Settled section: an agent's own chat, or a side thread. */
+  | { kind: "chat"; id: string; chat: AgentChat }
   /** The heading of the "Unread" group of the `unread-group` order. */
   | { kind: "unread"; id: string; count: number }
-  /** The heading over the chats of a host with no layout, when a lane is above them. */
+  /** The heading over the chats of a host with no layout, when the Working section is above them. */
   | { kind: "chats"; id: string; count: number }
-  /** The one thin line between the lanes and the folders. */
+  /** The thin line between the sections of chats and the folders. */
   | { kind: "divider"; id: string }
   | {
       kind: "section";
@@ -45,31 +52,20 @@ export type MobileSidebarItem =
       custom: boolean;
       empty: boolean;
     }
-  | {
-      kind: "agent";
-      id: string;
-      agent: MobileAgent;
-      /**
-       * Set on a row of a group above the folders. The same agent also has a row in its folder, which
-       * has no lane. Only the folder row takes part in drag, collapse and folder counts.
-       */
-      lane?: MobileLane;
-      /** The name of the agent's folder, for a lane row. */
-      folder?: string;
-    }
+  | { kind: "agent"; id: string; agent: MobileAgent }
   | { kind: "channel"; id: string; channel: ChannelSummary };
 
 type MobileChatItem = Extract<MobileSidebarItem, { kind: "agent" | "channel" }>;
 
 /**
- * How the list orders the chats in the sections, as on the desktop. Pins and the lanes come first in
+ * How the list orders the chats in the sections, as on the desktop. Pins and the Working section come first in
  * each order, and none of them changes the saved `agentOrder`. The phone keeps the choice; it is not
  * synced.
  * - `manual`: the saved order of the layout.
  * - `recent`: each section shows its unread chats first, then the others, both by last activity
  *   (most recent first). Chats do not move in the list by drag in this order, because the order is not manual.
- * - `unread-group`: unread channels leave their section for an "Unread" group under the lanes, and go
- *   back to their place when they are read. An unread agent is in a lane already and stays in its folder.
+ * - `unread-group`: unread channels leave their section for an "Unread" group under the Working section,
+ *   and go back to their place when they are read. An unread agent is in Working already and stays in its folder.
  * - `unread-first`: each section shows its unread chats first, then the others, both by last
  *   activity. Chats do not move in the list by drag in this order, because the order is not manual.
  */
@@ -99,15 +95,9 @@ function byRecent<Item extends MobileChatItem>(chats: readonly Item[]): Item[] {
   return [...chats].sort((a, b) => chatActivity(b) - chatActivity(a));
 }
 
-/** The key of a list entry. An agent has two rows when it is in a lane: the lane row and the folder row. */
+/** The key of a list entry. An agent keeps one row in its folder; its chats have rows of their own. */
 export function mobileSidebarItemKey(item: MobileSidebarItem): string {
-  return item.kind === "agent" && item.lane ? `lane-agent:${item.id}` : `${item.kind}:${item.id}`;
-}
-
-/** The row of an agent in a lane, with the name of its folder when it is in one. */
-function laneRow(layout: SidebarLayoutSnapshot | null, agent: MobileAgent, lane: MobileLane): MobileSidebarItem {
-  const folder = layout?.sections.find((section) => section.id === layout.agentAssignments[agent.id])?.name;
-  return { kind: "agent", id: agent.id, agent, lane, ...(folder ? { folder } : null) };
+  return `${item.kind}:${item.id}`;
 }
 
 function chatItems(layout: SidebarLayoutSnapshot | null, agents: MobileAgent[], channels: ChannelSummary[]) {
@@ -189,54 +179,54 @@ export function mobileSidebarItems(
 }
 
 /**
- * "Needs you": the agents that wait for the user, above the sections, in layout order. As on the
- * desktop, the group is not a section of the layout, and each agent also stays in its section.
+ * The Working section, above the folders: the chats in the given order (`workingChats`). A bot also keeps
+ * its own row in its folder. Nothing when no chat is in it.
  */
-export function mobileWaitingItems(layout: SidebarLayoutSnapshot | null, agents: MobileAgent[]): MobileSidebarItem[] {
-  if (agents.length === 0) return [];
-  const positions = new Map(layout?.agentOrder.map((id, index) => [id, index]));
-  const sorted = [...agents].sort(
-    (a, b) => (positions.get(a.id) ?? positions.size) - (positions.get(b.id) ?? positions.size),
-  );
+export function mobileWorkingItems(chats: readonly AgentChat[], collapsed: boolean): MobileSidebarItem[] {
+  if (chats.length === 0) return [];
   return [
-    { kind: "waiting", id: "needs-you", count: sorted.length },
-    ...sorted.map((agent) => laneRow(layout, agent, "waiting")),
+    { kind: "working", id: "section", count: chats.length, collapsed },
+    ...(collapsed ? [] : chats.map(chatItem)),
   ];
 }
 
 /**
- * The "Working", "Snoozed" and "Done" lanes, under "Needs you", as on the desktop. "Working" keeps
- * layout order, so rows do not jump while agents work. "Done" shows the most recently used agent
- * first. Each agent also stays in its folder.
+ * The Settled section, under the folders: `pages` pages of side chats, the newest change first. The own
+ * chat of an agent is the row of the agent, so it is not here again.
  */
-export function mobileLaneItems(
-  lane: Exclude<MobileLane, "waiting">,
-  layout: SidebarLayoutSnapshot | null,
-  agents: MobileAgent[],
+export function mobileSettledItems(
+  chats: readonly AgentChat[],
+  collapsed: boolean,
+  pages: number,
 ): MobileSidebarItem[] {
-  if (agents.length === 0) return [];
-  // "Snoozed" keeps the given order: the snooze that ends first is first.
-  const items: MobileChatItem[] =
-    lane === "snoozed"
-      ? agents.map((agent) => ({ kind: "agent" as const, id: agent.id, agent }))
-      : chatItems(layout, agents, []);
-  const sorted = lane === "done" ? byRecent(items) : items;
-  const rows = sorted.flatMap((item) => (item.kind === "agent" ? [laneRow(layout, item.agent, lane)] : []));
-  return [{ kind: lane, id: `lane:${lane}`, count: rows.length }, ...rows];
+  const side = chats.filter((chat) => chat.task !== null);
+  const all = settledSection(side, Number.POSITIVE_INFINITY);
+  if (all.length === 0) return [];
+  const shown = collapsed ? [] : settledSection(side, pages);
+  const rest = all.length - shown.length;
+  return [
+    { kind: "settled", id: "section", count: all.length, collapsed },
+    ...shown.map(chatItem),
+    ...(!collapsed && rest > 0
+      ? [{ kind: "settledMore" as const, id: "section", count: Math.min(rest, SETTLED_PAGE_SIZE) }]
+      : []),
+  ];
 }
 
-/** True for the heading of a group above the folders, such as "Needs you" or "Working". */
+function chatItem(chat: AgentChat): MobileSidebarItem {
+  return { kind: "chat", id: chat.key, chat };
+}
+
+/** True for the heading of a group outside the folders, such as Working or Settled. */
 export function isMobileGroupHeading(
   item: MobileSidebarItem,
-): item is Extract<MobileSidebarItem, { kind: "waiting" | "unread" | "chats" | "working" | "done" | "snoozed" }> {
-  return (
-    item.kind === "chats" ||
-    item.kind === "waiting" ||
-    item.kind === "unread" ||
-    item.kind === "working" ||
-    item.kind === "done" ||
-    item.kind === "snoozed"
-  );
+): item is Extract<MobileSidebarItem, { kind: "unread" | "chats" | "working" | "settled" }> {
+  return item.kind === "chats" || item.kind === "unread" || item.kind === "working" || item.kind === "settled";
+}
+
+/** The chats of a folder: the rows that the user drags, and that a folder counts and hides. */
+export function isMobileChatRow(item: MobileSidebarItem): item is MobileChatItem {
+  return item.kind === "agent" || item.kind === "channel";
 }
 
 /** The "Unread" group of the `unread-group` order, above the sections, by last activity. */

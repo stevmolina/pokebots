@@ -8,7 +8,10 @@ const key = "openbot.mobile.chatListView.v1";
 interface ChatListViewState {
   /** Snoozed agents, as `<server id>:<agent id>` to the end of the snooze (ms since epoch). */
   snoozes: Readonly<Record<string, number>>;
-  /** The groups of the chat list that the user closed, such as "done". */
+  /**
+   * The groups of the chat list that the user closed, such as "working". The Settled section is closed
+   * until the user opens it, so it is here as `SETTLED_OPEN` while it is open.
+   */
   collapsedGroups: readonly string[];
   ready: boolean;
 }

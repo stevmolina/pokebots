@@ -36,7 +36,11 @@ import {
   type ListFrame,
   type PinnedTileFrame,
 } from "@/features/workspace/model/chat-drag";
-import { isMobileGroupHeading, type MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
+import {
+  isMobileChatRow,
+  isMobileGroupHeading,
+  type MobileSidebarItem,
+} from "@/features/workspace/model/sidebar-layout";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
@@ -175,7 +179,7 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
     const list: ListFrame[] = [];
     let sectionId: string | null = null;
     for (const item of items) {
-      // "Needs you", "Working", "Snoozed", "Done" and "Unread" are not sections of the layout.
+      // "Working", "Settled" and "Unread" are not sections of the layout.
       if (isMobileGroupHeading(item)) {
         sectionId = null;
         continue;
@@ -186,9 +190,8 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
         if (rect) list.push({ kind: "section", id: item.id, rect, open: !collapsedSectionIds?.has(item.id) });
         continue;
       }
-      // A lane row takes no drag and no drop. The row of the same agent in its folder does.
-      if (item.kind === "agent" && item.lane) continue;
-      if (item.kind === "divider") continue;
+      // A row of one chat takes no drag and no drop. The row of its agent in the folder does.
+      if (!isMobileChatRow(item)) continue;
       const chat: SidebarPin = { kind: item.kind, id: item.id };
       const rect = measure(views.current.get(chatDragKey("row", chat)));
       if (rect) list.push({ kind: "chat", chat, sectionId, rect });

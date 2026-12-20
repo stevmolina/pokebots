@@ -108,8 +108,7 @@ export function AgentProfileScreen() {
       </View>
       {tasksSupported ? (
         <AgentSessionsSection
-          serverId={serverId}
-          agentId={agentId}
+          agent={agent}
           activeId={mainId}
           color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
           limit={SESSIONS_SHOWN}

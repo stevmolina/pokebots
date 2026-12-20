@@ -72,6 +72,7 @@ import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
+import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
@@ -90,6 +91,9 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
+
+/** Below the header, as the undo of a backdrop in the chat. */
+const UNDO_TOP = 64;
 
 const NO_MESSAGES: never[] = [];
 /** The item of the thread's menu that opens the pinned messages. */
@@ -717,6 +721,7 @@ function AgentTaskChat({
           topInset={insets.top}
           onBack={leaveTask}
         />
+        <SettleUndoBar top={insets.top + UNDO_TOP} />
         <ChatMessageList
           bubbleSurface={String(background)}
           pullGesture={endPull.gesture}

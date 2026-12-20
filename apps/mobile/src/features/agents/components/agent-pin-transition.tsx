@@ -18,13 +18,10 @@ import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import { showsOffline } from "@/features/workspace/model/server-status";
 import { haptics } from "@/shared/lib/haptics";
 
-/** "row" is the folder row of a chat; "lane" is the second row that an agent has above the folders. */
-export type AgentAvatarLocation = "chat" | "lane" | "pinned" | "row";
+export type AgentAvatarLocation = "chat" | "pinned" | "row";
 
 interface PinToggleOptions {
   haptic?: boolean;
-  /** The row that the user pinned from, when it is not the folder row. */
-  from?: "lane" | undefined;
 }
 
 interface AvatarRect {
@@ -167,7 +164,7 @@ export function AgentPinTransitionProvider({ children }: PropsWithChildren) {
     ) => {
       const { pinnedAgentIds, pinnedChannelIds } = workspace();
       if (transitionRef.current || !canToggleChatPin(pinnedAgentIds, pinnedChannelIds, chatId)) return;
-      const source: AgentAvatarLocation = isPinned ? "pinned" : (options?.from ?? "row");
+      const source: AgentAvatarLocation = isPinned ? "pinned" : "row";
       const target: AgentAvatarLocation = isPinned ? "row" : "pinned";
       const sourceNode = avatarRefs.get(chatId)?.[source];
       const container = containerRef.current;

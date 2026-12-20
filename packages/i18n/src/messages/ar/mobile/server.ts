@@ -233,18 +233,6 @@ export const messages = {
   "mobile.server.threads.agentLabel": "بدء السلسلة مع {name}",
   "mobile.server.threads.section.needsYou": "تحتاج إليك",
   "mobile.server.threads.section.working": "قيد العمل",
-  "mobile.server.threads.section.waiting": "في الانتظار",
-  "mobile.server.threads.section.unread": "غير مقروءة",
-  "mobile.server.threads.section.read": "مقروءة",
-  "mobile.server.threads.section.closed": "مسوّاة",
-  "mobile.server.threads.showAll": {
-    zero: "عرض الكل ({count})",
-    one: "عرض الكل ({count})",
-    two: "عرض الكل ({count})",
-    few: "عرض الكل ({count})",
-    many: "عرض الكل ({count})",
-    other: "عرض الكل ({count})",
-  },
   "mobile.server.drawer.threadsUnread": {
     zero: "لا غير مقروءة",
     one: "واحدة غير مقروءة",

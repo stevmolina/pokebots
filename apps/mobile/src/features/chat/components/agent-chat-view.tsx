@@ -470,10 +470,10 @@ export function MobileChatView({
         {workChannel && workActivity ? (
           <ChatChannelWorkRow channel={workChannel} activity={workActivity} serverId={agent.serverId} />
         ) : null}
-        <ChatSessionsTray tasks={tasks} serverId={agent.serverId} agentId={agent.id} />
+        <ChatSessionsTray agent={agent} />
       </>
     ),
-    [workChannel, workActivity, agent.serverId, agent.id, tasks],
+    [workChannel, workActivity, agent],
   );
   return (
     <ChatView

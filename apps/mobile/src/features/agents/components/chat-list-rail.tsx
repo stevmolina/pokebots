@@ -31,8 +31,8 @@ type RailEntry =
   | { kind: "divider"; key: string };
 
 /**
- * The avatars in the order of the list: the pinned chats, then each section. A section or the waiting
- * group starts with a divider; the first one has a divider only below the pins.
+ * The avatars in the order of the list: the pinned chats, then each section. A section
+ * starts with a divider; the first one has a divider only below the pins.
  */
 function railEntries(
   pinnedAgents: readonly MobileAgent[],
@@ -47,6 +47,9 @@ function railEntries(
     if (item.kind === "agent") entries.push({ kind: "agent", key: mobileSidebarItemKey(item), agent: item.agent });
     else if (item.kind === "channel")
       entries.push({ kind: "channel", key: `channel:${item.id}`, channel: item.channel });
+    // The rail has one avatar for each agent, so the sections of chats have none here.
+    else if (item.kind === "chat" || item.kind === "working" || item.kind === "settled" || item.kind === "settledMore")
+      continue;
     else if (entries.length > 0) entries.push({ kind: "divider", key: `${item.kind}:${item.id}` });
   }
   return entries;
