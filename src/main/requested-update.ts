@@ -194,7 +194,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "error" && status.errorCode === "install_failed") return this.snapshot();
     this.#installError = null;
     this.#declinedVersion = null;
-    this.#schedule = { memberId: member.id, requestedBy: member.name, mode, waitingFor: [] };
+    this.#schedule = this.#newSchedule(member, mode);
     this.#log(`Member ${member.id} asked for an update restart (${mode}).`);
     this.#publish();
     if (status.phase === "ready") this.#scheduleAttempt(this.#graceMs);
@@ -349,12 +349,25 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
       this.#installError = null;
-      this.#schedule = { memberId: null, requestedBy: null, mode: "when-idle", waitingFor: [] };
+      this.#schedule = this.#newSchedule(null, "when-idle");
       this.#log(`Scheduled the automatic restart into ${status.availableVersion}.`);
       this.#publish();
       this.#scheduleAttempt(this.#graceMs);
     }
   });
+
+  // Report existing work in the first response. The checks before and after preparation
+  // still decide whether it is safe to restart.
+  #newSchedule(member: RequestedUpdateMember | null, mode: UpdateRestartMode): Schedule {
+    const schedule: Schedule = {
+      memberId: member?.id ?? null,
+      requestedBy: member?.name ?? null,
+      mode,
+      waitingFor: [],
+    };
+    if (mode === "when-idle") schedule.waitingFor = this.#blockers(schedule);
+    return schedule;
+  }
 
   #scheduleAttempt(delayMs: number): void {
     this.#clearTimer();
@@ -433,17 +446,21 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       );
   });
 
-  /**
-   * For a restart that waits for idle: when work runs or a client uses the server, publishes what the
-   * restart waits for, tries again later and answers false.
-   */
-  #holdIfBusy(schedule: Schedule): boolean {
-    if (schedule.mode !== "when-idle") return true;
+  #blockers(schedule: Schedule): string[] {
     const { safeToRestart, reasons } = this.#describeReadiness();
     // A member who asks for the restart is a client too, so only the automatic one waits for clients.
     const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
-    if (safeToRestart && !clientUse) return true;
-    const waitingFor = [...new Set(clientUse ? [...reasons, "client-use"] : reasons)];
+    if (safeToRestart && !clientUse) return [];
+    const blockers = new Set(reasons);
+    if (clientUse) blockers.add("client-use");
+    if (!safeToRestart && blockers.size === 0) blockers.add("other");
+    return [...blockers];
+  }
+
+  #holdIfBusy(schedule: Schedule): boolean {
+    if (schedule.mode !== "when-idle") return true;
+    const waitingFor = this.#blockers(schedule);
+    if (waitingFor.length === 0) return true;
     if (waitingFor.join() !== schedule.waitingFor.join()) {
       schedule.waitingFor = waitingFor;
       this.#publish();

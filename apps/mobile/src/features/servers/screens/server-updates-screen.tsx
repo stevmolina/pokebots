@@ -6,15 +6,19 @@ import { Spinner, Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { approvalTitle, ChatApprovalCard } from "@/features/chat/components/chat-approval-card";
+import { playbackTime } from "@/features/chat/model/playback-time";
 import {
   FINISHED_UPDATE_STEPS,
   ServerUpdateSteps,
   updateInstallRunning,
   updateStepStates,
 } from "@/features/servers/components/server-update-steps";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import {
   readOnlyRelease,
   type ServerUpdateSnapshot,
+  updateAvailable,
   updateBlocked,
   updateRunning,
   useServerUpdate,
@@ -26,7 +30,9 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { useApprovalRequests } from "@/features/workspace/components/use-live-workspace";
 import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { InactiveRequestError, type PendingApproval, sameApproval } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 
@@ -69,7 +75,13 @@ export function ServerUpdatesScreen() {
   const { theme } = useUniwind();
   const accent = String(useCSSVariable("--openbot-accent"));
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
-  const { servers } = useMobileWorkspace();
+  const { servers, agents, liveState } = useMobileWorkspace();
+  const agentAccess = useAgentAccessLevels(serverId);
+  function visibleApproval(approval: PendingApproval) {
+    const level = agentAccess.level(approval.agentId);
+    return !agentAccess.limited || (level !== null && level !== "none");
+  }
+  const approvals = useApprovalRequests(serverId).filter(visibleApproval);
   const {
     checkServerUpdate,
     startServerUpdate,
@@ -146,6 +158,13 @@ export function ServerUpdatesScreen() {
   const checking = busy === "check" || status.phase === "checking" || release?.phase === "checking";
   const actionsShown = status.phase !== "installing" && !status.restart;
   const run = updateInstallRunning(status);
+  const waiting = status.restart?.mode === "when-idle";
+  const showApprovals =
+    online &&
+    access &&
+    !blocked &&
+    status.phase !== "installing" &&
+    (waiting || (actionsShown && updateAvailable(status)));
 
   async function act(key: NonNullable<typeof busy>, call: () => Promise<Partial<ServerUpdateSnapshot>>) {
     if (busy) return;
@@ -195,9 +214,14 @@ export function ServerUpdatesScreen() {
         : "mobile.server.update.dialog.offerDescription",
       { name, current: status.currentVersion },
     );
+    const preflight = liveState.get().approvalRequests[serverId]?.some(visibleApproval)
+      ? t("mobile.server.update.dialog.approvalPreflight")
+      : "";
     Alert.alert(
       t("mobile.server.update.dialog.offerTitle", { name, version }),
-      admin ? description : `${description} ${t("mobile.server.update.dialog.waitIdleDescription")}`,
+      [description, admin ? "" : t("mobile.server.update.dialog.waitIdleDescription"), preflight]
+        .filter(Boolean)
+        .join(" "),
       [
         { text: t("common.cancel"), style: "cancel" },
         ...(admin
@@ -227,6 +251,29 @@ export function ServerUpdatesScreen() {
           </View>
         </SettingsSection>
       ) : null}
+      {showApprovals
+        ? approvals.map((approval) => (
+            <UpdateApproval
+              key={JSON.stringify([
+                serverId,
+                approval.agentId,
+                approval.turnId,
+                approval.requestId,
+                approval.firstSeenAt,
+              ])}
+              approval={approval}
+              serverId={serverId}
+              serverName={name}
+              agentName={
+                agents.find((agent) => agent.serverId === serverId && agent.id === approval.agentId)?.name ??
+                t("mobile.chat.exchange.unknownAgent")
+              }
+              viewOnly={agentAccess.level(approval.agentId) === "view"}
+              waiting={waiting}
+              disabled={disabled}
+            />
+          ))
+        : null}
       <SettingsSection
         title={t("mobile.server.update.hostTitle", { name })}
         footer={
@@ -267,7 +314,7 @@ export function ServerUpdatesScreen() {
               : "mobile.server.update.scheduledTitle",
             { name },
           )}
-          footer={restartMessage(text, status, name)}
+          footer={restartMessage(text, status, name, Boolean(showApprovals && approvals.length))}
         >
           {admin && status.phase !== "installing" ? (
             <>
@@ -340,6 +387,113 @@ export function ServerUpdatesScreen() {
         </SettingsSection>
       ) : null}
     </SettingsContent>
+  );
+}
+
+/** Review a request in place, including requests from side threads and channels. */
+function UpdateApproval({
+  approval,
+  serverId,
+  serverName,
+  agentName,
+  waiting,
+  viewOnly,
+  disabled,
+}: {
+  approval: PendingApproval;
+  serverId: string;
+  serverName: string;
+  agentName: string;
+  waiting: boolean;
+  viewOnly: boolean;
+  disabled: boolean;
+}) {
+  const { t, format, sourceText, errorMessage } = useText();
+  const { liveState, readWholeApproval, readsWholeApprovals, respondToApproval } = useMobileWorkspaceActions();
+  const [open, setOpen] = useState(false);
+  const [denying, setDenying] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const elapsed = Math.max(0, now - (approval.firstSeenAt ?? now));
+  const title = t("mobile.server.update.dialog.approvalWait", {
+    name: agentName,
+    time: playbackTime(Math.floor(elapsed / 1000), format),
+  });
+  const detail = approval.reason ? sourceText(approval.reason) : approvalTitle(approval, t);
+  const canAnswer = !viewOnly && !disabled && !denying;
+
+  const mayContinue = useRef(false);
+  useEffect(() => {
+    mayContinue.current = waiting && canAnswer;
+    return () => {
+      mayContinue.current = false;
+    };
+  }, [waiting, canAnswer]);
+
+  async function respond(decision: "accept" | "decline") {
+    // A confirmation can outlive the turn. A restarted provider may reuse the same request ID.
+    const current = liveState
+      .get()
+      .approvalRequests[serverId]?.find((item) => String(item.requestId) === String(approval.requestId));
+    if (!current || !sameApproval(current, approval) || current.firstSeenAt !== approval.firstSeenAt)
+      throw new InactiveRequestError(t("mobile.workspace.error.approvalInactive"));
+    await respondToApproval(serverId, { requestId: approval.requestId, decision });
+  }
+
+  function confirmDeny() {
+    Alert.alert(title, detail, [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("mobile.server.update.dialog.declineApproval"),
+        style: "destructive",
+        onPress: () => {
+          if (!mayContinue.current) return;
+          setDenying(true);
+          // The server already scheduled this restart. It will check for other work again.
+          void respond("decline")
+            .catch((cause: unknown) => {
+              Alert.alert(
+                t("mobile.server.update.actionFailed"),
+                errorMessage(cause, t("mobile.workspace.error.approvalInactive")),
+              );
+            })
+            .finally(() => setDenying(false));
+        },
+      },
+    ]);
+  }
+
+  return (
+    <SettingsSection title={title}>
+      {open ? (
+        <ChatApprovalCard
+          approval={approval}
+          serverName={serverName}
+          agentName={agentName}
+          showAgentName={false}
+          canAnswer={canAnswer}
+          readsWhole={readsWholeApprovals(serverId)}
+          loadWhole={() => readWholeApproval(serverId, approval)}
+          respond={respond}
+        />
+      ) : (
+        <SettingsRow supportingText={detail} onPress={() => setOpen(true)}>
+          <Typography.Paragraph className="text-accent">
+            {t("mobile.server.update.dialog.openApproval")}
+          </Typography.Paragraph>
+        </SettingsRow>
+      )}
+      {!open && waiting && !viewOnly && elapsed >= 15 * 60_000 ? (
+        <SettingsRow disclosure={false} disabled={!canAnswer} onPress={confirmDeny}>
+          <Typography.Paragraph className="text-danger-text">
+            {t("mobile.server.update.dialog.declineApproval")}
+          </Typography.Paragraph>
+        </SettingsRow>
+      ) : null}
+    </SettingsSection>
   );
 }
 
@@ -426,16 +580,24 @@ function statusMessage({ t, format }: MobileText, snapshot: ServerUpdateSnapshot
 }
 
 /** Who asked for the restart, and the work that it waits for. */
-function restartMessage({ t, format }: MobileText, status: HostUpdateStatus, name: string): string {
+function restartMessage(
+  { t, format }: MobileText,
+  status: HostUpdateStatus,
+  name: string,
+  hasApproval: boolean,
+): string {
   const restart = status.restart;
   if (!restart) return "";
   const origin =
     restart.requestedBy === null
       ? t("mobile.server.update.automatic", { name })
       : t("mobile.server.update.requestedBy", { member: restart.requestedBy });
-  if (restart.waitingFor.length === 0) return origin;
+  const reasonsToShow = hasApproval
+    ? restart.waitingFor.filter((reason) => reason !== "queued-delivery")
+    : restart.waitingFor;
+  if (reasonsToShow.length === 0) return origin;
   const reasons = format.list(
-    restart.waitingFor.map((reason) => t(RESTART_REASON_KEYS[reason] ?? "mobile.server.update.reason.other")),
+    reasonsToShow.map((reason) => t(RESTART_REASON_KEYS[reason] ?? "mobile.server.update.reason.other")),
   );
   return `${origin} ${t("mobile.server.update.waitingFor", { reasons })}`;
 }

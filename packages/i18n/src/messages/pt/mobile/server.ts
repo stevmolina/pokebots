@@ -1450,6 +1450,11 @@ export const messages = {
     "{name} usa o Pokebots {current}. A atualização foi baixada. {name} reinicia para instalá-la.",
   "mobile.server.update.dialog.waitIdleDescription":
     "A reinicialização aguarda a conclusão dos turnos de agente e das execuções de rotina.",
+  "mobile.server.update.dialog.approvalWait": "{name} precisa de aprovação (visível há {time})",
+  "mobile.server.update.dialog.openApproval": "Ver solicitação",
+  "mobile.server.update.dialog.declineApproval": "Recusar e continuar",
+  "mobile.server.update.dialog.approvalPreflight":
+    "A reinicialização aguarda aprovações. Confira as solicitações em Atualizações.",
   "mobile.server.update.dialog.updateNow": "Atualizar agora",
   "mobile.server.update.dialog.restartWhenIdle": "Reiniciar quando ocioso",
   "mobile.server.update.reason.agentTurn": "um turno de agente",

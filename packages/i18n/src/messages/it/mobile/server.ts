@@ -1439,6 +1439,11 @@ export const messages = {
     "{name} usa Pokebots {current}. L'aggiornamento è scaricato. {name} si riavvia per installarlo.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Il riavvio attende la fine dei turni degli agenti e delle esecuzioni delle routine.",
+  "mobile.server.update.dialog.approvalWait": "{name} richiede l’approvazione (visibile da {time})",
+  "mobile.server.update.dialog.openApproval": "Apri richiesta",
+  "mobile.server.update.dialog.declineApproval": "Rifiuta e continua",
+  "mobile.server.update.dialog.approvalPreflight":
+    "Il riavvio attende le approvazioni. Controllale nella schermata Aggiornamenti.",
   "mobile.server.update.dialog.updateNow": "Aggiorna ora",
   "mobile.server.update.dialog.restartWhenIdle": "Riavvia quando è inattivo",
   "mobile.server.update.reason.agentTurn": "un turno di un agente",

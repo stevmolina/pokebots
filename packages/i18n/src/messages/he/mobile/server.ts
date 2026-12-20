@@ -1890,6 +1890,10 @@ export const messages = {
   "mobile.server.update.dialog.offerReadyDescription":
     "{name} משתמש ב-Pokebots {current}. העדכון הורד. {name} מופעל מחדש כדי להתקין אותו.",
   "mobile.server.update.dialog.waitIdleDescription": "ההפעלה מחדש ממתינה לסיום תורות של סוכנים והרצות של שגרות.",
+  "mobile.server.update.dialog.approvalWait": "נדרש אישור עבור {name} (מוצג כבר {time})",
+  "mobile.server.update.dialog.openApproval": "פתיחת הבקשה",
+  "mobile.server.update.dialog.declineApproval": "דחייה והמשך",
+  "mobile.server.update.dialog.approvalPreflight": "ההפעלה מחדש ממתינה לאישורים. אפשר לבדוק אותם במסך העדכונים.",
   "mobile.server.update.dialog.updateNow": "עדכון עכשיו",
   "mobile.server.update.dialog.restartWhenIdle": "הפעלה מחדש כשאין פעילות",
   "mobile.server.update.reason.agentTurn": "תור של סוכן",

@@ -1933,6 +1933,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.dialog.offerReadyDescription":
     "{name} uses Pokebots {current}. The update is downloaded. {name} restarts to install it.",
   "mobile.server.update.dialog.waitIdleDescription": "The restart waits for agent turns and routine runs to finish.",
+  "mobile.server.update.dialog.approvalWait": "{name} needs approval (seen for {time})",
+  "mobile.server.update.dialog.openApproval": "Open approval",
+  "mobile.server.update.dialog.declineApproval": "Deny and continue",
+  "mobile.server.update.dialog.approvalPreflight":
+    "The restart waits for pending approvals. Review them on the Updates screen.",
   "mobile.server.update.dialog.updateNow": "Update now",
   "mobile.server.update.dialog.restartWhenIdle": "Restart when idle",
   "mobile.server.update.reason.agentTurn": "an agent turn",

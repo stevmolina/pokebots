@@ -4532,7 +4532,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               }
               after={
                 <>
-                  <ServerUpdateDialogHost hosts={workspace.hostViews()} />
+                  <ServerUpdateDialogHost
+                    hosts={workspace.hostViews()}
+                    ownerServerId={
+                      workspace.state.host?.role === "owner" && workspace.state.status === "online"
+                        ? workspace.state.host.hostId
+                        : undefined
+                    }
+                    agents={workspace.state.agents}
+                    approvals={workspace.state.approvals}
+                    openThread={(serverId, agentId, threadId) => void openEntityAgent(serverId, agentId, threadId)}
+                    decline={async (approval) => {
+                      await workspace.approve({ requestId: approval.requestId, decision: "decline" });
+                      return true;
+                    }}
+                  />
                   <HostedServerUpsell
                     accountId={props.accountId}
                     canOffer={

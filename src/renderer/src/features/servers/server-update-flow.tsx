@@ -1,6 +1,7 @@
-import type { HostUpdateStatus, UpdateRestartMode } from "@pokebots/contracts/ipc";
+import type { AgentApproval, HostUpdateStatus, UpdateRestartMode } from "@pokebots/contracts/ipc";
 import { toast } from "@pokebots/ui";
 import {
+  type ServerUpdateApproval,
   type ServerUpdateBusy,
   ServerUpdateDialog,
   type ServerUpdateDownload,
@@ -10,7 +11,7 @@ import {
 } from "@pokebots/ui/features/servers/ServerUpdateDialog";
 import { restartReasonKey } from "@pokebots/ui/features/updates/restart-reasons";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createRoot, createSignal, createStore, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, createStore, onSettled, untrack } from "solid-js";
 import type { HostRestartView } from "../updates/host-restart-toast";
 import { statusAlertsShown } from "../updates/status-alerts";
 import type { HostUpdateCalls } from "./ServerUpdatePanel";
@@ -70,6 +71,7 @@ const RESTART_LIMIT_MS = 10 * 60_000;
 const [flows, setFlows] = createStore<Record<string, Flow>>({});
 const [openId, setOpenId] = createSignal<string | null>(null);
 const runtimes = new Map<string, Runtime>();
+const [approvalServers, setApprovalServers] = createSignal<ReadonlySet<string>>(new Set());
 /** The version that each joined server can update to, from its last status read. The header shows it. */
 const [available, setAvailable] = createStore<Record<string, string>>({});
 /**
@@ -532,6 +534,8 @@ function noticeLine(id: string): string {
   const { t, format } = currentText();
   switch (stageOf(flow)) {
     case "waiting":
+      if (flow.status.restart?.mode === "when-idle" && approvalServers().has(id))
+        return t("sidebar.state.waitingApproval");
       return flow.status.restart?.waitingFor.length
         ? t("server.update.dialog.restartWaiting", {
             reasons: format.list(flow.status.restart.waitingFor.map((reason) => t(restartReasonKey(reason)))),
@@ -586,7 +590,7 @@ async function act(
   }
 }
 
-function start(id: string, mode: UpdateRestartMode): void {
+function start(id: string, mode: UpdateRestartMode, autoHide: boolean): void {
   const flow = flows[id];
   if (!flow) return;
   // A retry after a failure starts a new update.
@@ -599,7 +603,7 @@ function start(id: string, mode: UpdateRestartMode): void {
       current.wentDown = false;
       current.restarting = false;
     });
-  void act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id), { autoHide: true });
+  void act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id), { autoHide });
 }
 
 /**
@@ -662,7 +666,108 @@ function viewOf(flow: Flow): ServerUpdateView {
  * The update dialog of the open update. Mount it once per workspace. `hosts` are the joined servers
  * and their connections, as the restart notices read them.
  */
-export function ServerUpdateDialogHost(props: { hosts: readonly HostRestartView[] }) {
+export function ServerUpdateDialogHost(props: {
+  hosts: readonly HostRestartView[];
+  ownerServerId?: string | undefined;
+  agents?: readonly { id: string; name: string }[];
+  approvals?: readonly AgentApproval[];
+  otherApprovals?: readonly {
+    serverId: string;
+    agent: { name: string };
+    request: AgentApproval;
+  }[];
+  openThread?: (serverId: string, agentId: string, threadId: string) => void;
+  decline?: (approval: AgentApproval) => Promise<boolean>;
+}) {
+  // Released hosts do not timestamp approvals. Count only the time we have seen this request
+  // continuously on the connected owner's server, including before the update dialog opened.
+  const observed = createMemo((previous?: Map<string, number>) => {
+    const times = new Map<string, number>();
+    const server = props.ownerServerId;
+    if (server) {
+      for (const approval of props.approvals ?? []) {
+        const key = approvalKey(server, approval);
+        times.set(key, previous?.get(key) ?? Date.now());
+      }
+    }
+    for (const { serverId, request } of props.otherApprovals ?? []) {
+      const key = approvalKey(serverId, request);
+      times.set(key, previous?.get(key) ?? Date.now());
+    }
+    return times;
+  });
+  // Observe requests while hidden too. Only the server IDs are needed for the live update notice.
+  createEffect(
+    () => {
+      const ids = new Set<string>();
+      const times = observed();
+      if (times.size > 0) {
+        if (props.ownerServerId && props.approvals?.length) ids.add(props.ownerServerId);
+        for (const item of props.otherApprovals ?? []) ids.add(item.serverId);
+      }
+      return ids;
+    },
+    (ids) => {
+      setApprovalServers(ids);
+    },
+  );
+  function approvalKey(server: string, request: AgentApproval) {
+    return JSON.stringify([server, request.agentId, request.threadId, request.turnId, request.requestId]);
+  }
+  const blocker = createMemo((): ServerUpdateApproval | null => {
+    const id = openId();
+    const times = observed();
+    if (!id || !props.openThread) return null;
+    const active = id === props.ownerServerId;
+    const other = props.otherApprovals?.find((item) => item.serverId === id);
+    const request = active ? props.approvals?.[0] : other?.request;
+    if (!request) return null;
+    const agent = active ? props.agents?.find((item) => item.id === request.agentId) : other?.agent;
+    const key = approvalKey(id, request);
+    const since = times.get(key);
+    if (!agent || since === undefined) return null;
+    return {
+      key,
+      name: agent.name,
+      request,
+      since,
+      open: () => {
+        if (blocker()?.key !== key) return;
+        hide(id);
+        props.openThread?.(id, request.agentId, request.threadId);
+      },
+      decline: active
+        ? () => {
+            if (
+              blocker()?.key !== key ||
+              blocker()?.since !== since ||
+              id !== props.ownerServerId ||
+              !props.decline ||
+              !flows[id]?.canManage ||
+              Date.now() - since < 15 * 60_000
+            )
+              return;
+            const decline = props.decline;
+            const offer = flows[id];
+            const startVersion = offer && stageOf(offer) === "offer" ? offer.version : null;
+            void act(id, "decline", async (runtime) => {
+              const accepted = await decline(request);
+              if (!accepted) throw new Error(currentText().t("prompt.approval.answerFailed"));
+              const status = await runtime.calls.getUpdateStatus(id);
+              if (
+                !startVersion ||
+                status.availableVersion !== startVersion ||
+                runtimes.get(id) !== runtime ||
+                id !== props.ownerServerId ||
+                !offerable(status)
+              )
+                return status;
+              return runtime.calls.startUpdate("when-idle", id);
+            });
+          }
+        : null,
+    };
+  });
   // Each mount shows the entered server as not loaded. Only a host that was online in this mount can drop.
   const seenOnline = new Set<string>();
   createEffect(
@@ -677,6 +782,7 @@ export function ServerUpdateDialogHost(props: { hosts: readonly HostRestartView[
   onSettled(() => {
     for (const id of runtimes.keys()) schedulePoll(id);
     return () => {
+      setApprovalServers(new Set<string>());
       for (const runtime of runtimes.values()) {
         runtime.generation += 1;
         if (runtime.poll !== undefined) clearTimeout(runtime.poll);
@@ -696,12 +802,13 @@ export function ServerUpdateDialogHost(props: { hosts: readonly HostRestartView[
   return (
     <ServerUpdateDialog
       update={view()}
+      approval={blocker()}
       canManage={current()?.flow.canManage ?? false}
       busy={current()?.flow.busy ?? null}
       error={current()?.flow.error ?? null}
       onStart={(mode) => {
         const id = openId();
-        if (id) start(id, mode);
+        if (id) start(id, mode, mode === "now" || !blocker());
       }}
       onRestartNow={() => {
         const id = openId();

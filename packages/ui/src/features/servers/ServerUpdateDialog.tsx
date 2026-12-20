@@ -1,4 +1,4 @@
-import type { UpdateRestartMode } from "@pokebots/contracts/ipc";
+import type { AgentApproval, UpdateRestartMode } from "@pokebots/contracts/ipc";
 import { Button, ConfirmDialog, Progress, Spinner, SwitchField } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
@@ -11,7 +11,16 @@ export type ServerUpdateStage = "offer" | "downloading" | "waiting" | "restartin
 /** `version`: the host came back with its old version. `restart`: it did not come back in time. */
 export type ServerUpdateFailure = "download" | "install" | "restart" | "version";
 export type ServerUpdateDownload = "pending" | "running" | "done" | "failed";
-export type ServerUpdateBusy = "start" | "now" | "cancel";
+export type ServerUpdateBusy = "start" | "now" | "cancel" | "decline";
+
+export interface ServerUpdateApproval {
+  key: string;
+  name: string;
+  request: AgentApproval;
+  since: number;
+  open: () => void;
+  decline: (() => void) | null;
+}
 
 export interface ServerUpdateView {
   name: string;
@@ -40,6 +49,7 @@ type StepStatus = "done" | "active" | "ready" | "failed" | "pending";
 export function ServerUpdateDialog(props: {
   /** Null closes the dialog. */
   update: ServerUpdateView | null;
+  approval?: ServerUpdateApproval | null;
   /** Only an administrator can restart at once or cancel the restart. */
   canManage: boolean;
   busy: ServerUpdateBusy | null;
@@ -153,6 +163,14 @@ export function ServerUpdateDialog(props: {
     return "pending";
   };
 
+  const approval = () =>
+    (
+      stage() === "offer"
+        ? mode() === "when-idle"
+        : view()?.restartMode === "when-idle" && (stage() === "downloading" || stage() === "waiting")
+    )
+      ? props.approval
+      : null;
   const liveDetail = (): string | null => {
     const current = view();
     if (!current) return null;
@@ -166,6 +184,7 @@ export function ServerUpdateDialog(props: {
       return t("server.update.dialog.restartRunning", { version: version() });
     }
     if (current.stage === "waiting") {
+      if (approval()) return null;
       return current.waitingFor.length > 0
         ? t("server.update.dialog.restartWaiting", {
             reasons: format.list(current.waitingFor.map((reason) => t(restartReasonKey(reason)))),
@@ -201,7 +220,7 @@ export function ServerUpdateDialog(props: {
       confirmLabel={confirmLabel()}
       pendingLabel={pendingLabel()}
       cancelLabel={running() ? t("server.update.dialog.hide") : t("server.update.dialog.later")}
-      pending={running() || props.busy === "start"}
+      pending={running() || props.busy === "start" || props.busy === "decline"}
       dismissWhilePending
       hideCancel={stage() === "online" || stage() === "failed"}
       error={props.error ?? undefined}
@@ -231,6 +250,9 @@ export function ServerUpdateDialog(props: {
             )}
           </For>
         </ol>
+        <Show when={approval()} keyed>
+          {(item) => <RestartApproval item={item} busy={props.busy} canManage={props.canManage} />}
+        </Show>
         <Show when={showLiveStatus()}>
           <div class="server-update-live-status">
             <Show when={liveDetail()}>{(detail) => <p class="server-update-live-detail">{detail()}</p>}</Show>
@@ -282,6 +304,51 @@ export function ServerUpdateDialog(props: {
         </Show>
       </div>
     </ConfirmDialog>
+  );
+}
+
+function RestartApproval(props: { item: ServerUpdateApproval; busy: ServerUpdateBusy | null; canManage: boolean }) {
+  const { t, sourceText } = useText();
+  const age = () => Math.max(0, Math.floor((Date.now() - props.item.since) / 1000));
+  const [seconds, setSeconds] = createSignal(age());
+  createEffect(
+    () => props.item.since,
+    () => {
+      const timer = setInterval(() => setSeconds(age()), 1000);
+      return () => clearInterval(timer);
+    },
+  );
+  const action = () => {
+    const { reason, kind } = props.item.request;
+    if (reason) return sourceText(reason);
+    if (kind === "command") return t("prompt.approval.title.command");
+    if (kind === "file-change") return t("prompt.approval.title.fileChange");
+    return t("prompt.approval.title.permissions");
+  };
+  return (
+    <div class="server-update-live-status">
+      <p class="server-update-live-detail">
+        {t("server.update.dialog.approvalWait", { name: props.item.name, time: formatElapsed(seconds()) })}
+      </p>
+      <p class="server-update-approval-action">{action()}</p>
+      <div class="server-update-step-actions">
+        <Button type="button" size="xs" variant="outline" disabled={props.busy !== null} onClick={props.item.open}>
+          {t("server.update.dialog.openApproval")}
+        </Button>
+        <Show when={props.item.decline && props.canManage && seconds() >= 15 * 60}>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            loading={props.busy === "decline"}
+            disabled={props.busy !== null}
+            onClick={() => props.item.decline?.()}
+          >
+            {t("server.update.dialog.declineApproval")}
+          </Button>
+        </Show>
+      </div>
+    </div>
   );
 }
 

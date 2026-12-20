@@ -1547,6 +1547,11 @@ export const messages = {
     "{name} używa Pokebots {current}. Aktualizacja jest pobrana. {name} uruchomi się ponownie, aby ją zainstalować.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Restart czeka, aż zakończą się tury agentów i uruchomienia rutyn.",
+  "mobile.server.update.dialog.approvalWait": "{name} wymaga zgody (widoczne od {time})",
+  "mobile.server.update.dialog.openApproval": "Otwórz prośbę",
+  "mobile.server.update.dialog.declineApproval": "Odrzuć i kontynuuj",
+  "mobile.server.update.dialog.approvalPreflight":
+    "Ponowne uruchomienie czeka na zgody. Sprawdź je na ekranie aktualizacji.",
   "mobile.server.update.dialog.updateNow": "Zaktualizuj teraz",
   "mobile.server.update.dialog.restartWhenIdle": "Uruchom ponownie, gdy bezczynny",
   "mobile.server.update.reason.agentTurn": "turę agenta",

@@ -1401,6 +1401,11 @@ export const messages = {
   "mobile.server.update.dialog.offerReadyDescription":
     "{name} gebruikt Pokebots {current}. De update is gedownload. {name} herstart om hem te installeren.",
   "mobile.server.update.dialog.waitIdleDescription": "De herstart wacht tot agentbeurten en routineruns klaar zijn.",
+  "mobile.server.update.dialog.approvalWait": "{name} wacht op goedkeuring (zichtbaar sinds {time})",
+  "mobile.server.update.dialog.openApproval": "Verzoek openen",
+  "mobile.server.update.dialog.declineApproval": "Weigeren en verder",
+  "mobile.server.update.dialog.approvalPreflight":
+    "De herstart wacht op goedkeuringen. Bekijk de verzoeken bij Updates.",
   "mobile.server.update.dialog.updateNow": "Nu bijwerken",
   "mobile.server.update.dialog.restartWhenIdle": "Herstarten bij inactiviteit",
   "mobile.server.update.reason.agentTurn": "een agentbeurt",

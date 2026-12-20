@@ -1547,6 +1547,11 @@ export const messages = {
     "{name} использует Pokebots {current}. Обновление скачано. {name} перезапустится, чтобы установить его.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Перезапуск ждёт завершения ходов агентов и запусков регулярных задач.",
+  "mobile.server.update.dialog.approvalWait": "{name} ждёт подтверждения (запрос виден {time})",
+  "mobile.server.update.dialog.openApproval": "Открыть запрос",
+  "mobile.server.update.dialog.declineApproval": "Отклонить и продолжить",
+  "mobile.server.update.dialog.approvalPreflight":
+    "Перезапуск ожидает подтверждений. Проверьте запросы на экране обновлений.",
   "mobile.server.update.dialog.updateNow": "Обновить сейчас",
   "mobile.server.update.dialog.restartWhenIdle": "Перезапустить при простое",
   "mobile.server.update.reason.agentTurn": "ход агента",

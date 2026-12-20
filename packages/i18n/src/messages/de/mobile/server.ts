@@ -1470,6 +1470,10 @@ export const messages = {
     "{name} nutzt Pokebots {current}. Das Update ist heruntergeladen. {name} startet neu, um es zu installieren.",
   "mobile.server.update.dialog.waitIdleDescription":
     "Der Neustart wartet, bis Agentendurchläufe und Routinen-Ausführungen abgeschlossen sind.",
+  "mobile.server.update.dialog.approvalWait": "{name} braucht eine Freigabe (seit {time} sichtbar)",
+  "mobile.server.update.dialog.openApproval": "Anfrage öffnen",
+  "mobile.server.update.dialog.declineApproval": "Ablehnen und weiter",
+  "mobile.server.update.dialog.approvalPreflight": "Der Neustart wartet auf offene Freigaben. Prüfe sie unter Updates.",
   "mobile.server.update.dialog.updateNow": "Jetzt aktualisieren",
   "mobile.server.update.dialog.restartWhenIdle": "Im Leerlauf neu starten",
   "mobile.server.update.reason.agentTurn": "einen Agentendurchlauf",
