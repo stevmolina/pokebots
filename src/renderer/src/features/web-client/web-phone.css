@@ -1042,21 +1042,14 @@
     visibility: hidden;
   }
 
-  /* The page itself starts at the top of the screen, so the section drawer and its scrim cover the status
-     bar; the page rows and the drawer list start below it. */
-  .web-app-frame[data-web-phone-settings] > .window-page {
-    z-index: 8;
-    padding-top: 0;
-    padding-bottom: 0;
-    background: var(--openbot-bg-canvas);
+  /* Settings opens in a portal outside the phone frame. The drawer covers the status bar.
+     Its controls and the page header start below the status bar. */
+  :root .ui-dialog-content.settings-page {
+    padding-top: env(safe-area-inset-top, 0px);
   }
 
-  .web-app-frame[data-web-phone-settings] .settings-page-unified {
-    padding-top: var(--web-phone-top-inset);
-  }
-
-  .web-app-frame[data-web-phone-settings] .settings-page-unified .settings-page-nav {
-    padding-top: calc(var(--openbot-space-4) + var(--web-phone-top-inset));
+  .settings-page .settings-page-nav {
+    padding-top: calc(var(--openbot-space-4) + env(safe-area-inset-top, 0px));
   }
 
   .web-app-frame[data-web-phone-settings]::before {
@@ -1064,8 +1057,8 @@
   }
 
   /* The panel ends above the home indicator, so its last row is never under a bar. */
-  .web-app-frame[data-web-phone-settings] .settings-page-content .settings-modal-content {
-    padding-bottom: calc(var(--openbot-space-8) + var(--web-phone-bottom-inset));
+  .settings-page .settings-page-content .settings-modal-content {
+    padding-bottom: calc(var(--openbot-space-8) + env(safe-area-inset-bottom, 0px));
   }
 
   /* ---------------------------------------------------------------- dialogs as bottom sheets */
@@ -1081,7 +1074,7 @@
     padding: calc(env(safe-area-inset-top, 0px) + var(--openbot-space-3)) 0 0;
   }
 
-  :root .ui-dialog-content:not([data-dialog-surface="unstyled"]) {
+  :root .ui-dialog-content:not([data-dialog-surface="unstyled"], .settings-page) {
     position: relative;
     width: 100%;
     min-width: 0;
@@ -1095,14 +1088,14 @@
   }
 
   /* A dialog that is not inside its overlay places itself, so the sheet takes the bottom of the visible area. */
-  :root .ui-dialog-content:not(.ui-dialog-overlay > *, [data-dialog-surface="unstyled"]) {
+  :root .ui-dialog-content:not(.ui-dialog-overlay > *, [data-dialog-surface="unstyled"], .settings-page) {
     position: fixed;
     inset: auto 0 var(--web-viewport-bottom, 0px);
     transform: none;
   }
 
   /* The grabber. */
-  :root .ui-dialog-content:not([data-dialog-surface="unstyled"])::before {
+  :root .ui-dialog-content:not([data-dialog-surface="unstyled"], .settings-page)::before {
     position: absolute;
     z-index: 1;
     top: var(--openbot-space-1-5);
