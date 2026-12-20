@@ -132,6 +132,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "Sıradaki ilk mesajı yönlendir",
   "app.shortcuts.openModelPicker": "Model seçiciyi aç",
   "app.shortcuts.pinChat": "Sohbeti sabitle veya sabitlemeyi kaldır",
+  "app.shortcuts.settleChat": "Sohbeti kapat",
+  "app.shortcuts.undoSettle": "Kapatmayı geri al",
   "app.shortcuts.historyBack": "Geri",
   "app.shortcuts.historyForward": "İleri",
   "app.shortcuts.switchServer": "Sunucu değiştir",

@@ -134,6 +134,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "Направить первое сообщение из очереди",
   "app.shortcuts.openModelPicker": "Открыть выбор модели",
   "app.shortcuts.pinChat": "Закрепить или открепить чат",
+  "app.shortcuts.settleChat": "Завершить чат",
+  "app.shortcuts.undoSettle": "Отменить завершение",
   "app.shortcuts.historyBack": "Назад",
   "app.shortcuts.historyForward": "Вперёд",
   "app.shortcuts.switchServer": "Сменить сервер",

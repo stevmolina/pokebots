@@ -11,7 +11,6 @@ import {
   SIDEBAR_HIDDEN_GROUP_OPEN_ID,
   type SidebarAgentState,
   type SidebarAgentThreads,
-  type SidebarThreadLanes,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { createSignal, For, untrack } from "solid-js";
@@ -171,6 +170,7 @@ const args: Parameters<typeof Sidebar>[0] = {
   onOpenSearch: fn(),
   onOpenMarketplace: fn(),
   onChatOrderChange: fn(),
+  pages: storySidebarPages(),
 };
 
 function InteractiveSidebar(props: Parameters<typeof Sidebar>[0]) {
@@ -493,14 +493,6 @@ const storyThreads: Record<string, ThreadItem[]> = {
 /** The side threads of the story agents. The open agent shows its first earlier thread as open. */
 function storyAgentThreads(): SidebarAgentThreads {
   return {
-    preview: async () => [
-      { mine: true, text: "What do we still need for the release?" },
-      { mine: false, text: "The build passed. We still need the screenshots and a final check on mobile." },
-      { mine: true, text: "Can we preview the changes today?" },
-      { mine: false, text: "Yes. I added the screenshots to the review and checked the layout on a small screen." },
-      { mine: true, text: "Which checks are left?" },
-      { mine: false, text: "Only the keyboard check. I’ll add the result to the release notes." },
-    ],
     threads: (agentId) => storyThreads[agentId] ?? [],
     openId: (agentId) => (agentId === "chief" ? "chief-board" : undefined),
     load: fn(),
@@ -508,33 +500,6 @@ function storyAgentThreads(): SidebarAgentThreads {
     onNew: fn(),
   };
 }
-
-/**
- * Agents with side threads. The arrow at the end of a row shows them under it: the threads that need a
- * look first, then three earlier ones. Hover to preview the first five and open the rest.
- */
-export const AgentThreads: Story = {
-  args: { agentThreads: storyAgentThreads(), pinnedItems: pinnedOne },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
-const historyThreads = [
-  ...(storyThreads.chief ?? []),
-  ...Array.from({ length: 21 }, (_, index) =>
-    storyThread(`archive-${index}`, `Release notes, week ${21 - index}`, (10 + index) * 1440, { kind: "idle" }),
-  ),
-];
-
-export const ThreadHistory: Story = {
-  ...AgentThreads,
-  args: {
-    pinnedItems: [],
-    agentThreads: {
-      ...storyAgentThreads(),
-      threads: (id: string) => (id === "chief" ? historyThreads : (storyThreads[id] ?? [])),
-    },
-  },
-};
 
 export const AgentLongLabels: Story = {
   args: {
@@ -852,72 +817,6 @@ export const DeletedChats: Story = {
   },
 };
 
-/** Two copies of one coder: the same name and face, told apart by their role titles. */
-const coderBase = requireFixture(sidebarAgents[0], "Coder agent");
-const laneAgents = [
-  ...sidebarAgents,
-  ...["web", "api"].map((copy) => ({
-    ...coderBase,
-    id: `coder-${copy}`,
-    name: "Coder",
-    title: copy,
-    threadId: `coder-${copy}-thread`,
-    avatarSeed: "coder",
-    avatarHue: 150 as const,
-    avatarUrl: null,
-  })),
-];
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const threadLanes: SidebarThreadLanes = {
-  threads: [
-    {
-      agentId: "coder-web",
-      threadId: "web-login",
-      title: "Fix login redirect",
-      state: { kind: "waiting", reason: "approval", detail: "git push origin fix/login" },
-      updatedAt: minutesAgo(1),
-    },
-    {
-      agentId: "research",
-      threadId: "main",
-      title: null,
-      state: { kind: "waiting", reason: "question", detail: "Which markets should I compare?" },
-      updatedAt: minutesAgo(6),
-    },
-    {
-      agentId: "coder-api",
-      threadId: "api-rate",
-      title: "Rate limit bug",
-      state: { kind: "working" },
-      updatedAt: minutesAgo(4),
-    },
-    { agentId: "chief", threadId: "main", title: null, state: { kind: "working" }, updatedAt: minutesAgo(12) },
-  ],
-  activeKey: "coder-api/api-rate",
-  unreadAgentIds: new Set(["sales"]),
-  onOpenThread: fn(),
-};
-
-/**
- * The thread lanes: each thread that needs the user or works, of any agent or copy, then each agent
- * once. A copy shows only in the lanes. "Sales" has a new reply.
- */
-export const ThreadLanes: Story = {
-  args: {
-    agents: laneAgents,
-    agentStates: {},
-    pinnedItems: [],
-    activeAgentId: "coder-api",
-    threadLanes,
-  },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
-/** The compact sidebar shows the faces of the lanes only. */
-export const ThreadLanesCompact: Story = {
-  args: { ...ThreadLanes.args, compact: true },
-};
-
 /* The felt badges: unread counts of one, two and three digits, a failed routine, and the "+N" count
  * of the channel clusters. "Research" is pinned and active, so its badge sits on the raised row. */
 const feltBadgeStates: Record<string, SidebarAgentState> = {
@@ -990,14 +889,11 @@ function FeltBadgeTransitions(props: Parameters<typeof Sidebar>[0]) {
 const unifiedServers = STORY_SERVERS.map((server, index) =>
   index === 0 ? { ...server, name: "Personal VPS" } : index === 1 ? { ...server, name: "Mac Studio" } : server,
 );
-const unifiedPreferences = new Map<string, SidebarThreadPreference>([
-  ["chief-board", { snoozed: { at: Date.now(), until: Date.now() + 3 * 3_600_000 } }],
-  ["chief-pricing", { settledAt: Date.now() }],
-]);
+const unifiedPreferences = new Map<string, SidebarThreadPreference>([["chief-pricing", { settledAt: Date.now() }]]);
 
 /**
- * The unified list: the session shelves, then the folders. Three machines, so each row marks its
- * machine. Sessions sit under their bot, the settled one only there.
+ * The unified list: Working, then the folders, then Settled. Three machines. A row marks its machine
+ * only when two machines have the same name.
  */
 export const UnifiedRows: Story = {
   args: {
@@ -1007,7 +903,6 @@ export const UnifiedRows: Story = {
     })),
     pages: storySidebarPages(),
     pinnedItems: [],
-    chatServer: { id: "local", name: "Personal VPS", logoUrl: null, kind: "local" },
     serverMenu: {
       servers: unifiedServers,
       view: "menu",
@@ -1055,31 +950,6 @@ export const UnifiedRows: Story = {
 export const FeltBadgeMotion: Story = {
   args: { pinnedItems: [{ kind: "agent", id: "chief" }], activeAgentId: "research" },
   render: (storyArgs) => <SettledArgs>{() => <FeltBadgeTransitions {...storyArgs} />}</SettledArgs>,
-};
-
-/** Sample sessions for the inline tree, including a worker whose parent is idle. */
-export const QuietSessions: Story = {
-  args: {
-    pages: storySidebarPages(),
-    agents: sidebarAgents.filter((agent) => agent.id === "chief"),
-    people: [],
-    directThreads: [],
-    pinnedItems: [],
-    agentThreads: {
-      ...storyAgentThreads(),
-      openId: () => "layouts",
-      threads: () => [
-        storyThread("approval", "Sub-agent progress", 1, { kind: "waiting", reason: "approval" }),
-        { ...storyThread("layouts", "Thread layouts", 2, { kind: "working" }), progress: "Comparing designs" },
-        storyThread("sync", "Multi-device sync", 3, { kind: "working" }),
-        storyThread("verify", "Isletbar verification", 4, { kind: "idle" }),
-        { ...storyThread("build", "Mac build checks", 5, { kind: "working" }), parentId: "verify" },
-        storyThread("eggs", "Pokémon Easter eggs", 6, { kind: "idle" }),
-        storyThread("keys", "Sidebar shortcuts", 7, { kind: "idle" }),
-      ],
-    },
-  },
-  decorators: [(Story) => <div style={{ width: "360px", height: "100vh" }}>{Story()}</div>],
 };
 
 const updateServers: SidebarUpdateItem[] = [

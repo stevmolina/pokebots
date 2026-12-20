@@ -66,6 +66,8 @@ export type ShortcutId =
   | "steerQueued"
   | "openModelPicker"
   | "pinChat"
+  | "settleChat"
+  | "undoSettle"
   | "shortcuts"
   | "toggleSidebar"
   | "zoomIn"
@@ -180,6 +182,20 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     group: "navigation",
     label: "app.shortcuts.pinChat",
     ...both([{ key: "p", mod: "primary", shift: true, inTextFields: true }]),
+  },
+  {
+    // Settles the open chat, as Settle on its card does. Each settle can be undone with ⌘Z.
+    id: "settleChat",
+    group: "navigation",
+    label: "app.shortcuts.settleChat",
+    ...both([{ key: "s", mod: "primary", shift: true, inTextFields: true }]),
+  },
+  {
+    // Also in a text field: the handler takes ⌘Z only while a settle can be undone, else the typing undoes.
+    id: "undoSettle",
+    group: "navigation",
+    label: "app.shortcuts.undoSettle",
+    ...both([{ key: "z", mod: "primary", inTextFields: true }]),
   },
   {
     // The native Preferences item fires from a text field too.

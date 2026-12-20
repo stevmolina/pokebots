@@ -134,6 +134,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "Wyślij pierwszą wiadomość z kolejki do bieżącej tury",
   "app.shortcuts.openModelPicker": "Otwórz wybór modelu",
   "app.shortcuts.pinChat": "Przypnij lub odepnij czat",
+  "app.shortcuts.settleChat": "Zamknij czat",
+  "app.shortcuts.undoSettle": "Cofnij zamknięcie",
   "app.shortcuts.historyBack": "Wstecz",
   "app.shortcuts.historyForward": "Dalej",
   "app.shortcuts.switchServer": "Przełącz serwer",

@@ -4,13 +4,14 @@
  * message in its tooltip. Both have the context menu of the chat.
  *
  * A chat that waits for the user shows the wait in place of the last message, in the warning color.
- * The face shows that the agent works or waits through its mood. A row shows a reply that the user
- * did not read in a bold name; the face of the dock keeps a dot.
+ * The face shows that the agent works or waits through its mood. A reply that the user did not read
+ * shows as a dot: at the end of a row, on the face of the dock. The chats of a bot show in the Working
+ * and Settled sections and in its details, not under its row.
  */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
 import type { AppFormat } from "@pokebots/i18n";
-import { Button, buttonVariants, ContextMenu, MotionTooltip, Plus } from "@pokebots/ui";
+import { buttonVariants, ContextMenu, MotionTooltip } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -22,13 +23,11 @@ import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark, type ServerMarkServer } from "../servers/ServerRail";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator } from "./SidebarAgentIndicator";
-import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { useSidebarMachineMarks } from "./SidebarMachineFilter";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
-import { sidebarBotRowClick } from "./sidebar-thread-list";
 import type { SidebarChannelWait, SidebarChatItem } from "./sidebar-types";
 
 /** How a chat shows: a row of the open list, or a face of the collapsed dock. */
@@ -52,15 +51,11 @@ interface ChatView {
   nameMark?: () => JSX.Element | null;
   /** The chat's id, unique across agents and channels. */
   id: string;
-  /** The agent whose side threads show under the row. Undefined for a channel. */
-  threadsAgent?: AgentProfile | undefined;
   name: string;
   preview: string;
   waiting: boolean;
   unread: boolean;
   active: boolean;
-  /** Expansion state of a bot row whose conversation tree toggles on click. Undefined when it has no tree. */
-  treeExpanded?: boolean | undefined;
   /** The words a screen reader reads after the name and the preview, such as the state. */
   extraLabel: string;
   /** When the last message came, as the phone list shows it at the end of the row. */
@@ -96,16 +91,8 @@ function useWaitText() {
       : t(SIDEBAR_WAIT_TITLE[wait.reason]);
 }
 
-function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: () => boolean): ChatView {
-  const {
-    agentThreadsOpen,
-    agentTreeThreadsOpen,
-    openAgentThreads,
-    openAgentTreeThreads,
-    props,
-    toggleAgentThreads,
-    toggleAgentTreeThreads,
-  } = useSidebarScope();
+function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
+  const { props } = useSidebarScope();
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
@@ -160,12 +147,6 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: ()
     get active() {
       return chatsOnScreen() && !elsewhere() && props.activeAgentId === agent().id;
     },
-    get treeExpanded() {
-      const id = agent().id;
-      const inTree = tree() && !props.compact && !props.largeTitle && props.agentThreads !== undefined;
-      if (!inTree || (props.agentThreads?.threads(id).length ?? 0) === 0) return undefined;
-      return agentTreeThreadsOpen(id);
-    },
     get extraLabel() {
       return wait() ? "" : stateLabel();
     },
@@ -176,11 +157,7 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: ()
       return state()?.kind === "working";
     },
     get server() {
-      return props.allMachines ? marks.agent(agent().id) : props.chatServer;
-    },
-    get threadsAgent() {
-      const current = agent();
-      return elsewhere() && !props.agentThreads?.threads(current.id).length ? undefined : current;
+      return marks.agent(agent().id);
     },
     avatar: () => <AgentAvatar agent={agent()} motion="idle" mood={mood()} />,
     mark: () => <SidebarAgentIndicator state={markState} />,
@@ -192,24 +169,10 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean, tree: ()
         return;
       }
       const id = agent().id;
-      const hasThreads = !props.compact && (props.agentThreads?.threads(id).length ?? 0) > 0;
-      const current = wait();
-      const inTree = tree() && !props.compact && !props.largeTitle && props.agentThreads !== undefined;
-      const plan = sidebarBotRowClick({
-        waitThreadId: current?.threadId,
-        hasLanes: props.threadLanes !== undefined,
-        hasThreads,
-        threadsOpen: inTree ? agentTreeThreadsOpen(id) : agentThreadsOpen(id),
-      });
-      if (plan.target === "wait-thread") props.threadLanes?.onOpenThread(id, current?.threadId ?? MAIN_THREAD_ID);
+      // A bot that waits in a side thread opens that thread, where the answer goes.
+      const threadId = wait()?.threadId;
+      if (threadId && threadId !== MAIN_THREAD_ID && props.threadLanes) props.threadLanes.onOpenThread(id, threadId);
       else props.onSelectAgent(id);
-      if (plan.threads === "toggle") {
-        if (inTree) toggleAgentTreeThreads(id);
-        else toggleAgentThreads(id);
-      } else if (plan.threads === "open") {
-        if (inTree) openAgentTreeThreads(id);
-        else openAgentThreads(id);
-      }
     },
     prefetch: () => {
       // A chat of a server that is not open has no conversation to read here.
@@ -257,9 +220,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     get present() {
       return channel().activeTasks > 0;
     },
-    get server() {
-      return props.chatServer;
-    },
+    server: undefined,
     avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
     mark: () => null,
     nameMark: () => (channel().bridge ? <ChannelSharedMark /> : null),
@@ -268,81 +229,30 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
   };
 }
 
-export function SidebarChatRow(rowProps: {
-  chat: SidebarChatItem;
-  look: SidebarChatLook;
-  pinned?: boolean;
-  /** The folder of the chat, quiet after its name, where the row shows away from its folder. */
-  folder?: string | undefined;
-  /** A full row of the bot list, which can show the sessions of a bot under it. */
-  tree?: boolean | undefined;
-}) {
+export function SidebarChatRow(rowProps: { chat: SidebarChatItem; look: SidebarChatLook; pinned?: boolean }) {
   const pinned = () => rowProps.pinned === true;
   const agent = () => (rowProps.chat.kind === "agent" ? rowProps.chat.agent : undefined);
   const channel = () => (rowProps.chat.kind === "channel" ? rowProps.chat.channel : undefined);
   return (
     <Switch>
       <Match when={agent()}>
-        {(profile) => (
-          <SidebarChatView
-            view={useAgentView(profile, pinned, () => rowProps.tree === true)}
-            look={rowProps.look}
-            folder={rowProps.folder}
-            tree={rowProps.tree}
-          />
-        )}
+        {(profile) => <SidebarChatView view={useAgentView(profile, pinned)} look={rowProps.look} />}
       </Match>
       <Match when={channel()}>
-        {(summary) => (
-          <SidebarChatView
-            view={useChannelView(summary, pinned)}
-            look={rowProps.look}
-            folder={rowProps.folder}
-            tree={rowProps.tree}
-          />
-        )}
+        {(summary) => <SidebarChatView view={useChannelView(summary, pinned)} look={rowProps.look} />}
       </Match>
     </Switch>
   );
 }
 
-function SidebarChatView(viewProps: {
-  view: ChatView;
-  look: SidebarChatLook;
-  folder?: string | undefined;
-  tree?: boolean | undefined;
-}) {
+function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
   const { t } = useText();
-  const { props: sidebarProps } = useSidebarScope();
   const [menuOpen, setMenuOpen] = createSignal(false);
-  const [rowElement, setRowElement] = createSignal<HTMLElement>();
   const view = viewProps.view;
-  /**
-   * The session tree: the latest sessions of a bot show under its row. The phone list keeps its own
-   * rows, and a host without side threads has no tree.
-   */
-  const tree = () =>
-    viewProps.tree === true &&
-    !sidebarProps.compact &&
-    !sidebarProps.largeTitle &&
-    sidebarProps.agentThreads !== undefined;
-  /** The side threads of an agent row: under the row, and all of them with a click or a hover. */
-  const threads = () => {
-    const model = sidebarProps.agentThreads;
-    const agent = view.threadsAgent;
-    if (viewProps.look !== "row" || sidebarProps.compact || !model || !agent) return undefined;
-    const machines = sidebarProps.allMachines;
-    const ref = machines?.agentServers.get(agent.id);
-    return {
-      agent,
-      model: ref && ref.serverId !== machines?.activeServerId ? { ...model, onNew: undefined } : model,
-    };
-  };
   // The preview can end with its own full stop, so the label does not add a second one.
   const label = () =>
     [
       view.name,
-      viewProps.folder ?? "",
       view.preview.replace(/[.!?…]\s*$/u, ""),
       view.extraLabel || (view.unread ? t("sidebar.chat.unread") : ""),
       view.server ? t("sidebar.chat.server", { name: view.server.name }) : "",
@@ -352,20 +262,15 @@ function SidebarChatView(viewProps: {
   const trigger = () => (
     <ContextMenu.Root modal={false} onOpenChange={setMenuOpen}>
       <ContextMenu.Trigger
-        ref={setRowElement}
         as="button"
         type="button"
         class={[
           buttonVariants({ variant: "ghost" }),
           viewProps.look === "row" ? "sidebar-chat-row" : "sidebar-chat-face",
-          {
-            "sidebar-chat-active": view.active,
-            "sidebar-chat-tree": tree(),
-          },
+          { "sidebar-chat-active": view.active },
         ]}
         aria-label={label()}
         aria-current={view.active ? "page" : undefined}
-        aria-expanded={view.treeExpanded === undefined ? undefined : view.treeExpanded ? "true" : "false"}
         data-cuelume-navigate=""
         data-sidebar-chat={view.id}
         data-unread={view.unread ? "" : undefined}
@@ -386,7 +291,6 @@ function SidebarChatView(viewProps: {
             <strong class="sidebar-chat-name">
               {view.name}
               {view.nameMark?.()}
-              <Show when={viewProps.folder}>{(folder) => <span class="sidebar-folder-label">{folder()}</span>}</Show>
             </strong>
             <span class={["sidebar-chat-preview", { "sidebar-chat-preview-wait": view.waiting }]}>{view.preview}</span>
           </span>
@@ -396,7 +300,10 @@ function SidebarChatView(viewProps: {
             {view.time}
           </span>
         </Show>
-        {/* A row shows an unread reply in a bold name. Only the face of the dock keeps the dot. */}
+        {/* An unread reply: a bold name on the phone, and also a dot at the end of the row on a computer. */}
+        <Show when={viewProps.look === "row" && view.unread}>
+          <span class="sidebar-chat-row-dot" aria-hidden="true" />
+        </Show>
         <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />
         </Show>
@@ -411,44 +318,8 @@ function SidebarChatView(viewProps: {
       {view.menu()}
     </ContextMenu.Root>
   );
-  const row = () => (
-    <Show when={threads()} fallback={trigger()}>
-      {(current) => (
-        <div class="sidebar-chat-item">
-          {trigger()}
-          {/* A bot row of the list starts a new thread from a plus that shows on hover. It sits beside
-              the row button, not in it, because a button cannot hold another. */}
-          <Show when={tree() ? current().model.onNew : undefined}>
-            {(onNew) => (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                class="sidebar-chat-new-thread"
-                aria-label={`${t("sidebar.agentMenu.newThread")}, ${current().agent.name}`}
-                title={t("sidebar.agentMenu.newThread")}
-                onClick={(event: MouseEvent) => {
-                  event.stopPropagation();
-                  onNew()(current().agent.id);
-                }}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-            )}
-          </Show>
-          <SidebarAgentThreads
-            tree={tree()}
-            model={current().model}
-            agentId={current().agent.id}
-            agentName={current().agent.name}
-            row={rowElement()}
-            menuOpen={menuOpen()}
-          />
-        </div>
-      )}
-    </Show>
-  );
   return (
-    <Show when={viewProps.look === "face"} fallback={row()}>
+    <Show when={viewProps.look === "face"} fallback={trigger()}>
       <MotionTooltip
         class="ui-popover-menu-surface sidebar-chat-tip"
         suppressed={menuOpen()}

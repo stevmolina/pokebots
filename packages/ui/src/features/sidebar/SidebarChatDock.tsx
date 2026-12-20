@@ -1,12 +1,10 @@
 /**
  * The folders of the open chat list.
  *
- * Under the session shelves (`SidebarThreadShelves`), the list shows each folder at the top of the
- * layout in the layout order, then "No folder". Every chat stays in its folder whatever its state, so
- * this part does not reorder when an agent starts or finishes work. A pinned chat is not here: it is in
- * "Pinned". People, the hidden agents and the deleted channels follow the chats of "No folder".
- *
- * A list without session shelves shows "Needs you" over the folders instead.
+ * Under the Working section, the list shows each folder at the top of the layout in the layout order,
+ * then "No folder". Every bot stays in its folder whatever the state of its chats, so this part does
+ * not reorder when an agent starts or finishes work. People, the hidden agents and the deleted channels
+ * follow the chats of "No folder".
  *
  * Each folder opens and closes by itself. The open folders are saved with the collapsed sections
  * (`dockOpenGroups` in the scope), so they stay open after a restart. A folder group keeps the menu,
@@ -28,99 +26,38 @@ import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarSectionResolver } from "./sidebar-agent-order";
 import { SIDEBAR_CHAT_ATTRIBUTE } from "./sidebar-chat-step";
-import { sidebarAgentWait } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChatItem } from "./sidebar-types";
 
 /** Rows of the open list, in the order given. */
-export function SidebarChatRows(rowsProps: {
-  chats: readonly SidebarChatItem[];
-  pinned?: boolean | undefined;
-  /** The folder of a row that shows away from it, such as in a session shelf. */
-  folder?: ((chat: SidebarChatItem) => string | undefined) | undefined;
-  /** False in a list that has no session tree under its rows, such as the session shelves. */
-  tree?: boolean | undefined;
-}) {
+function SidebarChatRows(rowsProps: { chats: readonly SidebarChatItem[] }) {
   return (
     <div class="sidebar-chat-rows">
       {/* Keyed by chat, so a new order after a message keeps each row, its focus and its menu. */}
       <For each={rowsProps.chats} keyed={(chat) => `${chat.kind}:${chat.id}`}>
-        {(chat) => (
-          <SidebarChatRow
-            chat={chat()}
-            look="row"
-            pinned={rowsProps.pinned === true}
-            folder={rowsProps.folder?.(chat())}
-            tree={rowsProps.tree !== false}
-          />
-        )}
+        {(chat) => <SidebarChatRow chat={chat()} look="row" />}
       </For>
     </div>
   );
 }
 
-/** The chats that wait, and every chat by the folder that the layout puts it in. */
+/** Every chat by the folder that the layout puts it in. */
 interface SidebarChatDockGroups {
-  waiting: SidebarChatItem[];
   bySection: ReadonlyMap<string, SidebarChatItem[]>;
-}
-
-/**
- * The agents whose wait is only in a side thread. The set holds still during a drag, as the store's
- * `waitingChats` does, so no row moves between groups under the pointer.
- */
-function useThreadWaits() {
-  const { draggingKind, props } = useSidebarScope();
-  let held = new Set<string>();
-  return createMemo(() => {
-    const next = new Set(
-      (props.threadLanes?.threads ?? []).flatMap((entry) =>
-        sidebarAgentWait(entry.agentId, undefined, [entry]) ? [entry.agentId] : [],
-      ),
-    );
-    if (!draggingKind()) held = next;
-    return held;
-  });
 }
 
 /** The groups of the list. `chats` is newest first, and each group keeps that order. */
 export function useSidebarChatDockGroups(chats: () => readonly SidebarChatItem[]) {
-  const { props, waitingChats } = useSidebarScope();
-  const threadWaits = useThreadWaits();
+  const { props } = useSidebarScope();
   return createMemo<SidebarChatDockGroups>(() => {
     const sectionOf = sidebarSectionResolver(props.layout);
-    const waitingIds = new Set(waitingChats().map((chat) => chat.id));
-    const waits = threadWaits();
-    const waiting: SidebarChatItem[] = [];
     const bySection = new Map<string, SidebarChatItem[]>();
     for (const chat of chats()) {
-      if (waitingIds.has(chat.id) || (chat.kind === "agent" && waits.has(chat.id))) waiting.push(chat);
       const sectionId = sectionOf(chat.id);
       bySection.set(sectionId, [...(bySection.get(sectionId) ?? []), chat]);
     }
-    return { waiting, bySection };
+    return { bySection };
   });
-}
-
-/** "Needs you", at the top of the list. It hides while no chat waits. */
-export function SidebarChatNeedsYou(needsProps: { chats: readonly SidebarChatItem[] }) {
-  const { t, format } = useText();
-  return (
-    <Show when={needsProps.chats.length > 0}>
-      <section
-        class="sidebar-chat-group sidebar-chat-folder-group sidebar-needs-you"
-        aria-label={t("sidebar.waiting.label", { count: needsProps.chats.length })}
-      >
-        <header class="sidebar-needs-you-head">
-          <h2 class="sidebar-chat-folder-title">{t("sidebar.waiting.title")}</h2>
-          <span class="sidebar-needs-you-count" aria-hidden="true">
-            {format.number(needsProps.chats.length)}
-          </span>
-        </header>
-        <SidebarChatRows chats={needsProps.chats} />
-      </section>
-    </Show>
-  );
 }
 
 /** Whether a chat has a reply that the user did not read. */
@@ -140,7 +77,7 @@ function useChatUnread() {
 }
 
 /** The body of a group. It is in the DOM while closed, so it opens and closes with the section motion. */
-export function SidebarChatBody(bodyProps: { id: string; open: boolean; children: JSX.Element }) {
+function SidebarChatBody(bodyProps: { id: string; open: boolean; children: JSX.Element }) {
   return (
     <div
       class="sidebar-section-collapse"
@@ -365,7 +302,7 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
   return { folderIds, unassigned, unassignedShown, isOpen, toggle };
 }
 
-/** The folders of the list, under the session shelves. They scroll with the rows. It hides while it has no group. */
+/** The folders of the list, under the Working section. They scroll with the rows. It hides while it has no group. */
 export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open: SidebarDockOpenState }) {
   const { pending, props } = useSidebarScope();
   const { t } = useText();
@@ -415,7 +352,7 @@ const BODY_PREFIX = "sidebar-section-body-";
 
 /**
  * One unread row for each unread chat that the user cannot see: each of its rows is in a closed group
- * or under the visible list. A chat can show twice, in a session shelf and in its folder, and counts once.
+ * or under the visible list. A bot can show twice, in a Working card and in its folder, and counts once.
  */
 function hiddenUnreadRows(list: HTMLElement): HTMLElement[] {
   const scroller = list.querySelector(".sidebar-chat-scroll");
@@ -427,7 +364,9 @@ function hiddenUnreadRows(list: HTMLElement): HTMLElement[] {
   );
   const inView = new Set<string | HTMLElement>();
   const hidden = new Map<string | HTMLElement, HTMLElement>();
-  for (const row of list.querySelectorAll<HTMLElement>(".sidebar-dock .sidebar-chat-row[data-unread]")) {
+  for (const row of list.querySelectorAll<HTMLElement>(
+    ".sidebar-dock .sidebar-chat-row[data-unread], .sidebar-work-open[data-unread]",
+  )) {
     const chat = row.getAttribute(SIDEBAR_CHAT_ATTRIBUTE) ?? row.dataset.shelfChat ?? row;
     const closed = row.closest("[data-collapsed]") !== null;
     const rect = row.getBoundingClientRect();
@@ -462,7 +401,7 @@ function closedGroupsOf(row: HTMLElement): string[] {
  * unread chat is in view.
  */
 export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefined; open: SidebarDockOpenState }) {
-  const { sectionIsCollapsed, toggleSection, props } = useSidebarScope();
+  const { sectionIsCollapsed, toggleSection } = useSidebarScope();
   const { t } = useText();
   const [count, setCount] = createSignal(0);
   let frame: number | null = null;
@@ -505,9 +444,7 @@ export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefin
     if (!row) return;
     const opened = closedGroupsOf(row);
     for (const groupId of opened) {
-      if (groupId.startsWith("thread-shelf:")) {
-        props.onToggleSection(groupId);
-      } else if (jumpProps.open.folderIds().includes(groupId) || groupId === SIDEBAR_UNASSIGNED_SECTION_ID) {
+      if (jumpProps.open.folderIds().includes(groupId) || groupId === SIDEBAR_UNASSIGNED_SECTION_ID) {
         if (!jumpProps.open.isOpen(groupId)) jumpProps.open.toggle(groupId);
       } else if (sectionIsCollapsed(groupId)) {
         toggleSection(groupId);

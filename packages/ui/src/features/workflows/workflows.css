@@ -1458,11 +1458,6 @@
   border-radius: var(--wfn-card-inner-radius);
 }
 
-/* The workflow page does not need the Marketplace button that the sidebar keeps in the top row. */
-.wfn-app .sidebar-marketplace-button {
-  display: none;
-}
-
 /* The controls of the window keep the start of the top row, so the bar starts after them. A window
  * with the page rail sets `--top-row-tabs-start`; another window has the server menu there. */
 .wfn-canvas[data-frame="window"] .wfn-hud-top {

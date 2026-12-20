@@ -133,6 +133,8 @@ export const messages = {
   "app.shortcuts.steerQueued": "הכוונת ההודעה הראשונה בתור",
   "app.shortcuts.openModelPicker": "פתיחת בורר המודל",
   "app.shortcuts.pinChat": "הצמדה או ביטול הצמדה של הצ'אט",
+  "app.shortcuts.settleChat": "סגירת הצ'אט",
+  "app.shortcuts.undoSettle": "ביטול הסגירה",
   "app.shortcuts.historyBack": "חזרה",
   "app.shortcuts.historyForward": "קדימה",
   "app.shortcuts.switchServer": "החלפת שרת",

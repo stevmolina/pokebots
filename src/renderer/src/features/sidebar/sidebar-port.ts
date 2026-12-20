@@ -2,7 +2,7 @@ import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 
 /**
  * What the sidebar reaches in main: the saved sidebar layout and its changes, the pins that the host
- * keeps for all devices of the user, the free space on the disk of a server for the storage card, and
+ * keeps for all devices of the user, the Stop of a Working card, the free space on the disk of a server for the storage card, and
  * its machine use and alert levels for the machine card.
  */
 export interface SidebarPort {
@@ -16,6 +16,7 @@ export interface SidebarPort {
     | "getThreadSettlement"
     | "updateThreadSettlement"
     | "seedThreadSettlement"
+    | "interrupt"
   >;
   storage: Pick<OpenBotDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
   hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getMachineAlerts">;

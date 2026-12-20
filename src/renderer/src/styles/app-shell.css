@@ -986,16 +986,6 @@ textarea {
     border-bottom: 0;
   }
 
-  /* The search sits as far below the panel's top line as it sits in from the side line, which
-   * keeps its corner clear of the panel's rounded one. */
-  .app-frame-edge .sidebar-search-wrap {
-    padding-top: 11px;
-  }
-
-  .app-frame-edge .sidebar-compact-search {
-    top: 11px;
-  }
-
   .app-frame-edge .conversation-panel,
   .app-frame-edge .direct-conversation {
     isolation: isolate;
@@ -1178,20 +1168,8 @@ textarea {
   padding: 0 0 2px;
 }
 
-.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame) .sidebar-compact .sidebar-server-name,
-.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame) .sidebar-compact .sidebar-new-button,
-.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame) .sidebar-compact .sidebar-filter-button {
+.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame) .sidebar-compact .sidebar-server-name {
   display: none;
-}
-
-.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame) .sidebar-compact .sidebar-toggle-button {
-  transform: none;
-}
-
-.app-frame-platform-darwin:not(.app-frame-with-server-rail, .web-app-frame)
-  .sidebar-compact
-  .sidebar-toggle-button:active {
-  transform: scale(0.96);
 }
 
 .server-menu {
@@ -1303,13 +1281,6 @@ textarea {
   color: var(--ui-menu-bg);
 }
 
-.sidebar-topbar-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 3px;
-}
-
 /* The branch of a dev build's worktree (`DevWorktreeLabel.tsx`). The dot has the Dock icon color. It
  * comes after the buttons and shortens the name to fit. It has no auto margin: the server name already
  * has one, and a second would move the buttons away from the end of the row. */
@@ -1341,42 +1312,6 @@ textarea {
 
 .sidebar-compact .dev-worktree-label {
   display: none;
-}
-
-.sidebar-icon-button {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  place-items: center;
-  border: 0;
-  border-radius: var(--openbot-radius-sm);
-  background: transparent;
-  color: var(--openbot-text-muted);
-  pointer-events: auto;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-  transition:
-    background-color var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease,
-    opacity var(--openbot-duration-normal) ease,
-    transform var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.sidebar-icon-button:hover {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-icon-button:active {
-  transform: scale(0.96);
-}
-
-.sidebar-icon-button:focus-visible {
-  outline: 1px solid var(--openbot-text-muted);
-  outline-offset: 1px;
 }
 
 .header-panel-toggle {
@@ -1416,98 +1351,6 @@ textarea {
 .header-panel-toggle:focus-visible {
   outline: 1px solid var(--openbot-text-muted);
   outline-offset: 1px;
-}
-
-.sidebar-marketplace-button > svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: var(--openbot-icon-stroke-lg);
-}
-
-.sidebar-history-button > svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  stroke-width: var(--openbot-icon-stroke);
-}
-
-/* No chat to open in that direction. The arrow stays in its place, so the bar does not move. */
-.sidebar-history-button:disabled,
-.sidebar-history-button:disabled:hover {
-  background: transparent;
-  color: var(--openbot-text-muted);
-  cursor: default;
-  opacity: 0.4;
-}
-
-.sidebar-update-button,
-.sidebar-update-button:hover {
-  color: var(--openbot-accent-text);
-}
-
-.sidebar-update-button > svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: var(--openbot-icon-stroke-lg);
-}
-
-/* The search field, then the filter and New buttons. */
-.sidebar-search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-1-5);
-  padding: 8px 12px 6px;
-}
-
-/* The field opens the global search, so it is a button drawn as the search field. */
-.sidebar-search-trigger {
-  min-width: 0;
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  line-height: 18px;
-  cursor: pointer;
-}
-
-.sidebar-search-trigger:hover:not(:disabled) {
-  border-color: var(--openbot-text-dim);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-dim);
-}
-
-.sidebar-search-placeholder {
-  color: var(--openbot-text-muted);
-}
-
-.sidebar-compact-search {
-  position: absolute;
-  inset: 8px 12px 6px;
-  display: grid;
-  height: 32px;
-  place-items: center;
-  border: 0;
-  border-radius: var(--openbot-radius-sm);
-  background: transparent;
-  color: var(--openbot-text-muted);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(6px) scale(0.96);
-  cursor: pointer;
-  transition:
-    background-color var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease,
-    opacity var(--openbot-duration-fast) ease,
-    transform var(--openbot-duration-slow) cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.sidebar-compact-search:hover {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-compact-search:active {
-  transform: scale(0.96);
 }
 
 .search-field {
@@ -1819,45 +1662,6 @@ textarea {
 .sidebar-section-editor-wrap {
   position: relative;
   width: 100%;
-}
-
-/* "Needs you" is not a section, so its heading is plain text with a count, and a rule ends it. */
-.sidebar-waiting-group {
-  border-bottom: 1px solid var(--openbot-border);
-  padding-bottom: var(--openbot-space-2);
-}
-
-.sidebar-waiting-group-name {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--openbot-space-2);
-  margin: 0;
-  padding: 0 7px;
-  color: var(--openbot-text-readable);
-  font-size: var(--openbot-text-sm);
-  font-weight: 400;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.sidebar-waiting-group-count {
-  display: inline-grid;
-  min-width: 16px;
-  height: 16px;
-  place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-warning);
-  padding: 0 4px;
-  color: var(--openbot-bg-sidebar);
-  font-size: var(--openbot-text-sm);
-  font-weight: 650;
-}
-
-/* "Unread" uses the "Needs you" heading with a neutral count: the warning colour belongs to waits. */
-.sidebar-unread-group .sidebar-waiting-group-count {
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-readable);
 }
 
 .sidebar-hidden-group-count {
@@ -3190,16 +2994,6 @@ textarea {
   margin-inline: 0;
 }
 
-.sidebar:not(.sidebar-compact) .sidebar-waiting-group .agent-row {
-  width: 100%;
-  margin-inline: 0;
-}
-
-/* A waiting row does not drag, so it does not show the grab cursor. */
-.sidebar-waiting-group .sidebar-agent-item .agent-row {
-  cursor: default;
-}
-
 .sidebar:not(.sidebar-compact) .sidebar-pinned-row.agent-row {
   width: 72px;
   margin-inline: 0;
@@ -3487,45 +3281,15 @@ textarea {
   padding-inline: 12px;
 }
 
-/* The compact top row has room for the toggle only. A window with the page rail shows them (`window.css`). */
-.sidebar-compact :is(.sidebar-history-button, .sidebar-update-button) {
-  display: none;
-}
-
 .sidebar-compact .sidebar-server-name {
   opacity: 0;
   pointer-events: none;
-}
-
-.sidebar-compact :is(.sidebar-new-button, .sidebar-filter-button) {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(6px) scale(0.92);
-}
-
-.sidebar-compact .sidebar-toggle-button {
-  transform: translateX(13px);
-}
-
-.sidebar-compact .sidebar-toggle-button:active {
-  transform: translateX(13px) scale(0.96);
-}
-
-.sidebar-compact .sidebar-search-wrap {
-  padding-inline: 12px;
 }
 
 .sidebar-compact .search-field {
   opacity: 0;
   pointer-events: none;
   transform: translateX(-8px);
-}
-
-.sidebar-compact .sidebar-compact-search {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(0) scale(1);
-  transition-delay: 55ms;
 }
 
 .sidebar-compact .agent-list {
@@ -3587,20 +3351,6 @@ textarea {
   opacity: 0;
   pointer-events: none;
   transform: translateX(-8px);
-}
-
-/* Right to left, the compact offsets above go the other way. `:dir()` keeps the specificity under the
- * macOS rules for the compact top row. */
-.sidebar-compact :is(.sidebar-new-button, .sidebar-filter-button):dir(rtl) {
-  transform: translateX(-6px) scale(0.92);
-}
-
-.sidebar-compact .sidebar-toggle-button:dir(rtl) {
-  transform: translateX(-13px);
-}
-
-.sidebar-compact .sidebar-toggle-button:dir(rtl):active {
-  transform: translateX(-13px) scale(0.96);
 }
 
 .sidebar-compact .search-field:dir(rtl) {
@@ -3680,7 +3430,6 @@ textarea {
   color: var(--openbot-text-secondary);
 }
 
-.sidebar-icon-button:hover,
 .header-panel-toggle:hover,
 .browser-toolbar-button:hover:not(:disabled),
 .message-action-button:hover,
@@ -3698,7 +3447,6 @@ textarea {
   color: var(--openbot-text-primary);
 }
 
-.sidebar-icon-button:active,
 .header-panel-toggle:active,
 .agent-row:active,
 .composer-button:active,

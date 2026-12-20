@@ -679,11 +679,6 @@
     visibility: hidden;
   }
 
-  /* New and the filter act on the agent list, so the buttons show only on the agents page. */
-  .app-frame-edge[data-window-page-kind="titled"] > .sidebar :is(.sidebar-new-button, .sidebar-filter-button) {
-    display: none;
-  }
-
   /* The page spans the sidebar, so the line at the end of the sidebar does not show. The section list of a
    * settings page has its own line, at a minimum width, so a narrow sidebar would show a second line. */
   .app-frame-edge:not([data-window-page-kind="agents"]) > .sidebar::before {

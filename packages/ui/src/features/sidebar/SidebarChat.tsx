@@ -6,10 +6,10 @@
  * pill. Collapsed, it is a dock: the same buttons, the faces of the chats, the usage rings and the
  * pill in a column.
  *
- * The open chat list is one scroll: the session shelves by state (`SidebarThreadShelves`: Pinned,
- * Needs you, Working, Done, Snoozed), then each folder with its chats and "No folder"
- * (`SidebarChatDock`). A floating button under the list counts the unread chats out of view and goes
- * to the next one. The "All machines" view keeps the same list for the chats of every server, with
+ * The open chat list is one scroll: the main agent and the pinned chats, the Working section
+ * (`SidebarChatSections`), each folder with its bots and "No folder" (`SidebarChatDock`), then the
+ * closed Settled section at the bottom. A floating button under the list counts the unread chats out
+ * of view and goes to the next one. The "All machines" view keeps the same list for the chats of every server, with
  * machine chips on top.
  */
 
@@ -37,17 +37,16 @@ import { ShortcutLabel } from "../shortcuts/ShortcutHint";
 import { type ShortcutId, type ShortcutPlatform, shortcutAria, shortcutText } from "../shortcuts/shortcut-registry";
 import {
   SidebarChatDock,
-  SidebarChatNeedsYou,
   SidebarUnreadJump,
   useSidebarChatDockGroups,
   useSidebarDockOpenState,
 } from "./SidebarChatDock";
+import { SidebarSettledSection, SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSections";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
-import { SidebarThreadShelves } from "./SidebarThreadShelves";
 import type { SidebarPages } from "./sidebar-pages";
 import { sidebarRecentChats } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
@@ -531,6 +530,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
   const recent = useRecentChats();
   const groups = useSidebarChatDockGroups(recent);
   const dockOpen = useSidebarDockOpenState(groups);
+  const sections = useSidebarChatSections({ chats: recent, model: () => props.activeThreads });
   const [listElement, setListElement] = createSignal<HTMLElement>();
   return (
     <nav
@@ -562,10 +562,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             />
             <SidebarSearchField onOpen={props.onOpenSearch} />
           </Show>
-          {/* The "Pinned" shelf holds the pinned chats, so the tile and the pinned group show only without shelves. */}
-          <Show when={!props.activeThreads}>
-            <SidebarFeaturedAgent />
-          </Show>
+          <SidebarFeaturedAgent />
           <Show
             when={props.allMachines}
             fallback={
@@ -581,18 +578,15 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
                 >
                   <SidebarEmptyState />
                 </Show>
-                <Show when={!props.activeThreads}>
-                  <SidebarPinnedGroup />
-                </Show>
+                <SidebarPinnedGroup />
               </>
             }
           >
             {(view) => <SidebarMachineNotices view={view()} />}
           </Show>
-          <Show when={props.activeThreads} fallback={<SidebarChatNeedsYou chats={groups().waiting} />}>
-            {(model) => <SidebarThreadShelves chats={recent()} model={model()} />}
-          </Show>
+          <SidebarWorkingSection sections={sections} />
           <SidebarChatDock groups={groups()} open={dockOpen} />
+          <SidebarSettledSection sections={sections} />
         </div>
       </div>
       {/* The free area takes the room under a short list. */}

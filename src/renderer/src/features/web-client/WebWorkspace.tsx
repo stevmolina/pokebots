@@ -3311,6 +3311,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     ({ tasks, ids }) => tasks?.loadTasksInBackground(ids, (id) => sidebarAgentStates()[id]?.kind === "working"),
   );
+  /** Stop on a Working card of the sidebar: the agent's own chat, or a side thread. */
+  function stopSidebarChat(agentId: string, threadId: string) {
+    if (threadId !== MAIN_THREAD_ID) {
+      agentThreads()?.tasks.stopTask(agentId, threadId);
+      return;
+    }
+    const turnId = sidebarActivity().activeTurns[agentId] ?? workspace.state.conversations[agentId]?.page?.activeTurnId;
+    if (turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
+  }
   /** The side threads under each agent row of the sidebar. */
   const ownSidebarThreads = createMemo(() => {
     const current = agentThreads();
@@ -3814,12 +3823,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             if (id) void openHostPage(id, "rooms", button ?? null);
           }
         : undefined,
-    onTasks: tasksSupported()
-      ? (button) => {
-          const id = server()?.id;
-          if (id) void openHostPage(id, "tasks", button);
-        }
-      : undefined,
     onSchedule: (button) => {
       const id = server()?.id;
       if (id) void openHostPage(id, "schedule", button);
@@ -4412,6 +4415,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     agents={allMachinesSidebar()?.agents ?? workspace.profiles()}
                     activeAgentId={tasksOpen() || channelOpen() ? "" : (workspace.state.selectedId ?? "")}
                     agentThreads={sidebarThreads()}
+                    onStopChat={allMachinesSidebar() ? undefined : stopSidebarChat}
+                    onShortcut={onShortcutCommand}
                     activeThreads={{
                       ...shelfPreferences,
                       main: (id) => allMachinesSidebar()?.mainThreads.get(id) ?? mainThreadActivity().get(id),
@@ -4452,7 +4457,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     duplicatingSectionIds={workspace.duplicatingSectionIds()}
                     onDuplicateSection={workspace.duplicateSection}
                     onToggleSection={workspace.preferences.toggleSidebarSection}
-                    pinnedItems={workspace.preferences.pinnedSidebarItems()}
+                    pinnedItems={allMachinesSidebar() ? [] : workspace.preferences.pinnedSidebarItems()}
                     peopleOrder={[]}
                     onPin={workspace.preferences.pinSidebarItem}
                     onUnpin={workspace.preferences.unpinSidebarItem}

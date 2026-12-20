@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   Ellipsis,
   GalleryVerticalEnd,
-  ListChecks,
   MessageCircle,
   MotionTooltip,
   Server,
@@ -173,13 +172,14 @@ export function usePillPages(pages: () => SidebarPages) {
   const { t } = useText();
   return createMemo((): PillPage[] => {
     const list: PillPage[] = [];
-    const { onRoutines, onWorkflows, onTasks, onSchedule, onUsage, onLibrary, onMachines } = pages();
+    // The Tasks page is not listed: the Working section of the list shows the same chats. Its route stays
+    // for old links.
+    const { onRoutines, onWorkflows, onSchedule, onUsage, onLibrary, onMachines } = pages();
     if (onRoutines)
       list.push({ id: "routines", label: t("sidebar.view.routines"), icon: Workflow, open: () => onRoutines() });
     if (onWorkflows) {
       list.push({ id: "workflows", label: t("app.rail.workflows"), icon: Waypoints, open: () => onWorkflows() });
     }
-    if (onTasks) list.push({ id: "tasks", label: t("app.rail.tasks"), icon: ListChecks, open: onTasks });
     if (onSchedule) list.push({ id: "schedule", label: t("app.rail.schedule"), icon: CalendarClock, open: onSchedule });
     list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: onUsage });
     if (onLibrary)

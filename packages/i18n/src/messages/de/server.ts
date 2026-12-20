@@ -379,11 +379,11 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
-  "server.settings.threadAutoArchiveIdle": "Inaktive Threads abschließen",
+  "server.settings.threadAutoArchiveIdle": "Chats schließen nach",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Schließt einen Thread nach dieser Zeit ohne Aktivität ab. Ein Thread, der läuft oder Nachrichten in der Warteschlange hat, bleibt offen. Du kannst einen abgeschlossenen Thread wiederherstellen.",
+    "Ein Chat ohne Aktivität in dieser Zeit kommt zu „Erledigt“. Ein Chat, der läuft oder Nachrichten in der Warteschlange hat, bleibt offen. Du kannst einen erledigten Chat wiederherstellen.",
   "server.settings.threadAutoArchiveIdleOff": "Aus",
-  "server.settings.threadAutoArchiveIdleDays": { one: "Nach {count} Tag", other: "Nach {count} Tagen" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} Tag", other: "{count} Tage" },
   "server.settings.threadAutoArchivePullRequests": "Bei gemergten Pull-Requests abschließen",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Schließt einen inaktiven Thread ab, wenn jeder verlinkte GitHub-Pull-Request gemergt oder geschlossen ist. Der Server nutzt seine GitHub-Verbindung, den Befehl gh oder öffentliche Repositorys.",

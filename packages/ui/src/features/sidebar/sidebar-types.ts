@@ -15,7 +15,6 @@ import type { AgentProfile } from "../../data";
 import type { ThreadItem } from "../conversation/threads/thread-types";
 import type { Machine } from "../servers/MachinesPage";
 import type { ServerMenuProps } from "../servers/ServerMenu";
-import type { ServerMarkServer } from "../servers/ServerRail";
 import type { SidebarPages } from "./sidebar-pages";
 import type { SidebarPinnedItem } from "./sidebar-pins";
 import type { SidebarThreadActivity, SidebarThreadPreference } from "./sidebar-thread-shelves";
@@ -41,18 +40,6 @@ export type SidebarView = "agents" | "routines";
 export const SIDEBAR_HIDDEN_GROUP_OPEN_ID = "hidden-agents:open";
 
 /**
- * The lists of the thread lanes are not sections of the layout either. Their ids in
- * `collapsedSectionIds` record that the user collapsed them. The colon keeps them apart from the
- * section ids that the layout makes.
- */
-export const SIDEBAR_LANE_IDS = {
-  waiting: "lanes:waiting",
-  working: "lanes:working",
-  agents: "lanes:agents",
-  channels: "lanes:channels",
-} as const;
-
-/**
  * The folders of the chat sidebar dock open and close one by one. Each open folder is saved in
  * `collapsedSectionIds` as `dock:open:<section id>`, and `dock:none` records that the user closed all
  * of them. With neither, every folder is open. "No folder" is the unassigned section. The colon keeps
@@ -61,58 +48,8 @@ export const SIDEBAR_LANE_IDS = {
  */
 export const SIDEBAR_DOCK_OPEN_PREFIX = "dock:open:";
 export const SIDEBAR_DOCK_NONE_ID = "dock:none";
-/**
- * Bot conversation trees start collapsed. Each expanded tree is saved in `collapsedSectionIds`
- * under its own colon-prefixed key so it stays distinct from layout section ids:
- * - `threads:open:<agent id>`: inline thread list under a classic agent row.
- * - `tree:open:<agent id>`: session tree under a bot row in folders.
- * - `shelf-bot:open:<shelf>:<bot id>`: grouped bot tree inside a session shelf.
- */
-export const SIDEBAR_THREADS_OPEN_PREFIX = "threads:open:";
-export const SIDEBAR_TREE_OPEN_PREFIX = "tree:open:";
-export const SIDEBAR_SHELF_BOT_OPEN_PREFIX = "shelf-bot:open:";
-
-export function sidebarThreadsOpenMarker(agentId: string): string {
-  return `${SIDEBAR_THREADS_OPEN_PREFIX}${agentId}`;
-}
-
-export function sidebarTreeOpenMarker(agentId: string): string {
-  return `${SIDEBAR_TREE_OPEN_PREFIX}${agentId}`;
-}
-
-export function sidebarShelfBotOpenMarker(shelf: string, botId: string): string {
-  return `${SIDEBAR_SHELF_BOT_OPEN_PREFIX}${shelf}:${botId}`;
-}
-/**
- * A snoozed agent is saved in `collapsedSectionIds` as `dock:snooze:<agent id>@<until, ms since epoch>`.
- * The snooze ends by itself when the time passes.
- */
-export const SIDEBAR_SNOOZE_PREFIX = "dock:snooze:";
-
-/** The snooze markers of `collapsedSectionIds` that have not run out, as agent id to end time (ms). */
-export function sidebarSnoozes(collapsedSectionIds: readonly string[], now: number): Map<string, number> {
-  const snoozes = new Map<string, number>();
-  for (const id of collapsedSectionIds) {
-    const parsed = parseSidebarSnooze(id);
-    if (!parsed || parsed.until <= now) continue;
-    snoozes.set(parsed.agentId, Math.max(parsed.until, snoozes.get(parsed.agentId) ?? 0));
-  }
-  return snoozes;
-}
-
-/** The agent and end time of a snooze marker, or undefined for any other id. */
-export function parseSidebarSnooze(id: string): { agentId: string; until: number } | undefined {
-  if (!id.startsWith(SIDEBAR_SNOOZE_PREFIX)) return undefined;
-  const rest = id.slice(SIDEBAR_SNOOZE_PREFIX.length);
-  const at = rest.lastIndexOf("@");
-  if (at <= 0) return undefined;
-  const until = Number(rest.slice(at + 1));
-  return Number.isFinite(until) ? { agentId: rest.slice(0, at), until } : undefined;
-}
-
-export function sidebarSnoozeMarker(agentId: string, until: number): string {
-  return `${SIDEBAR_SNOOZE_PREFIX}${agentId}@${Math.round(until)}`;
-}
+// Older versions also saved `threads:open:…`, `tree:open:…`, `shelf-bot:open:…`, `thread-shelf:…`,
+// `lanes:…` and `dock:snooze:…` in `collapsedSectionIds`. Nothing reads them now.
 
 /**
  * How the list orders the chats in the sections. Pins and "Needs you" come first in each order, and
@@ -235,11 +172,6 @@ export interface SidebarProps {
   largeTitle?: boolean | undefined;
   /** Opens the list of servers from the large title. Without it, the title is plain text. */
   onOpenServers?: (() => void) | undefined;
-  /**
-   * The server of the chats, as a small mark at the end of each row, with its name on hover. Set it
-   * only while the user has more than one server, where the mark tells them apart.
-   */
-  chatServer?: (ServerMarkServer & { name: string }) | undefined;
   /** The "All machines" view. With it, the chat list shows the agents of every server, with machine chips. */
   /** The machine chips over the chat list. Set while the user has more than one machine. */
   machineChips?: SidebarMachineChipsProps | undefined;
@@ -354,6 +286,16 @@ export interface SidebarProps {
   onHideAgent?: ((agentId: string) => void) | undefined;
   /** Puts a hidden agent back in its section. Without it, a hidden agent's menu shows no restore item. */
   onRestoreAgent?: ((agentId: string) => void) | undefined;
+  /**
+   * Stops the running turn of a chat on the server in view: `main` for the agent's own chat, else a side
+   * thread. Without it, the cards of the Working section have no Stop.
+   */
+  onStopChat?: ((agentId: string, threadId: string) => void) | undefined;
+  /**
+   * Adds a handler for a keyboard shortcut of the list while it shows, and returns its removal. The
+   * handler returns false when it has nothing to do, so the key does its usual job.
+   */
+  onShortcut?: ((command: SidebarShortcut, run: () => boolean) => () => void) | undefined;
   /** Opens the agent's chat with a new thread. Without it, such as on a host without threads, the agent menu shows no new thread item. */
   onNewAgentThread?: ((agentId: string) => void) | undefined;
   /** The side threads of the agents, under their rows and in a card. Without it, such as on a host without threads, the rows show none. */
@@ -365,12 +307,8 @@ export interface SidebarProps {
   /** The agents whose chat is open in a window of its own. Their rows show a window mark. */
   windowAgentIds?: ReadonlySet<string> | undefined;
   compact: boolean;
-  /**
-   * The pages, the provider usage and the account switch. With them, the sidebar is the chat sidebar:
-   * one list by last message, with the pages in a pill at the bottom, and a face dock when compact.
-   * Without them, it is the list of sections that the page rail went with.
-   */
-  pages?: SidebarPages | undefined;
+  /** The pages, the provider usage and the account switch, in the footer and its menus. */
+  pages: SidebarPages;
   /** A card under the chat list, such as an announcement. The compact sidebar has no room for it. */
   footer?: JSX.Element;
   onExpand: () => void;
@@ -402,6 +340,9 @@ export interface SidebarProps {
  * The side threads of the agents. The bot list shows the latest under each row and a chevron shows them
  * all, and a longer hover on the row shows them in a card with a new thread item.
  */
+/** The shortcuts of the list: ⌘⇧S settles the open chat, ⌘Z undoes the last settle. */
+export type SidebarShortcut = "settleChat" | "undoSettle";
+
 export interface SidebarThreadPreferenceUpdate {
   serverId: string | undefined;
   agentId: string;
@@ -418,10 +359,11 @@ export interface SidebarActiveThreads {
 }
 
 export interface SidebarAgentThreads {
-  /** Read recent text without opening a thread or changing its unread count. */
-  preview?: (agentId: string, taskId: string) => Promise<readonly { mine: boolean; text: string }[]> | undefined;
+  /** The side threads of an agent for the Working and Settled sections, the closed ones included. */
   activity?:
-    | ((agentId: string) => readonly { id: string; title: string; activity: SidebarThreadActivity }[])
+    | ((
+        agentId: string,
+      ) => readonly { id: string; title: string; activity: SidebarThreadActivity; closed?: boolean | undefined }[])
     | undefined;
   /** The side threads of an agent that are not archived, the latest first. Empty until `load` reads them. */
   threads: (agentId: string) => readonly ThreadItem[];

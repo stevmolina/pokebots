@@ -4,7 +4,6 @@
  */
 
 import {
-  AlarmClock,
   AppWindow,
   Bell,
   BellOff,
@@ -20,31 +19,22 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Settings,
   Star,
 } from "@pokebots/ui";
 import { Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
-import { DeleteIcon, EditIcon } from "./SidebarIcons";
+import { DeleteIcon } from "./SidebarIcons";
 import { SidebarMoveToSubmenu } from "./SidebarMoveToSubmenu";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "./sidebar-pins";
 import { useSidebarScope } from "./sidebar-scope";
 
-const HOUR_MS = 60 * 60_000;
-const DAY_MS = 24 * HOUR_MS;
-
-/** 8 in the morning of the next day, in local time. */
-function tomorrowMorning(): number {
-  const next = new Date();
-  next.setDate(next.getDate() + 1);
-  next.setHours(8, 0, 0, 0);
-  return next.getTime();
-}
-
 /**
- * The menu stays at about eight rows. Pin, read state, a new thread, Move to and Edit stay on top, with
- * Make main agent where it applies and Delete last. Mute, Open in new window, Duplicate and Hide sit
- * under More. `userHidden` swaps the hide item for a restore item that names the section the agent
+ * The one row menu of a bot. Pin, the read state, Move to and Agent settings stay on top, with Make main
+ * agent where it applies and Delete last. A new chat, Copy link, Mute, Open in new window, Duplicate and
+ * Hide sit under More. The sidebar menus have no Snooze: the host keeps the snoozes it has, and a snoozed
+ * chat shows where the chat state puts it. `userHidden` swaps the hide item for a restore item that names the section the agent
  * goes back to; Restore stays on top, since it is the one thing a hidden agent needs.
  */
 export function SidebarAgentContextMenu(menuProps: {
@@ -54,9 +44,7 @@ export function SidebarAgentContextMenu(menuProps: {
   /** Set on a pinned agent that is not the tile at the top: the item moves it before the tile's agent. */
   mainAgentId?: string | undefined;
 }) {
-  const { chatPinnedItems, customSectionById, openDelete, props, snoozeAgent, snoozedAgents, unsnoozeAgent } =
-    useSidebarScope();
-  const snoozed = () => snoozedAgents().has(menuProps.agent.id);
+  const { chatPinnedItems, customSectionById, openDelete, props } = useSidebarScope();
   const { t } = useText();
   const ref = (): SidebarPinnedItem => ({ kind: "agent", id: menuProps.agent.id });
   const unread = () => props.unreadAgentIds?.has(menuProps.agent.id) ?? false;
@@ -79,7 +67,8 @@ export function SidebarAgentContextMenu(menuProps: {
   };
   /** Whether any item remains for the More submenu, so an empty submenu never shows. */
   const hasMore = () =>
-    Boolean(props.onSetAgentMuted) ||
+    Boolean(props.onSetAgentMuted || props.onCopyAgentLink) ||
+    (!menuProps.userHidden && Boolean(props.onNewAgentThread)) ||
     (!menuProps.userHidden && Boolean(props.onOpenAgentWindow || props.onHideAgent)) ||
     (props.duplicateSupported !== false && Boolean(props.onDuplicateAgent));
   return (
@@ -128,59 +117,11 @@ export function SidebarAgentContextMenu(menuProps: {
             </ContextMenu.Item>
           )}
         </Show>
-        <Show when={!menuProps.userHidden && props.onNewAgentThread}>
-          {(start) => (
-            <ContextMenu.Item onSelectAfterClose={() => start()(menuProps.agent.id)}>
-              <MessageCirclePlus class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.agentMenu.newThread")}</span>
-            </ContextMenu.Item>
-          )}
-        </Show>
         <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
-        {/* Snooze puts the agent in "Snoozed" of the chat list until the time; it wakes up by itself. */}
-        <Show when={props.pages !== undefined && !menuProps.userHidden && !props.allMachines}>
-          <ContextMenu.Sub>
-            <ContextMenu.SubTrigger>
-              <AlarmClock class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.snooze.menu")}</span>
-              <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
-            </ContextMenu.SubTrigger>
-            <ContextMenu.Portal>
-              <ContextMenu.SubContent
-                class="ui-action-menu agent-context-menu agent-context-submenu"
-                aria-label={t("sidebar.snooze.menu")}
-              >
-                <ContextMenu.Item onSelect={() => snoozeAgent(menuProps.agent.id, Date.now() + HOUR_MS)}>
-                  <span>{t("sidebar.snooze.hour")}</span>
-                </ContextMenu.Item>
-                <ContextMenu.Item onSelect={() => snoozeAgent(menuProps.agent.id, tomorrowMorning())}>
-                  <span>{t("sidebar.snooze.tomorrow")}</span>
-                </ContextMenu.Item>
-                <ContextMenu.Item onSelect={() => snoozeAgent(menuProps.agent.id, Date.now() + 7 * DAY_MS)}>
-                  <span>{t("sidebar.snooze.week")}</span>
-                </ContextMenu.Item>
-                <Show when={snoozed()}>
-                  <ContextMenu.Separator />
-                  <ContextMenu.Item onSelect={() => unsnoozeAgent(menuProps.agent.id)}>
-                    <span>{t("sidebar.snooze.wake")}</span>
-                  </ContextMenu.Item>
-                </Show>
-              </ContextMenu.SubContent>
-            </ContextMenu.Portal>
-          </ContextMenu.Sub>
-        </Show>
         <ContextMenu.Item onSelect={() => props.onEditAgent(menuProps.agent.id)}>
-          <EditIcon />
-          <span>{t("sidebar.agentMenu.edit")}</span>
+          <Settings class="agent-context-icon size-4" aria-hidden="true" />
+          <span>{t("sidebar.agentMenu.settings")}</span>
         </ContextMenu.Item>
-        <Show when={props.onCopyAgentLink}>
-          {(copyLink) => (
-            <ContextMenu.Item onSelect={() => copyLink()(menuProps.agent.id)}>
-              <Link2 class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("plugin.copyLink")}</span>
-            </ContextMenu.Item>
-          )}
-        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
@@ -199,6 +140,22 @@ export function SidebarAgentContextMenu(menuProps: {
                 class="ui-action-menu agent-context-menu agent-context-submenu"
                 aria-label={t("app.rail.more")}
               >
+                <Show when={!menuProps.userHidden && props.onNewAgentThread}>
+                  {(start) => (
+                    <ContextMenu.Item onSelectAfterClose={() => start()(menuProps.agent.id)}>
+                      <MessageCirclePlus class="agent-context-icon size-4" aria-hidden="true" />
+                      <span>{t("sidebar.agentMenu.newThread")}</span>
+                    </ContextMenu.Item>
+                  )}
+                </Show>
+                <Show when={props.onCopyAgentLink}>
+                  {(copyLink) => (
+                    <ContextMenu.Item onSelect={() => copyLink()(menuProps.agent.id)}>
+                      <Link2 class="agent-context-icon size-4" aria-hidden="true" />
+                      <span>{t("plugin.copyLink")}</span>
+                    </ContextMenu.Item>
+                  )}
+                </Show>
                 <Show when={props.onSetAgentMuted}>
                   {(setMuted) => (
                     <ContextMenu.Item

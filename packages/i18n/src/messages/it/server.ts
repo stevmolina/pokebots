@@ -371,11 +371,11 @@ export const messages = {
   "server.settings.agentTaskLimitDescription":
     "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
   "server.settings.agentTaskLimitDefault": "Predefinito ({count})",
-  "server.settings.threadAutoArchiveIdle": "Chiudi thread inattivi",
+  "server.settings.threadAutoArchiveIdle": "Chiudi le chat dopo",
   "server.settings.threadAutoArchiveIdleDescription":
-    "Chiude un thread dopo questo tempo senza attività. Un thread in esecuzione o con messaggi in coda resta aperto. Puoi ripristinare un thread chiuso.",
+    "Una chat senza attività per questo tempo passa in Sistemati. Una chat in esecuzione o con messaggi in coda resta aperta. Puoi ripristinare una chat sistemata.",
   "server.settings.threadAutoArchiveIdleOff": "Disattivato",
-  "server.settings.threadAutoArchiveIdleDays": { one: "Dopo {count} giorno", other: "Dopo {count} giorni" },
+  "server.settings.threadAutoArchiveIdleDays": { one: "{count} giorno", other: "{count} giorni" },
   "server.settings.threadAutoArchivePullRequests": "Chiudi al merge delle pull request",
   "server.settings.threadAutoArchivePullRequestsDescription":
     "Chiude un thread inattivo quando ogni pull request GitHub collegata è unita o chiusa. Il server usa la sua connessione GitHub, il comando gh o i repository pubblici.",

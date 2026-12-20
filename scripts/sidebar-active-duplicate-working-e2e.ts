@@ -9,10 +9,10 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AgentRuntimeWorkItem, AgentTask, ConversationTurnTrace, QueueDelivery } from "@pokebots/contracts/ipc";
 import { reconcileQueuesWithRuntimeWork } from "@pokebots/team-client/dynamic-island-coordinator";
+import { sidebarChatSections } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
 import {
   type SidebarThreadActivity,
   sidebarThreadActivity,
-  sidebarThreadShelfGroups,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -79,17 +79,20 @@ const report: { passed: boolean; placement?: Record<string, string[]>; mainElaps
   passed: false,
 };
 
-function placementOf(main: SidebarThreadActivity, side: SidebarThreadActivity, now: number) {
-  const groups = sidebarThreadShelfGroups(
-    [
-      { key: "november-main", activity: main, preference: {} },
-      { key: "december-side", activity: side, preference: {} },
-    ],
-    now,
-  );
-  return Object.fromEntries(
-    groups.filter((group) => group.rows.length > 0).map((group) => [group.shelf, group.rows.map((row) => row.key)]),
-  );
+/** The sidebar sections of the two chats, from the shared chat rule. A quiet chat shows only under its bot. */
+function placementOf(main: SidebarThreadActivity, side: SidebarThreadActivity, _now: number) {
+  const rows = [
+    { key: "november-main", activity: main, preference: {} },
+    { key: "december-side", activity: side, preference: {} },
+  ];
+  const sections = sidebarChatSections(rows, 1);
+  const shown = new Set([...sections.working, ...sections.settled].map((row) => row.key));
+  const placement: Record<string, string[]> = {};
+  if (sections.working.length > 0) placement.working = sections.working.map((row) => row.key);
+  if (sections.settled.length > 0) placement.settled = sections.settled.map((row) => row.key);
+  const quiet = rows.filter((row) => !shown.has(row.key)).map((row) => row.key);
+  if (quiet.length > 0) placement.quiet = quiet;
+  return placement;
 }
 
 async function startDelivery(agentId: string, text: string, taskId?: string): Promise<string> {
@@ -146,7 +149,7 @@ try {
   report.placement = placement;
   report.mainElapsedMinutes = main.startedAt === undefined ? null : Math.floor((shownAt - main.startedAt) / 60_000);
   process.stdout.write(`${JSON.stringify({ placement, mainElapsedMinutes: report.mainElapsedMinutes })}\n`);
-  assert.deepEqual(placement, { working: ["december-side"], settled: ["november-main"] });
+  assert.deepEqual(placement, { working: ["december-side"], quiet: ["november-main"] });
   assert.equal(main.eventAt, Date.parse(lastMainReply));
   assert.equal(main.startedAt, undefined);
   assert.deepEqual(reconcile(starting), []);

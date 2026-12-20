@@ -135,6 +135,8 @@ export const messages = defineMessages("app", {
   "app.shortcuts.steerQueued": "Steer first queued message",
   "app.shortcuts.openModelPicker": "Open model picker",
   "app.shortcuts.pinChat": "Pin or unpin chat",
+  "app.shortcuts.settleChat": "Settle chat",
+  "app.shortcuts.undoSettle": "Undo settle",
   "app.shortcuts.historyBack": "Back",
   "app.shortcuts.historyForward": "Forward",
   "app.shortcuts.switchServer": "Switch server",
