@@ -192,7 +192,10 @@ try {
       worktree="$state/repo"
       target="$state/Test.app"
       legacy_target="$state/Legacy.app"
-      app_pids() { if [[ ! -e "$state/exited" ]]; then echo "$TEST_PID"; fi; }
+      ps() {
+        echo "  123 $target/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
+        if [[ ! -e "$state/exited" ]]; then echo "  $TEST_PID $target/Contents/MacOS/Test"; fi
+      }
       stage_bundle() { mkdir "$2" && touch "$state/copied"; }
       open() { rm -f "$state/exited"; }
       describe() { echo "test build"; }

@@ -222,7 +222,9 @@ build() {
 
 # Use the executable path. The command line that pgrep -f sees can differ from it.
 app_pids() {
-  ps -axo pid=,comm= | awk '/^ *[0-9]+ +\/Applications\/(Pokebots|OpenBot Custom)\.app\/Contents\/MacOS\/(Pokebots|OpenBot)$/ {print $1}'
+  ps -axo pid=,comm= | awk -v app="$target/Contents/MacOS/" -v legacy="$legacy_target/Contents/MacOS/" '
+    { pid = $1; sub(/^ *[0-9]+ +/, "") }
+    index($0, app) == 1 || index($0, legacy) == 1 { print pid }'
 }
 
 # The app polls the lock every three seconds. It checks live work again before it quits,
