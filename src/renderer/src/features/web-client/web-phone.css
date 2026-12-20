@@ -1048,7 +1048,12 @@
     padding-top: env(safe-area-inset-top, 0px);
   }
 
+  .settings-page .settings-page-close.ui-button {
+    inset-block-start: calc(var(--openbot-space-3) + env(safe-area-inset-top, 0px));
+  }
+
   .settings-page .settings-page-nav {
+    grid-row: auto;
     padding-top: calc(var(--openbot-space-4) + env(safe-area-inset-top, 0px));
   }
 
