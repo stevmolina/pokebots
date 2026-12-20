@@ -9,6 +9,8 @@ import { Effect } from "effect";
 import { bytesToBase64 } from "./base64";
 import { FileTransferError, fileTransferError, MOBILE_ATTACHMENT_BYTES } from "./file-upload";
 
+const FILE_ACK_INTERVAL_BYTES = 1024 * 1024;
+
 function transferFailure(message: string): FileTransferError {
   return new FileTransferError({ message });
 }
@@ -18,6 +20,7 @@ interface Download {
   mimeType: string;
   size: number;
   received: number;
+  lastAcknowledged: number;
   /**
    * The hash and the Base64 grow with each chunk, so a large file is ready when its last byte
    * arrives. Hashing and encoding 40 MB at the end kept the file waiting for seconds.
@@ -165,14 +168,17 @@ export function createRemoteFileReceiver<E, R>(send: (data: string) => Effect.Ef
       entry.carry = pending.slice(whole);
       if (chunk.bytes.length > 0) touch(chunk.transferId);
       report(chunk.transferId, entry.received, entry.size);
-      yield* sendFrame(
-        encodeTeamProtocolV2Frame({
-          version: 2,
-          type: "file-ack",
-          transferId: chunk.transferId,
-          receivedThrough: entry.received,
-        }),
-      );
+      if (entry.received === entry.size || entry.received - entry.lastAcknowledged >= FILE_ACK_INTERVAL_BYTES) {
+        entry.lastAcknowledged = entry.received;
+        yield* sendFrame(
+          encodeTeamProtocolV2Frame({
+            version: 2,
+            type: "file-ack",
+            transferId: chunk.transferId,
+            receivedThrough: entry.received,
+          }),
+        );
+      }
       return true;
     }
     const frame = yield* Effect.try({
@@ -222,6 +228,7 @@ export function createRemoteFileReceiver<E, R>(send: (data: string) => Effect.Ef
         mimeType: frame.mimeType,
         size: frame.size,
         received: 0,
+        lastAcknowledged: 0,
         hash: sha256.create(),
         base64: [],
         carry: new Uint8Array(0),

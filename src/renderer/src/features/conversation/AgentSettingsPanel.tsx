@@ -272,22 +272,43 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     return calls ? createBrowserProfilesStore(() => calls) : undefined;
   });
   // The summary of an agent on a joined server does not carry its profile, so the panel reads it
+  // An effect runs again for an equal value, and each activity of the agent gives a new agent
+  // object. Memoize the scalar agent fields so effects and ports only rebuild when they actually change.
+  const currentAgentId = createMemo(() => props.agent.id);
+  const currentAgentName = createMemo(() => props.agent.name);
+  const currentAgentAutomationAllowed = createMemo(() =>
+    props.localHost === true
+      ? agentAutomationAllowed(props.agent, props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS)
+      : props.agent.allowAutomation === true,
+  );
   // from the host. Undefined until it arrives, and for an agent on this computer.
   const [hostChoice, setHostChoice] = createSignal<AgentBrowserProfile | undefined>(undefined);
   let choiceRequest = 0;
   // The settings page covers the conversation while it changes the profiles, so the list loads again
   // each time the conversation shows. A change made on another device, such as the phone, shows while
   // the settings are open. The choice of an agent on this computer comes with its summary.
-  createEffect(
+  const browserProfileLoadKey = createMemo(
     () => ({
       store: props.workspaceCovered === true ? undefined : browserProfiles(),
       calls: props.browserProfileCalls,
-      agentId: props.agent.id,
+      agentId: currentAgentId(),
       local: props.localHost === true,
       online: props.serverOnline !== false,
       // Read again at each new connection of the server.
       sequence: props.connectionSequence,
     }),
+    {
+      equals: (before, after) =>
+        before.store === after.store &&
+        before.calls === after.calls &&
+        before.agentId === after.agentId &&
+        before.local === after.local &&
+        before.online === after.online &&
+        before.sequence === after.sequence,
+    },
+  );
+  createEffect(
+    () => browserProfileLoadKey(),
     ({ store, calls, agentId, local, online }) => {
       // A read that an earlier agent or server started does not show.
       ++choiceRequest;
@@ -334,7 +355,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   };
   const memoriesPort = createMemo(() =>
-    agentMemoriesPort(props.agent.id, props.agent.name, props.memoryLimit ?? null, props.memoriesApi),
+    agentMemoriesPort(currentAgentId(), currentAgentName(), props.memoryLimit ?? null, props.memoriesApi),
   );
   /** The web client shows memories and routines only when its runtime has their calls. */
   const memoriesShown = () => !props.remoteClient || props.memoriesApi !== undefined;
@@ -343,15 +364,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const libraryShown = () => Boolean(props.files) || memoriesShown() || props.tablesVisible !== false;
   const legacyRoutinesPort = createMemo(() =>
     agentRoutinesPort(
-      props.agent.id,
+      currentAgentId(),
       // A joined host sends the Local scripts switch of the agent only to an owner or admin.
-      (
-        props.localHost === true
-          ? agentAutomationAllowed(props.agent, props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS)
-          : props.agent.allowAutomation === true
-      )
-        ? props.routineRunCommand
-        : undefined,
+      currentAgentAutomationAllowed() ? props.routineRunCommand : undefined,
       // Set only for the host on this computer, the one place the policy is kept.
       props.localHost === true,
       props.routines,
@@ -363,7 +378,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const routinesPort = createMemo(() => {
     const eventApi = props.eventRoutines ?? props.adminCalls?.eventRoutines;
     return eventApi
-      ? eventRoutinesPort({ kind: "agent", id: props.agent.id }, eventApi, legacyRoutinesPort())
+      ? eventRoutinesPort({ kind: "agent", id: currentAgentId() }, eventApi, legacyRoutinesPort())
       : legacyRoutinesPort();
   });
   const skillsMode = () => props.skillsMode ?? "mutable";
@@ -375,7 +390,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const storage = createStorageUsage(
     () => {
       const files = props.files;
-      return files ? { serverId: files.serverId, input: { scope: "agent", agentId: props.agent.id } } : null;
+      return files ? { serverId: files.serverId, input: { scope: "agent", agentId: currentAgentId() } } : null;
     },
     () => props.files?.calls ?? filesPort(),
   );
@@ -428,10 +443,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       props.onWidthChange(width);
     },
   );
-
-  // An effect runs again for an equal value, and each activity of the agent gives a new agent
-  // object. The memo keeps an open view, such as a routine edit, until the agent changes.
-  const currentAgentId = createMemo(() => props.agent.id);
 
   // The user's own level of each agent. Undefined while it loads, and when the read fails: the row
   // then stays hidden. Another device can change it, so it loads again for each agent.

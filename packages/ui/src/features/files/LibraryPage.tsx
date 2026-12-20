@@ -31,6 +31,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { AgentPicker } from "../agents/AgentPicker";
 import { type AttachmentMediaSource, fileBadge } from "../conversation/AttachmentCards";
 import { attachmentReferenceBadge, attachmentReferenceTone } from "../conversation/AttachmentReference";
+import { attachmentThumbnailUrl } from "../conversation/attachment-preview-url";
 import { ImageLightbox, type ImageLightboxOpening, isLightboxImage } from "../conversation/ImageLightbox";
 import {
   FileDeleteDialog,
@@ -1279,7 +1280,13 @@ export function LibraryPage(props: LibraryPageProps) {
                                 onClick={(event) => activate(file(), event)}
                               >
                                 {/* The attribute, not `false`: without it the browser drags the picture itself. */}
-                                <img src={file().previewUrl ?? ""} alt="" loading="lazy" draggable="false" />
+                                <img
+                                  src={attachmentThumbnailUrl(file()) ?? ""}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  draggable="false"
+                                />
                               </Button>
                             </Show>
                           }
@@ -1306,7 +1313,13 @@ export function LibraryPage(props: LibraryPageProps) {
                                   </span>
                                 }
                               >
-                                <img src={file().previewUrl ?? ""} alt="" loading="lazy" draggable="false" />
+                                <img
+                                  src={attachmentThumbnailUrl(file()) ?? ""}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  draggable="false"
+                                />
                               </Show>
                             </span>
                             <span class="library-folder-tile-name library-truncate">{file().name}</span>

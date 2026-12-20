@@ -71,7 +71,8 @@ describe("WebRTC file frame order", () => {
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     const transferId = "transfer-1";
     const bridge = new Bridge();
-    const receiver = new TeamWebRtcFileTransfer(bridge, root, 10_000);
+    // Force the disk-backed path (`inMemoryLimitBytes = 0`) so this test exercises FileHandle.write ordering.
+    const receiver = new TeamWebRtcFileTransfer(bridge, root, 10_000, () => true, 0);
     receiver.setPeerAuthenticated("peer", true);
     const received = Effect.runPromise(receiver.receive("peer", transferId, 5_000));
     const emit = (data: string | ArrayBuffer) => {

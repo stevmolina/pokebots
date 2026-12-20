@@ -20,13 +20,9 @@ import { observeOnScreen } from "../../on-screen";
 import { PokebotsAccessory } from "./PokebotsAccessory";
 import { PokebotsPortrait } from "./PokebotsPortrait";
 
-// Cap avatar animation so that it draws at least 60 times per second. Uncapped bloub clocks asked
-// for every display frame and measured 30% renderer / 24% GPU for two visible avatars. The bloub
-// patch in `patches/` waits between capped frames instead. bloub skips a display frame that comes
-// sooner than 1/fps, so a cap equal to the display rate skips about half of them: a cap of 60
-// measured 38 draws per second on a 75 Hz display. With 80, a model of the loop gives 60, 75, 60
-// and 72 draws per second on a 60, 75, 120 and 144 Hz display.
-const AVATAR_FPS = 80;
+// Cap avatar animation at 30 FPS to keep SVG redraw and GPU compositor load low across the
+// sidebar, chat header, Dynamic Island, and Agent Dock.
+const AVATAR_FPS = 30;
 
 interface PlushMood {
   state: PlushState;
@@ -237,7 +233,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
 }
 
 function AvatarImage(props: { url: string | null; onFailed: () => void }) {
-  return <img src={props.url ?? ""} alt="" draggable={false} onError={() => props.onFailed()} />;
+  return <img src={props.url ?? ""} alt="" decoding="async" draggable={false} onError={() => props.onFailed()} />;
 }
 
 function GeneratedAvatar(props: {
@@ -345,15 +341,14 @@ function GeneratedAvatar(props: {
   // a busy mood still until the user looks at it: see `AmbientMotion`.
   const animated = () =>
     props.followPointer ||
-    (plushMood().busy && ambientMotion()) ||
+    (plushMood().busy && ambientMotion() && documentFocused()) ||
     (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
     interacting();
 
   // Reduced motion keeps one face: it is a frozen plush, and a frozen plush cannot morph between faces.
-  // An avatar off screen keeps its face: with 100 working agents, the avatars changed faces about 50
-  // times a second, most of them in sidebar rows that were scrolled away.
+  // An avatar off screen or in an unfocused window keeps its face so working agents do not burn CPU.
   createEffect(
-    () => !portrait() && cyclesFaces() && !reducedMotion() && ambientMotion() && onScreen(),
+    () => !portrait() && cyclesFaces() && !reducedMotion() && ambientMotion() && onScreen() && documentFocused(),
     (cycling) => {
       if (!cycling) return;
       let timer = 0;

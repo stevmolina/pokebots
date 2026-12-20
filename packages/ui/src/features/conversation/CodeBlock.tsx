@@ -162,7 +162,9 @@ export function CodeBlock(props: {
       const languageChanged = highlighted !== undefined && highlighted.language !== selectedLanguage;
       if (languageChanged) highlighted = undefined;
       setLines((current) => reusedCodeLines(code, highlighted?.lines ?? [], languageChanged ? [] : current));
-      if (selectedLanguage === "plain") return;
+      // Large code blocks (logs, generated files) stay plain text so token-per-span highlighting
+      // cannot explode DOM node counts into tens of thousands of spans.
+      if (selectedLanguage === "plain" || code.length > 30_000) return;
 
       const source = blockStreaming ? code.slice(0, code.lastIndexOf("\n") + 1) : code;
       if (blockStreaming && highlighted?.code === source) return;

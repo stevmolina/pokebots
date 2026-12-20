@@ -277,6 +277,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (deps.persistQueueEdit) window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
   }
 
+  const TYPING_KEEPALIVE_MS = 2_000;
+  let lastTypingSentAgentId: string | null = null;
+  let lastTypingSentAt = 0;
+
   function updateTeamTyping(text: string): void {
     const agentId = deps.props.agent?.id;
     if (deps.typing.idleTimer) clearTimeout(deps.typing.idleTimer);
@@ -284,13 +288,25 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       stopTeamTyping();
       return;
     }
-    if (deps.typing.agentId && deps.typing.agentId !== agentId) deps.props.onTypingChange(deps.typing.agentId, false);
+    const now = performance.now();
+    if (deps.typing.agentId && deps.typing.agentId !== agentId) {
+      deps.props.onTypingChange(deps.typing.agentId, false);
+      lastTypingSentAgentId = null;
+    }
     deps.typing.agentId = agentId;
-    deps.props.onTypingChange(agentId, true);
+    // Only emit `set-typing` on transition (`false -> true` or agent switch) or keepalive refresh
+    // every 2s instead of firing an IPC + WebRTC message on every single keystroke.
+    if (lastTypingSentAgentId !== agentId || now - lastTypingSentAt >= TYPING_KEEPALIVE_MS) {
+      lastTypingSentAgentId = agentId;
+      lastTypingSentAt = now;
+      deps.props.onTypingChange(agentId, true);
+    }
     deps.typing.idleTimer = setTimeout(stopTeamTyping, 3_000);
   }
 
   function stopTeamTyping(): void {
+    lastTypingSentAgentId = null;
+    lastTypingSentAt = 0;
     deps.stopComposerTyping();
   }
 

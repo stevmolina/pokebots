@@ -223,8 +223,19 @@ const Turns = createSimpleContext({
         .catch(() => undefined);
     }
 
+    const agentPhase = createMemo(() => agentStatus().phase);
+    const activeTurnRefreshKey = createMemo(
+      () => ({ agentId: activeAgentId(), agentPhase: agentPhase(), serverId: activeServerId() }),
+      {
+        equals: (before, after) =>
+          before.agentId === after.agentId &&
+          before.agentPhase === after.agentPhase &&
+          before.serverId === after.serverId,
+      },
+    );
+
     createEffect(
-      () => ({ agentId: activeAgentId(), agentPhase: agentStatus().phase, serverId: activeServerId() }),
+      () => activeTurnRefreshKey(),
       ({ agentId, serverId }) => {
         if (agentId) refreshRoutineIds(agentId, serverId);
       },
@@ -245,7 +256,7 @@ const Turns = createSimpleContext({
     }
 
     createEffect(
-      () => ({ agentId: activeAgentId(), agentPhase: agentStatus().phase, serverId: activeServerId() }),
+      () => activeTurnRefreshKey(),
       ({ agentId }) => {
         if (agentId) loadQueue(agentId);
       },
@@ -268,13 +279,18 @@ const Turns = createSimpleContext({
 
     // Changes only when a connection to the server comes up, so a reconnect reads the waits again.
     const connectionSequence = createMemo(() => activeServer()?.connectionSequence);
+    const waitsRefreshKey = createMemo(
+      () => ({ ...activeTurnRefreshKey(), connectionSequence: connectionSequence() }),
+      {
+        equals: (before, after) =>
+          before.agentId === after.agentId &&
+          before.agentPhase === after.agentPhase &&
+          before.serverId === after.serverId &&
+          before.connectionSequence === after.connectionSequence,
+      },
+    );
     createEffect(
-      () => ({
-        agentId: activeAgentId(),
-        agentPhase: agentStatus().phase,
-        serverId: activeServerId(),
-        connectionSequence: connectionSequence(),
-      }),
+      () => waitsRefreshKey(),
       ({ agentId }) => {
         if (agentId) loadWaits(agentId);
       },

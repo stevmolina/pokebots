@@ -5,7 +5,7 @@ import type { AttachmentSummary } from "@pokebots/contracts/ipc";
 import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { MOBILE_ATTACHMENT_BYTES } from "@pokebots/team-client/remote-peer";
 import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/AttachmentCards";
-import { createSignal } from "solid-js";
+import { createStore } from "solid-js";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
 /** An image above this size keeps its file icon when no host preview is available. */
@@ -98,7 +98,7 @@ export function createWebAttachmentMedia(
   const entries = new Map<string, Entry>();
   // Decoded HTML attachments stay as raw bytes + text without creating same-origin object URLs.
   const htmlEntries = new Map<string, { name: string; bytes: Uint8Array<ArrayBuffer>; html: string }>();
-  const [shown, setShown] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const [shown, setShown] = createStore<Record<string, string | undefined>>({});
   const loading = new Map<string, Promise<boolean>>();
   const htmlLoading = new Map<string, Promise<string | null>>();
   const waiting: (() => void)[] = [];
@@ -114,10 +114,9 @@ export function createWebAttachmentMedia(
   let generation = 0;
   let disposed = false;
 
-  const publish = () => setShown(new Map([...entries].map(([key, entry]) => [key, entry.url])));
-  // No publish here: a card row calls `load` while it renders, and Solid refuses a write there.
-  // `url` reads only keys of the current host, so the old host's URLs are never shown.
+  // Fine-grained store writes so loading one attachment only notifies its own card, not every card on screen.
   const clear = () => {
+    const oldKeys = [...entries.keys()];
     for (const entry of entries.values()) if (entry.object) urls.revoke(entry.url);
     entries.clear();
     htmlEntries.clear();
@@ -126,6 +125,14 @@ export function createWebAttachmentMedia(
     total = 0;
     htmlTotal = 0;
     generation += 1;
+    if (oldKeys.length > 0) {
+      queueMicrotask(() => {
+        if (disposed) return;
+        setShown((draft) => {
+          for (const key of oldKeys) if (!entries.has(key)) delete draft[key];
+        });
+      });
+    }
   };
   /** The files of another host are not shown here, so a host switch drops them. */
   const currentHost = () => {
@@ -145,13 +152,18 @@ export function createWebAttachmentMedia(
     }
     entries.set(key, entry);
     total += entry.bytes;
+    const evicted: string[] = [];
     for (const [oldKey, old] of entries) {
       if (total <= CACHE_BYTES || oldKey === key) break;
       entries.delete(oldKey);
       total -= old.bytes;
       if (old.object) urls.revoke(old.url);
+      evicted.push(oldKey);
     }
-    publish();
+    setShown((draft) => {
+      for (const oldKey of evicted) delete draft[oldKey];
+      draft[key] = entry.url;
+    });
   };
   const slot = async () => {
     if (active >= CONCURRENT_DOWNLOADS) await new Promise<void>((resolve) => waiting.push(resolve));
@@ -274,7 +286,7 @@ export function createWebAttachmentMedia(
     },
     generatedImageLimit: WEB_GENERATED_IMAGE_BYTES,
     mediaLimit: WEB_MEDIA_BYTES,
-    url: (id) => (disposed ? undefined : shown().get(`${hostId()}:${id}`)),
+    url: (id) => (disposed ? undefined : shown[`${hostId()}:${id}`]),
     readHtml(attachment) {
       if (disposed) return Promise.resolve(null);
       const host = currentHost();

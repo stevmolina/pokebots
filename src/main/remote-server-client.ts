@@ -149,6 +149,8 @@ export class RemoteServerClient {
   // rather than one per call. Private to the client: the UI never sees this, unlike the status the
   // negotiation produces.
   readonly #compatibilityRequests = new Map<string, Deferred.Deferred<ServerCompatibility, RemoteWorkflowError>>();
+  // In-flight deduplication for concurrent identical idempotent reads to the same server.
+  readonly #inFlightReads = new Map<string, Deferred.Deferred<unknown, RemoteWorkflowError>>();
 
   constructor(options: RemoteServerClientOptions) {
     this.#appVersion = options.appVersion;
@@ -650,10 +652,15 @@ export class RemoteServerClient {
   /** Forgets an in-flight negotiation. Called when a server is removed or the app stops. */
   forget(serverId: string): void {
     this.#compatibilityRequests.delete(serverId);
+    const prefix = `${serverId}\0`;
+    for (const key of this.#inFlightReads.keys()) {
+      if (key.startsWith(prefix)) this.#inFlightReads.delete(key);
+    }
   }
 
   clear(): void {
     this.#compatibilityRequests.clear();
+    this.#inFlightReads.clear();
   }
 
   readonly #negotiateWebRtcCompatibilityEffect = Effect.fn("RemoteClient.negotiateWebRtcCompatibility")(function* (
@@ -694,9 +701,26 @@ export class RemoteServerClient {
     path: string,
     init: { method?: string; body?: unknown; preserveSemanticTags?: boolean; agentCreateModel?: boolean } = {},
   ): Effect.fn.Return<unknown, RemoteWorkflowError> {
+    const dedupKey = idempotentReadKey(serverId, path, init.method, init.body);
+    if (!dedupKey) {
+      return yield* Effect.gen({ self: this }, function* () {
+        return yield* this.#requireTransport().request(serverId, path, init);
+      }).pipe(Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))));
+    }
+    const existing = this.#inFlightReads.get(dedupKey);
+    if (existing) return yield* Deferred.await(existing);
+    const pending = Deferred.makeUnsafe<unknown, RemoteWorkflowError>();
+    this.#inFlightReads.set(dedupKey, pending);
     return yield* Effect.gen({ self: this }, function* () {
       return yield* this.#requireTransport().request(serverId, path, init);
-    }).pipe(Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))));
+    }).pipe(
+      Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (this.#inFlightReads.get(dedupKey) === pending) this.#inFlightReads.delete(dedupKey);
+        }).pipe(Effect.andThen(Deferred.done(pending, exit))),
+      ),
+    );
   });
 
   /**
@@ -714,6 +738,47 @@ export class RemoteServerClient {
     if (!this.#transport) throw new Error(sourceText("error.remote.webRtcUnavailable"));
     return this.#transport;
   }
+}
+
+const DEDUP_READ_POST_PATHS: ReadonlySet<string> = new Set([
+  "/v1/storage/usage",
+  "/v1/storage/channel-files",
+  "/v1/storage/disk",
+  "/v1/storage/user-files",
+  "/v1/agent-tasks/list",
+  "/v1/agent-threads/branches",
+  "/v1/agent-thread-requests/list",
+  "/v1/agent-thread-runtime/list",
+  "/v1/agent-thread-queue/list",
+  "/v1/agent-workers/list",
+  "/v1/agent-thread-placement/machines",
+  "/v1/agent-thread-placement/machines-v2",
+  "/v1/agent-thread-placement/list",
+  "/v1/routine-run-places",
+  "/v1/routine-pause-reasons",
+  "/v1/routines-once/list",
+  "/v1/admin/browser-profiles",
+  "/v1/admin/agents/browser-profile",
+  "/v1/admin/browser-proxies",
+  "/v1/admin/skills",
+]);
+
+function idempotentReadKey(serverId: string, path: string, method: string | undefined, body: unknown): string | null {
+  const verb = (method ?? (body === undefined ? "GET" : "POST")).toUpperCase();
+  if (verb === "GET") {
+    if (path === TEAM_API_ROUTES.compatibility) return null;
+    return `${serverId}\0GET\0${path}`;
+  }
+  if (verb === "POST") {
+    const pathname = path.split(/[?#]/u, 1)[0] ?? path;
+    if (!DEDUP_READ_POST_PATHS.has(pathname)) return null;
+    try {
+      return `${serverId}\0POST\0${path}\0${body === undefined ? "" : JSON.stringify(body)}`;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 function decodeOrProtocolError<T>(

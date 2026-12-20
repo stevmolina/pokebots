@@ -20,6 +20,7 @@ import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { applicationContentType } from "./application-content-type";
+import type { AttachmentPreviews } from "./attachment-previews";
 import { attachmentCorsHeaders, attachmentDocumentHeaders, chatVisualResponse } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
 import { buildContentSecurityPolicy, readSelfHostedSignalOrigin } from "./content-security-policy";
@@ -75,17 +76,20 @@ export interface AttachmentProtocolDependencies {
   mailbox: MailboxStore;
   agents: AgentService;
   remoteServers: RemoteServerManager;
+  attachmentPreviews?: AttachmentPreviews;
 }
 
-/**
- * True when the address asks for the small copy of a picture: `?preview=1`. Only a joined server's
- * file has one. A file of this computer reads from its disk in some milliseconds.
- */
+/** True when the address asks for the small copy of a picture: `?preview=1`. */
 function asksForPreview(url: URL): boolean {
   return url.searchParams.get("preview") === "1";
 }
 
-export function configureAttachmentProtocol({ mailbox, agents, remoteServers }: AttachmentProtocolDependencies): void {
+export function configureAttachmentProtocol({
+  mailbox,
+  agents,
+  remoteServers,
+  attachmentPreviews,
+}: AttachmentProtocolDependencies): void {
   const logger = createOpenBotLogger("attachment-protocol");
   session.defaultSession.protocol.handle("openbot-attachment", async (request) => {
     try {
@@ -93,14 +97,20 @@ export function configureAttachmentProtocol({ mailbox, agents, remoteServers }: 
       const id = url.pathname.split("/").filter(Boolean).at(-1);
       const attachment = id ? await runCauseEffect(mailbox.resolveAttachment(id)) : null;
       if (!attachment) return new Response("Not found", { status: 404 });
+      const preview =
+        id && asksForPreview(url) && attachmentPreviews
+          ? await runCauseEffect(attachmentPreviews.file(id, attachment)).catch(() => null)
+          : null;
+      const targetPath = preview?.path ?? attachment.path;
+      const targetMimeType = preview?.mimeType ?? attachment.mimeType;
       return await runCauseEffect(
         fileResponse(
-          attachment.path,
+          targetPath,
           {
-            "Content-Type": attachment.mimeType,
-            "Cache-Control": "no-store",
+            "Content-Type": targetMimeType,
+            "Cache-Control": "private, max-age=31536000, immutable",
             ...attachmentCorsHeaders(request.headers.get("Origin")),
-            ...attachmentDocumentHeaders(attachment.mimeType),
+            ...attachmentDocumentHeaders(targetMimeType),
             "X-Content-Type-Options": "nosniff",
             "Content-Disposition": inlineContentDisposition(attachment.name),
           },
@@ -126,7 +136,7 @@ export function configureAttachmentProtocol({ mailbox, agents, remoteServers }: 
         attachment.bytes,
         {
           "Content-Type": attachment.mimeType,
-          "Cache-Control": "no-store",
+          "Cache-Control": "private, max-age=31536000, immutable",
           ...attachmentCorsHeaders(request.headers.get("Origin")),
           ...attachmentDocumentHeaders(attachment.mimeType),
           "X-Content-Type-Options": "nosniff",

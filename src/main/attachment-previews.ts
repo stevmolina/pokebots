@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { ATTACHMENT_PREVIEW_EDGE } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Semaphore } from "effect";
 import { nativeImage } from "electron";
 import { jpegFacts, PNG_SIGNATURE, upright } from "./agent-image-fit";
 
@@ -162,6 +162,9 @@ export class AttachmentPreviews {
   // A `Map` iterates in insertion order, so the first entry is the least recently used.
   readonly #known = new Map<string, PreviewFile | "source">();
   readonly #pending = new Map<string, Deferred.Deferred<PreviewFile | "source">>();
+  // Serialize synchronous `nativeImage` decodes and yield to the event loop between them so a
+  // burst of uncached 4K previews does not freeze IPC, UI, or WebRTC.
+  readonly #decodeGate = Semaphore.makeUnsafe(1);
   #written = 0;
 
   constructor(root: string) {
@@ -251,9 +254,19 @@ export class AttachmentPreviews {
       const metadata = await stat(source.path);
       return metadata.size > PREVIEW_SOURCE_BYTES ? null : readFile(source.path);
     });
-    // The decode is synchronous, as for `fitImageForAgent`: a 1024 px PNG takes about 30 ms. The
-    // limits above keep it below about 0.4 s.
-    const encoded = bytes ? yield* Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE)) : null;
+    // The decode is synchronous, as for `fitImageForAgent`: a 1024 px PNG takes about 30 ms.
+    // Serialize behind `#decodeGate` with an event-loop yield so concurrent 4K decodes stay responsive.
+    const encoded = bytes
+      ? yield* this.#decodeGate.withPermit(
+          Effect.gen(function* () {
+            yield* Effect.callback<void>((resume) => {
+              const handle = setImmediate(() => resume(Effect.void));
+              return Effect.sync(() => clearImmediate(handle));
+            });
+            return yield* Effect.try(() => previewImage(bytes, ATTACHMENT_PREVIEW_EDGE));
+          }),
+        )
+      : null;
     yield* Effect.tryPromise(() => mkdir(this.#root, { recursive: true }));
     if (!encoded) {
       yield* this.#write(join(this.#root, `${key}.${SOURCE_MARK}`), Buffer.alloc(0));

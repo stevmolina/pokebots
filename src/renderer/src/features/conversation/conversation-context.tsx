@@ -731,6 +731,11 @@ const Conversation = createSimpleContext({
     function applyConversation(snapshot: ConversationSnapshot, markNewMessagesRead = false) {
       const agentId = snapshot.agentId;
       if (snapshot.revision < (conversations[agentId]?.revision ?? -1)) return;
+      for (const message of snapshot.messages) {
+        if (message.author === "user" || message.status !== "streaming") {
+          rawAgentMessageBodies.delete(agentMessageKey(agentId, message.id));
+        }
+      }
       const initialLoad = conversations[agentId]?.loaded !== true;
       const inactive = agentId !== activeAgentId();
       const windowMode = conversations[agentId]?.windowMode ?? "latest";

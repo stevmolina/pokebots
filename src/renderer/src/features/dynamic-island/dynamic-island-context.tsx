@@ -34,7 +34,7 @@ import { dynamicIslandPort } from "./dynamic-island-port";
  * effect, `resolveAction` from the action handler) each still live outside this
  * module, and a wrapper per call would only re-declare their signatures.
  */
-const PUBLISH_INTERVAL_MS = 100;
+const PUBLISH_INTERVAL_MS = 250;
 
 const DynamicIsland = createSimpleContext({
   name: "Dynamic Island",
@@ -70,6 +70,8 @@ const DynamicIsland = createSimpleContext({
       return ordered.filter((serverId) => !muted.has(serverId) && isDynamicIslandServerVisible(choices, serverId));
     }
 
+    let lastPublishedJson = "";
+
     function publishPresentation(): void {
       // The main window owns the island; main rejects a publish from a chat window.
       if (platform.landingPreview || platform.chatWindow || presentationScheduled) return;
@@ -79,9 +81,14 @@ const DynamicIsland = createSimpleContext({
         publishTimer = undefined;
         lastPublishedAt = performance.now();
         const presentation = coordinator.presentation(serverOrder());
+        const serialized = JSON.stringify(presentation);
+        if (serialized === lastPublishedJson) return;
+        lastPublishedJson = serialized;
         void dynamicIslandPort()
           .dynamicIsland.publishPresentation(presentation)
-          .catch(() => undefined);
+          .catch(() => {
+            lastPublishedJson = "";
+          });
       };
       const wait = lastPublishedAt + PUBLISH_INTERVAL_MS - performance.now();
       if (wait > 0) publishTimer = setTimeout(send, wait);

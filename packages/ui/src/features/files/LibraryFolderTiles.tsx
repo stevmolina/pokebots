@@ -7,6 +7,7 @@ import { For, Show } from "solid-js";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { fileBadge } from "../conversation/AttachmentCards";
 import { attachmentReferenceBadge, attachmentReferenceTone } from "../conversation/AttachmentReference";
+import { attachmentThumbnailUrl } from "../conversation/attachment-preview-url";
 import { fileTypeOf, type StoredFileRow } from "./files-view";
 import { FavoriteMenuItem, FolderNameField } from "./LibraryFolderTree";
 import type { LibraryDropMark } from "./library-folder-drag";
@@ -58,7 +59,7 @@ const PEEK = 3;
 
 /** A picture, or the type badge of the file cards: "PDF", "MD", "TS". */
 function PeekFile(props: { file: StoredFileRow }) {
-  const picture = () => (fileTypeOf(props.file) === "images" ? props.file.previewUrl : undefined);
+  const picture = () => (fileTypeOf(props.file) === "images" ? attachmentThumbnailUrl(props.file) : undefined);
   return (
     <span
       class="library-folder-card-sheet"
@@ -76,7 +77,7 @@ function PeekFile(props: { file: StoredFileRow }) {
           </span>
         }
       >
-        {(url) => <img src={url()} alt="" loading="lazy" draggable="false" />}
+        {(url) => <img src={url()} alt="" loading="lazy" decoding="async" draggable="false" />}
       </Show>
     </span>
   );

@@ -3815,16 +3815,23 @@ export class MailboxStore {
       }
       const records = this.#fileRecords();
       const targets = this.#undeletedFileRecords(fileId);
-      const previous = structuredClone(this.#state);
+      const targetSet = new Set(targets);
+      const previousDeletedAt = targets.map((target) => target.deletedAt);
+      const addedMessageIds: string[] = [];
+      const addedGeneratedIds: string[] = [];
       const deletedAt = new Date().toISOString();
       for (const target of targets) target.deletedAt = deletedAt;
       for (const message of this.#state.messages) {
-        if (messageFiles(message).some((attachment) => targets.includes(attachment))) {
+        if (messageFiles(message).some((attachment) => targetSet.has(attachment))) {
+          if (!this.#changes.messageIds.has(message.id)) addedMessageIds.push(message.id);
           this.#changes.messageIds.add(message.id);
         }
       }
       for (const attachment of this.#state.generatedAttachments) {
-        if (targets.includes(attachment)) this.#changes.generatedAttachmentIds.add(attachment.id);
+        if (targetSet.has(attachment)) {
+          if (!this.#changes.generatedAttachmentIds.has(attachment.id)) addedGeneratedIds.push(attachment.id);
+          this.#changes.generatedAttachmentIds.add(attachment.id);
+        }
       }
       const inUse = new Set(records.filter((record) => !record.deletedAt).map((record) => record.path));
       const deletions: string[] = [];
@@ -3835,7 +3842,13 @@ export class MailboxStore {
       try {
         this.#persist("mailbox.file-deleted", `mailbox:file-deleted:${randomUUID()}`, deletions);
       } catch (error) {
-        this.#state = previous;
+        for (const [index, target] of targets.entries()) {
+          const prev = previousDeletedAt[index];
+          if (prev === undefined) delete target.deletedAt;
+          else target.deletedAt = prev;
+        }
+        for (const id of addedMessageIds) this.#changes.messageIds.delete(id);
+        for (const id of addedGeneratedIds) this.#changes.generatedAttachmentIds.delete(id);
         throw error;
       }
       yield* this.#drainFileDeletionOutboxEffect();

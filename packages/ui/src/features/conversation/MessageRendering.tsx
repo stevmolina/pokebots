@@ -95,8 +95,19 @@ function sharedContentBlocks(body: string, streaming: boolean): MessageContentBl
 /** A message longer than this shows its start and a button that draws the rest. */
 const LONG_MESSAGE_CHARACTERS = 20_000;
 const MESSAGE_PREVIEW_CHARACTERS = 3_000;
-/** The long messages that the reader opened. The chat list mounts a row again when it scrolls back. */
+/** The long messages that the reader opened. Bounded so long sessions do not retain every streamed ID. */
+const MAX_EXPANDED_LONG_MESSAGES = 200;
 const expandedLongMessages = new Set<string>();
+
+function rememberExpandedLongMessage(id: string): void {
+  expandedLongMessages.delete(id);
+  expandedLongMessages.add(id);
+  while (expandedLongMessages.size > MAX_EXPANDED_LONG_MESSAGES) {
+    const oldest = expandedLongMessages.values().next().value;
+    if (oldest === undefined) break;
+    expandedLongMessages.delete(oldest);
+  }
+}
 
 /** The start of a long message, to the end of a line when one is near. */
 function messagePreview(text: string): string {
@@ -406,15 +417,15 @@ export function MessageBody(props: {
   // A reply that the reader saw stream stays open when it ends, so the text under the reader does not
   // fold away. Only a message that arrives finished starts folded.
   untrack(() => {
-    if (props.message.streaming === true || streamingBody.revealing()) expandedLongMessages.add(props.message.id);
+    if (props.message.streaming === true || streamingBody.revealing()) rememberExpandedLongMessage(props.message.id);
   });
   const [expanded, setExpanded] = createSignal(() => {
-    if (props.open === true) expandedLongMessages.add(props.message.id);
+    if (props.open === true) rememberExpandedLongMessage(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
   const toggleExpanded = () => {
     const next = !expanded();
-    if (next) expandedLongMessages.add(props.message.id);
+    if (next) rememberExpandedLongMessage(props.message.id);
     else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
   };

@@ -468,13 +468,13 @@ export class RemoteEventStream {
     this.scheduleReconnect(serverId);
   }
 
-  /** Focus makes an offline host retry at once. */
+  /** Focus retries the active offline host at once, leaving unselected offline hosts on their backoff. */
   readonly setAppFocused = Effect.fn("RemoteEventStream.setAppFocused")(function* (
     this: RemoteEventStream,
     focused: boolean,
   ) {
     this.#appFocused = focused;
-    if (focused) yield* this.retryOfflineHosts();
+    if (focused) yield* this.retryOfflineHosts(this.#servers.activeServerId);
   }).bind(this);
 
   /**
@@ -521,10 +521,14 @@ export class RemoteEventStream {
     yield* this.ensure(serverId);
   }).bind(this);
 
-  /** Retries each offline host once, unless Signal reported it offline within the last minute. */
-  readonly retryOfflineHosts = Effect.fn("RemoteEventStream.retryOfflineHosts")(function* (this: RemoteEventStream) {
+  /** Retries offline hosts once (or only `onlyServerId` when given), unless Signal reported them offline within the last minute. */
+  readonly retryOfflineHosts = Effect.fn("RemoteEventStream.retryOfflineHosts")(function* (
+    this: RemoteEventStream,
+    onlyServerId?: string,
+  ) {
     const now = Date.now();
     for (const [serverId, markedAt] of this.#offlineHosts) {
+      if (onlyServerId !== undefined && serverId !== onlyServerId) continue;
       if (now - markedAt < REMOTE_EVENT_RECONNECT_MAX_MS) continue;
       this.#offlineHosts.delete(serverId);
       const reconnectTimer = this.#reconnectTimers.get(serverId);

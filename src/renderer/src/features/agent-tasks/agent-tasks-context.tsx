@@ -3,7 +3,7 @@ import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-prot
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
-import { untrack } from "solid-js";
+import { createMemo, untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
 import { useAllMachines } from "../servers/all-machines-context";
@@ -27,6 +27,10 @@ const AgentTasks = createSimpleContext({
       const server = activeServer();
       return !server || server.kind === "local";
     };
+    const reloadKey = createMemo(() => {
+      const server = activeServer();
+      return `${server?.connectionSequence ?? ""}:${agentStatus().phase}`;
+    });
     return createAgentTasks({
       lists: useAllMachines().listsFor(scopeServerId),
       port: () => agentTasksPort(scopeServerId),
@@ -44,10 +48,7 @@ const AgentTasks = createSimpleContext({
       runtimeSettable: () => local() || activeServerSupportsCapability(AGENT_THREAD_RUNTIME_CAPABILITY),
       placeable: () => local() || activeServerSupportsCapability(AGENT_THREAD_PLACEMENT_CAPABILITY),
       // A server switch or reconnect reads the lists again, and so does a start of the agent.
-      reloadKey: () => {
-        const server = activeServer();
-        return `${server?.connectionSequence ?? ""}:${agentStatus().phase}`;
-      },
+      reloadKey,
     });
   },
 });

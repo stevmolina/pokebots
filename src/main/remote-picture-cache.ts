@@ -22,6 +22,9 @@ import { Effect, Semaphore } from "effect";
 
 /** The pictures that one server keeps. The oldest copies go first. */
 const REMOTE_PICTURES_PER_SERVER = 400;
+const MEMORY_CACHE_MAX_ENTRIES = 256;
+const MEMORY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const PRUNE_EVERY_WRITES = 32;
 
 export interface RemotePicture {
   bytes: Uint8Array;
@@ -49,6 +52,9 @@ export class RemotePictureCache {
   readonly #changes = Semaphore.makeUnsafe(1);
   // A download that started before `forget` or `clear` must not store its result after it.
   readonly #generations = new Map<string, number>();
+  readonly #memory = new Map<string, RemotePicture>();
+  #memoryBytes = 0;
+  readonly #writesSincePrune = new Map<string, number>();
   #epoch = 0;
   /** The account whose directory is the only one in the root. */
   #account: string | null = null;
@@ -64,15 +70,47 @@ export class RemotePictureCache {
 
   /** The saved picture, or null. A file that cannot be read or is not a picture is a miss. */
   readonly read = Effect.fn("RemotePictures.read")(function* (this: RemotePictureCache, key: RemotePictureKey) {
-    const directory = this.#serverDirectory(hash(key.account), key.serverId);
-    for (const mimeType of AVATAR_MIME_TYPES) {
-      const bytes = yield* Effect.tryPromise(() => readFile(join(directory, fileName(key, mimeType)))).pipe(
-        Effect.catch(() => Effect.succeed(null)),
-      );
-      if (bytes && isValidAvatarImage(mimeType, bytes)) return { bytes: new Uint8Array(bytes), mimeType };
+    const cacheKey = `${key.account}\0${key.serverId}\0${key.kind}\0${key.id}\0${key.version}`;
+    const hit = this.#memory.get(cacheKey);
+    if (hit) {
+      // Refresh LRU position.
+      this.#memory.delete(cacheKey);
+      this.#memory.set(cacheKey, hit);
+      return hit;
     }
-    return null;
+    const directory = this.#serverDirectory(hash(key.account), key.serverId);
+    const probes = yield* Effect.forEach(
+      AVATAR_MIME_TYPES,
+      (mimeType) =>
+        Effect.tryPromise(() => readFile(join(directory, fileName(key, mimeType)))).pipe(
+          Effect.map((bytes) =>
+            isValidAvatarImage(mimeType, bytes) ? { bytes: new Uint8Array(bytes), mimeType } : null,
+          ),
+          Effect.catch(() => Effect.succeed(null)),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const found = probes.find((item) => item !== null) ?? null;
+    if (found) this.#remember(cacheKey, found);
+    return found;
   });
+
+  #remember(cacheKey: string, picture: RemotePicture): void {
+    if (picture.bytes.byteLength > MEMORY_CACHE_MAX_BYTES / 4) return;
+    const previous = this.#memory.get(cacheKey);
+    if (previous) {
+      this.#memory.delete(cacheKey);
+      this.#memoryBytes -= previous.bytes.byteLength;
+    }
+    this.#memory.set(cacheKey, picture);
+    this.#memoryBytes += picture.bytes.byteLength;
+    while (this.#memory.size > MEMORY_CACHE_MAX_ENTRIES || this.#memoryBytes > MEMORY_CACHE_MAX_BYTES) {
+      const oldest = this.#memory.entries().next().value;
+      if (!oldest) break;
+      this.#memory.delete(oldest[0]);
+      this.#memoryBytes -= oldest[1].bytes.byteLength;
+    }
+  }
 
   /** Saves a picture and removes the older versions of it. A failure keeps no copy. */
   readonly write = Effect.fn("RemotePictures.write")(function* (
@@ -83,6 +121,9 @@ export class RemotePictureCache {
   ) {
     const { mimeType, bytes } = picture;
     if (!isAvatarMimeType(mimeType) || !isValidAvatarImage(mimeType, bytes)) return;
+    if (this.token(key.serverId) === token) {
+      this.#remember(`${key.account}\0${key.serverId}\0${key.kind}\0${key.id}\0${key.version}`, picture);
+    }
     yield* this.#changes.withPermit(
       Effect.tryPromise(async () => {
         if (this.token(key.serverId) !== token) return;
@@ -98,6 +139,9 @@ export class RemotePictureCache {
         } finally {
           await rm(temporary, { force: true });
         }
+        const count = (this.#writesSincePrune.get(directory) ?? 0) + 1;
+        this.#writesSincePrune.set(directory, count);
+        if (count % PRUNE_EVERY_WRITES !== 1 && count > 1) return;
         const names = (await readdir(directory)).filter((entry) => entry !== name);
         const picturePrefix = `${pictureHash(key)}.`;
         const older = names.filter((entry) => entry.startsWith(picturePrefix));
@@ -115,6 +159,12 @@ export class RemotePictureCache {
    */
   forget(serverId: string): Effect.Effect<void> {
     this.#generations.set(serverId, (this.#generations.get(serverId) ?? 0) + 1);
+    for (const [cacheKey, picture] of this.#memory) {
+      if (cacheKey.includes(`\0${serverId}\0`)) {
+        this.#memory.delete(cacheKey);
+        this.#memoryBytes -= picture.bytes.byteLength;
+      }
+    }
     return this.#changes.withPermit(
       Effect.tryPromise(async () => {
         for (const account of await readdir(this.#root))
@@ -127,6 +177,9 @@ export class RemotePictureCache {
   clear(): Effect.Effect<void> {
     this.#epoch += 1;
     this.#account = null;
+    this.#memory.clear();
+    this.#memoryBytes = 0;
+    this.#writesSincePrune.clear();
     return this.#changes.withPermit(
       Effect.tryPromise(() => rm(this.#root, { recursive: true, force: true })).pipe(Effect.ignore),
     );

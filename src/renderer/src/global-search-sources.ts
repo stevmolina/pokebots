@@ -6,7 +6,7 @@ import type {
   GlobalSearchRoutine,
 } from "@pokebots/ui/components/GlobalSearch";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { formatMessageTime } from "./app-message-projection";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
@@ -58,32 +58,61 @@ export function useGlobalSearchSources(open: () => boolean) {
     { lazy: true },
   );
 
+  // Key on server + agent IDs so activity/turn `agents-changed` ticks while search is open do not
+  // fire another N-agent `listRoutines` burst. Cap concurrency to avoid saturating WebRTC.
+  const ROUTINE_CACHE_TTL_MS = 30_000;
+  const ROUTINE_FETCH_CONCURRENCY = 4;
+  let cachedRoutineKey: string | null = null;
+  let cachedRoutineAt = 0;
+  const openAgentIdsKey = createMemo(() =>
+    open()
+      ? `${activeServer()?.id ?? "local"}\0${agentList()
+          .map((agent) => agent.id)
+          .join("\0")}`
+      : null,
+  );
+
   createEffect(
-    () => (open() ? agentList() : null),
-    (agents) => {
+    () => openAgentIdsKey(),
+    (key) => {
       const request = ++routineRequest;
-      if (!agents) {
+      if (!key) {
         setRoutinesLoading(false);
         return;
       }
+      if (cachedRoutineKey === key && Date.now() - cachedRoutineAt < ROUTINE_CACHE_TTL_MS) {
+        setRoutinesLoading(false);
+        return;
+      }
+      const agents = untrack(agentList);
       setRoutinesLoading(true);
       const names = new Map(agents.map((agent) => [agent.id, agent.name]));
-      void Promise.all(
-        agents.map((agent) =>
-          appPort()
+      const results: GlobalSearchRoutine[] = [];
+      let index = 0;
+      const runWorker = async (): Promise<void> => {
+        while (index < agents.length) {
+          if (request !== routineRequest) return;
+          const agent = agents[index++];
+          if (!agent) continue;
+          const list = await appPort()
             .agent.listRoutines(agent.id)
-            .catch(() => []),
-        ),
-      ).then((lists) => {
+            .catch(() => []);
+          for (const routine of list) {
+            results.push({
+              id: routine.id,
+              name: routine.name,
+              agentId: routine.agentId,
+              detail: names.get(routine.agentId) ?? "",
+            });
+          }
+        }
+      };
+      const workerCount = Math.min(ROUTINE_FETCH_CONCURRENCY, agents.length);
+      void Promise.all(Array.from({ length: workerCount }, () => runWorker())).then(() => {
         if (request !== routineRequest) return;
-        setRoutines(() =>
-          lists.flat().map((routine) => ({
-            id: routine.id,
-            name: routine.name,
-            agentId: routine.agentId,
-            detail: names.get(routine.agentId) ?? "",
-          })),
-        );
+        cachedRoutineKey = key;
+        cachedRoutineAt = Date.now();
+        setRoutines(() => results);
         setRoutinesLoading(false);
       });
     },

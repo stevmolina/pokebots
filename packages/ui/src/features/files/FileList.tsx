@@ -30,6 +30,7 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { createMemo, createSignal, createStore, For, Show } from "solid-js";
 import { fileBadge } from "../conversation/AttachmentCards";
 import { attachmentReferenceBadge, attachmentReferenceTone } from "../conversation/AttachmentReference";
+import { attachmentThumbnailUrl } from "../conversation/attachment-preview-url";
 import {
   FILE_SORTS,
   FILE_TYPE_FILTERS,
@@ -531,7 +532,7 @@ function FileVisual(props: { file: StoredFileRow }) {
       }
     >
       <span class="files-file-visual files-file-thumbnail" aria-hidden="true">
-        <img src={props.file.previewUrl ?? ""} alt="" />
+        <img src={attachmentThumbnailUrl(props.file) ?? ""} alt="" loading="lazy" decoding="async" />
       </span>
     </Show>
   );

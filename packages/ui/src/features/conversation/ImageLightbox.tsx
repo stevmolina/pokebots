@@ -818,8 +818,8 @@ export function ImageLightbox(props: {
                 {(entry, position) => {
                   const offset = () => slideOffset(position());
                   const stageSrc = createProgressiveImageUrl(
-                    () => attachmentThumbnailUrl(entry),
-                    () => entry.previewUrl,
+                    () => (offset() !== undefined ? attachmentThumbnailUrl(entry) : null),
+                    () => (offset() !== undefined ? entry.previewUrl : null),
                   );
                   return (
                     <Show when={offset() !== undefined}>
@@ -842,6 +842,7 @@ export function ImageLightbox(props: {
                             class={["image-lightbox-image", { "image-lightbox-image-pending": !loaded[entry.id] }]}
                             src={stageSrc() ?? ""}
                             alt={entry.name}
+                            decoding="async"
                             referrerpolicy="no-referrer"
                             draggable={false}
                             onLoad={(event) => {
@@ -906,6 +907,7 @@ export function ImageLightbox(props: {
                     <img
                       src={attachmentThumbnailUrl(entry) ?? ""}
                       alt=""
+                      loading="lazy"
                       decoding="async"
                       referrerpolicy="no-referrer"
                       draggable={false}

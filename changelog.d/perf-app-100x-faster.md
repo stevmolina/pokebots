@@ -1,0 +1,7 @@
+### Fixed
+
+- Stop the hidden WebRTC bridge window from background throttling, send `compact-rpc-v1` capability keys instead of repeating capability lists on each request, pipeline `auth-complete`, tighten bulk SCTP backpressure, offload background read routes to `rpc-bulk`, deduplicate concurrent remote reads, and use async compression on the host.
+- Stop offline-host retry storms on window focus by retrying only the active server and skipping speculative Signal sockets during retry backoff.
+- Fix unmemoized SolidJS 2.0 effects that re-fetched routines, storage usage, browser profiles, placements, tasks, queues, and waits on every activity update, and parallelize the five independent `agent:tasks:list` remote calls.
+- Fix the detached DOM leak in chat and list virtualizers (`@tanstack/virtual-core` `elementsCache`), fix the Dynamic Island `Map` leak, bound long-message and streaming caches, cap code-block syntax highlighting on huge blocks, lower avatar FPS to 30 and pause animations when unfocused, and deduplicate or throttle high-frequency Dynamic Island, Agent Dock, typing, and browser visibility IPCs.
+- Stop the image lightbox from pre-downloading every full-resolution image in a gallery on open, use `?preview=1` thumbnails and HTTP caching for local and remote attachments, skip temporary `.part` disk I/O for small in-memory WebRTC transfers, add an in-memory LRU cache to `RemotePictureCache`, and speed up `openbot.db` and `StorageUsageScanner` with SQLite cache/mmap PRAGMAs, grouped thread-size queries, and workspace tree caching.

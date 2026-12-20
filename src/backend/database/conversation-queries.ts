@@ -566,8 +566,8 @@ export class ConversationQueries {
       : "";
     const parameters = normalized ? [`%${escapeLike(normalized)}%`] : [];
     const rows = databaseRows(
-      this.#core.connection
-        .prepare(
+      this.#core
+        .statement(
           `SELECT thread.agent_id, message.message_id, attachment.created_at, attachment.metadata_json
            FROM projection_attachments attachment
            JOIN projection_threads thread ON thread.thread_id = ${threadId}

@@ -126,6 +126,7 @@ export function createMachinesStore(options: {
    */
   const eventLayouts = new Map<string, SidebarLayoutSnapshot>();
   const reloads = new Map<string, ReturnType<typeof setTimeout>>();
+  const readsReloads = new Map<string, ReturnType<typeof setTimeout>>();
   // A result belongs to the account and server that asked for it.
   createEffect(
     () => ({ account: options.accountId?.(), ids: options.servers().map((server) => server.id) }),
@@ -138,6 +139,8 @@ export function createMachinesStore(options: {
         eventLayouts.delete(id);
         clearTimeout(reloads.get(id));
         reloads.delete(id);
+        clearTimeout(readsReloads.get(id));
+        readsReloads.delete(id);
       }
       setEntries((draft) => {
         for (const id of removed) delete draft[id];
@@ -146,6 +149,8 @@ export function createMachinesStore(options: {
   );
   onCleanup(() => {
     for (const timer of reloads.values()) clearTimeout(timer);
+    for (const timer of readsReloads.values()) clearTimeout(timer);
+    readsReloads.clear();
   });
 
   let nextGeneration = 0;
@@ -222,6 +227,25 @@ export function createMachinesStore(options: {
     );
   }
 
+  function scheduleReadsReload(serverId: string): void {
+    if (readsReloads.has(serverId) || reloads.has(serverId)) return;
+    readsReloads.set(
+      serverId,
+      setTimeout(() => {
+        readsReloads.delete(serverId);
+        void serversPort()
+          .agent.listConversationReads(serverId)
+          .then((reads) => {
+            setEntries((draft) => {
+              const entry = draft[serverId];
+              if (entry?.status === "ready") entry.reads = reads;
+            });
+          })
+          .catch(() => undefined);
+      }, RELOAD_DELAY_MS),
+    );
+  }
+
   onSettled(() =>
     serversPort().agent.onScopedEvent(({ serverId, event }) => {
       if (event.type === "agents-changed") {
@@ -253,9 +277,9 @@ export function createMachinesStore(options: {
         });
         return;
       }
-      // A new message moves the agent up and can change its unread count.
+      // A new message can change its unread count; agents, hidden ids and sidebar layout arrive on their own push events.
       if ((event.type === "conversation" || event.type === "conversation-page") && enabled() && entries[serverId])
-        scheduleReload(serverId);
+        scheduleReadsReload(serverId);
     }),
   );
 

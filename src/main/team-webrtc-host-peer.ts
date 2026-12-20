@@ -2,7 +2,7 @@ import { createHash, randomBytes, verify } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { deflateRawSync } from "node:zlib";
+import { deflateRaw } from "node:zlib";
 import { BROWSER_SECRET_RESPONSE_PATH } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -214,6 +214,7 @@ export class TeamWebRtcHostPeer {
     | null;
   /** Encoded response frames, so a retry sends the same bytes and an oversized result is not kept. */
   readonly #responses = new Map<string, string>();
+  #responseCharacters = 0;
   readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
   readonly #events = new Map<number, string>();
   #eventCharacters = 0;
@@ -393,6 +394,7 @@ export class TeamWebRtcHostPeer {
     this.#events.clear();
     this.#eventCharacters = 0;
     this.#responses.clear();
+    this.#responseCharacters = 0;
     this.#nextEventSequence = 1;
     this.#eventsSentThrough = 0;
     this.#eventResetPending = false;
@@ -714,8 +716,19 @@ export class TeamWebRtcHostPeer {
           Effect.tap((response) =>
             Effect.sync(() => {
               if (this.#localSessionId === sessionId) {
+                const previous = this.#responses.get(request.requestId);
+                if (previous !== undefined) this.#responseCharacters -= previous.length;
                 this.#responses.set(request.requestId, response);
-                while (this.#responses.size > 1_000) deleteOldest(this.#responses);
+                this.#responseCharacters += response.length;
+                while (
+                  this.#responses.size > 1_000 ||
+                  (this.#responseCharacters > 8 * 1024 * 1024 && this.#responses.size > 1)
+                ) {
+                  const oldest = this.#responses.entries().next().value;
+                  if (!oldest) break;
+                  this.#responses.delete(oldest[0]);
+                  this.#responseCharacters -= oldest[1].length;
+                }
               }
             }),
           ),
@@ -763,7 +776,8 @@ export class TeamWebRtcHostPeer {
         });
       }
       const answer = yield* this.#dispatchHttpEffect(request.payload);
-      const compressed = request.payload.compressResponse === true ? compressedRpcResult(answer) : answer;
+      const compressed =
+        request.payload.compressResponse === true ? yield* Effect.promise(() => compressedRpcResult(answer)) : answer;
       const result = withRpcTimingHeaders(compressed, Math.max(0, performance.now() - startedAt));
       return yield* remoteDecode(() =>
         decodeTeamProtocolV2RpcFrame({ version: 2, type: "response", requestId: request.requestId, result }),
@@ -1469,7 +1483,7 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
  * base64url. A fresh data channel sends little in its first round trips, so the first reads of a far
  * client wait for every byte. A file result stays as it is.
  */
-function compressedRpcResult(result: TeamProtocolV2Json): TeamProtocolV2Json {
+async function compressedRpcResult(result: TeamProtocolV2Json): Promise<TeamProtocolV2Json> {
   if (!isDynamicRecord(result) || Object.keys(result).length !== 2 || !Object.hasOwn(result, "body")) return result;
   const status = result.status;
   if (typeof status !== "number") return result;
@@ -1482,7 +1496,13 @@ function compressedRpcResult(result: TeamProtocolV2Json): TeamProtocolV2Json {
   )
     return result;
   try {
-    return { status, body: null, deflated: deflateRawSync(Buffer.from(text)).toString("base64url") };
+    const buffer = await new Promise<Buffer>((resolve, reject) => {
+      deflateRaw(Buffer.from(text), { level: 3 }, (error, output) => {
+        if (error) reject(error);
+        else resolve(output);
+      });
+    });
+    return { status, body: null, deflated: buffer.toString("base64url") };
   } catch {
     return result;
   }
@@ -1512,11 +1532,6 @@ function encodeRpcResponse(response: TeamProtocolV2RpcFrame): string {
       },
     });
   }
-}
-
-function deleteOldest<Key, Value>(values: Map<Key, Value>): void {
-  const oldest = values.keys().next();
-  if (!oldest.done) values.delete(oldest.value);
 }
 
 function authenticationFrame(data: string): TeamProtocolV2AuthFrame | null {
