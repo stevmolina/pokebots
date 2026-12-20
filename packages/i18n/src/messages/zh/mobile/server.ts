@@ -1339,6 +1339,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "助手进行的浏览器控制",
   "mobile.server.update.reason.updateOperation": "另一个更新步骤",
   "mobile.server.update.reason.initialization": "Pokebots 启动过程",
+  "mobile.server.update.reason.backup": "数据备份",
   "mobile.server.update.reason.other": "其他工作",
   "mobile.server.update.actionFailed": "服务器操作失败。",
   "mobile.server.update.unavailable": "请连接该服务器以查看其 Pokebots 更新。",

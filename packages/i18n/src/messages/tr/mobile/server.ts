@@ -1442,6 +1442,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "bir ajan tarafından tarayıcı kontrolü",
   "mobile.server.update.reason.updateOperation": "başka bir güncelleme adımı",
   "mobile.server.update.reason.initialization": "Pokebots'un başlatılması",
+  "mobile.server.update.reason.backup": "verilerin yedeklenmesi",
   "mobile.server.update.reason.other": "diğer çalışmalar",
   "mobile.server.update.actionFailed": "Sunucu eylemi başarısız oldu.",
   "mobile.server.update.unavailable": "Pokebots güncellemelerini görmek için bu sunucuya bağlanın.",

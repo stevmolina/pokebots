@@ -1420,6 +1420,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "browserbesturing door een agent",
   "mobile.server.update.reason.updateOperation": "een andere updatestap",
   "mobile.server.update.reason.initialization": "het opstarten van Pokebots",
+  "mobile.server.update.reason.backup": "de back-up van de gegevens",
   "mobile.server.update.reason.other": "ander werk",
   "mobile.server.update.actionFailed": "De serveractie is mislukt.",
   "mobile.server.update.unavailable": "Maak verbinding met deze server om de Pokebots-updates te zien.",

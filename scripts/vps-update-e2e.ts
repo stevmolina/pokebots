@@ -781,6 +781,7 @@ async function main(): Promise<void> {
       announced: [...announced],
       message: prepService.getStatus().message,
       phase: prepService.getStatus().phase,
+      waitingFor: requested.snapshot().restart?.waitingFor.join() ?? null,
     };
     check(
       "while the host copies, the server serves and the app has not shut down",
@@ -791,7 +792,9 @@ async function main(): Promise<void> {
         whilePreparing.shutdowns === 0 &&
         !whilePreparing.announced.includes("restarting") &&
         whilePreparing.phase === "ready" &&
-        whilePreparing.message === "Preparing a backup copy for the update. The server keeps working.",
+        whilePreparing.message === "Preparing a backup copy for the update. The server keeps working." &&
+        // Clients show the copy as what the restart waits for.
+        whilePreparing.waitingFor === "backup",
       JSON.stringify(whilePreparing),
     );
     const prepared = await waitFor(

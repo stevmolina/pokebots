@@ -1489,6 +1489,7 @@ export const messages = {
   "mobile.server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "mobile.server.update.reason.updateOperation": "einen weiteren Update-Schritt",
   "mobile.server.update.reason.initialization": "den Start von Pokebots",
+  "mobile.server.update.reason.backup": "die Datensicherung",
   "mobile.server.update.reason.other": "andere Aufgaben",
   "mobile.server.update.actionFailed": "Die Serveraktion ist fehlgeschlagen.",
   "mobile.server.update.unavailable": "Verbinde dich mit diesem Server, um seine Pokebots-Updates zu sehen.",

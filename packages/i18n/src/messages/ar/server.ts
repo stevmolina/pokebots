@@ -814,6 +814,7 @@ export const messages = {
   "server.update.reason.browserControl": "تحكم وكيل في المتصفح",
   "server.update.reason.updateOperation": "خطوة تحديث أخرى",
   "server.update.reason.initialization": "بدء Pokebots",
+  "server.update.reason.backup": "النسخ الاحتياطي للبيانات",
   "server.update.reason.other": "عمل آخر",
   "server.restartNotice.waitingTitle": "يُعاد تشغيل {name} لتثبيت تحديث",
   "server.restartNotice.waitingVersionTitle": "يُعاد تشغيل {name} لتثبيت Pokebots {version}",
