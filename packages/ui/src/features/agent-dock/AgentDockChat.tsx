@@ -39,7 +39,6 @@ import type { AgentMessage, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
-import { chatBubbleColor } from "../conversation/BackdropBubbles";
 import { UsageLimitAskCard } from "../conversation/BackupModels";
 import { ComposerEditor } from "../conversation/ComposerEditor";
 import { ApprovalCard, BrowserTakeoverCard } from "../conversation/ConversationPrompts";
@@ -198,9 +197,8 @@ export function AgentDockChat(props: {
     return props.agents.find((agent) => agent.id === message.senderAgentId)?.name;
   };
   /**
-   * The chat color of an agent's bubble, as the main chat draws it: a message from another agent takes
-   * the color of that agent. An error keeps the plain bubble. The dock is not on the backdrop of the open
-   * chat, so no backdrop color replaces the agent's own.
+   * The chat color of an agent's bubble in the dock: a message from another agent takes the color of
+   * that agent. An error keeps the plain bubble.
    */
   const agentTint = (message: AgentMessage) => {
     if (message.author !== "agent" || message.kind === "error") return undefined;
@@ -210,7 +208,7 @@ export function AgentDockChat(props: {
       senderId === undefined || senderId === seated?.id
         ? seated
         : props.agents.find((candidate) => candidate.id === senderId);
-    return chatBubbleColor(null, { kind: "agent", agent });
+    return agent?.chatColor;
   };
   /* The requests that the chat answers. A card replaces the wait bar. */
   const approval = () => (props.answers ? (props.chat.approval ?? undefined) : undefined);

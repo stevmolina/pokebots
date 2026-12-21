@@ -143,6 +143,10 @@
   margin-inline: calc((var(--stack-row-glyph) - var(--openbot-icon-md)) / 2);
 }
 
+.composer-stack .composer-notice::before {
+  margin-inline: calc((var(--stack-row-glyph) - 8px) / 2);
+}
+
 /*
  * A notice is one row, as a waiting row is: the title, then the body on the same line, in the text
  * size of the input. A long body goes to more lines. The buttons are 24px, so a notice with a button

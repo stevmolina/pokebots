@@ -285,20 +285,7 @@
 
 /* A chat colour is solid, so a mix with the clear surface would make the bubble less clear than the
  * others. The window mixes the colour into the solid surface, then gives the result the same alpha as
- * the plain bubble of that kind. */
-:root[data-openbot-window-glass] .app-window .ui-bubble.message-bubble-member > .ui-bubble-content {
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--message-author-color, var(--openbot-accent)) 22%, var(--window-solid-surface-raised)) 40%,
-    transparent
-  );
-}
-
-:root[data-openbot-window-glass]
-  .app-window
-  .message-entry-agent
-  .ui-bubble-variant-muted.message-bubble-colored
-  > .ui-bubble-content,
+ * the plain bubble. Only the agent dock tints a bubble. */
 :root[data-openbot-window-glass]
   .app-window
   .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
@@ -308,39 +295,4 @@
     color-mix(in srgb, var(--message-chat-color) var(--message-bubble-tint-amount), var(--window-solid-surface)) 35%,
     transparent
   );
-}
-
-:root[data-openbot-window-glass]
-  .app-window
-  .message-entry-user
-  .ui-bubble.message-bubble-colored
-  > .ui-bubble-content {
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--message-chat-color) var(--message-bubble-tint-amount), var(--window-solid-surface-raised))
-      40%,
-    transparent
-  );
-}
-
-/* A solid bubble is the agent's color, so it stays opaque on the glass as it is on a solid window. Its
- * blocks lift from that color as on a solid window; a clear surface would show the glass through it. */
-:root[data-openbot-window-glass]
-  .app-window
-  .message-entry-user
-  .ui-bubble.message-bubble-colored.message-bubble-solid
-  > .ui-bubble-content {
-  --message-solid-surface: color-mix(
-    in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
-    var(--message-chat-color)
-  );
-  --openbot-bg-canvas: var(--message-solid-surface);
-  --openbot-bg-sidebar: var(--message-solid-surface);
-  --openbot-bg-surface: var(--message-solid-surface);
-  --openbot-bg-surface-raised: var(--message-solid-surface);
-  --openbot-bg-control: var(--message-solid-surface);
-  --openbot-bg-control-hover: var(--message-solid-surface);
-  --openbot-bg-control-active: var(--message-solid-surface);
-  background: var(--message-chat-color);
 }

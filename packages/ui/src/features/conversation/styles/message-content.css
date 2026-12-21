@@ -217,8 +217,7 @@
 }
 
 .message-markdown-table-frame {
-  border-radius: var(--openbot-radius-md);
-  box-shadow: 0 0 0 1px var(--openbot-data-table-ring);
+  border-radius: 0;
 }
 
 .message-markdown-table-scroll {
@@ -232,7 +231,7 @@
   width: 100%;
   min-width: calc(var(--message-markdown-table-columns) * 112px);
   border-collapse: collapse;
-  background: var(--openbot-bg-canvas);
+  background: transparent;
   color: var(--openbot-data-table-text);
 }
 
@@ -243,8 +242,8 @@
   }
 }
 
+/* No card: hairline rows, no column lines, and a small uppercase muted header. */
 .message-markdown-table :is(th, td) {
-  border-inline-end: 1px solid var(--openbot-data-table-border);
   border-bottom: 1px solid var(--openbot-data-table-border);
   padding: var(--openbot-space-2) var(--openbot-space-3);
   overflow-wrap: break-word;
@@ -253,13 +252,15 @@
 }
 
 .message-markdown-table th {
-  background: var(--openbot-bg-surface-raised);
-  color: var(--openbot-data-table-header-text);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.message-markdown-table :is(th, td):last-child {
-  border-inline-end: 0;
+.message-markdown-table :is(th, td):first-child {
+  padding-inline-start: 0;
 }
 
 .message-markdown-table tbody tr:last-child td {
@@ -336,10 +337,8 @@
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-bg-surface-raised);
   padding: 4px;
-  box-shadow:
-    0 14px 34px var(--openbot-shadow-popover-ambient),
-    0 3px 10px var(--openbot-shadow-popover-ambient),
-    inset 0 0 0 1px var(--openbot-shadow-ring);
+  /* A floating control has one light shadow. */
+  box-shadow: 0 4px 12px var(--openbot-shadow-popover-ambient);
   color: var(--openbot-text-primary);
   transition: width var(--openbot-duration-overlay) cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -777,25 +776,25 @@
   align-items: flex-end;
 }
 
+/* One soft block: a light fill, no border, and the header on the same fill as the code. */
 .message-code-block {
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--openbot-border);
+  border: 0;
   border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
+  background: var(--openbot-bg-control-hover);
 }
 
 .message-code-header {
-  min-height: 34px;
+  min-height: 30px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--openbot-space-2);
-  border-bottom: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-control);
-  padding-block: 4px;
-  padding-inline: 10px 6px;
+  background: transparent;
+  padding-block: 2px 0;
+  padding-inline: 12px 6px;
 }
 
 .message-code-heading {
@@ -818,12 +817,8 @@
 
 .message-code-language {
   flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-border);
-  padding: 1px 6px;
-  color: var(--openbot-text-readable);
+  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
   line-height: 16px;
 }
 
@@ -860,6 +855,20 @@
   width: 40px;
   height: 40px;
   content: "";
+}
+
+/* The copy button of a code block in a message shows when the pointer is on the block, or when a key
+   moves the focus into it. A touch screen has no hover, so there it always shows. A preview keeps its
+   own toolbar rules (code-preview.css). */
+@media (hover: hover) and (pointer: fine) {
+  .message-code-block:not(.message-preview *) > .message-code-header .message-code-copy {
+    opacity: 0;
+    transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  }
+
+  .message-code-block:not(.message-preview *):is(:hover, :focus-within) > .message-code-header .message-code-copy {
+    opacity: 1;
+  }
 }
 
 .message-code-copy-icons {
@@ -906,8 +915,8 @@
   max-height: 420px;
   overflow: auto;
   margin: 0;
-  background: var(--openbot-bg-sidebar);
-  padding-block: 8px 10px;
+  background: transparent;
+  padding-block: 4px 10px;
   color: var(--openbot-text-secondary);
   font-family: var(--openbot-font-mono);
   font-size: var(--openbot-text-sm);
@@ -939,12 +948,6 @@
   min-width: 100%;
   display: block;
   font: inherit;
-}
-
-/* A generated image or video reply has no bubble, and the sidebar colour is the chat canvas colour, so its
-   code would sit on the chat. It takes the surface of the block, as the text of a reply takes its bubble. */
-.message-entry-agent .ui-bubble-variant-ghost .message-code-scroll {
-  background: transparent;
 }
 
 .message-code-line {
@@ -1040,15 +1043,14 @@
   margin-top: var(--openbot-space-1);
 }
 
+/* No card: hairline rows, no column lines, and a small uppercase muted header. */
 .message-data-table {
   width: 100%;
   min-width: calc(var(--message-data-table-columns) * 112px);
   overflow: hidden;
-  border: 1px solid var(--openbot-data-table-outer-border);
-  border-radius: var(--openbot-radius-lg);
+  border: 0;
   border-spacing: 0;
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: 0 0 0 0.5px var(--openbot-data-table-ring);
+  background: transparent;
   font-size: var(--openbot-text-md);
 }
 
@@ -1061,10 +1063,6 @@
 .message-data-table thead {
   color: var(--openbot-data-table-header-text);
   font-weight: 500;
-}
-
-.message-data-table tbody {
-  background: var(--openbot-bg-canvas);
 }
 
 .message-data-table tbody tr:not(:last-child) td {
@@ -1087,12 +1085,14 @@
   border-bottom: 1px solid var(--openbot-data-table-border);
   padding-top: 7px;
   padding-bottom: 7px;
-  color: var(--openbot-data-table-header-text);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.message-data-table th:not(:last-child),
-.message-data-table td:not(:last-child) {
-  border-inline-end: 1px solid var(--openbot-data-table-border);
+.message-data-table :is(th, td):first-child {
+  padding-inline-start: 0;
 }
 
 /* Links and code can be one long token. Break them inside the column, so they do not make the
@@ -1428,15 +1428,6 @@
 [data-slot="bubble"][data-author="user"] .message-reply-context {
   border-inline-start-color: var(--openbot-border-strong);
   color: var(--openbot-text-readable);
-}
-
-/*
- * A solid bubble is the agent's color, light or dark in both themes. Its quote takes the text color
- * of the bubble, as its other text does, and not the theme color, which can be the bubble color.
- */
-.ui-bubble.message-bubble-solid .message-reply-context {
-  border-inline-start-color: var(--openbot-text-dim);
-  color: var(--openbot-text-secondary);
 }
 
 /* A quote that opens its original. The button lies over the whole quote, its start mark included. */

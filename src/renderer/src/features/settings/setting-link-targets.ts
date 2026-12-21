@@ -23,7 +23,8 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "appearance.interface-font": { tab: "appearance", row: "settings.interfaceFont.title" },
   "appearance.code-font": { tab: "appearance", row: "settings.codeFont.title" },
   "appearance.chat-color": { tab: "appearance", row: "settings.chatColor.title" },
-  "appearance.bubble-style": { tab: "appearance", row: "settings.bubbleStyle.title" },
+  // The "Your bubbles" setting has no control now. A link from an older chat opens the chat color.
+  "appearance.bubble-style": { tab: "appearance", row: "settings.chatColor.title" },
   "appearance.chat-background": { tab: "appearance", row: "settings.chatBackground.title" },
   "appearance.logo-color": { tab: "appearance", row: "settings.logoColor.title" },
   "notifications.desktop": { tab: "notifications", row: "settings.desktopNotifications.title" },

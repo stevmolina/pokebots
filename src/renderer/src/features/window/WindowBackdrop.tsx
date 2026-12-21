@@ -1,4 +1,3 @@
-import { type ChatBackdropBubbles, chatBackdropBubbles } from "@pokebots/contracts/chat-visual";
 import { ChatBackdrop } from "@pokebots/ui/features/conversation/ChatBackdrop";
 import { CustomBackdrop, type CustomBackdropSource } from "@pokebots/ui/features/conversation/CustomBackdrop";
 import { customBackdropId, isChatBackdropScene } from "@pokebots/ui/features/conversation/chat-backdrop";
@@ -8,7 +7,6 @@ import { hideChatBackgroundForBackdrop } from "../../chat-background";
 import { readCustomBackdrop, type CustomBackdrop as SavedBackdrop, useCustomBackdrops } from "../../custom-backdrops";
 import { setWindowGlass } from "../../window-glass";
 import { conversationPort, releaseFilePreviewPage } from "../conversation/conversation-port";
-import { setShownBackdropBubbles } from "./backdrop-bubbles";
 
 /** A picture as a data URL: the desktop page policy allows `data:` pictures, not `blob:`. */
 function dataUrl(backdrop: SavedBackdrop): Promise<string> {
@@ -29,9 +27,6 @@ function dataUrl(backdrop: SavedBackdrop): Promise<string> {
  * `pages` says how a page backdrop loads. The desktop policy stops scripts in `srcdoc`, so the
  * desktop keeps the page in main for the time it shows (`addPreviewPage`). The web client has no
  * main process and gives the HTML to the frame.
- *
- * A page can bring chat bubble colors (`chatBackdropBubbles`). The chat bubbles of the window take
- * them while that page shows (`backdrop-bubbles.tsx`).
  */
 export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
   const choice = useChatBackdrop();
@@ -50,7 +45,7 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
     if (id === null) return null;
     return `${id}\0${saved().find((backdrop) => backdrop.id === id)?.createdAt ?? ""}`;
   };
-  type ShownBackdrop = { source: CustomBackdropSource; name: string; bubbles: ChatBackdropBubbles | null };
+  type ShownBackdrop = { source: CustomBackdropSource; name: string };
   const [custom, setCustom] = createSignal<ShownBackdrop | null>(null);
 
   /**
@@ -94,15 +89,14 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
         const url = await dataUrl(backdrop);
         if (cancelled) return;
         shownVersion = loaded;
-        showCustom({ source: { kind: "image", url }, name: backdrop.name, bubbles: null });
+        showCustom({ source: { kind: "image", url }, name: backdrop.name });
         return;
       }
       const html = await backdrop.blob.text();
       if (cancelled) return;
-      const bubbles = chatBackdropBubbles(html);
       if (props.pages === "srcdoc") {
         shownVersion = loaded;
-        showCustom({ source: { kind: "page", html }, name: backdrop.name, bubbles });
+        showCustom({ source: { kind: "page", html }, name: backdrop.name });
         return;
       }
       const src = await conversationPort().agent.addPreviewPage(html);
@@ -112,7 +106,7 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
       }
       shownVersion = src === null ? null : loaded;
       if (src === null) showCustom(null);
-      else showCustom({ source: { kind: "page", src }, name: backdrop.name, bubbles }, src);
+      else showCustom({ source: { kind: "page", src }, name: backdrop.name }, src);
     };
     show().catch(() => {
       if (cancelled) return;
@@ -134,13 +128,6 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
         setWindowGlass("backdrop", false);
         hideChatBackgroundForBackdrop(false);
       };
-    },
-  );
-  createEffect(
-    () => (scene() === null ? (custom()?.bubbles ?? null) : null),
-    (bubbles) => {
-      setShownBackdropBubbles(bubbles);
-      return () => setShownBackdropBubbles(null);
     },
   );
   return (

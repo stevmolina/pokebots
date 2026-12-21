@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
-import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
+import { Brain, ChevronRight } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ActivityShine } from "./ActivityShine";
@@ -182,21 +182,10 @@ function FailedStep(props: { text: string; error: string | undefined; newest: bo
   );
 }
 
+/** Only a memory step has an icon: it tells a memory change from the plain work steps. */
 function StepIcon(props: { step: AgentStep }) {
-  // A Second Brain or Rooms chip has its own icon.
-  const kind = () =>
-    props.step.kind === "progress" && !props.step.error && integrationStep(props.step.text) ? null : props.step.kind;
-  return (
-    <>
-      {kind() === null ? null : kind() === "thinking" ? (
-        <Sparkles class="agent-step-icon" aria-hidden="true" />
-      ) : kind() === "progress" ? (
-        <Puzzle class="agent-step-icon" aria-hidden="true" />
-      ) : (
-        <Brain class="agent-step-icon" aria-hidden="true" />
-      )}
-    </>
-  );
+  const memory = () => props.step.kind === "memory" || props.step.kind === "memory-summary";
+  return <>{memory() ? <Brain class="agent-step-icon" aria-hidden="true" /> : null}</>;
 }
 
 /** The one-line summary of a finished turn's steps: "9 steps · Memory: 2 saved and 1 forgotten". */
