@@ -18,6 +18,7 @@ export interface MobileAgentActivity {
    * such as the work of a channel, is not the work of its chat.
    */
   threadId?: string;
+  activity?: string | undefined;
   phase: "working" | "responding" | "waiting";
   /** What the agent does now. While it waits, the question or the command that it waits on. */
   detail: string | null;
@@ -65,6 +66,7 @@ function sameActivity(left: MobileAgentActivity | undefined, right: MobileAgentA
     left.threadId === right.threadId &&
     left.phase === right.phase &&
     left.detail === right.detail &&
+    left.activity === right.activity &&
     left.reason === right.reason
   );
 }
@@ -152,6 +154,12 @@ export function reduceAgentActivity(
     return withActivity(current, event.agentId, {
       turnId: event.turnId,
       threadId: event.threadId,
+      activity:
+        event.type === "turn-progress" &&
+        previous?.turnId === event.turnId &&
+        (!previous.threadId || previous.threadId === event.threadId)
+          ? event.activity
+          : undefined,
       phase: event.type === "conversation-delta" ? "responding" : "working",
       detail:
         event.type === "turn-progress" ? event.detail : previous?.turnId === event.turnId ? previous.detail : null,
@@ -183,6 +191,7 @@ export function reduceAgentActivity(
       ...(threadId ? { threadId } : {}),
       phase: responding ? "responding" : (kept?.phase ?? "working"),
       detail: kept?.detail ?? null,
+      activity: !responding && kept?.threadId === threadId ? kept?.activity : undefined,
       ...(!responding && kept?.reason ? { reason: kept.reason } : {}),
     });
   }

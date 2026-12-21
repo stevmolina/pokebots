@@ -1,76 +1,41 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
-import type { AppFormat, MobileTranslate } from "@pokebots/i18n/mobile";
-import { SETTLED_PAGE_SIZE, settledSection } from "@pokebots/team-client/chat-state";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useNavigationState, useRoute } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCSSVariable } from "uniwind";
+import { ChatSettingsRow, chatTitle } from "@/features/chat/components/agent-sessions-section";
+import {
+  ChatListHeader,
+  type ChatListItem,
+  ChatListNextPage,
+  ChatListSearch,
+  useChatListItems,
+} from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { setMainSession } from "@/features/chat/model/main-session";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import { chatDays, type TaskChat, taskChats, workingChats } from "@/features/workspace/model/chats";
+import { type AgentChat, type TaskChat, taskChats } from "@/features/workspace/model/chats";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { LargeTitleScrollView } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
-import { isAndroid } from "@/shared/lib/platform";
+import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
 /** The first rows that the list renders: more than a phone screen holds. */
 const INITIAL_ROWS = 16;
 
-/** One row of the virtualized list: a section title, a thread, or the next page of the settled threads. */
-type ThreadListItem =
-  | { kind: "header"; key: string; title: string; count: number; settledOpen?: boolean }
-  | { kind: "task"; key: string; chat: TaskChat }
-  | { kind: "more"; key: string; count: number };
-
-const itemKey = (item: ThreadListItem) => item.key;
-
-/** Working, then the other threads by day, then Settled, as one flat list. Each thread is in it once. */
-function listItems(
-  chats: readonly TaskChat[],
-  settledPages: number,
-  { t, format }: { t: MobileTranslate; format: AppFormat },
-): ThreadListItem[] {
-  const items: ThreadListItem[] = [];
-  const add = (key: string, title: string, shown: readonly TaskChat[], count = shown.length, open?: boolean) => {
-    if (count === 0) return;
-    items.push({ kind: "header", key, title, count, ...(open === undefined ? null : { settledOpen: open }) });
-    for (const chat of shown) items.push({ kind: "task", key: chat.key, chat });
-  };
-  const working = taskChats(workingChats(chats));
-  const inWorking = new Set(working.map((chat) => chat.key));
-  add("section:working", t("mobile.server.threads.section.working"), working);
-  const rest = chats.filter((chat) => !inWorking.has(chat.key));
-  for (const day of chatDays(rest, Date.now())) {
-    const title =
-      day.name === "today"
-        ? t("mobile.server.routines.today")
-        : day.name === "yesterday"
-          ? t("mobile.workspace.preview.yesterday")
-          : format.date(new Date(day.day), { weekday: "short", month: "short", day: "numeric" });
-    add(`day:${day.day}`, title, day.chats);
-  }
-  const count = settledSection(rest, Number.POSITIVE_INFINITY).length;
-  const settled = settledPages > 0 ? settledSection(rest, settledPages) : [];
-  add("section:settled", t("mobile.agent.list.settled.title"), settled, count, settledPages > 0);
-  if (settledPages > 0 && count > settled.length)
-    items.push({ kind: "more", key: "more", count: Math.min(count - settled.length, SETTLED_PAGE_SIZE) });
-  return items;
-}
+const itemKey = (item: ChatListItem<AgentChat>) => item.key;
 
 /**
  * The threads of all agents of one server, or of one agent. An old link that names a server and no
@@ -178,11 +143,11 @@ function ThreadList({
   retry,
   draft,
 }: ThreadListProps) {
-  const { t, format } = useText();
-  // The pages of the Settled section: 0 while it is closed.
-  const [settledPages, setSettledPages] = useState(0);
+  const { t } = useText();
+  const [search, setSearch] = useState("");
   const insets = useSafeAreaInsets();
   const chats = useAgentChats(agents);
+  const sideChats = useMemo(() => new Map(taskChats(chats).map((chat) => [chat.key, chat])), [chats]);
   // A task has no server id, and the same task id can exist on two servers.
   const serverOf = useCallback(
     (task: AgentTask) => chats.find((chat) => chat.task === task)?.agent.serverId ?? "",
@@ -203,7 +168,9 @@ function ThreadList({
       below?.name === "chat/[agentId]" &&
       params !== undefined &&
       "agentId" in params &&
-      params.agentId === singleAgentId
+      params.agentId === singleAgentId &&
+      "serverId" in params &&
+      params.serverId === draft?.serverId
     );
   });
   const show = singleAgentId && overAgentChat ? router.replace : router.push;
@@ -226,52 +193,59 @@ function ThreadList({
   const openTask = useCallback((task: AgentTask) => latest.current.open(task), []);
   const runAction = useCallback((task: AgentTask, id: string) => latest.current.run(task, id), []);
 
-  const items = useMemo(
-    () => (note ? [] : listItems(taskChats(chats), settledPages, { t, format })),
-    [note, chats, settledPages, t, format],
-  );
+  const openOwnChat = (chat: AgentChat) => {
+    const { serverId, id: agentId } = chat.agent;
+    setMainSession(serverId, agentId, null);
+    if (overAgentChat) router.back();
+    else router.push({ pathname: "/chat/[agentId]", params: { agentId, serverId, mainChat: "1" } });
+  };
+  const items = useChatListItems(chats, search, (chat) =>
+    [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
+  "list");
 
-  const renderItem = ({ item }: { item: ThreadListItem }) =>
-    item.kind === "header" ? (
-      <SectionHeader
-        title={item.title}
-        count={item.count}
-        open={item.settledOpen}
-        onToggle={() => setSettledPages((pages) => (pages > 0 ? 0 : 1))}
-      />
-    ) : item.kind === "task" ? (
-      <TaskListRow
+  const renderSideChat = (chat: TaskChat) => (
+    <TaskListRow
+      chat={chat}
+      agent={singleAgentId ? undefined : chat.agent}
+      serverName={serverName(chat.agent.serverId)}
+      onPress={openTask}
+      menu={{ actions: actions.menu(chat.task, chat.state), onAction: runAction }}
+      slotWidth={listWidth}
+    />
+  );
+  const renderItem = ({ item }: { item: ChatListItem<AgentChat> }) => {
+    if (item.kind === "header") return <ChatListHeader group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
+    if (item.kind === "page") return <ChatListNextPage count={item.count} onPress={item.onPress} />;
+    const sideChat = sideChats.get(item.chat.key);
+    if (sideChat) return renderSideChat(sideChat);
+    return (
+      <ChatSettingsRow
         chat={item.chat}
-        agent={singleAgentId ? undefined : item.chat.agent}
+        onOpen={() => openOwnChat(item.chat)}
+        showAgent={!singleAgentId}
         serverName={serverName(item.chat.agent.serverId)}
-        onPress={openTask}
-        menu={{ actions: actions.menu(item.chat.task, item.chat.state), onAction: runAction }}
-        slotWidth={listWidth}
       />
-    ) : (
-      <Pressable
-        accessibilityRole="button"
-        className="self-start px-5 py-2"
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        onPress={() => {
-          void haptics.selection();
-          setSettledPages((pages) => pages + 1);
-        }}
-      >
-        <Typography.Paragraph className="font-medium text-accent-text" style={typeScale.preview}>
-          {t("mobile.agent.list.settled.more", { count: item.count })}
-        </Typography.Paragraph>
-      </Pressable>
     );
+  };
 
   return (
     <>
+      {isIOS && chats.length > 0 && !note ? (
+        <Stack.SearchBar
+          placeholder={t("common.chatActivity.search")}
+          autoCapitalize="none"
+          hideWhenScrolling={false}
+          hideNavigationBar={false}
+          onChangeText={(event) => setSearch(event.nativeEvent.text)}
+          onCancelButtonPress={() => setSearch("")}
+        />
+      ) : null}
       {isAndroid ? (
         <AndroidHeaderButton
           placement="right"
           glass
           icon={Plus}
-          accessibilityLabel={t("mobile.server.threads.new")}
+          accessibilityLabel={t("common.chatActivity.newChat")}
           hidden={!canStart}
           onPress={newTask}
         />
@@ -279,7 +253,7 @@ function ThreadList({
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
             icon="plus"
-            accessibilityLabel={t("mobile.server.threads.new")}
+            accessibilityLabel={t("common.chatActivity.newChat")}
             hidden={!canStart}
             onPress={newTask}
           />
@@ -296,7 +270,7 @@ function ThreadList({
             // crash with "The specified child already has a parent". iOS does not clip by default.
             removeClippedSubviews={false}
             onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
-            data={items}
+            data={note ? [] : items}
             keyExtractor={itemKey}
             renderItem={renderItem}
             initialNumToRender={INITIAL_ROWS}
@@ -304,6 +278,12 @@ function ThreadList({
               <>
                 {largeTitle}
                 <View className="pt-1">
+                  {!isIOS && !note && chats.length > 0 ? (
+                    // The Android large title header cannot display the native search bar.
+                    <View className="px-4 pb-2">
+                      <ChatListSearch value={search} onChange={setSearch} />
+                    </View>
+                  ) : null}
                   {note ? <EmptyNote text={note} /> : null}
                   {retry ? (
                     <Pressable accessibilityRole="button" className="px-5 py-2" onPress={retry}>
@@ -317,7 +297,11 @@ function ThreadList({
                   ) : null}
                   {!note && items.length === 0 && !retry ? (
                     <EmptyNote
-                      text={t(canStart ? "mobile.server.threads.emptyStart" : "mobile.server.threads.emptyList")}
+                      text={
+                        search.trim()
+                          ? t("mobile.search.emptyTitle")
+                          : t(canStart ? "mobile.server.threads.emptyStart" : "mobile.server.threads.emptyList")
+                      }
                     />
                   ) : null}
                 </View>
@@ -336,44 +320,5 @@ function EmptyNote({ text }: { text: string }) {
     <Typography.Paragraph className="px-5 py-4 text-muted" style={typeScale.preview}>
       {text}
     </Typography.Paragraph>
-  );
-}
-
-/** The title of a section. A tap on "Settled" opens or closes it. */
-function SectionHeader({
-  title,
-  count,
-  open,
-  onToggle,
-}: {
-  title: string;
-  count: number;
-  /** Unset for a section that does not close. */
-  open: boolean | undefined;
-  onToggle: () => void;
-}) {
-  const { format } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const Chevron = open ? ChevronDown : ChevronRight;
-  return (
-    <Pressable
-      disabled={open === undefined}
-      accessibilityRole={open === undefined ? "header" : "button"}
-      accessibilityState={open === undefined ? undefined : { expanded: open }}
-      className="flex-row items-center gap-1.5 px-5 pt-3.5 pb-1.5"
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-      onPress={() => {
-        void haptics.selection();
-        onToggle();
-      }}
-    >
-      <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {title}
-      </Typography.Paragraph>
-      <Typography.Paragraph className="text-muted opacity-60" style={typeScale.caption}>
-        {format.number(count)}
-      </Typography.Paragraph>
-      {open === undefined ? null : <Chevron size={14} color={muted} />}
-    </Pressable>
   );
 }

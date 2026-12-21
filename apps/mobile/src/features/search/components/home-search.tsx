@@ -1271,7 +1271,7 @@ function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }
   if (shown.length === 0) return null;
   return (
     <View>
-      <SearchCaption label={t(needle ? "mobile.app.route.threads" : "mobile.server.threads.section.needsYou")} />
+      <SearchCaption label={t(needle ? "mobile.app.route.threads" : "common.chatActivity.needsYou")} />
       {shown.map((chat) => {
         const { serverId } = chat.agent;
         return (

@@ -10,6 +10,7 @@ import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
+import { ChatActivityMark } from "./chat-activity-mark";
 import { useRevealChatListEnd } from "./chat-list-end";
 
 /**
@@ -57,6 +58,7 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({ agent }: { agen
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        accessibilityValue={open ? undefined : { text: status(first) }}
         accessibilityLabel={t("mobile.chat.sessionsTray.label", { count: active.length })}
         onPress={() => {
           void haptics.selection();
@@ -77,29 +79,30 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({ agent }: { agen
         </Typography>
         {!open ? (
           <Typography numberOfLines={1} style={[type.quietLine, { color: colors.quietLine, flex: 1 }]}>
-            {`${first.task.title} · ${status(first)}`}
+            {first.task.title}
           </Typography>
         ) : null}
+        {!open ? <ChatActivityMark chat={first} /> : null}
       </Pressable>
       {open
         ? active.map((chat) => (
             <Pressable
               key={chat.key}
               accessibilityRole="button"
+              accessibilityLabel={t("mobile.chat.threads.open", { title: chat.task.title, status: status(chat) })}
               onPress={() => openTask(chat.id)}
               style={({ pressed }) => ({
                 minHeight: 36,
-                justifyContent: "center",
+                flexDirection: "row",
+                alignItems: "center",
                 paddingLeft: 15,
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <Typography numberOfLines={1} style={[type.quietLine, { color: colors.title }]}>
+              <Typography numberOfLines={1} style={[type.quietLine, { color: colors.title, flex: 1 }]}>
                 {chat.task.title}
               </Typography>
-              <Typography numberOfLines={1} style={[type.rowDetail, { color: colors.quietLine }]}>
-                {status(chat)}
-              </Typography>
+              <ChatActivityMark chat={chat} />
             </Pressable>
           ))
         : null}

@@ -29,7 +29,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import type { AgentChat } from "@/features/workspace/model/chats";
 import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
-import { SETTLED_OPEN } from "@/features/workspace/model/sidebar-layout";
+import { MOBILE_ACTIVITY_LABELS, SETTLED_OPEN } from "@/features/workspace/model/sidebar-layout";
 import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
@@ -209,20 +209,17 @@ export function AllMachinesList({
       renderItem={({ item }) => {
         if (item.kind === "chats") {
           const row = item.item;
-          if (row.kind === "chat")
-            return (
-              <ChatRow chat={row.chat} now={row.chat.state === "working" ? now : undefined} onOpen={openServerOfChat} />
-            );
+          if (row.kind === "chat") return <ChatRow chat={row.chat} onOpen={openServerOfChat} />;
           if (row.kind === "settledMore")
             return <ShowMoreSettled count={row.count} onPress={() => setSettledPages((pages) => pages + 1)} />;
           return (
             <CalmGroupLabel
-              title={t(row.kind === "working" ? "mobile.agent.list.working.title" : "mobile.agent.list.settled.title")}
+              title={t(row.kind === "activity" ? MOBILE_ACTIVITY_LABELS[row.id] : "mobile.agent.list.settled.title")}
               count={row.count}
               collapsed={row.collapsed}
               onToggle={() => {
                 if (row.kind === "settled") setSettledPages(1);
-                toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : "working");
+                toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : row.id);
               }}
             />
           );

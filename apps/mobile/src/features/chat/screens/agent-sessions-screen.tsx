@@ -1,8 +1,7 @@
-import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { providerDisplayName } from "@pokebots/contracts/ipc";
 import * as Clipboard from "expo-clipboard";
-import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
@@ -12,6 +11,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
+import { ChatListSearch } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -22,6 +22,7 @@ import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
+import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 
 /** The route names in the app stack, such as `app/(app)/task/[taskId].tsx`. */
@@ -29,7 +30,7 @@ const TASK_ROUTE = "task/[taskId]";
 const PINS_ROUTE = "pinned-messages";
 
 /**
- * The chats of an agent by day, from its name in the chat header. A tap opens a session and makes it the
+ * The chats of an agent, from its name in the chat header. A tap opens a session and makes it the
  * main session, which the agent shows when it opens. "New session" starts one, and it becomes the main
  * session with its first message.
  */
@@ -49,6 +50,8 @@ export function AgentSessionsScreen() {
   // The agent's model is on top and the pinned messages are under the sessions.
   const pinsEnabled = useMessagePinsEnabled(serverId);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [search, setSearch] = useState("");
+  const searching = Boolean(search.trim());
 
   const copySessionLink = () => {
     void haptics.notification("success");
@@ -72,7 +75,7 @@ export function AgentSessionsScreen() {
     }
     if (id === MAIN_THREAD_ID) {
       // The agent's chat is under the thread, or a notification opened the thread with no chat under it.
-      router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId } });
+      router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId, serverId, mainChat: "1" } });
       return;
     }
     const stack = sheetStack?.getState();
@@ -93,8 +96,19 @@ export function AgentSessionsScreen() {
 
   return (
     <View className="flex-1">
+      {isIOS && agent ? (
+        <Stack.SearchBar
+          placeholder={t("common.chatActivity.search")}
+          autoCapitalize="none"
+          hideWhenScrolling={false}
+          hideNavigationBar={false}
+          onChangeText={(event) => setSearch(event.nativeEvent.text)}
+          onCancelButtonPress={() => setSearch("")}
+        />
+      ) : null}
       <SettingsContent>
-        {agent?.provider && !agent.foreignProvider ? (
+        {!isIOS && agent ? <ChatListSearch value={search} onChange={setSearch} /> : null}
+        {!searching && agent?.provider && !agent.foreignProvider ? (
           <SettingsSection>
             <SettingsRow
               leading={<ProviderMark provider={agent.provider} size={22} />}
@@ -113,12 +127,12 @@ export function AgentSessionsScreen() {
           <AgentChatSwitcher
             agent={agent}
             activeId={current}
-            color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
+            search={search}
             onOpen={open}
             onNew={() => open(DRAFT_THREAD_ID)}
           />
         ) : null}
-        {pinsEnabled ? (
+        {!searching && pinsEnabled ? (
           <SettingsSection>
             <SettingsRow
               leading={<RowIcon icon={Pin} />}
@@ -131,7 +145,7 @@ export function AgentSessionsScreen() {
             </SettingsRow>
           </SettingsSection>
         ) : null}
-        {agent ? (
+        {!searching && agent ? (
           <SettingsSection>
             <SettingsRow leading={<RowIcon icon={copiedLink ? Check : Link2} />} onPress={copySessionLink}>
               <Typography.Paragraph>

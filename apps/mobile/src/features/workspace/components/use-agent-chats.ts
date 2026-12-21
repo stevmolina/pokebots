@@ -22,7 +22,7 @@ const NO_TASKS: readonly AgentTask[] = [];
 type LiveChats = Record<
   string,
   {
-    own: Record<string, [working: boolean, wait: MobileAgentWaitReason | null]>;
+    own: Record<string, [working: boolean, wait: MobileAgentWaitReason | null, activity: string | null]>;
     threads: Record<string, MobileAgentWaitReason>;
   }
 >;
@@ -49,7 +49,11 @@ function useLiveChats(): LiveChats {
         const activity = activities[agentId];
         if (!activity) continue;
         const waiting = activity.phase === "waiting";
-        own[agentId] = [!waiting, waiting ? (activity.reason ?? "question") : null];
+        own[agentId] = [
+          !waiting,
+          waiting ? (activity.reason ?? "question") : null,
+          activity.phase === "working" ? (activity.activity ?? null) : null,
+        ];
       }
       const ranked = new Map<string, MobileAgentWaitReason>();
       for (const wait of threadWaitsByServer[serverId] ?? []) {
@@ -134,7 +138,7 @@ export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
       tasks: (agent) => byAgent.get(snoozeKey(agent.serverId, agent.id)) ?? NO_TASKS,
       activity: (agent) => {
         const own = live[agent.serverId]?.own[agent.id];
-        return own && { working: own[0], wait: own[1] ?? undefined };
+        return own && { working: own[0], wait: own[1] ?? undefined, activity: own[2] ?? undefined };
       },
       taskWait: (agent, task) => live[agent.serverId]?.threads[`${agent.id}\n${task.threadId}`],
       unread: (agent, chatId) =>

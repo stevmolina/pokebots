@@ -1,4 +1,3 @@
-import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { createEntityShareUrl } from "@pokebots/contracts/entity-links";
 import { canAdministerServer, providerDisplayName } from "@pokebots/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +20,7 @@ import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { AgentSessionsSection } from "@/features/chat/components/agent-sessions-section";
+import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setMainSession, useMainSession } from "@/features/chat/model/main-session";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -51,20 +50,8 @@ type ProfilePage =
 /** The route names in the app stack: `app/(app)/task/[taskId].tsx` and `app/(app)/server-tasks.tsx`. */
 const TASK_ROUTE = "task/[taskId]";
 const TASKS_ROUTE = "server-tasks";
-/** The sessions that the profile shows before "All N sessions", as the desktop panel does. */
-const SESSIONS_SHOWN = 5;
+type ProfileTab = "chats" | "routines" | "library" | "settings";
 
-/** The three tabs of the profile, as the desktop details pane. */
-type ProfileTab = "activity" | "library" | "settings";
-
-/**
- * The agent's profile in the new design: the face, the name, and one quiet line with the model and
- * the computer, then three tabs, as the desktop details pane after its minimalist change. Activity
- * has the newest sessions (a tap opens one and makes it the main session) and the routines in a
- * quiet footer row. Library has the files and the skills. Settings has the profile edit and the
- * notifications. More in the bar copies the agent's link and ID and, for an owner or admin, deletes
- * the agent.
- */
 export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   const { t, format } = useText();
   const workspace = useMobileWorkspace();
@@ -77,7 +64,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   );
   const manageSkills = useMobileWorkspaceSelector((current) => current.canManageAgentSkills(serverId));
   const { deleting, ask } = useAgentDelete(agent);
-  const [tab, setTab] = useState<ProfileTab>("activity");
+  const [tab, setTab] = useState<ProfileTab>("chats");
   // The stack that presents this sheet. The sheet has its own stack inside.
   const sheetStack = useNavigation().getParent();
   // While the server reconnects after a reload, its capabilities are not known yet. A task list that
@@ -124,7 +111,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     void haptics.selection();
     if (id === MAIN_THREAD_ID) {
       setMainSession(serverId, agent.id, null);
-      router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: agent.id } });
+      router.dismissTo({ pathname: "/chat/[agentId]", params: { agentId: agent.id, serverId, mainChat: "1" } });
       return;
     }
     if (id !== DRAFT_THREAD_ID) setMainSession(serverId, agent.id, id);
@@ -219,7 +206,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
           seed={agent.avatarSeed}
           hue={agent.avatarHue}
           color={agent.avatarColor}
-          size={112}
+          size={64}
         />
         <Typography.Heading type="h3" align="center" numberOfLines={1}>
           {agent.name}
@@ -279,8 +266,10 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         ) : null}
       </View>
       <UsageSegments
+        compact
         options={[
-          { value: "activity", label: t("mobile.agent.profile.tab.activity") },
+          { value: "chats", label: t("mobile.chat.sessions.title") },
+          { value: "routines", label: t("mobile.agent.info.routines.title") },
           { value: "library", label: t("mobile.agent.profile.library") },
           { value: "settings", label: t("mobile.agent.profile.tab.settings") },
         ]}
@@ -288,23 +277,24 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         accessibilityLabel={t("mobile.agent.profile.tab.label")}
         onChange={setTab}
       />
-      {tab === "activity" && tasksSupported ? (
-        <AgentSessionsSection
+      {tab === "chats" ? (
+        <AgentChatSwitcher
           agent={agent}
           activeId={mainId}
-          color={avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor)}
-          limit={SESSIONS_SHOWN}
-          title={t("mobile.chat.sessions.title")}
           onOpen={openSession}
-          onNew={() => openSession(DRAFT_THREAD_ID)}
-          onAll={() => {
-            void haptics.impact("soft");
-            sheetStack?.dispatch(StackActions.replace(TASKS_ROUTE, { serverId, agentId: agent.id }));
-          }}
+          onNew={available && hostHasTasks ? () => openSession(DRAFT_THREAD_ID) : undefined}
+          onAll={
+            tasksSupported
+              ? () => {
+                  void haptics.impact("soft");
+                  sheetStack?.dispatch(StackActions.replace(TASKS_ROUTE, { serverId, agentId: agent.id }));
+                }
+              : undefined
+          }
         />
       ) : null}
-      {tab === "activity" ? (
-        // The quiet routines footer: one hairline, then the row with its active count.
+      {tab === "routines" ? (
+        // Keep the native routines page and its edit actions in this sheet.
         <View>
           <View className="h-px bg-grouped-border" />
           <Pressable

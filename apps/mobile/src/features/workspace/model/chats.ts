@@ -1,9 +1,11 @@
 import { type AgentTask, THREAD_SETTLEMENT_MAIN_THREAD_ID } from "@pokebots/contracts/ipc";
 import {
+  type ChatActivity,
   type ChatPhase,
   type ChatSectionItem,
   type ChatSettledBy,
   type ChatState,
+  chatActivity,
   chatState,
   taskChatPhase,
   workingSection,
@@ -19,6 +21,7 @@ export interface AgentChat extends ChatSectionItem {
   /** Null for the agent's own chat. */
   task: AgentTask | null;
   state: ChatState;
+  activity?: ChatActivity | undefined;
   /** What the chat waits on from the user. */
   wait: MobileAgentWaitReason | undefined;
   /** The end of the snooze of the agent's own chat, while it lasts. */
@@ -41,7 +44,9 @@ export interface ChatFacts {
   live: (serverId: string) => boolean;
   tasks: (agent: MobileAgent) => readonly AgentTask[];
   /** The agent's own chat runs a turn or waits for the user. */
-  activity: (agent: MobileAgent) => { working: boolean; wait: MobileAgentWaitReason | undefined } | undefined;
+  activity: (
+    agent: MobileAgent,
+  ) => { working: boolean; activity?: string | undefined; wait: MobileAgentWaitReason | undefined } | undefined;
   taskWait: (agent: MobileAgent, task: AgentTask) => MobileAgentWaitReason | undefined;
   unread: (agent: MobileAgent, chatId: string) => boolean;
   /** `changedAt` is the last change of the chat: a settle of this phone that is older than it no longer counts. */
@@ -71,6 +76,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
     phase: ChatPhase,
     wait: MobileAgentWaitReason | undefined,
     changedAt: number,
+    activity?: string,
   ) => {
     const id = task?.id ?? THREAD_SETTLEMENT_MAIN_THREAD_ID;
     const input = {
@@ -88,6 +94,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
       wait,
       changedAt,
       state: chatState(input),
+      activity: phase === "working" ? chatActivity(activity) : undefined,
       snoozedUntil: task ? undefined : facts.snoozedUntil(agent),
       live: facts.live(agent.serverId),
     });
@@ -95,13 +102,27 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
   for (const agent of agents) {
     const live = facts.live(agent.serverId);
     const own = live ? facts.activity(agent) : undefined;
-    add(agent, null, own?.wait ? "waiting" : own?.working ? "working" : "idle", own?.wait, time(agent.updatedAt));
+    add(
+      agent,
+      null,
+      own?.wait ? "waiting" : own?.working ? "working" : "idle",
+      own?.wait,
+      time(agent.updatedAt),
+      own?.activity,
+    );
     for (const task of facts.tasks(agent)) {
       const wait = live ? facts.taskWait(agent, task) : undefined;
       // A worker that waits for the user shows, so that the wait does not go unseen.
       if (task.worker && wait === undefined) continue;
       const phase = taskChatPhase(live ? task : restingTask(task), { waiting: wait !== undefined });
-      add(agent, task, phase, wait, time(task.closedAt ?? task.updatedAt));
+      add(
+        agent,
+        task,
+        phase,
+        wait,
+        time(task.closedAt ?? task.updatedAt),
+        live && task.state === "running" && task.activeTurnId ? task.activity : undefined,
+      );
     }
   }
   return chats;
@@ -122,34 +143,4 @@ export function settleAction(chat: Pick<AgentChat, "phase" | "state" | "live">):
   if (!chat.live) return null;
   if (chat.state === "settled") return "restore";
   return chat.phase === "waiting" || chat.phase === "working" ? null : "settle";
-}
-
-const dayStart = (at: number) => {
-  const date = new Date(at);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-};
-
-export interface ChatDay<T> {
-  /** The first moment of the local day. */
-  day: number;
-  /** `today` and `yesterday` have their own names. */
-  name: "today" | "yesterday" | "date";
-  chats: T[];
-}
-
-/** The chats that are not settled, by the local day of their last change, the newest first. */
-export function chatDays<T extends AgentChat>(chats: readonly T[], now: number): ChatDay<T>[] {
-  const today = dayStart(now);
-  const yesterday = dayStart(today - 1);
-  const days: ChatDay<T>[] = [];
-  const open = chats
-    .filter((chat) => chat.state !== "settled")
-    .sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
-  for (const chat of open) {
-    const day = dayStart(chat.changedAt);
-    const last = days.at(-1);
-    if (last?.day === day) last.chats.push(chat);
-    else days.push({ day, name: day >= today ? "today" : day === yesterday ? "yesterday" : "date", chats: [chat] });
-  }
-  return days;
 }

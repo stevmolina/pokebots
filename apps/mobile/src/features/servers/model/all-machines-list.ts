@@ -1,12 +1,12 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, type SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
-import { type AgentChat, workingChats } from "../../workspace/model/chats";
+import type { AgentChat } from "../../workspace/model/chats";
 import {
   type MobileSidebarItem,
+  mobileActivityItems,
   mobileSettledItems,
   mobileSidebarItemKey,
   mobileSidebarItems,
-  mobileWorkingItems,
   SETTLED_OPEN,
   snoozeKey,
 } from "../../workspace/model/sidebar-layout";
@@ -19,12 +19,12 @@ export interface AllMachinesMachine {
   agents: MobileAgent[];
 }
 
-type ChatItemKind = "working" | "chat" | "settled" | "settledMore";
+type ChatItemKind = "activity" | "chat" | "settled" | "settledMore";
 
 export type AllMachinesItem =
   /** The sections of chats, as on the home of one server. */
   | { kind: "chats"; key: string; item: Extract<MobileSidebarItem, { kind: ChatItemKind }> }
-  /** The one thin line between "Working" and the folders. */
+  /** The one thin line between the activity groups and the folders. */
   | { kind: "divider"; key: string }
   | {
       kind: "folder";
@@ -69,7 +69,7 @@ interface MergedFolder {
 }
 
 /**
- * The list of All machines: "Working" over all servers, one divider, then the folders with every bot,
+ * The list of All machines: activity groups over all servers, one divider, then the folders with every agent,
  * then "Settled". Folders with the same path merge across machines, with no machine headers; a folder
  * with nothing in it stays hidden. A closed folder hides the folders in it too.
  */
@@ -113,7 +113,7 @@ export function allMachinesItems(
       }
     }
   }
-  const working = chatItems(mobileWorkingItems(workingChats(chats), collapsed.has("working")));
+  const activity = chatItems(mobileActivityItems(chats, collapsed));
   const settled = chatItems(mobileSettledItems(chats, !collapsed.has(SETTLED_OPEN), settledPages));
 
   // A folder shows when it holds a chat, or a folder in it does.
@@ -158,13 +158,13 @@ export function allMachinesItems(
   }
 
   const divider: AllMachinesItem[] =
-    working.length > 0 && below.length > 0 ? [{ kind: "divider", key: "divider:working-folders" }] : [];
-  return [...working, ...divider, ...below, ...settled];
+    activity.length > 0 && below.length > 0 ? [{ kind: "divider", key: "divider:activity-folders" }] : [];
+  return [...activity, ...divider, ...below, ...settled];
 }
 
 function chatItems(items: readonly MobileSidebarItem[]): AllMachinesItem[] {
   return items.flatMap((item): AllMachinesItem[] =>
-    item.kind === "working" || item.kind === "chat" || item.kind === "settled" || item.kind === "settledMore"
+    item.kind === "activity" || item.kind === "chat" || item.kind === "settled" || item.kind === "settledMore"
       ? [{ kind: "chats", key: mobileSidebarItemKey(item), item }]
       : [],
   );
