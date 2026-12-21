@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { THREAD_SETTLE_IDLE_MS } from "@pokebots/contracts/ipc";
+import { THREAD_VISIT_HOLD_MS } from "@pokebots/contracts/ipc";
 import {
   type ChatState,
   type ChatVisits,
@@ -198,8 +198,8 @@ assert.equal(left.sidebar.index, 0, "4: the first row of Recent in the sidebar")
 assert.equal(left.shared.mark, "quiet", "4: no unread mark");
 
 // 5. The host settle shows only when the idle time after the leave is over.
-const early = member.place(MAIN, leave + THREAD_SETTLE_IDLE_MS - MINUTE);
-const late = member.place(MAIN, leave + THREAD_SETTLE_IDLE_MS + MINUTE);
+const early = member.place(MAIN, leave + THREAD_VISIT_HOLD_MS - MINUTE);
+const late = member.place(MAIN, leave + THREAD_VISIT_HOLD_MS + MINUTE);
 report.set("holdEnd", { early, late });
 assert.notEqual(early.shared.section, "settled", "5: not settled 1 minute before the end of the hold");
 assert.equal(late.shared.section, "settled", "5: settled 1 minute after the end of the hold");

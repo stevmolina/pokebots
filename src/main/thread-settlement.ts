@@ -2,6 +2,7 @@ import {
   applyThreadSettlementPatch,
   decideThreadSettlement,
   THREAD_SETTLEMENT_LIMIT,
+  type ThreadAutoArchiveSetting,
   type ThreadSettlementFacts,
   type ThreadSettlementMerge,
   type ThreadSettlementPatch,
@@ -20,6 +21,7 @@ const logger = createOpenBotLogger("thread-settlement");
 
 /** The sweep that catches what no event announced, such as the end of the idle time. */
 const SWEEP_INTERVAL_MS = 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 /** Events come in bursts while a turn writes. One sweep follows the last of them. */
 const EVENT_DELAY_MS = 500;
 /** The first sweep after start waits for the agents to load. */
@@ -80,6 +82,10 @@ export interface ThreadSettlementServiceOptions {
   personKeys?: (() => readonly string[]) | undefined;
   /** The key of the person who owns this host. */
   ownerKey?: string | undefined;
+  /** The settle setting of the server, read at each sweep: the idle days, and the merged pull requests. */
+  preference: () => ThreadAutoArchiveSetting;
+  /** A shorter idle time in place of the idle days, for a development build or a check. */
+  idleMs?: number | undefined;
   now?: () => number;
   intervalMs?: number;
 }
@@ -231,6 +237,8 @@ export class ThreadSettlementService {
     options.beginPullRequestSweep?.();
     const merges = new Map<string, PullRequestCheck>();
     let nextDue: number | null = null;
+    const { idleDays, mergedPullRequests } = options.preference();
+    const idleMs = idleDays === 0 ? null : (options.idleMs ?? idleDays * DAY_MS);
     const now = at ?? this.#now();
     // Decisions that need a pull request check, read before the write permit.
     const plans: { key: string; fact: SettlementFacts; read: ThreadSettlementRead | null }[] = [];
@@ -250,6 +258,7 @@ export class ThreadSettlementService {
         facts: plan.fact,
         state: options.store.state(plan.key, plan.fact.agentId, plan.fact.threadId),
         read: plan.read,
+        idleMs,
         legacyPinned: plan.fact.threadId === "main" && options.legacyPinned?.(plan.key, plan.fact.agentId),
       });
       if (decision.kind === "none" && decision.needsMerge) {
@@ -280,8 +289,9 @@ export class ThreadSettlementService {
           facts: fact,
           state,
           read: reads,
+          idleMs,
           legacyPinned: fact.threadId === "main" && options.legacyPinned?.(plan.key, fact.agentId),
-          merge: check?.merge ?? null,
+          merge: mergedPullRequests ? (check?.merge ?? null) : null,
           pullRequestOpen: check?.open,
         });
         if (decision.kind === "change") {
