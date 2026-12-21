@@ -39,7 +39,6 @@ import { useChatRowBackground, useChatRowSelected } from "@/features/agents/comp
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { elapsedText } from "@/features/agents/model/elapsed-text";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
-import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -299,9 +298,10 @@ function AgentRowBody({
       activityMood={agentActivityMood(activity)}
     />
   );
-  // The calm row shows unread as a dot at the end of the preview, as the design preview does.
+  // An unread agent shows its name in semibold. The other look also has a count on the avatar.
+  const unread = unreadCount > 0 || unreadThreads;
   const unreadBadge =
-    !calm && (unreadCount > 0 || unreadThreads) ? (
+    !calm && unread ? (
       <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} />
     ) : null;
   const avatar = (
@@ -331,7 +331,7 @@ function AgentRowBody({
       accessibilityLabel={
         waitReason
           ? t("mobile.agent.list.withState", { label: openLabel, state: t(AGENT_WAIT_STATE[waitReason]) })
-          : unreadCount > 0 || unreadThreads
+          : unread
             ? t("mobile.agent.list.withState", {
                 label: openLabel,
                 state:
@@ -376,7 +376,10 @@ function AgentRowBody({
             {avatar}
             <View style={{ flex: 1, minWidth: 0, marginLeft: previewSize.rowTextGap }}>
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
-                <Typography numberOfLines={1} style={[previewType.rowTitle, { flex: 1, color: calmColors.title }]}>
+                <Typography
+                  numberOfLines={1}
+                  style={[previewType.rowTitle, { flex: 1, color: calmColors.title, fontWeight: unread ? "600" : "400" }]}
+                >
                   {agent.name}
                 </Typography>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>{timeLabel}</Typography>
@@ -392,7 +395,6 @@ function AgentRowBody({
                 >
                   {previewLine}
                 </Typography>
-                <UnreadDot shown={unreadCount > 0 || unreadThreads} />
               </View>
             </View>
             {measurer}
@@ -412,7 +414,7 @@ function AgentRowBody({
               <View className="min-w-0 flex-1 gap-0.5">
                 <View className="flex-row items-center gap-2">
                   <Typography.Paragraph
-                    className="min-w-0 flex-1 font-semibold"
+                    className={unread ? "min-w-0 flex-1 font-semibold" : "min-w-0 flex-1"}
                     numberOfLines={1}
                     style={typeScale.rowTitle}
                   >

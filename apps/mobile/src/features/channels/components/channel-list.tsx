@@ -19,7 +19,6 @@ import { PinnedChatItem } from "@/features/agents/components/pinned-agents-grid"
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -420,7 +419,10 @@ export const ChannelListRow = memo(function ChannelListRow({
                 <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Typography
                     numberOfLines={1}
-                    style={[previewType.rowTitle, { flexShrink: 1, color: calmColors.title }]}
+                    style={[
+                      previewType.rowTitle,
+                      { flexShrink: 1, color: calmColors.title, fontWeight: unread ? "600" : "400" },
+                    ]}
                   >
                     {channel.name}
                   </Typography>
@@ -434,7 +436,6 @@ export const ChannelListRow = memo(function ChannelListRow({
                 <Typography numberOfLines={1} style={[previewType.rowPreview, { flex: 1, color: calmColors.preview }]}>
                   {previewLine}
                 </Typography>
-                <UnreadDot shown={unread} />
               </View>
             </View>
           </View>
@@ -453,10 +454,9 @@ export const ChannelListRow = memo(function ChannelListRow({
             {avatar}
             <View className="min-w-0 flex-1 gap-0.5">
               <View className="flex-row items-center gap-2">
-                {unread ? <View className="size-2 rounded-full bg-accent" /> : null}
                 <View className="min-w-0 flex-1 flex-row items-center gap-1">
                   <Typography.Paragraph
-                    className="font-semibold min-w-0 shrink"
+                    className={unread ? "font-semibold min-w-0 shrink" : "min-w-0 shrink"}
                     numberOfLines={1}
                     style={typeScale.rowTitle}
                   >

@@ -1,3 +1,4 @@
+import { THREAD_SETTLE_IDLE_MS } from "@pokebots/contracts/ipc";
 import { type ChatState, type ChatVisits, chatVisitsAfter } from "@pokebots/team-client/chat-state";
 import { create } from "zustand";
 
@@ -20,4 +21,16 @@ export function leaveChatVisit(key: string): void {
   const visit = visits.get(key);
   if (!visit || visit.leftAt !== undefined) return;
   useChatVisits.setState({ visits: chatVisitsAfter(visits, undefined, Date.now()) });
+}
+
+/**
+ * `now` while a visit still holds a settle of the host, else 0. A list gives it to its memo, so the list
+ * changes each minute only while a hold runs. A host settle comes at the last change plus the idle time or
+ * later, so a hold ends by the leave time plus the idle time at the latest.
+ */
+export function visitClock(visits: ChatVisits, now: number): number {
+  for (const visit of visits.values()) {
+    if (visit.leftAt !== undefined && now < visit.leftAt + THREAD_SETTLE_IDLE_MS) return now;
+  }
+  return 0;
 }

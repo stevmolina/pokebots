@@ -6,7 +6,12 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark";
-import { ChatListHeader, ChatListSearch, useChatListItems } from "@/features/chat/components/chat-list-groups";
+import {
+  ChatListHeader,
+  type ChatListPages,
+  ChatListSearch,
+  useChatListItems,
+} from "@/features/chat/components/chat-list-groups";
 import { chatStatus } from "@/features/servers/model/agent-task-text";
 import { SettingsNote, SettingsRow } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -26,13 +31,14 @@ interface AgentChatSwitcherProps {
   onAll?: (() => void) | undefined;
   /** When set, the screen owns search in its native navigation header. */
   search?: string | undefined;
-  /** The pages of the Settled section that show. The screen adds one when the member scrolls to its end. */
-  settledPages?: number | undefined;
+  /** The pages of Recent, Settled and the search results. The screen adds one at the end of its scroll. */
+  pages: ChatListPages;
 }
 
 function useChatsOf(agent: MobileAgent): AgentChat[] {
   const agents = useMemo(() => [agent], [agent]);
-  return useAgentChats(agents);
+  // Without the visits: the list gives them to the shared rule.
+  return useAgentChats(agents, false);
 }
 
 export function AgentChatSwitcher({
@@ -42,13 +48,13 @@ export function AgentChatSwitcher({
   onNew,
   onAll,
   search,
-  settledPages = 1,
+  pages,
 }: AgentChatSwitcherProps) {
   const { t } = useText();
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
   const chats = useChatsOf(agent);
-  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), settledPages);
+  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), pages);
   return (
     <View className="gap-1">
       {search === undefined ? <ChatListSearch value={localSearch} onChange={setLocalSearch} /> : null}
@@ -166,7 +172,7 @@ export function ChatSettingsRow({
     >
       <Typography.Paragraph
         numberOfLines={1}
-        weight={active || chat.state === "working" ? "semibold" : undefined}
+        weight={chat.state === "doneUnread" ? "semibold" : undefined}
         className={chat.state === "settled" ? "text-grouped-secondary" : undefined}
       >
         {title}

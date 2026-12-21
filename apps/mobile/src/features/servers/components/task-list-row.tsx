@@ -103,7 +103,7 @@ function TaskListRowContent({ chat, agent, serverName, onPress, menu, slotWidth 
       ) : null}
       <View className="min-w-0 flex-1 gap-0.5">
         <Typography.Paragraph
-          className={state === "settled" ? "font-medium text-muted" : "font-medium"}
+          className={state === "settled" ? "text-muted" : state === "doneUnread" ? "font-semibold" : undefined}
           numberOfLines={1}
           style={typeScale.body}
         >

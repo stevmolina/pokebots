@@ -174,7 +174,15 @@ function ChatRowBody({
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
               <Typography
                 numberOfLines={1}
-                style={[previewType.rowTitle, { flex: 1, color: settled ? colors.section : colors.title }]}
+                style={[
+                  previewType.rowTitle,
+                  {
+                    flex: 1,
+                    color: settled ? colors.section : colors.title,
+                    // Semibold marks an unread chat. Opening the chat makes it regular.
+                    fontWeight: state === "doneUnread" ? "600" : "400",
+                  },
+                ]}
               >
                 {title}
               </Typography>

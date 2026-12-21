@@ -1,4 +1,5 @@
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
+import type { ChatVisits } from "@pokebots/team-client/chat-state";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -8,7 +9,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { type MobileAgentWaitReason, WAIT_RANK } from "@/features/workspace/model/agent-activity";
-import { useChatVisits } from "@/features/workspace/model/chat-visits";
+import { useChatVisits, visitClock } from "@/features/workspace/model/chat-visits";
 import { type AgentChat, agentChats, visitedChats } from "@/features/workspace/model/chats";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
@@ -18,6 +19,7 @@ import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 import { selectLiveState, useUnreadAgentIds } from "./use-live-workspace";
 
 const NO_TASKS: readonly AgentTask[] = [];
+const NO_VISITS: ChatVisits = new Map();
 
 /** The work and the waits of one server, with only the fields that a chat row reads. */
 type LiveChats = Record<
@@ -75,9 +77,10 @@ function useLiveChats(): LiveChats {
  * The chats of these agents: each agent's own chat and its side threads, with the state of the shared
  * rule. The task lists and the read marks come from the host and stay in the query cache, so every screen
  * shares them, and they stay while the server is away. On a host without `agent-tasks-v1`, each agent has
- * only its own chat. The visits of this phone (`useChatVisits`) keep an open chat in its place.
+ * only its own chat. With `withVisits`, the visits of this phone (`useChatVisits`) keep an open chat in its
+ * place. A list that gives the visits to `chatListSections` itself sets it to false, so they count once.
  */
-export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
+export function useAgentChats(agents: readonly MobileAgent[], withVisits = true): AgentChat[] {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const enabledKey = useMobileWorkspaceSelector((current) =>
@@ -128,10 +131,10 @@ export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
   const now = useMinuteClock();
   const live = useLiveChats();
-  const visits = useChatVisits((state) => state.visits);
-  // A snooze that ended and the idle time after a visit are the only things here that the clock changes.
+  const visits = useChatVisits((state) => (withVisits ? state.visits : NO_VISITS));
+  // A snooze that ended and a held settle after a visit are the only things here that the clock changes.
   const snoozeNow = Object.values(snoozes).some((until) => until > 0) ? now : 0;
-  const visitNow = [...visits.values()].some((visit) => visit.leftAt !== undefined) ? now : 0;
+  const visitNow = visitClock(visits, now);
   const chats = useMemo(() => {
     const byAgent = new Map(lists.map((list) => [snoozeKey(list.serverId, list.agentId), list.tasks]));
     const unreadTasks = new Set(unreadThreads);
