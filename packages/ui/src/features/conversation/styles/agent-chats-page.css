@@ -12,6 +12,11 @@
   overscroll-behavior: contain;
 }
 
+/* The page holds the focus only so that Escape closes it. It is not a control, so it shows no ring. */
+.agent-chats-page:focus {
+  outline: none;
+}
+
 /* A docked pane keeps its place at the end of the window. */
 .conversation-panel.browser-panel-active > .agent-chats-page {
   inset-inline-end: var(--side-panel-width, 459px);
@@ -48,7 +53,7 @@
   margin: 0;
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--openbot-weight-bold);
 }
 
 .agent-chats-page-meta {
@@ -63,7 +68,7 @@
   align-items: center;
   gap: var(--openbot-space-2);
   border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
+  background: var(--openbot-hover);
   padding-inline: var(--openbot-space-4);
   color: var(--openbot-text-muted);
 }
@@ -82,7 +87,8 @@
   padding-inline: 0;
 }
 
-.agent-chats-page-search:focus-within {
+/* The ring shows only when the field shows its own focus, not when the page opens. */
+.agent-chats-page-search:has(> .ui-input:focus-visible) {
   box-shadow: var(--openbot-focus-ring);
 }
 

@@ -196,6 +196,8 @@ export interface SettingsLinkRowProps {
   value?: JSX.Element;
   /** On a narrow screen, the value goes under the label and wraps, so a long value reads in full. */
   wrapValue?: boolean;
+  /** False for a row that does an action and opens nothing: it has no chevron. */
+  chevron?: boolean;
   onClick: (trigger: HTMLButtonElement) => void;
   ref?: (element: HTMLButtonElement) => void;
 }
@@ -224,7 +226,9 @@ export function SettingsLinkRow(props: SettingsLinkRowProps): JSX.Element {
         <Show when={typeof value() === "string"} fallback={value()}>
           <span class="settings-link-text ui-text-truncate">{value()}</span>
         </Show>
-        <ChevronRight />
+        <Show when={props.chevron !== false}>
+          <ChevronRight />
+        </Show>
       </span>
     </Button>
   );

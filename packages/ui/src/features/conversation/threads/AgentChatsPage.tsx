@@ -35,6 +35,10 @@ export function AgentChatsPage(props: AgentChatsPageProps) {
   });
   return (
     <section
+      // The page takes the focus when it opens, so Escape closes it. The search field does not take it:
+      // a focused field shows its ring before the user goes to it.
+      ref={(page: HTMLElement) => requestAnimationFrame(() => page.focus({ preventScroll: true }))}
+      tabindex={-1}
       class="agent-chats-page"
       aria-labelledby={titleId}
       onKeyDown={(event) => {
@@ -66,7 +70,6 @@ export function AgentChatsPage(props: AgentChatsPageProps) {
         <label class="agent-chats-page-search">
           <Search aria-hidden="true" />
           <Input
-            ref={(field: HTMLInputElement) => requestAnimationFrame(() => field.focus())}
             type="search"
             size="md"
             value={query()}

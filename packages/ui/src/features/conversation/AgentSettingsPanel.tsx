@@ -44,11 +44,8 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import {
-  ArrowLeftRight,
-  Bell,
   Button,
   ConfirmDialog,
-  Cpu,
   ErrorReference,
   IconButton,
   Input,
@@ -60,9 +57,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  ShieldCheck,
   Shuffle,
-  SlidersHorizontal,
   SlidingTabs,
   Switch,
   Text,
@@ -1543,7 +1538,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         class="agent-settings-runtime-rows agent-settings-notify"
                       >
                         <SettingsLinkRow
-                          icon={<Bell aria-hidden="true" />}
                           label={t("agentSettings.notificationLevel.title")}
                           value={notificationLevelLabel(options())}
                           onClick={(trigger) => options().onOpen(trigger)}
@@ -1561,7 +1555,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 <SettingsLinkGroup inset title={t("agentSettings.groups.rules")}>
                   <SettingsLinkRow
                     ref={pageRowRef("permissions")}
-                    icon={<ShieldCheck aria-hidden="true" />}
                     label={t("agentSettings.permissions.title")}
                     value={t(ACCESS_LABEL[draft.permission])}
                     onClick={() => openPage("permissions")}
@@ -1576,7 +1569,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </Show>
                   <SettingsLinkRow
                     ref={pageRowRef("advanced")}
-                    icon={<SlidersHorizontal aria-hidden="true" />}
                     label={t("agentSettings.advanced.title")}
                     onClick={() => openPage("advanced")}
                   />
@@ -1588,11 +1580,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 >
                   <ProviderModelPicker
                     variant="field"
-                    icon={
-                      <span class="settings-link-icon">
-                        <Cpu aria-hidden="true" />
-                      </span>
-                    }
                     ariaLabel={t("agentSettings.runtime.model")}
                     provider={draft.runtime.provider}
                     foreignProvider={agentForeignProvider()}
@@ -1625,7 +1612,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   <Show when={props.backupModelsEditable}>
                     <SettingsLinkRow
                       ref={pageRowRef("backup-models")}
-                      icon={<ArrowLeftRight aria-hidden="true" />}
                       label={t("agentSettings.backupModels.title")}
                       value={backupModelsSummary()}
                       onClick={() => openPage("backup-models")}

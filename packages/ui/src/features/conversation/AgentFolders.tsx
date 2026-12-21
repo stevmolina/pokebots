@@ -358,7 +358,6 @@ export function AgentFoldersRow(props: {
     >
       <SettingsLinkRow
         ref={(element) => props.ref?.(element)}
-        icon={<Folder aria-hidden="true" />}
         label={t("agentSettings.folders.title")}
         value={
           <Show
