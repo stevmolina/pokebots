@@ -1751,6 +1751,18 @@
   font-size: var(--openbot-text-sm);
 }
 
+/* The meta line has the full width of the sheet, also on a phone, where a header chip is short and hides
+   the effort. The name and the effort show in full while they fit, and the name shortens first. */
+@media (max-width: 720px) {
+  .agent-settings-hero-meta .provider-model-picker .provider-model-trigger {
+    max-width: 100%;
+  }
+
+  .agent-settings-hero-meta .provider-model-picker .provider-model-trigger .provider-model-trigger-effort {
+    display: flex;
+  }
+}
+
 .agent-settings-hero-meta .provider-model-trigger:hover:not(:disabled) {
   background: var(--openbot-hover);
   color: var(--openbot-text-primary);
