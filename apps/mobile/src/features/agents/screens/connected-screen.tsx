@@ -58,6 +58,7 @@ import {
   AppUpdateSpacer,
   useAppUpdateHeader,
 } from "@/features/app-update/components/app-update-header";
+import { HomeUpdatesButton } from "@/features/app-update/components/home-updates-button";
 import { useAppUpdate } from "@/features/app-update/model/app-update";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -1416,7 +1417,18 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
 
         {/* What's new covers home with the update block, so the field leaves while it shows. */}
         {searchShows && !updateHeader.expanded ? (
-          <HomeSearchBar search={search} sideInset={previewSize.bottomBarInset} shortPlaceholder />
+          <HomeSearchBar
+            search={search}
+            leading={
+              <HomeUpdatesButton
+                serverId={hasSelectedServer ? activeServer.id : null}
+                serverName={activeServer.name}
+                appUpdate={appUpdate}
+              />
+            }
+            sideInset={previewSize.bottomBarInset}
+            shortPlaceholder
+          />
         ) : null}
 
         {/* Above the search field, which stays in reach. */}

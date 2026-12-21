@@ -140,7 +140,7 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
             <Button
               type="button"
               size="xs"
-              variant="secondary"
+              variant="ghost"
               class="sidebar-updates-action"
               aria-label={t("sidebar.updates.actionLabel", { action: t(key()), name: props.item.name })}
               onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => void act(event.currentTarget)}
@@ -155,11 +155,17 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
 }
 
 /**
- * Minimalist icon trigger beside Connect apps in the sidebar footer. Clicking it opens a compact
- * popover that defaults to updating all pending targets (servers and this app together), with a
- * quiet Details view for per-target status and actions. Hides when everything is up to date.
+ * Minimalist icon trigger beside Connect apps in the sidebar footer (and in the phone web bar).
+ * Opens a quiet 2-row menu: one primary Update all row with target names tucked underneath, plus
+ * a quiet Details row for per-target status and actions. Hides when everything is up to date.
  */
-export function SidebarUpdates(props: SidebarUpdatesModel & { class?: string | undefined; defaultOpen?: boolean }) {
+export function SidebarUpdates(
+  props: SidebarUpdatesModel & {
+    class?: string | undefined;
+    placement?: "top-end" | "top-start" | undefined;
+    defaultOpen?: boolean;
+  },
+) {
   const { t, format } = useText();
   const [open, setOpen] = createSignal(props.defaultOpen === true);
   const [details, setDetails] = createSignal(false);
@@ -183,7 +189,7 @@ export function SidebarUpdates(props: SidebarUpdatesModel & { class?: string | u
   const allFailed = () => count() > 0 && pendingItems().every((item) => FAILURE_STATES.has(item.state));
   const hasFailure = () => pendingItems().some((item) => FAILURE_STATES.has(item.state));
 
-  const summaryTitle = () => {
+  const statusHeading = () => {
     const items = pendingItems();
     const first = items[0];
     if (updatingAll() || allRunning()) {
@@ -236,7 +242,7 @@ export function SidebarUpdates(props: SidebarUpdatesModel & { class?: string | u
         open={open()}
         onOpenChange={handleOpenChange}
         anchorRef={() => trigger}
-        placement="top-end"
+        placement={props.placement ?? "top-end"}
         gutter={8}
         modal={false}
       >
@@ -264,41 +270,54 @@ export function SidebarUpdates(props: SidebarUpdatesModel & { class?: string | u
               when={details()}
               fallback={
                 <div class="sidebar-updates-simple">
-                  <div class="sidebar-updates-summary" data-tone={allFailed() ? "warning" : undefined}>
-                    <p class="sidebar-updates-summary-title">{summaryTitle()}</p>
-                    <p class="sidebar-updates-summary-targets" dir="auto">
-                      {summaryTargets()}
-                    </p>
-                  </div>
-                  <div class="sidebar-updates-simple-actions">
-                    <Show when={primaryActionKey()}>
-                      {(key) => (
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="sm"
-                          fullWidth
-                          class="sidebar-updates-primary"
-                          loading={updatingAll()}
-                          onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
-                            void runUpdateAll(event.currentTarget)
-                          }
-                        >
-                          {t(key())}
-                        </Button>
-                      )}
-                    </Show>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      class="sidebar-updates-details-toggle"
-                      onClick={() => setDetails(true)}
-                    >
-                      <span>{t("sidebar.updates.details")}</span>
-                      <ChevronRight class="sidebar-updates-details-chevron" aria-hidden="true" />
-                    </Button>
-                  </div>
+                  <Show
+                    when={!updatingAll() && !allRunning() ? primaryActionKey() : null}
+                    fallback={
+                      <div class="sidebar-updates-status-item" data-tone={allFailed() ? "warning" : undefined}>
+                        <span class="sidebar-updates-item-head">
+                          <span class="sidebar-updates-item-title">{statusHeading()}</span>
+                          <Show when={updatingAll() || allRunning()}>
+                            <Spinner size="sm" aria-hidden="true" />
+                          </Show>
+                        </span>
+                        <span class="sidebar-updates-item-sub" dir="auto">
+                          {summaryTargets()}
+                        </span>
+                      </div>
+                    }
+                  >
+                    {(key) => (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        class="sidebar-updates-primary-item"
+                        data-tone={allFailed() ? "warning" : undefined}
+                        onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+                          void runUpdateAll(event.currentTarget)
+                        }
+                      >
+                        <span class="sidebar-updates-item-head">
+                          <span class="sidebar-updates-primary-label">{t(key())}</span>
+                          <Show when={actionableCount() > 1}>
+                            <span class="sidebar-updates-item-count">{actionableCount()}</span>
+                          </Show>
+                        </span>
+                        <span class="sidebar-updates-item-sub" dir="auto">
+                          {summaryTargets()}
+                        </span>
+                      </Button>
+                    )}
+                  </Show>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    class="sidebar-updates-details-toggle"
+                    onClick={() => setDetails(true)}
+                  >
+                    <span>{t("sidebar.updates.details")}</span>
+                    <ChevronRight class="sidebar-updates-details-chevron" aria-hidden="true" />
+                  </Button>
                 </div>
               }
             >

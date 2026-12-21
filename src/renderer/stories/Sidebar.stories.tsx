@@ -17,6 +17,9 @@ import { createSignal, For, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { defaultSidebarLayout } from "../src/features/sidebar/sidebar-sections";
+import { WebMobileNavigation } from "../src/features/web-client/WebMobileNavigation";
+import "../src/features/web-client/web-phone.css";
+import "../src/features/web-client/web-phone-list.css";
 import { applySidebarLayoutAction } from "../src/preview/mock-sidebar-layout";
 import { requireFixture, STORY_AGENTS, STORY_DIRECT_THREADS, STORY_PRESENCE, STORY_SERVERS } from "./fixtures";
 import { SettledArgs } from "./settled-args";
@@ -1072,4 +1075,49 @@ export const UpdatesRestartRequired: Story = {
     }),
   },
   decorators: Updates.decorators ?? [],
+};
+
+/** Responsive phone web (390 px): floating bottom bar with Connect apps, Updates icon, and Search. */
+export const UpdatesPhoneWeb: Story = {
+  args: {
+    ...UnifiedRows.args,
+    serverName: "Research server",
+    largeTitle: true,
+    onOpenServers: fn(),
+  },
+  render: (storyArgs) => (
+    <SettledArgs>
+      {() => (
+        <div class="web-app" style={{ height: "100%" }}>
+          <div class="web-app-frame" data-web-mobile-pane="workspace" style={{ position: "relative", height: "100%" }}>
+            <InteractiveSidebar {...storyArgs} />
+            <WebMobileNavigation
+              onOpenApps={fn()}
+              updates={{
+                app: null,
+                servers: [
+                  { id: "research", name: "Research server", state: "available", onAction: fn() },
+                  { id: "vps", name: "Personal VPS", state: "available", onAction: fn() },
+                  { id: "lab", name: "Home lab", state: "current" },
+                ],
+                onUpdateAll: fn(),
+              }}
+              searching={false}
+              searchQuery=""
+              onOpenSearch={fn()}
+              onSearchQuery={fn()}
+              onCloseSearch={fn()}
+            />
+          </div>
+        </div>
+      )}
+    </SettledArgs>
+  ),
+  decorators: [
+    (Story) => (
+      <div style={{ display: "grid", "grid-template-rows": "minmax(0, 1fr)", width: "390px", height: "844px" }}>
+        {Story()}
+      </div>
+    ),
+  ],
 };

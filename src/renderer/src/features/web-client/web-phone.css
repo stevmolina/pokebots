@@ -123,7 +123,13 @@
       calc(var(--openbot-space-4) + env(safe-area-inset-right, 0px));
   }
 
-  .web-phone-tab-bar .web-phone-apps-button.ui-button {
+  .web-phone-tab-bar > .ui-motion-tooltip-trigger {
+    display: flex;
+    flex: none;
+  }
+
+  .web-phone-tab-bar .web-phone-apps-button.ui-button,
+  .web-phone-tab-bar .web-phone-update-button {
     display: grid;
     width: var(--web-phone-tab-bar-height);
     height: var(--web-phone-tab-bar-height);
@@ -136,9 +142,16 @@
     color: var(--openbot-text-primary);
   }
 
+  .web-phone-tab-bar .web-phone-update-button > svg,
   .web-phone-tab-bar .web-phone-apps-button.ui-button > svg {
     width: var(--openbot-icon-md);
     height: var(--openbot-icon-md);
+  }
+
+  .web-phone-tab-bar .web-phone-update-button .sidebar-footer-update-dot {
+    top: 8px;
+    inset-inline-end: 8px;
+    box-shadow: 0 0 0 1.5px var(--openbot-bg-sheet-inset);
   }
 
   /* The list fades out under the floating search pill. */

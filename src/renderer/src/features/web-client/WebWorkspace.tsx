@@ -4398,9 +4398,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     largeTitle={phone()}
                     onOpenServers={phone() ? openPhoneServers : undefined}
                     serverUpdate={(() => {
-                      // The open desktop sidebar shows server updates beside Connect apps in the footer.
-                      // Compact sidebar and phone web have no footer toolbar, so the top bar keeps it.
-                      if (!layout.leftPanelCompact() && !phone()) return undefined;
+                      // Open desktop sidebar and phone web show updates beside Connect apps.
+                      // Only the compact desktop sidebar keeps the top bar trigger.
+                      if (!layout.leftPanelCompact()) return undefined;
                       const id = server()?.id;
                       const badge = id ? serverUpdateBadge(id) : null;
                       return id && badge ? { ...badge, onOpen: () => void showServerUpdate(id) } : undefined;
@@ -4633,6 +4633,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     </Show>
                     <WebMobileNavigation
                       onOpenApps={workspace.state.status === "online" ? openMarketplace : undefined}
+                      updates={sidebarPages().updates}
                       searching={phoneSearching()}
                       searchQuery={phoneSearch.query}
                       onOpenSearch={openPhoneSearch}
