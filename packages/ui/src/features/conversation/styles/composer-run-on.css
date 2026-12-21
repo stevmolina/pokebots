@@ -56,7 +56,7 @@
   height: auto;
   padding: var(--openbot-space-3);
   padding-bottom: calc(var(--openbot-space-3) - 1px);
-  border-radius: calc(var(--openbot-radius-md) + var(--openbot-space-0-5));
+  --ui-menu-item-radius: calc(var(--openbot-radius-md) + var(--openbot-space-0-5));
   white-space: normal;
   overflow-wrap: anywhere;
 }
