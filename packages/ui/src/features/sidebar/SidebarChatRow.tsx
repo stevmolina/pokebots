@@ -300,7 +300,7 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
             {view.time}
           </span>
         </Show>
-        {/* An unread reply: a bold name on the phone, and also a dot at the end of the row on a computer. */}
+        {/* An unread reply: a dot at the end of the row, on a computer and on the phone. */}
         <Show when={viewProps.look === "row" && view.unread}>
           <span class="sidebar-chat-row-dot" aria-hidden="true" />
         </Show>

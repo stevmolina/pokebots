@@ -1343,7 +1343,8 @@
   height: var(--openbot-icon-md);
 }
 
-/* The account menu: plain text rows on the menu surface. Space, not lines, splits its groups. */
+/* The account menu: plain text rows on the menu surface. Space, not lines, splits its groups. Its
+ * separators are `hr` elements. The one float shadow is the only edge: no ring. */
 .sidebar-footer-menu {
   min-width: 248px;
 }
@@ -1351,8 +1352,17 @@
   width: 288px;
   min-width: 0;
 }
-.sidebar-footer-menu [role="separator"],
-.sidebar-goto-menu [role="separator"] {
+.ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu) {
+  box-shadow: var(--openbot-shadow-float);
+}
+.ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu) :is(hr, [role="separator"]) {
+  background: transparent;
+}
+/* Only the row under the pointer or with the keyboard focus has the hover fill. The row of an open
+ * submenu, a row that keeps the highlight after the pointer left it, and the first row that gets the
+ * focus when More opens by a click, have none. */
+.ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu)
+[role="menuitem"]:is([aria-expanded="true"], [data-highlighted], :focus):not(:hover, :focus-visible) {
   background: transparent;
 }
 .machine-dock {
@@ -1365,7 +1375,8 @@
   align-items: center;
   gap: var(--openbot-space-1);
 }
-/* A machine pill: the name as text, a light fill when it is the filter. */
+/* A machine pill: the name as text, a light fill when it is the filter. A pill alone in the strip uses
+ * all the width of the strip before it cuts the name. */
 .ui-action-menu .machine-dock .machine-pill[role="menuitem"] {
   flex: none;
   width: auto;
@@ -1433,6 +1444,12 @@
 .machine-strip-pills {
   width: max-content;
 }
+.machine-strip-pills:has(> .machine-pill:only-child) {
+  width: auto;
+}
+.ui-action-menu .machine-dock .machine-strip-pills > .machine-pill[role="menuitem"]:only-child {
+  max-width: 100%;
+}
 .machine-dock .machine-directory [role="menuitem"]:first-child {
   min-width: 0;
   flex: 1;
@@ -1470,10 +1487,10 @@
   display: none;
 }
 
-/* The calm list on a computer: 42px faces, and the main agent as a tile on top. The phone list keeps its
- * own sizes (`web-phone.css`). */
+/* The calm list on a computer: 42px faces in all rows, and the main agent as a tile on top. The phone list
+ * keeps its own sizes (`web-phone.css`). */
 @media (min-width: 721px) {
-  .sidebar-chat .sidebar-chat-row {
+  .sidebar-chat :is(.sidebar-chat-row, .sidebar-work-open) {
     --sidebar-chat-face: 42px;
   }
 
@@ -1703,10 +1720,10 @@
 }
 
 /* --- Working and Settled ---
- * Working lists each live chat as a plain row: the face, the chat title, a muted line with the bot and
- * its state, then the time or a dot for an unread reply. No card, no border, no shadow. Settled is a
- * closed list at the end of the sidebar, under a plain label. Settle, Stop and Unsettle show on hover
- * and on keyboard focus. */
+ * Working and Settled rows have the style of a bot row: the face, the bot name in regular weight, one
+ * muted line with the chat title and its state, then the time and a dot for an unread reply. No card,
+ * no border, no shadow. Settled is a closed list at the end of the sidebar, under a plain label.
+ * Settle, Stop and Unsettle show on hover and on keyboard focus. */
 
 .sidebar-work-section {
   display: flex;
@@ -1755,32 +1772,24 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat: a very light tint and a semibold title, not a filled card. */
+/* The open live chat: a very light tint, not a filled card. A settled chat that is open has no tint: its
+ * bot row above already shows the open chat. */
 .sidebar-chat .sidebar-work-card[data-current] > .sidebar-work-open.ui-button {
   --agent-avatar-outline: var(--sidebar-chat-selected);
 
   background: var(--sidebar-chat-selected);
 }
 
-.sidebar-work-avatar,
-.sidebar-settled-avatar {
+/* The face has the size of the face of a bot row. */
+.sidebar-work-avatar {
   display: grid;
+  width: var(--sidebar-chat-face);
+  height: var(--sidebar-chat-face);
   flex: none;
   place-items: center;
 }
 
-.sidebar-work-avatar {
-  width: 32px;
-  height: 32px;
-}
-
-.sidebar-settled-avatar {
-  width: 24px;
-  height: 24px;
-}
-
-.sidebar-work-avatar > .agent-avatar,
-.sidebar-settled-avatar > .agent-avatar {
+.sidebar-work-avatar > .agent-avatar {
   width: 100%;
   height: 100%;
 }
@@ -1792,8 +1801,7 @@
   flex-direction: column;
 }
 
-.sidebar-work-title,
-.sidebar-settled-title {
+.sidebar-work-title {
   min-width: 0;
   overflow: hidden;
   color: var(--openbot-text-primary);
@@ -1803,16 +1811,12 @@
   white-space: nowrap;
 }
 
-.sidebar-work-card[data-state="doneUnread"] .sidebar-work-title {
-  font-weight: var(--openbot-weight-semibold);
-}
-
 .sidebar-work-meta {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   line-height: 18px;
   white-space: nowrap;
@@ -1855,15 +1859,19 @@
   }
 }
 
+/* The time on the name line, and the unread dot after it, as in a bot row. */
 .sidebar-work-end {
   display: flex;
   flex: none;
+  align-self: stretch;
   align-items: center;
+  gap: 10px;
 }
 
-.sidebar-work-time,
-.sidebar-settled-time {
+.sidebar-work-time {
   flex: none;
+  align-self: flex-start;
+  margin-top: var(--openbot-space-1);
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   font-variant-numeric: tabular-nums;
@@ -1897,7 +1905,7 @@
 }
 
 .sidebar-work-card:is(:hover, :focus-within) .sidebar-work-end,
-.sidebar-settled-row:is(:hover, :focus-within) .sidebar-settled-time {
+.sidebar-settled-row:is(:hover, :focus-within) .sidebar-work-end {
   visibility: hidden;
 }
 
@@ -1953,43 +1961,6 @@
   padding-bottom: var(--openbot-space-2);
 }
 
-.sidebar-chat .sidebar-settled-open.ui-button {
-  display: flex;
-  width: 100%;
-  height: auto;
-  min-width: 0;
-  min-height: 36px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--openbot-space-2);
-  border: 0;
-  border-radius: var(--openbot-radius-md);
-  padding: var(--openbot-space-1) var(--openbot-space-2);
-  color: inherit;
-  font-weight: inherit;
-  text-align: start;
-}
-
-.sidebar-chat .sidebar-settled-open.ui-button:hover {
-  background: var(--openbot-hover);
-}
-
-.sidebar-chat .sidebar-settled-row[data-current] > .sidebar-settled-open.ui-button {
-  background: var(--sidebar-chat-selected);
-}
-
-.sidebar-settled-title {
-  flex: 1;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-}
-
-.sidebar-chat .sidebar-work-card[data-current] .sidebar-work-title,
-.sidebar-chat .sidebar-settled-row[data-current] .sidebar-settled-title {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-semibold);
-}
-
 .sidebar-chat .sidebar-settled-more.ui-button {
   justify-content: flex-start;
   padding-inline: var(--openbot-space-2);
@@ -1997,8 +1968,8 @@
   font-size: var(--openbot-text-sm);
 }
 
-/* The time and the unread dot of a bot row, at the end of the row on a computer. The phone list
- * places its own time (`web-phone.css`). */
+/* The time of a bot row, at the end of the row on a computer, before the unread dot. The phone list
+ * places its own time and dot (`web-phone.css`). */
 @media (min-width: 721px) {
   .sidebar-chat .sidebar-chat-row > .sidebar-chat-time {
     display: block;
@@ -2008,11 +1979,5 @@
     color: var(--openbot-text-secondary);
     font-size: var(--openbot-text-sm);
     font-variant-numeric: tabular-nums;
-  }
-}
-
-@media (max-width: 720px) {
-  .sidebar-chat-row-dot {
-    display: none;
   }
 }

@@ -226,7 +226,10 @@ function shortTime(milliseconds: number, text: ReturnType<typeof useText>): stri
   return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
 }
 
-/** A card of the Working section: face, chat title, bot and live state, and the time. */
+/**
+ * A row of the Working section, in the style of a bot row: face, bot name, a muted line with the chat
+ * title and the live state, then the time and the unread dot.
+ */
 function SidebarWorkCard(cardProps: {
   row: SectionRow;
   state: ChatState;
@@ -267,10 +270,12 @@ function SidebarWorkCard(cardProps: {
           </span>
           <span class="sidebar-work-copy" aria-hidden="true">
             <span class="sidebar-work-title" dir="auto">
-              {row().title}
+              {row().chat.agent.name}
             </span>
             <span class="sidebar-work-meta">
-              <span class="sidebar-work-agent">{row().chat.agent.name}</span>
+              <span class="sidebar-work-agent" dir="auto">
+                {row().title}
+              </span>
               <Show when={status()}>
                 {(value) => (
                   <span class="sidebar-work-status" data-state={cardProps.state}>
@@ -284,14 +289,10 @@ function SidebarWorkCard(cardProps: {
             </span>
           </span>
           <span class="sidebar-work-end" aria-hidden="true">
-            <Show
-              when={cardProps.state === "doneUnread"}
-              fallback={
-                <Show when={!working()}>
-                  <span class="sidebar-work-time">{shortTime(cardProps.now - row().changedAt, text)}</span>
-                </Show>
-              }
-            >
+            <Show when={!working()}>
+              <span class="sidebar-work-time">{shortTime(cardProps.now - row().changedAt, text)}</span>
+            </Show>
+            <Show when={cardProps.state === "doneUnread"}>
               <span class="sidebar-work-dot" />
             </Show>
           </span>
@@ -357,7 +358,7 @@ function SidebarWorkCard(cardProps: {
   );
 }
 
-/** A row of the Settled section: face, chat title and bot, the time, and Restore on hover. */
+/** A row of the Settled section, as a Working row: face, bot name, chat title, the time, and Restore on hover. */
 function SidebarSettledRow(rowProps: { row: SectionRow; now: number; onRestore: () => void }) {
   const text = useText();
   const { t } = text;
@@ -370,19 +371,26 @@ function SidebarSettledRow(rowProps: { row: SectionRow; now: number; onRestore: 
         <ContextMenu.Trigger
           as="button"
           type="button"
-          class={[buttonVariants({ variant: "ghost" }), "sidebar-settled-open"]}
+          class={[buttonVariants({ variant: "ghost" }), "sidebar-work-open"]}
           aria-label={label()}
           aria-current={row().current ? "page" : undefined}
           onClick={() => row().open()}
         >
-          <span class="sidebar-settled-avatar" aria-hidden="true">
+          <span class="sidebar-work-avatar" aria-hidden="true">
             <AgentAvatar agent={row().chat.agent} motion="idle" />
           </span>
-          <span class="sidebar-settled-title" aria-hidden="true" dir="auto">
-            {row().title}
+          <span class="sidebar-work-copy" aria-hidden="true">
+            <span class="sidebar-work-title" dir="auto">
+              {row().chat.agent.name}
+            </span>
+            <span class="sidebar-work-meta">
+              <span class="sidebar-work-agent" dir="auto">
+                {row().title}
+              </span>
+            </span>
           </span>
-          <span class="sidebar-settled-time" aria-hidden="true">
-            {shortTime(rowProps.now - row().changedAt, text)}
+          <span class="sidebar-work-end" aria-hidden="true">
+            <span class="sidebar-work-time">{shortTime(rowProps.now - row().changedAt, text)}</span>
           </span>
         </ContextMenu.Trigger>
         <Show when={restorable()}>

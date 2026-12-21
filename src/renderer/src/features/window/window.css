@@ -179,10 +179,11 @@
     left: calc(var(--server-rail-width) + var(--left-panel-width));
   }
 
+  /* The page is one surface: no line between the sidebar and the chat. */
   .app-window > .app-frame-edge.app-frame-flat > .sidebar.sidebar-chat {
     --agent-avatar-outline: var(--openbot-bg-sidebar);
 
-    border-inline-end: 0.5px solid var(--openbot-border);
+    border-inline-end: 0;
     background: var(--openbot-bg-sidebar);
   }
 

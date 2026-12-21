@@ -107,13 +107,9 @@
   }
 
   /* The unread dot: 8px, at the end of the row on the second line, at the edge of the Working dots. */
-  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-unread {
+  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-row-dot {
     top: calc(50% + 5px);
-    inset-inline-start: auto;
     inset-inline-end: var(--web-phone-row-pad);
-    width: 8px;
-    height: 8px;
-    transform: none;
   }
 
   /* ---------------------------------------------------------------- More unreads */
@@ -152,16 +148,5 @@
     box-shadow: none;
     padding: var(--openbot-space-1-5) var(--openbot-space-3);
     font-size: var(--openbot-text-sm);
-  }
-
-  /* ---------------------------------------------------------------- the account menu */
-
-  /* As on a computer: space, not lines, splits the groups, and the one float shadow is the only edge. */
-  .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu) :is(hr, [role="separator"]) {
-    background: transparent;
-  }
-
-  .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu) {
-    box-shadow: var(--openbot-shadow-float);
   }
 }
