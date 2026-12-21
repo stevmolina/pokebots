@@ -1,4 +1,4 @@
-import type { ChatPhase, ChatSettledBy } from "@pokebots/team-client/chat-state";
+import type { ChatActivity, ChatPhase, ChatSettledBy } from "@pokebots/team-client/chat-state";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 
 /** What the agent does in a thread, as a sidebar row shows it for the agent. */
@@ -22,6 +22,7 @@ export interface ThreadItem {
   title: string;
   updatedAt: string;
   status: ThreadStatus;
+  activity?: ChatActivity | undefined;
   /** What the chat does now, for the shared `chatState` rule. Missing where the client does not know: `idle`. */
   phase?: ChatPhase | undefined;
   /** A running worker or branch of another session in this bot's tree. */
@@ -72,6 +73,14 @@ export function threadBusy(status: ThreadStatus): boolean {
  * actions then do not show.
  */
 export interface ThreadHeaderProps {
+  /** Snoozes that the host or this device keeps for this agent. */
+  snoozes?:
+    | {
+        until: (id: string) => number | undefined;
+        wake: (id: string) => void;
+      }
+    | undefined;
+  activityKey?: ((id: string) => string) | undefined;
   /**
    * Every session that is not archived: the main session first, then the agent's own chat and the side
    * threads that changed last. A new session that has no message shows while it is the main session.

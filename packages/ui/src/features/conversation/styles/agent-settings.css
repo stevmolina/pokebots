@@ -1688,7 +1688,14 @@
   }
 }
 
+.agent-settings-chat-actions {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+
 .agent-settings-hero {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -84,7 +84,8 @@ export function createThreadActivity() {
   /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
   function mainChat(agentId: string): MainChatActivity {
     const unread = unreadReplies()[agentId] ?? 0;
-    const { phase } = sidebarMainThreadActivity({
+    const { phase, step } = sidebarMainThreadActivity({
+      progress: turns.turnProgress()[agentId],
       state: mainStates()[agentId],
       updatedAt: undefined,
       workId:
@@ -98,7 +99,7 @@ export function createThreadActivity() {
       userAuthor: "you",
       unread: unread > 0,
     });
-    return { status: threadStatus(agentId, MAIN_THREAD_ID), phase, unread };
+    return { status: threadStatus(agentId, MAIN_THREAD_ID), activity: step, phase, unread };
   }
 
   /** Each thread that needs the user or works, of every agent. */

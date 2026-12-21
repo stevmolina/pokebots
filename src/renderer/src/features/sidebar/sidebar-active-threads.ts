@@ -7,6 +7,7 @@ import {
   type ThreadSettlementState,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
+import { chatActivity } from "@pokebots/team-client/chat-state";
 import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
@@ -80,6 +81,9 @@ function serverPreference(state: ThreadSettlementState | undefined): SidebarThre
   };
 }
 
+// A storage event reaches other windows only. Both lists in this window use this signal.
+const [preferences, setPreferences] = createSignal(readPreferences() ?? {});
+
 /**
  * The same local scope as the sidebar fold state: a server on desktop, an account and host on web. A
  * server whose host keeps the preferences (`server`) uses the host's states instead of this device's.
@@ -88,7 +92,6 @@ export function createActiveThreadPreferences(
   scope: (serverId: string | undefined) => string,
   server?: ServerThreadSettlementSource,
 ) {
-  const [preferences, setPreferences] = createSignal(readPreferences() ?? {});
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) setPreferences(readPreferences() ?? {});
   };
@@ -178,6 +181,8 @@ export function localThreadSettlementSeed(scopeKey: string): ThreadSettlementPat
 }
 
 interface ShelfMessage {
+  id?: string | undefined;
+  itemType?: string | undefined;
   author: string;
   body?: string | undefined;
   text?: string | undefined;
@@ -224,6 +229,7 @@ export function sidebarMainThreadActivity(input: {
   updatedAt: string | null | undefined;
   failed?: boolean | undefined;
   limited?: boolean | undefined;
+  progress?: { turnId: string; activity?: string | undefined; running?: boolean | undefined } | undefined;
   workId?: string | undefined;
   lastMessageAt?: string | undefined;
   messages: readonly ShelfMessage[];
@@ -260,9 +266,25 @@ export function sidebarMainThreadActivity(input: {
     if (messageActivity.completed || hasHistory || input.unread || state?.kind === "responded") return "done";
     return "idle";
   })();
+  const progress = input.progress?.turnId === input.workId ? input.progress : undefined;
+  const last = input.messages.at(-1);
+  // Only provider reasoning items have these ids. Ordinary commentary can describe any step.
+  const reasoning =
+    input.workId &&
+    last?.turnId === input.workId &&
+    last.status === "streaming" &&
+    last.itemType === "commentary" &&
+    /:(?:reasoning|thought(?::\d+)?)$/u.test(last.id ?? "");
   return {
     ...messageActivity,
     phase,
+    step:
+      phase === "working"
+        ? reasoning && !progress?.running
+          ? "thinking"
+          : chatActivity(progress?.activity)
+        : undefined,
+    waitReason: state?.kind === "waiting" ? state.reason : undefined,
     title: messageActivity.userText,
     eventAt: threadAt || sidebarEventTime(input.updatedAt),
     eventAtIsFallback: threadAt === 0,

@@ -36,7 +36,11 @@ import SharedAgentSettingsPanel, {
 } from "@pokebots/ui/features/conversation/AgentSettingsPanel";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@pokebots/ui/features/conversation/agent-setting-links";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
-import { AgentSessions, type AgentSessionsProps } from "@pokebots/ui/features/conversation/threads/AgentSessions";
+import {
+  AgentSessions,
+  type AgentSessionsProps,
+  AgentSessionsToolbar,
+} from "@pokebots/ui/features/conversation/threads/AgentSessions";
 import { ChatLineage, type ChatLineageProps } from "@pokebots/ui/features/conversation/threads/ChatLineage";
 import { agentFilesLinkValue } from "@pokebots/ui/features/files/AgentFilesView";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
@@ -766,11 +770,24 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           </>
         ) : undefined
       }
+      chatActions={
+        <Show when={props.sessions?.onAllChats}>
+          {(search) => (
+            <AgentSessionsToolbar
+              canStartNew={Boolean(props.sessions?.canStartNew)}
+              onNew={() => props.sessions?.onNew()}
+              onSearch={search()}
+            />
+          )}
+        </Show>
+      }
       overview={
         <>
           <Show when={props.cloudComputer}>{(computer) => <AgentComputerCard {...computer()} />}</Show>
           <Show when={props.lineage}>{(lineage) => <ChatLineage {...lineage()} />}</Show>
-          <Show when={props.sessions}>{(sessions) => <AgentSessions {...sessions()} />}</Show>
+          <Show when={props.sessions}>
+            {(sessions) => <AgentSessions {...sessions()} layout={sessions().onAllChats ? "embedded" : "tab"} />}
+          </Show>
         </>
       }
       routinesOverview={

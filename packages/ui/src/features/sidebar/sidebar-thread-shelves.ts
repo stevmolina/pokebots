@@ -1,12 +1,16 @@
-import { type ChatPhase, chatSettledBy, chatState } from "@pokebots/team-client/chat-state";
+import { type ChatActivity, type ChatPhase, chatSettledBy, chatState } from "@pokebots/team-client/chat-state";
+
+/** What an agent waits for: an answer to its question, an approval, or the user in the browser. */
+export type SidebarWaitReason = "question" | "approval" | "takeover";
 
 export const sidebarShelfOrder = ["pinned", "needs", "working", "done", "snoozed", "settled"] as const;
 export type SidebarShelf = (typeof sidebarShelfOrder)[number];
-/** The sidebar shows an interrupted chat as done. */
-export type SidebarThreadPhase = Exclude<ChatPhase, "interrupted">;
+export type SidebarThreadPhase = ChatPhase;
 
 export interface SidebarThreadActivity {
   phase: SidebarThreadPhase;
+  step?: ChatActivity | undefined;
+  waitReason?: SidebarWaitReason | undefined;
   title?: string | undefined;
   eventAt: number;
   /** The thread has not reported its own activity time yet. */
@@ -62,7 +66,7 @@ export function sidebarEventTime(iso: string | null | undefined): number {
 }
 
 function needsUser(phase: SidebarThreadPhase): boolean {
-  return phase === "waiting" || phase === "failed" || phase === "limited";
+  return phase === "waiting" || phase === "failed" || phase === "interrupted" || phase === "limited";
 }
 
 /** The latest moment the row knows of, which is never after `now` for a host that keeps its own clock. */

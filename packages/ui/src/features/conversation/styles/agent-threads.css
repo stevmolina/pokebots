@@ -145,7 +145,7 @@
   color: var(--openbot-text-muted);
 }
 
-/* The Chats tab: a borderless list of chats by day, then the Settled group. */
+/* The Chats tab: chats that need attention first, followed by More chats. */
 .agent-sessions {
   display: flex;
   flex-direction: column;
@@ -183,24 +183,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* New chat at the start of the tab, and the All chats link at its end. */
+/* Search and New chat sit at opposite ends of the toolbar. */
 .agent-sessions-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--openbot-space-1);
 }
 
-.agent-sessions-new.ui-button {
-  gap: var(--openbot-space-1-5);
-  border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-secondary);
-}
-
-.agent-sessions-all.ui-button {
+:is(.agent-sessions-new, .agent-sessions-all).ui-button {
   border-radius: var(--openbot-radius-md);
   color: var(--openbot-text-muted);
-  font-weight: var(--openbot-weight-regular);
+}
+
+.agent-sessions-search.ui-input {
+  margin-inline: var(--openbot-space-3);
 }
 
 .agent-sessions-empty {
@@ -218,7 +215,6 @@
 }
 
 .agent-sessions-row {
-  --session-menu-margin: var(--openbot-space-1-5);
   border-radius: var(--openbot-radius-md);
   display: flex;
   min-height: 44px;
@@ -253,7 +249,17 @@
   white-space: nowrap;
 }
 
-/* The session open in the chat: a stronger title, and no fill. */
+/* The selected chat and the hover state cover the whole row. */
+.agent-sessions-row[aria-current] {
+  background: var(--openbot-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-sessions-row:hover {
+    background: var(--openbot-hover);
+  }
+}
+
 .agent-sessions-row[aria-current] .agent-sessions-title {
   font-weight: var(--openbot-weight-semibold);
 }
@@ -270,23 +276,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agent-sessions-attention {
+  max-width: 48%;
+  flex: none;
+  overflow: hidden;
+  color: var(--openbot-accent-text);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-sessions-unread {
+  width: var(--openbot-space-1-5);
+  height: var(--openbot-space-1-5);
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-accent);
+}
+
 .agent-sessions-actions {
   display: flex;
   flex: none;
   align-items: center;
-}
-
-/* The time and the actions share the end of a row. */
-.agent-sessions-trail {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--openbot-space-1);
-  padding-inline-end: var(--session-menu-margin);
-}
-
-.agent-sessions-trail > .agent-sessions-time:empty {
-  display: none;
+  padding-inline-end: var(--openbot-space-1-5);
 }
 
 /* The actions show on hover and keyboard focus, so the list stays quiet. Touch keeps the muted menu in view, which also has Settle. */
@@ -302,21 +314,16 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* The actions take the place of the time on hover or focus, so the title gives them the room only then. */
-  .agent-sessions-row:not(:hover, :has(:focus-visible)) .agent-sessions-actions:not(:has([aria-expanded="true"])) {
-    position: absolute;
+  /* Keep the actions' space reserved so the title, activity and time stay in place. */
+  .agent-sessions-row:not(:hover, :focus-within) .agent-sessions-actions:not(:has([aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }
 
-  .agent-sessions-row:is(:hover, :has(:focus-visible))
-    .agent-sessions-trail:has(.agent-sessions-actions)
-    .agent-sessions-time,
-  .agent-sessions-trail:has([aria-expanded="true"]) .agent-sessions-time {
-    display: none;
+  .agent-sessions-open.ui-button:hover {
+    background: transparent;
   }
 
-  .agent-sessions-open.ui-button:hover,
   :is(.agent-sessions-footer-link, .agent-sessions-all).ui-button:hover:not(:disabled) {
     background: var(--openbot-hover);
   }
@@ -349,42 +356,35 @@
   transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-/*
- * The Settled group starts closed. Its label is a group label like the days, with its count; a click on
- * it opens or closes the group. It has no fill, also while it is open.
- */
-.agent-sessions-settled-toggle.ui-button,
-.agent-sessions-settled-toggle.ui-button[aria-expanded="true"] {
-  height: auto;
-  min-height: 0;
-  gap: inherit;
-  margin-inline-start: calc(-1 * var(--openbot-space-1));
-  border-radius: var(--openbot-radius-sm);
-  background: transparent;
-  padding: 0 var(--openbot-space-1);
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
+.agent-sessions-more-groups:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-6);
+  padding-block-start: var(--openbot-space-3);
 }
 
-.agent-sessions-settled-toggle .agent-sessions-chevron {
-  align-self: center;
-  opacity: 0;
+.agent-sessions-more-toggle.ui-button {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: var(--openbot-radius-md);
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
 }
 
-.agent-sessions-settled-toggle[aria-expanded="true"] .agent-sessions-chevron {
+.agent-sessions-more-toggle .agent-sessions-chevron {
+  margin-inline-start: auto;
+}
+
+.agent-sessions-more-toggle[aria-expanded="true"] .agent-sessions-chevron {
   transform: rotate(90deg);
 }
 
-/* The chevron of Settled shows only while the label is under the pointer or has keyboard focus. */
-.agent-sessions-settled-toggle.ui-button:focus-visible .agent-sessions-chevron {
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .agent-sessions-settled-toggle.ui-button:hover .agent-sessions-chevron {
-    opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .agent-sessions-chevron {
+    transition: none;
   }
 }
 

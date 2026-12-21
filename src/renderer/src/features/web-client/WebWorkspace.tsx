@@ -3289,6 +3289,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           state: sidebarAgentStates()[agent.id],
           updatedAt: agent.updatedAt,
           workId: activity.activeTurns[agent.id] ?? undefined,
+          progress: workspace.state.progress[agent.id],
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
           messages: workspace.state.conversations[agent.id]?.page?.messages ?? [],
@@ -3357,6 +3358,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           ? { kind: "waiting", reason: state.reason }
           : { kind: phase === "working" ? "working" : "idle" },
       phase,
+      activity: activity?.step,
       unread: workspace.state.reads[agentId]?.unreadCount ?? 0,
     };
   };
@@ -3366,6 +3368,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
+      preferences: shelfPreferences,
+      reconnecting:
+        workspace.state.workspaceLoaded && isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue),
+      serverId: workspace.state.host?.hostId,
       onOpenIndependent: openIndependent,
       // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
       agent: {

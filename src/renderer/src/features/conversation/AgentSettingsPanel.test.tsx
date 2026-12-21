@@ -23,7 +23,7 @@ describe("AgentSessions", () => {
     const onRestore = vi.fn();
     render(() => (
       <AgentSessions
-        sessions={[makeSession("s1", "Minimalist UI mockups", 1), makeSession("s2", "Main chat", 2)]}
+        sessions={[{ ...makeSession("s1", "Minimalist UI mockups", 1), unread: 1 }, makeSession("s2", "Main chat", 2)]}
         archived={Array.from({ length: 30 }, (_, index) =>
           makeSession(`a${index}`, `Settled chat ${index}`, 60 + index),
         )}
@@ -41,7 +41,7 @@ describe("AgentSessions", () => {
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
     expect(onNew).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /^Settled\s*30$/u, expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: /^More chats\s*31$/u, expanded: false }));
     expect(await screen.findByText("Settled chat 24")).toBeTruthy();
     expect(screen.queryByText("Settled chat 25")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show 5 more" }));

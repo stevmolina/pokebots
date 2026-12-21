@@ -1,0 +1,122 @@
+.chat-activity-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--openbot-icon-sm);
+  block-size: var(--openbot-icon-sm);
+  color: var(--openbot-accent);
+  cursor: help;
+}
+
+.chat-activity-mark > svg {
+  display: block;
+  inline-size: var(--openbot-icon-sm);
+  block-size: var(--openbot-icon-sm);
+  stroke-width: 1.7;
+  pointer-events: none;
+}
+
+.chat-activity-dots {
+  fill: currentColor;
+  stroke: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity-mark[data-animated] .chat-activity-working {
+    transform-origin: center;
+    animation: chat-activity-spin 2s linear infinite;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-dots > circle {
+    animation: chat-activity-pulse 1.9s ease-in-out infinite alternate;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-dots > circle:nth-child(2) {
+    animation-delay: -0.6s;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-dots > circle:nth-child(3) {
+    animation-delay: -1.2s;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-search {
+    animation: chat-activity-search-motion 2.7s ease-in-out infinite alternate;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-scan {
+    animation: chat-activity-scan-motion 3s ease-in-out infinite alternate;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-write {
+    stroke-dasharray: 40;
+    animation: chat-activity-write-motion 3s ease-in-out infinite;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-check {
+    stroke-dasharray: 13;
+    animation: chat-activity-check-motion 3s ease-in-out infinite;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-cursor {
+    animation: chat-activity-pulse 0.85s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes chat-activity-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes chat-activity-pulse {
+  from {
+    opacity: 0.22;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes chat-activity-search-motion {
+  to {
+    transform: translate(3px, -2px);
+  }
+}
+
+@keyframes chat-activity-scan-motion {
+  to {
+    transform: translateY(11px);
+  }
+}
+
+@keyframes chat-activity-write-motion {
+  0% {
+    stroke-dashoffset: 37;
+  }
+
+  65%,
+  85% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -40;
+  }
+}
+
+@keyframes chat-activity-check-motion {
+  0%,
+  10% {
+    stroke-dashoffset: 13;
+  }
+
+  55%,
+  85% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -13;
+  }
+}
