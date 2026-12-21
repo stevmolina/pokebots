@@ -1,5 +1,6 @@
 import {
   type AgentApproval,
+  type AgentRuntimeSnapshot,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
@@ -21,6 +22,7 @@ import type {
 import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { sidebarTaskActivity } from "../agent-threads/sidebar-agent-threads";
+import { backgroundWorkKey } from "../conversation/background-work-key";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import type { MachineActivity } from "./machine-activity";
 
@@ -71,9 +73,16 @@ export function machineAgentActivity(input: {
   agents: readonly AgentProfile[];
   activity: MachineActivity | null;
   unreadReplies: Readonly<Record<string, number>>;
+  backgroundWork?: AgentRuntimeSnapshot["backgroundWork"];
   lists: AgentTaskLists | undefined;
 }) {
   const activity = input.activity;
+  const backgroundWork = new Map(
+    (input.backgroundWork ?? activity?.backgroundWork ?? []).map(({ agentId, taskId, since }) => [
+      backgroundWorkKey(agentId, taskId),
+      since,
+    ]),
+  );
   const activeTurns = { ...activity?.activeTurns };
   const unreadThreadReplies: Record<string, number> = {};
   const sideThreads = new Map<string, SideThreads>();
@@ -93,7 +102,13 @@ export function machineAgentActivity(input: {
       if (task.state === "running") activeTurns[id] ??= task.activeTurnId ?? task.id;
       const unread = input.lists?.unread[id]?.[task.id] ?? 0;
       unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + unread;
-      threads.push(sidebarTaskActivity(task, { waiting: taskWaitsFor(task, waits), unread }));
+      threads.push(
+        sidebarTaskActivity(task, {
+          waiting: taskWaitsFor(task, waits),
+          backgroundWorkSince: backgroundWork.get(backgroundWorkKey(id, task.id)),
+          unread,
+        }),
+      );
     }
     sideThreads.set(id, threads);
   }
@@ -130,6 +145,7 @@ export function machineAgentActivity(input: {
         state: mainStates[agent.id],
         updatedAt: agent.updatedAt,
         workId: activity?.activeTurns[agent.id] ?? undefined,
+        backgroundWorkSince: backgroundWork.get(backgroundWorkKey(agent.id, null)),
         failed: Boolean(activity?.failedTurns[agent.id]),
         lastMessageAt: activity?.lastMainMessageAt[agent.id],
         messages: [],

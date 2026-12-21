@@ -231,6 +231,7 @@ export function sidebarMainThreadActivity(input: {
   limited?: boolean | undefined;
   progress?: { turnId: string; activity?: string | undefined; running?: boolean | undefined } | undefined;
   workId?: string | undefined;
+  backgroundWorkSince?: number | undefined;
   lastMessageAt?: string | undefined;
   messages: readonly ShelfMessage[];
   userAuthor: "you" | "user";
@@ -259,7 +260,12 @@ export function sidebarMainThreadActivity(input: {
   const phase = (() => {
     if (state?.kind === "waiting") return "waiting";
     if (input.limited || state?.kind === "limited") return "limited";
-    if (workId || messageActivity.background || (state?.kind === "routine" && state.phase !== "failed"))
+    if (
+      workId ||
+      input.backgroundWorkSince !== undefined ||
+      messageActivity.background ||
+      (state?.kind === "routine" && state.phase !== "failed")
+    )
       return "working";
     if (input.failed || messageActivity.failed || (state?.kind === "routine" && state.phase === "failed"))
       return "failed";
@@ -289,7 +295,7 @@ export function sidebarMainThreadActivity(input: {
     eventAt: threadAt || sidebarEventTime(input.updatedAt),
     eventAtIsFallback: threadAt === 0,
     workId,
-    startedAt: messageActivity.startedAt ?? (sidebarEventTime(delivery?.createdAt) || undefined),
+    startedAt: messageActivity.startedAt ?? (sidebarEventTime(delivery?.createdAt) || input.backgroundWorkSince),
     unread: input.unread,
   };
 }

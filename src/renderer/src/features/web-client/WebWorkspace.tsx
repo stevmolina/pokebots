@@ -3318,6 +3318,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           state: sidebarAgentStates()[agent.id],
           updatedAt: agent.updatedAt,
           workId: activity.activeTurns[agent.id] ?? undefined,
+          backgroundWorkSince: workspace.state.backgroundWork[backgroundWorkKey(agent.id, null)],
           progress: workspace.state.progress[agent.id],
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
@@ -3365,6 +3366,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         prompts: workspace.state.prompts,
         takeovers: workspace.state.takeovers,
       }),
+      backgroundWorkSince: (agentId, taskId) => workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)],
       // The tab is written first, so the chat opens on it.
       openThread: (agentId, threadId) => {
         current.tabs.open(agentId, threadId);
@@ -3614,6 +3616,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           activity: null,
           unreadReplies: {},
           lists: backgroundThreadLists[srv.id],
+          backgroundWork: workspace.state.hostBackgroundWork[srv.id],
         }),
         reconnecting: machineState === "connecting" || machineState === "reconnecting",
         layout: frame?.sidebarLayout ?? null,
