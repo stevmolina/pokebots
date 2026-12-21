@@ -1,48 +1,35 @@
 /**
  * The bottom of the open chat sidebar: two quiet buttons on one borderless row.
  *
- * 1. Profile: the account photo with the status dot of the active machine. Its menu stays short: the
- *    weekly usage, the plan, the machine switch, a "Go to" submenu with every page, a Help submenu
- *    with the mobile app and community links, Settings and the account actions.
+ * 1. Profile: the account photo with the status dot of the active machine. Its menu stays short and has
+ *    plain text rows: the weekly usage, the plan, the machine pills, a "Go to" submenu with the daily
+ *    pages and More, a Help submenu with the mobile app and community links, Settings and the account
+ *    actions.
  * 2. Connect apps: a grid button that opens the Marketplace modal.
  */
 
 import {
-  Brain,
-  BriefcaseBusiness,
+  ArrowLeft,
   Button,
   ChevronRight,
-  CircleQuestionMark,
-  Compass,
   Download,
   DropdownMenu,
-  Gauge,
   LayoutGrid,
-  LogOut,
-  MessageCircle,
-  MessageSquare,
-  Monitor,
   MotionTooltip,
   RefreshCw,
-  Settings,
   Smartphone,
-  Sparkles,
   Spinner,
-  Store,
   UserAvatar,
-  UserPlus,
-  Zap,
 } from "@pokebots/ui";
-import { Dynamic } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AllMachinesMark } from "../servers/MachineIcon";
 import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
 import { shortcutText } from "../shortcuts/shortcut-registry";
 import { HelpMenuItems } from "../updates/HelpMenu";
+import { accountMenuPages } from "./account-menu-pages";
 import { MachineDock } from "./MachineDock";
-import { usePillPages } from "./SidebarPill";
 import type { SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -68,7 +55,16 @@ export function SidebarProfileMenu(props: {
 }) {
   const { props: sidebar } = useSidebarScope();
   const { t } = useText();
-  const list = usePillPages(() => props.pages);
+  const pages = createMemo(() => accountMenuPages(props.pages, t));
+  const mainPages = () => pages().filter((page) => page.place === "main");
+  const morePages = () => pages().filter((page) => page.place === "more");
+  const [more, setMore] = createSignal(false);
+  let gotoMenu: HTMLElement | undefined;
+  /** The list changes in place, so the keyboard focus moves to its first row. */
+  function showMore(next: boolean) {
+    setMore(next);
+    requestAnimationFrame(() => gotoMenu?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+  }
   let trigger: HTMLElement | undefined;
   const servers = () => sidebar.serverMenu?.servers ?? [];
   const active = createMemo(() => servers().find((server) => server.active));
@@ -124,7 +120,6 @@ export function SidebarProfileMenu(props: {
           aria-label={t("sidebar.footer.menu")}
         >
           <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onUsage)}>
-            <Gauge class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("sidebar.footer.weeklyUsage")}</span>
             <Show when={used()}>
               {(value) => <span class="ui-menu-trailing">{t("sidebar.footer.used", { percent: value() })}</span>}
@@ -133,7 +128,6 @@ export function SidebarProfileMenu(props: {
           <Show when={props.pages.onUpgrade}>
             {(upgrade) => (
               <DropdownMenu.Item onSelectAfterClose={() => upgrade()()}>
-                <Zap class="agent-context-icon size-4" aria-hidden="true" />
                 <span>{t("sidebar.footer.upgrade")}</span>
               </DropdownMenu.Item>
             )}
@@ -142,99 +136,77 @@ export function SidebarProfileMenu(props: {
             {(menu) => (
               <>
                 <DropdownMenu.Separator />
-                <MachineDock
-                  menu={menu()}
-                  allSelected={allSelected()}
-                  chips={sidebar.machineChips}
-                  icons={sidebar.machineIcons}
-                />
+                <MachineDock menu={menu()} allSelected={allSelected()} chips={sidebar.machineChips} />
               </>
             )}
           </Show>
           <DropdownMenu.Separator />
-          {/* Every page lives here, so the menu keeps about eight rows. */}
-          <DropdownMenu.Sub>
+          {/* Go to keeps the daily pages. More lists the other pages in the same submenu. */}
+          <DropdownMenu.Sub
+            overlap
+            onOpenChange={(next: boolean) => {
+              if (!next) setMore(false);
+            }}
+          >
             <DropdownMenu.SubTrigger>
-              <Compass class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("sidebar.footer.goTo")}</span>
               <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
             </DropdownMenu.SubTrigger>
             <DropdownMenu.Portal>
               <DropdownMenu.SubContent
-                class="ui-action-menu agent-context-menu agent-context-submenu"
-                aria-label={t("sidebar.footer.goTo")}
+                ref={(element: HTMLElement) => {
+                  gotoMenu = element;
+                }}
+                class="ui-action-menu agent-context-menu agent-context-submenu sidebar-goto-menu"
+                aria-label={more() ? t("app.rail.more") : t("sidebar.footer.goTo")}
               >
-                <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onChats)}>
-                  <MessageCircle class="agent-context-icon size-4" aria-hidden="true" />
-                  <span>{t("sidebar.pill.chats")}</span>
-                </DropdownMenu.Item>
-                <For each={list()} keyed={(page) => page.id}>
-                  {(page) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(page().open)}>
-                      <Dynamic component={page().icon} class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{page().label}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </For>
-                <Show when={props.pages.onComputers}>
-                  {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
-                      <Monitor class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("server.computers.title")}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                <Show when={props.pages.onRooms}>
-                  {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
-                      <MessageSquare class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("rooms.title")}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                <Show when={props.pages.onBrain}>
-                  {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
-                      <Brain class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("app.rail.brain")}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                <Show when={props.pages.onProviders}>
-                  {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
-                      <Sparkles class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("app.rail.providers")}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                <Show when={props.pages.onCrm}>
-                  {(open) => (
-                    <DropdownMenu.Item onSelectAfterClose={openFromTrigger(open())}>
-                      <BriefcaseBusiness class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("app.rail.crm")}</span>
-                    </DropdownMenu.Item>
-                  )}
-                </Show>
-                <Show when={props.pages.onMarketplace}>
-                  {(onMarketplace) => (
-                    <DropdownMenu.Item onSelectAfterClose={() => onMarketplace()()}>
-                      <Store class="agent-context-icon size-4" aria-hidden="true" />
-                      <span>{t("app.rail.marketplace")}</span>
-                    </DropdownMenu.Item>
-                  )}
+                <Show
+                  when={more()}
+                  fallback={
+                    <>
+                      <For each={mainPages()} keyed={(page) => page.id}>
+                        {(page) => (
+                          <DropdownMenu.Item onSelectAfterClose={openFromTrigger(page().open)}>
+                            <span>{page().label}</span>
+                          </DropdownMenu.Item>
+                        )}
+                      </For>
+                      <Show when={morePages().length > 0}>
+                        <DropdownMenu.Item closeOnSelect={false} onSelect={() => showMore(true)}>
+                          <span>{t("app.rail.more")}</span>
+                          <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+                        </DropdownMenu.Item>
+                      </Show>
+                    </>
+                  }
+                >
+                  <DropdownMenu.Item
+                    closeOnSelect={false}
+                    onSelect={() => showMore(false)}
+                    aria-label={t("common.back")}
+                  >
+                    <ArrowLeft class="size-4" aria-hidden="true" />
+                    <span>{t("app.rail.more")}</span>
+                  </DropdownMenu.Item>
+                  <For each={morePages()} keyed={(page) => page.id}>
+                    {(page) => (
+                      <DropdownMenu.Item onSelectAfterClose={openFromTrigger(page().open)}>
+                        <span>{page().label}</span>
+                      </DropdownMenu.Item>
+                    )}
+                  </For>
                 </Show>
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
           {/* Help also holds the mobile app and community links. The Discord link is the Help one. */}
           <DropdownMenu.Sub
+            overlap
             onOpenChange={(next: boolean) => {
               if (next) props.pages.help.onOpen?.();
             }}
           >
             <DropdownMenu.SubTrigger>
-              <CircleQuestionMark class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("app.help.label")}</span>
               <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
             </DropdownMenu.SubTrigger>
@@ -267,7 +239,6 @@ export function SidebarProfileMenu(props: {
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
           <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onSettings)}>
-            <Settings class="agent-context-icon size-4" aria-hidden="true" />
             <span>{t("app.rail.settings")}</span>
             <Show
               when={props.pages.settingsNotice}
@@ -292,7 +263,6 @@ export function SidebarProfileMenu(props: {
             <Show when={props.pages.onAddAccount}>
               {(add) => (
                 <DropdownMenu.Item onSelectAfterClose={() => add()()}>
-                  <UserPlus class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.footer.addAccount")}</span>
                 </DropdownMenu.Item>
               )}
@@ -300,7 +270,6 @@ export function SidebarProfileMenu(props: {
             <Show when={props.pages.onSignOut}>
               {(signOut) => (
                 <DropdownMenu.Item onSelectAfterClose={() => signOut()()}>
-                  <LogOut class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("account.menu.signOut")}</span>
                 </DropdownMenu.Item>
               )}

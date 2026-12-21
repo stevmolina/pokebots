@@ -414,6 +414,7 @@
     "./features/sidebar/sidebar-felt-badges.css": "./src/features/sidebar/sidebar-felt-badges.css",
     "./features/sidebar/sidebar-chat.css": "./src/features/sidebar/sidebar-chat.css",
     "./features/sidebar/sidebar-pages": "./src/features/sidebar/sidebar-pages.ts",
+    "./features/sidebar/account-menu-pages": "./src/features/sidebar/account-menu-pages.ts",
     "./features/sidebar/sidebar-recent-chats": "./src/features/sidebar/sidebar-recent-chats.ts",
     "./features/sidebar/sidebar-thread-shelves": "./src/features/sidebar/sidebar-thread-shelves.ts",
     "./features/sidebar/sidebar-chat-sections": "./src/features/sidebar/sidebar-chat-sections.ts",

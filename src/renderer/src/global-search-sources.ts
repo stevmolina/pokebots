@@ -5,6 +5,7 @@ import type {
   GlobalSearchPage,
   GlobalSearchRoutine,
 } from "@pokebots/ui/components/GlobalSearch";
+import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/account-menu-pages";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { formatMessageTime } from "./app-message-projection";
@@ -23,14 +24,15 @@ import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
 import { navItems, settingsTabShown } from "./features/settings/settings-tabs";
 import { useUsage } from "./features/usage/usage-context";
+import { useWorkspaceSidebarPages } from "./features/window/workspace-sidebar-pages";
 import { useNavigation } from "./navigation";
 import { usePlatform } from "./platform";
 
 const FILE_SEARCH_LIMIT = 50;
 
 /**
- * What global search finds besides agents and messages: channels, routines, files, commands and
- * settings pages. Routines load each time the search opens, as no store keeps every agent's list.
+ * What global search finds besides agents and messages: channels, routines, files, commands, the
+ * pages of the account menu and settings pages. Routines load each time the search opens, as no store keeps every agent's list.
  * A joined server shows the Files filter only while its host serves `conversation-file-search-v1`.
  */
 export function useGlobalSearchSources(open: () => boolean) {
@@ -43,6 +45,7 @@ export function useGlobalSearchSources(open: () => boolean) {
   const { openServerSettings } = useServerSettings();
   const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
   const { openSchedule } = useUsage();
+  const sidebarPages = useWorkspaceSidebarPages();
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = createSignal(false);
   let routineRequest = 0;
@@ -185,6 +188,13 @@ export function useGlobalSearchSources(open: () => boolean) {
           run: () => openSchedule(server.id, globalSearchOpener()),
         });
       }
+      // Each page of the account menu. Schedule, Marketplace and Providers are listed above and below.
+      list.push(
+        ...accountMenuPageActions(sidebarPages(), t, {
+          skip: ["schedule", "marketplace", "providers"],
+          opener: globalSearchOpener,
+        }),
+      );
       for (const item of navItems) {
         // Hosted servers shows only for an account with hosting, which the dialog checks when it opens.
         if (!settingsTabShown(item.value, settingsWindow)) continue;

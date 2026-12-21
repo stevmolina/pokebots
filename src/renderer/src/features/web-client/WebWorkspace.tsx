@@ -227,6 +227,7 @@ import {
   sidebarAgentWaits,
   sidebarChannelWaits,
 } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
+import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/account-menu-pages";
 import type { SidebarPage, SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import type { SidebarView } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { currentText, useText } from "@pokebots/ui/text";
@@ -257,7 +258,6 @@ import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { paletteSessions } from "../search/search-palette-sessions";
 import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
-import { createMachineIcons } from "../sidebar/machine-icons";
 import { decodeRoomsResultFromHost } from "./web-rooms";
 // Copying a selection with a formula in it gives its LaTeX source, as on desktop.
 import "katex/contrib/copy-tex";
@@ -662,7 +662,6 @@ export function WebWorkspace(props: WebWorkspaceProps) {
 function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const text = useText();
   const { t, sourceText } = text;
-  const machineIcons = createMachineIcons();
   const layout = useLayout();
   const [status, setStatus] = createSignal<AgentStatus>(CONNECTING_STATUS);
   const [models, setModels] = createSignal<ClientAgentModelOption[]>([]);
@@ -4285,7 +4284,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     />
                   </Show>
                   <Sidebar
-                    machineIcons={machineIcons}
                     agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
                     channels={sidebarChannels().filter((channel) => !channel.archived)}
                     deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
@@ -4856,6 +4854,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     routines={searchRoutines()}
                     routinesLoading={searchRoutinesLoading()}
                     onSelectRoutine={selectSearchRoutine}
+                    actions={accountMenuPageActions(sidebarPages(), t, { opener: () => null })}
                     onOpenChange={setSearchOpen}
                     onSelectAgent={openSidebarAgent}
                     onSelectSession={openSearchSession}

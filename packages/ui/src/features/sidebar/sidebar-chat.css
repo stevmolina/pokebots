@@ -1302,56 +1302,67 @@
   height: var(--openbot-icon-md);
 }
 
+/* The account menu: plain text rows on the menu surface. Space, not lines, splits its groups. */
 .sidebar-footer-menu {
   min-width: 248px;
 }
-
 .sidebar-footer-menu:has(.machine-dock) {
   width: 288px;
   min-width: 0;
 }
+.sidebar-footer-menu [role="separator"],
+.sidebar-goto-menu [role="separator"] {
+  background: transparent;
+}
 .machine-dock {
-  padding: var(--openbot-space-1) var(--openbot-space-1-5);
+  padding: var(--openbot-space-1) 0;
 }
 .machine-shortcuts,
-.machine-strip-icons,
+.machine-strip-pills,
 .machine-directory {
   display: flex;
   align-items: center;
   gap: var(--openbot-space-1);
 }
-.machine-palette {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-1);
-}
-.machine-dock:has(.machine-palette) .machine-shortcuts {
-  border-top: 1px solid var(--openbot-border);
-  margin-top: var(--openbot-space-1);
-  padding-top: var(--openbot-space-2);
-}
-.machine-dock .machine-shortcuts [role="menuitem"],
-.machine-dock .machine-palette [role="menuitem"] {
-  justify-content: center;
+/* A machine pill: the name as text, a light gray fill when it is the filter. */
+.ui-action-menu .machine-dock .machine-pill[role="menuitem"] {
+  flex: none;
+  width: auto;
   min-width: 0;
-  flex: 1;
-  padding: var(--openbot-space-1);
-  gap: var(--openbot-space-1-5);
-  height: 36px;
-}
-.machine-dock .machine-shortcuts [role="menuitem"] {
+  max-width: 152px;
+  height: var(--openbot-control-md);
+  min-height: 0;
+  padding: 0 var(--openbot-space-3);
   border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  white-space: nowrap;
+}
+.ui-action-menu .machine-dock .machine-pill[role="menuitem"][data-offline] {
   color: var(--openbot-text-muted);
 }
-.machine-dock .machine-shortcuts > [role="menuitem"],
-.sidebar-footer-menu .machine-dock .machine-shortcuts > .ui-motion-tooltip-trigger {
-  flex: 0 0 var(--openbot-control-lg);
+.ui-action-menu .machine-dock .machine-pill[role="menuitem"]:is(:hover, :focus-visible, [data-highlighted]) {
+  color: var(--openbot-text-primary);
 }
-.sidebar-footer-menu .machine-dock .machine-shortcuts > .ui-motion-tooltip-trigger:has(> [data-current]) {
-  flex-basis: auto;
+.ui-action-menu .machine-dock .machine-pill[role="menuitem"][data-current] {
+  background: var(--ui-menu-item-hover);
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+.machine-pill-name {
   min-width: 0;
-  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-action-menu .machine-dock .machine-more[role="menuitem"] {
+  flex: none;
+  justify-content: center;
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-muted);
 }
 .machine-strip {
   flex: 1;
@@ -1378,36 +1389,8 @@
 .machine-strip[data-fade-end] {
   --machine-fade-end: var(--openbot-space-6);
 }
-.machine-strip-icons {
+.machine-strip-pills {
   width: max-content;
-  min-width: 100%;
-}
-.sidebar-footer-menu .machine-dock .machine-strip-icons > .ui-motion-tooltip-trigger {
-  flex: 1 0 var(--openbot-control-lg);
-  min-width: 0;
-}
-.sidebar-footer-menu .machine-dock .machine-strip-icons > .ui-motion-tooltip-trigger:has(> [data-current]) {
-  flex: none;
-  max-width: 128px;
-}
-.machine-dock .machine-shortcuts [role="menuitem"][data-current] {
-  background: var(--ui-menu-item-hover);
-  color: var(--openbot-text-primary);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-3);
-  font-weight: 500;
-  font-size: var(--openbot-text-sm);
-}
-.machine-dock .machine-palette [role="menuitem"][data-current] {
-  background: var(--openbot-text-primary);
-  color: var(--ui-menu-bg);
-}
-.machine-dock .machine-shortcuts [role="menuitem"] > svg,
-.machine-dock .machine-palette [role="menuitem"] > svg,
-.machine-dock .server-rail-logo {
-  width: 19px;
-  height: 19px;
-  flex-shrink: 0;
-  color: inherit;
 }
 .machine-dock .machine-directory [role="menuitem"]:first-child {
   min-width: 0;
