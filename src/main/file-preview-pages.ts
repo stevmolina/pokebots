@@ -25,7 +25,12 @@ const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
+export interface FilePreviewOwner {
+  active: boolean;
+}
+
 interface FilePreviewPage {
+  owner?: FilePreviewOwner;
   bytes: Uint8Array;
   /** The real folder of the HTML file. The page can load the image and style files under it. */
   folder?: string;
@@ -41,7 +46,7 @@ function pageAssetType(path: string): string | undefined {
  * HTML bytes that the app has already read through an authorized file preview. An opaque address
  * lets the existing visual-page protocol serve them without accepting a filesystem path from a
  * frame. Nothing is written to disk. The server-owned preview state releases its page when
- * replaced, closed or disposed. Main clears all pages when the renderer is replaced or lost.
+ * replaced, closed or disposed. Main clears the pages owned by a renderer when it is replaced or lost.
  * At most eight pages (64 MB) can be held; an accepted page stays available until release or clear.
  *
  * A page of a local file also gets its folder: `<address>/<relative path>` serves an image or a
@@ -63,16 +68,23 @@ export class FilePreviewPages {
     this.#pages.clear();
   }
 
-  add(mimeType: string, bytes: Uint8Array, generation: number, folder?: string): string | undefined {
+  add(
+    mimeType: string,
+    bytes: Uint8Array,
+    generation: number,
+    folder?: string,
+    owner?: FilePreviewOwner,
+  ): string | undefined {
     if (
       generation !== this.#generation ||
+      owner?.active === false ||
       !isChatVisualMimeType(mimeType) ||
       bytes.byteLength > CHAT_VISUAL_PAGE_LIMIT ||
       this.#pages.size >= this.capacity
     )
       return undefined;
     const address = `openbot-visual://preview/${randomUUID()}`;
-    this.#pages.set(address, { bytes: bytes.slice(), ...(folder ? { folder } : {}) });
+    this.#pages.set(address, { bytes: bytes.slice(), ...(folder ? { folder } : {}), ...(owner ? { owner } : {}) });
     return address;
   }
 
@@ -88,8 +100,15 @@ export class FilePreviewPages {
     return this.#pages.get(address);
   }
 
-  release(address: string): void {
-    this.#pages.delete(address);
+  release(address: string, owner?: FilePreviewOwner): void {
+    if (this.#pages.get(address)?.owner === owner) this.#pages.delete(address);
+  }
+
+  releaseOwner(owner: FilePreviewOwner): void {
+    owner.active = false;
+    for (const [address, page] of this.#pages) {
+      if (page.owner === owner) this.#pages.delete(address);
+    }
   }
 
   async response(request: Request): Promise<Response> {

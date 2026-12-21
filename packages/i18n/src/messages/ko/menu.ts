@@ -35,6 +35,7 @@ export const messages = {
   "menu.selectAll": "모두 선택",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "새 채팅",
+  "menu.newWindow": "새 창",
   "menu.newAgent": "새 에이전트",
   "menu.search": "검색…",
   "menu.searchInBot": "현재 봇에서 검색…",

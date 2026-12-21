@@ -1,6 +1,7 @@
 import { rewriteAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { createEffect, onCleanup } from "solid-js";
+import { windowNavigationStorage } from "../window/chat-window";
 import { EMPTY_DRAFT } from "./composer-draft";
 import { composerDraftKey } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
@@ -40,7 +41,7 @@ interface ComposerDraftOwner {
  */
 export function readStoredComposerDrafts(): StoredComposerDrafts {
   try {
-    return decodeStoredDrafts(JSON.parse(window.localStorage.getItem(COMPOSER_DRAFTS_STORAGE_KEY) ?? "null"));
+    return decodeStoredDrafts(JSON.parse(windowNavigationStorage().getItem(COMPOSER_DRAFTS_STORAGE_KEY) ?? "null"));
   } catch {
     return { agents: {}, channels: {}, threads: {} };
   }
@@ -84,7 +85,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
       bucket[key] = { ...draft, text: [...texts, draft.text].filter((text) => text.trim()).join("\n\n") };
     }
     try {
-      window.localStorage.setItem(
+      windowNavigationStorage().setItem(
         COMPOSER_DRAFTS_STORAGE_KEY,
         JSON.stringify({
           agents: storableDrafts(agents),

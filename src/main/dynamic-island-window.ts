@@ -70,6 +70,7 @@ export interface DynamicIslandWindowControllerOptions {
   getDisplays: () => Display[];
   getPrimaryDisplay: () => Display;
   getMainWindow: () => BrowserWindow | null;
+  getFullWindows?: () => BrowserWindow[];
   /** The OpenBot window that has the keyboard, if one has it. */
   getFocusedWindow: () => BrowserWindow | null;
   ensureMainWindow?: () => Promise<BrowserWindow>;
@@ -174,11 +175,7 @@ export class DynamicIslandWindowController {
    * saved preference, so its Settings do not turn the island on again with the next change.
    */
   hide(): Effect.Effect<DynamicIslandPreference, DynamicIslandFailed> {
-    return this.#updatePreference((current) => ({ ...current, enabled: false })).pipe(
-      Effect.tap((saved) =>
-        Effect.sync(() => sendToRenderer(this.#options.getMainWindow(), IPC_ENDPOINTS.dynamicIsland.preference, saved)),
-      ),
-    );
+    return this.#updatePreference((current) => ({ ...current, enabled: false }));
   }
 
   performHaptic(): void {
@@ -580,7 +577,8 @@ export class DynamicIslandWindowController {
   }
 
   private publishPreference(): void {
-    for (const window of this.#windows.values()) {
+    const fullWindows = this.#options.getFullWindows?.() ?? [this.#options.getMainWindow()];
+    for (const window of [...this.#windows.values(), ...fullWindows]) {
       sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.preference, this.#preference);
     }
   }

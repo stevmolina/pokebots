@@ -64,7 +64,6 @@ import {
 } from "./development-profile";
 import { tintDevelopmentIcon } from "./development-worktree-icon";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
-import { filePreviewPages } from "./file-preview-pages";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
 import { takeHostingDeveloperKey } from "./hosted-server-service";
@@ -689,7 +688,10 @@ const {
 } = createRendererForwarders({
   getMainWindow: () => windowHolder.current,
   // A function: the window controller is made after the forwarders, and no event comes before it.
+  getFullWindows: () => windows.getFullWindows(),
   getChatWindows: () => windows.getChatWindows(),
+  serversFor: (sender, servers) => windows.serversFor(sender, servers),
+  activeServerFor: (sender) => windows.activeServerFor(sender),
   getAgentService: () => services?.service ?? null,
   getHostService: () => services?.host ?? null,
   getHostAnalytics: () => services?.analytics ?? null,
@@ -738,11 +740,9 @@ const windows = createMainWindowController({
   getLayoutDirection: () => localeDirection(services?.language.locale ?? resolveLocale("system", app.getLocale())),
   onRendererLoadStarted: () => {
     deepLinkReceiverReady = false;
-    filePreviewPages.clear();
   },
   onRendererGone: () => {
     deepLinkReceiverReady = false;
-    filePreviewPages.clear();
     services?.browser.releaseUserControlHeldBy({ kind: "local" });
   },
   onMainWindowCreated: (window) => {
@@ -833,6 +833,8 @@ function showAppIcon(icon: NativeImage): void {
 function attachQuitOnMainWindowClose(window: BrowserWindow): void {
   if (process.platform === "darwin") return;
   window.on("closed", () => {
+    if (isQuitting || windows.getFullWindows().some((candidate) => candidate.isVisible())) return;
+    if (windows.getMainWindow() && services?.appBehavior.keepRunningInBackground) return;
     recordExit("main_window_closed");
     // `quit`, not a teardown of its own: `before-quit` below is what OpenBot shuts down through,
     // and it already ignores a second request while the first one runs.
@@ -1032,7 +1034,9 @@ function registerIpcHandlers({
   // covers - or a registrar that stops covering one - fails to compile here, naming the group.
   // Every handler below reads this only as the parent of a native dialog. A dialog opens on the
   // window that the user works in: when a chat window has focus, the main window can be hidden.
-  const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
+  const getDialogParent = () =>
+    [...windows.getFullWindows(), ...windows.getChatWindows()].find((window) => window.isFocused()) ??
+    windowHolder.current;
 
   registerIpcGroups({
     ...independentIpcHandlers(),
@@ -1079,6 +1083,7 @@ function registerIpcHandlers({
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
       chatRendererIds: () => new Set(windows.getChatWindows().map((window) => window.webContents.id)),
+      settingsRendererIds: () => new Set(windows.getFullWindows().map((window) => window.webContents.id)),
       setXWayland: (enabled) => setAboveAppsXWayland(app.getPath("userData"), "dynamic-island", enabled),
       keepXWayland: () => keepAboveAppsXWayland(app.getPath("userData"), "dynamic-island"),
     }),
@@ -1194,6 +1199,10 @@ function registerIpcHandlers({
       localServers,
       remoteDesktop,
       remoteServers,
+      activeServerFor: windows.activeServerFor,
+      selectServerFor: windows.selectServerFor,
+      serversFor: windows.serversFor,
+      isAdditionalWindow: windows.isAdditionalWindow,
       takePendingInvite: () => takePendingDeepLink("invite")?.url ?? null,
     }),
     ...pluginIpcHandlers({
@@ -1319,7 +1328,15 @@ function registerIpcHandlers({
       modelVisibility,
       closeChatNotifications,
     }),
-    ...browserIpcHandlers({ browserPictureInPicture, browser, remoteServers, browserView, localSignIn }),
+    ...browserIpcHandlers({
+      browserPictureInPicture,
+      browser,
+      remoteServers,
+      browserView,
+      localSignIn,
+      activeServerFor: windows.activeServerFor,
+      isAdditionalWindow: windows.isAdditionalWindow,
+    }),
     ...deviceIpcHandlers({ devices, remoteServers, deviceView }),
   });
 }
@@ -1555,10 +1572,8 @@ function forwardCentralAuth(state: CentralAuthState): void {
     logger.error("Unable to synchronize the signed-in account:", toLogValue(error));
   });
   // A chat window shows the workspace only while the account is signed in, as the main window does.
-  for (const chatWindow of windows.getChatWindows()) sendToRenderer(chatWindow, IPC_ENDPOINTS.auth.event, state);
-  const window = windowHolder.current;
-  if (!window || window.isDestroyed()) return;
-  sendToRenderer(window, IPC_ENDPOINTS.auth.event, state);
+  for (const window of [...windows.getFullWindows(), ...windows.getChatWindows()])
+    sendToRenderer(window, IPC_ENDPOINTS.auth.event, state);
 }
 
 /**
@@ -2135,6 +2150,7 @@ if (!hasSingleInstanceLock) {
         workingAgents,
         quitGuard,
         quitFor,
+        rendererlessServer || localServerChild ? null : windows.openAdditionalWindow,
       );
       // The way back to a window hidden in the background, and the sign that a member controls
       // this computer.
@@ -2176,6 +2192,7 @@ if (!hasSingleInstanceLock) {
           workingAgents,
           quitGuard,
           quitFor,
+          rendererlessServer || localServerChild ? null : windows.openAdditionalWindow,
         );
         tray.relabel();
         for (const window of BrowserWindow.getAllWindows()) {
@@ -2198,9 +2215,8 @@ if (!hasSingleInstanceLock) {
         }
       });
       interfaceSize.subscribe((preference) => {
-        windows.getMainWindow()?.webContents.setZoomFactor(interfaceSize.zoomFactor);
-        for (const chatWindow of windows.getChatWindows())
-          chatWindow.webContents.setZoomFactor(interfaceSize.zoomFactor);
+        for (const window of [...windows.getFullWindows(), ...windows.getChatWindows()])
+          window.webContents.setZoomFactor(interfaceSize.zoomFactor);
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appInterfaceSizePreference, preference);
         }
@@ -2295,7 +2311,7 @@ if (!hasSingleInstanceLock) {
       });
       // A chat window is the app too (#2964): the user can move focus straight into it.
       const isAppWindow = (window: BrowserWindow | null) =>
-        window !== null && (window === windowHolder.current || windows.getChatWindows().includes(window));
+        window !== null && (windows.getFullWindows().includes(window) || windows.getChatWindows().includes(window));
       app.on("browser-window-focus", (_event, window) => {
         if (isAppWindow(window)) {
           startDirectoryWatch();
@@ -2325,8 +2341,9 @@ if (!hasSingleInstanceLock) {
         remoteServers.off("directoryInvalidated", refreshMemberships);
       });
 
-      app.on("activate", () => {
+      app.on("activate", (_event, hasVisibleWindows) => {
         const window = windowHolder.current;
+        if (hasVisibleWindows && window?.isVisible()) return;
         if (window && !window.isDestroyed()) {
           showMainWindow(window);
           return;

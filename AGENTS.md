@@ -357,6 +357,19 @@ or tag. Verify channel and signing ownership before a cutover. Keep installed id
 released contracts during the source rename. Require signed upgrade proof and production approval
 before changing an installed identity or migrating user data.
 
+## Agent access to the running Pokebots desktop app
+
+- Never borrow Steven's Pokebots window. Do not move, focus, navigate, or close it.
+- On macOS, call Background Computer Use `open_window` with `app: "Pokebots"`. It uses the
+  app's native **File > New Window** command. Check that the returned window is a new full
+  workspace titled **Pokebots · Window N** (the word *Window* follows the app language).
+  Use only the returned window ID. Each new window has its own number and navigation.
+- When done, call `release_window` on the returned ID to close your window. If the tool
+  cannot open or confirm a fresh window, use read-only sources such as status, logs,
+  or existing records. Do not select a window by its position or use `borrow_window`.
+- Reproduce app behavior in an isolated worktree dev profile. Keep automation away
+  from the installed app and Steven's windows during development and tests.
+
 ## After merge: Pokebots app
 
 This repository is Steven's fork: `stevmolina/pokebots` on GitHub, checked out at

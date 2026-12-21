@@ -99,7 +99,9 @@ export interface BrowserIpcDependencies {
     | "capturePreview"
     | "setVisible"
   >;
-  remoteServers: Pick<RemoteServerManager, "activeServerId" | "supportsCapability" | "request">;
+  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "request">;
+  activeServerFor: (sender: WebContents) => string;
+  isAdditionalWindow: (sender: WebContents) => boolean;
   browserView: Pick<BrowserViewClient, "start" | "stop" | "sendInput">;
   localSignIn: LocalSignInWindows;
 }
@@ -108,6 +110,8 @@ export function browserIpcHandlers({
   browserPictureInPicture,
   browser,
   remoteServers,
+  activeServerFor,
+  isAdditionalWindow,
   browserView,
   localSignIn,
 }: BrowserIpcDependencies): Pick<IpcGroupHandlers, "browser" | "browserInput"> {
@@ -116,7 +120,8 @@ export function browserIpcHandlers({
   const watchLiveViewOwner = (owner: WebContents) => {
     if (liveViewOwners.has(owner)) return;
     liveViewOwners.add(owner);
-    owner.once("destroyed", () => void runCauseEffect(browserView.stop(owner.id)).catch(() => undefined));
+    const id = owner.id;
+    owner.once("destroyed", () => void runCauseEffect(browserView.stop(id)).catch(() => undefined));
   };
   // The frozen tab list has no field for a person's control or the history state, so a host that
   // can tell answers on its own routes, and its list marks the tabs here.
@@ -166,8 +171,8 @@ export function browserIpcHandlers({
   };
   return {
     browser: {
-      open: payloadHandler(parseBrowserOpen, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
+      open: eventPayloadHandler(parseBrowserOpen, (event, parsed) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () =>
             runCauseEffect(
               browser.open(parsed.url, parsed.ownerThreadId ?? null, parsed.ownerAgentId ?? null, parsed.focus),
@@ -181,8 +186,8 @@ export function browserIpcHandlers({
             ),
         }),
       ),
-      activate: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      activate: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.activate(tabId)),
           remote: (serverId) =>
             runCauseEffect(
@@ -193,8 +198,8 @@ export function browserIpcHandlers({
             ),
         }),
       ),
-      navigate: payloadHandler(parseBrowserNavigate, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
+      navigate: eventPayloadHandler(parseBrowserNavigate, (event, parsed) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () =>
             "url" in parsed
               ? runCauseEffect(browser.loadUrl(parsed.tabId, parsed.url))
@@ -222,8 +227,8 @@ export function browserIpcHandlers({
           },
         }),
       ),
-      reload: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      reload: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.reload(tabId)),
           remote: (serverId) =>
             runCauseEffect(
@@ -234,8 +239,8 @@ export function browserIpcHandlers({
             ),
         }),
       ),
-      close: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      close: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.close(tabId)),
           remote: (serverId) =>
             runCauseEffect(
@@ -246,8 +251,8 @@ export function browserIpcHandlers({
             ),
         }),
       ),
-      stop: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      stop: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.stop(tabId)),
           remote: async (serverId) => {
             if (!remoteServers.supportsCapability(serverId, BROWSER_PAGE_STATE_CAPABILITY))
@@ -261,8 +266,8 @@ export function browserIpcHandlers({
           },
         }),
       ),
-      setColorScheme: payloadHandler(parseBrowserColorScheme, (input) =>
-        routeToServer(remoteServers.activeServerId, {
+      setColorScheme: eventPayloadHandler(parseBrowserColorScheme, (event, input) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.setColorScheme(input.tabId, input.colorScheme)),
           remote: async (serverId) => {
             if (!remoteServers.supportsCapability(serverId, BROWSER_COLOR_SCHEME_CAPABILITY))
@@ -277,8 +282,8 @@ export function browserIpcHandlers({
         }),
       ),
       // A sign-in on this computer for a tab of the active remote server. The local browser needs none.
-      openLocalSignIn: payloadHandler(parseLocalSignIn, ({ tabId, url }) =>
-        routeToServer(remoteServers.activeServerId, {
+      openLocalSignIn: eventPayloadHandler(parseLocalSignIn, (event, { tabId, url }) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => {
             throw new Error(sourceText("error.backend.browserSignInUnsupported"));
           },
@@ -352,32 +357,32 @@ export function browserIpcHandlers({
         await runCauseEffect(localSignIn.discard());
         return { cookies: set, signedIn: true };
       }),
-      takeControl: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      takeControl: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.takeUserControl(tabId, { kind: "local" })),
           remote: (serverId) => userControlRequest(serverId, BROWSER_USER_CONTROL_ROUTES.take, tabId),
         }),
       ),
-      releaseControl: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      releaseControl: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => browser.releaseUserControl(tabId),
           remote: (serverId) => userControlRequest(serverId, BROWSER_USER_CONTROL_ROUTES.release, tabId),
         }),
       ),
-      startTeach: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      startTeach: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.startTeach(tabId, { kind: "local" })),
           remote: (serverId) => teachRequest(serverId, BROWSER_TEACH_ROUTES.start, acceptEmpty, { tabId }),
         }),
       ),
-      stopTeach: payloadHandler(parseBrowserTeachStop, (input) =>
-        routeToServer<BrowserTeachStep[]>(remoteServers.activeServerId, {
+      stopTeach: eventPayloadHandler(parseBrowserTeachStop, (event, input) =>
+        routeToServer<BrowserTeachStep[]>(activeServerFor(event.sender), {
           local: () => browser.stopTeach(input.tabId, { kind: "local" }, input.save),
           remote: (serverId) => teachRequest(serverId, BROWSER_TEACH_ROUTES.stop, decodeBrowserTeachSteps, input),
         }),
       ),
-      listTabs: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
+      listTabs: eventHandler((event) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => browser.listTabs(),
           remote: async (serverId) =>
             withTabState(
@@ -386,8 +391,8 @@ export function browserIpcHandlers({
             ),
         }),
       ),
-      getDisplayState: handler(() =>
-        routeToServer<BrowserDisplayState>(remoteServers.activeServerId, {
+      getDisplayState: eventHandler((event) =>
+        routeToServer<BrowserDisplayState>(activeServerFor(event.sender), {
           local: () => browser.getDisplayState(),
           remote: async (serverId) => {
             // Without the capability the host can only list tabs, and nothing on that list says
@@ -405,15 +410,15 @@ export function browserIpcHandlers({
           },
         }),
       ),
-      getControlState: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
+      getControlState: eventHandler((event) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => browser.getControlState(),
           remote: (serverId) =>
             runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.browser.control, decodeBrowserControlState)),
         }),
       ),
-      capturePreview: payloadHandler(stringPayload("tabId"), (tabId) =>
-        routeToServer(remoteServers.activeServerId, {
+      capturePreview: eventPayloadHandler(stringPayload("tabId"), (event, tabId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browser.capturePreview(tabId)),
           remote: (serverId) =>
             runCauseEffect(
@@ -429,19 +434,21 @@ export function browserIpcHandlers({
       // host's own screen: forwarding them mounted a page over whoever is sitting at that computer,
       // at coordinates that mean nothing there, and still showed the remote user nothing.
       // `/v1/browser/visible` stays served for the clients that already send it.
-      setVisible: payloadHandler(parseVisibility, async (parsed) => {
-        if (remoteServers.activeServerId === LOCAL_SERVER_ID) await runCauseEffect(browser.setVisible(parsed));
+      setVisible: eventPayloadHandler(parseVisibility, async (event, parsed) => {
+        // The local native view is attached to the first window. Extra renderers cannot move it.
+        if (!isAdditionalWindow(event.sender) && activeServerFor(event.sender) === LOCAL_SERVER_ID)
+          await runCauseEffect(browser.setVisible(parsed));
       }),
       // A local tab is a native view on this screen already; only a host's tab needs its pixels sent.
       // The window that asks owns the view: the main window and Picture in Picture can both show one.
       startLiveView: eventPayloadHandler(stringPayload("tabId"), (event, tabId) => {
         watchLiveViewOwner(event.sender);
-        return runCauseEffect(browserView.start(tabId, event.sender.id));
+        return runCauseEffect(browserView.start(tabId, event.sender.id, activeServerFor(event.sender)));
       }),
       stopLiveView: eventHandler((event) => runCauseEffect(browserView.stop(event.sender.id))),
       // A host's tab is not a native view on this screen, so the window draws it from the live view.
-      openPictureInPicture: payloadHandler(optionalPayload(parseBrowserBounds), (bounds) =>
-        routeToServer(remoteServers.activeServerId, {
+      openPictureInPicture: eventPayloadHandler(optionalPayload(parseBrowserBounds), (event, bounds) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => runCauseEffect(browserPictureInPicture.open(bounds)),
           remote: (serverId) =>
             runCauseEffect(
@@ -462,7 +469,9 @@ export function browserIpcHandlers({
       // The protocol's own decoder is the boundary check: what the renderer sends is dispatched on a
       // host that never sees this process, so it passes the same reading the host applies to any
       // other member's input, and reaches the socket without a second one.
-      sendLiveViewInput: payloadHandler(decodeBrowserViewInputValue, async (input) => browserView.sendInput(input)),
+      sendLiveViewInput: eventPayloadHandler(decodeBrowserViewInputValue, async (event, input) =>
+        browserView.sendInput(input, event.sender.id),
+      ),
     },
   };
 }

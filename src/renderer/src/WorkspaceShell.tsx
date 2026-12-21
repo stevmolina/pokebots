@@ -46,6 +46,7 @@ import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
 import { useUsage } from "./features/usage/usage-context";
+import { isAdditionalWindow } from "./features/window/chat-window";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
 import { WindowPageView } from "./features/window/WindowPageView";
 import { useWindowPage, windowPageKind } from "./features/window/window-page-context";
@@ -490,7 +491,9 @@ export function WorkspaceShell(props: {
                   }}
                   decline={(approval) => respondToApprovalRequest(approval.agentId, approval.requestId, "decline")}
                 />
-                <AgentDockHost />
+                <Show when={!isAdditionalWindow()}>
+                  <AgentDockHost />
+                </Show>
               </Show>
             </>
           }

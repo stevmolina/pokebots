@@ -27,10 +27,7 @@ import type { RemoteServerManager } from "./remote-server-manager";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 
 export interface BrowserViewClientOptions {
-  servers: Pick<
-    RemoteServerManager,
-    "activeServerId" | "supportsCapability" | "openBrowserViewStream" | "closeBrowserViewSession"
-  >;
+  servers: Pick<RemoteServerManager, "supportsCapability" | "openBrowserViewStream" | "closeBrowserViewSession">;
   /** `owner` is the id that `start` got, so the event goes to the window that started the view. */
   onEvent: (event: BrowserLiveViewEvent, owner: number) => void;
   /** Puts the text that the host's page copied on this computer's clipboard. */
@@ -49,7 +46,7 @@ interface ActiveView {
 
 export class BrowserViewClient {
   readonly #options: BrowserViewClientOptions;
-  #view: ActiveView | null = null;
+  readonly #views = new Map<number, ActiveView>();
   /** Start and stop both replace the view, so they run one after another rather than at once. */
   #chain: Deferred.Deferred<void> | null = null;
   readonly #events = new Set<Fiber.Fiber<void>>();
@@ -59,14 +56,13 @@ export class BrowserViewClient {
   }
 
   readonly start = Effect.fn("BrowserViewClient.start")(
-    function* (this: BrowserViewClient, tabId: string, owner: number) {
-      const serverId = this.#options.servers.activeServerId;
+    function* (this: BrowserViewClient, tabId: string, owner: number, serverId: string) {
       if (!serverId)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewRemoteOnly")) });
       if (!this.#options.servers.supportsCapability(serverId, TEAM_BROWSER_VIEW_CAPABILITY)) {
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewUnsupported")) });
       }
-      yield* this.#closeViewEffect();
+      yield* this.#closeViewEffect(owner);
       const stream = yield* this.#options.servers.openBrowserViewStream(serverId, tabId);
       const url = new URL(stream.url);
       // The host keeps a frame's size only for a client that will say when that frame is on screen.
@@ -80,9 +76,9 @@ export class BrowserViewClient {
       const socket = yield* remoteDecode(() => new WebSocket(url, stream.protocols));
       socket.binaryType = "arraybuffer";
       const view: ActiveView = { serverId, sessionId: stream.sessionId, tabId, owner, socket, lastActionAt: 0 };
-      this.#view = view;
+      this.#views.set(owner, view);
       socket.addEventListener("message", (message) => {
-        if (this.#view !== view) return;
+        if (this.#views.get(view.owner) !== view) return;
         // Text is the answer to a copy, or a copy the page made. Any other text is not an answer.
         if (typeof message.data === "string") {
           try {
@@ -128,8 +124,11 @@ export class BrowserViewClient {
   readonly stop = Effect.fn("BrowserViewClient.stop")((owner?: number) =>
     this.#queue(
       Effect.gen({ self: this }, function* () {
-        if (owner !== undefined && this.#view?.owner !== owner) return;
-        yield* this.#closeViewEffect();
+        if (owner === undefined) {
+          for (const id of this.#views.keys()) yield* this.#closeViewEffect(id);
+        } else {
+          yield* this.#closeViewEffect(owner);
+        }
         yield* Fiber.awaitAll([...this.#events]);
       }),
     ),
@@ -139,8 +138,8 @@ export class BrowserViewClient {
    * Input is dropped rather than queued when no view is open: a click belongs to the frame the user
    * was looking at, and the next view shows a different page.
    */
-  sendInput(input: BrowserViewInput): void {
-    const view = this.#view;
+  sendInput(input: BrowserViewInput, owner: number): void {
+    const view = this.#views.get(owner);
     if (!view || view.socket.readyState !== WebSocket.OPEN) return;
     // An older host drops an unknown sequence and would expand the point with a newer frame.
     const namesFrames = this.#options.servers.supportsCapability(
@@ -178,16 +177,19 @@ export class BrowserViewClient {
     view: ActiveView,
     reason: string,
   ) {
-    if (this.#view !== view) return;
-    this.#view = null;
+    if (this.#views.get(view.owner) !== view) return;
+    this.#views.delete(view.owner);
     this.#options.onEvent({ type: "stopped", tabId: view.tabId, reason }, view.owner);
     yield* this.#releaseEffect(view);
   });
 
-  readonly #closeViewEffect = Effect.fn("BrowserViewClient.closeView")(function* (this: BrowserViewClient) {
-    const view = this.#view;
+  readonly #closeViewEffect = Effect.fn("BrowserViewClient.closeView")(function* (
+    this: BrowserViewClient,
+    owner: number,
+  ) {
+    const view = this.#views.get(owner);
     if (!view) return;
-    this.#view = null;
+    this.#views.delete(view.owner);
     view.socket.close(1000, "The live view was closed");
     yield* this.#releaseEffect(view);
   });

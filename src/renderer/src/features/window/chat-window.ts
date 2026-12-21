@@ -11,3 +11,13 @@ export function readChatWindowTarget(search: string): ChatWindowTarget | null {
   if (query.get("window") !== "chat" || !serverId || !agentId) return null;
   return { serverId, agentId };
 }
+
+/** Extra full windows keep their own navigation and leave the first window's overlays alone. */
+export function isAdditionalWindow(): boolean {
+  return new URLSearchParams(window.location.search).get("window") === "additional";
+}
+
+/** Preserve the first window's saved view while extra windows keep theirs across reloads. */
+export function windowNavigationStorage(): Storage {
+  return isAdditionalWindow() ? window.sessionStorage : window.localStorage;
+}

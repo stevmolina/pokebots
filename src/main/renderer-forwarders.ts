@@ -28,6 +28,7 @@ import {
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type ServerNotificationLevel,
+  type ServerSummary,
   type SpeechModelStatus,
   type VoiceLiveEvent,
   type VoiceModelStatus,
@@ -88,14 +89,17 @@ type NotifyLevel = (
 export interface RendererForwarderDependencies {
   getMainWindow: () => BrowserWindow | null;
   /** Each chat window shows a live chat, so it gets the chat, server and provider events too. */
+  getFullWindows?: () => BrowserWindow[];
   getChatWindows: () => BrowserWindow[];
+  serversFor?: (sender: BrowserWindow["webContents"], servers: ServerSummary[]) => ServerSummary[];
+  activeServerFor?: (sender: BrowserWindow["webContents"]) => string;
   getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents"> | null;
   getHostService: () => HostService | null;
   getHostAnalytics: () => HostAnalytics | null;
   getRemoteServerManager: () => Pick<
     RemoteServerManager,
-    | "activeServerId"
     | "list"
+    | "activeServerId"
     | "request"
     | "readAgentConversationPage"
     | "notificationLevels"
@@ -129,7 +133,13 @@ const CHANNEL_READ_GAP_MS = 250;
  */
 export function createRendererForwarders({
   getMainWindow,
+  getFullWindows = () => {
+    const main = getMainWindow();
+    return main && !main.isDestroyed() ? [main] : [];
+  },
   getChatWindows,
+  serversFor = (_sender, servers) => servers,
+  activeServerFor = () => getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID,
   getAgentService,
   getHostService,
   getHostAnalytics,
@@ -141,22 +151,16 @@ export function createRendererForwarders({
   notificationPreviewEnabled,
   ownAgentNotificationLevels,
 }: RendererForwarderDependencies) {
-  // The user looks at the app when the main window or one of its chat windows has focus.
-  /** The main window and each chat window (#2964). A chat window does not outlive the main window. */
   function appWindows(): BrowserWindow[] {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return [];
-    return [window, ...getChatWindows()];
+    return [...getFullWindows(), ...getChatWindows()];
   }
 
-  function appFocused(window: BrowserWindow): boolean {
-    return window.isFocused() || getChatWindows().some((chatWindow) => chatWindow.isFocused());
+  function appFocused(): boolean {
+    return appWindows().some((window) => window.isFocused());
   }
 
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
     if (serverId === LOCAL_SERVER_ID) getHostAnalytics()?.handleAgentEvent(event);
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
     for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
     // The local browser sends its own display state.
@@ -214,7 +218,7 @@ export function createRendererForwarders({
     // The agent dock reads while it is on screen, also when no app window has focus. Its notifications
     // are then still news.
     const window = getMainWindow();
-    if (!window || window.isDestroyed() || !appFocused(window)) return;
+    if (!window || window.isDestroyed() || !appFocused()) return;
     const key = chatKey(serverId, chat);
     const shown = chatNotifications.get(key);
     if (!shown) return;
@@ -281,7 +285,7 @@ export function createRendererForwarders({
     if (!previous || !Notification.isSupported()) return;
     const level = () => {
       const window = getMainWindow();
-      if (!window || window.isDestroyed() || appFocused(window)) return null;
+      if (!window || window.isDestroyed() || appFocused()) return null;
       return replyLevel(serverId);
     };
     // Only "all" notifies a reply. The agent lookup is skipped at the other levels, and while a
@@ -439,7 +443,7 @@ export function createRendererForwarders({
       const server = getRemoteServerManager()
         ?.list()
         .find((candidate) => candidate.id === serverId);
-      if (!window || window.isDestroyed() || appFocused(window) || !server) return null;
+      if (!window || window.isDestroyed() || appFocused() || !server) return null;
       return desktopAgentEventLevel(event, server, desktopNotificationsEnabled(), agentLevels, hiddenAgentIds);
     };
     // The level also rules out an event before the remote lookups. The level of an agent can let more
@@ -652,9 +656,9 @@ export function createRendererForwarders({
 
   /** Picture in Picture shows the tabs of the server in view, so the other servers' tabs stay out of it. */
   function forwardBrowserDisplayState(serverId: string, state: BrowserDisplayState): void {
-    if (serverId !== (getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID)) return;
     for (const window of BrowserWindow.getAllWindows()) {
-      sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
+      if (!window.isDestroyed() && activeServerFor(window.webContents) === serverId)
+        sendToRenderer(window, IPC_ENDPOINTS.browser.displayState, state);
     }
   }
 
@@ -727,20 +731,19 @@ export function createRendererForwarders({
     const servers = remoteServers ? withLocalHostSummary(remoteServers.list(), status) : null;
     for (const target of appWindows()) {
       sendToRenderer(target, IPC_ENDPOINTS.host.event, status);
-      if (servers) sendToRenderer(target, IPC_ENDPOINTS.servers.event, servers);
+      if (servers) sendToRenderer(target, IPC_ENDPOINTS.servers.event, serversFor(target.webContents, servers));
     }
   }
 
   function forwardRemoteDesktopSessions(sessions: import("@pokebots/contracts/ipc").RemoteDesktopSession[]): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.remoteDesktop.event, sessions);
+    for (const window of getFullWindows()) sendToRenderer(window, IPC_ENDPOINTS.remoteDesktop.event, sessions);
   }
 
   function forwardServers(servers: import("@pokebots/contracts/ipc").ServerSummary[]): void {
     const host = getHostService();
     const summaries = host ? withLocalHostSummary(servers, host.getStatus()) : servers;
-    for (const target of appWindows()) sendToRenderer(target, IPC_ENDPOINTS.servers.event, summaries);
+    for (const target of appWindows())
+      sendToRenderer(target, IPC_ENDPOINTS.servers.event, serversFor(target.webContents, summaries));
   }
 
   function forwardTeamPresence(
@@ -756,18 +759,16 @@ export function createRendererForwarders({
     serverId: string,
     event: import("@pokebots/contracts/ipc").DirectMessageRealtimeEvent,
   ): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectMessage, { serverId, event });
+    for (const window of getFullWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectMessage, { serverId, event });
   }
 
   function forwardDirectTyping(
     serverId: string,
     event: import("@pokebots/contracts/ipc").DirectTypingRealtimeEvent,
   ): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectTyping, { serverId, event });
+    for (const window of getFullWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectTyping, { serverId, event });
   }
 
   // Every window can show the chat that holds the attachment.

@@ -42,13 +42,14 @@ import {
 import type { AppTranslate } from "@pokebots/i18n";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
+import type { WebContents } from "electron";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, shell } from "electron";
 import { type Zippable, zip } from "fflate";
 import type { AgentService } from "../../backend/agent-service";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import { filePreviewFromBytes, localFilePreview, mimeTypeForName } from "../file-preview";
-import { filePreviewPages } from "../file-preview-pages";
+import { type FilePreviewOwner, filePreviewPages } from "../file-preview-pages";
 import { photoPickerExecutable, pickPhotos } from "../macos-photo-picker";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
 import { decodeVoid } from "../remote-host-decoding";
@@ -69,7 +70,7 @@ import {
   parsePreviewSharedFile,
   parsePreviewWorkspaceFile,
 } from "./agent-inputs";
-import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { eventPayloadHandler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 import { scopedHandler } from "./scoped-handler";
 
@@ -105,6 +106,29 @@ export function attachmentIpcHandlers({
   getMainWindow,
   translate,
 }: AttachmentIpcDependencies): Pick<IpcGroupHandlers, "agentAttachments" | "attachmentImports"> {
+  const previewOwners = new WeakMap<WebContents, FilePreviewOwner>();
+
+  function previewOwner(sender: WebContents): FilePreviewOwner {
+    const current = previewOwners.get(sender);
+    if (current) return current;
+    const clear = () => {
+      const owner = previewOwners.get(sender);
+      if (owner) filePreviewPages.releaseOwner(owner);
+      previewOwners.delete(sender);
+    };
+    // Listeners stay with the contents across reloads, so register them once.
+    const renew = () => {
+      clear();
+      if (!sender.isDestroyed()) previewOwners.set(sender, { active: true });
+    };
+    sender.on("did-navigate", renew);
+    sender.on("render-process-gone", renew);
+    sender.once("destroyed", clear);
+    const owner = { active: true };
+    previewOwners.set(sender, owner);
+    return owner;
+  }
+
   // Reveal and save act on the file itself; only "open" depends on where the file is.
   async function deliverLocalFile(
     path: string,
@@ -152,12 +176,20 @@ export function attachmentIpcHandlers({
         local: (data) => runCauseEffect(service.prepareImportedAttachments([], data)),
         remote: (data, serverId) => runCauseEffect(uploadRemoteImports(remoteServers, serverId, { paths: [], data })),
       }),
-      releaseFilePreview: payloadHandler(parseFilePreviewPageUrl, (pageUrl) => filePreviewPages.release(pageUrl)),
+      releaseFilePreview: eventPayloadHandler(parseFilePreviewPageUrl, (event, pageUrl) =>
+        filePreviewPages.release(pageUrl, previewOwner(event.sender)),
+      ),
       // The page gets the same sandbox as a visual reply, so HTML from the renderer reaches nothing more.
-      addPreviewPage: payloadHandler(
+      addPreviewPage: eventPayloadHandler(
         parsePreviewPageHtml,
-        (html) =>
-          filePreviewPages.add("text/html", new TextEncoder().encode(html), filePreviewPages.generation) ?? null,
+        (event, html) =>
+          filePreviewPages.add(
+            "text/html",
+            new TextEncoder().encode(html),
+            filePreviewPages.generation,
+            undefined,
+            previewOwner(event.sender),
+          ) ?? null,
       ),
       chooseAttachments: payloadHandler(agentRequest(parseChooseAttachments), async (parsed) => {
         const mainWindow = getMainWindow();
@@ -321,38 +353,48 @@ export function attachmentIpcHandlers({
           );
         },
       }),
-      previewSharedFile: scopedHandler(parsePreviewSharedFile, {
-        local: async (parsed) => {
-          const generation = filePreviewPages.generation;
-          const sharedFile = await runCauseEffect(service.resolveSharedFile(parsed.path, { followLinks: true }));
-          return runCauseEffect(
-            localFilePreview(sharedFile.path, sharedFile.name, sharedFile.size, generation, parsed.maxBytes),
-          );
-        },
-        remote: async (parsed, serverId) => {
-          const downloaded = await runCauseEffect(
-            remoteServers.downloadSharedFile(parsed.path, serverId, parsed.maxBytes),
-          );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes);
-        },
-      }),
-      previewWorkspaceFile: scopedHandler(parsePreviewWorkspaceFile, {
-        local: async (parsed) => {
-          const generation = filePreviewPages.generation;
-          const workspaceFile = await runCauseEffect(
-            service.resolveLocalWorkspaceFile(parsed.agentId, parsed.path, { exactPath: parsed.exactPath === true }),
-          );
-          return runCauseEffect(
-            localFilePreview(workspaceFile.path, workspaceFile.name, workspaceFile.size, generation, parsed.maxBytes),
-          );
-        },
-        remote: async (parsed, serverId) => {
-          const downloaded = await runCauseEffect(
-            remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId, parsed.maxBytes),
-          );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes);
-        },
-      }),
+      previewSharedFile: eventPayloadHandler(
+        agentRequest(parsePreviewSharedFile),
+        (event, { serverId, payload: parsed }) =>
+          routeToServer(serverId, {
+            local: async () => {
+              const owner = previewOwner(event.sender);
+              const sharedFile = await runCauseEffect(service.resolveSharedFile(parsed.path, { followLinks: true }));
+              return runCauseEffect(
+                localFilePreview(sharedFile.path, sharedFile.name, sharedFile.size, owner, parsed.maxBytes),
+              );
+            },
+            remote: async () => {
+              const downloaded = await runCauseEffect(
+                remoteServers.downloadSharedFile(parsed.path, serverId, parsed.maxBytes),
+              );
+              return filePreviewFromBytes(downloaded.name, downloaded.bytes);
+            },
+          }),
+      ),
+      previewWorkspaceFile: eventPayloadHandler(
+        agentRequest(parsePreviewWorkspaceFile),
+        (event, { serverId, payload: parsed }) =>
+          routeToServer(serverId, {
+            local: async () => {
+              const owner = previewOwner(event.sender);
+              const workspaceFile = await runCauseEffect(
+                service.resolveLocalWorkspaceFile(parsed.agentId, parsed.path, {
+                  exactPath: parsed.exactPath === true,
+                }),
+              );
+              return runCauseEffect(
+                localFilePreview(workspaceFile.path, workspaceFile.name, workspaceFile.size, owner, parsed.maxBytes),
+              );
+            },
+            remote: async () => {
+              const downloaded = await runCauseEffect(
+                remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId, parsed.maxBytes),
+              );
+              return filePreviewFromBytes(downloaded.name, downloaded.bytes);
+            },
+          }),
+      ),
     },
   };
 }
