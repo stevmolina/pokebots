@@ -1,15 +1,11 @@
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
-import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { LucideIcon } from "lucide-react-native";
 import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
 import MousePointer2 from "lucide-react-native/icons/mouse-pointer-2";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { View } from "react-native";
-import { useCSSVariable } from "uniwind";
 import type { MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
-import { useText } from "@/shared/lib/text";
-import { typeScale } from "@/shared/lib/type-scale";
 
 /** One icon per wait reason, the same icons as the desktop sidebar. */
 const WAIT_ICON = {
@@ -18,7 +14,7 @@ const WAIT_ICON = {
   takeover: MousePointer2,
 } as const satisfies Record<MobileAgentWaitReason, LucideIcon>;
 
-/** The chip in the time slot: what the user does next. */
+/** The action that resolves each wait. */
 export const AGENT_WAIT_ACTION = {
   question: "mobile.agent.list.waiting.action.question",
   approval: "mobile.agent.list.waiting.action.approval",
@@ -32,13 +28,11 @@ export const AGENT_WAIT_STATE = {
 } as const satisfies Record<MobileAgentWaitReason, MobileTextKey>;
 
 /**
- * The amber mark on the avatar of an agent that waits for the user. It sits on the avatar's
+ * The activity mark on the avatar of an agent that waits for the user. It sits on the avatar's
  * lower edge, as on the desktop, so it is the first mark the eye finds in a busy list.
  */
 export function AgentWaitBadge({ reason, size = 20 }: { reason: MobileAgentWaitReason; size?: number }) {
-  const [background] = useThemeColor(["background"]);
-  // HeroUI keeps its own dark warning, a yellow. The OpenBot token is the amber of the chip and the desktop.
-  const [warning] = useCSSVariable(["--openbot-warning"]);
+  const [background, accent, glyph] = useThemeColor(["background", "accent", "accent-foreground"]);
   const Icon = WAIT_ICON[reason];
   return (
     <View
@@ -50,34 +44,10 @@ export function AgentWaitBadge({ reason, size = 20 }: { reason: MobileAgentWaitR
         width: size,
         height: size,
         borderColor: background,
-        backgroundColor: String(warning),
+        backgroundColor: String(accent),
       }}
     >
-      <Icon color={String(background)} size={Math.round(size * 0.58)} strokeWidth={2.4} />
-    </View>
-  );
-}
-
-/** Takes the time slot of a row: the time does not matter while the agent waits. */
-export function AgentWaitChip({ reason }: { reason: MobileAgentWaitReason }) {
-  const { t } = useText();
-  // The label has the amber of the mark and the group count, so the three read as one state.
-  const [warningSoft, warning] = useCSSVariable(["--openbot-warning-soft", "--openbot-warning"]);
-  const Icon = WAIT_ICON[reason];
-  return (
-    <View
-      className="flex-row items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5"
-      style={{ backgroundColor: String(warningSoft) }}
-    >
-      {/* Thin strokes on the tinted fill read darker than the solid mark, so the label is heavier. */}
-      <Icon color={String(warning)} size={13} strokeWidth={2.8} />
-      <Typography.Paragraph
-        className="font-bold"
-        style={[typeScale.small, { color: String(warning) }]}
-        numberOfLines={1}
-      >
-        {t(AGENT_WAIT_ACTION[reason])}
-      </Typography.Paragraph>
+      <Icon color={String(glyph)} size={Math.round(size * 0.58)} strokeWidth={2.4} />
     </View>
   );
 }

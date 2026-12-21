@@ -48,7 +48,7 @@ function railEntries(
     else if (item.kind === "channel")
       entries.push({ kind: "channel", key: `channel:${item.id}`, channel: item.channel });
     // The rail has one avatar for each agent, so the sections of chats have none here.
-    else if (item.kind === "chat" || item.kind === "working" || item.kind === "settled" || item.kind === "settledMore")
+    else if (item.kind === "chat" || item.kind === "activity" || item.kind === "settled" || item.kind === "settledMore")
       continue;
     else if (entries.length > 0) entries.push({ kind: "divider", key: `${item.kind}:${item.id}` });
   }

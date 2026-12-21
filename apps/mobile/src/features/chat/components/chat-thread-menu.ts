@@ -1,6 +1,5 @@
-import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
-import type { AvatarColor, AvatarHue } from "@pokebots/contracts/ipc";
 import { router } from "expo-router";
+import { useThemeColor } from "heroui-native/hooks";
 import { useMemo } from "react";
 import { useAgentThreadReads } from "@/features/chat/components/use-agent-thread-reads";
 import { useOpenAgentTasks } from "@/features/chat/components/use-open-agent-tasks";
@@ -18,7 +17,7 @@ export interface ChatThreadMenu {
   open: () => void;
   /** The open sessions, other than the one on the screen, with agent messages that the person has not read. */
   attention: number;
-  /** The agent's color, for the dot of an unread session. */
+  /** The unread dot uses the same accent as the chat list. */
   color: string;
 }
 
@@ -32,16 +31,13 @@ export function useChatThreadMenu(
   agent: {
     id: string;
     serverId: string;
-    avatarSeed: string;
-    avatarHue: AvatarHue | null;
-    avatarColor: AvatarColor | null;
   },
   activeId: string,
 ): ChatThreadMenu | undefined {
   const supported = useMobileWorkspaceSelector((current) => current.canUseTasks(agent.serverId));
   const tasks = useOpenAgentTasks(agent.serverId, agent.id);
   const reads = useAgentThreadReads(agent.serverId, agent.id);
-  const agentColor = avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
+  const accent = String(useThemeColor("accent"));
   return useMemo(() => {
     if (!supported) return undefined;
     const unread = (taskId: string) => taskId !== activeId && (reads.get(taskId)?.unreadCount ?? 0) > 0;
@@ -53,6 +49,6 @@ export function useChatThreadMenu(
       });
     };
     const attention = tasks.filter((task) => task.id !== activeId && unread(task.id)).length;
-    return { open, attention, color: agentColor };
-  }, [supported, tasks, reads, agentColor, activeId, agent.id, agent.serverId]);
+    return { open, attention, color: accent };
+  }, [supported, tasks, reads, accent, activeId, agent.id, agent.serverId]);
 }

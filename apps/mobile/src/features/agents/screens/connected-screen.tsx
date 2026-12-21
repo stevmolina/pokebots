@@ -101,20 +101,20 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canAddChatPin } from "@/features/workspace/model/agent-pins";
 import type { DropChange } from "@/features/workspace/model/chat-drag";
-import { workingChats } from "@/features/workspace/model/chats";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import {
   isMobileChatRow,
   isMobileGroupHeading,
+  MOBILE_ACTIVITY_LABELS,
   MOBILE_CHAT_ORDERS,
   type MobileChatOrder,
   type MobileSidebarItem,
+  mobileActivityItems,
   mobileChatOrderSortsSections,
   mobileSettledItems,
   mobileSidebarItemKey,
   mobileSidebarItems,
   mobileUnreadItems,
-  mobileWorkingItems,
   SETTLED_OPEN,
 } from "@/features/workspace/model/sidebar-layout";
 import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
@@ -570,10 +570,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     return activeAgents.filter((agent) => !pinned.has(agent.id) && agent.id !== heroAgent?.id);
   }, [activeAgents, pinnedAgentIds, heroAgent]);
   const sidebar = sidebarByServer[activeServer.id];
-  // Every chat of the shown agents, also of the pinned ones: a chat in "Working" is not its agent's tile.
+  // Every chat of the shown agents, also of the pinned ones: an activity row is separate from its agent's tile.
   const chats = useAgentChats(activeAgents);
   // This phone's own choice. "Recent activity" sorts each section by last activity with unread chats
-  // on top. "Unread in a group" takes the unread channels out of their sections, under "Working";
+  // on top. "Unread in a group" takes the unread channels out of their sections, under the activity groups;
   // "Unread first in folders" puts them first in each section. None of them changes the layout.
   const chatOrder = useChatOrderPreference((state) => state.order);
   // The manual order does not read the unread state, so a read does not build the list again.
@@ -591,7 +591,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // On a host with `thread-settlement-v1`, the host's snoozes, the same on every device of the user.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
   const collapsedGroups = useChatListView((state) => state.collapsedGroups);
-  const workingCollapsed = collapsedGroups.includes("working");
   const settledCollapsed = !collapsedGroups.includes(SETTLED_OPEN);
   const [settledPages, setSettledPages] = useState(1);
   const snoozeNow = useMinuteClock();
@@ -602,14 +601,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
-    // "Working" and "Settled" are lists of chats. The folders between them hold each bot once, so they do
+    // The activity and Settled groups show chats. The folders between them hold each agent once, so they do
     // not move when a chat starts, waits or finishes.
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
-    // Only channels go to "Unread": an unread chat of an agent is in "Working" already.
+    // Only channels go to "Unread": an unread chat of an agent is in an activity group already.
     const groupedChannels =
       chatOrder === "unread-group" ? listedChannels.filter((channel) => unreadChatIds.has(channel.id)) : [];
     const groups = [
-      ...mobileWorkingItems(workingChats(chats), workingCollapsed),
+      ...mobileActivityItems(chats, new Set(collapsedGroups)),
       ...mobileUnreadItems(layout, groupedChannels),
     ];
     const folders = mobileSidebarItems(layout, unpinnedAgents, listedChannels, undefined, t, {
@@ -636,7 +635,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     sidebar?.layout,
     unpinnedAgents,
     chats,
-    workingCollapsed,
+    collapsedGroups,
     settledCollapsed,
     settledPages,
     openChannels,
@@ -842,13 +841,13 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const holdOpen = scrolling || openedByScroll;
   const renderRow = useCallback(
     ({ item, index }: { item: MobileSidebarItem; index: number }) =>
-      item.kind === "working" ? (
+      item.kind === "activity" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
           <CalmGroupLabel
-            title={t("mobile.agent.list.working.title")}
+            title={t(MOBILE_ACTIVITY_LABELS[item.id])}
             count={item.count}
             collapsed={item.collapsed}
-            onToggle={() => toggleChatGroup("working")}
+            onToggle={() => toggleChatGroup(item.id)}
           />
         </AgentListRowReveal>
       ) : item.kind === "settled" ? (
@@ -867,12 +866,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         <ShowMoreSettled count={item.count} onPress={() => setSettledPages((pages) => pages + 1)} />
       ) : item.kind === "chat" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
-          <ChatRow
-            chat={item.chat}
-            now={item.chat.state === "working" ? snoozeNow : undefined}
-            scrolling={scrolling}
-            index={index}
-          />
+          <ChatRow chat={item.chat} scrolling={scrolling} index={index} />
         </AgentListRowReveal>
       ) : item.kind === "chats" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>

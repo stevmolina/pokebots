@@ -67,7 +67,6 @@ export const messages = {
   "mobile.agent.profile.files": "Bestanden",
   "mobile.agent.profile.editProfile": "Profiel bewerken",
   "mobile.agent.profile.tab.label": "Profielonderdelen",
-  "mobile.agent.profile.tab.activity": "Activiteit",
   "mobile.agent.profile.tab.settings": "Instellingen",
   "mobile.agent.profile.computer": "Computer",
   "mobile.agent.profile.notificationsFooter":
@@ -567,7 +566,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "Chat afgehandeld",
   "mobile.agent.list.settled.restored": "Chat hersteld",
   "mobile.agent.list.restoreNamed": "{name} herstellen",
-  "mobile.agent.list.working.title": "Bezig",
   "mobile.agent.list.settleNamed": "{name} afhandelen",
   "mobile.agent.list.settleFailed": "Afhandelen mislukt",
   "mobile.agent.list.snoozedFor": "Gesnoozed voor {time}",

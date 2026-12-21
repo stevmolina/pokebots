@@ -66,7 +66,6 @@ export const messages = {
   "mobile.agent.profile.files": "파일",
   "mobile.agent.profile.editProfile": "프로필 편집",
   "mobile.agent.profile.tab.label": "프로필 섹션",
-  "mobile.agent.profile.tab.activity": "활동",
   "mobile.agent.profile.tab.settings": "설정",
   "mobile.agent.profile.computer": "컴퓨터",
   "mobile.agent.profile.notificationsFooter":
@@ -558,7 +557,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "채팅을 정리했어요",
   "mobile.agent.list.settled.restored": "채팅을 복원했어요",
   "mobile.agent.list.restoreNamed": "{name} 복원",
-  "mobile.agent.list.working.title": "작업 중",
   "mobile.agent.list.settleNamed": "{name} 정리",
   "mobile.agent.list.settleFailed": "정리하지 못했습니다",
   "mobile.agent.list.snoozedFor": "{time} 동안 다시 알림",

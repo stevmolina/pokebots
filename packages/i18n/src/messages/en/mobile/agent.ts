@@ -65,7 +65,6 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.profile.files": "Files",
   "mobile.agent.profile.editProfile": "Edit profile",
   "mobile.agent.profile.tab.label": "Profile sections",
-  "mobile.agent.profile.tab.activity": "Activity",
   "mobile.agent.profile.tab.settings": "Settings",
   "mobile.agent.profile.computer": "Computer",
   "mobile.agent.profile.notificationsFooter":
@@ -557,7 +556,6 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.list.settled.done": "Chat settled",
   "mobile.agent.list.settled.restored": "Chat restored",
   "mobile.agent.list.restoreNamed": "Restore {name}",
-  "mobile.agent.list.working.title": "Working",
   "mobile.agent.list.settleNamed": "Settle {name}",
   "mobile.agent.list.settleFailed": "Could not settle",
   "mobile.agent.list.snoozedFor": "Snoozed for {time}",

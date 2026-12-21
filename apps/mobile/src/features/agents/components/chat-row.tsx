@@ -3,16 +3,14 @@ import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
 import { type ComponentProps, memo } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { SwipeActionRow } from "@/features/agents/components/agent-pin-swipe-row";
-import { AgentWaitChip } from "@/features/agents/components/agent-wait-badge";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
-import { elapsedText } from "@/features/agents/model/elapsed-text";
-import { UnreadDot } from "@/features/design-preview/components/preview-parts";
+import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
-import { chatStatus, chatStopped } from "@/features/servers/model/agent-task-text";
+import { chatStatus } from "@/features/servers/model/agent-task-text";
 import { useSettleChat } from "@/features/workspace/components/use-settle-chat";
 import { type AgentChat, settleAction } from "@/features/workspace/model/chats";
 import { useCalmColors } from "@/shared/lib/calm-colors";
@@ -22,8 +20,6 @@ import { useText } from "@/shared/lib/text";
 
 interface ChatRowProps {
   chat: AgentChat;
-  /** The minute clock of the list, for the time that a chat has worked. */
-  now?: number | undefined;
   /** The list is moving. A row that mounts then waits to add its swipe. */
   scrolling?: boolean;
   index?: number;
@@ -43,14 +39,12 @@ const href = ({ agent, task }: AgentChat) =>
       } as const);
 
 /**
- * One chat in the Working or the Settled section of home: the face of its agent, the title of the chat,
- * its state now and its time. A swipe settles the chat or brings it back.
+ * One chat in an activity group or the Settled section of home. A swipe settles the chat or brings it back.
  */
 export const ChatRow = memo(
   ChatRowContent,
   (previous, next) =>
     sameChat(previous.chat, next.chat) &&
-    previous.now === next.now &&
     previous.scrolling === next.scrolling &&
     previous.index === next.index &&
     previous.onOpen === next.onOpen,
@@ -65,13 +59,14 @@ function sameChat(previous: AgentChat, next: AgentChat): boolean {
     previous.phase === next.phase &&
     previous.state === next.state &&
     previous.wait === next.wait &&
+    previous.activity === next.activity &&
     previous.changedAt === next.changedAt &&
     previous.snoozedUntil === next.snoozedUntil &&
     previous.live === next.live
   );
 }
 
-function ChatRowContent({ chat, now, scrolling = false, index = 0, onOpen }: ChatRowProps) {
+function ChatRowContent({ chat, scrolling = false, index = 0, onOpen }: ChatRowProps) {
   const { t } = useText();
   const chrome = useListRowChrome(true, scrolling, index);
   const { settle, restore } = useSettleChat();
@@ -87,7 +82,6 @@ function ChatRowContent({ chat, now, scrolling = false, index = 0, onOpen }: Cha
       <Link.Trigger>
         <ChatRowBody
           chat={chat}
-          now={now}
           title={title}
           beforeOpen={onOpen ? () => onOpen(chat) : undefined}
           // The swipe is a gesture, so a screen reader gets it as an action of the row.
@@ -117,7 +111,6 @@ function ChatRowContent({ chat, now, scrolling = false, index = 0, onOpen }: Cha
 
 function ChatRowBody({
   chat,
-  now,
   title,
   beforeOpen,
   onPress,
@@ -125,7 +118,6 @@ function ChatRowBody({
   onAccessibilityAction,
 }: {
   chat: AgentChat;
-  now: number | undefined;
   title: string;
   beforeOpen: (() => void) | undefined;
   onPress?: ComponentProps<typeof ChatLinkPressable>["onPress"];
@@ -134,10 +126,9 @@ function ChatRowBody({
 }) {
   const { t, format } = useText();
   const colors = useCalmColors();
-  const { agent, task, state, wait } = chat;
+  const { agent, task, state } = chat;
   const settled = state === "settled";
   const status = settled ? null : chatStatus(chat, t);
-  const stopped = chatStopped(chat);
   const line = status ? t("mobile.agent.list.chatMeta", { agent: agent.name, state: status }) : agent.name;
   const at = chat.changedAt ? new Date(chat.changedAt).toISOString() : null;
   return (
@@ -187,29 +178,18 @@ function ChatRowBody({
               >
                 {title}
               </Typography>
-              {wait ? (
-                <AgentWaitChip reason={wait} />
-              ) : state === "working" ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <ActivityIndicator size="small" color={colors.accent} />
-                  <Typography style={[previewType.rowTime, { color: colors.preview }]}>
-                    {elapsedText(Math.max(0, (now ?? Date.now()) - chat.changedAt), t, format)}
-                  </Typography>
-                </View>
-              ) : (
+              {settled ? (
                 <Typography style={[previewType.rowTime, { color: colors.time }]}>
                   {formatUpdatedAt(at, format)}
                 </Typography>
+              ) : (
+                <ChatActivityMark chat={chat} />
               )}
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
-              <Typography
-                numberOfLines={1}
-                style={[previewType.rowPreview, { flex: 1, color: stopped ? colors.danger : colors.preview }]}
-              >
-                {line}
+              <Typography numberOfLines={1} style={[previewType.rowPreview, { flex: 1, color: colors.preview }]}>
+                {agent.name}
               </Typography>
-              <UnreadDot shown={state === "doneUnread"} />
             </View>
           </View>
         </View>
