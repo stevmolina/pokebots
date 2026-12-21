@@ -67,7 +67,6 @@ export const messages = {
   "mobile.agent.profile.files": "Файлы",
   "mobile.agent.profile.editProfile": "Изменить профиль",
   "mobile.agent.profile.tab.label": "Разделы профиля",
-  "mobile.agent.profile.tab.activity": "Активность",
   "mobile.agent.profile.tab.settings": "Настройки",
   "mobile.agent.profile.computer": "Компьютер",
   "mobile.agent.profile.notificationsFooter":
@@ -618,7 +617,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "Чат завершён",
   "mobile.agent.list.settled.restored": "Чат восстановлен",
   "mobile.agent.list.restoreNamed": "Восстановить: {name}",
-  "mobile.agent.list.working.title": "В работе",
   "mobile.agent.list.settleNamed": "Разобрать: {name}",
   "mobile.agent.list.settleFailed": "Не удалось разобрать",
   "mobile.agent.list.snoozedFor": "Отложено на {time}",

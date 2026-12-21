@@ -66,7 +66,6 @@ export const messages = {
   "mobile.agent.profile.files": "الملفات",
   "mobile.agent.profile.editProfile": "تعديل الملف الشخصي",
   "mobile.agent.profile.tab.label": "أقسام الملف الشخصي",
-  "mobile.agent.profile.tab.activity": "النشاط",
   "mobile.agent.profile.tab.settings": "الإعدادات",
   "mobile.agent.profile.computer": "الكمبيوتر",
   "mobile.agent.profile.notificationsFooter":
@@ -628,7 +627,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "تمت تسوية الدردشة",
   "mobile.agent.list.settled.restored": "تمت استعادة الدردشة",
   "mobile.agent.list.restoreNamed": "استعادة {name}",
-  "mobile.agent.list.working.title": "قيد العمل",
   "mobile.agent.list.settleNamed": "تسوية {name}",
   "mobile.agent.list.settleFailed": "تعذرت التسوية",
   "mobile.agent.list.snoozedFor": "مؤجل لمدة {time}",

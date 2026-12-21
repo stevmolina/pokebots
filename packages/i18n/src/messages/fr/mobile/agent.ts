@@ -67,7 +67,6 @@ export const messages = {
   "mobile.agent.profile.files": "Fichiers",
   "mobile.agent.profile.editProfile": "Modifier le profil",
   "mobile.agent.profile.tab.label": "Sections du profil",
-  "mobile.agent.profile.tab.activity": "Activité",
   "mobile.agent.profile.tab.settings": "Réglages",
   "mobile.agent.profile.computer": "Ordinateur",
   "mobile.agent.profile.notificationsFooter":
@@ -578,7 +577,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "Discussion classée",
   "mobile.agent.list.settled.restored": "Discussion restaurée",
   "mobile.agent.list.restoreNamed": "Restaurer {name}",
-  "mobile.agent.list.working.title": "En cours",
   "mobile.agent.list.settleNamed": "Classer {name}",
   "mobile.agent.list.settleFailed": "Impossible de classer",
   "mobile.agent.list.snoozedFor": "En pause pour {time}",

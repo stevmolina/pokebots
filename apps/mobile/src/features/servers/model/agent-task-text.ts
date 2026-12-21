@@ -25,6 +25,7 @@ const HOLD_TEXT = {
 export function chatStatus(chat: AgentChat, t: MobileTranslate): string | null {
   if (chat.wait) return t(AGENT_WAIT_STATE[chat.wait]);
   if (chat.phase === "limited") return t("mobile.agent.runtime.usageLimit");
+  if (chat.phase === "working" && chat.task?.state === "queued") return t("mobile.server.threads.state.queued");
   if (chat.phase === "working") return t(chatListText[chat.activity ?? "working"]);
   if (chat.phase === "failed" || chat.phase === "interrupted") return t(OUTCOME_TEXT[chat.phase]);
   if (chat.phase === "done" || chat.state === "doneUnread") return t("mobile.server.threads.state.completed");

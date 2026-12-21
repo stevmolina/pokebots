@@ -66,7 +66,6 @@ export const messages = {
   "mobile.agent.profile.files": "Dosyalar",
   "mobile.agent.profile.editProfile": "Profili düzenle",
   "mobile.agent.profile.tab.label": "Profil bölümleri",
-  "mobile.agent.profile.tab.activity": "Etkinlik",
   "mobile.agent.profile.tab.settings": "Ayarlar",
   "mobile.agent.profile.computer": "Bilgisayar",
   "mobile.agent.profile.notificationsFooter":
@@ -578,7 +577,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "Sohbet kapatıldı",
   "mobile.agent.list.settled.restored": "Sohbet geri yüklendi",
   "mobile.agent.list.restoreNamed": "{name} geri yükle",
-  "mobile.agent.list.working.title": "Çalışıyor",
   "mobile.agent.list.settleNamed": "{name} kapat",
   "mobile.agent.list.settleFailed": "Kapatılamadı",
   "mobile.agent.list.snoozedFor": "{time} ertelendi",

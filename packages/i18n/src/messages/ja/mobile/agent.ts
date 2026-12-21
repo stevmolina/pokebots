@@ -67,7 +67,6 @@ export const messages = {
   "mobile.agent.profile.files": "ファイル",
   "mobile.agent.profile.editProfile": "プロフィールを編集",
   "mobile.agent.profile.tab.label": "プロフィールのセクション",
-  "mobile.agent.profile.tab.activity": "アクティビティ",
   "mobile.agent.profile.tab.settings": "設定",
   "mobile.agent.profile.computer": "コンピューター",
   "mobile.agent.profile.notificationsFooter":
@@ -569,7 +568,6 @@ export const messages = {
   "mobile.agent.list.settled.done": "チャットを片付けました",
   "mobile.agent.list.settled.restored": "チャットを復元しました",
   "mobile.agent.list.restoreNamed": "{name}を復元",
-  "mobile.agent.list.working.title": "作業中",
   "mobile.agent.list.settleNamed": "{name}を処理済みにする",
   "mobile.agent.list.settleFailed": "処理済みにできませんでした",
   "mobile.agent.list.snoozedFor": "{time}スヌーズ中",
