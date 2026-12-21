@@ -1,5 +1,9 @@
 import mascotBlue from "@pokebots/brand/assets/pokebots/blue.webp";
-import { IndependentClient, IndependentSession, type IndependentTransport } from "@pokebots/team-client/independent";
+import {
+  IndependentClient,
+  IndependentSession,
+  type IndependentTransport,
+} from "@pokebots/team-client/independent";
 import {
   ArrowUp,
   Button,
@@ -38,11 +42,16 @@ export default function IndependentChat(props: {
   let login: HTMLInputElement | undefined;
   async function connect() {
     if (pending() || !login) return;
-    const client = new IndependentClient(origin().trim(), login.value.trim(), props.transport);
+    const client = new IndependentClient(
+      origin().trim(),
+      login.value.trim(),
+      props.transport,
+    );
     login.value = "";
     setPending(true);
     const next = new IndependentSession(client);
-    const source = origin().trim() === props.initial.url ? props.initial : undefined;
+    const source =
+      origin().trim() === props.initial.url ? props.initial : undefined;
     await next.open(source?.agentId, source?.taskId);
     setPending(false);
     setFailed(!next.read().directory);
@@ -57,7 +66,11 @@ export default function IndependentChat(props: {
     >
       <Dialog.Portal>
         <Dialog.Overlay class="independent-overlay">
-          <Dialog.Content as="section" class="independent-card" aria-describedby={undefined}>
+          <Dialog.Content
+            as="section"
+            class="independent-card"
+            aria-describedby={undefined}
+          >
             <Show
               keyed
               when={session()}
@@ -65,7 +78,12 @@ export default function IndependentChat(props: {
                 <>
                   <div class="independent-top">
                     <img class="independent-mascot" src={mascotBlue} alt="" />
-                    <IconButton class="ui-dialog-close" label={t("common.close")} variant="ghost" onClick={props.close}>
+                    <IconButton
+                      class="ui-dialog-close"
+                      label={t("common.close")}
+                      variant="ghost"
+                      onClick={props.close}
+                    >
                       <X />
                     </IconButton>
                   </div>
@@ -111,14 +129,21 @@ export default function IndependentChat(props: {
                           }}
                         />
                       </label>
-                      <small id="independent-password-hint">{t("composer.peer.passwordHint")}</small>
+                      <small id="independent-password-hint">
+                        {t("composer.peer.passwordHint")}
+                      </small>
                     </div>
                     <Show when={failed()}>
                       <p class="independent-alert" role="alert">
                         {t("composer.peer.connect")}
                       </p>
                     </Show>
-                    <Button type="submit" fullWidth class="independent-primary" disabled={pending()}>
+                    <Button
+                      type="submit"
+                      fullWidth
+                      class="independent-primary"
+                      disabled={pending()}
+                    >
                       {t("composer.peer.signIn")}
                     </Button>
                   </form>
@@ -129,7 +154,9 @@ export default function IndependentChat(props: {
                 <OwnerChat
                   session={connected}
                   address={origin().trim()}
-                  initial={origin().trim() === props.initial.url ? props.initial : {}}
+                  initial={
+                    origin().trim() === props.initial.url ? props.initial : {}
+                  }
                   close={props.close}
                   signOut={() => {
                     setSession(undefined);
@@ -169,48 +196,53 @@ function OwnerChat(props: {
   });
   const state = () => view().directory;
   const thread = () => view().thread;
-  const selected = () => state()?.agents.find((agent) => agent.id === thread()?.agentId);
-  const source = () => state()?.agents.find((agent) => agent.id === props.initial.agentId);
+  const selected = () =>
+    state()?.agents.find((agent) => agent.id === thread()?.agentId);
+  const source = () =>
+    state()?.agents.find((agent) => agent.id === props.initial.agentId);
   const agents = () => state()?.agents ?? [];
-  const chosen = () => agents().find((agent) => agent.id === picked()) ?? agents()[0];
+  const chosen = () =>
+    agents().find((agent) => agent.id === picked()) ?? agents()[0];
   const canMigrate = () =>
     state()?.canMigrate &&
     source() &&
     props.initial.taskId !== undefined &&
     !session.migrated(props.initial.agentId, props.initial.taskId);
   const messages = createMemo(() =>
-    view().entries.map(
-      (entry): AgentMessage => ({
-        id: entry.role + entry.requestId,
-        author: entry.role === "user" ? "you" : "agent",
-        body: entry.text,
-        time: "",
-      }),
-    ),
-  );
-  const profile = createMemo(
-    (): AgentProfile => ({
-      id: thread()?.agentId ?? "",
-      name: selected()?.name ?? "",
-      provider: "codex",
-      model: "codex",
-      reasoningEffort: "medium",
-      title: "",
-      description: "",
-      notifications: false,
-      avatarSeed: thread()?.agentId ?? "",
-      avatarHue: null,
-      avatarUrl: null,
-      threadId: thread()?.id ?? null,
-      preview: "",
+    view().entries.map((entry): AgentMessage => ({
+      id: entry.role + entry.requestId,
+      author: entry.role === "user" ? "you" : "agent",
+      body: entry.text,
       time: "",
-    }),
+    })),
   );
+  const profile = createMemo((): AgentProfile => ({
+    id: thread()?.agentId ?? "",
+    name: selected()?.name ?? "",
+    provider: "codex",
+    model: "codex",
+    reasoningEffort: "medium",
+    title: "",
+    description: "",
+    notifications: false,
+    avatarSeed: thread()?.agentId ?? "",
+    avatarHue: null,
+    avatarUrl: null,
+    threadId: thread()?.id ?? null,
+    preview: "",
+    time: "",
+  }));
   function move() {
     const target = confirm();
     setConfirm(undefined);
     if (target?.target && thread()) void session.transfer(target.target);
-    else if (target && !target.target && canMigrate() && props.initial.agentId && props.initial.taskId !== undefined)
+    else if (
+      target &&
+      !target.target &&
+      canMigrate() &&
+      props.initial.agentId &&
+      props.initial.taskId !== undefined
+    )
       void session.migrate(props.initial.agentId, props.initial.taskId);
   }
   function startChat(event: SubmitEvent) {
@@ -225,12 +257,19 @@ function OwnerChat(props: {
     <>
       <div class="independent-top">
         <div class="independent-status">
-          <span class={{ "independent-dot": true, "is-off": Boolean(view().offline) }} />
+          <span
+            class={{
+              "independent-dot": true,
+              "is-off": Boolean(view().offline),
+            }}
+          />
           <Dialog.Title as="h2" class="independent-title independent-machine">
             {state()?.machineId || props.address}
           </Dialog.Title>
           <span class="independent-server-status">
-            {view().offline ? t("composer.peer.offline") : t("composer.peer.online")}
+            {view().offline
+              ? t("composer.peer.offline")
+              : t("composer.peer.online")}
           </span>
         </div>
         <div class="independent-actions">
@@ -250,7 +289,12 @@ function OwnerChat(props: {
           <Button size="sm" variant="ghost" onClick={props.signOut}>
             {t("composer.peer.signOut")}
           </Button>
-          <IconButton class="ui-dialog-close" label={t("common.close")} variant="ghost" onClick={props.close}>
+          <IconButton
+            class="ui-dialog-close"
+            label={t("common.close")}
+            variant="ghost"
+            onClick={props.close}
+          >
             <X />
           </IconButton>
         </div>
@@ -258,14 +302,18 @@ function OwnerChat(props: {
       <p class="independent-note">{t("composer.peer.tools")}</p>
       <Show when={view().offline || view().error}>
         <p class="independent-alert" role="alert">
-          {view().error === "migrate" ? t("composer.peer.refused") : t("composer.peer.failure")}
+          {view().error === "migrate"
+            ? t("composer.peer.refused")
+            : t("composer.peer.failure")}
         </p>
       </Show>
       <Show when={confirm()}>
         <div class="independent-confirm">
           <p>
             {confirm()?.target
-              ? t("composer.peer.transferWarning", { name: confirm()?.target ?? "" })
+              ? t("composer.peer.transferWarning", {
+                  name: confirm()?.target ?? "",
+                })
               : t("composer.peer.warning")}
           </p>
           <div class="independent-row">
@@ -281,7 +329,11 @@ function OwnerChat(props: {
         fallback={
           <div class="independent-list">
             <Show when={canMigrate() && !confirm()}>
-              <Button variant="outline" disabled={view().pending} onClick={() => setConfirm({})}>
+              <Button
+                variant="outline"
+                disabled={view().pending}
+                onClick={() => setConfirm({})}
+              >
                 {t("composer.peer.migrate", { name: source()?.name ?? "" })}
               </Button>
             </Show>
@@ -289,27 +341,36 @@ function OwnerChat(props: {
               <For each={state()?.threads} keyed={(item) => item.id}>
                 {(item) => {
                   const agentName = () =>
-                    state()?.agents.find((agent) => agent.id === item().agentId)?.name || item().owner;
+                    state()?.agents.find((agent) => agent.id === item().agentId)
+                      ?.name || item().owner;
                   const busy = () => item().status === "busy";
                   return (
                     <Button
                       type="button"
                       variant="ghost"
                       class="independent-chat-row"
-                      disabled={item().owner !== state()?.machineId || view().pending}
+                      disabled={
+                        item().owner !== state()?.machineId || view().pending
+                      }
                       onClick={() => {
                         setConfirm(undefined);
                         void session.select(item().id);
                       }}
                     >
-                      <AgentAvatar seed={item().agentId} motion="idle" class="independent-face" />
+                      <AgentAvatar
+                        seed={item().agentId}
+                        motion="idle"
+                        class="independent-face"
+                      />
                       <span class="independent-chat-copy">
                         <strong>{item().title}</strong>
                         <span>
                           {agentName()}
                           <Show when={busy()}>
                             {" · "}
-                            <span class="independent-busy">{t("composer.peer.busy")}</span>
+                            <span class="independent-busy">
+                              {t("composer.peer.busy")}
+                            </span>
                           </Show>
                         </span>
                       </span>
@@ -329,7 +390,7 @@ function OwnerChat(props: {
               <Select<string>
                 class="independent-picker"
                 options={agents().map((agent) => agent.id)}
-                value={chosen()?.id}
+                value={chosen()?.id ?? null}
                 disabled={agents().length === 0 || view().pending}
                 placement="top"
                 onChange={(id) => {
@@ -337,18 +398,33 @@ function OwnerChat(props: {
                 }}
                 itemComponent={(item) => (
                   <SelectItem item={item.item}>
-                    {agents().find((agent) => agent.id === item.item.rawValue)?.name}
+                    {
+                      agents().find((agent) => agent.id === item.item.rawValue)
+                        ?.name
+                    }
                   </SelectItem>
                 )}
               >
-                <SelectTrigger class="independent-pill" size="sm" aria-label={t("composer.peer.chooseAgent")}>
+                <SelectTrigger
+                  class="independent-pill"
+                  size="sm"
+                  aria-label={t("composer.peer.chooseAgent")}
+                >
                   <Show when={chosen()} keyed>
                     {(agent) => (
-                      <AgentAvatar seed={agent.id} motion="idle" class="independent-face independent-face-sm" />
+                      <AgentAvatar
+                        seed={agent.id}
+                        motion="idle"
+                        class="independent-face independent-face-sm"
+                      />
                     )}
                   </Show>
                   <SelectValue<string>>
-                    {(state) => agents().find((agent) => agent.id === state.selectedOption())?.name}
+                    {(state) =>
+                      agents().find(
+                        (agent) => agent.id === state.selectedOption(),
+                      )?.name
+                    }
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent />
@@ -358,7 +434,9 @@ function OwnerChat(props: {
                 class="independent-send"
                 size="icon-sm"
                 disabled={!title().trim() || !chosen() || view().pending}
-                aria-label={t("composer.peer.create", { name: chosen()?.name ?? "" })}
+                aria-label={t("composer.peer.create", {
+                  name: chosen()?.name ?? "",
+                })}
               >
                 <ArrowUp size={16} />
               </Button>
@@ -369,7 +447,9 @@ function OwnerChat(props: {
         {(active) => (
           <>
             <div class="independent-row">
-              <Show when={active().status === "busy"}>{t("composer.peer.busy")}</Show>
+              <Show when={active().status === "busy"}>
+                {t("composer.peer.busy")}
+              </Show>
               <For each={state()?.peers} keyed={(peer) => peer.id}>
                 {(peer) => (
                   <Button
@@ -377,9 +457,14 @@ function OwnerChat(props: {
                     disabled={active().status === "busy" || view().pending}
                     onClick={() => setConfirm({ target: peer().id })}
                   >
-                    {t(active().status === "moving" ? "composer.peer.retry" : "composer.peer.transfer", {
-                      name: peer().id,
-                    })}
+                    {t(
+                      active().status === "moving"
+                        ? "composer.peer.retry"
+                        : "composer.peer.transfer",
+                      {
+                        name: peer().id,
+                      },
+                    )}
                   </Button>
                 )}
               </For>
