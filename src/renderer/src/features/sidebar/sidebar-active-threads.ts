@@ -18,7 +18,7 @@ import type {
   SidebarAgentState,
   SidebarThreadPreferenceUpdate,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { z } from "zod";
 
 const STORAGE_KEY = "openbot:sidebar-thread-preferences:v1";
@@ -82,7 +82,7 @@ function serverPreference(state: ThreadSettlementState | undefined): SidebarThre
 }
 
 // A storage event reaches other windows only. Both lists in this window use this signal.
-const [preferences, setPreferences] = createSignal<Record<string, SidebarThreadPreference> | undefined>(undefined);
+const [preferences, setPreferences] = createSignal(readPreferences() ?? {});
 
 /**
  * The same local scope as the sidebar fold state: a server on desktop, an account and host on web. A
@@ -92,7 +92,6 @@ export function createActiveThreadPreferences(
   scope: (serverId: string | undefined) => string,
   server?: ServerThreadSettlementSource,
 ) {
-  if (!untrack(preferences)) setPreferences(readPreferences() ?? {});
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) setPreferences(readPreferences() ?? {});
   };
@@ -146,7 +145,7 @@ export function createActiveThreadPreferences(
   return {
     preference: (serverId, agentId, threadId) => {
       if (server?.supported(serverId)) return serverPreference(serverState(serverId, agentId, threadId));
-      return preferences()?.[key(serverId, agentId, threadId)] ?? {};
+      return preferences()[key(serverId, agentId, threadId)] ?? {};
     },
     update: (serverId, agentId, threadId, patch) => applyPatches([{ serverId, agentId, threadId, patch }]),
     updateMany: applyPatches,
