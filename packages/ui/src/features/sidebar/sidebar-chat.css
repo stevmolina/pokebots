@@ -154,7 +154,7 @@
   flex: 0 1 auto;
 }
 
-.sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible) {
+.sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: transparent;
 }
 

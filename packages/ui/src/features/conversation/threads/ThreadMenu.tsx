@@ -115,7 +115,7 @@ export function ThreadSwitcher(props: ThreadSwitcherProps) {
     const active = chats().find((chat) => chat.key === props.activeId);
     return active && !shown.includes(active) ? [...shown, active] : shown;
   });
-  /** A chat other than the open one asks for the user: the trigger shows the dot of the list. */
+  /** A chat other than the open one asks for the user: the trigger says so to a screen reader. */
   const othersAsk = () => chats().some((chat) => chat.key !== props.activeId && asksForUser(chat.state));
   return (
     <HeaderMenu
@@ -129,9 +129,6 @@ export function ThreadSwitcher(props: ThreadSwitcherProps) {
         >
           <ThreadTitle class="conversation-session-title" title={current()} />
           <ChevronDown aria-hidden="true" />
-          <Show when={othersAsk()}>
-            <span class="agent-threads-menu-unread" aria-hidden="true" />
-          </Show>
         </DropdownMenu.Trigger>
       }
     >
