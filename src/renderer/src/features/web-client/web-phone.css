@@ -491,7 +491,7 @@
    * A chat row: the face with its presence dot, the bold name, one muted line, and the time at the end.
    * The row sits 8px in from the screen edge, so its highlight has a margin, and keeps 12px inside, so
    * the face and the text have room. The face and the text start at the same 20px as the group headings.
-   * The text block is centered against the face. The unread dot sits in the left gutter of the row.
+   * The text block is centered against the face. The unread dot sits under the time.
    */
   .web-app-frame > .sidebar-chat {
     --web-phone-row-margin: 0px;
@@ -539,13 +539,10 @@
     white-space: nowrap;
   }
 
-  /* The unread dot sits in the left gutter of the row, beside the face and not over it. */
-  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-unread {
+  /* The unread dot is out of the flow of the row; `web-phone-list.css` places it under the time. */
+  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-row-dot {
     position: absolute;
-    top: 50%;
-    inset-inline-start: var(--openbot-space-0-5);
     margin: 0;
-    transform: translateY(-50%);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-presence {
