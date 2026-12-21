@@ -49,7 +49,7 @@
   }
 }
 
-/* The section list: on the white of the modal, with no line at its end. */
+/* The section list: on the modal color, with no line at its end. */
 .settings-page-nav {
   display: flex;
   min-width: 0;
@@ -116,7 +116,7 @@
   stroke-width: var(--openbot-icon-stroke-lg);
 }
 
-/* A search field: a gray pill with no border. */
+/* A search field: a filled pill with no border. */
 .settings-page-search {
   flex: none;
   height: var(--openbot-control-md);

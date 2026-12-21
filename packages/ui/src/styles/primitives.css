@@ -1548,11 +1548,6 @@ html.ui-textarea-resizing {
   text-transform: uppercase;
 }
 
-.ui-group-label-count {
-  color: var(--openbot-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .ui-settings-section-description {
   display: block;
 }
