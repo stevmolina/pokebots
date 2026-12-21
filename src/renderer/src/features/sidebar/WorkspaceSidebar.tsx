@@ -35,7 +35,7 @@ import { useAllMachines } from "../servers/all-machines-context";
 import { mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
 import { useServerActions } from "../servers/server-actions";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
+import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
@@ -159,6 +159,7 @@ export function WorkspaceSidebar(props: {
     shownAgent: () => (activeDirectMember() || channels.state.selectedId ? undefined : activeAgent()),
     working: (agentId) => sidebarAgentStates()[agentId]?.kind === "working",
   });
+  const allMachines = useAllMachines();
   const shelfScope = (serverId: string | undefined) => serverId ?? activeServerId();
   // The host keeps the shelves of the open server for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
@@ -167,6 +168,24 @@ export function WorkspaceSidebar(props: {
       activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
     server: shelfScope,
     servers: () => [activeServerId()],
+    background: () =>
+      allMachines.active()
+        ? serverActions
+            .orderedServers()
+            .filter(
+              (server) =>
+                server.id !== activeServerId() &&
+                (server.state !== "online" || serverSupportsCapability(server, THREAD_SETTLEMENT_CAPABILITY)),
+            )
+            .map((server) => ({
+              id: server.id,
+              connection: server.connectionSequence,
+              read:
+                server.kind === "local" || server.state === "online"
+                  ? () => sidebarPort().agent.getThreadSettlement(server.id)
+                  : undefined,
+            }))
+        : [],
     connection: () => activeServer()?.connectionSequence,
     scope: shelfScope,
     read: (serverId) => sidebarPort().agent.getThreadSettlement(shelfScope(serverId)),
@@ -199,7 +218,6 @@ export function WorkspaceSidebar(props: {
   );
   const pages = useWorkspaceSidebarPages();
   const windowPage = useWindowPage();
-  const allMachines = useAllMachines();
   const machineAgents = useOpenMachineAgent();
   // The agent menu offers Mark read for these. The count also holds the side threads, as the badge does.
   const unreadAgentIds = createMemo(
