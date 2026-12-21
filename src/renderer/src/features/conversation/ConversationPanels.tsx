@@ -1084,7 +1084,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               tools={
                 <section class="settings-link-section" aria-labelledby={toolsTitleId}>
                   <div class="settings-link-section-header">
-                    <h3 id={toolsTitleId} class="settings-link-section-title">
+                    <h3 id={toolsTitleId} class="settings-link-section-title ui-group-label">
                       {t("agentSettings.groups.tools")}
                     </h3>
                     <Show when={browserOpenable() || closedToolPanes().length > 0}>

@@ -105,10 +105,10 @@
   outline: 0;
   border-radius: var(--openbot-radius-palette);
   background: var(--openbot-bg-control);
-  /* Calm: a soft shadow and a hairline of ink, no heavy ring. */
+  /* Calm: the one float shadow and a hairline of ink, no heavy ring. */
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--openbot-text-primary) 6%, transparent),
-    0 18px 48px color-mix(in srgb, var(--openbot-shadow-dialog) 55%, transparent);
+    var(--openbot-shadow-float);
   color: var(--openbot-text-primary);
   transform: translateX(-50%);
   transform-origin: 50% 0;
@@ -2266,7 +2266,6 @@ textarea {
   align-items: center;
   justify-content: center;
   border: 2px solid var(--openbot-bg-sidebar);
-  box-shadow: 0 1px 3px var(--openbot-shadow-popover-ambient);
   pointer-events: none;
 }
 
@@ -2538,9 +2537,8 @@ textarea {
   border-radius: var(--openbot-radius-lg);
   background: var(--openbot-bg-overlay);
   box-shadow:
-    0 22px 60px var(--openbot-bg-overlay),
-    0 3px 12px var(--openbot-shadow-popover-ambient),
-    inset 0 1px var(--openbot-hover);
+    inset 0 1px var(--openbot-hover),
+    var(--openbot-shadow-float);
   backdrop-filter: blur(18px);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: avatar-editor-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
@@ -2757,9 +2755,7 @@ textarea {
 
 .avatar-choice-selected {
   background: var(--openbot-border);
-  box-shadow:
-    inset 0 0 0 1px var(--openbot-text-muted),
-    0 1px 3px var(--openbot-shadow-popover-ambient);
+  box-shadow: inset 0 0 0 1px var(--openbot-text-muted);
 }
 
 /* The drawing keeps room above the body for the thinking dots, so the body sits low in its box.

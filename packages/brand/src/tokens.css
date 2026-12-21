@@ -297,9 +297,12 @@
   --openbot-data-table-text: #f5f5f5;
   --openbot-data-table-outer-border: rgba(255, 255, 255, 0);
   --openbot-data-table-ring: rgba(255, 255, 255, 0.12);
-  --openbot-shadow-popover-ambient: rgba(0, 0, 0, 0.1);
-  --openbot-shadow-dialog: rgba(0, 0, 0, 0.48);
-  --openbot-shadow-menu: rgba(0, 0, 0, 0.45);
+  /* The color of the one shadow, shadow-float. The light palette makes it softer. */
+  --openbot-shadow-float-color: rgba(0, 0, 0, 0.45);
+  /* Old shadow colors. Menus and dialogs take the float color; small shadows under controls go away. */
+  --openbot-shadow-popover-ambient: transparent;
+  --openbot-shadow-dialog: var(--openbot-shadow-float-color);
+  --openbot-shadow-menu: var(--openbot-shadow-float-color);
   --openbot-shadow-dynamic-island: rgba(0, 0, 0, 0.6);
   --openbot-shadow-ring: rgba(228, 228, 228, 0.04);
   --openbot-border-on-light: rgba(20, 20, 20, 0.14);
@@ -441,9 +444,11 @@
   --openbot-loading-indicator-delay: 400ms;
   --openbot-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --openbot-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --openbot-shadow-raised: 0 12px 32px var(--openbot-shadow-popover-ambient);
-  --openbot-shadow-card: 0 0 0 transparent;
-  --openbot-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);
+  /* The one shadow: menus, popovers and dialogs. Nothing else floats. */
+  --openbot-shadow-float: 0 12px 32px var(--openbot-shadow-float-color);
+  --openbot-shadow-raised: none;
+  --openbot-shadow-card: none;
+  --openbot-shadow-overlay: var(--openbot-shadow-float);
   --openbot-focus-ring: 0 0 0 1px var(--openbot-border-focus);
   --openbot-layer-dropdown: 40;
   --openbot-layer-popover: 60;

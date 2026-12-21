@@ -722,7 +722,6 @@ html.ui-textarea-resizing {
   background: transparent;
   padding-block: var(--openbot-space-2);
   padding-inline: 10px var(--openbot-space-2);
-  box-shadow: 0 1px 2px var(--openbot-shadow-popover-ambient);
   color: var(--openbot-text-primary);
   font-family: var(--openbot-font-sans);
   font-size: var(--openbot-text-md);
@@ -800,9 +799,8 @@ html.ui-textarea-resizing {
   border-radius: var(--openbot-radius-md);
   background: var(--openbot-bg-surface-raised);
   box-shadow:
-    0 4px 6px -1px var(--openbot-shadow-popover-ambient),
-    0 2px 4px -2px var(--openbot-shadow-popover-ambient),
-    0 0 0 1px var(--openbot-border-strong);
+    0 0 0 1px var(--openbot-border-strong),
+    var(--openbot-shadow-float);
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-select-content-transform-origin);
   animation: ui-select-content-in var(--openbot-duration-dialog) var(--openbot-ease-out) both;
@@ -1019,9 +1017,7 @@ html.ui-textarea-resizing {
   border-radius: var(--openbot-radius-pill);
   outline: none;
   background: var(--openbot-bg-control);
-  box-shadow:
-    inset 0 0 0 1px var(--openbot-border-strong),
-    0 1px 2px var(--openbot-shadow-ring);
+  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
   transition:
     background-color var(--openbot-duration-hover) ease,
     box-shadow var(--openbot-duration-hover) ease,
@@ -1113,7 +1109,6 @@ html.ui-textarea-resizing {
   display: block;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-text-primary);
-  box-shadow: 0 1px 2px var(--openbot-shadow-ring);
   transform: translate3d(
       calc(var(--ui-switch-inset) + (var(--ui-switch-position, 0) * var(--ui-switch-travel))),
       -50%,
@@ -1197,7 +1192,6 @@ html.ui-textarea-resizing {
   border-radius: var(--openbot-radius-pill);
   outline: none;
   background: var(--openbot-text-primary);
-  box-shadow: 0 1px 2px var(--openbot-shadow-ring);
   cursor: grab;
 }
 
@@ -1269,26 +1263,16 @@ html.ui-textarea-resizing {
   cursor: not-allowed;
 }
 
+/* A card and a group of rows have no frame: no border, no fill, no line between rows. Space
+   separates the groups, and a group label names each one. */
 .ui-card {
-  border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
 }
 
 .ui-item-group {
   display: grid;
   overflow: hidden;
-  border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
-}
-
-.ui-item-group[data-surface="subtle"] {
-  background: var(--openbot-bg-control);
-}
-
-.ui-item-group > :not(:first-child) {
-  border-top: 1px solid var(--openbot-border);
 }
 
 .ui-item {
@@ -1546,6 +1530,22 @@ html.ui-textarea-resizing {
 
 .ui-settings-section-heading {
   font-weight: var(--openbot-weight-regular);
+}
+
+/* The one group label: small, muted, uppercase, with the count beside the name. Day groups, settings
+   groups and sidebar sections use it. */
+.ui-group-label {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+  line-height: var(--openbot-leading-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .ui-settings-section-description {
@@ -2461,7 +2461,7 @@ html.ui-textarea-resizing {
   background: var(--openbot-bg-canvas);
   box-shadow:
     0 0 0 1px var(--openbot-border-strong),
-    var(--openbot-shadow-raised);
+    var(--openbot-shadow-float);
   padding: var(--openbot-space-1-5) var(--openbot-space-2);
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-sm);

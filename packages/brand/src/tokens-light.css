@@ -22,11 +22,13 @@
 :root[data-openbot-color-scheme="light"] {
   color-scheme: light;
 
-  --openbot-bg-canvas: #fcfcfc;
-  --openbot-bg-canvas-clear: rgba(252, 252, 252, 0);
-  --openbot-bg-frame: #fcfcfc;
-  --openbot-bg-sidebar: #f5f5f5;
-  --openbot-bg-native-sidebar: #f5f5f5;
+  /* One white for the page, the window frame, the sidebar, sheets and surfaces. Gray is only a fill:
+     hover, pills, inputs and the selected row (bg-control-hover, bg-control-active, bg-sheet-inset). */
+  --openbot-bg-canvas: #ffffff;
+  --openbot-bg-canvas-clear: rgba(255, 255, 255, 0);
+  --openbot-bg-frame: #ffffff;
+  --openbot-bg-sidebar: #ffffff;
+  --openbot-bg-native-sidebar: #ffffff;
   --openbot-bg-sheet: #ffffff;
   --openbot-bg-sheet-inset: #f0f0f2;
   --openbot-bg-grouped: #ffffff;
@@ -34,13 +36,13 @@
   --openbot-border-grouped: #e3e3e6;
   --openbot-marketplace-detail-bg: #ececee;
   --openbot-bg-surface: #ffffff;
-  --openbot-bg-surface-raised: #fcfcfc;
+  --openbot-bg-surface-raised: #ffffff;
   --openbot-bg-control: #ffffff;
   --openbot-bg-control-hover: #f0f0f2;
   --openbot-bg-control-active: #e8e8eb;
   --openbot-tabs-bar-bg: #ececee;
   --openbot-tabs-pill-bg: #ffffff;
-  --openbot-bg-overlay: rgba(245, 245, 246, 0.92);
+  --openbot-bg-overlay: rgba(255, 255, 255, 0.92);
   --openbot-dialog-overlay: rgba(20, 20, 20, 0.12);
   --openbot-dialog-ring: rgba(20, 20, 20, 0.1);
   --openbot-bg-glass: rgba(255, 255, 255, 0.76);
@@ -49,7 +51,7 @@
   --openbot-glass-border: rgba(20, 20, 20, 0.12);
   --openbot-glass-highlight: rgba(255, 255, 255, 0.6);
   --openbot-glass-shadow: transparent;
-  --openbot-scroll-edge-overlay: rgba(245, 245, 246, 0.72);
+  --openbot-scroll-edge-overlay: rgba(255, 255, 255, 0.72);
 
   --openbot-border: rgba(28, 28, 28, 0.08);
   --openbot-border-strong: rgba(20, 20, 20, 0.1);
@@ -57,7 +59,7 @@
   --openbot-hover: rgba(20, 20, 20, 0.05);
 
   /* One ink color sets the text hierarchy through opacity. Muted and placeholder stay at 4.5:1 or
-     more on #fcfcfc and #f5f5f5. Dim is for marks and disabled text, as in the dark palette. */
+     more on #ffffff and on the #f0f0f2 fill. Dim is for marks and disabled text, as in the dark palette. */
   --openbot-text-primary: #1c1c1c;
   --openbot-text-secondary: rgba(28, 28, 28, 0.68);
   --openbot-text-muted: rgba(28, 28, 28, 0.62);
@@ -143,11 +145,7 @@
   --openbot-data-table-outer-border: rgba(20, 20, 20, 0);
   --openbot-data-table-ring: rgba(20, 20, 20, 0.1);
 
-  /* No drop shadows: on the dark canvas they do not show, but on white they read as a halo.
-     A raised surface keeps its 1px ring. */
-  --openbot-shadow-popover-ambient: transparent;
-  --openbot-shadow-dialog: transparent;
-  --openbot-shadow-menu: transparent;
+  /* One soft shadow, for menus and dialogs only (shadow-float in tokens.css). */
+  --openbot-shadow-float-color: rgba(20, 20, 20, 0.1);
   --openbot-shadow-ring: rgba(20, 20, 20, 0.04);
-  --openbot-shadow-overlay: 0 0 0 transparent;
 }
