@@ -127,8 +127,17 @@ export function WorkspaceSidebar(props: {
   // The host refuses a member: an agent is hidden for every member.
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, activeTurns, sendingTurns, queues, failedTurns, subagentTurns, usageLimits } =
-    useTurns();
+  const {
+    pendingPrompts,
+    approvals,
+    activeTurns,
+    turnProgress,
+    sendingTurns,
+    queues,
+    failedTurns,
+    subagentTurns,
+    usageLimits,
+  } = useTurns();
   const {
     conversations,
     unreadReplies,
@@ -172,6 +181,7 @@ export function WorkspaceSidebar(props: {
           agent.id,
           sidebarMainThreadActivity({
             state: sidebarAgentStates()[agent.id],
+            progress: turnProgress()[agent.id],
             updatedAt: agent.updatedAt,
             workId:
               activeTurns()[agent.id] ??

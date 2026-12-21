@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AgentRuntimeWorkItem, AgentTask, ConversationTurnTrace, QueueDelivery } from "@pokebots/contracts/ipc";
 import { reconcileQueuesWithRuntimeWork } from "@pokebots/team-client/dynamic-island-coordinator";
-import { sidebarChatSections } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
+import { groupSidebarChats } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
 import {
   type SidebarThreadActivity,
   sidebarThreadActivity,
@@ -27,6 +27,8 @@ const {
 }: {
   sidebarMainThreadActivity: (input: {
     state: undefined;
+    workId?: string;
+    progress?: { turnId: string; activity: string };
     updatedAt: string;
     lastMessageAt?: string;
     messages: readonly {
@@ -79,19 +81,17 @@ const report: { passed: boolean; placement?: Record<string, string[]>; mainElaps
   passed: false,
 };
 
-/** The sidebar sections of the two chats, from the shared chat rule. A quiet chat shows only under its bot. */
-function placementOf(main: SidebarThreadActivity, side: SidebarThreadActivity, _now: number) {
+/** The sidebar sections of the two chats, from the shared chat rule. A quiet chat goes to Recent. */
+function placementOf(main: SidebarThreadActivity, side: SidebarThreadActivity, now: number) {
   const rows = [
     { key: "november-main", activity: main, preference: {} },
     { key: "december-side", activity: side, preference: {} },
   ];
-  const sections = sidebarChatSections(rows, 1);
-  const shown = new Set([...sections.working, ...sections.settled].map((row) => row.key));
+  const sections = groupSidebarChats(rows, now);
   const placement: Record<string, string[]> = {};
-  if (sections.working.length > 0) placement.working = sections.working.map((row) => row.key);
-  if (sections.settled.length > 0) placement.settled = sections.settled.map((row) => row.key);
-  const quiet = rows.filter((row) => !shown.has(row.key)).map((row) => row.key);
-  if (quiet.length > 0) placement.quiet = quiet;
+  for (const [name, items] of Object.entries(sections)) {
+    if (items.length) placement[name] = items.map((item) => item.key);
+  }
   return placement;
 }
 
@@ -134,6 +134,7 @@ try {
     outcome: null,
     hold: null,
     activeTurnId: sideTurnId,
+    activity: "editing",
     progress: null,
     error: null,
     queuedMessages: [],
@@ -142,6 +143,8 @@ try {
     closedAt: null,
   };
   const side = sidebarTaskActivity(task, { unread: 0 }).activity;
+  assert.equal(side.step, "editing");
+  assert.equal(sidebarTaskActivity({ ...task, activeTurnId: null }, { unread: 0 }).activity.step, undefined);
   const before = sidebarMainThreadActivity({ ...mainChat, messages: mainMessages, queue: [] });
   const next = sidebarMainThreadActivity({ ...mainChat, messages: mainMessages, queue: reconcile(work) });
   const main = sidebarThreadActivity(next, before, detectedAt);
@@ -149,7 +152,7 @@ try {
   report.placement = placement;
   report.mainElapsedMinutes = main.startedAt === undefined ? null : Math.floor((shownAt - main.startedAt) / 60_000);
   process.stdout.write(`${JSON.stringify({ placement, mainElapsedMinutes: report.mainElapsedMinutes })}\n`);
-  assert.deepEqual(placement, { working: ["december-side"], quiet: ["november-main"] });
+  assert.deepEqual(placement, { working: ["december-side"], recent: ["november-main"] });
   assert.equal(main.eventAt, Date.parse(lastMainReply));
   assert.equal(main.startedAt, undefined);
   assert.deepEqual(reconcile(starting), []);
@@ -179,6 +182,18 @@ try {
   );
   const mainWorking = sidebarMainThreadActivity({ ...mainChat, messages: mainMessages, queue: simultaneous });
   assert.deepEqual(placementOf(mainWorking, side, shownAt).working?.sort(), ["december-side", "november-main"]);
+
+  const liveMain = { ...mainChat, messages: mainMessages, queue: simultaneous, workId: mainTurnId };
+  const progress = { turnId: mainTurnId, activity: "reading" };
+  assert.equal(sidebarMainThreadActivity({ ...liveMain, progress }).step, "reading");
+  assert.equal(
+    sidebarMainThreadActivity({ ...liveMain, progress: { ...progress, turnId: sideTurnId } }).step,
+    "working",
+  );
+  assert.equal(
+    sidebarMainThreadActivity({ ...liveMain, progress: { ...progress, activity: "unknown" } }).step,
+    "working",
+  );
 
   report.passed = true;
   process.stdout.write(

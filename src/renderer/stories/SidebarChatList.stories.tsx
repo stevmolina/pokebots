@@ -1,4 +1,7 @@
+import { AgentSessions } from "@pokebots/ui/features/conversation/threads/AgentSessions";
+import "./agent-threads-story.css";
 import {
+  AGENT_TASK_ACTIVITIES,
   type ChannelSummary,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
@@ -362,6 +365,8 @@ const workingChats = {
         title: thread.title,
         activity: {
           phase: threadPhases[thread.status.kind],
+          waitReason: thread.status.kind === "waiting" ? thread.status.reason : undefined,
+          step: thread.id === "b-mockups" ? "editing" : thread.id === "s-files" ? "running" : "working",
           reconnecting: thread.id === "b-cloud",
           eventAt: Date.parse(thread.updatedAt),
           unread: (thread.unread ?? 0) > 0,
@@ -777,4 +782,71 @@ export const BigFolderNeedsYou: Story = {
       scout: { kind: "waiting", reason: "question", detail: "Which month should the report cover?" },
     },
   },
+};
+
+/** One set of live chats in both lists. Scroll either list or stop a task to change which marks are visible. */
+function PairedChatActivity() {
+  const [chats, setChats] = createSignal<ThreadItem[]>(
+    Array.from({ length: 30 }, (_, index) => ({
+      ...liveThread(`work-${index}`, `Workspace check ${index + 1}`, index + 1, { kind: "working" }),
+      activity: AGENT_TASK_ACTIVITIES[index % AGENT_TASK_ACTIVITIES.length],
+      phase: "working",
+    })),
+  );
+  const stop = (id: string) =>
+    setChats((rows) =>
+      rows.map(
+        (row): ThreadItem =>
+          row.id === id ? { ...row, phase: "interrupted", status: { kind: "idle" }, activity: undefined } : row,
+      ),
+    );
+  const [active, setActive] = createSignal("work-0");
+  const side: SidebarAgentThreads = {
+    ...liveAgentThreads,
+    onOpen: (_, id) => setActive(id),
+    openId: (id) => (id === "builder" ? active() : undefined),
+    activity: (id) =>
+      id !== "builder"
+        ? []
+        : chats().map((row) => ({
+            id: row.id,
+            title: row.title,
+            activity: {
+              step: row.activity,
+              phase: row.phase ?? "idle",
+              unread: false,
+              eventAt: Date.parse(row.updatedAt),
+            },
+          })),
+  };
+  return (
+    <div style={{ display: "flex", "justify-content": "space-between", height: "100vh", overflow: "auto" }}>
+      <ChatSidebar
+        {...args}
+        agentStates={{}}
+        activeAgentId="builder"
+        agentThreads={side}
+        activeThreads={{ ...workingChats.activeThreads, preference: () => ({}) }}
+        onStopChat={(_, id) => stop(id)}
+      />
+      <div class="agent-sessions-story-panel" style={{ overflow: "auto", "flex-shrink": 0 }}>
+        <AgentSessions
+          sessions={chats()}
+          archived={[]}
+          activeId={active()}
+          canStartNew
+          activityKey={(id) => JSON.stringify([STORY_SERVERS.find((server) => server.active)?.id, "builder", id])}
+          onOpen={setActive}
+          onNew={fn()}
+          onStop={stop}
+          onArchive={fn()}
+          onRestore={fn()}
+        />
+      </div>
+    </div>
+  );
+}
+
+export const ThirtyLiveChats: Story = {
+  render: () => <SettledArgs>{() => <PairedChatActivity />}</SettledArgs>,
 };
