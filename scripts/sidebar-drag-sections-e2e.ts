@@ -113,6 +113,7 @@ async function dragOverSection(
       const section = document.querySelector<HTMLElement>(`[data-section-id="${id}"]`);
       if (!section) throw new Error(`Missing section ${id}`);
       const el = area === "header" ? (section.querySelector<HTMLElement>(":scope > header") ?? section) : section;
+      el.scrollIntoView({ block: "nearest" });
       const rect = el.getBoundingClientRect();
       const dt = window.__sidebarDragDataTransfer ?? new DataTransfer();
       el.dispatchEvent(
@@ -167,6 +168,7 @@ async function dropOnSection(
       const section = document.querySelector<HTMLElement>(`[data-section-id="${id}"]`);
       if (!section) throw new Error(`Missing section ${id}`);
       const el = area === "header" ? (section.querySelector<HTMLElement>(":scope > header") ?? section) : section;
+      el.scrollIntoView({ block: "nearest" });
       const rect = el.getBoundingClientRect();
       const dt = window.__sidebarDragDataTransfer ?? new DataTransfer();
       el.dispatchEvent(
@@ -193,9 +195,16 @@ const { page } = session;
 const createdSectionIds: string[] = [];
 let originalAssignments: Record<string, string> = {};
 let allChatIds: string[] = [];
+let originalAllMachines: string | null = null;
 
 try {
   await page.locator(".sidebar-chat-list").waitFor({ state: "visible", timeout: 60_000 });
+  originalAllMachines = await page.evaluate(() => window.localStorage.getItem("openbot:sidebar-all-machines"));
+  if (originalAllMachines === "true") {
+    await page.evaluate(() => window.localStorage.setItem("openbot:sidebar-all-machines", "false"));
+    await page.reload();
+    await page.locator(".sidebar-chat-list").waitFor({ state: "visible", timeout: 60_000 });
+  }
   const initialLayout = await getLayout(page);
   originalAssignments = { ...initialLayout.agentAssignments };
   const setupData = await page.evaluate(async () => {
@@ -404,10 +413,124 @@ try {
     return hover;
   });
 
+  await step("All machines view supports dragging bots between folders and reordering folders", async () => {
+    const activeServerId = await page.evaluate(
+      async () => (await window.openbot.servers.list()).find((server) => server.active)?.id ?? "local",
+    );
+    const scopedAlpha = `machine:${activeServerId}:${alphaId}`;
+    const scopedBeta = `machine:${activeServerId}:${betaId}`;
+    await page.evaluate(
+      ({ chatId, sectionId }) =>
+        window.openbot.agent.mutateSidebarLayout({ type: "assign", agentId: chatId, sectionId }),
+      { chatId: dragChat.id, sectionId: alphaId },
+    );
+    await page.evaluate(() => window.localStorage.setItem("openbot:sidebar-all-machines", "true"));
+    await page.reload();
+    await page.locator(".sidebar-chat-list").waitFor({ state: "visible", timeout: 60_000 });
+
+    await page
+      .locator(`[data-section-id="${scopedAlpha}"] [data-chat-id="${dragChat.id}"][draggable="true"]`)
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await page
+      .locator(`[data-section-id="${scopedBeta}"] > header button[draggable="true"]`)
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await saveScreenshot(page, "all-machines-before.png");
+
+    // Drag bot from Alpha to Beta inside All machines.
+    await dragStart(page, dragChat.id);
+    const hover = await dragOverSection(page, scopedBeta, "header");
+    assert.equal(hover.highlighted, true, "Beta section did not highlight in All machines");
+    await saveScreenshot(page, "all-machines-mid-drag.png");
+    await dropOnSection(page, scopedBeta, dragChat.id, "header");
+
+    await waitFor(
+      page,
+      "bot moved to Beta in All machines",
+      async () => (await getLayout(page)).agentAssignments[dragChat.id] ?? null,
+      (assigned) => assigned === betaId,
+      15_000,
+    );
+    await page
+      .locator(`[data-section-id="${scopedBeta}"] [data-chat-id="${dragChat.id}"]`)
+      .waitFor({ state: "visible", timeout: 15_000 });
+
+    // Drag Beta folder above Alpha folder inside All machines.
+    const orderBefore = (await getLayout(page)).order;
+    assert.ok(orderBefore.indexOf(alphaId) < orderBefore.indexOf(betaId), "Expected Alpha before Beta initially");
+    await page.evaluate(
+      ({ sourceId, targetId }) => {
+        const source = document.querySelector<HTMLElement>(`[data-section-id="${sourceId}"] > header button`);
+        const target = document.querySelector<HTMLElement>(`[data-section-id="${targetId}"] > header`);
+        if (!source || !target) throw new Error("Missing folder header in All machines");
+        const sRect = source.getBoundingClientRect();
+        const tRect = target.getBoundingClientRect();
+        const dt = new DataTransfer();
+        window.__sidebarDragDataTransfer = dt;
+        source.dispatchEvent(
+          new DragEvent("dragstart", {
+            bubbles: true,
+            cancelable: true,
+            clientX: sRect.left + sRect.width / 2,
+            clientY: sRect.top + sRect.height / 2,
+            dataTransfer: dt,
+          }),
+        );
+        target.dispatchEvent(
+          new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            clientX: tRect.left + tRect.width / 2,
+            clientY: tRect.top + 2,
+            dataTransfer: dt,
+          }),
+        );
+      },
+      { sourceId: scopedBeta, targetId: scopedAlpha },
+    );
+    await waitFrames(page, 3);
+    await page.evaluate(
+      ({ sourceId, targetId }) => {
+        const source = document.querySelector<HTMLElement>(`[data-section-id="${sourceId}"] > header button`);
+        const target = document.querySelector<HTMLElement>(`[data-section-id="${targetId}"] > header`);
+        if (!source || !target) throw new Error("Missing folder header in All machines");
+        const tRect = target.getBoundingClientRect();
+        const dt = window.__sidebarDragDataTransfer ?? new DataTransfer();
+        target.dispatchEvent(
+          new DragEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            clientX: tRect.left + tRect.width / 2,
+            clientY: tRect.top + 2,
+            dataTransfer: dt,
+          }),
+        );
+        source.dispatchEvent(new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }));
+        window.__sidebarDragDataTransfer = undefined;
+      },
+      { sourceId: scopedBeta, targetId: scopedAlpha },
+    );
+    await waitFor(
+      page,
+      "Beta moved before Alpha in All machines",
+      async () => {
+        const order = (await getLayout(page)).order;
+        return order.indexOf(betaId) >= 0 && order.indexOf(betaId) < order.indexOf(alphaId);
+      },
+      (moved) => moved,
+      15_000,
+    );
+    await saveScreenshot(page, "all-machines-after.png");
+    return { activeServerId, botAssigned: betaId, betaBeforeAlpha: true };
+  });
+
   report.passed = true;
 } finally {
-  // Restore original assignments and remove temporary folders.
+  // Restore original assignments, All machines preference, and remove temporary folders.
   try {
+    await page.evaluate((value) => {
+      if (value === null) window.localStorage.removeItem("openbot:sidebar-all-machines");
+      else window.localStorage.setItem("openbot:sidebar-all-machines", value);
+    }, originalAllMachines);
     for (const chatId of allChatIds) {
       const target = originalAssignments[chatId] ?? null;
       await page.evaluate(

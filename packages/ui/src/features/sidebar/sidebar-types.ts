@@ -128,6 +128,10 @@ export interface SidebarAllMachines {
   agentServers: ReadonlyMap<string, SidebarMachineAgentRef>;
   /** The server of each folder, by folder id. */
   sectionServers: ReadonlyMap<string, string>;
+  /** Servers that are online and accept sidebar layout edits (`sidebar-layout`). */
+  mutableServerIds?: ReadonlySet<string> | undefined;
+  /** Servers that support nested folders (`sidebar-folders-v1`). */
+  foldersSupportedServerIds?: ReadonlySet<string> | undefined;
   /** Opens the chat of an agent on its server, and switches to that server first when needed. */
   onOpenAgent: (serverId: string, agentId: string) => void;
   /** Connects to a server again, or reads its agents again. */

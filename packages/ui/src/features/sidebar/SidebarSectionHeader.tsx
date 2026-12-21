@@ -50,7 +50,6 @@ export function SidebarSectionHeader(headerProps: {
     customSectionById,
     duplicateSection,
     filteredChatsBySection,
-    foldersSupported,
     layoutMutable,
     moveFolderTo,
     moveSection,
@@ -60,8 +59,11 @@ export function SidebarSectionHeader(headerProps: {
     sectionCanNest,
     sectionChatCount,
     sectionChildren,
+    sectionDraggable,
+    sectionFoldersSupported,
     sectionIsCollapsed,
     sectionLabel,
+    sectionMutable,
     sectionParent,
     sectionSiblingIndex,
     sectionUnreadCount,
@@ -72,7 +74,6 @@ export function SidebarSectionHeader(headerProps: {
     stopSidebarDragging,
     toggleSection,
     visibleSectionIds,
-    layoutDraggable,
   } = useSidebarScope();
   const { t } = useText();
   const marks = useSidebarMachineMarks();
@@ -117,7 +118,7 @@ export function SidebarSectionHeader(headerProps: {
               variant: "ghost",
               class: `sidebar-section-toggle sidebar-section-drag-handle${headerProps.dock ? " sidebar-dock-head" : ""}`,
             })}
-            draggable={!layoutDraggable() || props.compact ? "false" : "true"}
+            draggable={!sectionDraggable(headerProps.sectionId) || props.compact ? "false" : "true"}
             title={!layoutMutable() && !props.allMachines ? t("sidebar.section.layoutUnsupported") : undefined}
             aria-expanded={collapsed() ? "false" : "true"}
             aria-controls={`sidebar-section-body-${headerProps.sectionId}`}
@@ -127,9 +128,13 @@ export function SidebarSectionHeader(headerProps: {
             onClick={(event: MouseEvent) => {
               if (!sidebarClickIsSuppressed(event)) toggle();
             }}
-            onDragStart={(event: DragEvent & { currentTarget: HTMLElement }) =>
-              startSectionDragging(event, headerProps.sectionId)
-            }
+            onDragStart={(event: DragEvent & { currentTarget: HTMLElement }) => {
+              if (!sectionDraggable(headerProps.sectionId)) {
+                event.preventDefault();
+                return;
+              }
+              startSectionDragging(event, headerProps.sectionId);
+            }}
             onDragEnd={stopSidebarDragging}
           >
             <Show
@@ -189,7 +194,7 @@ export function SidebarSectionHeader(headerProps: {
               )}
             </Show>
           </ContextMenu.Trigger>
-          <Show when={layoutMutable()}>
+          <Show when={sectionMutable(headerProps.sectionId)}>
             <ContextMenu.Portal>
               <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.section.actions")}>
                 <Show when={custom()}>
@@ -197,7 +202,7 @@ export function SidebarSectionHeader(headerProps: {
                     <Pencil class="agent-context-icon size-4" aria-hidden="true" />
                     <span>{t("common.rename")}</span>
                   </ContextMenu.Item>
-                  <Show when={foldersSupported()}>
+                  <Show when={sectionFoldersSupported(headerProps.sectionId)}>
                     <ContextMenu.Item disabled={!canHoldFolder()} onSelectAfterClose={createInside}>
                       <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />
                       <span>{t("sidebar.folder.newInside")}</span>
@@ -217,7 +222,13 @@ export function SidebarSectionHeader(headerProps: {
                     </ContextMenu.Item>
                   </Show>
                 </Show>
-                <Show when={custom() && foldersSupported() && (parentId() !== null || destinations().length > 0)}>
+                <Show
+                  when={
+                    custom() &&
+                    sectionFoldersSupported(headerProps.sectionId) &&
+                    (parentId() !== null || destinations().length > 0)
+                  }
+                >
                   <ContextMenu.Sub>
                     <ContextMenu.SubTrigger>
                       <FolderInput class="agent-context-icon size-4" aria-hidden="true" />

@@ -396,7 +396,7 @@ function FreeAreaMenu() {
                 <span>{t("sidebar.new.channel")}</span>
               </ContextMenu.Item>
             </Show>
-            <Show when={layoutMutable()}>
+            <Show when={layoutMutable() && !props.allMachines}>
               <ContextMenu.Item onSelectAfterClose={() => startCreateSection()}>
                 <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />
                 <span>{t("sidebar.new.section")}</span>

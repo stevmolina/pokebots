@@ -30,11 +30,13 @@ export interface SidebarDragWriters {
 }
 
 export function createSidebarDragStateStore(deps: {
+  /** Whether pinning is available in the current view. */
+  canPin?: () => boolean;
   /** Which kind of chat an id names, or null when it names none: an unknown chat cannot be pinned. */
   chatKind: (chatId: string) => "agent" | "channel" | null;
-  sectionAcceptsChat: (sectionId: string) => boolean;
+  sectionAcceptsChat: (sectionId: string, chatId?: string) => boolean;
 }) {
-  const { chatKind, sectionAcceptsChat } = deps;
+  const { canPin, chatKind, sectionAcceptsChat } = deps;
 
   const [drag, setDrag] = createStore<SidebarDrag>({
     emptyPinnedDropVisible: false,
@@ -100,7 +102,7 @@ export function createSidebarDragStateStore(deps: {
    * `pinDraggedSidebarItem` call it untracked. A memo would answer both, but only one correctly.
    */
   function canPinDraggedSidebarItem(): boolean {
-    return draggedSidebarItem() !== null;
+    return (canPin?.() ?? true) && draggedSidebarItem() !== null;
   }
 
   /** The pinned group highlights only while an agent from the list could actually land in it. */
@@ -116,9 +118,10 @@ export function createSidebarDragStateStore(deps: {
 
   function sectionDragClasses(sectionId: string) {
     const target = sectionDropTarget();
+    const chatId = draggedChatId() ?? undefined;
     return {
       "sidebar-section-agent-drop-target":
-        (chatDropSectionId() === sectionId && sectionAcceptsChat(sectionId)) || sectionIntoId() === sectionId,
+        (chatDropSectionId() === sectionId && sectionAcceptsChat(sectionId, chatId)) || sectionIntoId() === sectionId,
       "sidebar-section-dragging": draggedSectionId() === sectionId,
       "sidebar-drag-shifting": dragOffset(sectionId).y !== 0,
       "sidebar-section-drop-before":

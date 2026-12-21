@@ -38,16 +38,17 @@ export function createSidebarLayoutActions(deps: {
    */
   dockFolders: () => boolean;
   filteredChatsBySection: () => Map<string, SidebarChatItem[]>;
-  /** The host keeps folders in folders, so a folder moves among its siblings with `nest`. */
-  foldersSupported: () => boolean;
   layoutMutable: () => boolean;
   orderedPeople: () => TeamPresenceMember[];
   personById: () => Map<string, TeamPresenceMember>;
   props: SidebarProps;
   sectionCanNest: (sectionId: string, parentId: string | null) => boolean;
   sectionChildren: (parentId: string | null) => string[];
+  /** Whether the server of `sectionId` keeps folders in folders, so a folder moves with `nest`. */
+  sectionFoldersSupported: (sectionId: string) => boolean;
   sectionLabel: (sectionId: string) => string;
   sectionParent: (sectionId: string) => string | null;
+  sectionServerId: (sectionId: string) => string | null;
   visiblePinnedKeys: () => string[];
   visibleSectionIds: () => string[];
 }) {
@@ -60,29 +61,39 @@ export function createSidebarLayoutActions(deps: {
     chatPinnedItems,
     draggedSidebarItem,
     filteredChatsBySection,
-    foldersSupported,
     layoutMutable,
     orderedPeople,
     personById,
     props,
     sectionCanNest,
     sectionChildren,
+    sectionFoldersSupported,
     sectionLabel,
     sectionParent,
+    sectionServerId,
     visiblePinnedKeys,
     visibleSectionIds,
   } = deps;
   const { t } = currentText();
 
-  /** The sections that a move steps between: in the dock, the folders only. */
-  const movable = (sectionIds: string[]) =>
-    deps.dockFolders()
-      ? sectionIds.filter((id) => id !== SIDEBAR_UNASSIGNED_SECTION_ID && id !== SIDEBAR_PEOPLE_SECTION_ID)
-      : sectionIds;
+  /** The sections that a move steps between: in the dock, the folders only; in All machines, the same server only. */
+  const movable = (sectionId: string, sectionIds: string[]) => {
+    const serverId = props.allMachines ? sectionServerId(sectionId) : null;
+    return sectionIds.filter((id) => {
+      if (deps.dockFolders() && (id === SIDEBAR_UNASSIGNED_SECTION_ID || id === SIDEBAR_PEOPLE_SECTION_ID)) {
+        return false;
+      }
+      if (props.allMachines) return serverId !== null && sectionServerId(id) === serverId;
+      return true;
+    });
+  };
 
   /** The folders next to this one, in its parent or at the top, and its index among them. */
   function sectionSiblingIndex(sectionId: string): { index: number; total: number } {
-    const siblings = movable(foldersSupported() ? sectionChildren(sectionParent(sectionId)) : visibleSectionIds());
+    const siblings = movable(
+      sectionId,
+      sectionFoldersSupported(sectionId) ? sectionChildren(sectionParent(sectionId)) : visibleSectionIds(),
+    );
     return { index: siblings.indexOf(sectionId), total: siblings.length };
   }
 
@@ -90,7 +101,7 @@ export function createSidebarLayoutActions(deps: {
   function nestSection(sectionId: string, parentId: string | null, beforeSectionId: string | null): void {
     if (!sectionCanNest(sectionId, parentId)) return;
     void props.onMutateLayout({ type: "nest", sectionId, parentId, beforeSectionId }).then(() => {
-      const siblings = sectionChildren(parentId);
+      const siblings = movable(sectionId, sectionChildren(parentId));
       announce(
         t("sidebar.announce.movedToPosition", {
           name: sectionLabel(sectionId),
@@ -108,9 +119,9 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function moveSection(sectionId: string, direction: "up" | "down"): void {
-    if (foldersSupported()) {
+    if (sectionFoldersSupported(sectionId)) {
       const parentId = sectionParent(sectionId);
-      const siblings = movable(sectionChildren(parentId));
+      const siblings = movable(sectionId, sectionChildren(parentId));
       const index = siblings.indexOf(sectionId);
       if (index < 0) return;
       if (direction === "up") {
@@ -121,11 +132,12 @@ export function createSidebarLayoutActions(deps: {
       }
       return;
     }
-    const visibleOrder = movable(visibleSectionIds());
+    const visibleOrder = movable(sectionId, visibleSectionIds());
     const index = visibleOrder.indexOf(sectionId);
     const targetSectionId = visibleOrder[index + (direction === "up" ? -1 : 1)];
-    const rawIndex = props.layout.order.indexOf(sectionId);
-    const rawTargetIndex = targetSectionId ? props.layout.order.indexOf(targetSectionId) : -1;
+    const serverOrder = props.allMachines ? movable(sectionId, props.layout.order) : props.layout.order;
+    const rawIndex = serverOrder.indexOf(sectionId);
+    const rawTargetIndex = targetSectionId ? serverOrder.indexOf(targetSectionId) : -1;
     if (index < 0 || rawIndex < 0 || rawTargetIndex < 0) return;
     const steps = Math.abs(rawTargetIndex - rawIndex);
     void props.onMutateLayout({ type: "move", sectionId, direction, steps }).catch(announceError);
@@ -195,9 +207,11 @@ export function createSidebarLayoutActions(deps: {
 
   function reorderDraggedSection(sourceSectionId: string, target: SectionDropTarget): void {
     if (sourceSectionId === target.sectionId) return;
-    if (foldersSupported()) {
+    if (sectionFoldersSupported(sourceSectionId)) {
       const parentId = sectionParent(target.sectionId);
-      const siblings = sectionChildren(parentId).filter((sectionId) => sectionId !== sourceSectionId);
+      const siblings = movable(sourceSectionId, sectionChildren(parentId)).filter(
+        (sectionId) => sectionId !== sourceSectionId,
+      );
       const index = siblings.indexOf(target.sectionId);
       if (index < 0) return;
       nestSection(
@@ -207,9 +221,10 @@ export function createSidebarLayoutActions(deps: {
       );
       return;
     }
-    const sourceIndex = props.layout.order.indexOf(sourceSectionId);
+    const serverOrder = props.allMachines ? movable(sourceSectionId, props.layout.order) : props.layout.order;
+    const sourceIndex = serverOrder.indexOf(sourceSectionId);
     if (sourceIndex < 0) return;
-    const orderWithoutSource = props.layout.order.filter((sectionId) => sectionId !== sourceSectionId);
+    const orderWithoutSource = serverOrder.filter((sectionId) => sectionId !== sourceSectionId);
     const targetIndex = orderWithoutSource.indexOf(target.sectionId);
     if (targetIndex < 0) return;
     const insertionIndex = targetIndex + (target.placement === "after" ? 1 : 0);
@@ -217,7 +232,9 @@ export function createSidebarLayoutActions(deps: {
     if (steps === 0) return;
     const direction = insertionIndex < sourceIndex ? "up" : "down";
 
-    const visibleOrder = visibleSectionIds().filter((sectionId) => sectionId !== sourceSectionId);
+    const visibleOrder = movable(sourceSectionId, visibleSectionIds()).filter(
+      (sectionId) => sectionId !== sourceSectionId,
+    );
     const visibleTargetIndex = visibleOrder.indexOf(target.sectionId);
     const visibleInsertionIndex = visibleTargetIndex + (target.placement === "after" ? 1 : 0);
     void props.onMutateLayout({ type: "move", sectionId: sourceSectionId, direction, steps }).then(

@@ -262,7 +262,7 @@ export function SidebarChatRow(rowProps: { chat: SidebarChatItem; look: SidebarC
 
 function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; chatId: string; pinned: boolean }) {
   const {
-    chatsDraggable,
+    chatDraggable,
     dragOffset,
     draggedChatId,
     endChatDragging,
@@ -273,7 +273,8 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
   const { t } = useText();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const view = viewProps.view;
-  const draggable = () => viewProps.look === "row" && !viewProps.pinned && chatsDraggable() && !props.compact;
+  const draggable = () =>
+    viewProps.look === "row" && !viewProps.pinned && chatDraggable(viewProps.chatId) && !props.compact;
   // The preview can end with its own full stop, so the label does not add a second one.
   const label = () =>
     [

@@ -1,4 +1,4 @@
-import type { ChatWindowTarget } from "@pokebots/contracts/ipc";
+import type { ChatWindowTarget, SidebarLayoutAction } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
@@ -33,7 +33,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { copyEntityLink } from "../links/copy-entity-link";
 import { useAllMachines } from "../servers/all-machines-context";
-import { mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
+import { mergeAllMachinesSidebar, resolveAllMachinesLayoutAction } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
 import { useServerActions } from "../servers/server-actions";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
@@ -471,6 +471,41 @@ export function WorkspaceSidebar(props: {
       onNew: own?.onNew,
     };
   });
+  const allMachinesMutableServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    for (const server of serverActions.orderedServers()) {
+      if (
+        (server.kind === "local" || (server.state === "online" && !server.capabilitiesPending)) &&
+        serverSupportsCapability(server, "sidebar-layout")
+      ) {
+        ids.add(server.id);
+      }
+    }
+    return ids;
+  });
+  const allMachinesFoldersServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    for (const server of serverActions.orderedServers()) {
+      if (allMachinesMutableServerIds().has(server.id) && serverSupportsCapability(server, "sidebar-folders-v1")) {
+        ids.add(server.id);
+      }
+    }
+    return ids;
+  });
+  async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
+    if (!allMachinesOn()) {
+      await mutateSidebarLayout(action);
+      return;
+    }
+    const merged = allMachinesSidebar();
+    if (!merged) return;
+    const resolved = resolveAllMachinesLayoutAction(merged, action);
+    if (!resolved) return;
+    if (resolved.serverId === activeServerId()) await mutateSidebarLayout(resolved.action);
+    else await allMachines.mutateSidebarLayout(resolved.serverId, resolved.action);
+  }
   const sidebarThreadLanes = createMemo(() => {
     const current = threadLanes();
     return {
@@ -577,6 +612,8 @@ export function WorkspaceSidebar(props: {
                 attention: view.attention,
                 agentServers: view.agentServers,
                 sectionServers: view.sectionServers,
+                mutableServerIds: allMachinesMutableServerIds(),
+                foldersSupportedServerIds: allMachinesFoldersServerIds(),
                 onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
                 onRetry: allMachines.retry,
                 onCreateAgent: (serverId) => void createAgentOn(serverId),
@@ -594,14 +631,22 @@ export function WorkspaceSidebar(props: {
         channelPreviewsPending={!channels.state.listed}
         agentMoods={allMachinesSidebar()?.agentMoods ?? agentMoods()}
         layout={allMachinesSidebar()?.layout ?? sidebarLayout()}
-        layoutMutable={!allMachinesOn() && activeServerSupportsCapability("sidebar-layout")}
+        layoutMutable={
+          allMachinesOn() ? allMachinesMutableServerIds().size > 0 : activeServerSupportsCapability("sidebar-layout")
+        }
         chatOrder={layout.sidebarChatOrder()}
         onChatOrderChange={layout.setSidebarChatOrder}
-        foldersSupported={activeServerSupportsCapability("sidebar-folders-v1")}
+        foldersSupported={
+          allMachinesOn()
+            ? allMachinesFoldersServerIds().size > 0
+            : activeServerSupportsCapability("sidebar-folders-v1")
+        }
         collapsedSectionIds={allMachinesOn() ? allMachines.collapsedSectionIds() : collapsedSidebarSectionIds()}
-        onMutateLayout={mutateSidebarLayout}
+        onMutateLayout={mutateSidebarLayoutForView}
         sectionDuplicateSupported={
-          activeServerSupportsCapability("agent-duplication") && activeServerSupportsCapability("sidebar-layout")
+          !allMachinesOn() &&
+          activeServerSupportsCapability("agent-duplication") &&
+          activeServerSupportsCapability("sidebar-layout")
         }
         duplicatingSectionIds={duplicatingSectionIds()}
         onDuplicateSection={duplicateSection}
