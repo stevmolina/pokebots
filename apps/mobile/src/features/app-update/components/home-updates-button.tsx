@@ -9,6 +9,7 @@ import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { type AppUpdate, installAppUpdate } from "@/features/app-update/model/app-update";
 import { updateAvailable, updateRunning, useServerUpdate } from "@/features/servers/model/use-server-update";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import { GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-capsule";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
@@ -27,10 +28,12 @@ interface HomeUpdatesButtonProps {
  * submenu for per-target actions. Hides when nothing needs attention.
  */
 export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdatesButtonProps) {
-  const { t, format } = useText();
+  const { t } = useText();
   const liquidGlass = useLiquidGlass();
   const [foreground, fieldBackground] = useThemeColor(["foreground", "default"]);
   const accent = String(useCSSVariable("--openbot-accent"));
+  const colors = useBloubColors();
+  const reloadColor = colors.dark ? colors.dimBody : colors.body;
   const { startServerUpdate } = useMobileWorkspaceActions();
   const { access, query, show } = useServerUpdate(serverId ?? "", { poll: false });
   const [busy, setBusy] = useState(false);
@@ -43,13 +46,6 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
   const count = (hasApp ? 1 : 0) + (hasServer ? 1 : 0);
   const actionableCount = (hasApp ? 1 : 0) + (serverNeedsUpdate ? 1 : 0);
 
-  const targetNames = useMemo(() => {
-    const names: string[] = [];
-    if (hasApp) names.push(t("mobile.app.update.appName"));
-    if (hasServer && serverName) names.push(serverName);
-    return names;
-  }, [hasApp, hasServer, serverName, t]);
-
   const actions = useMemo((): MenuAction[] => {
     if (count === 0) return [];
     const list: MenuAction[] = [];
@@ -57,7 +53,6 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
       list.push({
         id: "update-all",
         title: actionableCount > 1 ? t("mobile.app.update.updateAll") : t("mobile.app.update.install"),
-        subtitle: format.list(targetNames),
         image: "arrow.up.circle",
       });
     }
@@ -66,10 +61,6 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
       detailSubactions.push({
         id: "detail-app",
         title: t("mobile.app.update.appName"),
-        subtitle:
-          appUpdate?.kind === "store"
-            ? t("mobile.app.update.title", { version: appUpdate.version })
-            : t("mobile.app.update.readyTitle"),
         image: "arrow.up.circle",
       });
     }
@@ -77,11 +68,6 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
       detailSubactions.push({
         id: "detail-server",
         title: serverName,
-        subtitle: serverUpdating
-          ? serverStatus?.availableVersion
-            ? t("mobile.server.update.status.downloadingUnknown", { version: serverStatus.availableVersion })
-            : t("mobile.server.update.status.installing", { name: serverName })
-          : t("mobile.server.settings.updateAvailable"),
         image: "ellipsis",
       });
     }
@@ -94,20 +80,7 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
       });
     }
     return list;
-  }, [
-    actionableCount,
-    appUpdate,
-    count,
-    format,
-    hasApp,
-    hasServer,
-    serverId,
-    serverName,
-    serverStatus?.availableVersion,
-    serverUpdating,
-    t,
-    targetNames,
-  ]);
+  }, [actionableCount, count, hasApp, hasServer, serverId, serverName, t]);
 
   if (count === 0) return null;
 
@@ -122,10 +95,10 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
         await show({ status: nextStatus });
       }
       if (appUpdate) {
-        await installAppUpdate(appUpdate);
+        await installAppUpdate(appUpdate, reloadColor);
       }
     } catch (error) {
-      showFailureAlert(t("mobile.app.update.failedTitle"), error, t("mobile.app.update.restartFailed"));
+      showFailureAlert(error, "update", t("mobile.app.update.failedTitle"), t("mobile.app.update.restartFailed"));
     } finally {
       setBusy(false);
     }
@@ -137,8 +110,8 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
       return;
     }
     if (eventId === "detail-app" && appUpdate) {
-      void installAppUpdate(appUpdate).catch((error) => {
-        showFailureAlert(t("mobile.app.update.failedTitle"), error, t("mobile.app.update.restartFailed"));
+      void installAppUpdate(appUpdate, reloadColor).catch((error: unknown) => {
+        showFailureAlert(error, "update", t("mobile.app.update.failedTitle"), t("mobile.app.update.restartFailed"));
       });
       return;
     }
