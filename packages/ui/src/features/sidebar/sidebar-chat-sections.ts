@@ -6,8 +6,11 @@ import {
   type ChatSectionItem,
   type ChatSettledBy,
   type ChatState,
+  type ChatVisits,
+  chatPlaceState,
   chatSettledBy,
   chatState,
+  visitedChat,
 } from "@pokebots/team-client/chat-state";
 import {
   activeThreadSettle,
@@ -69,10 +72,16 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
 
 export type SidebarChatGroup = Exclude<ChatState, "quiet"> | "recent" | "snoozed";
 
-/** Project the shared chat state into the sidebar groups and sort each by latest change. */
+/**
+ * Project the shared chat state into the sidebar groups and sort each by latest change. The visits of
+ * this device keep an open chat in its group: `chatPlaceState` gives the group. Each item is the visited
+ * chat, so `chatState(item)` gives the marks of its row: a Done chat that the member has open shows no
+ * unread mark.
+ */
 export function groupSidebarChats<T extends SidebarChatSource>(
   sources: readonly T[],
   now: number,
+  visits?: ChatVisits,
 ): Record<SidebarChatGroup, (T & ChatSectionItem)[]> {
   const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = {
     needsYou: [],
@@ -84,12 +93,13 @@ export function groupSidebarChats<T extends SidebarChatSource>(
   };
   for (const source of sources) {
     const item = sidebarChatItem(source);
-    const state = chatState(item);
+    const visit = visits?.get(item.key);
+    const place = chatPlaceState(item, visit, now);
     const { activity, preference } = source;
     const snoozed =
-      state !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides);
-    const group = snoozed ? "snoozed" : state === "quiet" ? "recent" : state;
-    groups[group].push(item);
+      place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides);
+    const group = snoozed ? "snoozed" : place === "quiet" ? "recent" : place;
+    groups[group].push(visitedChat(item, visit, now));
   }
   for (const items of Object.values(groups)) {
     items.sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
