@@ -50,6 +50,11 @@
 
   /* ---------------------------------------------------------------- rows */
 
+  /* Folder rows sit as close as Working rows. */
+  .web-app-frame > .sidebar-chat .sidebar-chat-rows {
+    gap: 0;
+  }
+
   /* A Working row has the size of a folder row. */
   .web-app-frame > .sidebar-chat .sidebar-work-avatar {
     width: var(--sidebar-chat-face);
@@ -141,7 +146,10 @@
     display: none;
   }
 
+  /* A filled pill, as the bottom bar: no edge. */
   .web-app-frame > .sidebar-chat .sidebar-unread-jump.ui-button {
+    background: var(--openbot-bg-sheet-inset);
+    box-shadow: none;
     padding: var(--openbot-space-1-5) var(--openbot-space-3);
     font-size: var(--openbot-text-sm);
   }
