@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import type { AgentMessage, AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { sidebarElapsedTime } from "../sidebar/sidebar-filtering";
 import { ChatActionMarker } from "./ChatActionMarker";
 import { ContextCompactionMarker, type ContextCompactionView } from "./ContextUsage";
 
@@ -21,7 +22,15 @@ export interface ActivityPanelProps {
 
 /** Shows recent background events first, scoped to the loaded conversation. */
 export function ActivityPanel(props: ActivityPanelProps) {
-  const { t } = useText();
+  const { t, format } = useText();
+  /** A short time, as on a chat row: "3h" in the last day, else the date. */
+  const shortTime = (timestamp: string) => {
+    const at = Date.parse(timestamp);
+    if (Number.isNaN(at)) return "";
+    const now = Date.now();
+    if (now - at < 24 * 60 * 60 * 1000) return sidebarElapsedTime(timestamp, now, t, format);
+    return format.date(new Date(at), { month: "short", day: "numeric" });
+  };
   return (
     <aside
       id="activity-panel"
@@ -56,8 +65,7 @@ export function ActivityPanel(props: ActivityPanelProps) {
           {(message) => (
             <Show when={message.actionMarker}>
               {(marker) => (
-                <div>
-                  <time datetime={marker().timestamp}>{new Date(marker().timestamp).toLocaleString()}</time>
+                <div class="activity-panel-item">
                   <ChatActionMarker
                     marker={marker()}
                     onOpenRoutine={props.onOpenRoutine}
@@ -67,6 +75,9 @@ export function ActivityPanel(props: ActivityPanelProps) {
                     agents={props.agents}
                     onSelectAgent={props.onSelectAgent}
                   />
+                  <time class="activity-panel-time" datetime={marker().timestamp}>
+                    {shortTime(marker().timestamp)}
+                  </time>
                   <Show when={message.body.trim()}>
                     <p>{message.body}</p>
                   </Show>

@@ -20,31 +20,15 @@ import {
   AlertDescription,
   AlertIcon,
   AlertTitle,
-  AppWindow,
-  ArrowLeftRight,
-  Bot,
-  Brain,
   Button,
-  CalendarClock,
-  Cloud,
-  Download,
-  FlaskConical,
-  Globe2,
-  HardDrive,
-  History,
   ItemGroup,
-  KeyRound,
-  Monitor,
   RefreshCw,
-  Settings,
   SettingsSection,
   ShieldCheck,
-  Smile,
   Sparkles,
   Store,
   Tabs,
   Text,
-  UsersRound,
 } from "@pokebots/ui";
 import type { LicenseCalls } from "@pokebots/ui/features/billing/license-store";
 import type { ProviderSettingsDetail } from "@pokebots/ui/features/settings/ProviderSettingsPage";
@@ -451,26 +435,26 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
  * The section list, in its order. The sections that most users need come first, and each group after
  * them starts with its label. A section shows only when the server and the caller support it.
  */
-const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
-  { value: "general", icon: Settings },
-  { value: "providers", icon: Sparkles },
-  { value: "personality", icon: Smile },
-  { value: "agents", icon: Bot, group: "server.settings.group.agents" },
-  { value: "memory", icon: Brain, group: "server.settings.group.agents" },
-  { value: "vault", icon: KeyRound, group: "server.settings.group.agents" },
-  { value: "cloud-computers", icon: Cloud, group: "server.settings.group.agents" },
-  { value: "browser-profiles", icon: AppWindow, group: "server.settings.group.agents" },
-  { value: "routines", icon: CalendarClock, group: "server.settings.group.agents" },
-  { value: "sites", icon: Globe2, group: "server.settings.group.agents" },
-  { value: "members", icon: UsersRound, group: "server.settings.group.people" },
-  { value: "roles", icon: ShieldCheck, group: "server.settings.group.people" },
-  { value: "audit", icon: History, group: "server.settings.group.people" },
-  { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
-  { value: "updates", icon: RefreshCw, group: "server.settings.group.server" },
-  { value: "desktop", icon: Monitor, group: "server.settings.group.server" },
-  { value: "import", icon: Download, group: "server.settings.group.server" },
-  { value: "transfer", icon: ArrowLeftRight, group: "server.settings.group.server" },
-  { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
+const NAV_SECTIONS: ReadonlyArray<{ value: Section; group?: AppTextKey }> = [
+  { value: "general" },
+  { value: "providers" },
+  { value: "personality" },
+  { value: "agents", group: "server.settings.group.agents" },
+  { value: "memory", group: "server.settings.group.agents" },
+  { value: "vault", group: "server.settings.group.agents" },
+  { value: "cloud-computers", group: "server.settings.group.agents" },
+  { value: "browser-profiles", group: "server.settings.group.agents" },
+  { value: "routines", group: "server.settings.group.agents" },
+  { value: "sites", group: "server.settings.group.agents" },
+  { value: "members", group: "server.settings.group.people" },
+  { value: "roles", group: "server.settings.group.people" },
+  { value: "audit", group: "server.settings.group.people" },
+  { value: "storage", group: "server.settings.group.server" },
+  { value: "updates", group: "server.settings.group.server" },
+  { value: "desktop", group: "server.settings.group.server" },
+  { value: "import", group: "server.settings.group.server" },
+  { value: "transfer", group: "server.settings.group.server" },
+  { value: "experimental", group: "server.settings.group.server" },
 ];
 
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
@@ -964,20 +948,16 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           <>
             <Tabs.List class="settings-modal-nav" aria-label={t("server.settings.sections")}>
               <For each={navSections()}>
-                {(item, index) => {
-                  const Icon = item.icon;
-                  return (
-                    <>
-                      <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
-                        {(group) => <SettingsNavGroupLabel label={t(group())} />}
-                      </Show>
-                      <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
-                        <Icon aria-hidden="true" />
-                        <span>{t(sections[item.value].title)}</span>
-                      </Tabs.Trigger>
-                    </>
-                  );
-                }}
+                {(item, index) => (
+                  <>
+                    <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
+                      {(group) => <SettingsNavGroupLabel label={t(group())} />}
+                    </Show>
+                    <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
+                      <span>{t(sections[item.value].title)}</span>
+                    </Tabs.Trigger>
+                  </>
+                )}
               </For>
             </Tabs.List>
             {/* As in the user settings search: the result names the Marketplace, then the row. */}

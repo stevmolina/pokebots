@@ -1022,8 +1022,8 @@ html.ui-textarea-resizing {
   border: 0;
   border-radius: var(--openbot-radius-pill);
   outline: none;
-  background: var(--openbot-bg-control);
-  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+  /* Off: a light filled track and a page-color knob, with no outline. On: the accent track. */
+  background: var(--openbot-hover-strong);
   transition:
     background-color var(--openbot-duration-hover) ease,
     box-shadow var(--openbot-duration-hover) ease,
@@ -1039,7 +1039,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-switch[data-checked] {
-  background: var(--openbot-surface-light);
+  background: var(--openbot-accent);
 }
 
 .ui-switch[data-invalid] {
@@ -1114,7 +1114,7 @@ html.ui-textarea-resizing {
   height: var(--ui-switch-thumb-size);
   display: block;
   border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-primary);
+  background: var(--openbot-text-on-accent);
   transform: translate3d(
       calc(var(--ui-switch-inset) + (var(--ui-switch-position, 0) * var(--ui-switch-travel))),
       -50%,
@@ -1124,10 +1124,6 @@ html.ui-textarea-resizing {
   transform-origin: center;
   will-change: transform;
   transition: background-color var(--openbot-duration-fast) var(--openbot-ease-out);
-}
-
-.ui-switch-thumb[data-checked] {
-  background: var(--openbot-text-on-light);
 }
 
 .ui-slider-field {

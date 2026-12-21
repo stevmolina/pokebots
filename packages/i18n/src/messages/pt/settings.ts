@@ -64,8 +64,7 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "O fundo não foi salvo.",
   "settings.chatBackdrop.removeFailed": "O fundo não foi removido.",
   "settings.chatColor.title": "Cor do chat",
-  "settings.chatColor.description":
-    "Dá um tom aos balões das suas mensagens. As pessoas dos seus servidores também a veem.",
+  "settings.chatColor.description": "Sua cor, salva com sua conta. As pessoas dos seus servidores também a veem.",
   "settings.chatColor.yours": "Sua cor do chat",
   "settings.chatColor.agentLabel": "Cor do chat de {name}",
   "settings.chatColor.none": "Nenhuma",
@@ -524,7 +523,6 @@ export const messages = {
   "settings.profile.insights.cost": "Custo estimado",
   "settings.profile.teammates.title": "Colegas mais ativos",
   "settings.profile.models.title": "Uso de modelos",
-  "settings.profile.account.title": "Conta",
   "settings.profile.email.title": "E-mail",
   "settings.profile.email.description": "Usado para entrar no Pokebots.",
   "settings.profile.sessions.title": "Sessões da conta",

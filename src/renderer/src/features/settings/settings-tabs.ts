@@ -290,7 +290,6 @@ export type SettingsSection =
 type SettingsSectionItem = {
   value: SettingsSection;
   titleKey: AppTextKey;
-  icon: typeof Settings;
   /** The tabs of the section, in the order of its chips. The first is the one that the section opens on. */
   tabs: ReadonlyArray<SettingsTab>;
 };
@@ -300,24 +299,22 @@ type SettingsSectionItem = {
  * it: the section that holds the tab opens with that tab chosen.
  */
 export const settingsSections: ReadonlyArray<SettingsSectionItem> = [
-  { value: "general", titleKey: "settings.tab.general.title", icon: Settings, tabs: ["general"] },
-  { value: "appearance", titleKey: "settings.appearance.title", icon: Palette, tabs: ["appearance"] },
-  { value: "notifications", titleKey: "settings.tab.notifications.title", icon: Bell, tabs: ["notifications"] },
-  { value: "voice", titleKey: "settings.tab.voice.title", icon: Mic, tabs: ["voice"] },
+  { value: "general", titleKey: "settings.tab.general.title", tabs: ["general"] },
+  { value: "appearance", titleKey: "settings.appearance.title", tabs: ["appearance"] },
+  { value: "notifications", titleKey: "settings.tab.notifications.title", tabs: ["notifications"] },
+  { value: "voice", titleKey: "settings.tab.voice.title", tabs: ["voice"] },
   {
     value: "account",
     titleKey: "settings.sections.group.account",
-    icon: UserRound,
     tabs: ["profile", "billing", "mobile-connect"],
   },
   {
     value: "computer",
     titleKey: "settings.sections.group.thisComputer",
-    icon: Power,
     tabs: ["app-behavior", "dynamic-island", "agent-dock", "computer-use"],
   },
-  { value: "updates", titleKey: "settings.tab.updates.title", icon: CircleArrowDown, tabs: ["updates"] },
-  { value: "machines", titleKey: "app.settingsPage.machines", icon: Server, tabs: ["machines"] },
+  { value: "updates", titleKey: "settings.tab.updates.title", tabs: ["updates"] },
+  { value: "machines", titleKey: "app.settingsPage.machines", tabs: ["machines"] },
 ];
 
 /** The section that holds a tab. Hosted servers lives in Billing, so it belongs to Account. */

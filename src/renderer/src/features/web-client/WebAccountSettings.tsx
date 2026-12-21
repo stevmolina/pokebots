@@ -4,21 +4,17 @@ import type { AvatarColor, CentralAuthUser, ServerSummary } from "@pokebots/cont
 import type { AppTextKey } from "@pokebots/i18n";
 import {
   Button,
-  CreditCard,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
   ItemTitle,
-  Server,
   SettingsSection,
-  SlidersHorizontal,
   SwitchField,
   Tabs,
   Textarea,
   toast,
-  UserRound,
 } from "@pokebots/ui";
 import { documentColorScheme } from "@pokebots/ui/document-color-scheme";
 import { AppearanceSelect } from "@pokebots/ui/features/settings/AppearanceSelect";
@@ -66,22 +62,16 @@ const TAB_ITEMS = {
   profile: {
     titleKey: "webClient.settings.account.title",
     descriptionKey: "settings.tab.profile.description",
-    icon: UserRound,
   },
   preferences: {
     titleKey: "webClient.settings.general.title",
     descriptionKey: "webClient.settings.preferences.description",
-    icon: SlidersHorizontal,
   },
   machines: {
     titleKey: "app.settingsPage.machines",
     descriptionKey: "settings.tab.machines.description",
-    icon: Server,
   },
-} as const satisfies Record<
-  WebAccountSettingsTab,
-  { titleKey: AppTextKey; descriptionKey: AppTextKey; icon: typeof UserRound }
->;
+} as const satisfies Record<WebAccountSettingsTab, { titleKey: AppTextKey; descriptionKey: AppTextKey }>;
 
 export interface WebAccountSettingsProps {
   open: boolean;
@@ -217,14 +207,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             <Tabs.List class="settings-modal-nav" aria-label={t("settings.sections.label")}>
               {TABS.map((tab) => {
                 const item = TAB_ITEMS[tab];
-                const NavIcon = item.icon;
                 return (
                   <Tabs.Trigger
                     class="settings-modal-nav-item"
                     value={tab}
                     aria-current={activeTab() === tab ? "page" : undefined}
                   >
-                    <NavIcon aria-hidden="true" />
                     <span>{t(item.titleKey)}</span>
                   </Tabs.Trigger>
                 );
@@ -240,7 +228,6 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   props.onOpenBilling();
                 }}
               >
-                <CreditCard aria-hidden="true" />
                 <span>{t("account.menu.billing")}</span>
               </Button>
             </div>

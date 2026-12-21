@@ -592,3 +592,8 @@
     transform: scaleX(0);
   }
 }
+
+/* "Refresh sessions" sits at the end of the group label line, not under the description. */
+.settings-profile-sessions > .ui-settings-section-header {
+  align-items: flex-start;
+}

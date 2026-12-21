@@ -31,7 +31,7 @@
   height: auto;
   min-height: var(--openbot-control-md);
   display: grid;
-  grid-template-columns: var(--openbot-icon-md) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--openbot-space-2);
   border: 0;
@@ -273,21 +273,9 @@
   color: var(--openbot-text-on-accent);
 }
 
-.settings-modal :where(.ui-button-variant-outline, .ui-button-variant-secondary) {
-  background: var(--openbot-bg-surface-raised);
-}
-
 .settings-modal :where(.ui-button-variant-destructive) {
   background: var(--openbot-danger);
   color: var(--openbot-text-on-accent);
-}
-
-.settings-modal .ui-switch[data-checked] {
-  background: var(--openbot-accent);
-}
-
-.settings-modal .ui-switch-thumb[data-checked] {
-  background: var(--openbot-text-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) {

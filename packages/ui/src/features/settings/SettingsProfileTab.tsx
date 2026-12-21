@@ -55,7 +55,6 @@ const SESSION_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "numeric",
   second: "numeric",
 };
-const SESSION_TITLE_SEPARATOR = " · ";
 
 export function SettingsProfileTab(props: SettingsProfileTabProps) {
   const { t, format, errorMessage } = useText();
@@ -134,47 +133,49 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
         )}
       </Show>
 
-      <SettingsSection title={t("settings.profile.account.title")}>
-        <ItemGroup class="settings-modal-card">
-          <Item data-settings-row="settings.profile.email.title" class="settings-modal-account-email-row">
-            <ItemContent>
-              <ItemTitle>{t("settings.profile.email.title")}</ItemTitle>
-              <ItemDescription>{t("settings.profile.email.description")}</ItemDescription>
-              <Show when={signOutError()}>
-                {(message) => <ItemDescription role="alert">{message()}</ItemDescription>}
-              </Show>
-            </ItemContent>
-            <ItemActions>
-              <Text as="span" class="settings-modal-readonly-value" variant="body">
-                {props.account.email}
-              </Text>
-              <Show when={props.onSignOut}>
-                {(onSignOut) => (
-                  <Button variant="outline" size="sm" disabled={signingOut()} onClick={() => void signOut(onSignOut())}>
-                    {signingOut() ? t("account.menu.signingOut") : t("account.menu.signOut")}
-                  </Button>
-                )}
-              </Show>
-            </ItemActions>
-          </Item>
-        </ItemGroup>
-      </SettingsSection>
+      {/* The page title already says "Account", so this group has no label of its own. */}
+      <ItemGroup class="settings-modal-card">
+        <Item data-settings-row="settings.profile.email.title" class="settings-modal-account-email-row">
+          <ItemContent>
+            <ItemTitle>{t("settings.profile.email.title")}</ItemTitle>
+            <ItemDescription>{t("settings.profile.email.description")}</ItemDescription>
+            <Show when={signOutError()}>
+              {(message) => <ItemDescription role="alert">{message()}</ItemDescription>}
+            </Show>
+          </ItemContent>
+          <ItemActions>
+            <Text as="span" class="settings-modal-readonly-value" variant="body">
+              {props.account.email}
+            </Text>
+            <Show when={props.onSignOut}>
+              {(onSignOut) => (
+                <Button variant="outline" size="sm" disabled={signingOut()} onClick={() => void signOut(onSignOut())}>
+                  {signingOut() ? t("account.menu.signingOut") : t("account.menu.signOut")}
+                </Button>
+              )}
+            </Show>
+          </ItemActions>
+        </Item>
+      </ItemGroup>
       <Show when={props.canListSessions}>
         <SettingsSection
           data-settings-row="settings.profile.sessions.title"
           title={t("settings.profile.sessions.title")}
           description={t("settings.profile.sessions.description")}
+          class="settings-profile-sessions"
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={props.store.state.sessions.loading || Boolean(props.store.state.sessions.revokingId)}
+              onClick={() => void props.store.refreshSessions()}
+            >
+              {props.store.state.sessions.loading
+                ? t("settings.profile.sessions.loading")
+                : t("settings.profile.sessions.refresh")}
+            </Button>
+          }
         >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={props.store.state.sessions.loading || Boolean(props.store.state.sessions.revokingId)}
-            onClick={() => void props.store.refreshSessions()}
-          >
-            {props.store.state.sessions.loading
-              ? t("settings.profile.sessions.loading")
-              : t("settings.profile.sessions.refresh")}
-          </Button>
           <Show when={props.store.state.sessions.error}>
             {(error) => (
               <Text role="alert" class="settings-modal-error">
@@ -188,10 +189,7 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
               {(session) => (
                 <Item>
                   <ItemContent>
-                    <ItemTitle>
-                      {session.name}
-                      {session.current ? `${SESSION_TITLE_SEPARATOR}${t("settings.profile.sessions.thisDevice")}` : ""}
-                    </ItemTitle>
+                    <ItemTitle>{session.name}</ItemTitle>
                     <ItemDescription>
                       {t("settings.profile.sessions.details", {
                         kind: sessionKind(session),
