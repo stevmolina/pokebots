@@ -1,1 +1,3 @@
-Desktop chats and channels now show a dialog when you select **Sign in** on an MCP server card. You can open the sign-in page again on a joined server, copy the link on this computer, or cancel and retry.
+### Fixed
+
+- Show a sign-in dialog when you select Sign in on an MCP server card in a desktop chat or channel. Before, the chat could stay unchanged while Pokebots waited for the browser.
