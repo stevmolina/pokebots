@@ -1,58 +1,9 @@
-/* The one Updates row above the profile, and its list (`SidebarUpdates.tsx`). The row is the plain
- * word "Updates" and an unread dot, as a row of the list. The list uses the menu surface: no header, one
- * row per app or server that needs attention, and one muted line for the servers that are up to date. */
-.sidebar-updates {
-  margin: var(--openbot-space-2) var(--openbot-space-3) 0;
-}
-
-.sidebar-updates-trigger {
-  display: flex;
-  width: 100%;
-  height: var(--openbot-control-lg);
-  align-items: center;
-  gap: var(--openbot-space-2);
-  border: 0;
-  border-radius: var(--openbot-radius-lg);
-  outline: 0;
-  background: transparent;
-  padding: 0 var(--openbot-space-2);
-  color: var(--openbot-text-primary);
-  font: inherit;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  cursor: pointer;
-}
-
-.sidebar-updates-trigger:hover,
-.sidebar-updates-trigger[data-expanded] {
-  background: var(--openbot-hover);
-}
-
-.sidebar-updates-trigger:focus-visible {
-  outline: 2px solid var(--openbot-focus-ring, var(--openbot-accent));
-  outline-offset: 1px;
-}
-
-.sidebar-updates-trigger-label {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-updates-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-}
-
-/* The menu surface: the same radius, color, padding and shadow as a menu. */
+/* The minimalist update popover anchored to the sidebar footer icon (`SidebarUpdates.tsx`).
+ * Uses the quiet menu surface: compact "Update all" summary by default, plus a granular Details
+ * list per target (this app and each server). */
 .sidebar-updates-panel {
-  max-width: min(var(--kb-popper-anchor-width, 100vw), calc(100vw - 16px));
+  width: 264px;
+  max-width: calc(100vw - 16px);
   z-index: var(--openbot-layer-popover);
   border-radius: var(--ui-menu-radius);
   outline: 0;
@@ -60,10 +11,102 @@
   max-height: min(520px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 520px));
   overflow-y: auto;
   box-shadow: var(--ui-menu-panel-shadow);
-  padding: var(--ui-menu-padding) var(--ui-menu-inset);
+  padding: var(--openbot-space-3);
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
+}
+
+.sidebar-updates-simple {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+}
+
+.sidebar-updates-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  padding-inline: var(--openbot-space-0-5);
+}
+
+.sidebar-updates-summary-title {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  line-height: 1.3;
+}
+
+.sidebar-updates-summary[data-tone="warning"] .sidebar-updates-summary-title {
+  color: var(--openbot-warning-text);
+}
+
+.sidebar-updates-summary-targets {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.sidebar-updates-simple-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1-5);
+}
+
+.sidebar-updates-primary.ui-button {
+  height: var(--openbot-control-md);
+  border-radius: var(--openbot-radius-md);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.sidebar-updates-details-toggle.ui-button {
+  width: 100%;
+  height: var(--openbot-control-sm);
+  justify-content: space-between;
+  border-radius: var(--openbot-radius-md);
+  padding-inline: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+}
+
+.sidebar-updates-details-toggle.ui-button:hover {
+  color: var(--openbot-text-primary);
+}
+
+.sidebar-updates-details-chevron,
+.sidebar-updates-back-icon {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.sidebar-updates-detail-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--openbot-space-1-5);
+  margin-inline-start: calc(var(--openbot-space-1-5) * -1);
+}
+
+.sidebar-updates-back.ui-button {
+  height: var(--openbot-control-sm);
+  gap: var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-md);
+  padding-inline: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.sidebar-updates-back.ui-button:hover {
+  color: var(--openbot-text-primary);
 }
 
 .sidebar-updates-list {

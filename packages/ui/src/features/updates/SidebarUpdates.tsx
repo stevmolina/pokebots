@@ -1,5 +1,5 @@
 import type { AppTextKey } from "@pokebots/i18n";
-import { Button, Popover, Spinner } from "@pokebots/ui";
+import { ArrowLeft, Button, ChevronRight, CircleFadingArrowUp, MotionTooltip, Popover, Spinner } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 
@@ -38,11 +38,23 @@ export interface SidebarUpdateItem {
   /** Download progress, 0 to 100, while `preparing`. */
   progress?: number | null | undefined;
   /**
-   * The action of the row. Absent when the user cannot act: the host manages the update, the role
-   * does not allow it, or nothing waits. Each server keeps its own dialog, so its permission,
-   * confirmation and reconnect rules stay where they are.
+   * The action of the row in Details. Absent when the user cannot act: the host manages the update,
+   * the role does not allow it, or nothing waits. Each server keeps its own dialog, so its
+   * permission, confirmation and reconnect rules stay where they are.
    */
   onAction?: ((button: HTMLButtonElement) => Promise<void> | void) | undefined;
+}
+
+export interface SidebarUpdatesModel {
+  app: SidebarUpdateItem | null;
+  servers: readonly SidebarUpdateItem[];
+  /**
+   * Runs every actionable pending update at once (servers in idle-wait mode first, then this app).
+   * Absent when nothing can be started from Update all.
+   */
+  onUpdateAll?: ((button: HTMLButtonElement) => Promise<void> | void) | undefined;
+  /** Number of pending targets that `onUpdateAll` starts. Defaults to the actionable items count. */
+  actionableCount?: number | undefined;
 }
 
 const STATUS_KEY = {
@@ -68,6 +80,14 @@ const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
 };
 
 const BUSY_STATES = new Set<SidebarUpdateState>(["preparing", "installing"]);
+const RUNNING_STATES = new Set<SidebarUpdateState>(["preparing", "installing", "updating"]);
+const FAILURE_STATES = new Set<SidebarUpdateState>(["failed", "retrying", "restartRequired"]);
+const ACTIONABLE_STATES = new Set<SidebarUpdateState>(["available", "ready", "failed", "retrying", "restartRequired"]);
+
+/** True when a target can be started or retried from Update all. */
+export function isActionableUpdateState(state: SidebarUpdateState): boolean {
+  return ACTIONABLE_STATES.has(state);
+}
 
 /** True when the row asks for attention, so it counts in the badge. */
 function pending(item: SidebarUpdateItem): boolean {
@@ -135,42 +155,166 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
 }
 
 /**
- * The one Updates row above the profile in the sidebar: the plain word "Updates" and a blue dot. It
- * opens a short list on the menu surface: this app first, then each server that needs attention, and
- * one muted line for the servers that are up to date. It hides when everything is up to date.
+ * Minimalist icon trigger beside Connect apps in the sidebar footer. Clicking it opens a compact
+ * popover that defaults to updating all pending targets (servers and this app together), with a
+ * quiet Details view for per-target status and actions. Hides when everything is up to date.
  */
-export function SidebarUpdates(props: { app: SidebarUpdateItem | null; servers: readonly SidebarUpdateItem[] }) {
-  const { t } = useText();
-  const [open, setOpen] = createSignal(false);
+export function SidebarUpdates(props: SidebarUpdatesModel & { class?: string | undefined; defaultOpen?: boolean }) {
+  const { t, format } = useText();
+  const [open, setOpen] = createSignal(props.defaultOpen === true);
+  const [details, setDetails] = createSignal(false);
+  const [updatingAll, setUpdatingAll] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
-  const count = createMemo(() => (props.app && pending(props.app) ? 1 : 0) + props.servers.filter(pending).length);
+
+  const pendingItems = createMemo((): SidebarUpdateItem[] => [
+    ...(props.app && pending(props.app) ? [props.app] : []),
+    ...props.servers.filter(pending),
+  ]);
+  const count = () => pendingItems().length;
   const pendingServers = createMemo(() => props.servers.filter(pending));
   const currentServers = createMemo(() => props.servers.length - pendingServers().length);
 
+  const actionableItems = createMemo(() =>
+    pendingItems().filter((item) => item.onAction && isActionableUpdateState(item.state)),
+  );
+  const actionableCount = () => props.actionableCount ?? actionableItems().length;
+  const allRunning = () => count() > 0 && pendingItems().every((item) => RUNNING_STATES.has(item.state));
+  const allWaiting = () => count() > 0 && pendingItems().every((item) => item.state === "waiting");
+  const allFailed = () => count() > 0 && pendingItems().every((item) => FAILURE_STATES.has(item.state));
+  const hasFailure = () => pendingItems().some((item) => FAILURE_STATES.has(item.state));
+
+  const summaryTitle = () => {
+    const items = pendingItems();
+    const first = items[0];
+    if (updatingAll() || allRunning()) {
+      if (items.length === 1 && first?.state === "preparing" && first.progress != null) {
+        return t("sidebar.updates.status.downloading", {
+          percent: Math.round(Math.min(100, Math.max(0, first.progress))),
+        });
+      }
+      return t("sidebar.updates.status.updating");
+    }
+    if (allWaiting()) return t("status.update.waitingForWork");
+    if (allFailed()) {
+      if (items.length === 1 && first?.state === "restartRequired") return t("error.update.restartRequired");
+      if (items.length === 1 && first?.state === "retrying") return t("sidebar.updates.status.retrying");
+      return t("sidebar.updates.status.failed");
+    }
+    if (items.length === 1 && first?.state === "ready") return t("sidebar.updates.status.ready");
+    return t("sidebar.updates.availableCount", { count: count() });
+  };
+
+  const summaryTargets = () => format.list(pendingItems().map((item) => item.name));
+
+  const primaryActionKey = (): AppTextKey | null => {
+    if (!props.onUpdateAll || actionableCount() <= 0) return null;
+    if (actionableCount() > 1) return "sidebar.updates.action.updateAll";
+    const single = actionableItems()[0];
+    if (single?.state === "ready") return "sidebar.updates.action.restart";
+    if (single && FAILURE_STATES.has(single.state)) return "sidebar.updates.action.retry";
+    return "sidebar.updates.action.update";
+  };
+
+  function handleOpenChange(next: boolean): void {
+    setOpen(next);
+    if (!next) setDetails(false);
+  }
+
+  async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
+    if (updatingAll() || !props.onUpdateAll) return;
+    setUpdatingAll(true);
+    try {
+      await props.onUpdateAll(button);
+    } finally {
+      setUpdatingAll(false);
+    }
+  }
+
   return (
     <Show when={count() > 0}>
-      <div class="sidebar-updates">
-        <Popover.Root
-          open={open()}
-          onOpenChange={setOpen}
-          anchorRef={() => trigger}
-          placement="top"
-          gutter={8}
-          sameWidth
-          modal={false}
-        >
+      <Popover.Root
+        open={open()}
+        onOpenChange={handleOpenChange}
+        anchorRef={() => trigger}
+        placement="top-end"
+        gutter={8}
+        modal={false}
+      >
+        <MotionTooltip content={t("sidebar.updates.title")} suppressed={open()} placement="top">
           <Popover.Trigger
             ref={(element: HTMLButtonElement) => {
               trigger = element;
             }}
-            class="sidebar-updates-trigger no-drag"
+            type="button"
+            class={["sidebar-footer-round sidebar-footer-update no-drag", props.class]}
+            data-has-update="true"
+            data-update-tone={hasFailure() ? "warning" : undefined}
             aria-label={t("sidebar.updates.open", { count: count() })}
+            aria-busy={allRunning() || updatingAll() ? "true" : undefined}
           >
-            <span class="sidebar-updates-trigger-label">{t("sidebar.updates.title")}</span>
-            <span class="sidebar-updates-dot" aria-hidden="true" />
+            <Show when={!(allRunning() || updatingAll())} fallback={<Spinner size="sm" aria-hidden="true" />}>
+              <CircleFadingArrowUp aria-hidden="true" />
+              <span class="sidebar-footer-update-dot" aria-hidden="true" />
+            </Show>
           </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content class="sidebar-updates-panel" aria-label={t("sidebar.updates.title")}>
+        </MotionTooltip>
+        <Popover.Portal>
+          <Popover.Content class="sidebar-updates-panel" aria-label={t("sidebar.updates.title")}>
+            <Show
+              when={details()}
+              fallback={
+                <div class="sidebar-updates-simple">
+                  <div class="sidebar-updates-summary" data-tone={allFailed() ? "warning" : undefined}>
+                    <p class="sidebar-updates-summary-title">{summaryTitle()}</p>
+                    <p class="sidebar-updates-summary-targets" dir="auto">
+                      {summaryTargets()}
+                    </p>
+                  </div>
+                  <div class="sidebar-updates-simple-actions">
+                    <Show when={primaryActionKey()}>
+                      {(key) => (
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          fullWidth
+                          class="sidebar-updates-primary"
+                          loading={updatingAll()}
+                          onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+                            void runUpdateAll(event.currentTarget)
+                          }
+                        >
+                          {t(key())}
+                        </Button>
+                      )}
+                    </Show>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      class="sidebar-updates-details-toggle"
+                      onClick={() => setDetails(true)}
+                    >
+                      <span>{t("sidebar.updates.details")}</span>
+                      <ChevronRight class="sidebar-updates-details-chevron" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              }
+            >
+              <div class="sidebar-updates-detail-head">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  class="sidebar-updates-back"
+                  aria-label={t("common.back")}
+                  onClick={() => setDetails(false)}
+                >
+                  <ArrowLeft class="sidebar-updates-back-icon" aria-hidden="true" />
+                  <span>{t("sidebar.updates.title")}</span>
+                </Button>
+              </div>
               <Show when={props.app}>
                 {(app) => (
                   <ul class="sidebar-updates-list">
@@ -189,10 +333,10 @@ export function SidebarUpdates(props: { app: SidebarUpdateItem | null; servers: 
                   <p class="sidebar-updates-current">{t("sidebar.updates.upToDate", { count: currentServers() })}</p>
                 </Show>
               </Show>
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      </div>
+            </Show>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </Show>
   );
 }

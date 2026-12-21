@@ -268,6 +268,7 @@ import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol
 import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
+import type { SidebarUpdateItem } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -382,7 +383,9 @@ import {
   offerServerUpdate,
   ServerUpdateDialogHost,
   serverUpdateBadge,
+  serverUpdateRows,
   showServerUpdate,
+  startServerUpdate,
 } from "../servers/server-update-flow";
 import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
@@ -3834,6 +3837,35 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ...(pages.onComputers ? { computer: () => pages.onComputers?.() } : {}),
     };
   };
+  const webServerUpdateEntries = createMemo(() => {
+    const list = servers();
+    return serverUpdateRows().flatMap((row) => {
+      const target = list.find((entry) => entry.id === row.serverId);
+      if (!remoteUpdateServer(target)) return [];
+      return [
+        {
+          row,
+          item: {
+            id: row.serverId,
+            name: target?.name ?? row.name,
+            state: row.state,
+            onAction:
+              row.state === "current"
+                ? undefined
+                : (button: HTMLButtonElement) =>
+                    row.opensHere
+                      ? showServerUpdate(row.serverId)
+                      : void openServerSettings(row.serverId, button, "updates"),
+          } satisfies SidebarUpdateItem,
+        },
+      ];
+    });
+  });
+  const webActionableServerIds = createMemo(() =>
+    webServerUpdateEntries()
+      .filter(({ row }) => row.opensHere && (row.state === "available" || row.state === "failed"))
+      .map(({ row }) => row.serverId),
+  );
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -3883,6 +3915,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     help,
     onCollapse: () => layout.setSidebarCollapsed(true),
     shortcutPlatform: shortcutPlatform(),
+    updates: {
+      app: null,
+      servers: webServerUpdateEntries().map((entry) => entry.item),
+      actionableCount: webActionableServerIds().length,
+      onUpdateAll:
+        webActionableServerIds().length > 0
+          ? async () => {
+              await Promise.allSettled(webActionableServerIds().map((id) => startServerUpdate(id, "when-idle")));
+            }
+          : undefined,
+    },
   });
   /** The settings page on screen, if any. */
   const settingsKind = (): SettingsKind | null =>
@@ -4355,6 +4398,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     largeTitle={phone()}
                     onOpenServers={phone() ? openPhoneServers : undefined}
                     serverUpdate={(() => {
+                      // The open desktop sidebar shows server updates beside Connect apps in the footer.
+                      // Compact sidebar and phone web have no footer toolbar, so the top bar keeps it.
+                      if (!layout.leftPanelCompact() && !phone()) return undefined;
                       const id = server()?.id;
                       const badge = id ? serverUpdateBadge(id) : null;
                       return id && badge ? { ...badge, onOpen: () => void showServerUpdate(id) } : undefined;

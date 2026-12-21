@@ -43,7 +43,6 @@ import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { usePresence } from "../team/team-context";
-import { SidebarUpdatesRow } from "../updates/SidebarUpdatesRow";
 import { useWindowPage } from "../window/window-page-context";
 import { useWorkspaceSidebarPages } from "../window/workspace-sidebar-pages";
 import { useCustomSidebarThreadLanes } from "./custom-sidebar-thread-lanes";
@@ -653,18 +652,15 @@ export function WorkspaceSidebar(props: {
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={() => setGlobalSearchVisibility(true)}
         footer={
-          <>
-            {/* One alert card at a time: a machine over its alert level comes first, then a disk that is
-             * almost full. The mobile app and community links are in the profile menu. */}
-            <SidebarAlertCards
-              cards={alertCards}
-              serverName={activeServer()?.name ?? ""}
-              members={teamPresence().members}
-              onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
-            />
-            {/* One Updates row above the profile: this app and each server that the user may update. */}
-            <SidebarUpdatesRow />
-          </>
+          /* One alert card at a time: a machine over its alert level comes first, then a disk that is
+           * almost full. Updates live beside Connect apps in the footer; mobile app and community
+           * links live in the profile menu. */
+          <SidebarAlertCards
+            cards={alertCards}
+            serverName={activeServer()?.name ?? ""}
+            members={teamPresence().members}
+            onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
+          />
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting() && !allMachinesSidebar()?.agents.length}

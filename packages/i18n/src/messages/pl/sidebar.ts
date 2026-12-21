@@ -33,6 +33,13 @@ export const messages = {
     many: "Aktualizacje. Oczekujące {count}",
     other: "Aktualizacje. Oczekujące {count}",
   },
+  "sidebar.updates.availableCount": {
+    one: "{count} aktualizacja dostępna",
+    few: "{count} aktualizacje dostępne",
+    many: "{count} aktualizacji dostępnych",
+    other: "{count} aktualizacji dostępnych",
+  },
+  "sidebar.updates.details": "Szczegóły",
   "sidebar.updates.servers": "Serwery",
   "sidebar.updates.upToDate": {
     one: "{count} serwer aktualny",
@@ -52,6 +59,7 @@ export const messages = {
   "sidebar.updates.status.retrying": "Błąd. Wkrótce kolejna próba",
   "sidebar.updates.status.updating": "Aktualizowanie",
   "sidebar.updates.status.current": "Aktualne",
+  "sidebar.updates.action.updateAll": "Aktualizuj wszystko",
   "sidebar.updates.action.update": "Aktualizuj",
   "sidebar.updates.action.restart": "Uruchom ponownie",
   "sidebar.updates.action.retry": "Ponów",

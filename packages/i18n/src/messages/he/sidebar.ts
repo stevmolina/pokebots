@@ -32,6 +32,12 @@ export const messages = {
     two: "עדכונים. ממתינים לטיפול {count}",
     other: "עדכונים. ממתינים לטיפול {count}",
   },
+  "sidebar.updates.availableCount": {
+    one: "עדכון {count} זמין",
+    two: "{count} עדכונים זמינים",
+    other: "{count} עדכונים זמינים",
+  },
+  "sidebar.updates.details": "פרטים",
   "sidebar.updates.servers": "שרתים",
   "sidebar.updates.upToDate": {
     one: "{count} שרת מעודכן",
@@ -50,6 +56,7 @@ export const messages = {
   "sidebar.updates.status.retrying": "העדכון נכשל. ננסה שוב בקרוב",
   "sidebar.updates.status.updating": "בעדכון",
   "sidebar.updates.status.current": "מעודכן",
+  "sidebar.updates.action.updateAll": "עדכון הכול",
   "sidebar.updates.action.update": "עדכון",
   "sidebar.updates.action.restart": "הפעלה מחדש",
   "sidebar.updates.action.retry": "ניסיון חוזר",
