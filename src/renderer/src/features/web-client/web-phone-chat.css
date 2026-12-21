@@ -1,15 +1,12 @@
 /*
- * The phone chat, in the Grok Bot look: glass round buttons and a name pill floating over the
- * messages, soft bubbles, and a floating composer. It only changes how a pushed chat looks on a
- * phone. The structure, the swipe back and the menus stay as they were.
+ * The phone chat, in the plain look of the computer chat: plain header controls with no edge, no fill
+ * and no shadow, agent replies as plain text with no bubble, one neutral bubble for the person, and the
+ * composer of the computer chat. It only changes how a pushed chat looks on a phone. The structure,
+ * the swipe back and the menus stay as they were.
  */
 
 @media (max-width: 720px) {
   .web-app-frame[data-web-mobile-pane="conversation"] {
-    --phone-chat-glass: color-mix(in srgb, var(--openbot-bg-surface-raised) 74%, transparent);
-    --phone-chat-glass-border: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-    --phone-chat-glass-shadow: 0 2px 14px color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
-    --phone-chat-bubble: color-mix(in srgb, var(--openbot-text-primary) 6.5%, transparent);
     --phone-chat-button: 44px;
   }
 
@@ -55,11 +52,6 @@
     .conversation-header:not([data-phone-menu])
     .conversation-header-actions {
     height: var(--phone-chat-button);
-    border: 1px solid var(--phone-chat-glass-border);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .web-phone-back.ui-button {
@@ -84,15 +76,10 @@
     margin-inline-end: auto;
   }
 
-  /* "+" as a round glass button, the height of the pill. */
+  /* "+" as a plain round button, the height of the name. */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-new-session.ui-button {
     width: var(--phone-chat-button);
     height: var(--phone-chat-button);
-    border: 1px solid var(--phone-chat-glass-border);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   /* The switcher has "New chat", so a phone chat with that menu has no "+" beside the pill. */
@@ -102,18 +89,13 @@
     display: none;
   }
 
-  /* The name and its picture sit in one glass pill. */
+  /* The name and its picture, as plain text with no pill. */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-title.ui-button {
     min-width: 0;
     height: var(--phone-chat-button);
     gap: var(--openbot-space-2);
-    border: 1px solid var(--phone-chat-glass-border);
     border-radius: var(--openbot-radius-pill);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
     padding-inline: var(--openbot-space-1-5) var(--openbot-space-4);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-title .agent-avatar {
@@ -147,26 +129,16 @@
     line-height: 19px;
   }
 
-  /* With the switcher, one glass pill holds the name and the title of the open chat. */
+  /* With the switcher, one plain control holds the name and the title of the open chat. */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-session-pill[data-switcher] {
     height: var(--phone-chat-button);
-    border: 1px solid var(--phone-chat-glass-border);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"]
     .conversation-header
     .conversation-session-pill[data-switcher]
     .conversation-title.ui-button {
-    border: 0;
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     padding-inline-end: var(--openbot-space-1);
-    box-shadow: none;
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-chat-switcher.ui-button {
@@ -174,7 +146,7 @@
     padding-inline-start: var(--openbot-space-1);
   }
 
-  /* Without the thread menu, the pin and the side panel share one round glass control. */
+  /* Without the thread menu, the pin and the side panel share one round control. */
   .web-app-frame[data-web-mobile-pane="conversation"]
     .conversation-header:not([data-phone-menu])
     .conversation-header-actions {
@@ -185,21 +157,15 @@
   }
 
   /*
-   * The remote desktop of a joined server is one round glass control. The glass is on the button, not
-   * on a parent: a backdrop filter on a parent would move a panel that opens under it.
+   * The remote desktop of a joined server is one round control.
    */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .remote-desktop-button.ui-button {
     width: var(--phone-chat-button);
     max-width: none;
     height: var(--phone-chat-button);
     justify-content: center;
-    border: 1px solid var(--phone-chat-glass-border);
     border-radius: var(--openbot-radius-pill);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
     padding: 0;
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .agent-threads-header {
@@ -214,12 +180,7 @@
     .agent-threads-phone-more.ui-button {
     width: var(--phone-chat-button);
     height: var(--phone-chat-button);
-    border: 1px solid var(--phone-chat-glass-border);
     border-radius: var(--openbot-radius-pill);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"]
@@ -232,12 +193,8 @@
 
   /* ---------------------------------------------------------------- bubbles */
 
-  /* A reply is a soft, rounded bubble, not a full-width card. */
+  /* A reply has no bubble, as on a computer: plain text on the page, as wide as the column. */
   .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-agent .ui-bubble-content {
-    max-width: 88%;
-    border-radius: var(--openbot-radius-xl);
-    background: var(--phone-chat-bubble);
-    padding: var(--openbot-space-3) var(--openbot-space-4);
     font-size: var(--openbot-text-xl);
     line-height: 1.45;
   }
@@ -246,7 +203,7 @@
     justify-content: flex-start;
   }
 
-  /* The person's message is a solid pill of the accent color, on the trailing edge. */
+  /* The person's message is the one neutral bubble, on the trailing edge. */
   .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-user .ui-bubble-content {
     max-width: 86%;
     border-radius: var(--openbot-radius-xl);
@@ -255,26 +212,24 @@
     line-height: 1.4;
   }
 
-  /* ---------------------------------------------------------------- floating composer */
+  /* ---------------------------------------------------------------- composer */
 
+  /* The composer of the computer chat: its thin edge and no shadow. */
   .web-app-frame[data-web-mobile-pane="conversation"] .composer-wrap > .composer {
     min-height: 54px;
-    border: 1px solid var(--phone-chat-glass-border);
     border-radius: var(--openbot-radius-pill);
     background: var(--openbot-bg-surface-raised);
     padding: var(--openbot-space-1);
-    box-shadow: 0 8px 28px color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .composer-wrap > .composer .composer-button {
     width: var(--phone-chat-button);
     height: var(--phone-chat-button);
     border-radius: var(--openbot-radius-pill);
-    background: var(--phone-chat-bubble);
   }
 
   /*
-   * As in Grok Bot, "+" is a round glass button of its own before the input pill. The pill keeps the
+   * "+" is a plain round button of its own before the input pill. The pill keeps the
    * text and the send button. "+" is placed out of the pill, in the room that the pill's start margin
    * keeps free, and stays level with the send button when the text grows.
    */
@@ -309,11 +264,6 @@
     inset-inline-start: calc(-1px - var(--openbot-space-2) - var(--phone-chat-button));
     grid-column: auto;
     grid-row: auto;
-    border: 1px solid var(--phone-chat-glass-border);
-    background: var(--phone-chat-glass);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: var(--phone-chat-glass-shadow);
   }
 
   /* A growing draft clips its text at the lower edge only, so "+" outside the pill stays in view. */
@@ -329,10 +279,8 @@
 
   /* ---------------------------------------------------------------- calmer page */
 
-  /* One light page under the floating controls, as in Grok Bot. */
+  /* One page color under the header and the composer. */
   .web-app-frame[data-web-mobile-pane="conversation"] main.conversation-panel {
-    --phone-chat-bubble: color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
-
     background: var(--openbot-bg-surface-raised);
   }
 
@@ -356,12 +304,6 @@
     display: none;
   }
 
-  /* Replies read like text, not like a card: more air, a rounder bubble. */
-  .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-agent .ui-bubble-content {
-    border-radius: var(--openbot-radius-bubble);
-    padding: var(--openbot-space-4) var(--openbot-space-4);
-  }
-
   /* A file name in a reply is soft text, not a boxed code chip. */
   .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-agent .ui-bubble-content :not(pre) > code {
     border: 0;
@@ -371,26 +313,6 @@
     font-family: inherit;
     font-size: var(--openbot-text-md);
     font-weight: var(--openbot-weight-medium);
-  }
-
-  /* ---------------------------------------------------------------- composer */
-
-  /* The send button carries the brand color, like Grok Bot's round action button. */
-  .web-app-frame[data-web-mobile-pane="conversation"]
-    .composer-wrap
-    > .composer
-    .composer-primary-actions
-    > .voice-button {
-    background: var(--openbot-accent);
-    color: var(--openbot-text-on-accent);
-  }
-
-  .web-app-frame[data-web-mobile-pane="conversation"]
-    .composer-wrap
-    > .composer
-    .composer-primary-actions
-    > .voice-button:disabled {
-    opacity: 0.7;
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .composer-wrap {

@@ -176,7 +176,9 @@ html:has(.web-app-frame) body {
     content: none;
   }
 
-  /* The root page and the pages under it have one header row: the title, and Back or Close. */
+  /* The root page and the pages under it have one header row with no line under it: the title of a
+     page under the root, and Back or Close. The root page shows the name of the bot under it, so the
+     row has only Close, as in the reference sheet. */
   .web-app-frame[data-web-mobile-pane="conversation"]
     .settings-panel
     :is(.agent-settings-focus-top, .settings-panel-header) {
@@ -186,23 +188,8 @@ html:has(.web-app-frame) body {
     flex: 0 0 auto;
     grid-template-columns: 40px minmax(0, 1fr) 40px;
     align-items: center;
-    border-bottom: 1px solid var(--openbot-border);
     padding: 0 var(--openbot-space-2);
     background: var(--openbot-bg-canvas);
-  }
-
-  /* The title sits in the middle, and the close button in the last column. */
-  .web-app-frame[data-web-mobile-pane="conversation"] .settings-panel .agent-settings-focus-title {
-    display: block;
-    overflow: hidden;
-    grid-column: 2;
-    color: var(--openbot-text-primary);
-    font-size: var(--openbot-text-md);
-    font-weight: var(--openbot-weight-semibold);
-    line-height: var(--openbot-leading-md);
-    text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .settings-panel .agent-settings-focus-close {

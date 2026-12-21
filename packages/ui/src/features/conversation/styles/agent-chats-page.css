@@ -91,6 +91,16 @@
     inset-inline-end: 0;
   }
 
+  /* The close button sits over the corner and takes no room, so the column keeps the full width and
+     the title stays in the middle of the screen. */
+  .agent-chats-page-close.ui-button {
+    position: absolute;
+    top: var(--openbot-space-3);
+    inset-inline-end: var(--openbot-space-3);
+    float: none;
+    margin: 0;
+  }
+
   .agent-chats-page-column {
     padding: var(--openbot-space-8) var(--openbot-space-4);
   }
