@@ -1772,8 +1772,9 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat: a very light tint, not a filled card. */
-.sidebar-chat :is(.sidebar-work-card, .sidebar-settled-row)[data-current] > .sidebar-work-open.ui-button {
+/* The open live chat: a very light tint, not a filled card. A settled chat that is open has no tint: its
+ * bot row above already shows the open chat. */
+.sidebar-chat .sidebar-work-card[data-current] > .sidebar-work-open.ui-button {
   --agent-avatar-outline: var(--sidebar-chat-selected);
 
   background: var(--sidebar-chat-selected);
