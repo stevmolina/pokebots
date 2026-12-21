@@ -8,6 +8,7 @@ import { isOneOf } from "./runtime-values";
 export const APP_SHORTCUT_COMMANDS = [
   "newChat",
   "newInstance",
+  "pickChatAgent",
   "search",
   "searchInBot",
   "shortcuts",
