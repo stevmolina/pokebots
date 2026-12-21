@@ -1,5 +1,11 @@
 // Two machines with the same agent id. Only one has settled chats.
-import type { AgentTask, ThreadSettlementSnapshot } from "@pokebots/contracts/ipc";
+import {
+  type AgentTask,
+  type ScopedAgentEvent,
+  SIDEBAR_UNASSIGNED_SECTION_ID,
+  type SidebarLayoutSnapshot,
+  type ThreadSettlementSnapshot,
+} from "@pokebots/contracts/ipc";
 import { DynamicIslandCoordinator } from "@pokebots/team-client/dynamic-island-coordinator";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
@@ -11,11 +17,13 @@ import {
   machineAgentActivity,
   mergeAllMachinesSidebar,
 } from "../src/renderer/src/features/servers/all-machines-sidebar";
+import { createMachinesStore } from "../src/renderer/src/features/servers/machines-store";
 import { createActiveThreadPreferences } from "../src/renderer/src/features/sidebar/sidebar-active-threads";
 import {
   createServerThreadSettlement,
   receiveThreadSettlement,
 } from "../src/renderer/src/features/sidebar/sidebar-thread-settlement";
+import { STORY_SERVERS } from "../src/renderer/src/preview/fixtures";
 import "../src/renderer/src/styles.css";
 
 const noop = () => {};
@@ -51,6 +59,41 @@ const saved: ThreadSettlementSnapshot = {
   updatedAt: new Date(now).toISOString(),
 };
 const empty = { threads: [], updatedAt: null };
+// On desktop the connection sends a fresh roster before the older sidebar requests finish.
+function connectBuilder() {
+  const pending = Promise.withResolvers<SidebarLayoutSnapshot>();
+  const agent = sources[0]?.agents[0];
+  if (!agent) throw new Error("Missing Builder");
+  const builder = { ...agent, workspacePath: "", updatedAt: new Date(now).toISOString() };
+  const bridge = {
+    listAgents: async () => {
+      await pending.promise;
+      return [{ ...builder, name: "Old name" }];
+    },
+    listConversationReads: async () => ({}),
+    listHiddenAgents: async () => ({ agents: [] }),
+    getSidebarLayout: () => pending.promise,
+    onScopedEvent: (send: (event: ScopedAgentEvent) => void) => {
+      queueMicrotask(() => send({ serverId: "Builder", event: { type: "agents-changed", agents: [builder] } }));
+      return noop;
+    },
+  };
+  Object.defineProperty(window, "openbot", { value: { agent: bridge } });
+  const store = createMachinesStore({
+    servers: () => [{ ...STORY_SERVERS[0], id: "Builder", name: "Builder", kind: "remote", active: false }],
+  });
+  return {
+    entry: () => store.sidebarEntry("Builder"),
+    finish: () =>
+      pending.resolve({
+        revision: 1,
+        sections: [{ id: "work", name: "Projects" }],
+        order: ["work", SIDEBAR_UNASSIGNED_SECTION_ID],
+        agentAssignments: { agent: "work" },
+        agentOrder: ["agent"],
+      }),
+  };
+}
 function Fixture() {
   const [active, select] = createSignal("Editor");
   // Desktop keys snapshots by machine. Web keys them by account and machine.
@@ -75,7 +118,19 @@ function Fixture() {
     },
   });
   const preferences = createActiveThreadPreferences(scope, server);
-  const merged = createMemo(() => mergeAllMachinesSidebar({ sources, activeServerId: active(), filter: null }));
+  const connection = web ? null : connectBuilder();
+  const merged = createMemo(() => {
+    const entry = connection?.entry();
+    const machines = sources.map((source) => {
+      if (!connection || source.serverId !== "Builder") return source;
+      return {
+        ...source,
+        agents: entry?.agents.map((agent) => ({ ...agent, time: "" })) ?? [],
+        layout: entry?.layout ?? null,
+      };
+    });
+    return mergeAllMachinesSidebar({ sources: machines, activeServerId: active(), filter: null });
+  });
   const host = (id: string) => merged().agentServers.get(id)?.serverId;
   // The parent turn on Editor ended. Only the host snapshot can tell the other server about its workers.
   const [running, setRunning] = createSignal(true);
@@ -231,6 +286,11 @@ function Fixture() {
         />
       </div>
       <output>{active()}</output>
+      {connection && (
+        <button type="button" onClick={connection.finish}>
+          Finish sidebar load
+        </button>
+      )}
       <button type="button" onClick={() => setRunning(false)}>
         Finish review
       </button>
