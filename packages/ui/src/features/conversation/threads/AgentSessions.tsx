@@ -24,7 +24,17 @@ import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
 import { type ThreadHeaderProps, threadBusy } from "./thread-types";
 
-export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions">;
+export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions"> & {
+  /** Opens the page with all chats of the bot. Absent hides the link. */
+  onAllChats?: (() => void) | undefined;
+};
+
+export interface AgentSessionsListProps extends AgentSessionsProps {
+  /** Shows only the chats whose title has this text. Empty shows all chats. */
+  query?: string | undefined;
+  /** `page` is the list of the All chats page: it has no New chat and no All chats link. */
+  layout?: "tab" | "page" | undefined;
+}
 
 interface ChatRowProps extends AgentSessionsProps {
   chat: SessionChat;
@@ -253,11 +263,18 @@ function ShowMore(props: { rest: number; onMore: () => void }) {
   );
 }
 
+/** The chats whose title has the query text, in the same order. */
+function matching(chats: readonly SessionChat[], query: string): readonly SessionChat[] {
+  const text = query.trim().toLocaleLowerCase();
+  return text ? chats.filter((chat) => chat.session.title.toLocaleLowerCase().includes(text)) : chats;
+}
+
 /**
  * The chats of a bot: the open ones by day, the newest first, and then the Settled group, which starts
  * closed. Each list shows a page of chats at a time. `chatState` gives the state and the group of each chat.
+ * The Chats tab of the bot sheet and the All chats page use this one list.
  */
-export function AgentSessions(props: AgentSessionsProps) {
+export function AgentSessions(props: AgentSessionsListProps) {
   const { t, format } = useText();
   const titleId = createUniqueId();
   const [pages, setPages] = createSignal(1);
@@ -267,29 +284,48 @@ export function AgentSessions(props: AgentSessionsProps) {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
-  const chats = createMemo(() => sessionChats(props));
+  const all = createMemo(() => sessionChats(props));
+  const searching = () => (props.query ?? "").trim().length > 0;
+  const chats = createMemo(() => ({
+    open: matching(all().open, props.query ?? ""),
+    settled: matching(all().settled, props.query ?? ""),
+  }));
+  // A search looks in the settled chats too, so the group opens while there is a search text.
+  const settledShownOpen = () => settledOpen() || searching();
   const openShown = () => pages() * SETTLED_PAGE_SIZE;
   const settledShown = () => settledPages() * SETTLED_PAGE_SIZE;
   const groups = createMemo(() => groupSessionsByDay(chats().open.slice(0, openShown()), now()));
   return (
-    <section class="agent-sessions" aria-label={t("conversation.chats.title")}>
-      <Button
-        variant="ghost"
-        size="sm"
-        type="button"
-        class="agent-sessions-new"
-        disabled={!props.canStartNew}
-        onClick={() => props.onNew()}
-      >
-        <Plus aria-hidden="true" />
-        {t("conversation.chats.new")}
-      </Button>
+    <section class="agent-sessions" data-layout={props.layout ?? "tab"} aria-label={t("conversation.chats.title")}>
+      <Show when={props.layout !== "page"}>
+        <div class="agent-sessions-top">
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            class="agent-sessions-new"
+            disabled={!props.canStartNew}
+            onClick={() => props.onNew()}
+          >
+            <Plus aria-hidden="true" />
+            {t("conversation.chats.new")}
+          </Button>
+          <Show when={props.onAllChats}>
+            {(open) => (
+              <Button variant="ghost" size="sm" type="button" class="agent-sessions-all" onClick={() => open()()}>
+                {t("conversation.chats.all")}
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Show>
       <For each={groups()} keyed={(group) => group.day}>
         {(group) => (
           <section class="agent-sessions-group" aria-labelledby={`${titleId}-${group().day}`}>
             <div class="agent-sessions-group-header">
               <h3 id={`${titleId}-${group().day}`} class="agent-sessions-group-title">
-                {sessionDayLabel(group().day, now(), t, format)}
+                <span>{sessionDayLabel(group().day, now(), t, format)}</span>
+                <span class="agent-sessions-group-count">{format.number(group().chats.length)}</span>
               </h3>
             </div>
             <div class="agent-sessions-list">
@@ -303,20 +339,24 @@ export function AgentSessions(props: AgentSessionsProps) {
       <ShowMore rest={chats().open.length - openShown()} onMore={() => setPages((value) => value + 1)} />
       <Show when={chats().settled.length > 0}>
         <section class="agent-sessions-group agent-sessions-settled" aria-labelledby={`${titleId}-settled`}>
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            id={`${titleId}-settled`}
-            class="agent-sessions-settled-toggle"
-            aria-expanded={settledOpen() ? "true" : "false"}
-            onClick={() => setSettledOpen((open) => !open)}
-          >
-            <span>{t("conversation.threads.archived")}</span>
-            <span class="agent-sessions-group-count">{format.number(chats().settled.length)}</span>
-            <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
-          </Button>
-          <Show when={settledOpen()}>
+          <div class="agent-sessions-group-header">
+            <h3 class="agent-sessions-group-title">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                id={`${titleId}-settled`}
+                class="agent-sessions-settled-toggle"
+                aria-expanded={settledShownOpen() ? "true" : "false"}
+                onClick={() => setSettledOpen((open) => !open)}
+              >
+                <span>{t("conversation.threads.archived")}</span>
+                <span class="agent-sessions-group-count">{format.number(chats().settled.length)}</span>
+                <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
+              </Button>
+            </h3>
+          </div>
+          <Show when={settledShownOpen()}>
             <div class="agent-sessions-list">
               <For each={chats().settled.slice(0, settledShown())} keyed={(chat) => chat.key}>
                 {(chat) => <ChatRow {...props} chat={chat()} now={now()} underDay={false} />}
@@ -328,6 +368,11 @@ export function AgentSessions(props: AgentSessionsProps) {
             />
           </Show>
         </section>
+      </Show>
+      <Show when={searching() && chats().open.length === 0 && chats().settled.length === 0}>
+        <p class="agent-sessions-empty" role="status">
+          {t("conversation.chats.noMatch")}
+        </p>
       </Show>
     </section>
   );

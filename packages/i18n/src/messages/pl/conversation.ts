@@ -88,6 +88,14 @@ export const messages = {
   "conversation.chats.title": "Czaty",
   "conversation.chats.new": "Nowy czat",
   "conversation.chats.all": "Wszystkie czaty",
+  "conversation.chats.count": {
+    one: "{count} czat",
+    few: "{count} czaty",
+    many: "{count} czatów",
+    other: "{count} czatu",
+  },
+  "conversation.chats.search": "Szukaj czatów",
+  "conversation.chats.noMatch": "Brak pasujących czatów",
   "conversation.chats.switch": "Zmień czat: {title}",
   "conversation.chats.othersAsk": "Inne czaty czekają na ciebie lub mają nowe odpowiedzi",
   "conversation.chats.more": {

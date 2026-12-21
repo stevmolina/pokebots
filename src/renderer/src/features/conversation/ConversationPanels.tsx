@@ -16,6 +16,7 @@ import { ComputerIcon } from "@pokebots/ui/features/conversation/ConversationIco
 import { SidePanelHeader, SidePanelLauncher, type SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import { SideQuestionPanel } from "@pokebots/ui/features/conversation/SideQuestionPanel";
 import { SubagentPanel } from "@pokebots/ui/features/conversation/Subagents";
+import { AgentChatsPage } from "@pokebots/ui/features/conversation/threads/AgentChatsPage";
 import { VoicePill } from "@pokebots/ui/features/conversation/VoicePill";
 import { VoiceTimings } from "@pokebots/ui/features/conversation/VoiceTimings";
 import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
@@ -335,6 +336,30 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const agentModelPicker = useAgentModelPicker();
   const chatPins = useChatPinnedMessages();
   const cloudComputer = useChatCloudComputer(() => props.agent?.name);
+  /**
+   * The bot whose All chats page covers the chat. The page uses the chats that the Chats tab shows, so it
+   * works the same on this computer, on a joined server and in the web client. Another bot closes it.
+   */
+  const [allChatsAgentId, setAllChatsAgentId] = createSignal<string | null>(null);
+  const openAllChats = () => {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    setAllChatsAgentId(agentId);
+    // The page has the same list as the sheet, so the sheet closes.
+    closeSidePanelPane("settings");
+  };
+  // A page for another bot does not come back when its chat opens again.
+  createEffect(
+    () => props.agent?.id,
+    (agentId) => {
+      if (agentId !== untrack(allChatsAgentId)) setAllChatsAgentId(null);
+    },
+  );
+  const allChats = () => {
+    const agent = props.agent;
+    const threads = props.threads;
+    return agent && threads && !channel && allChatsAgentId() === agent.id ? { agent, threads } : undefined;
+  };
   // Each side thread has its own pill, so a pill for another thread does not stay in view.
   const chatAgentKey = () => {
     const target = voiceTarget();
@@ -741,6 +766,16 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         />
       </Show>
 
+      <Show when={allChats()}>
+        {(shown) => (
+          <AgentChatsPage
+            name={shown().agent.name}
+            sessions={shown().threads.header}
+            onClose={() => setAllChatsAgentId(null)}
+          />
+        )}
+      </Show>
+
       <Show when={launcherShown()}>
         <aside
           id="side-panel-launcher"
@@ -947,7 +982,11 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <Loading>
             <AgentSettingsPanel
-              sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
+              sessions={
+                props.threads
+                  ? { ...props.threads.header, onMoveToSide: moveThreadToPanel, onAllChats: openAllChats }
+                  : undefined
+              }
               lineage={lineage()}
               modelPicker={agentModelPicker()}
               modelNote={props.threads?.runtime ? t("conversation.threads.runtimeNote") : undefined}
