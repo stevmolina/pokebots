@@ -3553,6 +3553,8 @@ export async function createApplicationServices({
             .map((member) => (member.id === teamStore.getOwnerMemberId() ? OWNER_SETTLEMENT_KEY : member.id))
         : [],
     ownerKey: OWNER_SETTLEMENT_KEY,
+    preference: () => threadAutoArchive.get(),
+    ...(devThreadIdleMs === null ? {} : { idleMs: devThreadIdleMs }),
     ...(devThreadSweepMs === null ? {} : { intervalMs: devThreadSweepMs }),
   });
   // The host settles side threads instead of archiving them, and a settled thread does not count toward

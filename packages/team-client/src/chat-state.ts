@@ -6,7 +6,7 @@ import {
   type AgentTask,
   type AgentTaskActivity,
   isAgentTaskActivity,
-  THREAD_SETTLE_IDLE_MS,
+  THREAD_VISIT_HOLD_MS,
   type ThreadSettledBy,
 } from "@pokebots/contracts/ipc";
 
@@ -200,7 +200,7 @@ export function chatVisitsAfter(
  * - The member's own settle and an archive always count.
  * - A chat that the member opened from Settled stays as it is.
  * - While the chat is open, a settle of the host does not count: an open chat never settles.
- * - After the member left, a settle of the host counts when the idle time is over. The idle time starts
+ * - After the member left, a settle of the host counts when the hold time is over. The hold time starts
  *   when the member left or at the last change, the later of the two.
  * - After the member left, the chat sorts by the leave time, so it is the first of its group.
  */
@@ -208,7 +208,7 @@ export function visitedChat<T extends ChatSectionItem>(chat: T, visit: ChatVisit
   if (!visit || visit.openedState === "settled") return chat;
   const leftAt = visit.leftAt;
   const changedAt = leftAt === undefined ? chat.changedAt : Math.max(chat.changedAt, leftAt);
-  const held = leftAt === undefined || now < changedAt + THREAD_SETTLE_IDLE_MS;
+  const held = leftAt === undefined || now < changedAt + THREAD_VISIT_HOLD_MS;
   const settled = chat.settled === "host" && held ? undefined : chat.settled;
   if (changedAt === chat.changedAt && settled === chat.settled) return chat;
   return { ...chat, changedAt, settled };
