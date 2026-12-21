@@ -9,8 +9,34 @@ import {
   type ThreadSettledBy,
 } from "@pokebots/contracts/ipc";
 
+import type { AppTextKey } from "@pokebots/i18n";
+
 /** The live step of a working chat. A missing or unfamiliar signal has no specific icon. */
 export type ChatActivity = AgentTaskActivity;
+
+/** Shared catalog keys for the workspace, agent and phone chat lists. */
+export const chatListText = {
+  working: "common.chatActivity.working",
+  thinking: "common.chatActivity.thinking",
+  searching: "common.chatActivity.searching",
+  reading: "common.chatActivity.reading",
+  editing: "common.chatActivity.editing",
+  testing: "common.chatActivity.testing",
+  running: "common.chatActivity.running",
+  needsYou: "common.chatActivity.needsYou",
+  done: "common.chatActivity.done",
+  moreChats: "common.chatActivity.moreChats",
+  recent: "common.chatActivity.recent",
+  snoozed: "common.chatActivity.snoozed",
+  settled: "common.chatActivity.settled",
+  approve: "common.chatActivity.approve",
+  reply: "common.chatActivity.reply",
+  failed: "common.chatActivity.failed",
+  interrupted: "common.chatActivity.interrupted",
+  limited: "common.chatActivity.limited",
+  search: "common.chatActivity.search",
+  newChat: "common.chatActivity.newChat",
+} as const satisfies Record<string, AppTextKey>;
 
 /** Read only a structured activity field. Progress text can contain a user or provider description. */
 export function chatActivity(activity: string | null | undefined): ChatActivity {

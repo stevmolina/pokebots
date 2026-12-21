@@ -532,7 +532,7 @@ import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
-import { chatActivity } from "@pokebots/team-client/chat-state";
+import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
@@ -14613,7 +14613,7 @@ async function runRouteChecks() {
         readActivity(plain.body) === undefined &&
         readActivity(enriched.body) === "testing" &&
         readActivity(decoded) === "testing" &&
-        chatActivity(undefined) === "working" &&
+        chatListText[chatActivity(undefined)] === "common.chatActivity.working" &&
         chatActivity("unknown-activity") === "working",
       [summary(plain), summary(enriched)],
     );
