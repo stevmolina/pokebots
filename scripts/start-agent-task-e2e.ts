@@ -322,7 +322,7 @@ read.on("line", (line) => {
           arguments: { name: "openbot." + tool, arguments: args },
         } });
       }
-      const work = [...currentText.matchAll(/^(RUN|HOLD|FAIL|PLAN|BACKGROUND) ([A-Z-]+)$/gm)].at(-1);
+      const work = [...currentText.matchAll(/^(RUN|HOLD|FAIL|PLAN|BACKGROUND|ACTIVITY) ([A-Z-]+)$/gm)].at(-1);
       if (!work) return setImmediate(() => finish(threadId, turnId, "Ready."));
       const [_, mode, tag] = work;
       log({ tag, threadId, turnId, text, model: params.model, effort: params.effort, cwd: workspaces.get(threadId),
@@ -330,6 +330,24 @@ read.on("line", (line) => {
       if (mode === "RUN") return setImmediate(() => finish(threadId, turnId, "RESULT " + tag));
       if (mode === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
       const file = join(${JSON.stringify(root)}, "release-" + tag);
+      if (mode === "ACTIVITY") {
+        const notify = (method, fields) => write({ method, params: { threadId, turnId, ...fields } });
+        const thought = { type: "reasoning", id: "thought-" + turnId };
+        const test = {
+          type: "commandExecution", id: "test-" + turnId, command: "bun run test:desktop",
+          description: "Reading a file", status: "inProgress",
+        };
+        notify("item/started", { item: thought });
+        notify("item/reasoning/summaryTextDelta", { itemId: thought.id, delta: "Synthetic thought" });
+        return afterRelease(file + "-test", () => {
+          notify("item/completed", { item: { ...thought, summary: ["Synthetic thought"] } });
+          notify("item/started", { item: test });
+          afterRelease(file + "-review", () => {
+            notify("item/completed", { item: { ...test, status: "completed", exitCode: 0 } });
+            afterRelease(file, () => finish(threadId, turnId, "RESULT " + tag));
+          });
+        });
+      }
       if (mode === "BACKGROUND") {
         const startedAt = new Date().toISOString();
         const report = (status, endedAt) => write({ method: "turn/subagents/updated", params: {
@@ -1457,6 +1475,36 @@ try {
   assert.equal((await fixtureLog("admin-computer-list")).result?.success, true);
   assert.deepEqual(listedWith, ["Bearer scoped-fixture", "Bearer host-fixture-key"]);
   report.checks.computerKeyForAdminsAccountForMembers = true;
+
+  const activityAgent = await create("Activity");
+  const activityTask = await call(AGENT_TASKS_ROUTES.start, 200, ownerToken, {
+    agentId: activityAgent.id,
+    text: "ACTIVITY SIDE-ACTIVITY",
+  });
+  assert.ok(isAgentTask(activityTask));
+  const readActivityTask = async () =>
+    (await tasks(activityAgent.id, ownerToken)).find(({ id }) => id === activityTask.id);
+  const waitForActivity = (activity: "thinking" | "testing" | "working") =>
+    waitFor(`side task activity ${activity}`, async () => {
+      const current = await readActivityTask();
+      return current?.activity === activity ? current : undefined;
+    });
+  const thinking = await waitForActivity("thinking");
+  assert.ok(thinking.activeTurnId);
+  assert.equal(thinking.progress, null);
+  await writeFile(join(root, "release-SIDE-ACTIVITY-test"), "");
+  const testing = await waitForActivity("testing");
+  assert.equal(testing.activeTurnId, thinking.activeTurnId);
+  await writeFile(join(root, "release-SIDE-ACTIVITY-review"), "");
+  assert.equal((await waitForActivity("working")).activeTurnId, thinking.activeTurnId);
+  await writeFile(join(root, "release-SIDE-ACTIVITY"), "");
+  const finished = await waitFor("the activity task to finish", async () => {
+    const current = await readActivityTask();
+    return current?.outcome === "completed" && current.activeTurnId === null ? current : undefined;
+  });
+  assert.equal(finished.activity, undefined);
+  assert.equal(finished.progress, null);
+  report.checks.sideTaskActivityFollowsProviderWork = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

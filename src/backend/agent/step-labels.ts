@@ -18,6 +18,10 @@ const READ_PROGRAMS = new Set(["cat", "head", "tail", "less", "more", "bat", "se
 const LIST_PROGRAMS = new Set(["ls", "find", "fd", "tree", "mdfind", "locate"]);
 const SEARCH_PROGRAMS = new Set(["rg", "grep", "ag", "ack", "git-grep"]);
 const PROCESS_PROGRAMS = new Set(["ps", "top", "htop", "lsof", "pgrep", "vm_stat", "iostat", "uptime", "pmset"]);
+const TEST_PROGRAMS = new Set(["vitest", "jest", "mocha", "ava", "tap", "pytest", "ctest", "rspec", "phpunit"]);
+const PACKAGE_MANAGERS = new Set(["bun", "npm", "pnpm", "yarn"]);
+const PACKAGE_EXECUTORS = new Set(["bunx", "npx"]);
+const GIT_READ_COMMANDS = new Set(["status", "log", "diff", "show", "blame"]);
 
 /**
  * A short label of a running tool step, written from what the step does: "Reading main.ts…",
@@ -48,7 +52,50 @@ export function stepLabel(item: ThreadItem): string | null {
   if (query && (name === "grep" || name === "glob"))
     return sourceText("status.agent.textSearching", { query: quote(query) });
   const command = shellCommand(item);
-  return command ? commandLabel(command) : null;
+  const parsed = command && firstProgram(command);
+  return parsed ? programLabel(parsed.program, parsed.args) : null;
+}
+
+/** Classifies commands from their program and arguments, without reading the step title. */
+export function shellStepActivity(item: ThreadItem): "testing" | "running" | "searching" | "reading" | "editing" {
+  const action = getArray(item, "commandActions").find(isRecord)?.type;
+  const command = shellCommand(item, true);
+  const parsed = command && firstProgram(command);
+  const program = parsed ? parsed.program : "";
+  const args = parsed ? parsed.args.map((word) => word.replace(/^['"]+|['"]+$/gu, "")) : [];
+  if (runsTests(program, args)) return "testing";
+  if (action === "search" || SEARCH_PROGRAMS.has(program) || LIST_PROGRAMS.has(program)) return "searching";
+  if (program === "sed" && args.some((arg) => /^-i|^--in-place/u.test(arg))) return "editing";
+  if (
+    action === "read" ||
+    action === "listFiles" ||
+    READ_PROGRAMS.has(program) ||
+    (program === "git" && GIT_READ_COMMANDS.has(args[0] ?? ""))
+  )
+    return "reading";
+  return "running";
+}
+
+function runsTests(program: string, args: string[]): boolean {
+  const [first, second] = args;
+  if (TEST_PROGRAMS.has(program)) return true;
+  if (PACKAGE_EXECUTORS.has(program)) return invokesTestRunner(first, second);
+  if (PACKAGE_MANAGERS.has(program)) {
+    if (first === "exec" || first === "dlx" || first === "x") return invokesTestRunner(second, args[2]);
+    const script = first === "run" ? second : first;
+    return script !== undefined && /^test(?::[\w-]+)*$/u.test(script);
+  }
+  if (/^python(?:3(?:\.\d+)?)?$/u.test(program) && first === "-m") return second === "pytest" || second === "unittest";
+  if (program === "node") return first === "--test";
+  if (program === "uv" && first === "run") return invokesTestRunner(second, args[2]);
+  return (
+    ["cargo", "go", "swift", "dotnet", "mix", "gradle", "gradlew", "mvn", "playwright"].includes(program) &&
+    first === "test"
+  );
+}
+
+function invokesTestRunner(program: string | undefined, firstArg: string | undefined): boolean {
+  return TEST_PROGRAMS.has(program ?? "") || (program === "playwright" && firstArg === "test");
 }
 
 /** The MCP server names of Second Brain and Rooms. A provider can write `second-brain` as `second_brain`. */
@@ -165,18 +212,20 @@ function codexActionLabel(item: ThreadItem): string | null {
 }
 
 /** The shell command of a step: a Codex command, a Claude `Bash` call, or an ACP `execute` tool. */
-function shellCommand(item: ThreadItem): string | null {
+function shellCommand(item: ThreadItem, includeDynamic = false): string | null {
   const command = getString(item, "command");
   if (command) return command;
-  if (getString(item, "toolKind") !== "execute") return null;
+  const tool = getString(item, "tool");
+  if (getString(item, "toolKind") !== "execute" && !(includeDynamic && (tool === "bash" || tool === "powershell")))
+    return null;
   const input = getRecord(item, "arguments");
   const value = input?.command ?? input?.cmd;
   if (isString(value)) return value;
   return Array.isArray(value) && value.every(isString) ? value.join(" ") : null;
 }
 
-/** The label of the first real program in a command line, such as `du` in `cd ~ && du -sh * | sort -h`. */
-function commandLabel(line: string): string | null {
+/** The first real program in a command line, such as `du` in `cd ~ && du -sh * | sort -h`. */
+function firstProgram(line: string): { program: string; args: string[] } | null {
   const command = line.trim().replace(SHELL_WRAPPER, "");
   for (const part of command.split(/&&|\|\||;|\n/u)) {
     const words = (part.split("|")[0] ?? "").trim().split(/\s+/u);
@@ -184,7 +233,7 @@ function commandLabel(line: string): string | null {
       words.shift();
     const program = basename((words[0] ?? "").replace(/['"]+$/u, ""));
     if (!program || program === "cd" || program === "export" || program === "set" || program === "source") continue;
-    return programLabel(program, words.slice(1));
+    return { program, args: words.slice(1) };
   }
   return null;
 }

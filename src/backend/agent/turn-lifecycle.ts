@@ -66,7 +66,7 @@ import { type ContextCompaction, compactsOnRequest } from "./context-compaction"
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DeltaBuffer } from "./delta-buffer";
 import type { FailureContext, FailureSignal } from "./failure-signal";
-import { readCapturedSteps } from "./handoff-tool-steps";
+import { REASONING_ID, readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage } from "./instructions-changes";
@@ -268,6 +268,7 @@ export interface AgentBrowserHost extends AttentionBrowserHost, BrowserUploadTar
 export interface TurnHooks {
   emitFailure?(failure: FailureSignal): void;
   emit(event: AgentEvent): void;
+  taskReasoningChanged?(threadId: string, turnId: string, reasoning: boolean): void;
   /** `link` is a page that the error banner opens. It is not part of the failure report. */
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
@@ -481,7 +482,8 @@ export class TurnLifecycle {
       /** The id of the narration that Codex wrote after the turn's last tool step, if any. */
       narration: string | null;
       /** The tool steps that started and did not end yet. While one is open, the turn works, it does not wait. */
-      openTools: Set<string>;
+      openTools: Map<string, AgentStepActivity | "testing">;
+      reasoningItemId: string | null;
       /** The answer items that are the agent's own report of its failure (`AcpFlavor.failureReport`). */
       failureReports: Set<string>;
       /** The time of the last provider notification that names this turn. */
@@ -1407,7 +1409,7 @@ export class TurnLifecycle {
    * Adds one piece of streamed text (see `isStreamingDelta`). A provider sends one for each few tokens
    * of each agent, and all of the work is synchronous, so the caller runs it with no fiber.
    */
-  handleStreamingDelta(notification: AppServerNotification): void {
+  handleStreamingDelta(notification: AppServerNotification, source: AgentClient): void {
     const params = notification.params;
     const { threadId, agentId } = this.#noteEvent(params);
     if (!threadId || !agentId) return;
@@ -1422,6 +1424,23 @@ export class TurnLifecycle {
     if (!message) {
       message = newAssistantMessage(itemId, turnId);
       snapshot.messages.push(message);
+    }
+    const running = this.#runningTurns.get(turnId);
+    if (
+      running?.client === source &&
+      running.threadId === threadId &&
+      snapshot.activeTurnId === turnId &&
+      running.openTools.size === 0 &&
+      notification.method !== "item/reasoning/summaryPartAdded" &&
+      delta.trim() !== ""
+    ) {
+      const reasoning =
+        notification.method.startsWith("item/reasoning/") ||
+        (message.itemType === "commentary" && REASONING_ID.test(itemId));
+      const previous = running.reasoningItemId;
+      running.reasoningItemId = reasoning ? itemId : null;
+      if ((previous !== null) !== reasoning && this.#conversation.isTaskThread(publicThreadId))
+        this.#hooks.taskReasoningChanged?.(publicThreadId, turnId, reasoning);
     }
     // Claude streams its thinking as message deltas on a commentary item, which is not an answer.
     this.#markProduced(
@@ -1462,7 +1481,7 @@ export class TurnLifecycle {
     source: AgentClient,
   ) {
     if (isStreamingDelta(notification.method)) {
-      this.handleStreamingDelta(notification);
+      this.handleStreamingDelta(notification, source);
       return;
     }
     const params = notification.params;
@@ -1530,7 +1549,8 @@ export class TurnLifecycle {
           workedBesidesReaction: false,
           compacted: false,
           narration: null,
-          openTools: new Set(),
+          openTools: new Map(),
+          reasoningItemId: null,
           failureReports: new Set(),
           lastEventAt: Date.now(),
           unprompted,
@@ -1666,7 +1686,7 @@ export class TurnLifecycle {
         if (item.type === "subAgentActivity") this.#applyCodexSubagentActivity(agentId, threadId, turnId, item);
         const threadItem = toThreadItem(item);
         if (!threadItem) return;
-        yield* this.#applyItem(agentId, threadId, turnId, threadItem, notification.method === "item/completed");
+        yield* this.#applyItem(agentId, threadId, turnId, threadItem, notification.method === "item/completed", source);
         return;
       }
       case PLAN_UPDATED_METHOD: {
@@ -3555,56 +3575,75 @@ export class TurnLifecycle {
     turnId: string,
     item: ThreadItem,
     completed: boolean,
+    source: AgentClient,
   ) {
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
     const toolProgress = toolProgressText(item, completed);
-    const openTools = this.#runningTurns.get(turnId)?.openTools;
-    let lastToolClosed = false;
-    if (openTools && isToolItem(item) && isString(item.id)) {
-      if (completed) lastToolClosed = openTools.delete(item.id) && openTools.size === 0;
-      else openTools.add(item.id);
+    const running = this.#runningTurns.get(turnId);
+    const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    const snapshot =
+      this.#conversation.loadedExecutionSnapshot(publicThreadId) ?? this.#conversation.loadedSnapshot(agentId);
+    const current = running?.client === source && running.threadId === threadId ? running : undefined;
+    const currentSnapshot = snapshot?.threadId === publicThreadId ? snapshot : undefined;
+    const showProgress = !currentSnapshot || currentSnapshot.activeTurnId === turnId;
+    const activity = current ? toolActivity(item, completed) : null;
+    let toolClosed = false;
+    if (current && activity && isString(item.id)) {
+      if (completed) toolClosed = current.openTools.delete(item.id);
+      else {
+        current.openTools.set(item.id, activity);
+        current.reasoningItemId = null;
+      }
+    } else if (
+      current?.reasoningItemId &&
+      item.type === "agentMessage" &&
+      (item.phase === "final_answer" || (completed && item.id === current.reasoningItemId))
+    ) {
+      current.reasoningItemId = null;
+      if (this.#conversation.isTaskThread(publicThreadId))
+        this.#hooks.taskReasoningChanged?.(publicThreadId, turnId, false);
     }
     // MCP credentials and the shared secret patterns come out before the text leaves the agent service.
     const failure = completed ? toolFailureText(item, (text) => this.#hooks.redactMcp(text)) : null;
     this.#observeTraceStep(turnId, item, completed, toolProgress, failure);
-    if (toolProgress) {
-      const activity = toolActivity(item, completed);
+    if (toolProgress && current && showProgress) {
+      // Another tool can still be active when one of the parallel steps finishes.
       this.#emitTurnProgress(
         agentId,
-        this.#conversation.publicThreadId(agentId, threadId),
+        publicThreadId,
         turnId,
         toolProgress,
-        activity,
+        completed ? ([...current.openTools.values()].at(-1) ?? activity) : activity,
         failure,
       );
       return;
     }
     // A tool whose end adds no line, such as a memory search, still ends its step. Without this the
     // client keeps `running` and the face of that step until the next line.
-    if (lastToolClosed) {
+    if (toolClosed && current && showProgress) {
       this.#emitTurnProgress(
         agentId,
-        this.#conversation.publicThreadId(agentId, threadId),
+        publicThreadId,
         turnId,
         sourceText("status.agent.toolResultReviewing"),
-        "reviewing",
+        [...current.openTools.values()].at(-1) ?? "reviewing",
       );
       return;
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
-    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-    let message = snapshot.messages.find((candidate) => candidate.id === item.id);
+    const conversation = this.#conversation.ensureSnapshot(agentId, threadId);
+    let message = conversation.messages.find((candidate) => candidate.id === item.id);
     if (!message) {
       message = newAssistantMessage(item.id, turnId);
-      snapshot.messages.push(message);
+      conversation.messages.push(message);
     }
     if (isString(item.text)) message.text = item.text;
     if (isString(item.phase)) message.itemType = item.phase;
     message.status = completed ? "completed" : "streaming";
     this.#itemTurns.set(item.id, turnId);
-    this.#conversation.emitConversation(snapshot);
+    this.#conversation.emitConversation(conversation);
   });
 
   /**
@@ -3882,7 +3921,7 @@ export class TurnLifecycle {
     threadId: string,
     turnId: string,
     text: string,
-    activity: AgentStepActivity | null = null,
+    activity: AgentStepActivity | "testing" | null = null,
     error: string | null = null,
   ): void {
     const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
