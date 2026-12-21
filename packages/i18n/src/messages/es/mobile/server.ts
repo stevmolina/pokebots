@@ -232,7 +232,7 @@ export const messages = {
   "mobile.server.threads.actions": "Acciones del chat",
   "mobile.server.threads.stop": "Detener chat",
   "mobile.server.threads.close": "Resolver",
-  "mobile.server.threads.reopen": "Restaurar",
+  "mobile.server.threads.reopen": "Reabrir",
   "mobile.server.threads.queued": "Mensajes en espera en este chat",
   "mobile.server.threads.failedTitle": "El chat falló",
   "mobile.server.threads.failedBody": "El proveedor no dio ningún motivo. Envía un mensaje para intentarlo de nuevo.",

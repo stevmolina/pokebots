@@ -11,9 +11,9 @@ import { ChatSettingsRow, chatTitle } from "@/features/chat/components/agent-ses
 import {
   ChatListHeader,
   type ChatListItem,
-  ChatListNextPage,
   ChatListSearch,
   useChatListItems,
+  useChatListPages,
 } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -145,8 +145,10 @@ function ThreadList({
 }: ThreadListProps) {
   const { t } = useText();
   const [search, setSearch] = useState("");
+  const pages = useChatListPages();
   const insets = useSafeAreaInsets();
-  const chats = useAgentChats(agents);
+  // Without the visits: the list gives them to the shared rule.
+  const chats = useAgentChats(agents, false);
   const sideChats = useMemo(() => new Map(taskChats(chats).map((chat) => [chat.key, chat])), [chats]);
   // A task has no server id, and the same task id can exist on two servers.
   const serverOf = useCallback(
@@ -203,7 +205,7 @@ function ThreadList({
     chats,
     search,
     (chat) => [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
-    "list",
+    pages,
   );
 
   const renderSideChat = (chat: TaskChat) => (
@@ -218,10 +220,13 @@ function ThreadList({
   );
   const renderItem = ({ item }: { item: ChatListItem<AgentChat> }) => {
     if (item.kind === "header")
-      return <ChatListHeader group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
-    if (item.kind === "page") return <ChatListNextPage count={item.count} onPress={item.onPress} />;
+      return (
+        <ChatListHeader section={item.section} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />
+      );
     const sideChat = sideChats.get(item.chat.key);
-    if (sideChat) return renderSideChat(sideChat);
+    // The state of the row comes from the shared rule, with the visits of this phone.
+    if (sideChat)
+      return renderSideChat(sideChat.state === item.chat.state ? sideChat : { ...sideChat, state: item.chat.state });
     return (
       <ChatSettingsRow
         chat={item.chat}
@@ -278,6 +283,7 @@ function ThreadList({
             keyExtractor={itemKey}
             renderItem={renderItem}
             initialNumToRender={INITIAL_ROWS}
+            onEndReached={pages.more}
             ListHeaderComponent={
               <>
                 {largeTitle}

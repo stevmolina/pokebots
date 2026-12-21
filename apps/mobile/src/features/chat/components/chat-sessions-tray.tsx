@@ -28,7 +28,7 @@ export const ChatSessionsTray = memo(function ChatSessionsTray({ agent }: { agen
   const revealOnLayout = useRef(false);
   const agents = useMemo(() => [agent], [agent]);
   const chats = useAgentChats(agents);
-  const active = useMemo(() => taskChats(workingChats(chats)).filter((chat) => chat.state !== "doneUnread"), [chats]);
+  const active = useMemo(() => taskChats(workingChats(chats)).filter((chat) => chat.place !== "doneUnread"), [chats]);
   const status = (chat: TaskChat) => chatStatus(chat, t) ?? t("mobile.server.threads.state.new");
   const first = active[0];
   if (!first) return null;

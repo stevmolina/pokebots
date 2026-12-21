@@ -1,207 +1,167 @@
-import { SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
+import {
+  CHAT_LIST_SECTIONS,
+  type ChatListRow,
+  chatListSections,
+  chatListText,
+  SETTLED_PAGE_SIZE,
+} from "@pokebots/team-client/chat-state";
 import { Typography } from "heroui-native";
-import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { create } from "zustand";
+import { useChatVisits, visitClock } from "@/features/workspace/model/chat-visits";
 import type { AgentChat } from "@/features/workspace/model/chats";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
+import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 
-const ACTIVITY_GROUPS = ["needsYou", "working", "doneUnread"] as const;
-const MORE_GROUPS = ["recent", "snoozed", "settled"] as const;
-type Group = (typeof ACTIVITY_GROUPS)[number] | (typeof MORE_GROUPS)[number];
-type PagedGroup = Group | "search";
-type HeaderGroup = Group | "moreChats";
+type Section = (typeof CHAT_LIST_SECTIONS)[number];
 
-const LABELS = {
-  needsYou: "common.chatActivity.needsYou",
-  working: "common.chatActivity.working",
-  doneUnread: "common.chatActivity.done",
-  moreChats: "common.chatActivity.moreChats",
-  recent: "common.chatActivity.recent",
-  snoozed: "common.chatActivity.snoozed",
-  settled: "common.chatActivity.settled",
-} as const;
+/** The sections that the member closed. In memory: the choice stays until the app quits, on every chat list. */
+const useClosedSections = create<{ closed: ReadonlySet<Section> }>(() => ({ closed: new Set() }));
 
-export type ChatListItem<T extends AgentChat> =
-  | { kind: "header"; key: string; group: HeaderGroup; count: number; expanded?: boolean; onToggle?: () => void }
-  | { kind: "chat"; key: string; chat: T }
-  | { kind: "page"; key: string; count: number; previous?: boolean; onPress: () => void };
-
-function groupOf(chat: AgentChat): Group {
-  if (chat.state === "settled") return "settled";
-  if (chat.snoozedUntil !== undefined && chat.phase !== "working" && chat.phase !== "waiting") return "snoozed";
-  return chat.state === "quiet" ? "recent" : chat.state;
+function toggleSection(section: Section): void {
+  const closed = new Set(useClosedSections.getState().closed);
+  if (!closed.delete(section)) closed.add(section);
+  useClosedSections.setState({ closed });
 }
 
+export type ChatListItem<T extends AgentChat> =
+  | { kind: "header"; key: string; section: Section; count: number; expanded: boolean; onToggle: () => void }
+  | { kind: "chat"; key: string; chat: T };
+
+/** The chat with the state of its row: a Done chat that the member has open shows no unread mark. */
+function rowChat<T extends AgentChat>(row: ChatListRow<T>): T {
+  return row.state === row.chat.state ? row.chat : { ...row.chat, state: row.state };
+}
+
+/**
+ * The pages of the long parts of a chat list: Recent, Settled and the search results show `pages` pages
+ * of `SETTLED_PAGE_SIZE` rows. `more` adds a page while the list has rows that do not show: give it to the
+ * end-reached callback of a list. `onScroll` calls it when a scroll view comes near the end of its content,
+ * once for each content height.
+ */
+export interface ChatListPages {
+  pages: number;
+  more: () => void;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** Set by the list: true while a paged part has rows that do not show. */
+  hasMore: { current: boolean };
+}
+
+/** The space before the end of the content that counts as the end of a scroll view, in points. */
+const END_DISTANCE = 240;
+
+export function useChatListPages(): ChatListPages {
+  const [pages, setPages] = useState(1);
+  const hasMore = useRef(false);
+  const endHeight = useRef(-1);
+  const more = useCallback(() => {
+    if (hasMore.current) setPages((current) => current + 1);
+  }, []);
+  const onScroll = useCallback(
+    ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+      if (contentOffset.y + layoutMeasurement.height < contentSize.height - END_DISTANCE) return;
+      if (contentSize.height === endHeight.current) return;
+      endHeight.current = contentSize.height;
+      more();
+    },
+    [more],
+  );
+  return useMemo(() => ({ pages, more, onScroll, hasMore }), [pages, more, onScroll]);
+}
+
+/**
+ * The chat list of a bot: the sections Working, Done, Recent and Settled of the shared rule, all open
+ * until the member closes one. Working and Done show whole. Recent and Settled show the pages of `pages`.
+ * A search matches all chats, also the chats that do not show yet, and shows its results in pages too.
+ * Give the chats without the visits (`useAgentChats(agents, false)`): this list gives the visits to the rule.
+ */
 export function useChatListItems<T extends AgentChat>(
   chats: readonly T[],
   search: string,
   searchText: (chat: T) => string,
-  mode: "sheet" | "list",
+  pages: ChatListPages,
 ): ChatListItem<T>[] {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [expanded, setExpanded] = useState<Partial<Record<PagedGroup, number>>>({});
+  const visits = useChatVisits((state) => state.visits);
+  const closed = useClosedSections((state) => state.closed);
+  const now = visitClock(visits, useMinuteClock());
+  const sections = useMemo(() => chatListSections(chats, Math.max(now, Date.now()), visits), [chats, visits, now]);
   const query = search.trim().toLocaleLowerCase();
-  const ordered = useMemo(
-    () => chats.slice().sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key)),
-    [chats],
-  );
+  const limit = pages.pages * SETTLED_PAGE_SIZE;
   const items: ChatListItem<T>[] = [];
-  const addRows = (rows: readonly T[]) => {
-    for (const chat of rows) items.push({ kind: "chat", key: chat.key, chat });
-  };
-  const page = (group: PagedGroup, rows: readonly T[], pages: number) => {
-    // A native sheet owns its ScrollView. Keep one bounded page of each group mounted.
-    const size = mode === "sheet" ? 10 : SETTLED_PAGE_SIZE;
-    const currentPage = Math.min(pages, Math.max(1, Math.ceil(rows.length / size)));
-    const visible = currentPage * size;
-    const start = mode === "sheet" ? visible - size : 0;
-    if (start > 0) {
-      items.push({
-        kind: "page",
-        key: `previous:${group}`,
-        count: size,
-        previous: true,
-        onPress: () => setExpanded((current) => ({ ...current, [group]: currentPage - 1 })),
-      });
-    }
-    addRows(rows.slice(start, visible));
-    if (rows.length > visible) {
-      items.push({
-        kind: "page",
-        key: `page:${group}`,
-        count: Math.min(rows.length - visible, size),
-        onPress: () => setExpanded((current) => ({ ...current, [group]: currentPage + 1 })),
-      });
-    }
-  };
+  let hasMore = false;
   if (query) {
-    page(
-      "search",
-      ordered.filter((chat) => searchText(chat).toLocaleLowerCase().includes(query)),
-      expanded.search ?? 1,
-    );
-    return items;
+    let found = 0;
+    for (const section of CHAT_LIST_SECTIONS) {
+      for (const row of sections[section]) {
+        if (!searchText(row.chat).toLocaleLowerCase().includes(query)) continue;
+        found += 1;
+        if (found <= limit) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row) });
+      }
+    }
+    hasMore = found > limit;
+  } else {
+    for (const section of CHAT_LIST_SECTIONS) {
+      const rows = sections[section];
+      if (rows.length === 0) continue;
+      const expanded = !closed.has(section);
+      items.push({
+        kind: "header",
+        key: `header:${section}`,
+        section,
+        count: rows.length,
+        expanded,
+        onToggle: () => toggleSection(section),
+      });
+      if (!expanded) continue;
+      const paged = section === "recent" || section === "settled";
+      const shown = paged ? rows.slice(0, limit) : rows;
+      if (shown.length < rows.length) hasMore = true;
+      for (const row of shown) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row) });
+    }
   }
-  const groups: Record<Group, T[]> = {
-    needsYou: [],
-    working: [],
-    doneUnread: [],
-    recent: [],
-    snoozed: [],
-    settled: [],
-  };
-  for (const chat of ordered) groups[groupOf(chat)].push(chat);
-  for (const group of ACTIVITY_GROUPS) {
-    const rows = groups[group];
-    if (rows.length === 0) continue;
-    items.push({ kind: "header", key: `header:${group}`, group, count: rows.length });
-    if (mode === "sheet") page(group, rows, expanded[group] ?? 1);
-    else addRows(rows);
-  }
-  const moreCount = groups.recent.length + groups.snoozed.length + groups.settled.length;
-  if (moreCount === 0) return items;
-  items.push({
-    kind: "header",
-    key: "header:moreChats",
-    group: "moreChats",
-    count: moreCount,
-    expanded: moreOpen,
-    onToggle: () => setMoreOpen((open) => !open),
-  });
-  if (!moreOpen) return items;
-  for (const group of MORE_GROUPS) {
-    const rows = groups[group];
-    if (rows.length === 0) continue;
-    const pages = expanded[group] ?? 0;
-    items.push({
-      kind: "header",
-      key: `header:${group}`,
-      group,
-      count: rows.length,
-      expanded: pages > 0,
-      onToggle: () => setExpanded((current) => ({ ...current, [group]: current[group] ? 0 : 1 })),
-    });
-    if (pages > 0) page(group, rows, pages);
-  }
+  const { hasMore: more } = pages;
+  useEffect(() => {
+    more.current = hasMore;
+  }, [more, hasMore]);
   return items;
 }
 
+/** The label of a section and its toggle: a tap closes or opens the section. */
 export function ChatListHeader({
-  group,
+  section,
   count,
   expanded,
   onToggle,
-}: Pick<Extract<ChatListItem<AgentChat>, { kind: "header" }>, "group" | "count" | "expanded" | "onToggle">) {
+}: Pick<Extract<ChatListItem<AgentChat>, { kind: "header" }>, "section" | "count" | "expanded" | "onToggle">) {
   const { t, format } = useText();
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const label = t(LABELS[group]);
-  const amount = format.number(count);
-  if (!onToggle) {
-    return (
-      <View accessibilityRole="header" className="flex-row items-center gap-2 px-4 pt-3 pb-1">
-        <Typography.Paragraph className="font-semibold text-muted" style={typeScale.caption}>
-          {label}
-        </Typography.Paragraph>
-        <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-          {amount}
-        </Typography.Paragraph>
-      </View>
-    );
-  }
-  const Chevron = expanded ? ChevronDown : ChevronRight;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded }}
-      className={
-        group === "moreChats"
-          ? "mt-2 min-h-12 flex-row items-center gap-2 border-t border-grouped-border px-4 py-2"
-          : "min-h-12 flex-row items-center gap-2 ps-7 pe-4 py-2"
-      }
+      className="min-h-11 flex-row items-center gap-2 px-4 pt-3 pb-1"
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
       onPress={() => {
         void haptics.selection();
         onToggle();
       }}
     >
-      <Typography.Paragraph className="min-w-0 flex-1 font-medium" style={typeScale.body}>
-        {label}
+      <Typography.Paragraph className="font-semibold text-muted" style={typeScale.caption}>
+        {t(chatListText[section])}
       </Typography.Paragraph>
       <Typography.Paragraph className="text-muted" style={typeScale.caption}>
-        {amount}
+        {format.number(count)}
       </Typography.Paragraph>
-      <Chevron size={16} color={muted} style={expanded ? undefined : MIRROR_IN_RTL} />
-    </Pressable>
-  );
-}
-
-export function ChatListNextPage({
-  count,
-  previous,
-  onPress,
-}: {
-  count: number;
-  previous?: boolean;
-  onPress: () => void;
-}) {
-  const { t } = useText();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      className="min-h-12 justify-center self-start px-4"
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-      onPress={onPress}
-    >
-      <Typography.Paragraph className="font-medium text-accent-text" style={typeScale.preview}>
-        {previous ? t("mobile.browser.previousPage") : t("mobile.agent.list.settled.more", { count })}
-      </Typography.Paragraph>
+      {expanded ? null : <ChevronRight size={14} color={muted} style={MIRROR_IN_RTL} />}
     </Pressable>
   );
 }

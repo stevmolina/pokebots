@@ -230,7 +230,7 @@ export const messages = {
   "mobile.server.threads.actions": "Actions de la discussion",
   "mobile.server.threads.stop": "Arrêter la discussion",
   "mobile.server.threads.close": "Clore",
-  "mobile.server.threads.reopen": "Restaurer",
+  "mobile.server.threads.reopen": "Rouvrir",
   "mobile.server.threads.queued": "Messages en attente dans cette discussion",
   "mobile.server.threads.failedTitle": "La discussion a échoué",
   "mobile.server.threads.failedBody": "Le fournisseur n’a donné aucune raison. Envoyez un message pour réessayer.",

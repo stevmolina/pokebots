@@ -262,7 +262,7 @@ export const messages = {
   "mobile.server.threads.actions": "Действия с чатом",
   "mobile.server.threads.stop": "Остановить чат",
   "mobile.server.threads.close": "Завершить",
-  "mobile.server.threads.reopen": "Восстановить",
+  "mobile.server.threads.reopen": "Вернуть",
   "mobile.server.threads.queued": "Сообщения, ожидающие в этом чате",
   "mobile.server.threads.failedTitle": "Чат завершился с ошибкой",
   "mobile.server.threads.failedBody": "Провайдер не указал причину. Отправьте сообщение, чтобы повторить попытку.",

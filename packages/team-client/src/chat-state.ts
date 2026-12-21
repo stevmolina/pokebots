@@ -26,7 +26,6 @@ export const chatListText = {
   running: "common.chatActivity.running",
   needsYou: "common.chatActivity.needsYou",
   done: "common.chatActivity.done",
-  moreChats: "common.chatActivity.moreChats",
   recent: "common.chatActivity.recent",
   snoozed: "common.chatActivity.snoozed",
   settled: "common.chatActivity.settled",
@@ -135,16 +134,6 @@ export function taskChatPhase(
   if (task.state === "running" || task.state === "queued" || now.busy || task.awaitedReplies?.length) return "working";
   if (task.outcome === "completed") return "done";
   return task.outcome ?? "idle";
-}
-
-/** The chats of the Working section: `needsYou`, `working` and `doneUnread` in one list, the newest change first. */
-export function workingSection<T extends ChatSectionItem>(chats: readonly T[]): T[] {
-  return chats
-    .filter((chat) => {
-      const state = chatState(chat);
-      return state === "needsYou" || state === "working" || state === "doneUnread";
-    })
-    .sort(newestFirst);
 }
 
 /**
