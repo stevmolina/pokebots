@@ -49,7 +49,6 @@ import {
   finishedTurnSummaries,
   type TurnStepsSummary,
 } from "@/features/chat/model/turn-thinking";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { CalmBubbleContext, useCalmLook } from "@/features/design-preview/model/calm-look";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
@@ -70,6 +69,7 @@ import type { PendingApproval } from "@/features/workspace/model/pending-approva
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -383,7 +383,7 @@ export function ChatView({
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
   // The calm look puts the agent's provider logo in the composer: it opens the agent's model sheet.
   const calm = useCalmLook();
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   const modelButton = useAgentModelButton(
     target.kind === "agent" ? { id: target.id, serverId: target.serverId } : null,
   );

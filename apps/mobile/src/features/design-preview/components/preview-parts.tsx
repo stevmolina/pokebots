@@ -1,17 +1,12 @@
 import { GlassView } from "expo-glass-effect";
 import type { PropsWithChildren } from "react";
 import { Pressable, View } from "react-native";
-import { useUniwind } from "uniwind";
 import { AvatarThumbnail } from "@/features/agents/components/bloub-avatar";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import type { PreviewAgent } from "../model/preview-data";
-import { PREVIEW_FLOAT_SHADOW, type PreviewColors, previewColors, previewSize } from "../model/preview-tokens";
-
-export function usePreviewColors(): PreviewColors {
-  const { theme } = useUniwind();
-  return previewColors(theme === "dark" ? "dark" : "light");
-}
+import { PREVIEW_FLOAT_SHADOW, previewSize } from "../model/preview-tokens";
 
 /** The agent's Pokebots face, drawn from its seed and hue like the real list. */
 export function PreviewFace({ agent, size }: { agent: PreviewAgent; size: number }) {
@@ -28,7 +23,7 @@ export function PreviewGlass({
   paddingHorizontal,
   children,
 }: PropsWithChildren<{ width?: number; height: number; paddingHorizontal?: number }>) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const liquidGlass = useLiquidGlass();
   return (
     <GlassView
@@ -79,7 +74,7 @@ export function PreviewCircleButton({
 
 /** The thin round fill of a section count or a dot, so a row keeps its height with or without it. */
 export function UnreadDot({ shown }: { shown: boolean }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <View
       style={{

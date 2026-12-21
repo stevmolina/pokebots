@@ -12,9 +12,10 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { PreviewCircleButton, PreviewFace, PreviewGlass, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton, PreviewFace, PreviewGlass } from "../components/preview-parts";
 import { usePreviewTime } from "../components/preview-time";
 import { PREVIEW_MAIN_AGENT, PREVIEW_SECTIONS, type PreviewChat } from "../model/preview-data";
 import {
@@ -41,7 +42,7 @@ export function PreviewPeopleScreen() {
   const { t } = useText();
   const params = useLocalSearchParams<{ view?: string | string[] }>();
   const view = readView(params.view);
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const width = useColumnWidth();
   const time = usePreviewTime();
@@ -259,7 +260,7 @@ export function PreviewPeopleScreen() {
 }
 
 function HideBar() {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <View
       style={{
@@ -289,7 +290,7 @@ function HideBar() {
 }
 
 function AddRow() {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <View
       style={{
@@ -331,7 +332,7 @@ function AddRow() {
 }
 
 function PersonRow({ person }: { person: PreviewPerson }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -386,7 +387,7 @@ function PersonRow({ person }: { person: PreviewPerson }) {
 }
 
 function InviteCard() {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <View
       accessibilityRole="summary"
@@ -447,7 +448,7 @@ function InviteCard() {
 }
 
 function JoinChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"

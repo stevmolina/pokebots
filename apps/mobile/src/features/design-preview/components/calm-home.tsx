@@ -6,11 +6,11 @@ import ChevronUp from "lucide-react-native/icons/chevron-up";
 import { type ReactNode, type RefObject, useMemo, useRef, useSyncExternalStore } from "react";
 import { type FlatList, type ListViewToken, Pressable, View } from "react-native";
 import { type MobileSidebarItem, mobileSidebarItemKey } from "@/features/workspace/model/sidebar-layout";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { previewSize as size, previewType as type } from "../model/preview-tokens";
-import { usePreviewColors } from "./preview-parts";
 
 /*
  * The pieces of the real home in the calm look (Settings > Appearance > New design). The home screen
@@ -30,7 +30,7 @@ export function CalmGroupLabel({
   onToggle?: () => void;
 }) {
   const { t, format } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const Chevron = collapsed ? ChevronRight : ChevronDown;
   return (
     <View
@@ -79,7 +79,7 @@ export function CalmGroupLabel({
 /** The last line of the list: the hidden chats, as one gray link. */
 export function CalmHiddenLink({ count }: { count: number }) {
   const { t, format } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="link"
@@ -215,7 +215,7 @@ export function useCalmUnread({
 /** The header shows the nearest unread chat direction, or its usual title when all are visible. */
 export function CalmUnreadPill({ unread, children }: { unread: CalmUnread; children?: ReactNode }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const visible = useSyncExternalStore(unread.visible.subscribe, unread.visible.get);
   const below = visible ? unread.unreadIndexes.filter((index) => index > visible.last) : [];
   const above = visible ? unread.unreadIndexes.filter((index) => index < visible.first) : [];

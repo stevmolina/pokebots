@@ -10,10 +10,11 @@ import { AppLogo } from "@/features/auth/components/app-logo";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { APP_BRAND, POKEBOTS_MARK } from "@/shared/lib/app-brand";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { PreviewCaption, PreviewGap, PreviewGroup, PreviewRow } from "../components/preview-page";
-import { PreviewCircleButton, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton } from "../components/preview-parts";
 import { PREVIEW_ACCOUNT, PREVIEW_APP_VERSION, PREVIEW_SERVERS } from "../model/preview-data";
 import { setDesignPreview } from "../model/preview-switch";
 import {
@@ -34,7 +35,7 @@ const PRODUCT_NAME = APP_BRAND === "pokebots" ? "Pokebots" : "OpenBot";
 export function PreviewSettingsSheet() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const [notify, setNotify] = useState(true);
   const [autoTimeZone, setAutoTimeZone] = useState(true);
   const tap = () => undefined;

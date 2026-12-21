@@ -21,15 +21,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import {
-  PreviewCircleButton,
-  PreviewFace,
-  PreviewGlass,
-  UnreadDot,
-  usePreviewColors,
-} from "../components/preview-parts";
+import { PreviewCircleButton, PreviewFace, PreviewGlass, UnreadDot } from "../components/preview-parts";
 import { usePreviewTime } from "../components/preview-time";
 import {
   PREVIEW_ACCOUNT,
@@ -48,7 +43,7 @@ const LOOSE = "loose";
 export function PreviewChatListScreen() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const width = useColumnWidth();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -273,7 +268,7 @@ export function PreviewChatListScreen() {
 }
 
 function Hero({ onPress }: { onPress: () => void }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -302,7 +297,7 @@ function SectionLabel({
   open: boolean;
   onPress: () => void;
 }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <Pressable
@@ -335,7 +330,7 @@ function ChatRow({
   onUnreadLayout: (key: string, top: number | null) => void;
 }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const time = usePreviewTime();
   const width = useColumnWidth();
   const key = chat.agent.id;

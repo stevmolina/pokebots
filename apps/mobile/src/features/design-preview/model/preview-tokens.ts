@@ -1,100 +1,12 @@
 import type { TextStyle } from "react-native";
 
 /*
- * The one style file of the calm design preview (Grok Bot-style chat list and chat). Every preview
- * screen reads its colors, sizes and spacing from here, so a change of the look is a change of this
- * file. The values are points, measured on an iPhone 14 (390 x 844 pt) from the reference screens:
- * see `.openbot-build/grokbot-study/map.md` in the main checkout (not in git: it holds private chats).
- *
- * The preview is a mockup behind a switch. When Steven approves the look, these values move into
- * `packages/brand/src/tokens-native.css` and the real screens.
+ * The sizes and type of the calm look (Grok Bot-style chat list and chat). The preview screens and the
+ * real screens read their sizes and spacing from here. The colors come from the tokens in
+ * `packages/brand/src/tokens-native.css`, through `useCalmColors` in `@/shared/lib/calm-colors`.
+ * The values are points, measured on an iPhone 14 (390 x 844 pt) from the reference screens: see
+ * `.openbot-build/grokbot-study/map.md` in the main checkout (not in git: it holds private chats).
  */
-
-/** Light colors. One flat background, one blue for unread, gray text in three steps. */
-const LIGHT = {
-  /** The list and the chat use the same flat background. */
-  background: "#fcfcfc",
-  title: "#000000",
-  /** Chat preview line under a row title. */
-  preview: "#78787a",
-  /** Row time and centered chat time stamps. */
-  time: "#bebdbf",
-  /** Section labels and the last gray link of the list. */
-  section: "#7e7e80",
-  /** The count beside a section label, lighter than the label. */
-  sectionCount: "#b4b4b6",
-  /**
-   * The one accent: unread dot, unread pill, links, checks. It is the Pokebots brand blue
-   * (`POKEBOTS_HUE_COLORS[215]`), not the reference's blue: the preview keeps the reference's layout
-   * and calm, and Pokebots' own colors.
-   */
-  accent: "#2f7cf6",
-  onAccent: "#ffffff",
-  /** Agent message bubble. */
-  agentBubble: "#f1f1f2",
-  agentText: "#000000",
-  /** Gray circles inside the composer (+, mic). */
-  composerButton: "#ececee",
-  placeholder: "#8b8b8d",
-  icon: "#000000",
-  /** The solid stand-in for glass when Liquid Glass is off or Reduce Transparency is on. */
-  glassFallback: "#ffffff",
-  /** Quiet lines for tasks and routine runs in a chat. */
-  quietLine: "#8b8b8d",
-  /** Profile and its pages: a light gray page with white groups. */
-  pageBackground: "#f7f7f7",
-  groupBackground: "#ffffff",
-  groupSeparator: "#e5e5e7",
-  /** A value beside a row label, such as "Idle" or "1 active". */
-  rowValue: "#7e7e81",
-  /** Group captions and the help text under a group. */
-  groupCaption: "#a9a9ab",
-  /** The gray Edit pill and the inactive filter chips. */
-  softFill: "#e7e7e9",
-  /** The active filter chip and the Done pill. */
-  strongFill: "#060606",
-  /** The Library list sits in one gray group. */
-  libraryGroup: "#ededed",
-  /** Settings and the grid sheet: a light gray sheet with white groups. */
-  sheetBackground: "#f8f8f8",
-  /** Sign out and other destructive rows. The reference's raw P3 red #b80505 is #c90000 in sRGB. */
-  danger: "#c90000",
-};
-
-export type PreviewColors = typeof LIGHT;
-
-/** Dark colors, the same roles on the app's dark sheet palette. Not measured: the reference is light. */
-const DARK: PreviewColors = {
-  background: "#141414",
-  title: "#ffffff",
-  preview: "#96969b",
-  time: "#5e5e62",
-  section: "#8e8e93",
-  sectionCount: "#5e5e62",
-  accent: "#2f7cf6",
-  onAccent: "#ffffff",
-  agentBubble: "#262628",
-  agentText: "#ffffff",
-  composerButton: "#2c2c2e",
-  placeholder: "#8e8e93",
-  icon: "#ffffff",
-  glassFallback: "#242426",
-  quietLine: "#8e8e93",
-  pageBackground: "#000000",
-  groupBackground: "#1c1c1e",
-  groupSeparator: "#38383a",
-  rowValue: "#8e8e93",
-  groupCaption: "#6e6e73",
-  softFill: "#2c2c2e",
-  strongFill: "#ffffff",
-  libraryGroup: "#1c1c1e",
-  sheetBackground: "#141414",
-  danger: "#ff453a",
-};
-
-export function previewColors(scheme: "light" | "dark"): PreviewColors {
-  return scheme === "dark" ? DARK : LIGHT;
-}
 
 /** Sizes and positions, in points. */
 export const previewSize = {

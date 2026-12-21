@@ -1,8 +1,7 @@
 import { Stack } from "expo-router/stack";
 import { useContext, useEffect } from "react";
-import { useCSSVariable, useUniwind } from "uniwind";
+import { useCSSVariable } from "uniwind";
 import { setDesignPreview } from "@/features/design-preview/model/preview-switch";
-import { previewColors } from "@/features/design-preview/model/preview-tokens";
 import { isAndroid } from "@/shared/lib/platform";
 import { SplashContentReadyContext } from "@/shared/lib/use-splash-gate";
 
@@ -38,7 +37,7 @@ export default function DesignPreviewLayout() {
   const reportContentReady = useContext(SplashContentReadyContext);
   useEffect(() => reportContentReady(), [reportContentReady]);
   const sheetBackground = String(useCSSVariable("--openbot-bg-sheet"));
-  const preview = previewColors(useUniwind().theme === "dark" ? "dark" : "light");
+  const canvas = String(useCSSVariable("--openbot-bg-native-canvas"));
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen
@@ -57,7 +56,7 @@ export default function DesignPreviewLayout() {
         name="settings"
         options={{
           ...SHEET,
-          contentStyle: { backgroundColor: preview.sheetBackground },
+          contentStyle: { backgroundColor: sheetBackground },
           sheetGrabberVisible: false,
           sheetAllowedDetents: FULL,
         }}
@@ -66,7 +65,7 @@ export default function DesignPreviewLayout() {
         name="grid"
         options={{
           ...SHEET,
-          contentStyle: { backgroundColor: preview.background },
+          contentStyle: { backgroundColor: canvas },
           sheetGrabberVisible: false,
           sheetAllowedDetents: FULL,
         }}

@@ -11,7 +11,6 @@ import { AgentMachineRow } from "@/features/agents/components/agent-list-row";
 import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
 import { ChatRow, ShowMoreSettled } from "@/features/agents/components/chat-row";
 import { CalmGroupLabel } from "@/features/design-preview/components/calm-home";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import { AllMachinesMark } from "@/features/servers/components/server-mascot";
@@ -34,6 +33,7 @@ import { SETTLED_OPEN } from "@/features/workspace/model/sidebar-layout";
 import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useMinuteClock } from "@/shared/lib/use-minute-clock";
@@ -86,7 +86,7 @@ function MachineFolderRow({
   onToggle: (path: string) => void;
 }) {
   const { t, format } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const Chevron = item.collapsed ? ChevronRight : ChevronDown;
   return (
     <Pressable
@@ -139,7 +139,7 @@ export function AllMachinesList({
   onScroll: LargeTitleScroll["onScroll"];
 }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const agents = useAllMachineAgents();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const sidebars = useMobileWorkspaceSelector((current) => current.sidebarByServer);
@@ -256,7 +256,7 @@ function MachineTile({
   active: boolean;
   onPress: () => void;
 }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -297,7 +297,7 @@ function MachineTile({
 /** The Machines grid: All machines and each server in two columns. A tile opens it on home. */
 export function MachinesGridScreen() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const agents = useMobileWorkspaceSelector((current) => current.agents);

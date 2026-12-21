@@ -39,7 +39,7 @@ import { useChatRowBackground, useChatRowSelected } from "@/features/agents/comp
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { elapsedText } from "@/features/agents/model/elapsed-text";
 import { useWaitingChannel } from "@/features/channels/components/use-waiting-channel";
-import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
+import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -51,6 +51,7 @@ import {
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -282,7 +283,7 @@ function AgentRowBody({
   const isUnpinTarget = transition?.chatId === agent.id && transition.target === "row";
   // The calm look of Settings > Appearance > New design: the row of the design preview.
   const calm = useCalmRows();
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   const avatarSize = calm ? previewSize.rowAvatar : 54;
   const bloub = (
     <BloubAvatar

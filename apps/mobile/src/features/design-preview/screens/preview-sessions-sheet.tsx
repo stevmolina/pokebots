@@ -8,9 +8,9 @@ import Search from "lucide-react-native/icons/search";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { usePreviewColors } from "../components/preview-parts";
 import { usePreviewTime } from "../components/preview-time";
 import { PREVIEW_PINNED_COUNT, PREVIEW_SESSIONS } from "../model/preview-data";
 import { previewModelMark, previewModelName, usePreviewModelChoice } from "../model/preview-model-choice";
@@ -22,7 +22,7 @@ import { previewSheet } from "../model/preview-tokens";
  */
 export function PreviewSessionsSheet() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const time = usePreviewTime();
   const close = () => {
     void haptics.selection();

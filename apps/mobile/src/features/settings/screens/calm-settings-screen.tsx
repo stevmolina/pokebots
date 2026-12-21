@@ -28,7 +28,6 @@ import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { AppLogo } from "@/features/auth/components/app-logo";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { fileLimitText, MOBILE_LARGE_FILE_BYTES } from "@/features/chat/model/large-files";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import {
@@ -53,6 +52,7 @@ import { serverStatusLabel } from "@/features/workspace/model/server-status";
 import { AndroidHeaderButton } from "@/shared/components/android-header-button";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { APP_BRAND, POKEBOTS_MARK } from "@/shared/lib/app-brand";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { refreshMobileFeatures, useMobileFeature } from "@/shared/lib/mobile-features";
 import { isAndroid } from "@/shared/lib/platform";
@@ -71,7 +71,7 @@ export function CalmSettingsScreen() {
   const { theme } = useUniwind();
   const { openDrawer } = useAppDrawer();
   const danger = String(useCSSVariable("--openbot-danger-text"));
-  const accent = usePreviewColors().accent;
+  const accent = useCalmColors().accent;
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const { selectServer } = useMobileWorkspaceActions();

@@ -18,7 +18,7 @@ import { memo, useRef, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
+import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -27,6 +27,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
@@ -85,7 +86,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   const accentForeground = String(accentForegroundColor);
   const reducedMotion = useReducedMotion();
   const calm = useCalmRows();
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   const pending = useRef(false);
   // Android: the label's own long press opens the calm menu. `shouldOpenOnLongPress` does not open it
   // there, because the label takes the long press.

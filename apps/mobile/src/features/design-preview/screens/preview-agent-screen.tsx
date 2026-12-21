@@ -12,6 +12,7 @@ import { useUniwind } from "uniwind";
 import { RoutineActiveSwitch } from "@/features/agents/components/routine-active-switch";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { MenuView } from "@/shared/components/menu-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import {
@@ -22,7 +23,7 @@ import {
   PreviewPage,
   PreviewRow,
 } from "../components/preview-page";
-import { PreviewCircleButton, PreviewFace, PreviewGlass, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton, PreviewFace, PreviewGlass } from "../components/preview-parts";
 import { previewAgent } from "../model/preview-data";
 import { previewModelMark, previewModelName, usePreviewModelChoice } from "../model/preview-model-choice";
 import { previewProfile as profile, previewSize as size, previewType as type } from "../model/preview-tokens";
@@ -34,7 +35,7 @@ import { previewProfile as profile, previewSize as size, previewType as type } f
 export function PreviewAgentScreen() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const { theme } = useUniwind();
   const { agentId, sheet } = useLocalSearchParams<{ agentId: string; sheet?: string }>();
   const agent = previewAgent(agentId ?? "");

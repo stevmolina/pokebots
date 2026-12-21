@@ -25,7 +25,7 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
-import { PreviewGlass, usePreviewColors } from "@/features/design-preview/components/preview-parts";
+import { PreviewGlass } from "@/features/design-preview/components/preview-parts";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import {
   SettingsContent,
@@ -37,6 +37,7 @@ import { type MobileAgent, useMobileWorkspace } from "@/features/workspace/conte
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { APP_FONT } from "@/shared/lib/app-font";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
@@ -372,7 +373,7 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
 /** The search field at the bottom of the sheet, as in the Connect apps sheet. It rides above the keyboard. */
 function ModelSearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom - 6, 12);
   return (
@@ -410,7 +411,7 @@ function ProviderChips({
   value: AgentProviderId | null;
   onChange: (provider: AgentProviderId) => void;
 }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <ScrollView
       horizontal

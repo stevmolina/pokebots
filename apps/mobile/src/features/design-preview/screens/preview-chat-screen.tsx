@@ -18,19 +18,15 @@ import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { APP_FONT } from "@/shared/lib/app-font";
+import { type CalmColors, useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { PreviewCircleButton, PreviewFace, PreviewGlass, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton, PreviewFace, PreviewGlass } from "../components/preview-parts";
 import { usePreviewTime } from "../components/preview-time";
 import { PREVIEW_MESSAGES, type PreviewAgent, type PreviewMessage, previewAgent } from "../model/preview-data";
 import { previewModelMark, previewModelName, usePreviewModelChoice } from "../model/preview-model-choice";
-import {
-  PREVIEW_USER_BUBBLE,
-  type PreviewColors,
-  previewSize as size,
-  previewType as type,
-} from "../model/preview-tokens";
+import { PREVIEW_USER_BUBBLE, previewSize as size, previewType as type } from "../model/preview-tokens";
 
 /**
  * The calm chat: three floating controls on top, plain bubbles, time stamps between groups, quiet
@@ -39,7 +35,7 @@ import {
 export function PreviewChatScreen() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const { agentId, sheet } = useLocalSearchParams<{ agentId: string; sheet?: string }>();
   const { theme } = useUniwind();
@@ -251,7 +247,7 @@ function useComposerMenu(): MenuAction[] {
   return sections.map((section) => ({ ...section, subactions: [...(section.subactions ?? [])].reverse() })).reverse();
 }
 
-function TitlePill({ agent, colors }: { agent: PreviewAgent; colors: PreviewColors }) {
+function TitlePill({ agent, colors }: { agent: PreviewAgent; colors: CalmColors }) {
   const router = useRouter();
   return (
     <Pressable
@@ -336,7 +332,7 @@ function MessageView({
 }: {
   message: PreviewMessage;
   previous: PreviewMessage | undefined;
-  colors: PreviewColors;
+  colors: CalmColors;
   userBubble: string;
   /** A touch and hold on a bubble opens the message sheet. */
   onLongPress: () => void;
@@ -436,7 +432,7 @@ function QuietLine({
   children,
 }: {
   marginTop: number;
-  colors: PreviewColors;
+  colors: CalmColors;
   icon: ReactNode;
   children: string;
 }) {

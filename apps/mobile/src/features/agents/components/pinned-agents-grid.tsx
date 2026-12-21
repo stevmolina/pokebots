@@ -27,7 +27,6 @@ import {
   useHoldMenu,
 } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -38,6 +37,7 @@ import {
 } from "@/features/workspace/components/use-agent-activity";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood } from "@/features/workspace/model/agent-activity";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -171,7 +171,7 @@ const PinnedAgentItem = memo(function PinnedAgentItem({
   /** False for the calm look's main agent when it is not pinned: a drag of it then pins it. */
   pinned?: boolean;
 }) {
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   const size = hero ? previewSize.heroAvatar : 64;
   const { t } = useText();
   const agentChatPreview = useAgentChatPreview(agent);

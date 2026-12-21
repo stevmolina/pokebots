@@ -70,7 +70,6 @@ import {
   CalmUnreadPill,
   useCalmUnread,
 } from "@/features/design-preview/components/calm-home";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { CalmRowsContext, useCalmLook, useCalmLookStore } from "@/features/design-preview/model/calm-look";
 import { previewSize } from "@/features/design-preview/model/preview-tokens";
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
@@ -126,6 +125,7 @@ import { useAppLoadingOverlay, useScreenLoadingLabel } from "@/shared/components
 import { LargeTitle, LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { useChromeGlass } from "@/shared/lib/chrome-glass";
 import { haptics } from "@/shared/lib/haptics";
 import { BAR_BUTTON_SIZE, NATIVE_BAR_HEIGHT, useBarTop } from "@/shared/lib/native-bar";
@@ -441,7 +441,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   useEffect(() => {
     void loadAllMachines();
   }, []);
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   // The calm look shows the user's photo, or initials, in the profile button.
   const { session } = useMobileSession();
   const profileName = session ? mobileUserName(session.user) : "";

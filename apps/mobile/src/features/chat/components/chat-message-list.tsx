@@ -89,7 +89,6 @@ import {
   indexChatMessages,
 } from "@/features/chat/model/chat-messages";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { CalmBubbleContext, useCalmLook } from "@/features/design-preview/model/calm-look";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
@@ -107,6 +106,7 @@ import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
@@ -1748,7 +1748,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const dark = useUniwind().theme === "dark";
   // The calm look draws the reader's bubbles in the agent's color, whatever the message color setting.
   const calmLook = useCalmLook();
-  const calmTimeColor = usePreviewColors().time;
+  const calmTimeColor = useCalmColors().time;
   const calmAgentColor = calmLook && target.kind === "agent";
   const solidBubbleColor =
     (calmAgentColor ? undefined : backdropBubbleColor) ??

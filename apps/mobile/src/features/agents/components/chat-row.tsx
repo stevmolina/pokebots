@@ -10,11 +10,12 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { elapsedText } from "@/features/agents/model/elapsed-text";
-import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
+import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { chatStatus, chatStopped } from "@/features/servers/model/agent-task-text";
 import { useSettleChat } from "@/features/workspace/components/use-settle-chat";
 import { type AgentChat, settleAction } from "@/features/workspace/model/chats";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -132,7 +133,7 @@ function ChatRowBody({
   onAccessibilityAction: () => void;
 }) {
   const { t, format } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const { agent, task, state, wait } = chat;
   const settled = state === "settled";
   const status = settled ? null : chatStatus(chat, t);
@@ -220,7 +221,7 @@ function ChatRowBody({
 /** Adds the next page of the Settled section. */
 export function ShowMoreSettled({ count, onPress }: { count: number; onPress: () => void }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"

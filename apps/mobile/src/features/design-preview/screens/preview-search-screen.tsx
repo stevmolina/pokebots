@@ -9,10 +9,11 @@ import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { APP_FONT } from "@/shared/lib/app-font";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { PreviewChips } from "../components/preview-page";
-import { PreviewCircleButton, PreviewFace, PreviewGlass, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton, PreviewFace, PreviewGlass } from "../components/preview-parts";
 import {
   PREVIEW_LOOSE_CHATS,
   PREVIEW_MAIN_AGENT,
@@ -53,7 +54,7 @@ const CHANNELS: Result[] = [
 export function PreviewSearchScreen() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const width = useColumnWidth();
   const [filter, setFilter] = useState<Filter>("all");
