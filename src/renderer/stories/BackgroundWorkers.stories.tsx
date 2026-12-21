@@ -1,3 +1,8 @@
+import {
+  AwaitingReplies,
+  type AwaitingReplyItem,
+  composerProgress,
+} from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { type BackgroundWorker, BackgroundWorkers } from "@pokebots/ui/features/conversation/BackgroundWorkers";
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -125,4 +130,60 @@ export const ManyRunning: Story = {
     ];
     return <BackgroundWorkers items={items} />;
   },
+};
+
+function ProgressExample(props: {
+  workers: number;
+  unrelated?: boolean;
+  sameAgent?: boolean;
+  states: AwaitingReplyItem["state"][];
+}) {
+  const [action, setAction] = createSignal("");
+  const workers = Array.from(
+    { length: props.workers },
+    (_, index): BackgroundWorker => ({
+      id: String(index),
+      recipientAgentId: props.unrelated ? "other" : String(props.sameAgent ? 0 : index),
+      agent: STORY_AGENTS[0],
+      title: index ? "Check links" : "Pokebots | Share report",
+      activity: "Reviewing the latest tool result…",
+      step: 2,
+      total: 4,
+      since: new Date(Date.now() - 420000).toISOString(),
+      state: props.states[index] === "replied" ? "completed" : "running",
+      onOpen: () => setAction(`Opened ${index}`),
+    }),
+  );
+  const items = props.states.map(
+    (state, index): AwaitingReplyItem => ({
+      id: String(index),
+      recipientAgentId: String(props.sameAgent ? 0 : index),
+      name: index && !props.sameAgent ? "Scout" : "Pokebot",
+      state,
+      ...(state === "replied" ? { deliveryId: String(index), preview: "Report ready" } : {}),
+    }),
+  );
+  const progress = composerProgress(workers, items);
+  return (
+    <div style={{ "max-width": "760px", margin: "24px auto" }}>
+      <BackgroundWorkers items={progress.workers} />
+      <div class="composer-stack">
+        <AwaitingReplies
+          items={progress.replies}
+          onSteer={(id) => setAction(`Steered ${id}`)}
+          onDismiss={() => setAction("Dismissed")}
+        />
+      </div>
+      <output>{action()}</output>
+    </div>
+  );
+}
+export const SingleReply: Story = { render: () => <ProgressExample workers={1} states={["working"]} /> };
+export const MultipleReplies: Story = { render: () => <ProgressExample workers={2} states={["working", "working"]} /> };
+export const PartialReplies: Story = { render: () => <ProgressExample workers={2} states={["replied", "working"]} /> };
+export const CompleteReplies: Story = { render: () => <ProgressExample workers={2} states={["replied", "replied"]} /> };
+export const StandaloneReply: Story = { render: () => <ProgressExample workers={0} states={["working"]} /> };
+export const UnrelatedReply: Story = { render: () => <ProgressExample workers={1} unrelated states={["working"]} /> };
+export const SameAgent: Story = {
+  render: () => <ProgressExample workers={2} sameAgent states={["replied", "working"]} />,
 };

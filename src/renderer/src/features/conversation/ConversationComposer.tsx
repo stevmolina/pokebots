@@ -20,7 +20,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { spentUsageWindow } from "@pokebots/team-client/plan-limits";
 import { Button, CopyButton, Input, toast } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
-import { AwaitingReplies } from "@pokebots/ui/features/conversation/AwaitingReplies";
+import { AwaitingReplies, composerProgress } from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { BackgroundWorkers } from "@pokebots/ui/features/conversation/BackgroundWorkers";
 import { ComposerAddMenu, ComposerArtifactChip } from "@pokebots/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@pokebots/ui/features/conversation/ComposerAttachmentRow";
@@ -222,11 +222,6 @@ export function ConversationComposer() {
     const fix = controller.feedbackFixes()[composerDraftKey(target)];
     return fix && currentDraft().text.trim() ? { target, fix } : undefined;
   };
-  const awaitingCardItems = () =>
-    awaitingReplies().filter(
-      (item) => !((item.state === "working" || item.state === "asked") && !item.wait && item.agent),
-    );
-  const awaitingVisible = () => awaitingCardItems().length > 0;
   // A slot that closes keeps the last rows in place, so the whole panel goes down behind the input in
   // one move, the way it came up. In a slot that stays open, a row that goes leaves on its own.
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
@@ -502,15 +497,18 @@ export function ConversationComposer() {
       onSend={submitComposer}
     />
   );
-  const backgroundWorkers = createMemo(() =>
-    backgroundWorkerItems({
-      agent: props.agent,
-      messages: props.messages,
-      tasks: channel ? [] : (props.lineage?.workersOf(null) ?? []),
-      ended: channel ? undefined : props.lineage?.of(null).previous,
-      onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: props.lineage?.open,
-    }),
+  const progress = createMemo(() =>
+    composerProgress(
+      backgroundWorkerItems({
+        agent: props.agent,
+        messages: props.messages,
+        tasks: channel ? [] : (props.lineage?.workersOf(null) ?? []),
+        ended: channel ? undefined : props.lineage?.of(null).previous,
+        onOpenSubagent: toggleSubagentPanel,
+        onOpenTask: props.lineage?.open,
+      }),
+      awaitingReplies(),
+    ),
   );
   return (
     <Show
@@ -550,10 +548,10 @@ export function ConversationComposer() {
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
         {channel ? <channel.AboveComposer /> : null}
         {surface.speakingBar()}
-        <BackgroundWorkers items={backgroundWorkers()} />
+        <BackgroundWorkers items={progress().workers} />
         {/* One card for everything above the input: see composer-stack.css. */}
         <div class="composer-stack">
-          <ComposerStackCard when={awaitingVisible() && awaitingCardItems()}>
+          <ComposerStackCard when={progress().replies.length > 0 && progress().replies}>
             {(items) => (
               <AwaitingReplies
                 items={items()}
