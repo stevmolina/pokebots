@@ -1,5 +1,5 @@
 /* The one Updates row above the profile, and its list (`SidebarUpdates.tsx`). The row is the plain
- * word "Updates" and a blue dot, as a row of the list. The list uses the menu surface: no header, one
+ * word "Updates" and an unread dot, as a row of the list. The list uses the menu surface: no header, one
  * row per app or server that needs attention, and one muted line for the servers that are up to date. */
 .sidebar-updates {
   margin: var(--openbot-space-2) var(--openbot-space-3) 0;

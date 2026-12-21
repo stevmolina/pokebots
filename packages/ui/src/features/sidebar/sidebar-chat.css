@@ -133,7 +133,7 @@
 }
 
 /* A group heading is the shared small uppercase label (`.ui-group-label`) with the count beside the
- * name. No icon shows by default: a blue dot marks unread chats in a closed group, and the chevron
+ * name. No icon shows by default: an unread dot marks unread chats in a closed group, and the chevron
  * shows only on hover and keyboard focus. */
 .sidebar-chat .sidebar-dock-head.ui-button {
   display: flex;
@@ -242,7 +242,7 @@
   pointer-events: none;
 }
 
-/* "More unreads": a plain pill on the sidebar color, muted text and a blue dot. No fill of the accent,
+/* "More unreads": a plain pill on the sidebar color, muted text and an unread dot. No fill of the accent,
  * no shadow. A thin edge keeps it apart from the rows under it. */
 .sidebar-chat .sidebar-unread-jump.ui-button {
   display: flex;
@@ -343,7 +343,7 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat: a very light tint, not a gray card. */
+/* The open chat: a very light tint, not a filled card. */
 .sidebar-chat .sidebar-chat-active.ui-button,
 .sidebar-chat .sidebar-chat-active.ui-button:hover {
   --agent-avatar-outline: var(--sidebar-chat-selected);
@@ -1772,7 +1772,7 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat: a very light tint and a semibold title, not a gray card. */
+/* The open chat: a very light tint and a semibold title, not a filled card. */
 .sidebar-chat .sidebar-work-card[data-current] > .sidebar-work-open.ui-button {
   --agent-avatar-outline: var(--sidebar-chat-selected);
 
