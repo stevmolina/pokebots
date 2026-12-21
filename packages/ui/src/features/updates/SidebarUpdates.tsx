@@ -1,5 +1,5 @@
 import type { AppTextKey } from "@pokebots/i18n";
-import { Button, Check, ChevronDown, ChevronUp, Monitor, Popover, RefreshCw, Server, Spinner, X } from "@pokebots/ui";
+import { Button, Popover, Spinner } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 
@@ -74,7 +74,7 @@ function pending(item: SidebarUpdateItem): boolean {
   return item.state !== "current";
 }
 
-function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
+function UpdateRow(props: { item: SidebarUpdateItem }) {
   const { t } = useText();
   const [acting, setActing] = createSignal(false);
   const status = () => {
@@ -97,12 +97,7 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
   }
 
   return (
-    <li class="sidebar-updates-row" data-state={props.item.state} data-kind={props.kind}>
-      <span class="sidebar-updates-row-icon" aria-hidden="true">
-        <Show when={props.kind === "app"} fallback={<Server />}>
-          <Monitor />
-        </Show>
-      </span>
+    <li class="sidebar-updates-row" data-state={props.item.state}>
       <span class="sidebar-updates-row-copy">
         <span class="sidebar-updates-row-name" dir="auto">
           {props.item.name}
@@ -116,14 +111,7 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
         <Show
           when={!busy() && actionKey() && props.item.onAction ? actionKey() : undefined}
           fallback={
-            <Show
-              when={busy()}
-              fallback={
-                <Show when={props.item.state === "current"}>
-                  <Check class="sidebar-updates-row-check" aria-hidden="true" />
-                </Show>
-              }
-            >
+            <Show when={busy()}>
               <Spinner size="sm" aria-hidden="true" />
             </Show>
           }
@@ -132,9 +120,8 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
             <Button
               type="button"
               size="xs"
-              variant={props.item.state === "ready" ? "default" : "secondary"}
+              variant="secondary"
               class="sidebar-updates-action"
-              data-primary={props.item.state === "ready" ? "" : undefined}
               aria-label={t("sidebar.updates.actionLabel", { action: t(key()), name: props.item.name })}
               onClick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => void act(event.currentTarget)}
             >
@@ -148,15 +135,17 @@ function UpdateRow(props: { item: SidebarUpdateItem; kind: "app" | "server" }) {
 }
 
 /**
- * The one Updates row above the profile in the sidebar. It shows how many updates ask for attention
- * and opens a short list: this app first, then each server that the user can see. It hides when
- * everything is up to date.
+ * The one Updates row above the profile in the sidebar: the plain word "Updates" and a blue dot. It
+ * opens a short list on the menu surface: this app first, then each server that needs attention, and
+ * one muted line for the servers that are up to date. It hides when everything is up to date.
  */
 export function SidebarUpdates(props: { app: SidebarUpdateItem | null; servers: readonly SidebarUpdateItem[] }) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
   const count = createMemo(() => (props.app && pending(props.app) ? 1 : 0) + props.servers.filter(pending).length);
+  const pendingServers = createMemo(() => props.servers.filter(pending));
+  const currentServers = createMemo(() => props.servers.length - pendingServers().length);
 
   return (
     <Show when={count() > 0}>
@@ -177,40 +166,28 @@ export function SidebarUpdates(props: { app: SidebarUpdateItem | null; servers: 
             class="sidebar-updates-trigger no-drag"
             aria-label={t("sidebar.updates.open", { count: count() })}
           >
-            <RefreshCw class="sidebar-updates-trigger-icon" aria-hidden="true" />
             <span class="sidebar-updates-trigger-label">{t("sidebar.updates.title")}</span>
-            <span class="sidebar-updates-badge" aria-hidden="true">
-              {count()}
-            </span>
-            <Show when={open()} fallback={<ChevronDown class="sidebar-updates-chevron" aria-hidden="true" />}>
-              <ChevronUp class="sidebar-updates-chevron" aria-hidden="true" />
-            </Show>
+            <span class="sidebar-updates-dot" aria-hidden="true" />
           </Popover.Trigger>
           <Popover.Portal>
             <Popover.Content class="sidebar-updates-panel" aria-label={t("sidebar.updates.title")}>
-              <div class="sidebar-updates-head">
-                <Popover.Title class="sidebar-updates-title">{t("sidebar.updates.title")}</Popover.Title>
-                <Popover.CloseButton class="sidebar-updates-close" aria-label={t("sidebar.updates.close")}>
-                  <X aria-hidden="true" />
-                </Popover.CloseButton>
-              </div>
               <Show when={props.app}>
                 {(app) => (
                   <ul class="sidebar-updates-list">
-                    <UpdateRow item={app()} kind="app" />
+                    <UpdateRow item={app()} />
                   </ul>
                 )}
               </Show>
               <Show when={props.servers.length > 0}>
-                <Show when={props.app}>
-                  <hr class="sidebar-updates-divider" />
-                </Show>
-                <p class="sidebar-updates-group">{t("sidebar.updates.servers")}</p>
+                <p class="sidebar-updates-group ui-group-label">{t("sidebar.updates.servers")}</p>
                 <ul class="sidebar-updates-list">
-                  <For each={props.servers} keyed={(server) => server.id}>
-                    {(server) => <UpdateRow item={server()} kind="server" />}
+                  <For each={pendingServers()} keyed={(server) => server.id}>
+                    {(server) => <UpdateRow item={server()} />}
                   </For>
                 </ul>
+                <Show when={currentServers() > 0}>
+                  <p class="sidebar-updates-current">{t("sidebar.updates.upToDate", { count: currentServers() })}</p>
+                </Show>
               </Show>
             </Popover.Content>
           </Popover.Portal>

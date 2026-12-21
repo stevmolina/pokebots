@@ -1,6 +1,6 @@
 /**
  * The two chat sections of the open list. Working, on top, holds the chats that need the member, work,
- * or have output that the member did not read, as cards with the newest change first. Settled, at the
+ * or have output that the member did not read, as plain rows with the newest change first. Settled, at the
  * bottom and closed by default, holds the settled chats, 25 at a time. A chat that is neither shows only
  * under its bot. The shared rule (`chatState`) decides; nothing here computes a state.
  *
@@ -520,12 +520,12 @@ export function SidebarWorkingSection(sectionProps: { sections: SidebarChatSecti
         class="sidebar-work-section"
         aria-label={t("sidebar.working.label", { count: sections().working().length })}
       >
-        <header class="sidebar-work-head">
-          <h2 class="sidebar-work-heading">{t("sidebar.lanes.working")}</h2>
-          <span class="sidebar-work-count" aria-hidden="true">
+        <h2 class="sidebar-work-head ui-group-label">
+          <span>{t("sidebar.lanes.working")}</span>
+          <span class="ui-group-label-count" aria-hidden="true">
             {format.number(sections().working().length)}
           </span>
-        </header>
+        </h2>
         <div class="sidebar-work-cards">
           <For each={sections().working()} keyed={(row) => row.key}>
             {(row) => (
@@ -544,9 +544,9 @@ export function SidebarWorkingSection(sectionProps: { sections: SidebarChatSecti
   );
 }
 
-/** Settled: closed by default, with a count, 25 more at a time. It hides while no chat is settled. */
+/** Settled: a plain label at the end, closed by default, 25 more at a time. It hides while no chat is settled. */
 export function SidebarSettledSection(sectionProps: { sections: SidebarChatSectionsModel }) {
-  const { t, format } = useText();
+  const { t } = useText();
   const sections = () => sectionProps.sections;
   const shown = () => sections().settled().length;
   return (
@@ -560,12 +560,11 @@ export function SidebarSettledSection(sectionProps: { sections: SidebarChatSecti
           aria-controls="sidebar-settled-body"
           onClick={() => sections().toggleSettled()}
         >
+          <span class="sidebar-settled-name ui-group-label">{t("sidebar.dock.settled")}</span>
           <ChevronRight
             class={`sidebar-dock-chevron${sections().settledOpen() ? " sidebar-dock-chevron-open" : ""}`}
             aria-hidden="true"
           />
-          <span class="sidebar-settled-name">{t("sidebar.dock.settled")}</span>
-          <span class="sidebar-work-count">{format.number(sections().settledCount())}</span>
         </Button>
         <Show when={sections().settledOpen()}>
           <div id="sidebar-settled-body" class="sidebar-settled-body">

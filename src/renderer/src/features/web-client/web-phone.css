@@ -493,46 +493,15 @@
     padding-bottom: var(--web-phone-tab-bar-space);
   }
 
-  /* Collapsible folders as quiet muted rows: "Name 9 ›", and "Name ⌄" while open. */
+  /* Folders: the shared small uppercase label, in line with the row text. */
   .web-app-frame > .sidebar-chat .sidebar-dock-head.ui-button {
     display: flex;
     width: auto;
     min-height: var(--openbot-control-xl);
     align-items: center;
     justify-content: flex-start;
-    gap: var(--openbot-space-1-5);
-    padding: var(--openbot-space-2) var(--web-phone-row-inset);
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-lg);
-    font-weight: var(--openbot-weight-regular);
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-name {
-    min-width: 0;
-    flex: 0 1 auto;
-    overflow: hidden;
-    color: var(--openbot-text-secondary);
-    font-size: var(--openbot-text-lg);
-    font-weight: var(--openbot-weight-regular);
-    letter-spacing: var(--openbot-tracking-normal);
-    text-align: start;
-    text-overflow: ellipsis;
-    text-transform: none;
-    white-space: nowrap;
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-count {
-    flex: none;
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-md);
-    font-weight: var(--openbot-weight-regular);
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-chevron {
-    width: var(--openbot-icon-md);
-    height: var(--openbot-icon-md);
-    flex: none;
-    color: var(--openbot-text-muted);
+    gap: var(--openbot-space-2);
+    padding: var(--openbot-space-3) var(--web-phone-row-inset) var(--openbot-space-1);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-dock-group + .sidebar-dock-group {

@@ -6,14 +6,15 @@
  * not reorder when an agent starts or finishes work. People, the hidden agents and the deleted channels
  * follow the chats of "No folder".
  *
- * Each folder opens and closes by itself. The open folders are saved with the collapsed sections
- * (`dockOpenGroups` in the scope), so they stay open after a restart. A folder group keeps the menu,
- * the drag and the drop of its section. A floating "unread" button under the list shows how many
- * unread chats are out of view, below the list or in a closed group, and goes to the next one.
+ * Each folder heading is a plain group label, and the bots of the folder show under it. Every folder is
+ * open by default. A click on the label closes or opens the folder, and the closed folders are saved
+ * with the collapsed sections (`dock:closed:<id>`), so they stay closed after a restart. A folder group
+ * keeps the menu, the drag and the drop of its section. A floating "unread" button under the list shows
+ * how many unread chats are out of view, below the list or in a closed group, and goes to the next one.
  */
 
 import { SIDEBAR_PEOPLE_SECTION_ID, SIDEBAR_UNASSIGNED_SECTION_ID } from "@pokebots/contracts/ipc";
-import { ArrowDown, Button } from "@pokebots/ui";
+import { Button } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
@@ -258,15 +259,8 @@ export interface SidebarDockOpenState {
 
 /** The groups on screen and their open state. The list and its unread button share it. */
 export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): SidebarDockOpenState {
-  const {
-    customSectionById,
-    dockOpenGroups,
-    orderedPeople,
-    props,
-    sectionParent,
-    setDockOpenGroups,
-    userHiddenAgentList,
-  } = useSidebarScope();
+  const { customSectionById, dockGroupIsOpen, orderedPeople, props, sectionParent, toggleDockGroup, userHiddenAgentList } =
+    useSidebarScope();
   const folderIds = createMemo(() =>
     props.layout.order.filter((sectionId) => customSectionById().has(sectionId) && sectionParent(sectionId) === null),
   );
@@ -283,23 +277,7 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
   const people = () => props.showPeople !== false && orderedPeople().length > 0;
   const unassignedShown = () =>
     unassigned().length > 0 || people() || userHiddenAgentList().length > 0 || props.showingArchivedChannels === true;
-  /** The groups on screen, in their order. */
-  const shownIds = createMemo(() => [...folderIds(), ...(unassignedShown() ? [SIDEBAR_UNASSIGNED_SECTION_ID] : [])]);
-  /**
-   * The open groups on screen. When the user left groups open but none of them is on screen, such as a
-   * folder that is gone, the list opens "No folder", or else its first group.
-   */
-  const openIds = createMemo<readonly string[]>(() => {
-    const saved = dockOpenGroups();
-    const shown = saved.filter((id) => shownIds().includes(id));
-    if (saved.length === 0 || shown.length > 0) return shown;
-    const fallback = shownIds().includes(SIDEBAR_UNASSIGNED_SECTION_ID) ? SIDEBAR_UNASSIGNED_SECTION_ID : shownIds()[0];
-    return fallback === undefined ? [] : [fallback];
-  });
-  const isOpen = (groupId: string) => openIds().includes(groupId);
-  const toggle = (groupId: string) =>
-    setDockOpenGroups(isOpen(groupId) ? openIds().filter((id) => id !== groupId) : [...openIds(), groupId]);
-  return { folderIds, unassigned, unassignedShown, isOpen, toggle };
+  return { folderIds, unassigned, unassignedShown, isOpen: dockGroupIsOpen, toggle: toggleDockGroup };
 }
 
 /** The folders of the list, under the Working section. They scroll with the rows. It hides while it has no group. */
@@ -396,7 +374,7 @@ function closedGroupsOf(row: HTMLElement): string[] {
 }
 
 /**
- * The floating "More unreads" pill under the list, with the count for a screen reader. It counts the unread chats of the groups that are
+ * The floating "More unreads" pill under the list: muted text and a blue dot, with the count for a screen reader. It counts the unread chats of the groups that are
  * out of view, and a click opens the group of the next one and scrolls to it. It hides while every
  * unread chat is in view.
  */
@@ -480,7 +458,7 @@ export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefin
     <Show when={count() > 0}>
       <div class="sidebar-unread-jump-wrap">
         <Button type="button" class="sidebar-unread-jump" onClick={jump}>
-          <ArrowDown aria-hidden="true" />
+          <span class="sidebar-unread-jump-dot" aria-hidden="true" />
           <span>{t("sidebar.unread.more")}</span>
           <span class="sr-only">{t("sidebar.folder.unread", { count: count() })}</span>
         </Button>

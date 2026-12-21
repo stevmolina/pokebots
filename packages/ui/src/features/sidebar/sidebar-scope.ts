@@ -12,12 +12,7 @@ import { createContext, createEffect, createMemo, createSignal, onCleanup, useCo
 import { createScrollFades } from "../../components/createScrollFades";
 import { createSidebarDragEngine } from "./createSidebarDragEngine";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
-import {
-  SIDEBAR_DOCK_NONE_ID,
-  SIDEBAR_DOCK_OPEN_PREFIX,
-  type SidebarProps,
-  sidebarChatOrderSortsSections,
-} from "./sidebar-types";
+import { SIDEBAR_DOCK_CLOSED_PREFIX, type SidebarProps, sidebarChatOrderSortsSections } from "./sidebar-types";
 import { createSidebarAnnouncementStore } from "./stores/announcement-store";
 import { createSidebarDataStore } from "./stores/data-store";
 import { createSidebarDragStateStore } from "./stores/drag-state-store";
@@ -120,39 +115,25 @@ export function createSidebarScope(props: SidebarProps) {
     dockActive() &&
     (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ||
       (customSectionById().has(sectionId) && sectionParent(sectionId) === null));
-  /** A marker of an older version for its "Working" group, which says nothing about the folders. */
-  const oldWorkingMarker = `${SIDEBAR_DOCK_OPEN_PREFIX}dock:working`;
-  const dockMarker = (sectionId: string) =>
-    sectionId === SIDEBAR_DOCK_NONE_ID || sectionId.startsWith(SIDEBAR_DOCK_OPEN_PREFIX);
-  /** The open groups of the dock, empty when the user closed all of them. All of them by default. */
-  const dockOpenGroups = createMemo<readonly string[]>(() => {
-    const markers = props.collapsedSectionIds.filter((id) => dockMarker(id) && id !== oldWorkingMarker);
-    if (markers.length === 0)
-      return [...[...customSectionById().keys()].filter(dockHolds), SIDEBAR_UNASSIGNED_SECTION_ID];
-    return markers
-      .filter((marker) => marker !== SIDEBAR_DOCK_NONE_ID)
-      .map((marker) => marker.slice(SIDEBAR_DOCK_OPEN_PREFIX.length));
-  });
-  /** Saves the open groups as the dock markers. Each toggle reads the saved set again, so the calls compose. */
-  function setDockOpenGroups(groupIds: readonly string[]): void {
-    const wanted = new Set(
-      groupIds.length === 0 ? [SIDEBAR_DOCK_NONE_ID] : groupIds.map((id) => `${SIDEBAR_DOCK_OPEN_PREFIX}${id}`),
-    );
-    const saved = new Set(props.collapsedSectionIds.filter(dockMarker));
-    for (const marker of saved) if (!wanted.has(marker)) props.onToggleSection(marker);
-    for (const marker of wanted) if (!saved.has(marker)) props.onToggleSection(marker);
-  }
+  /** The closed groups of the dock. A group that is not in it is open. */
+  const dockClosedGroups = createMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        props.collapsedSectionIds
+          .filter((id) => id.startsWith(SIDEBAR_DOCK_CLOSED_PREFIX))
+          .map((id) => id.slice(SIDEBAR_DOCK_CLOSED_PREFIX.length)),
+      ),
+  );
+  const dockGroupIsOpen = (sectionId: string) => !dockClosedGroups().has(sectionId);
+  /** Opens or closes one dock group. The other groups keep their state. */
+  const toggleDockGroup = (sectionId: string) => props.onToggleSection(`${SIDEBAR_DOCK_CLOSED_PREFIX}${sectionId}`);
   /** Opens or closes a section. A dock group opens and closes without a change to the other groups. */
   const toggleSection = (sectionId: string) => {
-    if (!dockHolds(sectionId)) {
-      props.onToggleSection(sectionId);
-      return;
-    }
-    const open = dockOpenGroups();
-    setDockOpenGroups(open.includes(sectionId) ? open.filter((id) => id !== sectionId) : [...open, sectionId]);
+    if (dockHolds(sectionId)) toggleDockGroup(sectionId);
+    else props.onToggleSection(sectionId);
   };
   const sectionIsCollapsed = (sectionId: string) =>
-    dockHolds(sectionId) ? !dockOpenGroups().includes(sectionId) : layoutSectionIsCollapsed(sectionId);
+    dockHolds(sectionId) ? !dockGroupIsOpen(sectionId) : layoutSectionIsCollapsed(sectionId);
 
   /** A clock for the times of the list and for a settle that newer activity ends: it ticks once a minute. */
   const [clock, setClock] = createSignal(Date.now());
@@ -310,7 +291,7 @@ export function createSidebarScope(props: SidebarProps) {
     draggedChatId: dragState.draggedChatId,
     draggedPinnedKey: dragState.draggedPinnedKey,
     draggingKind: dragState.draggingKind,
-    dockOpenGroups,
+    dockGroupIsOpen,
     dropSidebarNativeDrag,
     duplicateSection,
     emptyPinnedDropVisible: dragState.emptyPinnedDropVisible,
@@ -352,7 +333,7 @@ export function createSidebarScope(props: SidebarProps) {
     sectionSiblingIndex,
     sectionUnreadCount,
     setAgentListElement,
-    setDockOpenGroups,
+    toggleDockGroup,
     setDragListElement,
     setListFilter,
     setSectionNameInput,

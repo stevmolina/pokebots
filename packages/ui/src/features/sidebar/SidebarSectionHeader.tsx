@@ -8,8 +8,8 @@
  * a folder or the unassigned section is closed, its header shows how many chats it hides and how
  * many messages in them are unread, so a chat that arrives in it does not go unseen (#7982).
  *
- * In the chat sidebar, a folder header has the look of the other list groups (`dock`): a quiet name,
- * then the count while it is closed and a small chevron. Its menu and its drag stay the same.
+ * In the chat sidebar, a folder header has the look of the other list groups (`dock`): the shared
+ * small uppercase label with the count beside the name. Its menu and its drag stay the same.
  */
 
 import { SIDEBAR_FOLDER_LEVELS } from "@pokebots/contracts/ipc";

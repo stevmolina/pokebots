@@ -49,6 +49,9 @@ export function useSidebarMachineMarks() {
     }
     return shared;
   });
+  const foldersSpanMachines = createMemo(
+    () => new Set(props.allMachines?.sectionServers.values() ?? []).size > 1,
+  );
   return {
     /** A bot row marks its machine only when another machine in view has the same name. */
     agent: (agentId: string): Machine | undefined => {
@@ -57,8 +60,9 @@ export function useSidebarMachineMarks() {
       const machine = serverId === undefined ? undefined : machineById().get(serverId);
       return machine && sharedNames().has(machine.name) ? machine : undefined;
     },
+    /** A folder names its machine only when the folders on screen come from more than one machine. */
     section: (sectionId: string): Machine | undefined => {
-      if (!marksShown()) return undefined;
+      if (!marksShown() || !foldersSpanMachines()) return undefined;
       const serverId = props.allMachines?.sectionServers.get(sectionId);
       return serverId === undefined ? undefined : machineById().get(serverId);
     },
