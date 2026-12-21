@@ -260,8 +260,12 @@ export interface SidebarDockOpenState {
 /** The groups on screen and their open state. The list and its unread button share it. */
 export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): SidebarDockOpenState {
   const {
+    assignedSectionId,
     customSectionById,
     dockGroupIsOpen,
+    draggedChatId,
+    draggedPinnedKey,
+    layoutDraggable,
     orderedPeople,
     props,
     sectionParent,
@@ -282,8 +286,18 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
     ];
   });
   const people = () => props.showPeople !== false && orderedPeople().length > 0;
+  const unassignedDropTarget = () => {
+    if (!layoutDraggable() || folderIds().length === 0) return false;
+    const chatId = draggedChatId();
+    if (chatId !== null) return assignedSectionId(chatId) !== SIDEBAR_UNASSIGNED_SECTION_ID;
+    return draggedPinnedKey() !== null;
+  };
   const unassignedShown = () =>
-    unassigned().length > 0 || people() || userHiddenAgentList().length > 0 || props.showingArchivedChannels === true;
+    unassigned().length > 0 ||
+    people() ||
+    userHiddenAgentList().length > 0 ||
+    props.showingArchivedChannels === true ||
+    unassignedDropTarget();
   return { folderIds, unassigned, unassignedShown, isOpen: dockGroupIsOpen, toggle: toggleDockGroup };
 }
 

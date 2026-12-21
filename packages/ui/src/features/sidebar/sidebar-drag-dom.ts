@@ -177,9 +177,11 @@ export function createSidebarChatDragCard(source: HTMLElement): HTMLElement {
   const card = document.createElement("div");
   card.className = "agent-row sidebar-pinned-row sidebar-agent-drag-card";
 
-  const sourceAvatar = source.querySelector(".agent-row-avatar")?.cloneNode(true);
+  const sourceAvatar = source.querySelector(".agent-row-avatar, .sidebar-chat-avatar")?.cloneNode(true);
   if (sourceAvatar instanceof HTMLElement) {
-    sourceAvatar.classList.add("sidebar-pinned-avatar");
+    sourceAvatar.classList.remove("sidebar-chat-avatar");
+    sourceAvatar.classList.add("agent-row-avatar", "sidebar-pinned-avatar");
+    sourceAvatar.querySelector(".sidebar-chat-presence")?.remove();
     card.append(sourceAvatar);
   }
 
@@ -189,7 +191,7 @@ export function createSidebarChatDragCard(source: HTMLElement): HTMLElement {
   name.className = "sidebar-pinned-name";
   name.textContent =
     source
-      .querySelector(".sidebar-pinned-name, .agent-row-title strong, .agent-row-heading > strong")
+      .querySelector(".sidebar-pinned-name, .sidebar-chat-name, .agent-row-title strong, .agent-row-heading > strong")
       ?.textContent?.trim() ?? "Chat";
   copy.append(name);
 

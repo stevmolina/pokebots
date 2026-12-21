@@ -78,6 +78,8 @@ export interface ChatDragScreen {
   collapsedSectionIds: ReadonlySet<string> | undefined;
   /** False when the host keeps no layout: then a drag in the list only unpins. */
   sections: boolean;
+  /** False when the list sorts each section itself, so drags move between sections without reordering rows. */
+  reorderInSection?: boolean;
   /** True when one more chat can be pinned. */
   canPin: boolean;
   /** The heights at the top and bottom of the list that the bars cover. */
@@ -175,7 +177,7 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
   const update = useCallback(() => {
     const current = session.current;
     if (!current) return;
-    const { items, pins, collapsedSectionIds, sections, canPin } = screenRef.current;
+    const { items, pins, collapsedSectionIds, sections, reorderInSection = true, canPin } = screenRef.current;
     const list: ListFrame[] = [];
     let sectionId: string | null = null;
     for (const item of items) {
@@ -205,10 +207,12 @@ export function ChatDragProvider({ screen, children }: PropsWithChildren<{ scree
       current.source,
       current.x,
       current.y,
-      { canPin, sections },
+      { canPin, sections, reorderInSection },
     );
     const change = found
-      ? chatDropChange(current.source, found.target, screenRef.current.readPins(), screenRef.current.layout())
+      ? chatDropChange(current.source, found.target, screenRef.current.readPins(), screenRef.current.layout(), {
+          reorderInSection,
+        })
       : {};
     const useful = found !== null && (change.pins !== undefined || change.move !== undefined);
     const target = useful ? found.target : null;
