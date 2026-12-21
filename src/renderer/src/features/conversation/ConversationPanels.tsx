@@ -947,11 +947,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <Loading>
             <AgentSettingsPanel
-              sessions={
-                props.threads
-                  ? { ...props.threads.header, onMoveToSide: moveThreadToPanel }
-                  : undefined
-              }
+              sessions={props.threads ? { ...props.threads.header, onMoveToSide: moveThreadToPanel } : undefined}
               lineage={lineage()}
               modelPicker={agentModelPicker()}
               modelNote={props.threads?.runtime ? t("conversation.threads.runtimeNote") : undefined}

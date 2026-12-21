@@ -318,7 +318,9 @@ function LoadMore(props: { onMore: () => void }) {
       observer.disconnect();
     };
   });
-  return <div ref={(element: HTMLDivElement) => (marker = element)} class="agent-sessions-load-more" aria-hidden="true" />;
+  return (
+    <div ref={(element: HTMLDivElement) => (marker = element)} class="agent-sessions-load-more" aria-hidden="true" />
+  );
 }
 
 /**

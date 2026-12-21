@@ -139,7 +139,9 @@ export function createChatVisits(
     },
     {
       equals: (left, right) =>
-        left?.scope === right?.scope && left?.open?.key === right?.open?.key && left?.open?.state === right?.open?.state,
+        left?.scope === right?.scope &&
+        left?.open?.key === right?.open?.key &&
+        left?.open?.state === right?.open?.state,
     },
   );
   let previous: string | undefined;
