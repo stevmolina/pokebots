@@ -53,7 +53,7 @@
   height: var(--openbot-icon-sm);
 }
 
-/* A tab is a pill tab, as the shared tabs: muted text, and a light gray pill on the selected tab. */
+/* A tab is a pill tab, as the shared tabs: muted text, and a light pill on the selected tab. */
 .side-panel-tab {
   position: relative;
   display: flex;

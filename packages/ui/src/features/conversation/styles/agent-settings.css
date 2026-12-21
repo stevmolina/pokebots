@@ -1653,7 +1653,7 @@
   padding: var(--openbot-space-3) var(--openbot-space-3) 0;
 }
 
-/* The same round close button as a dialog (`ui-dialog-close`): 32 px, a gray fill and no border. */
+/* The same round close button as a dialog (`ui-dialog-close`): 32 px, a hover fill and no border. */
 .agent-settings-focus-close.ui-button {
   width: var(--openbot-control-md);
   height: var(--openbot-control-md);

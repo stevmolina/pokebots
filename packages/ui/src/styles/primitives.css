@@ -177,7 +177,7 @@
   color: var(--openbot-text-on-light);
 }
 
-/* The quiet button: a light gray fill and no border. */
+/* The quiet button: a light fill and no border. */
 :where(.ui-button-variant-outline) {
   background: var(--openbot-hover);
   color: var(--openbot-text-secondary);
@@ -582,7 +582,7 @@
   stroke-width: 2.5;
 }
 
-/* A field is a light gray fill with no border. The border stays transparent so the size does not
+/* A field is a light fill with no border. The border stays transparent so the size does not
    change, and focus shows a quiet ring. */
 :where(.ui-input, .ui-textarea, .ui-native-select) {
   width: 100%;
@@ -2590,9 +2590,9 @@ html.ui-textarea-resizing {
   -webkit-app-region: no-drag;
 }
 
-/* The one dialog shell: a white surface, radius 16, a hairline ring and the one float shadow. A
- * dialog picks one of three widths with `ui-dialog-sm`, `ui-dialog-md` or `ui-dialog-lg`, or sets its
- * own width. A feature rule changes only what is different for it. */
+/* The one dialog shell: the surface color, radius 16, a hairline ring and the one float shadow. A
+ * dialog sets its own width from one of the three width tokens (`--openbot-dialog-width-sm`, `-md`,
+ * `-lg`). A feature rule changes only what is different for it. */
 .ui-dialog-content {
   border: 0;
   border-radius: var(--openbot-radius-dialog);
@@ -2603,30 +2603,7 @@ html.ui-textarea-resizing {
     var(--openbot-shadow-float);
 }
 
-.ui-dialog-content.ui-dialog-sm {
-  width: min(var(--openbot-dialog-width-sm), 100%);
-}
-
-.ui-dialog-content.ui-dialog-md {
-  width: min(var(--openbot-dialog-width-md), 100%);
-}
-
-.ui-dialog-content.ui-dialog-lg {
-  width: min(var(--openbot-dialog-width-lg), 100%);
-}
-
-/* The title of a dialog: centered and bold. */
-.ui-dialog-title {
-  margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-xl);
-  text-align: center;
-  text-wrap: balance;
-}
-
-/* The one close button of a dialog: a 32 px round button with a gray fill in the top corner. */
+/* The one close button of a dialog: a 32 px round button with a hover fill in the top corner. */
 .ui-dialog-close.ui-button {
   position: absolute;
   z-index: 2;

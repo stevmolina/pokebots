@@ -5,7 +5,7 @@
   width: fit-content;
   display: inline-flex;
   align-items: center;
-  /* The tabs have no bar and no outline: only a light gray pill marks the selected tab. */
+  /* The tabs have no bar and no outline: only a light pill marks the selected tab. */
   gap: var(--openbot-space-1);
   border-radius: var(--openbot-radius-pill);
   padding: 0;
@@ -62,7 +62,7 @@
 }
 
 /* A row of pill tabs made of plain buttons, where a pill that slides is not needed, such as the
-   pages of a settings section or the filters of a list. The pressed one has the same gray pill. */
+   pages of a settings section or the filters of a list. The pressed one has the same filled pill. */
 .ui-pill-tabs {
   display: flex;
   flex-wrap: wrap;
