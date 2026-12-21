@@ -14,12 +14,7 @@ import {
   userAssignedSkills,
 } from "@pokebots/contracts/ipc";
 import { fileTypeOf } from "@pokebots/team-client/stored-files";
-import {
-  BookMarked,
-  Button,
-  Folder,
-  Table2,
-} from "@pokebots/ui";
+import { BookMarked, Button, Folder, Table2 } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/SettingsPanel";
 import type { AgentProfile } from "@pokebots/ui/data";
@@ -979,10 +974,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 />
               </Show>
               <Show when={props.onPublish}>
-                <SettingsLinkRow
-                  label={t("conversation.header.publish")}
-                  onClick={() => props.onPublish?.()}
-                />
+                <SettingsLinkRow label={t("conversation.header.publish")} onClick={() => props.onPublish?.()} />
               </Show>
             </SettingsLinkGroup>
           </Show>
