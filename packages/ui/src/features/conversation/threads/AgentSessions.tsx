@@ -212,8 +212,8 @@ function ChatRow(props: ChatRowProps & { now: number }) {
                 </>
               )}
             </Show>
+            {/* Unread is a bold title (`data-state="doneUnread"`), with no dot. */}
             <Show when={props.chat.state === "doneUnread"}>
-              <span class="agent-sessions-unread" aria-hidden="true" />
               <span class="sr-only">{t("sidebar.chat.unread")}</span>
             </Show>
             <Show when={time() && !activity() && !attention()}>
@@ -293,8 +293,11 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** Adds the next page when the user scrolls to the end of a long section. It has no button. */
-function LoadMore(props: { onMore: () => void }) {
+/**
+ * Adds the next page when the user scrolls to the end of a long section. It has no button. The bot pane
+ * and the workspace sidebar use it for Settled.
+ */
+export function ChatListLoadMore(props: { onMore: () => void }) {
   let marker: HTMLDivElement | undefined;
   onSettled(() => {
     const target = marker;
@@ -384,7 +387,7 @@ function ChatSection(props: {
             </For>
           </div>
           <Show when={props.onMore !== undefined && rows().length < props.chats.length}>
-            <LoadMore onMore={() => props.onMore?.()} />
+            <ChatListLoadMore onMore={() => props.onMore?.()} />
           </Show>
         </Show>
       </section>

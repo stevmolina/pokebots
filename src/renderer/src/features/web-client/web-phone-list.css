@@ -1,7 +1,7 @@
 /*
  * The phone chat list, in the plain look of the computer sidebar: one page color, plain controls with no
  * edge and no shadow, small uppercase group labels, and one row style for Working and folder rows (face,
- * name, one muted line, muted time, one unread dot). Labels and faces start at one left edge. It only
+ * name, one muted line, muted time; an unread chat has a semibold name). Labels and faces start at one left edge. It only
  * changes how the list looks on a phone. Data, markup and the computer layout stay as they were.
  * `web-phone.css` has the structure of the list; these rules sit after it and refine it.
  */
@@ -104,49 +104,5 @@
     color: var(--openbot-text-muted);
     font-size: var(--openbot-text-sm);
     line-height: 20px;
-  }
-
-  /* The unread dot: 8px, at the end of the row on the second line, at the edge of the Working dots. */
-  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-row-dot {
-    top: calc(50% + 5px);
-    inset-inline-end: var(--web-phone-row-pad);
-  }
-
-  /* ---------------------------------------------------------------- More unreads */
-
-  /*
-   * "More unreads" sits in its own band over the bottom bar, out of the list. The list ends above
-   * that band, so the button never covers a row, a name or a group label. The button belongs to the
-   * phone list box, not to its scroll area, so it stays in place while the list scrolls.
-   */
-  .web-app-frame > .sidebar-chat {
-    position: relative;
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-chat-list:has(> .sidebar-unread-jump-wrap) {
-    position: static;
-    margin-bottom: calc(var(--web-phone-tab-bar-space) + var(--openbot-space-2) + 36px);
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-unread-jump-wrap {
-    position: absolute;
-    z-index: 3;
-    inset-inline: 0;
-    bottom: calc(var(--web-phone-tab-bar-space) - var(--openbot-space-1));
-    height: 0;
-  }
-
-  /* The list ends above the button, so no row passes under the bottom bar, and the fade would only
-     cover the button. */
-  .web-app-frame:has(> .sidebar-chat .sidebar-unread-jump-wrap)::before {
-    display: none;
-  }
-
-  /* A filled pill, as the bottom bar: no edge. */
-  .web-app-frame > .sidebar-chat .sidebar-unread-jump.ui-button {
-    background: var(--openbot-bg-sheet-inset);
-    box-shadow: none;
-    padding: var(--openbot-space-1-5) var(--openbot-space-3);
-    font-size: var(--openbot-text-sm);
   }
 }

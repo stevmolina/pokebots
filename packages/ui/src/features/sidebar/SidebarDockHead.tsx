@@ -1,7 +1,7 @@
 /**
  * What a group heading of the chat list shows: the shared small uppercase label with the count beside
- * the name, a blue dot while the group is closed and holds an unread chat, and a small chevron that
- * shows only on hover and keyboard focus. The caller owns the button, so a folder heading keeps the
+ * the name, and a small chevron that shows on hover and keyboard focus. While the group is closed and
+ * holds an unread chat, the label has the primary text color and a semibold weight, as an unread title. The caller owns the button, so a folder heading keeps the
  * menu and the drag of its section.
  */
 
@@ -26,7 +26,10 @@ export function SidebarDockHeadContent(headProps: SidebarDockHeadProps) {
   const { t, format } = useText();
   return (
     <>
-      <span class="sidebar-dock-label ui-group-label">
+      <span
+        class="sidebar-dock-label ui-group-label"
+        data-unread={!headProps.open && headProps.unread ? "" : undefined}
+      >
         <span class="sidebar-dock-name">{headProps.name}</span>
         <span class="sidebar-dock-count ui-group-label-count">{format.number(headProps.count)}</span>
         <Show when={headProps.server}>
@@ -38,7 +41,6 @@ export function SidebarDockHeadContent(headProps: SidebarDockHeadProps) {
         </Show>
       </span>
       <Show when={!headProps.open && headProps.unread}>
-        <span class="sidebar-dock-unread" aria-hidden="true" />
         <span class="sr-only">{t("sidebar.chat.unread")}</span>
       </Show>
       <ChevronRight

@@ -9,14 +9,13 @@
  * Each folder heading is a plain group label, and the bots of the folder show under it. Every folder is
  * open by default. A click on the label closes or opens the folder, and the closed folders are saved
  * with the collapsed sections (`dock:closed:<id>`), so they stay closed after a restart. A folder group
- * keeps the menu, the drag and the drop of its section. A floating "unread" button under the list shows
- * how many unread chats are out of view, below the list or in a closed group, and goes to the next one.
+ * keeps the menu, the drag and the drop of its section.
  */
 
 import { SIDEBAR_PEOPLE_SECTION_ID, SIDEBAR_UNASSIGNED_SECTION_ID } from "@pokebots/contracts/ipc";
 import { Button } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatRow } from "./SidebarChatRow";
@@ -26,7 +25,6 @@ import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarSectionResolver } from "./sidebar-agent-order";
-import { SIDEBAR_CHAT_ATTRIBUTE } from "./sidebar-chat-step";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChatItem } from "./sidebar-types";
 
@@ -257,7 +255,7 @@ export interface SidebarDockOpenState {
   toggle: (groupId: string) => void;
 }
 
-/** The groups on screen and their open state. The list and its unread button share it. */
+/** The groups on screen and their open state. */
 export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): SidebarDockOpenState {
   const {
     assignedSectionId,
@@ -342,147 +340,6 @@ export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open
             </Show>
           </SidebarDockUnassigned>
         </Show>
-      </div>
-    </Show>
-  );
-}
-
-const BODY_PREFIX = "sidebar-section-body-";
-
-/**
- * One unread row for each unread chat that the user cannot see: each of its rows is in a closed group
- * or under the visible list. A bot can show twice, in a Working card and in its folder, and counts once.
- */
-function hiddenUnreadRows(list: HTMLElement): HTMLElement[] {
-  const scroller = list.querySelector(".sidebar-chat-scroll");
-  // On a phone the whole list scrolls; on a larger screen only the scroll zone in it does.
-  const bottom = Math.min(
-    list.getBoundingClientRect().bottom,
-    scroller?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
-    window.innerHeight,
-  );
-  const inView = new Set<string | HTMLElement>();
-  const hidden = new Map<string | HTMLElement, HTMLElement>();
-  for (const row of list.querySelectorAll<HTMLElement>(
-    ".sidebar-dock .sidebar-chat-row[data-unread], .sidebar-work-open[data-unread]",
-  )) {
-    const chat = row.getAttribute(SIDEBAR_CHAT_ATTRIBUTE) ?? row.dataset.shelfChat ?? row;
-    const closed = row.closest("[data-collapsed]") !== null;
-    const rect = row.getBoundingClientRect();
-    if (!closed && rect.top + rect.height / 2 <= bottom) {
-      inView.add(chat);
-      continue;
-    }
-    // The jump goes to a row in an open group before one that needs its group opened.
-    const held = hidden.get(chat);
-    if (!held || (!closed && held.closest("[data-collapsed]"))) hidden.set(chat, row);
-  }
-  return [...hidden].flatMap(([chat, row]) => (inView.has(chat) ? [] : [row]));
-}
-
-/** The groups that hold a row and are closed, outermost first. */
-function closedGroupsOf(row: HTMLElement): string[] {
-  const ids: string[] = [];
-  for (
-    let node = row.closest("[data-collapsed]");
-    node;
-    node = node.parentElement?.closest("[data-collapsed]") ?? null
-  ) {
-    const body = node.querySelector(`:scope > [id^="${BODY_PREFIX}"]`);
-    if (body) ids.unshift(body.id.slice(BODY_PREFIX.length));
-  }
-  return ids;
-}
-
-/**
- * The floating "More unreads" pill under the list: muted text and a blue dot, with the count for a screen reader. It counts the unread chats of the groups that are
- * out of view, and a click opens the group of the next one and scrolls to it. It hides while every
- * unread chat is in view.
- */
-export function SidebarUnreadJump(jumpProps: { list: () => HTMLElement | undefined; open: SidebarDockOpenState }) {
-  const { sectionIsCollapsed, toggleSection } = useSidebarScope();
-  const { t } = useText();
-  const [count, setCount] = createSignal(0);
-  let frame: number | null = null;
-  const measure = () => {
-    frame = null;
-    const list = jumpProps.list();
-    setCount(list ? hiddenUnreadRows(list).length : 0);
-  };
-  const schedule = () => {
-    if (frame === null) frame = requestAnimationFrame(measure);
-  };
-  onSettled(() => {
-    const list = jumpProps.list();
-    if (!list) return;
-    const mutations = new MutationObserver(schedule);
-    mutations.observe(list, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["data-unread", "data-collapsed"],
-    });
-    const sizes = new ResizeObserver(schedule);
-    sizes.observe(list);
-    const content = list.querySelector(".sidebar-chat-scroll > .agent-list-content");
-    if (content) sizes.observe(content);
-    list.addEventListener("scroll", schedule, { capture: true, passive: true });
-    list.addEventListener("transitionend", schedule);
-    schedule();
-    return () => {
-      mutations.disconnect();
-      sizes.disconnect();
-      list.removeEventListener("scroll", schedule, { capture: true });
-      list.removeEventListener("transitionend", schedule);
-      if (frame !== null) cancelAnimationFrame(frame);
-    };
-  });
-  const jump = () => {
-    const list = jumpProps.list();
-    const row = list ? hiddenUnreadRows(list)[0] : undefined;
-    if (!row) return;
-    const opened = closedGroupsOf(row);
-    for (const groupId of opened) {
-      if (jumpProps.open.folderIds().includes(groupId) || groupId === SIDEBAR_UNASSIGNED_SECTION_ID) {
-        if (!jumpProps.open.isOpen(groupId)) jumpProps.open.toggle(groupId);
-      } else if (sectionIsCollapsed(groupId)) {
-        toggleSection(groupId);
-      }
-    }
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const reveal = () => {
-      row.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-      row.focus({ preventScroll: true });
-    };
-    // An opened group grows with the section motion, so the row has its place when the motion ends.
-    const outer = opened[0] ? document.getElementById(`${BODY_PREFIX}${opened[0]}`)?.parentElement : null;
-    if (!outer || reduced) {
-      requestAnimationFrame(reveal);
-      return;
-    }
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      outer.removeEventListener("transitionend", onEnd);
-      reveal();
-    };
-    // The fade ends before the height does, so only the end of the height says that the row has its place.
-    const onEnd = (event: TransitionEvent) => {
-      if (event.target === outer && event.propertyName === "grid-template-rows") finish();
-    };
-    outer.addEventListener("transitionend", onEnd);
-    // A motion that does not run sends no event.
-    setTimeout(finish, 400);
-  };
-  return (
-    <Show when={count() > 0}>
-      <div class="sidebar-unread-jump-wrap">
-        <Button type="button" class="sidebar-unread-jump" onClick={jump}>
-          <span class="sidebar-unread-jump-dot" aria-hidden="true" />
-          <span>{t("sidebar.unread.more")}</span>
-          <span class="sr-only">{t("sidebar.folder.unread", { count: count() })}</span>
-        </Button>
       </div>
     </Show>
   );
