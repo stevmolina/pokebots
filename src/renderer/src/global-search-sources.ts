@@ -5,7 +5,7 @@ import type {
   GlobalSearchPage,
   GlobalSearchRoutine,
 } from "@pokebots/ui/components/GlobalSearch";
-import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/account-menu-pages";
+import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { formatMessageTime } from "./app-message-projection";

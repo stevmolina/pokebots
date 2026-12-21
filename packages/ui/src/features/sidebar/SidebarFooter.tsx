@@ -28,9 +28,8 @@ import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
 import { shortcutText } from "../shortcuts/shortcut-registry";
 import { HelpMenuItems } from "../updates/HelpMenu";
-import { accountMenuPages } from "./account-menu-pages";
 import { MachineDock } from "./MachineDock";
-import type { SidebarPages } from "./sidebar-pages";
+import { accountMenuPages, type SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
 
 /** The share of the busiest provider window, for the Weekly usage row. */
