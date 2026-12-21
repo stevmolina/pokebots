@@ -188,13 +188,16 @@ export function useGlobalSearchSources(open: () => boolean) {
           run: () => openSchedule(server.id, globalSearchOpener()),
         });
       }
-      // Each page of the account menu. Schedule, Marketplace and Providers are listed above and below.
-      list.push(
-        ...accountMenuPageActions(sidebarPages(), t, {
-          skip: ["schedule", "marketplace", "providers"],
-          opener: globalSearchOpener,
-        }),
-      );
+      // Each page of the account menu. Schedule, Marketplace and Providers are listed above and below. A
+      // separate chat window has no pages.
+      if (!platform.chatWindow) {
+        list.push(
+          ...accountMenuPageActions(sidebarPages(), t, {
+            skip: ["schedule", "marketplace", "providers"],
+            opener: globalSearchOpener,
+          }),
+        );
+      }
       for (const item of navItems) {
         // Hosted servers shows only for an account with hosting, which the dialog checks when it opens.
         if (!settingsTabShown(item.value, settingsWindow)) continue;
