@@ -667,9 +667,11 @@ function writeTees(prefix: string, line: string): void {
 }
 
 export function createOpenBotLogger(prefix: string, sink?: (line: string) => void, level?: LogLevel): Logger {
-  const threshold = LEVEL_RANK[level ?? resolveLogLevel(process.env.OPENBOT_LOG_LEVEL)];
-  const out = sink ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const err = sink ?? ((line: string) => process.stderr.write(`${line}\n`));
+  // The app window and the web client have no `process`. Their lines go only to the tees.
+  const host = typeof process === "undefined" ? undefined : process;
+  const threshold = LEVEL_RANK[level ?? resolveLogLevel(host?.env.OPENBOT_LOG_LEVEL)];
+  const out = sink ?? ((line: string) => host?.stdout.write(`${line}\n`));
+  const err = sink ?? ((line: string) => host?.stderr.write(`${line}\n`));
   const write = (
     logLevel: LogLevel,
     label: string,
