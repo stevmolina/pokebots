@@ -29,7 +29,7 @@ export function StepScroll({ children }: { children: ReactNode }) {
   return (
     <ScrollView
       className="flex-1"
-      contentContainerClassName="grow gap-6 px-6 pb-6"
+      contentContainerClassName="w-full max-w-[560px] grow gap-6 self-center px-6 pb-6"
       contentContainerStyle={{ paddingTop: insets.top + STEP_TOP_GAP }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
@@ -120,7 +120,7 @@ export function OnboardingFooter({
   const keyboardStyle = useAnimatedStyle(() => ({ transform: [{ translateY: insets.bottom * progress.get() }] }));
   return (
     <Animated.View
-      className="flex-row items-center gap-3 px-5 pt-3"
+      className="w-full max-w-[560px] flex-row items-center gap-3 self-center px-5 pt-3"
       style={[{ paddingBottom: insets.bottom + 12 }, keyboardStyle]}
     >
       <Slot width={CONTROL_SIZE} visible={onBack !== null} motion={motion}>

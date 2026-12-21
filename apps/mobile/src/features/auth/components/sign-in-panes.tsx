@@ -68,11 +68,11 @@ function PaneItem({
   );
 }
 
-/** A full-width sign-in button. The lilac one is the main action; the gray one the other choice. */
+/** A full-width sign-in button. The main action uses the app action colors. */
 function SignInButton({
   label,
   labelKey = label,
-  brand,
+  primary,
   icon: Icon,
   onPress,
   busy = false,
@@ -82,7 +82,7 @@ function SignInButton({
   label: string;
   /** The label fades to the new one when this changes. A countdown keeps one key. */
   labelKey?: string;
-  brand: boolean;
+  primary: boolean;
   icon?: LucideIcon;
   onPress: () => void;
   /** Shows a spinner and ignores presses. */
@@ -92,19 +92,18 @@ function SignInButton({
   reduced: boolean;
 }) {
   const colors = useSignInColors();
-  const textColor = brand ? colors.onBrand : colors.text;
+  const textColor = primary ? colors.actionForeground : colors.text;
   return (
     <Button
       size="lg"
       variant="ghost"
       feedbackVariant="scale"
-      className="w-full"
+      className={primary ? "w-full bg-action" : "w-full border border-border bg-surface"}
       accessibilityLabel={label}
       accessibilityState={{ disabled: waiting, busy }}
       style={{
         height: SIGN_IN_CONTROL_HEIGHT,
         borderRadius: colors.radius,
-        backgroundColor: brand ? colors.brand : colors.surface,
       }}
       onPress={() => {
         if (busy || waiting) return;
@@ -345,9 +344,9 @@ export function OptionsPane({
         <Typography.Paragraph color="muted">{t("mobile.auth.signIn.subtitle")}</Typography.Paragraph>
       </PaneItem>
       <PaneItem index={2} motion={motion} className="mt-7 gap-3">
-        <SignInButton brand icon={ScanLine} label={t("mobile.auth.scanQrCode")} onPress={onScan} reduced={reduced} />
+        <SignInButton primary icon={ScanLine} label={t("mobile.auth.scanQrCode")} onPress={onScan} reduced={reduced} />
         <SignInButton
-          brand={false}
+          primary={false}
           label={t(workos ? "mobile.auth.email.workosContinue" : "mobile.auth.signIn.emailButton")}
           labelKey={workos ? "workos" : "email"}
           busy={busy}
@@ -447,7 +446,7 @@ export function EmailPane({
       </PaneItem>
       <PaneItem index={3} motion={motion} className="mt-2">
         <SignInButton
-          brand
+          primary
           label={label}
           labelKey={labelKey}
           onPress={signIn.sendCode}

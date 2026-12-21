@@ -342,7 +342,7 @@ function ServerIdentityForm({ server }: { server: MobileServer }) {
 
   const locked = !available || saving || picking;
   return (
-    <View className="gap-3">
+    <View className="gap-3 pb-2">
       <SettingsIdentityHeader
         picture={
           <ServerAvatar
