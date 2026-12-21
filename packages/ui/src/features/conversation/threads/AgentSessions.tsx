@@ -18,29 +18,31 @@ import {
   Trash2,
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, onCleanup, onSettled, Show } from "solid-js";
 import { ChatActivityMark, chatActivityLabel } from "./ChatActivityMark";
 import { chatAttentionLabel } from "./chat-groups";
-import { type SessionChat, sessionChats } from "./session-chats";
+import { chatSectionOpen, toggleChatSection } from "./chat-section-toggles";
+import { type ChatListSection, type SessionChat, sessionChats } from "./session-chats";
 import { sessionRowTime } from "./session-groups";
 import { ThreadTitle } from "./ThreadTitle";
 import { type ThreadHeaderProps, threadBusy } from "./thread-types";
 
-export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions"> & {
-  /** Opens the page that can search all chats of the agent. */
-  onAllChats?: (() => void) | undefined;
-};
+export type AgentSessionsProps = Omit<ThreadHeaderProps, "phoneActions">;
 
 export interface AgentSessionsListProps extends AgentSessionsProps {
-  /** Shows only the chats whose title has this text. Empty shows all chats. */
+  /**
+   * The search text. Undefined: the search field is closed. A list with `onQueryChange` shows no field:
+   * the caller puts `ChatSearchField` where it wants it.
+   */
   query?: string | undefined;
-  /** `page` is the list of the All chats page: it has no New chat or Search button. */
-  layout?: "tab" | "page" | "embedded" | undefined;
+  /** Changes the search text, or closes the search field with undefined. */
+  onQueryChange?: ((query: string | undefined) => void) | undefined;
+  /** `tab` has its own Search and New chat buttons above the sections. `embedded` gets them from the pane. */
+  layout?: "tab" | "embedded" | undefined;
 }
 
 interface ChatRowProps extends AgentSessionsProps {
   chat: SessionChat;
-  snoozed?: boolean | undefined;
 }
 
 /** The one action that changes the section of a chat: Settle, or Bring back for a settled chat. */
@@ -57,9 +59,6 @@ interface SectionAction {
 function sectionAction(props: ChatRowProps): SectionAction | undefined {
   const { session, state, phase, closed } = props.chat;
   const { settlement } = props;
-  if (props.snoozed && props.snoozes) {
-    return { settle: false, disabled: false, run: () => props.snoozes?.wake(session.id) };
-  }
   if (state === "settled") {
     if (settlement && (!closed || settlement.archivedSettled))
       return { settle: false, disabled: false, run: () => settlement.onUnsettle(session.id) };
@@ -174,12 +173,11 @@ function ChatRow(props: ChatRowProps & { now: number }) {
     const status = session().status;
     return chatAttentionLabel(props.chat.phase, status.kind === "waiting" ? status.reason : undefined, t);
   };
-  const time = () => sessionRowTime(props.chat, props.now, false, t, format);
+  const time = () => sessionRowTime(props.chat, props.now, t, format);
   /** Side chats have full actions; the agent's own chat gets the menu when Copy link or Settle is available. */
   const actions = () =>
     session().kind === "side" ||
-    (session().kind === "main" &&
-      (Boolean(props.onCopyLink) || props.settlement !== undefined || Boolean(props.snoozed)));
+    (session().kind === "main" && (Boolean(props.onCopyLink) || props.settlement !== undefined));
   const finishRename = (value: string | null) => {
     if (!renaming()) return;
     setRenaming(false);
@@ -280,59 +278,138 @@ function ChatRow(props: ChatRowProps & { now: number }) {
   );
 }
 
-/** Adds the next page of a long list. */
-function ShowMore(props: { rest: number; onMore: () => void }) {
-  const { t } = useText();
-  return (
-    <Show when={props.rest > 0}>
-      <Button variant="ghost" size="sm" type="button" class="agent-sessions-footer-link" onClick={() => props.onMore()}>
-        {t("conversation.chats.more", { count: Math.min(props.rest, SETTLED_PAGE_SIZE) })}
-      </Button>
-    </Show>
-  );
-}
-
 /** The chats whose title has the query text, in the same order. */
 function matching(chats: readonly SessionChat[], query: string): readonly SessionChat[] {
   const text = query.trim().toLocaleLowerCase();
   return text ? chats.filter((chat) => chat.session.title.toLocaleLowerCase().includes(text)) : chats;
 }
 
-/** A group has its own pages, so opening another group does not hide any of its chats. */
-function ChatGroup(props: {
+/** The nearest parent that scrolls. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent);
+    if (overflowY === "auto" || overflowY === "scroll") return parent;
+  }
+  return null;
+}
+
+/** Adds the next page when the user scrolls to the end of a long section. It has no button. */
+function LoadMore(props: { onMore: () => void }) {
+  let marker: HTMLDivElement | undefined;
+  onSettled(() => {
+    const target = marker;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        props.onMore();
+        // The marker is still in view when the new page is short: observe it again to get a new report.
+        observer.unobserve(target);
+        requestAnimationFrame(() => observer.observe(target));
+      },
+      { root: scrollParent(target), rootMargin: "0px 0px 240px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  });
+  return <div ref={(element: HTMLDivElement) => (marker = element)} class="agent-sessions-load-more" aria-hidden="true" />;
+}
+
+/**
+ * One section of the list. Its label opens and closes it. A search shows all sections open, and the
+ * label is then only a label.
+ */
+function ChatSection(props: {
+  section: ChatListSection;
   title: string;
   chats: readonly SessionChat[];
+  /** The rows that show. Missing: all rows show. */
+  limit?: number | undefined;
+  /** Adds the next page of rows. */
+  onMore?: (() => void) | undefined;
+  searching: boolean;
   now: number;
   sessions: AgentSessionsListProps;
-  snoozed?: boolean;
 }) {
   const { format } = useText();
   const id = createUniqueId();
-  const [pages, setPages] = createSignal(1);
-  const visible = () => pages() * SETTLED_PAGE_SIZE;
+  const listId = createUniqueId();
+  const open = () => props.searching || chatSectionOpen(props.section);
+  const rows = () => (props.limit === undefined ? props.chats : props.chats.slice(0, props.limit));
+  const label = () => (
+    <>
+      <span>{props.title}</span>
+      <span class="agent-sessions-group-count">{format.number(props.chats.length)}</span>
+    </>
+  );
   return (
     <Show when={props.chats.length > 0}>
       <section class="agent-sessions-group" aria-labelledby={id}>
-        <div class="agent-sessions-group-header">
-          <h3 id={id} class="agent-sessions-group-title">
-            <span>{props.title}</span>
-            <span class="agent-sessions-group-count">{format.number(props.chats.length)}</span>
-          </h3>
-        </div>
-        <div class="agent-sessions-list">
-          <For each={props.chats.slice(0, visible())} keyed={(chat) => chat.key}>
-            {(chat) => <ChatRow {...props.sessions} chat={chat()} snoozed={props.snoozed} now={props.now} />}
-          </For>
-        </div>
-        <ShowMore rest={props.chats.length - visible()} onMore={() => setPages((value) => value + 1)} />
+        <h3 class="agent-sessions-group-header">
+          <Show
+            when={!props.searching}
+            fallback={
+              <span id={id} class="agent-sessions-group-title">
+                {label()}
+              </span>
+            }
+          >
+            <Button
+              id={id}
+              variant="ghost"
+              size="sm"
+              type="button"
+              class="agent-sessions-group-title agent-sessions-group-toggle"
+              aria-expanded={open() ? "true" : "false"}
+              aria-controls={open() ? listId : undefined}
+              onClick={() => toggleChatSection(props.section)}
+            >
+              {label()}
+              <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
+            </Button>
+          </Show>
+        </h3>
+        <Show when={open()}>
+          <div id={listId} class="agent-sessions-list">
+            <For each={rows()} keyed={(chat) => chat.key}>
+              {(chat) => <ChatRow {...props.sessions} chat={chat()} now={props.now} />}
+            </For>
+          </div>
+          <Show when={props.onMore && rows().length < props.chats.length ? props.onMore : undefined}>
+            {(more) => <LoadMore onMore={more()} />}
+          </Show>
+        </Show>
       </section>
     </Show>
   );
 }
 
-/** The sheet puts these actions beside the avatar. A standalone list puts them above its groups. */
+/** The search field of the chat list. Escape clears the text, and then closes the field. */
+export function ChatSearchField(props: { value: string; onChange: (value: string | undefined) => void }) {
+  const { t } = useText();
+  return (
+    <Input
+      ref={(field: HTMLInputElement) => requestAnimationFrame(() => field.focus())}
+      class="agent-sessions-search"
+      size="sm"
+      type="search"
+      aria-label={t(chatListText.search)}
+      placeholder={t(chatListText.search)}
+      value={props.value}
+      onValueChange={(value: string) => props.onChange(value)}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onChange(props.value ? "" : undefined);
+      }}
+    />
+  );
+}
+
+/** Search and New chat. The pane puts them beside the avatar; the `tab` layout puts them above the sections. */
 export function AgentSessionsToolbar(
-  props: Pick<AgentSessionsProps, "canStartNew" | "onNew"> & { onSearch: () => void },
+  props: Pick<AgentSessionsProps, "canStartNew" | "onNew"> & { searchOpen: boolean; onSearch: () => void },
 ) {
   const { t } = useText();
   return (
@@ -341,8 +418,9 @@ export function AgentSessionsToolbar(
         variant="ghost"
         size="icon-sm"
         type="button"
-        class="agent-sessions-all"
+        class="agent-sessions-search-toggle"
         aria-label={t(chatListText.search)}
+        aria-pressed={props.searchOpen ? "true" : "false"}
         title={t(chatListText.search)}
         onClick={() => props.onSearch()}
       >
@@ -364,105 +442,67 @@ export function AgentSessionsToolbar(
   );
 }
 
-/** The Chats tab and the All chats page show the same groups and row actions. */
+/**
+ * The chats of a bot as one flat list: Working, Done, Recent and Settled, from the shared rule. Settled
+ * adds a page of chats when the user scrolls to its end.
+ */
 export function AgentSessions(props: AgentSessionsListProps) {
-  const { t, format } = useText();
-  const moreId = createUniqueId();
-  const [moreChoice, setMoreChoice] = createSignal<boolean | undefined>(undefined);
-  const [inlineSearch, setInlineSearch] = createSignal<string | undefined>(undefined);
+  const { t } = useText();
+  const [ownQuery, setOwnQuery] = createSignal<string | undefined>(undefined);
+  const [settledPages, setSettledPages] = createSignal(1);
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
 
-  const query = () => props.query ?? inlineSearch() ?? "";
-  const searching = () => query().trim().length > 0;
-  const all = createMemo(() => sessionChats(props));
-  const groups = createMemo(() => {
-    const open = matching(all().open, query());
-    const time = now();
-    const needs: SessionChat[] = [];
-    const working: SessionChat[] = [];
-    const done: SessionChat[] = [];
-    const recent: SessionChat[] = [];
-    const snoozed: SessionChat[] = [];
-    for (const chat of open) {
-      if ((props.snoozes?.until(chat.session.id) ?? 0) > time) snoozed.push(chat);
-      else if (chat.state === "needsYou") needs.push(chat);
-      else if (chat.state === "working") working.push(chat);
-      else if (chat.state === "doneUnread") done.push(chat);
-      else recent.push(chat);
-    }
-    const settled = matching(all().settled, query());
-    return { needs, working, done, recent, snoozed, settled, total: open.length + settled.length };
-  });
-  const moreCount = () => groups().recent.length + groups().snoozed.length + groups().settled.length;
-  const moreOpen = () => moreChoice() ?? (props.layout === "page" || moreCount() === groups().total);
-  const moreShownOpen = () => searching() || moreOpen();
-  const openSearch = () => {
-    if (props.onAllChats) props.onAllChats();
-    else setInlineSearch(inlineSearch() === undefined ? "" : undefined);
+  const query = () => (props.onQueryChange ? props.query : ownQuery());
+  const setQuery = (value: string | undefined) => {
+    if (props.onQueryChange) props.onQueryChange(value);
+    else setOwnQuery(value);
   };
+  const searching = () => (query() ?? "").trim().length > 0;
+  const sections = createMemo(() => {
+    const all = sessionChats(props, now());
+    const text = query() ?? "";
+    return {
+      working: matching(all.working, text),
+      done: matching(all.done, text),
+      recent: matching(all.recent, text),
+      settled: matching(all.settled, text),
+    };
+  });
+  const total = () =>
+    sections().working.length + sections().done.length + sections().recent.length + sections().settled.length;
+  const section = (name: ChatListSection, title: string, paged = false) => (
+    <ChatSection
+      section={name}
+      title={title}
+      chats={sections()[name]}
+      limit={paged ? settledPages() * SETTLED_PAGE_SIZE : undefined}
+      onMore={paged ? () => setSettledPages((pages) => pages + 1) : undefined}
+      searching={searching()}
+      now={now()}
+      sessions={props}
+    />
+  );
 
   return (
     <section class="agent-sessions" data-layout={props.layout ?? "tab"} aria-label={t("conversation.chats.title")}>
-      <Show when={!props.layout || props.layout === "tab"}>
-        <AgentSessionsToolbar canStartNew={props.canStartNew} onNew={props.onNew} onSearch={openSearch} />
-        <Show when={inlineSearch() !== undefined}>
-          <Input
-            ref={(field: HTMLInputElement) => requestAnimationFrame(() => field.focus())}
-            class="agent-sessions-search"
-            size="sm"
-            type="search"
-            aria-label={t(chatListText.search)}
-            placeholder={t(chatListText.search)}
-            value={inlineSearch() ?? ""}
-            onValueChange={setInlineSearch}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.preventDefault();
-              event.stopPropagation();
-              setInlineSearch(inlineSearch() ? "" : undefined);
-            }}
-          />
+      <Show when={props.layout !== "embedded"}>
+        <AgentSessionsToolbar
+          canStartNew={props.canStartNew}
+          onNew={props.onNew}
+          searchOpen={query() !== undefined}
+          onSearch={() => setQuery(query() === undefined ? "" : undefined)}
+        />
+        <Show when={!props.onQueryChange && query() !== undefined}>
+          <ChatSearchField value={query() ?? ""} onChange={setQuery} />
         </Show>
       </Show>
-      <ChatGroup title={t(chatListText.needsYou)} chats={groups().needs} now={now()} sessions={props} />
-      <ChatGroup title={t(chatListText.working)} chats={groups().working} now={now()} sessions={props} />
-      <ChatGroup title={t(chatListText.done)} chats={groups().done} now={now()} sessions={props} />
-      <Show when={moreCount() > 0}>
-        <section class="agent-sessions-more" aria-labelledby={moreId}>
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            id={moreId}
-            class="agent-sessions-more-toggle"
-            aria-expanded={moreShownOpen() ? "true" : "false"}
-            aria-disabled={searching() ? "true" : undefined}
-            onClick={() => {
-              if (!searching()) setMoreChoice(!moreOpen());
-            }}
-          >
-            <span>{t(chatListText.moreChats)}</span>
-            <span class="agent-sessions-group-count">{format.number(moreCount())}</span>
-            <ChevronRight class="agent-sessions-chevron" aria-hidden="true" />
-          </Button>
-          <Show when={moreShownOpen()}>
-            <div class="agent-sessions-more-groups">
-              <ChatGroup title={t(chatListText.recent)} chats={groups().recent} now={now()} sessions={props} />
-              <ChatGroup
-                title={t(chatListText.snoozed)}
-                snoozed
-                chats={groups().snoozed}
-                now={now()}
-                sessions={props}
-              />
-              <ChatGroup title={t(chatListText.settled)} chats={groups().settled} now={now()} sessions={props} />
-            </div>
-          </Show>
-        </section>
-      </Show>
-      <Show when={searching() && groups().total === 0}>
+      {section("working", t(chatListText.working))}
+      {section("done", t(chatListText.done))}
+      {section("recent", t(chatListText.recent))}
+      {section("settled", t(chatListText.settled), true)}
+      <Show when={searching() && total() === 0}>
         <p class="agent-sessions-empty" role="status">
           {t("conversation.chats.noMatch")}
         </p>

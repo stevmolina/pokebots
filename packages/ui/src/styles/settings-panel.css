@@ -431,14 +431,14 @@
 
 /* The card does not clip its rows, because a row can hold an inline popover. The end rows round
    their own hover background instead. A wrapper row rounds the trigger button inside it. */
-.settings-link-group-inset:where(:not(.agent-sessions-list)) > :first-child,
-.settings-link-group-inset:where(:not(.agent-sessions-list)) > :first-child > button {
+.settings-link-group-inset > :first-child,
+.settings-link-group-inset > :first-child > button {
   border-top-left-radius: calc(var(--openbot-radius-lg) - 0.5px);
   border-top-right-radius: calc(var(--openbot-radius-lg) - 0.5px);
 }
 
-.settings-link-group-inset:where(:not(.agent-sessions-list)) > :last-child,
-.settings-link-group-inset:where(:not(.agent-sessions-list)) > :last-child > button {
+.settings-link-group-inset > :last-child,
+.settings-link-group-inset > :last-child > button {
   border-bottom-left-radius: calc(var(--openbot-radius-lg) - 0.5px);
   border-bottom-right-radius: calc(var(--openbot-radius-lg) - 0.5px);
 }

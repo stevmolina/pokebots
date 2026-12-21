@@ -7,9 +7,16 @@ import type {
   ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
 import { isAgentTaskActive, taskApproval } from "@pokebots/team-client/agent-tasks";
-import { type ChatPhase, chatSettledBy } from "@pokebots/team-client/chat-state";
+import {
+  type ChatPhase,
+  type ChatState,
+  type ChatVisits,
+  chatSettledBy,
+  chatVisitsAfter,
+} from "@pokebots/team-client/chat-state";
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
+import { sessionChatList } from "@pokebots/ui/features/conversation/threads/session-chats";
 import {
   sideThreadTabs,
   type ThreadListsInput,
@@ -24,7 +31,8 @@ import {
   type ThreadStatus,
   threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
-import type { SidebarActiveThreads, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
@@ -42,7 +50,8 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 export interface ConversationThreadsInput {
   serverId: string | undefined;
   reconnecting: boolean;
-  preferences: Pick<SidebarActiveThreads, "preference" | "update">;
+  /** The visits of this device to the chats of each agent. Missing: each chat shows in the section of its state. */
+  visits?: ChatVisitsStore | undefined;
   onOpenIndependent: (url: string, agentId: string, taskId: string | null | undefined) => void;
   agent: { id: string; updatedAt: string };
   /** The title of the agent's own chat in the session list. */
@@ -88,6 +97,74 @@ export interface ConversationThreadsInput {
    * the Chats tab then settles only archived sessions, and Settle archives.
    */
   settlement?: ConversationThreadSettlement | undefined;
+}
+
+/** The visits of this device to the chats of each agent, for as long as the conversation of the window. */
+export interface ChatVisitsStore {
+  /** The visits to the chats of one agent, by the scope from `chatVisitScope`. */
+  visits: (scope: string) => ChatVisits;
+}
+
+/** The key of one agent on one server in a `ChatVisitsStore`. */
+export function chatVisitScope(serverId: string | undefined, agentId: string): string {
+  return JSON.stringify([serverId ?? null, agentId]);
+}
+
+const NO_VISITS: ChatVisits = new Map();
+
+interface OpenChat {
+  scope: string;
+  open: { key: string; state: ChatState } | undefined;
+}
+
+/**
+ * Keeps the visits of this device to the chats of each agent, so a chat that the user opens keeps its
+ * place in the lists while it is open. `shown` gives the agent on screen and its chats. When the open
+ * chat, its state or the agent changes, the chat that was open gets its leave time.
+ */
+export function createChatVisits(
+  shown: () => { serverId: string | undefined; agentId: string; header: ThreadHeaderProps } | undefined,
+): ChatVisitsStore {
+  const [all, setAll] = createSignal<ReadonlyMap<string, ChatVisits>>(new Map());
+  const current = createMemo(
+    (): OpenChat | undefined => {
+      const value = shown();
+      if (!value) return undefined;
+      const { header } = value;
+      const chat = sessionChatList(header).find((entry) => entry.key === header.activeId);
+      return {
+        scope: chatVisitScope(value.serverId, value.agentId),
+        open: chat ? { key: chat.key, state: chat.state } : undefined,
+      };
+    },
+    {
+      equals: (left, right) =>
+        left?.scope === right?.scope && left?.open?.key === right?.open?.key && left?.open?.state === right?.open?.state,
+    },
+  );
+  let previous: string | undefined;
+  createEffect(
+    () => current(),
+    (open) => {
+      const now = Date.now();
+      const left = previous !== undefined && previous !== open?.scope ? previous : undefined;
+      previous = open?.scope;
+      setAll((visits) => {
+        let next: Map<string, ChatVisits> | undefined;
+        const put = (scope: string, open: OpenChat["open"]) => {
+          const before = (next ?? visits).get(scope) ?? NO_VISITS;
+          const after = chatVisitsAfter(before, open, now);
+          if (after === before) return;
+          next ??= new Map(visits);
+          next.set(scope, after);
+        };
+        if (left !== undefined) put(left, undefined);
+        if (open) put(open.scope, open.open);
+        return next ?? visits;
+      });
+    },
+  );
+  return { visits: (scope) => all().get(scope) ?? NO_VISITS };
 }
 
 /** The agent's own chat for its row: the caller reads it from its turns, because it has no task. */
@@ -299,9 +376,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   /** The sessions of this agent: its own chat, its side threads and its new session. */
   const header: ThreadHeaderProps = {
     ...lists,
-    snoozes: {
-      until: (id) => input.preferences.preference(input.serverId, agentId, id).snoozed?.until,
-      wake: (id) => input.preferences.update(input.serverId, agentId, id, { snoozed: undefined }),
+    // A getter: the lists read the visits, and the threads do not build again when a visit changes.
+    get visits() {
+      return input.visits?.visits(chatVisitScope(input.serverId, agentId));
     },
     activityKey: (id) => JSON.stringify([input.serverId, agentId, id]),
     activeId,

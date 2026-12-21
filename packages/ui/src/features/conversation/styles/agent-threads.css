@@ -159,7 +159,7 @@
   color: var(--openbot-text-muted);
 }
 
-/* The Chats tab: chats that need attention first, followed by More chats. */
+/* The Chats tab: one flat list of sections. Each section label opens and closes its section. */
 .agent-sessions {
   display: flex;
   flex-direction: column;
@@ -176,11 +176,12 @@
   display: flex;
   min-height: 28px;
   align-items: center;
-  justify-content: space-between;
-  padding-inline: var(--openbot-space-3) var(--openbot-space-1);
+  margin: 0;
+  padding-inline: var(--openbot-space-3);
 }
 
-.agent-sessions-group-title {
+/* One label style for every section and for the lineage of the open chat. */
+:is(.agent-sessions-group-title, .chat-lineage-title) {
   display: flex;
   align-items: baseline;
   gap: var(--openbot-space-2);
@@ -190,6 +191,36 @@
   font-weight: var(--openbot-weight-medium);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* The label is the toggle: no fill and no border. A muted chevron shows on hover and when the section is closed. */
+.agent-sessions-group-toggle.ui-button {
+  height: auto;
+  min-height: 28px;
+  align-items: center;
+  border: 0;
+  border-radius: var(--openbot-radius-sm);
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+
+.agent-sessions-group-toggle.ui-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--openbot-text-secondary);
+}
+
+.agent-sessions-group-toggle .agent-sessions-chevron {
+  align-self: center;
+  opacity: 0;
+}
+
+.agent-sessions-group-toggle:is(:hover, :focus-visible, [aria-expanded="false"]) .agent-sessions-chevron {
+  opacity: 1;
+}
+
+.agent-sessions-group-toggle[aria-expanded="true"] .agent-sessions-chevron {
+  transform: rotate(90deg);
 }
 
 .agent-sessions-group-count {
@@ -205,13 +236,19 @@
   gap: var(--openbot-space-1);
 }
 
-:is(.agent-sessions-new, .agent-sessions-all).ui-button {
+:is(.agent-sessions-new, .agent-sessions-search-toggle).ui-button {
   border-radius: var(--openbot-radius-md);
   color: var(--openbot-text-muted);
 }
 
 .agent-sessions-search.ui-input {
+  flex: none;
   margin-inline: var(--openbot-space-3);
+}
+
+/* The end of a long section: the next page loads when it comes near the view. */
+.agent-sessions-load-more {
+  min-height: var(--openbot-space-1);
 }
 
 .agent-sessions-empty {
@@ -263,11 +300,7 @@
   white-space: nowrap;
 }
 
-/* The selected chat and the hover state cover the whole row. */
-.agent-sessions-row[aria-current] {
-  background: var(--openbot-hover);
-}
-
+/* The hover fill covers the whole row. The open chat has no fill: its bold title marks it. */
 @media (hover: hover) and (pointer: fine) {
   .agent-sessions-row:hover {
     background: var(--openbot-hover);
@@ -315,7 +348,7 @@
   padding-inline-end: var(--openbot-space-1-5);
 }
 
-/* The actions show on hover and keyboard focus, so the list stays quiet. Touch keeps the muted menu in view, which also has Settle. */
+/* The actions show on hover and keyboard focus, in the place of the time. Touch keeps the muted menu in view, which also has Settle. */
 :is(.agent-sessions-row-menu, .agent-sessions-settle).ui-button {
   flex: none;
   color: var(--openbot-text-muted);
@@ -328,17 +361,20 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* Keep the actions' space reserved so the title, activity and time stay in place. */
-  .agent-sessions-row:not(:hover, :focus-within) .agent-sessions-actions:not(:has([aria-expanded="true"])) {
-    opacity: 0;
-    pointer-events: none;
+  /* No space is kept for the hidden actions, so the time stays at the end of the row. */
+  .agent-sessions-row:not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) .agent-sessions-actions {
+    display: none;
+  }
+
+  .agent-sessions-row:is(:hover, :has(:focus-visible), :has([aria-expanded="true"])) .agent-sessions-time {
+    display: none;
   }
 
   .agent-sessions-open.ui-button:hover {
     background: transparent;
   }
 
-  :is(.agent-sessions-footer-link, .agent-sessions-all).ui-button:hover:not(:disabled) {
+  :is(.agent-sessions-footer-link, .agent-sessions-search-toggle).ui-button:hover:not(:disabled) {
     background: var(--openbot-hover);
   }
 }
@@ -368,32 +404,6 @@
   width: var(--openbot-icon-xs);
   height: var(--openbot-icon-xs);
   transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
-}
-
-.agent-sessions-more-groups:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--openbot-space-6);
-  padding-block-start: var(--openbot-space-3);
-}
-
-.agent-sessions-more-toggle.ui-button {
-  width: 100%;
-  justify-content: flex-start;
-  border-radius: var(--openbot-radius-md);
-  gap: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-}
-
-.agent-sessions-more-toggle .agent-sessions-chevron {
-  margin-inline-start: auto;
-}
-
-.agent-sessions-more-toggle[aria-expanded="true"] .agent-sessions-chevron {
-  transform: rotate(90deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1138,11 +1148,9 @@ body:has(.agent-threads-sheet[data-expanded])::after {
 }
 
 .chat-lineage-title {
-  margin: 0;
-  padding: var(--openbot-space-1) var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  min-height: 28px;
+  align-items: center;
+  padding-inline: var(--openbot-space-3);
 }
 
 .chat-lineage-list {
