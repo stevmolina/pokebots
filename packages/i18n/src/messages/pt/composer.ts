@@ -205,8 +205,6 @@ export const messages = {
     "A pasta de trabalho não é um repositório git, então os arquivos ficam na máquina antiga.",
   "composer.runOn.workNoRemote": "O repositório git não tem remote, então o trabalho fica na máquina antiga.",
   "composer.runOn.workFailed": "A nova máquina não conseguiu buscar o branch {branch}. Busque-o manualmente.",
-  "composer.peer.add": "Adicionar servidor",
-  "composer.peer.empty": "Nenhum servidor conectado.",
   "composer.peer.online": "Conectado",
   "composer.peer.offline": "Offline",
   "composer.runOn.independentTitle": "Servidores independentes",

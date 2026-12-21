@@ -203,8 +203,6 @@ export const messages = {
   "composer.runOn.workNotGit": "De werkmap is geen git-repository, dus de bestanden blijven op de oude computer.",
   "composer.runOn.workNoRemote": "De git-repository heeft geen remote, dus het werk blijft op de oude computer.",
   "composer.runOn.workFailed": "De nieuwe computer kon branch {branch} niet ophalen. Haal hem zelf op.",
-  "composer.peer.add": "Server toevoegen",
-  "composer.peer.empty": "Geen server verbonden.",
   "composer.peer.online": "Verbonden",
   "composer.peer.offline": "Offline",
   "composer.runOn.independentTitle": "Onafhankelijke servers",

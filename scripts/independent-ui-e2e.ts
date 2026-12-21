@@ -19,7 +19,7 @@ export async function captureNative(url: string, agentId: string, token: string)
   const login = async (page: Page) => {
     page.setDefaultTimeout(10000);
     page.on("pageerror", (error) => process.stderr.write(error.message + "\n"));
-    await page.getByLabel("Owner login for this server").fill(token);
+    await page.getByLabel("Owner password").fill(token);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
   };
   try {

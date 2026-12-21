@@ -197,8 +197,6 @@ export const messages = {
   "composer.runOn.workNotGit": "작업 폴더가 git 저장소가 아니어서 파일은 이전 컴퓨터에 남아요.",
   "composer.runOn.workNoRemote": "git 저장소에 원격이 없어서 작업은 이전 컴퓨터에 남아요.",
   "composer.runOn.workFailed": "새 컴퓨터가 {branch} 브랜치를 가져오지 못했어요. 직접 가져와 주세요.",
-  "composer.peer.add": "서버 추가",
-  "composer.peer.empty": "연결된 서버가 없습니다.",
   "composer.peer.online": "연결됨",
   "composer.peer.offline": "오프라인",
   "composer.runOn.independentTitle": "독립 서버",

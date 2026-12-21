@@ -191,8 +191,6 @@ export const messages = {
   "composer.runOn.workNotGit": "工作文件夹不是 git 仓库，因此其文件留在原计算机上。",
   "composer.runOn.workNoRemote": "git 仓库没有远程仓库，因此其工作留在原计算机上。",
   "composer.runOn.workFailed": "新计算机无法拉取分支 {branch}。请手动拉取。",
-  "composer.peer.add": "添加服务器",
-  "composer.peer.empty": "没有已连接的服务器。",
   "composer.peer.online": "已连接",
   "composer.peer.offline": "离线",
   "composer.runOn.independentTitle": "独立服务器",

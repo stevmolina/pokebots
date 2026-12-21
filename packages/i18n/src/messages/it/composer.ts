@@ -206,8 +206,6 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "Il repository git non ha un remote, quindi il suo lavoro resta sulla vecchia macchina.",
   "composer.runOn.workFailed": "La nuova macchina non è riuscita a scaricare il ramo {branch}. Scaricalo a mano.",
-  "composer.peer.add": "Aggiungi server",
-  "composer.peer.empty": "Nessun server connesso.",
   "composer.peer.online": "Connesso",
   "composer.peer.offline": "Offline",
   "composer.runOn.independentTitle": "Server indipendenti",

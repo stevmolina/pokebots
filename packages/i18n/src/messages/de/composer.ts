@@ -211,8 +211,6 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "Das git-Repository hat kein Remote, daher bleibt seine Arbeit auf dem alten Computer.",
   "composer.runOn.workFailed": "Der neue Computer konnte Branch {branch} nicht abrufen. Ruf ihn von Hand ab.",
-  "composer.peer.add": "Server hinzufügen",
-  "composer.peer.empty": "Kein Server verbunden.",
   "composer.peer.online": "Verbunden",
   "composer.peer.offline": "Offline",
   "composer.runOn.independentTitle": "Unabhängige Server",

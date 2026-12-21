@@ -197,8 +197,6 @@ export const messages = {
   "composer.runOn.workNotGit": "תיקיית העבודה אינה מאגר git, לכן הקבצים שלה נשארים במחשב הישן.",
   "composer.runOn.workNoRemote": "למאגר ה-git אין remote, לכן העבודה שלו נשארת במחשב הישן.",
   "composer.runOn.workFailed": "המחשב החדש לא הצליח למשוך את הענף {branch}. משכו אותו ידנית.",
-  "composer.peer.add": "הוספת שרת",
-  "composer.peer.empty": "אין שרת מחובר.",
   "composer.peer.online": "מחובר",
   "composer.peer.offline": "לא מחובר",
   "composer.runOn.independentTitle": "שרתים עצמאיים",

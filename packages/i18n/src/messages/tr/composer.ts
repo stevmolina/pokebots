@@ -203,8 +203,6 @@ export const messages = {
   "composer.runOn.workNotGit": "Çalışma klasörü bir git deposu olmadığı için dosyaları eski makinede kalır.",
   "composer.runOn.workNoRemote": "Git deposunun uzak sunucusu yok, bu yüzden işi eski makinede kalır.",
   "composer.runOn.workFailed": "Yeni makine {branch} dalını çekemedi. Elle çekin.",
-  "composer.peer.add": "Sunucu ekle",
-  "composer.peer.empty": "Bağlı sunucu yok.",
   "composer.peer.online": "Bağlı",
   "composer.peer.offline": "Çevrimdışı",
   "composer.runOn.independentTitle": "Bağımsız sunucular",

@@ -197,8 +197,6 @@ export const messages = {
   "composer.runOn.workNotGit": "مجلد العمل ليس مستودع git، لذلك تبقى ملفاته على الجهاز القديم.",
   "composer.runOn.workNoRemote": "مستودع git لا يملك remote، لذلك يبقى عمله على الجهاز القديم.",
   "composer.runOn.workFailed": "تعذر على الجهاز الجديد جلب الفرع {branch}. اجلبه يدويًا.",
-  "composer.peer.add": "إضافة خادم",
-  "composer.peer.empty": "لا يوجد خادم متصل.",
   "composer.peer.online": "متصل",
   "composer.peer.offline": "غير متصل",
   "composer.runOn.independentTitle": "خوادم مستقلة",

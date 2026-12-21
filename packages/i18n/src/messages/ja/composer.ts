@@ -203,8 +203,6 @@ export const messages = {
   "composer.runOn.workNoRemote": "git リポジトリにリモートがないため、作業は元のコンピューターに残ります。",
   "composer.runOn.workFailed":
     "新しいコンピューターはブランチ {branch} を取得できませんでした。手動で取得してください。",
-  "composer.peer.add": "サーバーを追加",
-  "composer.peer.empty": "接続中のサーバーはありません。",
   "composer.peer.online": "接続済み",
   "composer.peer.offline": "オフライン",
   "composer.runOn.independentTitle": "独立サーバー",
