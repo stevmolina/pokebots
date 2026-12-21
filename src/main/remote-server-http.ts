@@ -169,6 +169,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
               channelAttention: true,
               agentTaskUiBlocks: true,
               agentTaskSubagents: true,
+              agentTaskActivity: true,
               channelIsolation: true,
               channelPicture: true,
               channelBrowser: true,

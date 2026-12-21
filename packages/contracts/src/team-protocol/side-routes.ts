@@ -6,6 +6,7 @@
 //
 // The route sets compare `url.pathname` for equality, or with one pattern (attachment previews), and
 // share no path, so the order of the checks below does not change which codec a route gets.
+import { withAgentTaskActivity } from "./agent-task-activity-v1";
 import { withAgentTaskSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
 import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment-preview-v1";
@@ -45,6 +46,8 @@ export interface TeamSideRouteOptions {
   agentTaskUiBlocks?: boolean;
   /** agent-task-subagents-v1: a task conversation keeps its subagents. Passed as `channelAttention` is. */
   agentTaskSubagents?: boolean;
+  /** agent-task-activity-v1: a task keeps its current activity. */
+  agentTaskActivity?: boolean;
   /**
    * channel-isolation-v1: a channel keeps `isolated`, in a response and in the draft of a save. Passed
    * as `channelAttention` is, for a request as for a response.
@@ -150,7 +153,9 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
                 : admin.response(status, value);
           const blocks =
             options?.agentTaskUiBlocks && status < 400 ? withAgentTaskUiBlocks(path, projected, value) : projected;
-          return options?.agentTaskSubagents && status < 400 ? withAgentTaskSubagents(path, blocks, value) : blocks;
+          const subagents =
+            options?.agentTaskSubagents && status < 400 ? withAgentTaskSubagents(path, blocks, value) : blocks;
+          return options?.agentTaskActivity && status < 400 ? withAgentTaskActivity(path, subagents, value) : subagents;
         },
       }
     : null;

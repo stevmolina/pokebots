@@ -3,6 +3,7 @@ import { type AgentColorsEvent, agentColorsEvent } from "./agent-colors-v1";
 import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
 import { type AgentNotificationLevelsEvent, agentNotificationLevelsEvent } from "./agent-notification-levels-v1";
 import { type AgentSessionSettingsEvent, agentSessionSettingsEvent } from "./agent-session-settings-v1";
+import { withAgentTaskEventActivity } from "./agent-task-activity-v1";
 import { withAgentTaskEventSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskEventUiBlocks } from "./agent-task-ui-blocks-v1";
 import { type AgentTasksEvent, agentTasksEvent } from "./agent-tasks-v1";
@@ -71,6 +72,8 @@ export interface OptionalTeamEventOptions {
   agentTaskUiBlocks?: boolean;
   /** agent-task-subagents-v1: a task conversation keeps its subagents. Passed as `agentTaskUiBlocks` is. */
   agentTaskSubagents?: boolean;
+  /** agent-task-activity-v1: a task keeps its current activity. */
+  agentTaskActivity?: boolean;
 }
 
 /** The optional event in `value`, or null for any other event. A malformed optional event throws. */
@@ -106,7 +109,8 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     workflowsEvent(value) ??
     crmEvent(value);
   const blocks = event && options?.agentTaskUiBlocks ? withAgentTaskEventUiBlocks(event, value) : event;
-  return blocks && options?.agentTaskSubagents ? withAgentTaskEventSubagents(blocks, value) : blocks;
+  const subagents = blocks && options?.agentTaskSubagents ? withAgentTaskEventSubagents(blocks, value) : blocks;
+  return subagents && options?.agentTaskActivity ? withAgentTaskEventActivity(subagents, value) : subagents;
 }
 
 /** Translate the optional wire event at each native transport boundary. */

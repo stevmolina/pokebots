@@ -51,6 +51,7 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/ag
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-ui-blocks-v1";
@@ -2198,6 +2199,7 @@ export class TeamApiServer {
                   {
                     agentTaskUiBlocks: connection.capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
                     agentTaskSubagents: connection.capabilities.has(AGENT_TASK_SUBAGENTS_CAPABILITY),
+                    agentTaskActivity: connection.capabilities.has(AGENT_TASK_ACTIVITY_CAPABILITY),
                   },
                 );
       } catch (error) {
@@ -2828,6 +2830,7 @@ export class TeamApiServer {
       routineResultsWhatsApp: route.capabilities.has(ROUTINE_RESULTS_WHATSAPP_CAPABILITY),
       agentTaskUiBlocks: route.capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
       agentTaskSubagents: route.capabilities.has(AGENT_TASK_SUBAGENTS_CAPABILITY),
+      agentTaskActivity: route.capabilities.has(AGENT_TASK_ACTIVITY_CAPABILITY),
       uiBlocks: route.capabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
       subagents: route.capabilities.has(TEAM_SUBAGENTS_CAPABILITY),
       promptMultiSelect: route.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
@@ -3229,6 +3232,7 @@ export class TeamApiServer {
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY) return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_UI_BLOCKS_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_TASK_ACTIVITY_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_SUBAGENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;

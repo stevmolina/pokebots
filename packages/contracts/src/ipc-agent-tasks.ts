@@ -52,6 +52,21 @@ export function agentTaskLimit(
 export const AGENT_TASK_STATES = ["running", "queued", "idle", "closed"] as const;
 export type AgentTaskState = (typeof AGENT_TASK_STATES)[number];
 
+export const AGENT_TASK_ACTIVITIES = [
+  "thinking",
+  "testing",
+  "reading",
+  "editing",
+  "running",
+  "searching",
+  "working",
+] as const;
+export type AgentTaskActivity = (typeof AGENT_TASK_ACTIVITIES)[number];
+
+export function isAgentTaskActivity(value: unknown): value is AgentTaskActivity {
+  return isOneOf(AGENT_TASK_ACTIVITIES, value);
+}
+
 /**
  * Why the next message of a task waits:
  * - `task-limit`: the agent already runs as many tasks as the limit that a person set allows.
@@ -165,6 +180,8 @@ export interface AgentTask {
   activeTurnId: string | null;
   /** What the running turn does now, as the agent's own chat shows it. Null when no turn runs. */
   progress: string | null;
+  /** The current activity of the running turn. */
+  activity?: AgentTaskActivity | undefined;
   /** What the provider reported, redacted, when the last turn failed. Null when it reported nothing. */
   error: string | null;
   /** The messages that wait to start in this task, oldest first. */
@@ -380,6 +397,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.outcome === null || isOneOf(AGENT_TASK_OUTCOMES, value.outcome)) &&
     (value.hold === null || isOneOf(AGENT_TASK_HOLDS, value.hold)) &&
     (value.activeTurnId === null || isIdentifier(value.activeTurnId)) &&
+    (value.activity === undefined || isAgentTaskActivity(value.activity)) &&
     (value.progress === null || isBoundedString(value.progress, INPUT_LIMITS.agentTaskProgress)) &&
     (value.error === null || isBoundedString(value.error, INPUT_LIMITS.agentTaskError)) &&
     Array.isArray(value.queuedMessages) &&

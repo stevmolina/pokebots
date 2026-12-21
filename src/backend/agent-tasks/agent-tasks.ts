@@ -11,6 +11,7 @@ import {
   type AgentEvent,
   type AgentSummary,
   type AgentTask,
+  type AgentTaskActivity,
   type AgentTaskBranch,
   type AgentTaskHold,
   type AgentTaskParent,
@@ -23,6 +24,7 @@ import {
   type BranchAgentTaskInput,
   type ConversationMessage,
   type ConversationSnapshot,
+  isAgentTaskActivity,
   type QueuedMessageReceipt,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
@@ -203,7 +205,7 @@ export class AgentTasks implements TaskLanes {
   readonly #conversation: ConversationRuntime;
   readonly #hooks: AgentTasksHooks;
   /** The last progress line of each running task turn, by task id. */
-  readonly #progress = new Map<string, string>();
+  readonly #progress = new Map<string, { turnId: string; detail: string | null; activity: AgentTaskActivity }>();
   /** The last turn of each task that the user stopped, by task id. */
   readonly #stoppedTurns = new Map<string, string>();
   /** Who waits for the running turn of a task to end, by task id. */
@@ -1290,6 +1292,29 @@ export class AgentTasks implements TaskLanes {
     this.#hooks.emit({ type: "agent-tasks-changed", snapshot: this.snapshot(agentId) });
   }
 
+  reasoningChanged(threadId: string, turnId: string, reasoning: boolean): void {
+    const task = this.#taskOf(threadId);
+    if (!task || !this.#isCurrentTurn(task, turnId)) return;
+    const previous = this.#progress.get(task.taskId);
+    this.#recordProgress(
+      task,
+      turnId,
+      previous?.turnId === turnId ? previous.detail : null,
+      reasoning ? "thinking" : "working",
+    );
+  }
+
+  #isCurrentTurn(task: AgentThreadRecord, turnId: string): boolean {
+    return task.closedAt === null && this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId === turnId;
+  }
+
+  #recordProgress(task: AgentThreadRecord, turnId: string, detail: string | null, activity: AgentTaskActivity): void {
+    const previous = this.#progress.get(task.taskId);
+    if (previous?.turnId === turnId && previous.detail === detail && previous.activity === activity) return;
+    this.#progress.set(task.taskId, { turnId, detail, activity });
+    this.changed(task.agentId);
+  }
+
   /**
    * Takes the events of task threads: they reach the task's panel, never the agent's own chat.
    * True when the event was taken. A prompt or an approval of a task turn passes. Its `threadId` is the
@@ -1312,14 +1337,19 @@ export class AgentTasks implements TaskLanes {
       case "turn-progress": {
         const task = this.#taskOf(event.threadId);
         if (!task) return false;
-        this.#progress.set(task.taskId, event.detail.slice(0, INPUT_LIMITS.agentTaskProgress));
-        this.changed(task.agentId);
+        if (this.#isCurrentTurn(task, event.turnId))
+          this.#recordProgress(
+            task,
+            event.turnId,
+            event.detail.slice(0, INPUT_LIMITS.agentTaskProgress),
+            isAgentTaskActivity(event.activity) ? event.activity : "working",
+          );
         return true;
       }
       case "turn-started": {
         const task = this.#taskOf(event.threadId);
         if (!task) return false;
-        this.#progress.delete(task.taskId);
+        if (this.#progress.get(task.taskId)?.turnId !== event.turnId) this.#progress.delete(task.taskId);
         if (task.error !== null) this.#store.setError(task.taskId, null);
         this.#store.touch(task.taskId);
         this.changed(task.agentId);
@@ -1329,7 +1359,7 @@ export class AgentTasks implements TaskLanes {
       case "turn-completed": {
         const task = this.#taskOf(event.threadId);
         if (!task) return false;
-        this.#progress.delete(task.taskId);
+        if (this.#progress.get(task.taskId)?.turnId === event.turnId) this.#progress.delete(task.taskId);
         this.#store.setOutcome(
           task.taskId,
           event.status === "completed" ? "completed" : event.status === "failed" ? "failed" : "interrupted",
@@ -1476,6 +1506,8 @@ export class AgentTasks implements TaskLanes {
   ): AgentTask {
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
+    const progress = this.#progress.get(task.taskId);
+    const activeProgress = progress?.turnId === activeTurnId ? progress : undefined;
     const queuedMessages =
       task.closedAt === null
         ? this.#mailbox.queuedTaskMessages(task.agentId, task.taskId).map((message) => ({
@@ -1516,7 +1548,8 @@ export class AgentTasks implements TaskLanes {
       activeTurnId,
       worker,
       ...(origins ? { parent: this.#publicParent(origins.get(task.taskId)) } : {}),
-      progress: activeTurnId ? (this.#progress.get(task.taskId) ?? null) : null,
+      progress: activeProgress?.detail ?? null,
+      ...(activeTurnId ? { activity: activeProgress?.activity ?? "working" } : {}),
       error: task.outcome === "failed" ? task.error : null,
       queuedMessages,
       queue: task.closedAt === null ? this.#mailbox.taskQueue(task.agentId, task.taskId) : [],
