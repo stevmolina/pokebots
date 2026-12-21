@@ -108,6 +108,7 @@ import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-th
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
   ACKNOWLEDGE_REQUEST_ACTIONS,
+  AGENT_FEEDBACK_ON,
   acknowledgeRequestToolSchema,
   askUiToolSchema,
   CHAT_VISUAL_PREVIEW_DEFAULT_WIDTH,
@@ -1894,7 +1895,7 @@ export class OpenBotToolRouter {
       case "withdrawn":
         return openBotToolResult({
           status: "withdrawn",
-          next: "The report is not on GitHub anymore. Tell the user in one short sentence. If they wanted to correct it, call send_feedback with the corrected text: it becomes a new report.",
+          next: "The report is not on GitHub anymore. Tell the user in one short sentence. If they wanted to correct it, give them the corrected text, to send from the Help menu.",
         });
       case "signedOut":
         return openBotToolFailure(
@@ -2864,7 +2865,7 @@ export class OpenBotToolRouter {
               ]
                 .filter(Boolean)
                 .join(" ")
-            : "No setting matches. Try other English words once, such as the name of the feature. Otherwise say that you found no setting for it, and offer openbot.send_feedback with an idea.",
+            : "No setting matches. Try other English words once, such as the name of the feature. Otherwise say that you found no setting for it.",
         });
       }
       const shown = settingLinkSummary(setting);
@@ -2884,6 +2885,9 @@ export class OpenBotToolRouter {
       });
     }
 
+    // A session from before the tool went off can still call it.
+    if (params.tool === "send_feedback" && !AGENT_FEEDBACK_ON)
+      return openBotToolFailure("Agents cannot send feedback now. Do not offer it. Continue to help the user.");
     if (params.tool === "send_feedback") return yield* this.#sendFeedback(client, request, params, senderAgentId);
     if (params.tool === "withdraw_feedback")
       return yield* this.#withdrawFeedback(client, request, params, senderAgentId);

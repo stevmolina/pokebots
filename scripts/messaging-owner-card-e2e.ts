@@ -11,6 +11,7 @@
 // Codex app-server. The fake calls the tool through `tool_call`, as a model does, and logs the result.
 // `bun scripts/messaging-owner-card-e2e.ts`. Writes .openbot-build/messaging-owner-card-e2e/report.json.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,6 +33,8 @@ const fakeLog = join(root, "codex.jsonl");
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+// The tool is off by default (`AGENT_FEEDBACK_ENABLED`). This test keeps its card working.
+process.env.OPENBOT_AGENT_FEEDBACK = "1";
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -281,6 +284,22 @@ try {
     agents
       .listQueue(agent.id)
       .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  );
+
+  // 0. Without the variable, no agent gets the tool: a new process reads the tool list as the app does.
+  const listed = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      'const { BUILTIN_TOOL_CATALOG } = await import("./src/backend/agent/tool-catalog"); console.log(BUILTIN_TOOL_CATALOG.map((tool) => tool.name).join(" "));',
+    ],
+    { cwd: resolve(import.meta.dirname, ".."), encoding: "utf8", env: { ...process.env, OPENBOT_AGENT_FEEDBACK: "" } },
+  );
+  const names = listed.stdout.trim().split(" ");
+  pass(
+    "The tool list has no send_feedback by default",
+    names.includes("openbot.show_setting") && !names.includes("openbot.send_feedback"),
+    listed.stderr,
   );
 
   // 1. A Discord message makes the agent call send_feedback. The router refuses it at once.
