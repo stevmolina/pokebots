@@ -1,7 +1,5 @@
 /**
- * Where a chat of the sidebar shows: in Working, in Settled, or under its bot only. The shared rule
- * (`chatState` in `@pokebots/team-client/chat-state`) decides; this module only gives it the inputs that
- * the sidebar holds. Pins and snoozes are not states, so they do not move a chat here.
+ * The shared chat rule classifies each chat. The sidebar displays active snoozes in More chats.
  */
 
 import {
@@ -10,11 +8,13 @@ import {
   type ChatState,
   chatSettledBy,
   chatState,
-  SETTLED_PAGE_SIZE,
-  settledSection,
-  workingSection,
 } from "@pokebots/team-client/chat-state";
-import { activeThreadSettle, type SidebarThreadActivity, type SidebarThreadPreference } from "./sidebar-thread-shelves";
+import {
+  activeThreadSettle,
+  activeThreadSnooze,
+  type SidebarThreadActivity,
+  type SidebarThreadPreference,
+} from "./sidebar-thread-shelves";
 
 /** One chat as the sidebar holds it: its activity, its preference and its task state. */
 export interface SidebarChatSource {
@@ -55,6 +55,7 @@ export function sidebarChatItem<T extends SidebarChatSource>(source: T): T & Cha
     ...source,
     phase: source.activity.phase,
     unread: source.activity.unread,
+    endedSeen: false,
     settled: sidebarChatSettledBy(source.activity, source.preference),
     closed: source.closed,
     changedAt: changedAt(source),
@@ -66,19 +67,32 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
   return chatState(sidebarChatItem(source));
 }
 
-/**
- * The two sections of the list. `settledPages` is how many pages of `SETTLED_PAGE_SIZE` the Settled
- * section shows; `settledCount` counts all of them.
- */
-export function sidebarChatSections<T extends SidebarChatSource>(
+export type SidebarChatGroup = Exclude<ChatState, "quiet"> | "recent" | "snoozed";
+
+/** Project the shared chat state into the sidebar groups and sort each by latest change. */
+export function groupSidebarChats<T extends SidebarChatSource>(
   sources: readonly T[],
-  settledPages: number,
-): { working: (T & ChatSectionItem)[]; settled: (T & ChatSectionItem)[]; settledCount: number } {
-  const items = sources.map(sidebarChatItem);
-  const allSettled = settledSection(items, Number.POSITIVE_INFINITY);
-  return {
-    working: workingSection(items),
-    settled: allSettled.slice(0, Math.max(1, settledPages) * SETTLED_PAGE_SIZE),
-    settledCount: allSettled.length,
+  now: number,
+): Record<SidebarChatGroup, (T & ChatSectionItem)[]> {
+  const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = {
+    needsYou: [],
+    working: [],
+    doneUnread: [],
+    recent: [],
+    snoozed: [],
+    settled: [],
   };
+  for (const source of sources) {
+    const item = sidebarChatItem(source);
+    const state = chatState(item);
+    const { activity, preference } = source;
+    const snoozed =
+      state !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides);
+    const group = snoozed ? "snoozed" : state === "quiet" ? "recent" : state;
+    groups[group].push(item);
+  }
+  for (const items of Object.values(groups)) {
+    items.sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
+  }
+  return groups;
 }

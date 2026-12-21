@@ -413,6 +413,15 @@
     visibility: hidden;
   }
 
+  /* The hidden sidebar still intersects the viewport. Keep the icon slot during the slide,
+     but remove its moving paths until the list returns. */
+  .web-app-frame:is([data-web-mobile-pane="conversation"], [data-web-phone-settings])
+    > .sidebar
+    .chat-activity-mark
+    > svg {
+    display: none;
+  }
+
   .web-app-frame[data-web-mobile-pane="conversation"]::before {
     visibility: hidden;
   }

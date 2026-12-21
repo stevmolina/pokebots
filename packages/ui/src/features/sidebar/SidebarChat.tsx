@@ -346,6 +346,7 @@ function SidebarChatTopbar(topProps: {
           </>
         }
       >
+        <span class="sidebar-chat-brand">{t("menu.trayTooltip")}</span>
         <div class="sidebar-chat-top-end">
           <Show when={props.serverUpdate || props.reconnect}>
             <div class="sidebar-chat-status-split">

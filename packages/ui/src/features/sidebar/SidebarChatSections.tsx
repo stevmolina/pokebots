@@ -1,30 +1,12 @@
-/**
- * The two chat sections of the open list. Working, on top, holds the chats that need the member, work,
- * or have output that the member did not read, as plain rows with the newest change first. Settled, at the
- * bottom and closed by default, holds the settled chats, 25 at a time. A chat that is neither shows only
- * under its bot. The shared rule (`chatState`) decides; nothing here computes a state.
- *
- * Settle is on the hover of a card, on its right-click menu and on ⌘⇧S for the open chat. Each settle
- * shows a toast with Undo, and ⌘Z undoes the last one while the toast shows.
- */
-
-import { type ChatSectionItem, type ChatState, chatState, SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
-import {
-  Button,
-  buttonVariants,
-  Check,
-  ChevronRight,
-  ContextMenu,
-  LoaderCircle,
-  RotateCcw,
-  Square,
-  toast,
-} from "@pokebots/ui";
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { type ChatSectionItem, chatListText, chatState, SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
+import { Button, buttonVariants, Check, ChevronRight, ContextMenu, RotateCcw, Square, toast } from "@pokebots/ui";
+import { createEffect, createMemo, createStore, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/ChatActivityMark";
+import { chatAttentionLabel } from "../conversation/threads/chat-groups";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
-import { sidebarChatItem, sidebarChatSections } from "./sidebar-chat-sections";
+import { groupSidebarChats, type SidebarChatGroup, sidebarChatItem } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
 import {
   retainReconnectingThread,
@@ -60,8 +42,8 @@ interface ChatRow extends SidebarThreadDisplay {
 
 type SectionRow = ChatRow & ChatSectionItem;
 
-/** The id of the Settled section in `collapsedSectionIds`: it records that the member opened it. */
-const SETTLED_OPEN_ID = "chat-section:settled:open";
+/** The saved disclosure state also applies to the expanded More chats section. */
+const MORE_OPEN_ID = "chat-section:settled:open";
 /** How long ⌘Z can undo the last settle: about as long as its toast shows. */
 const UNDO_MS = 8_000;
 
@@ -110,6 +92,7 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
                 : chat.agent.preview || state?.kind === "unread"
                   ? "done"
                   : "idle",
+          waitReason: state?.kind === "waiting" ? state.reason : undefined,
           eventAt: sidebarEventTime(chat.agent.updatedAt),
           unread: state?.kind === "unread" && state.count > 0,
         } satisfies SidebarThreadActivity);
@@ -226,43 +209,54 @@ function shortTime(milliseconds: number, text: ReturnType<typeof useText>): stri
   return t("sidebar.dock.days", { value: format.number(Math.floor(hours / 24)) });
 }
 
-/**
- * A row of the Working section, in the style of a bot row: face, bot name, a muted line with the chat
- * title and the live state, then the time and the unread dot.
- */
-function SidebarWorkCard(cardProps: {
+function SidebarChatSectionRow(cardProps: {
   row: SectionRow;
-  state: ChatState;
+  group: SidebarChatGroup;
   now: number;
   onSettle?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
+  onRestore?: (() => void) | undefined;
 }) {
   const text = useText();
   const { t } = text;
   const row = () => cardProps.row;
-  const working = () => cardProps.state === "working" && !row().activity.reconnecting;
-  const status = () => {
-    if (row().activity.reconnecting) return t("sidebar.thread.reconnecting");
-    if (cardProps.state === "needsYou") return t("sidebar.waiting.title");
-    if (cardProps.state === "working") {
-      const started = row().activity.startedAt ?? row().activity.eventAt;
-      return t("sidebar.working.elapsed", { time: shortTime(cardProps.now - started, text) });
-    }
-    return undefined;
-  };
+  const working = () => cardProps.group === "working";
+  const restoreLabel = () =>
+    cardProps.group === "snoozed" ? t("conversation.chats.bringBack") : t("sidebar.thread.unsettle");
+  const step = () => row().activity.step ?? "working";
+  const attention = () =>
+    cardProps.group === "needsYou" ? chatAttentionLabel(row().phase, row().activity.waitReason, t) : undefined;
+  const stop = () => (working() && !row().activity.reconnecting ? cardProps.onStop : undefined);
+  const unread = () => cardProps.group === "doneUnread";
+  const hasAction = () => Boolean(stop() || cardProps.onSettle || cardProps.onRestore);
   const label = () =>
-    [row().title, row().chat.agent.name, status() ?? t("sidebar.chat.unread")].filter(Boolean).join(". ");
+    [
+      row().title,
+      row().chat.agent.name,
+      row().activity.reconnecting ? t("sidebar.thread.reconnecting") : undefined,
+      attention(),
+      working() && !row().activity.reconnecting ? chatActivityLabel(step(), t) : undefined,
+      unread() ? t("sidebar.chat.unread") : undefined,
+    ]
+      .filter(Boolean)
+      .join(". ");
+
   return (
     <ContextMenu.Root modal={false}>
-      <div class="sidebar-work-card" data-state={cardProps.state} data-current={row().current ? "" : undefined}>
+      <div
+        class="sidebar-work-card"
+        data-state={cardProps.group}
+        data-current={row().current && cardProps.group !== "settled" ? "" : undefined}
+        data-action={hasAction() ? "" : undefined}
+      >
         <ContextMenu.Trigger
           as="button"
           type="button"
           class={[buttonVariants({ variant: "ghost" }), "sidebar-work-open"]}
           aria-label={label()}
           aria-current={row().current ? "page" : undefined}
-          data-unread={cardProps.state === "doneUnread" ? "" : undefined}
-          data-shelf-chat={`agent:${row().chat.id}`}
+          data-unread={unread() ? "" : undefined}
+          data-shelf-chat={working() || unread() || attention() ? `agent:${row().chat.id}` : undefined}
           onClick={() => row().open()}
         >
           <span class="sidebar-work-avatar" aria-hidden="true">
@@ -270,37 +264,36 @@ function SidebarWorkCard(cardProps: {
           </span>
           <span class="sidebar-work-copy" aria-hidden="true">
             <span class="sidebar-work-title" dir="auto">
-              {row().chat.agent.name}
+              {row().title}
             </span>
-            <span class="sidebar-work-meta">
-              <span class="sidebar-work-agent" dir="auto">
-                {row().title}
-              </span>
-              <Show when={status()}>
-                {(value) => (
-                  <span class="sidebar-work-status" data-state={cardProps.state}>
-                    <Show when={working()}>
-                      <LoaderCircle class="sidebar-work-spinner" aria-hidden="true" />
-                    </Show>
-                    {value()}
-                  </span>
-                )}
-              </Show>
+            <span class="sidebar-work-meta" dir="auto">
+              {row().chat.agent.name}
             </span>
           </span>
           <span class="sidebar-work-end" aria-hidden="true">
-            <Show when={!working()}>
-              <span class="sidebar-work-time">{shortTime(cardProps.now - row().changedAt, text)}</span>
+            <Show when={working()}>
+              <ChatActivityMark
+                activity={step()}
+                reconnecting={row().activity.reconnecting}
+                threadKey={row().key}
+                side="left"
+              />
             </Show>
-            <Show when={cardProps.state === "doneUnread"}>
+            <Show when={attention()}>{(label) => <span class="sidebar-work-attention">{label()}</span>}</Show>
+            <Show when={unread()}>
               <span class="sidebar-work-dot" />
+            </Show>
+            <Show when={!working() && !attention() && row().changedAt > 0}>
+              <span class="sidebar-work-time">
+                {shortTime((row().reconnectAt ?? cardProps.now) - row().changedAt, text)}
+              </span>
             </Show>
           </span>
         </ContextMenu.Trigger>
-        <Show when={row().own}>
+        <Show when={hasAction()}>
           <div class="sidebar-work-actions">
-            <Show when={working() ? cardProps.onStop : undefined}>
-              {(stop) => (
+            <Show when={stop()}>
+              {(action) => (
                 <Button
                   type="button"
                   variant="ghost"
@@ -308,14 +301,14 @@ function SidebarWorkCard(cardProps: {
                   class="sidebar-work-action"
                   aria-label={t("sidebar.working.stop", { title: row().title })}
                   title={t("sidebar.working.stopShort")}
-                  onClick={() => stop()()}
+                  onClick={() => action()()}
                 >
                   <Square aria-hidden="true" />
                 </Button>
               )}
             </Show>
             <Show when={cardProps.onSettle}>
-              {(settle) => (
+              {(action) => (
                 <Button
                   type="button"
                   variant="ghost"
@@ -323,31 +316,58 @@ function SidebarWorkCard(cardProps: {
                   class="sidebar-work-action"
                   aria-label={t("sidebar.working.settle", { title: row().title })}
                   title={t("sidebar.thread.settle")}
-                  onClick={() => settle()()}
+                  onClick={() => action()()}
                 >
                   <Check aria-hidden="true" />
+                </Button>
+              )}
+            </Show>
+            <Show when={cardProps.onRestore}>
+              {(action) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  class="sidebar-work-action"
+                  aria-label={
+                    cardProps.group === "snoozed"
+                      ? `${restoreLabel()}: ${row().title}`
+                      : t("sidebar.settled.restore", { title: row().title })
+                  }
+                  title={restoreLabel()}
+                  onClick={() => action()()}
+                >
+                  <RotateCcw aria-hidden="true" />
                 </Button>
               )}
             </Show>
           </div>
         </Show>
       </div>
-      <Show when={row().own && (cardProps.onSettle || (working() && cardProps.onStop))}>
+      <Show when={hasAction()}>
         <ContextMenu.Portal>
           <ContextMenu.Content class="agent-context-menu" aria-label={label()}>
             <Show when={cardProps.onSettle}>
-              {(settle) => (
-                <ContextMenu.Item onSelect={() => settle()()}>
+              {(action) => (
+                <ContextMenu.Item onSelect={() => action()()}>
                   <Check class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.thread.settle")}</span>
                 </ContextMenu.Item>
               )}
             </Show>
-            <Show when={working() ? cardProps.onStop : undefined}>
-              {(stop) => (
-                <ContextMenu.Item onSelect={() => stop()()}>
+            <Show when={stop()}>
+              {(action) => (
+                <ContextMenu.Item onSelect={() => action()()}>
                   <Square class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.working.stopShort")}</span>
+                </ContextMenu.Item>
+              )}
+            </Show>
+            <Show when={cardProps.onRestore}>
+              {(action) => (
+                <ContextMenu.Item onSelect={() => action()()}>
+                  <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>{restoreLabel()}</span>
                 </ContextMenu.Item>
               )}
             </Show>
@@ -358,75 +378,6 @@ function SidebarWorkCard(cardProps: {
   );
 }
 
-/** A row of the Settled section, as a Working row: face, bot name, chat title, the time, and Restore on hover. */
-function SidebarSettledRow(rowProps: { row: SectionRow; now: number; onRestore: () => void }) {
-  const text = useText();
-  const { t } = text;
-  const row = () => rowProps.row;
-  const restorable = () => row().own && !row().closed;
-  const label = () => [row().title, row().chat.agent.name].join(". ");
-  return (
-    <ContextMenu.Root modal={false}>
-      <div class="sidebar-settled-row" data-current={row().current ? "" : undefined}>
-        <ContextMenu.Trigger
-          as="button"
-          type="button"
-          class={[buttonVariants({ variant: "ghost" }), "sidebar-work-open"]}
-          aria-label={label()}
-          aria-current={row().current ? "page" : undefined}
-          onClick={() => row().open()}
-        >
-          <span class="sidebar-work-avatar" aria-hidden="true">
-            <AgentAvatar agent={row().chat.agent} motion="idle" />
-          </span>
-          <span class="sidebar-work-copy" aria-hidden="true">
-            <span class="sidebar-work-title" dir="auto">
-              {row().chat.agent.name}
-            </span>
-            <span class="sidebar-work-meta">
-              <span class="sidebar-work-agent" dir="auto">
-                {row().title}
-              </span>
-            </span>
-          </span>
-          <span class="sidebar-work-end" aria-hidden="true">
-            <span class="sidebar-work-time">{shortTime(rowProps.now - row().changedAt, text)}</span>
-          </span>
-        </ContextMenu.Trigger>
-        <Show when={restorable()}>
-          <div class="sidebar-work-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              class="sidebar-work-action"
-              aria-label={t("sidebar.settled.restore", { title: row().title })}
-              title={t("sidebar.thread.unsettle")}
-              onClick={() => rowProps.onRestore()}
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          </div>
-        </Show>
-      </div>
-      <Show when={restorable()}>
-        <ContextMenu.Portal>
-          <ContextMenu.Content class="agent-context-menu" aria-label={label()}>
-            <ContextMenu.Item onSelect={() => rowProps.onRestore()}>
-              <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("sidebar.thread.unsettle")}</span>
-            </ContextMenu.Item>
-          </ContextMenu.Content>
-        </ContextMenu.Portal>
-      </Show>
-    </ContextMenu.Root>
-  );
-}
-
-/**
- * The chats of both sections, and what their buttons do. The list calls it once and gives the result to
- * `SidebarWorkingSection` and `SidebarSettledSection`, so the bot rows sit between the two.
- */
 export function useSidebarChatSections(input: {
   chats: () => readonly SidebarChatItem[];
   model: () => SidebarActiveThreads | undefined;
@@ -450,6 +401,7 @@ export function useSidebarChatSections(input: {
         const patch = sidebarStaleThreadPatch({
           activity: row.activity,
           settledAt: row.preference.settledAt,
+          snoozed: row.preference.snoozed,
           serverDecides: row.preference.serverDecides,
           now,
         });
@@ -464,21 +416,15 @@ export function useSidebarChatSections(input: {
       );
     },
   );
-  const [settledPages, setSettledPages] = createSignal(1);
-  const sections = createMemo(() => sidebarChatSections(rows(), settledPages()));
-  // "Working 6s" counts while a card works, so the clock ticks each second only then.
-  const [now, setNow] = createSignal(Date.now());
-  const anyWorking = createMemo(() => sections().working.some((row) => chatState(row) === "working"));
-  // The minute clock of the scope keeps the other times fresh while no card works.
-  createEffect(
-    () => [anyWorking(), clock()] as const,
-    ([live]) => {
-      setNow(Date.now());
-      if (!live) return;
-      const timer = setInterval(() => setNow(Date.now()), 1000);
-      return () => clearInterval(timer);
-    },
-  );
+  const [pages, setPages] = createStore<Record<SidebarChatGroup, number>>({
+    needsYou: 1,
+    working: 1,
+    doneUnread: 1,
+    recent: 1,
+    snoozed: 1,
+    settled: 1,
+  });
+  const groups = createMemo(() => groupSidebarChats(rows(), clock()));
   // ⌘⇧S settles the open chat, and ⌘Z undoes the last settle.
   onSettled(() => {
     const register = props.onShortcut;
@@ -494,105 +440,133 @@ export function useSidebarChatSections(input: {
     };
   });
   return {
-    working: () => sections().working,
-    settled: () => sections().settled,
-    settledCount: () => sections().settledCount,
-    now,
+    groups,
+    visibleRows: (group: SidebarChatGroup) => groups()[group].slice(0, pages[group] * SETTLED_PAGE_SIZE),
+    showMore: (group: SidebarChatGroup) =>
+      setPages((state) => {
+        state[group] += 1;
+      }),
+    now: clock,
     /** Settle for one card, or undefined when the card cannot be settled now. */
     settle: (row: SectionRow) => (canSettle(row) ? () => void settle([row]) : undefined),
-    restore: (row: SectionRow) =>
+    restore: (row: SectionRow, snoozed: boolean) =>
       applyPreferenceUpdates(model(), [
         {
           serverId: row.serverId,
           agentId: row.agentId,
           threadId: row.id,
-          patch: sidebarThreadUnsettlePatch(Date.now()),
+          patch: snoozed ? { snoozed: undefined } : sidebarThreadUnsettlePatch(Date.now()),
         },
       ]),
-    stop: (row: SectionRow) => (props.onStopChat ? () => props.onStopChat?.(row.agentId, row.id) : undefined),
-    settledOpen: () => props.collapsedSectionIds.includes(SETTLED_OPEN_ID),
-    toggleSettled: () => props.onToggleSection(SETTLED_OPEN_ID),
-    moreSettled: () => setSettledPages((pages) => pages + 1),
+    stop: (row: SectionRow) =>
+      row.own && props.onStopChat ? () => props.onStopChat?.(row.agentId, row.id) : undefined,
+    moreOpen: () => props.collapsedSectionIds.includes(MORE_OPEN_ID),
+    toggleMore: () => props.onToggleSection(MORE_OPEN_ID),
   };
 }
 
 type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
 
-/** Working: the cards, newest change first. It hides while no chat is in it. */
-export function SidebarWorkingSection(sectionProps: { sections: SidebarChatSectionsModel }) {
+const groupLabels = {
+  needsYou: chatListText.needsYou,
+  working: chatListText.working,
+  doneUnread: chatListText.done,
+  recent: chatListText.recent,
+  snoozed: chatListText.snoozed,
+  settled: chatListText.settled,
+} as const satisfies Record<SidebarChatGroup, string>;
+
+function SidebarChatGroupSection(props: { group: SidebarChatGroup; sections: SidebarChatSectionsModel }) {
   const { t, format } = useText();
-  const sections = () => sectionProps.sections;
+  const headingId = createUniqueId();
+  const count = () => props.sections.groups()[props.group].length;
+  const rows = createMemo(() => props.sections.visibleRows(props.group));
   return (
-    <Show when={sections().working().length > 0}>
-      <section
-        class="sidebar-work-section"
-        aria-label={t("sidebar.working.label", { count: sections().working().length })}
-      >
-        <h2 class="sidebar-work-head ui-group-label">
-          <span>{t("sidebar.lanes.working")}</span>
-          <span class="ui-group-label-count" aria-hidden="true">
-            {format.number(sections().working().length)}
-          </span>
+    <Show when={count() > 0}>
+      <section class="sidebar-work-section" aria-labelledby={headingId}>
+        <h2 class="sidebar-work-head ui-group-label" id={headingId}>
+          <span>{t(groupLabels[props.group])}</span>
+          <span class="ui-group-label-count">{format.number(count())}</span>
         </h2>
         <div class="sidebar-work-cards">
-          <For each={sections().working()} keyed={(row) => row.key}>
+          <For each={rows()} keyed={(row) => row.key}>
             {(row) => (
-              <SidebarWorkCard
+              <SidebarChatSectionRow
                 row={row()}
-                state={chatState(row())}
-                now={sections().now()}
-                onSettle={sections().settle(row())}
-                onStop={sections().stop(row())}
+                group={props.group}
+                now={props.sections.now()}
+                onSettle={
+                  props.group === "settled" || props.group === "snoozed" ? undefined : props.sections.settle(row())
+                }
+                onStop={props.sections.stop(row())}
+                onRestore={
+                  (props.group === "settled" || props.group === "snoozed") && row().own && !row().closed
+                    ? () => props.sections.restore(row(), props.group === "snoozed")
+                    : undefined
+                }
               />
             )}
           </For>
+          <Show when={count() > rows().length}>
+            <Button
+              variant="ghost"
+              type="button"
+              class="sidebar-settled-more"
+              onClick={() => props.sections.showMore(props.group)}
+            >
+              {t("sidebar.threads.more", { count: Math.min(SETTLED_PAGE_SIZE, count() - rows().length) })}
+            </Button>
+          </Show>
         </div>
       </section>
     </Show>
   );
 }
 
-/** Settled: a plain label at the end, closed by default, 25 more at a time. It hides while no chat is settled. */
-export function SidebarSettledSection(sectionProps: { sections: SidebarChatSectionsModel }) {
-  const { t } = useText();
-  const sections = () => sectionProps.sections;
-  const shown = () => sections().settled().length;
+export function SidebarWorkingSection(props: { sections: SidebarChatSectionsModel }) {
   return (
-    <Show when={sections().settledCount() > 0}>
-      <section class="sidebar-settled-section" aria-label={t("sidebar.dock.settled")}>
+    <>
+      <SidebarChatGroupSection sections={props.sections} group="needsYou" />
+      <SidebarChatGroupSection sections={props.sections} group="working" />
+      <SidebarChatGroupSection sections={props.sections} group="doneUnread" />
+    </>
+  );
+}
+
+export function SidebarSettledSection(props: { sections: SidebarChatSectionsModel }) {
+  const { t, format } = useText();
+  const bodyId = createUniqueId();
+  const count = () => {
+    const { recent, snoozed, settled } = props.sections.groups();
+    return recent.length + snoozed.length + settled.length;
+  };
+  return (
+    <Show when={count() > 0}>
+      <section class="sidebar-settled-section" aria-label={t(chatListText.moreChats)}>
         <Button
           variant="ghost"
           type="button"
           class="sidebar-settled-head"
-          aria-expanded={sections().settledOpen() ? "true" : "false"}
-          aria-controls="sidebar-settled-body"
-          onClick={() => sections().toggleSettled()}
+          aria-expanded={props.sections.moreOpen() ? "true" : "false"}
+          aria-controls={bodyId}
+          onClick={() => props.sections.toggleMore()}
         >
-          <span class="sidebar-settled-name ui-group-label">{t("sidebar.dock.settled")}</span>
+          <span class="sidebar-settled-name ui-group-label">
+            {t(chatListText.moreChats)}
+            <span class="ui-group-label-count">{format.number(count())}</span>
+          </span>
           <ChevronRight
-            class={`sidebar-dock-chevron${sections().settledOpen() ? " sidebar-dock-chevron-open" : ""}`}
+            class={`sidebar-dock-chevron${props.sections.moreOpen() ? " sidebar-dock-chevron-open" : ""}`}
             aria-hidden="true"
           />
         </Button>
-        <Show when={sections().settledOpen()}>
-          <div id="sidebar-settled-body" class="sidebar-settled-body">
-            <For each={sections().settled()} keyed={(row) => row.key}>
-              {(row) => (
-                <SidebarSettledRow row={row()} now={sections().now()} onRestore={() => sections().restore(row())} />
-              )}
-            </For>
-            <Show when={sections().settledCount() > shown()}>
-              <Button
-                variant="ghost"
-                type="button"
-                class="sidebar-settled-more"
-                onClick={() => sections().moreSettled()}
-              >
-                {t("sidebar.threads.more", { count: Math.min(SETTLED_PAGE_SIZE, sections().settledCount() - shown()) })}
-              </Button>
-            </Show>
-          </div>
-        </Show>
+        <div id={bodyId} class="sidebar-settled-body" hidden={!props.sections.moreOpen()}>
+          <Show when={props.sections.moreOpen()}>
+            <SidebarChatGroupSection sections={props.sections} group="recent" />
+            <SidebarChatGroupSection sections={props.sections} group="snoozed" />
+            <SidebarChatGroupSection sections={props.sections} group="settled" />
+          </Show>
+        </div>
       </section>
     </Show>
   );
