@@ -45,8 +45,9 @@ export function chatActivity(activity: string | null | undefined): ChatActivity 
 
 /**
  * What a chat is for the member now. When several apply, the first one in this order counts:
- * - `needsYou`: it waits for an approval, an answer or a takeover, or its last turn failed, was
- *   interrupted or hit a usage limit and the member did not see that yet.
+ * - `needsYou`: it waits for an approval, an answer or a takeover, or its last turn failed or
+ *   hit a usage limit and the member did not see that yet. A stopped turn (a Stop, a restart, or a
+ *   parent agent that stopped its worker) asks nothing of the member, so it is `doneUnread`.
  * - `working`: a turn runs or waits to start, and nothing waits for the member.
  * - `doneUnread`: the last turn finished after the member last opened the chat.
  * - `quiet`: read, at rest and not settled.
@@ -105,7 +106,7 @@ export function chatState(input: ChatStateInput): ChatState {
   // The member's own settle covers the output and the failure that came before it. The host wakes the
   // chat when newer work comes, so a settle that stands is never older than them.
   if (input.settled === "user") return "settled";
-  const ended = input.phase === "failed" || input.phase === "interrupted" || input.phase === "limited";
+  const ended = input.phase === "failed" || input.phase === "limited";
   if (ended && !(input.endedSeen ?? !input.unread)) return "needsYou";
   if (input.unread) return "doneUnread";
   return input.settled ? "settled" : "quiet";
