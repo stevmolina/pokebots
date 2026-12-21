@@ -2,7 +2,7 @@
  * Uses the same quiet floating menu surface as the account menu: one primary Update all row
  * with target names tucked beneath it, plus a quiet Details row for individual targets. */
 .sidebar-updates-panel {
-  width: 248px;
+  width: 272px;
   max-width: calc(100vw - 16px);
   z-index: var(--openbot-layer-popover);
   border-radius: var(--ui-menu-radius);
@@ -11,7 +11,7 @@
   max-height: min(520px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 520px));
   overflow-y: auto;
   box-shadow: var(--ui-menu-panel-shadow);
-  padding: var(--ui-menu-padding);
+  padding: var(--openbot-space-2);
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
@@ -32,7 +32,7 @@
   align-items: stretch;
   gap: var(--openbot-space-0-5);
   border-radius: var(--openbot-radius-md);
-  padding: var(--openbot-space-2) var(--openbot-space-2-5);
+  padding: var(--openbot-space-2-5) var(--openbot-space-3);
   text-align: start;
 }
 
@@ -44,7 +44,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--openbot-space-0-5);
-  padding: var(--openbot-space-2) var(--openbot-space-2-5);
+  padding: var(--openbot-space-2-5) var(--openbot-space-3);
 }
 
 .sidebar-updates-item-head {
@@ -96,7 +96,7 @@
   height: var(--openbot-control-md);
   justify-content: space-between;
   border-radius: var(--openbot-radius-md);
-  padding-inline: var(--openbot-space-2-5);
+  padding-inline: var(--openbot-space-3);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-regular);
@@ -126,7 +126,7 @@
   justify-content: flex-start;
   gap: var(--openbot-space-2);
   border-radius: var(--openbot-radius-md);
-  padding-inline: var(--openbot-space-2-5);
+  padding-inline: var(--openbot-space-3);
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
@@ -150,7 +150,7 @@
   min-height: var(--openbot-control-xl);
   align-items: center;
   gap: var(--openbot-space-2);
-  padding: var(--openbot-space-1-5) var(--openbot-space-2-5);
+  padding: var(--openbot-space-1-5) var(--openbot-space-3);
 }
 
 .sidebar-updates-row-copy {
@@ -214,7 +214,7 @@
 /* Space, not a line, parts this app from the servers. */
 .sidebar-updates-group.ui-group-label {
   margin-top: var(--openbot-space-2);
-  padding: 0 var(--openbot-space-2-5) var(--openbot-space-0-5);
+  padding: 0 var(--openbot-space-3) var(--openbot-space-0-5);
 }
 
 .sidebar-updates-group.ui-group-label:first-child {
@@ -223,7 +223,7 @@
 
 .sidebar-updates-current {
   margin: 0;
-  padding: var(--openbot-space-1-5) var(--openbot-space-2-5);
+  padding: var(--openbot-space-1-5) var(--openbot-space-3);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
 }
