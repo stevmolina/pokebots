@@ -129,12 +129,11 @@
     height: var(--web-phone-tab-bar-height);
     flex: none;
     place-items: center;
-    border: 1px solid var(--openbot-border);
+    border: 0;
     border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-surface-raised);
+    background: var(--openbot-bg-sheet-inset);
     padding: 0;
     color: var(--openbot-text-primary);
-    box-shadow: var(--openbot-shadow-raised);
   }
 
   .web-phone-tab-bar .web-phone-apps-button.ui-button > svg {
@@ -165,11 +164,10 @@
     height: var(--web-phone-tab-bar-height);
     flex: 1 1 auto;
     align-items: center;
-    border: 1px solid var(--openbot-border);
+    border: 0;
     border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-surface-raised);
+    background: var(--openbot-bg-sheet-inset);
     color: var(--openbot-text-muted);
-    box-shadow: var(--openbot-shadow-raised);
   }
 
   .web-app-frame > .web-phone-tab-bar .web-phone-search-pill > svg {
@@ -203,7 +201,7 @@
 
   /* The pill draws the focus ring, not the field inside it. */
   .web-phone-tab-bar .web-phone-search-pill:focus-within {
-    border-color: var(--openbot-border-strong);
+    box-shadow: var(--openbot-focus-ring);
   }
 
   /* Safari draws its own clear button and search decoration; the round X button closes the search. */
@@ -218,12 +216,11 @@
     height: var(--web-phone-tab-bar-height);
     flex: none;
     place-items: center;
-    border: 1px solid var(--openbot-border);
+    border: 0;
     border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-surface-raised);
+    background: var(--openbot-bg-sheet-inset);
     padding: 0;
     color: var(--openbot-text-primary);
-    box-shadow: var(--openbot-shadow-raised);
   }
 
   .web-phone-tab-bar .web-phone-search-close.ui-button > svg {
@@ -444,36 +441,18 @@
   }
 
   /*
-   * The unread button sits above the search pill, in the middle of the list. It sticks to the bottom
-   * of the list's scroll area, so it follows the app in every state: over the visible area when the
-   * keyboard is up, with the swipe and the push, and in both directions. A `fixed` button followed the
-   * layout viewport instead. The wrap has no height, so it takes no room in the list; the button
-   * hangs up from its bottom edge, centered.
+   * The unread button sits above the search pill, in the middle of the screen. It does not follow the
+   * layout viewport (`fixed`): it is placed in the list box (`web-phone-list.css`), so it follows the
+   * app with the swipe and the push. The wrap has no height; the button hangs up from its bottom edge,
+   * centered.
    */
   .web-app-frame > .sidebar-chat .sidebar-unread-jump-wrap {
-    position: sticky;
-    inset-inline: auto;
-    bottom: calc(var(--web-phone-tab-bar-space) + var(--openbot-space-2));
     display: flex;
-    height: 0;
     flex: none;
     align-items: flex-end;
     justify-content: center;
     transform: none;
     pointer-events: none;
-  }
-
-  /*
-   * While the button shows, the list ends above it, so the button never covers a row or a folder name.
-   * The room under the list that the search pill needs is the room the button takes then.
-   */
-  .web-app-frame > .sidebar-chat .sidebar-chat-list:has(> .sidebar-unread-jump-wrap) {
-    margin-bottom: calc(
-      var(--web-phone-tab-bar-space) +
-      var(--openbot-space-2) +
-      var(--openbot-control-xl) +
-      var(--openbot-space-3)
-    );
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-list:has(> .sidebar-unread-jump-wrap)::after {
@@ -515,8 +494,8 @@
    * The text block is centered against the face. The unread dot sits in the left gutter of the row.
    */
   .web-app-frame > .sidebar-chat {
-    --web-phone-row-margin: var(--openbot-space-2);
-    --web-phone-row-pad: var(--openbot-space-3);
+    --web-phone-row-margin: 0px;
+    --web-phone-row-pad: var(--openbot-space-2);
     --web-phone-row-inset: calc(var(--web-phone-row-margin) + var(--web-phone-row-pad));
   }
 
@@ -813,10 +792,6 @@
     color: var(--openbot-text-muted);
   }
 
-  .web-app-frame > .server-connection-workspace .composer-wrap > .composer {
-    box-shadow: 0 10px 30px var(--openbot-shadow-dialog);
-  }
-
   /* A page of the tab bar is a root: the tab bar stays over it, and it has no Back button or swipe. */
   .web-app-frame[data-web-phone-tab-page] > .web-phone-tab-bar {
     z-index: 7;
@@ -870,7 +845,7 @@
   .web-app-frame > .sidebar-chat .sidebar-footer-profile-compact .sidebar-footer-avatar {
     width: 40px;
     height: 40px;
-    box-shadow: 0 0 0 1px var(--openbot-border);
+    background: var(--openbot-bg-sheet-inset);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-footer-profile-compact .sidebar-footer-status {
@@ -882,9 +857,6 @@
   .web-app-frame > .sidebar-chat .sidebar-chat-top .sidebar-chat-round {
     width: 44px;
     height: 44px;
-    border: 1px solid var(--openbot-border);
-    background: var(--openbot-bg-surface-raised);
-    box-shadow: var(--openbot-shadow-raised);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-top .sidebar-chat-round > svg {

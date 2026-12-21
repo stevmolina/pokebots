@@ -1534,7 +1534,7 @@
   transform: none;
 }
 
-/* The phone title of the root page is drawn by the phone rules in web-app.css. */
+/* The root page shows the bot name under its header, on a phone too, so this title stays hidden. */
 .agent-settings-focus-title {
   display: none;
 }
