@@ -1362,7 +1362,7 @@
  * submenu, a row that keeps the highlight after the pointer left it, and the first row that gets the
  * focus when More opens by a click, have none. */
 .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu, .help-menu)
-  [role="menuitem"]:is([aria-expanded="true"], [data-highlighted], :focus):not(:hover, :focus-visible) {
+[role="menuitem"]:is([aria-expanded="true"], [data-highlighted], :focus):not(:hover, :focus-visible) {
   background: transparent;
 }
 .machine-dock {
