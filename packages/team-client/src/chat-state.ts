@@ -26,7 +26,6 @@ export const chatListText = {
   running: "common.chatActivity.running",
   needsYou: "common.chatActivity.needsYou",
   done: "common.chatActivity.done",
-  moreChats: "common.chatActivity.moreChats",
   recent: "common.chatActivity.recent",
   snoozed: "common.chatActivity.snoozed",
   settled: "common.chatActivity.settled",

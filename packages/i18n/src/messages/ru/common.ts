@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "Выполняет",
   "common.chatActivity.needsYou": "Ждёт вас",
   "common.chatActivity.done": "Готово",
-  "common.chatActivity.moreChats": "Другие чаты",
   "common.chatActivity.recent": "Недавние",
   "common.chatActivity.snoozed": "Отложенные",
   "common.chatActivity.settled": "Решённые",

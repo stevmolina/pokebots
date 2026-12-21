@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "Ejecutando",
   "common.chatActivity.needsYou": "Requiere tu atención",
   "common.chatActivity.done": "Listo",
-  "common.chatActivity.moreChats": "Más chats",
   "common.chatActivity.recent": "Recientes",
   "common.chatActivity.snoozed": "Pospuestos",
   "common.chatActivity.settled": "Resueltos",

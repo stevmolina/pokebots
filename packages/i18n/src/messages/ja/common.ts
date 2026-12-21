@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "実行中",
   "common.chatActivity.needsYou": "対応が必要",
   "common.chatActivity.done": "完了",
-  "common.chatActivity.moreChats": "他のチャット",
   "common.chatActivity.recent": "最近",
   "common.chatActivity.snoozed": "保留中",
   "common.chatActivity.settled": "処理済み",
