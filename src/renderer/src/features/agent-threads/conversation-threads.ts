@@ -106,7 +106,7 @@ export interface ChatVisitsStore {
 }
 
 /** The key of one agent on one server in a `ChatVisitsStore`. */
-export function chatVisitScope(serverId: string | undefined, agentId: string): string {
+function chatVisitScope(serverId: string | undefined, agentId: string): string {
   return JSON.stringify([serverId ?? null, agentId]);
 }
 
