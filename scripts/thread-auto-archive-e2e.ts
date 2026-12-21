@@ -374,7 +374,7 @@ try {
   const serves = await call(TEAM_API_ROUTES.compatibility, 200);
   assert.ok(JSON.stringify(serves).includes(THREAD_AUTO_ARCHIVE_CAPABILITY), "The host serves the capability.");
   assert.deepEqual(await call(THREAD_AUTO_ARCHIVE_ROUTES.settings, 200, ownerToken, {}), {
-    idleDays: 3,
+    idleDays: 1,
     mergedPullRequests: true,
   });
   assert.equal((await request(THREAD_AUTO_ARCHIVE_ROUTES.settings, memberToken, {})).status, 403);
@@ -393,7 +393,7 @@ try {
   const reloaded = createThreadAutoArchiveControl(preferencePath);
   await runCauseEffect(reloaded.load());
   assert.deepEqual(reloaded.get(), { idleDays: 7, mergedPullRequests: false });
-  report.checks.settingRoute = { default: "3 days + pull requests", memberRefused: 403, invalid: 400, saved: true };
+  report.checks.settingRoute = { default: "1 day + pull requests", memberRefused: 403, invalid: 400, saved: true };
 
   const create = (name: string) =>
     runCauseEffect(

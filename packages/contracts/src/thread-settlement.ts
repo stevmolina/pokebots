@@ -247,7 +247,7 @@ export function hasValues(state: ThreadSettlementState): boolean {
  * 3. The host settles a chat that is not pinned, snoozed, running, queued, waiting for the user or
  *    limited, and that the member read: the read mark covers all output that counts as unread.
  * 4. A reopened chat settles again only after a new turn.
- * 5. A completed chat settles `idleMs` (the "Close chats after" setting of the server, 3 days by
+ * 5. A completed chat settles `idleMs` (the "Close chats after" setting of the server, 1 day by
  *    default) after the later of the completion and the read, and never by time when it is null. It settles at
  *    once when every linked pull request is done, one merged, and the merge came after the person's
  *    latest message.

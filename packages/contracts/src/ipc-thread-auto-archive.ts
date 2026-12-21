@@ -19,7 +19,7 @@ export interface ThreadAutoArchiveSetting {
   mergedPullRequests: boolean;
 }
 
-export const DEFAULT_THREAD_AUTO_ARCHIVE: ThreadAutoArchiveSetting = { idleDays: 3, mergedPullRequests: true };
+export const DEFAULT_THREAD_AUTO_ARCHIVE: ThreadAutoArchiveSetting = { idleDays: 1, mergedPullRequests: true };
 
 export function parseThreadAutoArchiveSetting(value: unknown): ThreadAutoArchiveSetting {
   if (

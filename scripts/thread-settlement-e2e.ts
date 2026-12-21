@@ -1105,17 +1105,26 @@ try {
   assert.equal(stateOf(off, byDays)?.settledAt, undefined, "With the setting off, no time settles a Done chat.");
   assert.equal(stateOf(off, byMerge)?.settledAt, undefined, "With the merge switch off, a merge settles no chat.");
   settlePreference = DEFAULT_THREAD_AUTO_ARCHIVE;
-  await sweepAt(byDaysReadAt + 3 * day - MINUTE);
+  await sweepAt(byDaysReadAt + day - MINUTE);
   const almost = await read();
-  assert.equal(stateOf(almost, byDays)?.settledAt, undefined, "A Done chat stays until the 3 days are over.");
-  assert.equal(stateOf(almost, byMerge)?.settledBy, "merged", "The merge settles the chat before the 3 days.");
-  await sweepAt(byDaysReadAt + 3 * day + MINUTE);
-  assert.equal(stateOf(await read(), byDays)?.settledBy, "idle", "After 3 days the Done chat settles.");
+  assert.equal(stateOf(almost, byDays)?.settledAt, undefined, "A Done chat stays until the day is over.");
+  assert.equal(stateOf(almost, byMerge)?.settledBy, "merged", "The merge settles the chat before the day is over.");
+  // The sweep of old threads counts from the read too: an old result that a person read now stays.
+  const oldThreads = {
+    idleBefore: new Date(Date.now() + MINUTE).toISOString(),
+    pullRequestIdleBefore: new Date(0).toISOString(),
+    pullRequests: null,
+  };
+  await runCauseEffect(agents.autoArchiveThreads(oldThreads));
+  assert.equal(stateOf(await read(), byDays)?.settledAt, undefined, "An old result that was just read stays.");
+  await sweepAt(byDaysReadAt + day + MINUTE);
+  assert.equal(stateOf(await read(), byDays)?.settledBy, "idle", "After 1 day the Done chat settles.");
   report.checks.serverSetting = {
     off: "stays after 30 days",
     mergeSwitchOff: "stays",
-    defaultJustBefore3Days: "stays",
-    defaultAfter3Days: "idle",
+    defaultJustBefore1Day: "stays",
+    oldResultReadNow: "stays",
+    defaultAfter1Day: "idle",
     merged: "settles at the merge",
   };
 
