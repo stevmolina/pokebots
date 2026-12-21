@@ -28,6 +28,7 @@ import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { copyEntityLink } from "../links/copy-entity-link";
@@ -135,6 +136,7 @@ export function WorkspaceSidebar(props: {
     queues,
     failedTurns,
     subagentTurns,
+    backgroundWork,
     usageLimits,
   } = useTurns();
   const {
@@ -192,6 +194,15 @@ export function WorkspaceSidebar(props: {
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, shelfScope(serverId)),
   });
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
+  function mainSubagentTurn(agentId: string) {
+    const turn = subagentTurns()[agentId];
+    if (!turn) return undefined;
+    const tasks = agentTasks.snapshot(agentId)?.tasks;
+    return tasks?.some((task) => backgroundWork()[backgroundWorkKey(agentId, task.id)] !== undefined)
+      ? undefined
+      : turn;
+  }
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -203,8 +214,9 @@ export function WorkspaceSidebar(props: {
             updatedAt: agent.updatedAt,
             workId:
               activeTurns()[agent.id] ??
-              subagentTurns()[agent.id] ??
+              mainSubagentTurn(agent.id) ??
               (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
             messages: conversations[agent.id]?.messages ?? [],
@@ -323,6 +335,7 @@ export function WorkspaceSidebar(props: {
           tabs: agentThreads,
           activeAgentId,
           waits,
+          backgroundWorkSince: (agentId, taskId) => backgroundWork()[backgroundWorkKey(agentId, taskId)],
           reconnecting: activeServerReloading,
           openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
           onNew: newAgentThread(),

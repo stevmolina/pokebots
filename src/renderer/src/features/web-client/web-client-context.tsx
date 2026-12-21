@@ -5,6 +5,7 @@ import type {
   AgentContextState,
   AgentEvent,
   AgentRuntimeApproval,
+  AgentRuntimeSnapshot,
   AgentStatus,
   AttachmentSummary,
   BrowserControlState,
@@ -250,6 +251,7 @@ interface WebWorkspaceState {
    * ended. The host's runtime snapshot sends it under `agent-background-work-v1`.
    */
   backgroundWork: Record<string, number>;
+  hostBackgroundWork: Record<string, AgentRuntimeSnapshot["backgroundWork"]>;
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -361,6 +363,7 @@ export function createWebWorkspace(
     contextStates: {},
     threadContextStates: {},
     backgroundWork: {},
+    hostBackgroundWork: {},
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -616,6 +619,12 @@ export function createWebWorkspace(
             draft.hostAgents[id] = agents;
           });
       },
+      hostBackgroundWork(id, work) {
+        if (!disposed)
+          setState((draft) => {
+            draft.hostBackgroundWork[id] = work;
+          });
+      },
       hostSessionRevoked: () => void retryHosts(),
       hostTaken(id) {
         if (disposed || id !== hostId) return;
@@ -768,6 +777,7 @@ export function createWebWorkspace(
             draft.threadContextStates = Object.fromEntries(
               (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
             );
+            draft.hostBackgroundWork[id] = event.snapshot.backgroundWork;
             // A host without `agent-background-work-v1` sends no list, so its chats show no waiting line.
             draft.backgroundWork = Object.fromEntries(
               (event.snapshot.backgroundWork ?? []).map((work) => [
@@ -1300,6 +1310,10 @@ export function createWebWorkspace(
                 ? connectedAppearance
                 : draft.host.appearance;
             draft.host = appearance === undefined ? host : { ...host, appearance };
+          }
+          const hostIds = new Set(hosts.map((host) => host.hostId));
+          for (const id of Object.keys(draft.hostBackgroundWork)) {
+            if (!hostIds.has(id)) delete draft.hostBackgroundWork[id];
           }
           draft.hosts = hosts;
           draft.hostsLoaded = true;

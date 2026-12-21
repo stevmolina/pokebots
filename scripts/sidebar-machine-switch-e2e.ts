@@ -31,7 +31,7 @@ assert(entry?.type === "chunk" && css?.type === "asset" && typeof css.source ===
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 });
-const report: string[][] = [];
+const report: { width: number; active: string; failed: string[]; working: string[] }[] = [];
 try {
   for (const width of [960, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
@@ -42,26 +42,42 @@ try {
     await page.goto(width === 390 ? "http://fixture.local/?web" : "http://fixture.local/");
     await page.addStyleTag({ content: css.source });
     await page.addScriptTag({ type: "module", content: entry.code });
-    await page.getByRole("button", { name: /Unresolved\. Builder\. Interrupted/ }).waitFor();
-    const interrupted = page.getByRole("button", { name: /Interrupted$/ });
-    const names = () => interrupted.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
+    await page.getByRole("button", { name: /Unresolved\. Builder\. Failed/ }).waitFor();
+    const failed = page.getByRole("button", { name: /Failed$/ });
+    const working = page.getByRole("region", { name: "Working" });
+    const names = async () => ({
+      failed: await failed.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? "")),
+      working: await working
+        .getByRole("button", { name: /Working$/ })
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? "")),
+    });
     for (const [index, id] of ["Editor", "Builder", "Editor"].entries()) {
       if (index)
         await page.getByRole("button", { name: id === "Builder" ? /^Build\. Builder/ : /^Review\. Editor/ }).click();
       await page.locator("output").filter({ hasText: id }).waitFor({ state: "attached" });
+      await page
+        .getByRole("region", { name: "Working" })
+        .getByRole("button", { name: /^Review\. Editor/ })
+        .waitFor();
       await page.screenshot({
         path: resolve(out, `${width}-${index}.png`),
         clip: { x: 0, y: 0, width: 280, height: 480 },
       });
-      report.push(await names());
+      report.push({ width, active: id, ...(await names()) });
     }
     await page.getByRole("button", { name: "Reopen on Builder" }).click();
-    await page.getByRole("button", { name: /Reviewer\. Builder\. Interrupted/ }).waitFor();
-    assert.equal(await interrupted.count(), 4);
+    await page.getByRole("button", { name: /Reviewer\. Builder\. Failed/ }).waitFor();
+    assert.equal(await failed.count(), 4);
+    await page.getByRole("button", { name: /^Build\. Builder/ }).click();
+    await page.getByRole("button", { name: "Finish review" }).click();
+    await working.getByRole("button", { name: /^Review\. Editor/ }).waitFor({ state: "detached" });
+    assert.equal(await working.getByRole("button", { name: /^Build\. Builder/ }).count(), 1);
     await page.close();
   }
-  for (const rows of report)
-    assert.deepEqual(rows, ["Updates. Editor. Interrupted", "Unresolved. Builder. Interrupted"]);
+  for (const rows of report) {
+    assert.deepEqual(rows.failed, ["Updates. Editor. Failed", "Unresolved. Builder. Failed"]);
+    assert.deepEqual(rows.working, ["Review. Editor. Working", "Build. Builder. Working"]);
+  }
 } finally {
   writeFileSync(resolve(out, "report.json"), JSON.stringify(report, null, 2));
   await browser.close();

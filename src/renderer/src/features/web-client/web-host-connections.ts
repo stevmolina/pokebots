@@ -1,6 +1,7 @@
 import {
   type AgentEvent,
   type AgentNotificationLevelsSnapshot,
+  type AgentRuntimeSnapshot,
   type AgentTaskReadState,
   type AgentTasksSnapshot,
   type ClientAgentSummary,
@@ -201,6 +202,7 @@ export function createWebHostConnections(options: {
   onNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
   /** Called whenever a background host's agent summary list updates. */
   onAgentsChanged?(hostId: string, agents: ClientAgentSummary[]): void;
+  onBackgroundWork?(hostId: string, work: AgentRuntimeSnapshot["backgroundWork"]): void;
 }): WebHostConnections {
   const { channel } = options;
   const entries = new Map<string, HostEntry>();
@@ -208,6 +210,7 @@ export function createWebHostConnections(options: {
   const taskListListeners = new Set<(hostId: string, snapshot: AgentTasksSnapshot) => void>();
   const settlementListeners = new Set<(hostId: string, snapshot: ThreadSettlementSnapshot) => void>();
   function applySidebarEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+    if (event.type === "runtime-snapshot") options.onBackgroundWork?.(hostId, event.snapshot.backgroundWork);
     if (event.type === "thread-settlement-changed") {
       for (const listener of settlementListeners)
         listener(hostId, { threads: event.threads, updatedAt: event.updatedAt });

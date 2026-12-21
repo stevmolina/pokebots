@@ -1,11 +1,16 @@
 // Two machines with the same agent id. Only one has settled chats.
-import type { ThreadSettlementSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentTask, ThreadSettlementSnapshot } from "@pokebots/contracts/ipc";
+import { DynamicIslandCoordinator } from "@pokebots/team-client/dynamic-island-coordinator";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { render } from "@solidjs/web";
-import { createMemo, createSignal } from "solid-js";
-import { mergeAllMachinesSidebar } from "../src/renderer/src/features/servers/all-machines-sidebar";
+import { createMemo, createSignal, untrack } from "solid-js";
+import { sidebarTaskActivity } from "../src/renderer/src/features/agent-threads/sidebar-agent-threads";
+import {
+  machineAgentActivity,
+  mergeAllMachinesSidebar,
+} from "../src/renderer/src/features/servers/all-machines-sidebar";
 import { createActiveThreadPreferences } from "../src/renderer/src/features/sidebar/sidebar-active-threads";
 import {
   createServerThreadSettlement,
@@ -72,24 +77,87 @@ function Fixture() {
   const preferences = createActiveThreadPreferences(scope, server);
   const merged = createMemo(() => mergeAllMachinesSidebar({ sources, activeServerId: active(), filter: null }));
   const host = (id: string) => merged().agentServers.get(id)?.serverId;
+  // The parent turn on Editor ended. Only the host snapshot can tell the other server about its workers.
+  const [running, setRunning] = createSignal(true);
+  const coordinator = new DynamicIslandCoordinator(() => {
+    throw new Error("Unexpected island presentation");
+  });
+  const review: AgentTask = {
+    id: "Review",
+    agentId: "agent",
+    threadId: "review-thread",
+    title: "Review",
+    origin: "user",
+    state: "idle",
+    outcome: "completed",
+    activeTurnId: null,
+    hold: null,
+    error: null,
+    progress: null,
+    queuedMessages: [],
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    closedAt: null,
+  };
+  const reviewRows = createMemo(() => {
+    const agents = sources.flatMap((source) => (source.serverId === "Editor" ? source.agents : []));
+    const backgroundWork = running() ? [{ agentId: review.agentId, taskId: review.id, since: now }] : [];
+    coordinator.applyEvent(
+      {
+        serverId: "Editor",
+        event: {
+          type: "runtime-snapshot",
+          snapshot: {
+            agents: agents.map((agent) => ({ ...agent, updatedAt: agent.updatedAt ?? null })),
+            activeTurns: [],
+            work: [],
+            latestMessages: [],
+            attentionComplete: true,
+            pendingPrompts: [],
+            pendingApprovals: [],
+            pendingBrowserTakeovers: [],
+            failedTurns: [],
+            backgroundWork,
+          },
+        },
+      },
+      untrack(active),
+    );
+    const activity = machineAgentActivity({
+      agents,
+      unreadReplies: {},
+      lists: { snapshots: { agent: { agentId: "agent", tasks: [review], limit: 1 } }, unread: {} },
+      activity: web ? null : coordinator.serverState("Editor"),
+      ...(web ? { backgroundWork } : {}),
+    });
+    return activity.sideThreads.get("agent") ?? [];
+  });
   const threads: SidebarAgentThreads = {
     threads: () => [],
     openId: () => undefined,
     load: noop,
     onOpen: (id) => select(host(id) ?? active()),
-    activity: (id) =>
-      (host(id) === "Builder" ? ["Updates", "Reviewer", "Unresolved", "Build"] : ["Updates", "Review"]).map(
-        (title, index) => ({
+    activity: (id) => {
+      const builder = host(id) === "Builder";
+      const titles = builder ? ["Updates", "Reviewer", "Unresolved", "Build"] : ["Updates"];
+      return [
+        ...titles.map((title, index) => ({
           id: title,
           title,
           closed: false,
           activity: {
-            phase: title === "Build" || title === "Review" ? "working" : "interrupted",
+            phase: title === "Build" ? ("working" as const) : ("failed" as const),
             eventAt: now - (index + 1) * 10000,
             unread: false,
           },
-        }),
-      ),
+        })),
+        ...(builder
+          ? []
+          : active() === "Editor"
+            ? [sidebarTaskActivity(review, { unread: 0, backgroundWorkSince: running() ? now : undefined })]
+            : reviewRows()),
+      ];
+    },
   };
   return (
     <>
@@ -163,6 +231,9 @@ function Fixture() {
         />
       </div>
       <output>{active()}</output>
+      <button type="button" onClick={() => setRunning(false)}>
+        Finish review
+      </button>
       <button
         type="button"
         onClick={() =>
