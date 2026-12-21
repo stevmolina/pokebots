@@ -49,8 +49,7 @@ import {
   finishedTurnSummaries,
   type TurnStepsSummary,
 } from "@/features/chat/model/turn-thinking";
-import { CalmBubbleContext, useCalmLook } from "@/features/design-preview/model/calm-look";
-import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
+import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
@@ -381,22 +380,20 @@ export function ChatView({
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const reducedTransparency = useReducedTransparency();
   const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === target.serverId));
-  // The calm look puts the agent's provider logo in the composer: it opens the agent's model sheet.
-  const calm = useCalmLook();
+  // The composer shows the agent's provider logo: it opens the agent's model sheet.
   const calmColors = useCalmColors();
   const modelButton = useAgentModelButton(
     target.kind === "agent" ? { id: target.id, serverId: target.serverId } : null,
   );
   const insets = useSafeAreaInsets();
   const keyboardOffset = Math.max(insets.bottom, 10) - 10;
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
   const [artifactDraft, setArtifactDraft] = useState<string | null>(null);
   const artifactKey = `${target.kind}:${target.serverId}:${target.id}`;
@@ -918,12 +915,10 @@ export function ChatView({
       ? questionForm
       : undefined;
   const dark = useColorScheme() === "dark";
-  // The base color of the backdrop, or the chat background that the user picked for this theme in
-  // Settings › Appearance. A backdrop replaces the color, as on the desktop. The calm look has its own
-  // background, so the picked color applies to the current look only.
+  // The base color of the backdrop, else the chat background. A backdrop replaces the color, as on the
+  // desktop.
   const backdropBase = useChatBackdropBase();
-  const pickedBackground = useChatBackgroundColor();
-  const chatBackground = backdropBase ?? (calm ? calmColors.background : (pickedBackground ?? background));
+  const chatBackground = backdropBase ?? calmColors.background;
   // The glow and the filled voice controls take that agent's colour. A channel with no leader mixes
   // the colours of its first members.
   const voiceColors = useMemo(
@@ -1416,7 +1411,7 @@ export function ChatView({
                   foreground={String(foreground)}
                 />
               ) : null}
-              <CalmBubbleContext.Provider value={calm ? calmColors.agentBubble : null}>
+              <CalmBubbleContext.Provider value={calmColors.agentBubble}>
                 <ChatMessageList
                   bubbleSurface={String(chatBackground)}
                   // Only an agent's chat has the swipe: it is off in a channel. Every chat has the pull.

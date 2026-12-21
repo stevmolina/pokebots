@@ -33,7 +33,6 @@ import {
 } from "@/features/agents/components/agent-list-reveal";
 import { AgentListRow } from "@/features/agents/components/agent-list-row";
 import { useAgentPinTransition } from "@/features/agents/components/agent-pin-transition";
-import { AgentUnreadGroupHeader } from "@/features/agents/components/agent-wait-badge";
 import {
   ChatDragProvider,
   type ChatDragScreen,
@@ -70,7 +69,7 @@ import {
   CalmUnreadPill,
   useCalmUnread,
 } from "@/features/design-preview/components/calm-home";
-import { CalmRowsContext, useCalmLook, useCalmLookStore } from "@/features/design-preview/model/calm-look";
+import { CalmRowsContext } from "@/features/design-preview/model/calm-look";
 import { previewSize } from "@/features/design-preview/model/preview-tokens";
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
@@ -122,7 +121,7 @@ import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlemen
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { useAppLoadingOverlay, useScreenLoadingLabel } from "@/shared/components/app-loading-overlay";
-import { LargeTitle, LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
+import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useCalmColors } from "@/shared/lib/calm-colors";
@@ -432,9 +431,6 @@ function openFromMenu(href: Href): void {
 export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "pane" }) {
   const pane = variant === "pane";
   const { t, sourceText } = useText();
-  // The calm look is the only look, also in the pane of a wide window.
-  const calm = useCalmLook();
-  const calmReady = useCalmLookStore((state) => state.ready);
   // All machines: one list of the agents of every server, as on the desktop.
   const allMachines = useAllMachinesShown();
   const allMachinesReady = useAllMachines((state) => state.ready);
@@ -442,7 +438,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     void loadAllMachines();
   }, []);
   const calmColors = useCalmColors();
-  // The calm look shows the user's photo, or initials, in the profile button.
+  // The profile button shows the user's photo, or initials.
   const { session } = useMobileSession();
   const profileName = session ? mobileUserName(session.user) : "";
   const profilePhoto = session?.user.avatarUrl ? new URL(session.user.avatarUrl, session.apiUrl).toString() : null;
@@ -487,7 +483,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   // The list comes in as the loader starts to roll up, so the two overlap instead of waiting in turn.
   // The list also waits for the saved chat order, so that it does not show in one order and then move.
   const chatOrderReady = useChatOrderPreference((state) => state.ready);
-  const listReady = !showLoader && !isLoaderPresent && chatOrderReady && calmReady && allMachinesReady;
+  const listReady = !showLoader && !isLoaderPresent && chatOrderReady && allMachinesReady;
   // A new account gets the first-run flow in place of the empty home. The flow shows its own
   // connection state, so the loader does not cover it.
   const onboarding = useHomeOnboarding();
@@ -558,20 +554,19 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       )
       .finally(() => setMarkingAllRead(false));
   };
-  // The calm look always has a main agent, the big face at the top of home: the first pinned agent, else
-  // the agent named Pokebot, else the first agent. Pinning another agent first makes it the main one.
-  const heroAgent = useMemo(() => {
-    if (!calm) return null;
-    return (
+  // Home always has a main agent, the big face at the top: the first pinned agent, else the agent named
+  // Pokebot, else the first agent. Pinning another agent first makes it the main one.
+  const heroAgent = useMemo(
+    () =>
       pinnedAgents[0] ??
       activeAgents.find((agent) => agent.name.trim().toLowerCase() === "pokebot") ??
       activeAgents[0] ??
-      null
-    );
-  }, [calm, pinnedAgents, activeAgents]);
+      null,
+    [pinnedAgents, activeAgents],
+  );
   const unpinnedAgents = useMemo(() => {
     const pinned = new Set(pinnedAgentIds);
-    // The main agent of the calm look is not repeated as a row.
+    // The main agent is not repeated as a row.
     return activeAgents.filter((agent) => !pinned.has(agent.id) && agent.id !== heroAgent?.id);
   }, [activeAgents, pinnedAgentIds, heroAgent]);
   const sidebar = sidebarByServer[activeServer.id];
@@ -651,7 +646,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     dragging,
     t,
   ]);
-  // The calm look shows the number of chats beside each folder name: the chats right under it.
+  // Home shows the number of chats beside each folder name: the chats right under it.
   const sectionChatCounts = useMemo(() => {
     const counts = new Map<string, number>();
     let current: string | null = null;
@@ -885,11 +880,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         </AgentListRowReveal>
       ) : item.kind === "unread" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
-          {calm ? (
-            <CalmGroupLabel title={t("mobile.agent.list.unreadGroup.title")} count={item.count} />
-          ) : (
-            <AgentUnreadGroupHeader count={item.count} />
-          )}
+          <CalmGroupLabel title={t("mobile.agent.list.unreadGroup.title")} count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "divider" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal} skip={holdOpen}>
@@ -940,7 +931,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ),
     [
       activeServer.id,
-      calm,
       channelAgents,
       collapsedRowIds,
       collapsedSectionIds,
@@ -1093,9 +1083,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     if (order) changeChatOrder(order);
   };
   // The unread shortcut follows one server's list. A connection message always takes priority.
-  const showUnread = calm && !allMachines && searchShows && !search.open && !updateHeader.expanded && !statusShows;
+  const showUnread = !allMachines && searchShows && !search.open && !updateHeader.expanded && !statusShows;
   const machineTitle =
-    calm && isIOS && headerActions && !search.open && !statusShows ? (
+    isIOS && headerActions && !search.open && !statusShows ? (
       <Typography
         numberOfLines={1}
         style={{ fontSize: 17, lineHeight: 22, fontWeight: "600", color: iconColor, textAlign: "center" }}
@@ -1191,9 +1181,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   ) : null;
 
   const listTree = (
-    // The rows take the look from here, so the pane of a wide window keeps the current rows.
-    <CalmRowsContext.Provider value={calm}>
-      <View className="flex-1 bg-background" style={calm ? { backgroundColor: calmColors.background } : undefined}>
+    // The rows of home take the calm row look from here.
+    <CalmRowsContext.Provider value>
+      <View className="flex-1 bg-background" style={{ backgroundColor: calmColors.background }}>
         {/* The bar blurs the home content. */}
         <AndroidBlurTarget target={barBlurTarget} surface="canvas">
           {/* The backdrop is fixed under the list, so the scroll moves nothing in it. It draws the card top
@@ -1221,20 +1211,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               <AllMachinesList
                 header={
                   <View>
-                    {calm ? (
-                      <>
-                        <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />
-                        <View style={{ height: 12 }} />
-                      </>
-                    ) : (
-                      <LargeTitle
-                        scroll={scroll}
-                        title={t("mobile.agent.machines.all")}
-                        above={<AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />}
-                        accessibilityLabel={t("mobile.agent.machines.all")}
-                        onPress={openDrawer}
-                      />
-                    )}
+                    <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />
+                    <View style={{ height: 12 }} />
                   </View>
                 }
                 ownsInset={scroll.ownsInset}
@@ -1245,7 +1223,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             ) : listReady ? (
               <ChatDragProvider screen={dragScreen}>
                 <Animated.FlatList
-                  key={calm ? `${activeServer.id}:calm` : activeServer.id}
+                  key={`${activeServer.id}:calm`}
                   ref={listRef}
                   scrollEnabled={!dragging}
                   onLayout={(event) => {
@@ -1267,7 +1245,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   style={{
                     marginLeft: insets.left,
                     marginRight: insets.right,
-                    ...(calm && !homeCard ? { backgroundColor: calmColors.background } : null),
+                    ...(homeCard ? null : { backgroundColor: calmColors.background }),
                   }}
                   alwaysBounceVertical={false}
                   contentContainerClassName={items.length > 0 ? undefined : "grow"}
@@ -1293,32 +1271,19 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   onMomentumScrollBegin={() => setListMoving(true)}
                   onScrollEndDrag={() => setListMoving(false)}
                   onMomentumScrollEnd={() => setListMoving(false)}
-                  // Only the calm look follows the visible rows, for its unread pill. The list remounts when
-                  // the look changes (its key), as FlatList cannot change this callback while mounted.
-                  onViewableItemsChanged={calm ? calmUnread.onViewableItemsChanged : undefined}
-                  viewabilityConfig={calm ? calmUnread.viewabilityConfig : undefined}
-                  onScrollToIndexFailed={calm ? calmUnread.onScrollToIndexFailed : undefined}
-                  ListFooterComponent={calm && hasHiddenChats ? <CalmHiddenLink count={hiddenChatCount} /> : undefined}
+                  // The list follows the visible rows, for its unread pill.
+                  onViewableItemsChanged={calmUnread.onViewableItemsChanged}
+                  viewabilityConfig={calmUnread.viewabilityConfig}
+                  onScrollToIndexFailed={calmUnread.onScrollToIndexFailed}
+                  ListFooterComponent={hasHiddenChats ? <CalmHiddenLink count={hiddenChatCount} /> : undefined}
                   ListHeaderComponent={
                     // Its height places the bottom of the fixed backdrop at the top of the card.
                     <View onLayout={(event) => layoutStage(event.nativeEvent.layout.height)}>
                       <AgentListRowReveal index={0} reveal={listReveal}>
-                        {calm ? (
-                          // The calm look has no big title: the pinned agents, or the first folder, sit
-                          // under the floating buttons, as in the design preview.
-                          <>
-                            <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />
-                            <View style={{ height: hasPins || heroAgent ? 30 : 12 }} />
-                          </>
-                        ) : hasSelectedServer ? (
-                          <LargeTitle
-                            scroll={scroll}
-                            title={activeServer.name}
-                            above={<AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />}
-                            accessibilityLabel={t("mobile.agent.home.serverTitle", { name: activeServer.name })}
-                            onPress={openDrawer}
-                          />
-                        ) : null}
+                        {/* Home has no big title: the pinned agents, or the first folder, sit under the
+                            floating buttons. */}
+                        <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />
+                        <View style={{ height: hasPins || heroAgent ? 30 : 12 }} />
                         {sidebar?.error ? (
                           <View className="gap-2 px-4">
                             <Typography.Paragraph className="text-danger-text">
@@ -1445,7 +1410,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             // Over the backdrop the Android bar has no blur at rest: it fades in and out with the small title.
             androidSurfaceWithTitle={homeCard}
             // The connection state takes the place of the title in the bar.
-            hidden={calm || !searchShows || statusShows || search.open}
+            hidden
           >
             <AppUpdateBlock header={updateHeader} scroll={scroll} hidden={search.open} />
           </LargeTitleBar>
@@ -1456,11 +1421,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
 
         {/* What's new covers home with the update block, so the field leaves while it shows. */}
         {searchShows && !updateHeader.expanded ? (
-          <HomeSearchBar
-            search={search}
-            sideInset={calm ? previewSize.bottomBarInset : undefined}
-            shortPlaceholder={calm}
-          />
+          <HomeSearchBar search={search} sideInset={previewSize.bottomBarInset} shortPlaceholder />
         ) : null}
 
         {/* Above the search field, which stays in reach. */}
@@ -1513,43 +1474,29 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           <>
             <Stack.Toolbar placement="left">
               {/* The search takes the screen, so the bar buttons go while it is open. */}
-              {/* The calm look shows the profile here and opens Settings, which lists the servers and
-                  opens the drawer with the server tools. The drawer also opens with a swipe from the edge. */}
-              {calm ? (
-                <Stack.Toolbar.View key="calm-profile" hidden={search.open}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("mobile.agent.home.openProfile")}
-                    hitSlop={6}
-                    onPress={openDrawer}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-                  >
-                    <ProfileAvatar neutral name={profileName} imageUrl={profilePhoto} size={34} />
-                  </Pressable>
-                </Stack.Toolbar.View>
-              ) : (
-                <Stack.Toolbar.Button icon="sidebar.leading" hidden={search.open} onPress={openDrawer} />
-              )}
+              {/* The profile opens the drawer with the servers and the server tools. The drawer also opens
+                  with a swipe from the edge. */}
+              <Stack.Toolbar.View key="calm-profile" hidden={search.open}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("mobile.agent.home.openProfile")}
+                  hitSlop={6}
+                  onPress={openDrawer}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                >
+                  <ProfileAvatar neutral name={profileName} imageUrl={profilePhoto} size={34} />
+                </Pressable>
+              </Stack.Toolbar.View>
               <Stack.Toolbar.View hidesSharedBackground hidden={search.open || !statusShows}>
                 <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} />
               </Stack.Toolbar.View>
             </Stack.Toolbar>
             <Stack.Toolbar placement="right">
-              {/* The calm look keeps two bar controls, profile and add: iOS folds a third one and the add
-                  menu into an overflow button. Usage stays in the drawer. */}
-              <Stack.Toolbar.View hidden={search.open || !showsPlanLimits || calm}>
-                <PlanLimitsHeaderButton
-                  serverId={activeServer.id}
-                  rows={planLimits.rows}
-                  accounts={planLimits.accounts}
-                  disabled={!planLimits.online}
-                  androidGlass={buttonGlass}
-                />
-              </Stack.Toolbar.View>
+              {/* Two bar controls, profile and add: iOS folds a third one and the add menu into an overflow
+                  button. Usage stays in the drawer. */}
               <Stack.Toolbar.Menu
-                // A new key when the look changes, so the bar draws the new icon at once.
-                key={calm ? "calm-add" : "chat-options"}
-                icon={calm ? "plus" : "ellipsis"}
+                key="calm-add"
+                icon="plus"
                 accessibilityLabel={t("mobile.agent.home.chatOptions")}
                 separateBackground
                 hidden={search.open}

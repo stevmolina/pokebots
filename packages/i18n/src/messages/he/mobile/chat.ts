@@ -647,7 +647,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "הסתעף מ-{title}",
   "mobile.chat.threads.branchedFromDeleted": "הסתעף מצ'אט שנמחק",
   "mobile.chat.threads.new": "צ'אט חדש",
-  "mobile.chat.threads.agentInfo": "מידע על הסוכן",
   "mobile.chat.pullInfo.agent": "מידע על הסוכן",
   "mobile.chat.pullInfo.channel": "מידע על הערוץ",
   "mobile.chat.threads.draftNote": "ההודעה הראשונה שלך מתחילה צ'אט חדש. הצ'אט הראשי עם {name} לא משתנה.",

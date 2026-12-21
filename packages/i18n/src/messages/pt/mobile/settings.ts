@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Site",
   "mobile.settings.about.privacy": "Política de privacidade",
   "mobile.settings.home.profile": "Perfil",
-  "mobile.settings.home.preferences": "Preferências",
   "mobile.settings.home.about": "Sobre o Pokebots",
   "mobile.settings.home.support": "Suporte",
-  "mobile.settings.home.supportHint": "Obter ajuda e salvar um registro de suporte",
-  "mobile.settings.home.account": "Conta",
   "mobile.settings.billing.title": "Cobrança",
   "mobile.settings.billing.planCount": { one: "{count} plano", other: "{count} planos" },
   "mobile.settings.billing.noPlans": "Nenhum plano",
@@ -160,15 +157,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Você pode escrever a nota de versão?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Aqui está um rascunho: o fundo que um agente define agora aparece no seu celular também.",
-  "mobile.settings.appearance.chatBackground": "Fundo do chat",
-  "mobile.settings.appearance.chatBackgroundDefault": "Padrão",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Cada tema mantém a sua própria cor. Uma cor que dificulta a leitura do texto fica mais escura ou mais clara.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "O fundo substitui o fundo do chat. Selecione Nenhum como fundo para usar uma cor.",
-  "mobile.settings.appearance.collapseRoutines": "Recolher atividade de rotinas",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Eventos de rotinas seguidos em um chat aparecem como uma linha recolhida. Toque na linha para vê-los.",
   "mobile.settings.appearance.replyDetails": "Detalhes das respostas",
   "mobile.settings.appearance.replyDetailsFooter":
     "Desative um detalhe para ocultar a linha dele nos chats. O agente continua raciocinando, iniciando subagentes e salvando memórias.",

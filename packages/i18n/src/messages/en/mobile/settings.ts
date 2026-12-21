@@ -20,11 +20,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.about.website": "Website",
   "mobile.settings.about.privacy": "Privacy policy",
   "mobile.settings.home.profile": "Profile",
-  "mobile.settings.home.preferences": "Preferences",
   "mobile.settings.home.about": "About Pokebots",
   "mobile.settings.home.support": "Support",
-  "mobile.settings.home.supportHint": "Get help and save a support log",
-  "mobile.settings.home.account": "Account",
   "mobile.settings.billing.title": "Billing",
   "mobile.settings.billing.planCount": { one: "{count} plan", other: "{count} plans" },
   "mobile.settings.billing.noPlans": "No plans",
@@ -157,15 +154,6 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.appearance.backdrop.previewQuestion": "Can you write the release note?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Here is a draft: the backdrop that an agent sets now shows on your phone too.",
-  "mobile.settings.appearance.chatBackground": "Chat background",
-  "mobile.settings.appearance.chatBackgroundDefault": "Default",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Each theme keeps its own color. A color that makes text hard to read becomes darker or lighter.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "The backdrop replaces the chat background. Select None as the backdrop to use a color.",
-  "mobile.settings.appearance.collapseRoutines": "Collapse routine activity",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Consecutive routine events in a chat show as one closed row. Tap the row to show them.",
   "mobile.settings.appearance.replyDetails": "Reply details",
   "mobile.settings.appearance.replyDetailsFooter":
     "Turn off a detail to hide its row in chats. The agent still reasons, runs subagents and saves memories.",

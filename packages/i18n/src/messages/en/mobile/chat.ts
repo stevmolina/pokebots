@@ -640,7 +640,6 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.threads.branchedFrom": "Branched from {title}",
   "mobile.chat.threads.branchedFromDeleted": "Branched from a deleted chat",
   "mobile.chat.threads.new": "New chat",
-  "mobile.chat.threads.agentInfo": "Agent info",
   "mobile.chat.pullInfo.agent": "Agent info",
   "mobile.chat.pullInfo.channel": "Channel info",
   "mobile.chat.threads.draftNote": "Your first message starts a new chat. The main chat with {name} does not change.",

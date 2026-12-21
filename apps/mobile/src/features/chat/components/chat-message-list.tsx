@@ -89,7 +89,7 @@ import {
   indexChatMessages,
 } from "@/features/chat/model/chat-messages";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
-import { CalmBubbleContext, useCalmLook } from "@/features/design-preview/model/calm-look";
+import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
@@ -100,7 +100,6 @@ import {
   tintedMessageColor,
   useMessageColor,
 } from "@/features/settings/model/message-color";
-import { useRoutineCollapsePreference } from "@/features/settings/model/routine-collapse";
 import { stopReadAloud } from "@/features/voice/model/message-reading";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
@@ -155,7 +154,7 @@ import { useReplyHaptics } from "./use-reply-haptics";
 
 /** The most movement and time of a touch that ends the selection: more is a scroll or a hold. */
 const TAP_SLOP = 10;
-/** In the calm look, a message this long after the one before it gets a time stamp above it. */
+/** A message this long after the one before it gets a time stamp above it. */
 const CALM_GROUP_GAP_MS = 60 * 60 * 1000;
 const TAP_DURATION_MS = 400;
 /** The selection handles stand this far out of the row of the selected message. */
@@ -1746,10 +1745,9 @@ export const ChatMessageList = memo(function ChatMessageList({
     ? undefined
     : (mixColor(bubbleSurface, String(controlFill), PLAIN_BUBBLE_SHARE) ?? String(controlFill));
   const dark = useUniwind().theme === "dark";
-  // The calm look draws the reader's bubbles in the agent's color, whatever the message color setting.
-  const calmLook = useCalmLook();
+  // In an agent chat, the reader's bubbles take the agent's color, whatever the message color setting.
   const calmTimeColor = useCalmColors().time;
-  const calmAgentColor = calmLook && target.kind === "agent";
+  const calmAgentColor = target.kind === "agent";
   const solidBubbleColor =
     (calmAgentColor ? undefined : backdropBubbleColor) ??
     (messageColorMode === "custom" && !calmAgentColor
@@ -1794,13 +1792,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     [messages, rowShown, unreadLineMessageIds, focusMessageId, focusUnread, branchDivider?.afterId],
   );
   // One pass over the loaded rows when they change; the rows read their label from the context.
-  // The calm look also stamps the time between groups of messages that are an hour apart, in its
-  // quiet gray.
-  const groupGapMs = calmLook ? CALM_GROUP_GAP_MS : undefined;
-  const calmStampColor = calmLook ? calmTimeColor : null;
+  // It also stamps the time between groups of messages that are an hour apart, in a quiet gray.
+  const calmStampColor = calmTimeColor;
   const dayLabels = useMemo(
-    () => chatDayLabels(visibleMessages, { t, format }, { hasOlder, groupGapMs }),
-    [visibleMessages, t, format, hasOlder, groupGapMs],
+    () => chatDayLabels(visibleMessages, { t, format }, { hasOlder, groupGapMs: CALM_GROUP_GAP_MS }),
+    [visibleMessages, t, format, hasOlder],
   );
   // Every image of the loaded messages, in chat order, for the viewer's carousel.
   const images = useMemo(() => conversationImages(visibleMessages), [visibleMessages]);
@@ -2103,11 +2099,9 @@ export const ChatMessageList = memo(function ChatMessageList({
         : null,
     [dividerRowId, branchDivider, canOpenBranchSource],
   );
-  // The setting applies when the chat opens. A change while the list shows would give each group
-  // that the reader did not toggle another kind in `rowType`, and spoil the averages of both kinds.
-  // The calm look keeps routine runs as one closed line, whatever the setting.
+  // Routine runs start as one closed line.
   const [routineGroupsState] = useState<RoutineGroupsState>(() => ({
-    collapse: useRoutineCollapsePreference.getState().enabled || calmLook,
+    collapse: true,
     groups: new Map(),
   }));
   const routineRowType = useCallback(

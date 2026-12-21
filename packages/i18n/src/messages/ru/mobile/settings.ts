@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Сайт",
   "mobile.settings.about.privacy": "Политика конфиденциальности",
   "mobile.settings.home.profile": "Профиль",
-  "mobile.settings.home.preferences": "Параметры",
   "mobile.settings.home.about": "Об Pokebots",
   "mobile.settings.home.support": "Поддержка",
-  "mobile.settings.home.supportHint": "Помощь и сохранение журнала поддержки",
-  "mobile.settings.home.account": "Аккаунт",
   "mobile.settings.billing.title": "Оплата",
   "mobile.settings.billing.planCount": {
     one: "{count} тариф",
@@ -168,15 +165,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Напишешь заметку о выпуске?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Вот черновик: фон, который задаёт агент, теперь виден и на телефоне.",
-  "mobile.settings.appearance.chatBackground": "Фон чата",
-  "mobile.settings.appearance.chatBackgroundDefault": "По умолчанию",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Каждая тема хранит свой цвет. Цвет, на котором текст трудно читать, становится темнее или светлее.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "Фон заменяет фон чата. Чтобы использовать цвет, выберите для фона «Нет».",
-  "mobile.settings.appearance.collapseRoutines": "Сворачивать активность регулярных задач",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Идущие подряд события регулярных задач в чате показываются одной свёрнутой строкой. Коснитесь строки, чтобы показать их.",
   "mobile.settings.appearance.replyDetails": "Детали ответов",
   "mobile.settings.appearance.replyDetailsFooter":
     "Выключите деталь, чтобы скрыть её строку в чатах. Агент продолжает размышлять, запускать субагентов и сохранять воспоминания.",

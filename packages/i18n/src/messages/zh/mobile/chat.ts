@@ -615,7 +615,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "分支自 {title}",
   "mobile.chat.threads.branchedFromDeleted": "分支自已删除的对话",
   "mobile.chat.threads.new": "新对话",
-  "mobile.chat.threads.agentInfo": "助手信息",
   "mobile.chat.pullInfo.agent": "助手信息",
   "mobile.chat.pullInfo.channel": "频道信息",
   "mobile.chat.threads.draftNote": "你的第一条消息会开始一个新对话。与 {name} 的主对话不会改变。",

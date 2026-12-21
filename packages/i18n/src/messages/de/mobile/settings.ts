@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Website",
   "mobile.settings.about.privacy": "Datenschutzerklärung",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Einstellungen",
   "mobile.settings.home.about": "Über Pokebots",
   "mobile.settings.home.support": "Support",
-  "mobile.settings.home.supportHint": "Hilfe erhalten und ein Supportprotokoll speichern",
-  "mobile.settings.home.account": "Konto",
   "mobile.settings.billing.title": "Abrechnung",
   "mobile.settings.billing.planCount": { one: "{count} Tarif", other: "{count} Tarife" },
   "mobile.settings.billing.noPlans": "Keine Tarife",
@@ -163,15 +160,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Kannst du die Release Notes schreiben?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Hier ist ein Entwurf: Der Hintergrund, den ein Agent festlegt, erscheint jetzt auch auf deinem Telefon.",
-  "mobile.settings.appearance.chatBackground": "Chathintergrund",
-  "mobile.settings.appearance.chatBackgroundDefault": "Standard",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Jedes Design behält seine eigene Farbe. Eine Farbe, die Text schwer lesbar macht, wird dunkler oder heller.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "Der Hintergrund ersetzt den Chathintergrund. Wähle „Keiner“ als Hintergrund, um eine Farbe zu verwenden.",
-  "mobile.settings.appearance.collapseRoutines": "Routine-Aktivität einklappen",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Aufeinanderfolgende Routine-Ereignisse in einem Chat erscheinen als eine eingeklappte Zeile. Tippe auf die Zeile, um sie anzuzeigen.",
   "mobile.settings.appearance.replyDetails": "Antwortdetails",
   "mobile.settings.appearance.replyDetailsFooter":
     "Schalte ein Detail aus, um seine Zeile in Chats auszublenden. Der Agent denkt weiter, startet Subagenten und speichert Erinnerungen.",

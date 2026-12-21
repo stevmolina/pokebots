@@ -635,7 +635,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "{title} から分岐",
   "mobile.chat.threads.branchedFromDeleted": "削除されたチャットから分岐",
   "mobile.chat.threads.new": "新しいチャット",
-  "mobile.chat.threads.agentInfo": "エージェント情報",
   "mobile.chat.pullInfo.agent": "エージェント情報",
   "mobile.chat.pullInfo.channel": "チャンネル情報",
   "mobile.chat.threads.draftNote":

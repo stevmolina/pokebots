@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "الموقع الإلكتروني",
   "mobile.settings.about.privacy": "سياسة الخصوصية",
   "mobile.settings.home.profile": "الملف الشخصي",
-  "mobile.settings.home.preferences": "التفضيلات",
   "mobile.settings.home.about": "حول Pokebots",
   "mobile.settings.home.support": "الدعم",
-  "mobile.settings.home.supportHint": "احصل على المساعدة واحفظ سجل الدعم",
-  "mobile.settings.home.account": "الحساب",
   "mobile.settings.billing.title": "الفوترة",
   "mobile.settings.billing.planCount": {
     zero: "لا خطط",
@@ -171,15 +168,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "هل يمكنك كتابة ملاحظة الإصدار؟",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "إليك مسودة: الخلفية التي يعيّنها الوكيل تظهر الآن على هاتفك أيضًا.",
-  "mobile.settings.appearance.chatBackground": "خلفية الدردشة",
-  "mobile.settings.appearance.chatBackgroundDefault": "الافتراضي",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "يحتفظ كل مظهر بلونه الخاص. يصبح اللون الذي يصعّب قراءة النص أغمق أو أفتح.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "تحل الخلفية محل خلفية الدردشة. لاستخدام لون، اختر «بلا» للخلفية.",
-  "mobile.settings.appearance.collapseRoutines": "طي نشاط المهام الدورية",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "تظهر أحداث المهام الدورية المتتالية في الدردشة كصف واحد مطوي. اضغط على الصف لإظهارها.",
   "mobile.settings.appearance.replyDetails": "تفاصيل الردود",
   "mobile.settings.appearance.replyDetailsFooter":
     "أوقف تفصيلًا لإخفاء صفه في الدردشات. يستمر الوكيل في التفكير وتشغيل الوكلاء الفرعيين وحفظ الذكريات.",

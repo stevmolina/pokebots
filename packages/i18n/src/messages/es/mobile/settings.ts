@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Sitio web",
   "mobile.settings.about.privacy": "Política de privacidad",
   "mobile.settings.home.profile": "Perfil",
-  "mobile.settings.home.preferences": "Preferencias",
   "mobile.settings.home.about": "Acerca de Pokebots",
   "mobile.settings.home.support": "Ayuda",
-  "mobile.settings.home.supportHint": "Obtener ayuda y guardar un registro de soporte",
-  "mobile.settings.home.account": "Cuenta",
   "mobile.settings.billing.title": "Facturación",
   "mobile.settings.billing.planCount": { one: "{count} plan", other: "{count} planes" },
   "mobile.settings.billing.noPlans": "Sin planes",
@@ -163,15 +160,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "¿Puedes escribir la nota de versión?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Aquí tienes un borrador: el fondo que elige un agente ahora también se ve en tu teléfono.",
-  "mobile.settings.appearance.chatBackground": "Fondo del chat",
-  "mobile.settings.appearance.chatBackgroundDefault": "Predeterminado",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Cada tema conserva su propio color. Un color que dificulta leer el texto se vuelve más oscuro o más claro.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "El fondo sustituye al fondo del chat. Elige Ninguno como fondo para usar un color.",
-  "mobile.settings.appearance.collapseRoutines": "Contraer actividad de rutinas",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Los eventos de rutinas consecutivos de un chat se muestran como una fila contraída. Toca la fila para verlos.",
   "mobile.settings.appearance.replyDetails": "Detalles de las respuestas",
   "mobile.settings.appearance.replyDetailsFooter":
     "Desactiva un detalle para ocultar su fila en los chats. El agente sigue razonando, iniciando subagentes y guardando recuerdos.",

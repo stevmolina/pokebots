@@ -1,14 +1,12 @@
-import { CHAT_BACKGROUND_PRESETS, CHAT_COLOR_PRESETS, type ChatColorPresetId } from "@pokebots/brand/chat-colors";
-import { APP_INTERFACE_SIZES, type AppInterfaceSize, type AvatarColor, isAvatarColor } from "@pokebots/contracts/ipc";
+import { CHAT_COLOR_PRESETS, type ChatColorPresetId } from "@pokebots/brand/chat-colors";
+import { APP_INTERFACE_SIZES, type AppInterfaceSize } from "@pokebots/contracts/ipc";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 import { Typography } from "heroui-native";
-import { useThemeColor } from "heroui-native/hooks";
 import Check from "lucide-react-native/icons/check";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
-import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
 import { AppIconSection } from "@/features/settings/components/app-icon-row";
 import { AppearancePreview } from "@/features/settings/components/appearance-preview";
@@ -19,8 +17,6 @@ import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/s
 import { SettingsPictureChoice } from "@/features/settings/components/settings-picture-choice";
 import { MessageColorPicture, ThemePicture } from "@/features/settings/components/settings-pictures";
 import { type Appearance, saveAppearance, useAppearance } from "@/features/settings/model/appearance";
-import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
-import { saveChatBackground, useChatBackground } from "@/features/settings/model/chat-background";
 import {
   type ChatDetailPreference,
   saveMemoryChangesDisplayPreference,
@@ -37,10 +33,6 @@ import {
   saveMessageColor,
   useMessageColor,
 } from "@/features/settings/model/message-color";
-import {
-  saveRoutineCollapsePreference,
-  useRoutineCollapsePreference,
-} from "@/features/settings/model/routine-collapse";
 import { saveTextSize, useTextSize } from "@/features/settings/model/text-size";
 import { saveFullVisualPreference, useFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { PauseSlider } from "@/features/voice/components/pause-slider";
@@ -72,7 +64,6 @@ export function AppearanceSettingsScreen() {
   const { t } = useText();
   const { theme } = useUniwind();
   const dark = theme === "dark";
-  const calmLook = useCalmLook();
   const [tab, setTab] = useState<AppearanceTab>("theme");
   return (
     <SettingsContent>
@@ -98,19 +89,12 @@ export function AppearanceSettingsScreen() {
           {APP_BRAND === "pokebots" ? null : <AppIconSection />}
         </>
       ) : null}
-      {tab === "colors" ? (
-        <>
-          <MessageColorSection dark={dark} />
-          {/* The calm look has its own chat background, so this switch only shows in the current look. */}
-          {calmLook ? null : <ChatBackgroundSection dark={dark} />}
-        </>
-      ) : null}
+      {/* The chat has its own background, so the colors tab has no chat background choice. */}
+      {tab === "colors" ? <MessageColorSection dark={dark} /> : null}
       {tab === "backdrop" ? <ChatBackdropSection dark={dark} /> : null}
       {tab === "chat" ? (
         <>
           <ChatDetailsSection dark={dark} />
-          {/* The calm look always groups routine runs into one closed line. */}
-          {calmLook ? null : <RoutineCollapseSection dark={dark} />}
           <FullVisualSection dark={dark} />
         </>
       ) : null}
@@ -256,118 +240,6 @@ function MessageColorSection({ dark }: { dark: boolean }) {
           <Typography.Paragraph>{t("mobile.settings.appearance.bubbleStyle")}</Typography.Paragraph>
         </SettingsRow>
       )}
-    </SettingsSection>
-  );
-}
-
-/**
- * The chat background of the theme that the app shows now: the theme's own background, a preset or
- * any color. The other theme keeps its color, as on the desktop.
- */
-function ChatBackgroundSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const scheme = dark ? "dark" : "light";
-  const saved = useChatBackground((state) => state[scheme]);
-  // A backdrop replaces the chat background, as on the desktop, so the color waits until it is off.
-  const backdropShown = useChatBackdrop((state) => state.ready && state.choice !== "none");
-  const ready = useChatBackground((state) => state.ready) && !backdropShown;
-  const themeBackground = String(useThemeColor("background"));
-  const [error, setError] = useState<string | null>(null);
-  const change = (color: AvatarColor | null) => {
-    setError(null);
-    void haptics.selection();
-    void saveChatBackground(scheme, color).catch(() => {
-      setError(t("mobile.settings.saveFailed"));
-      void haptics.notification("error");
-    });
-  };
-  const choices: { id: string; label: string; value: AvatarColor | null; swatch: string }[] = [
-    {
-      id: "default",
-      label: t("mobile.settings.appearance.chatBackgroundDefault"),
-      value: null,
-      swatch: themeBackground,
-    },
-    ...CHAT_BACKGROUND_PRESETS[scheme].map((preset) => ({
-      id: preset.id,
-      label: t(PRESET_LABELS[preset.id]),
-      value: preset.value,
-      swatch: preset.value,
-    })),
-  ];
-  return (
-    <SettingsSection
-      title={t("mobile.settings.appearance.chatBackground")}
-      footer={
-        error ??
-        (backdropShown
-          ? t("mobile.settings.appearance.chatBackgroundBackdropFooter")
-          : t("mobile.settings.appearance.chatBackgroundFooter"))
-      }
-    >
-      <View
-        className="flex-row flex-wrap gap-3 px-4 py-3"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("mobile.settings.appearance.chatBackground")}
-      >
-        {choices.map((choice) => {
-          const checked = choice.value === saved;
-          return (
-            <Pressable
-              key={choice.id}
-              accessibilityRole="radio"
-              accessibilityLabel={choice.label}
-              accessibilityState={{ checked, disabled: !ready }}
-              disabled={!ready}
-              hitSlop={4}
-              onPress={() => {
-                if (!checked) change(choice.value);
-              }}
-            >
-              {({ pressed }) => (
-                <View
-                  className="size-8 items-center justify-center rounded-full border border-border"
-                  style={{ backgroundColor: choice.swatch, opacity: pressed && !checked ? 0.6 : 1 }}
-                >
-                  {checked ? <Check size={18} strokeWidth={2.5} color={readableOn(choice.swatch)} /> : null}
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-      <MessageColorPicker
-        value={saved ?? (isAvatarColor(themeBackground) ? themeBackground : CHAT_BACKGROUND_PRESETS[scheme][0].value)}
-        disabled={!ready}
-        dark={dark}
-        onChange={change}
-      />
-    </SettingsSection>
-  );
-}
-
-/** Whether the rows of consecutive routine markers in a chat start closed. */
-function RoutineCollapseSection({ dark }: { dark: boolean }) {
-  const { t } = useText();
-  const preference = useRoutineCollapsePreference();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <SettingsSection footer={error ?? t("mobile.settings.appearance.collapseRoutinesFooter")}>
-      <SettingsRow>
-        <SettingsSwitch
-          value={preference.enabled}
-          disabled={!preference.ready || preference.saving}
-          label={t("mobile.settings.appearance.collapseRoutines")}
-          dark={dark}
-          onValueChange={(enabled) => {
-            setError(null);
-            void saveRoutineCollapsePreference(enabled).catch(() => {
-              setError(t("mobile.settings.saveFailed"));
-              void haptics.notification("error");
-            });
-          }}
-        />
-      </SettingsRow>
     </SettingsSection>
   );
 }

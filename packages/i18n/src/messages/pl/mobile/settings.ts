@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Strona internetowa",
   "mobile.settings.about.privacy": "Polityka prywatności",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Preferencje",
   "mobile.settings.home.about": "O Pokebots",
   "mobile.settings.home.support": "Pomoc",
-  "mobile.settings.home.supportHint": "Uzyskaj pomoc i zapisz dziennik pomocy",
-  "mobile.settings.home.account": "Konto",
   "mobile.settings.billing.title": "Rozliczenia",
   "mobile.settings.billing.planCount": {
     one: "{count} plan",
@@ -168,15 +165,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Napiszesz informację o wydaniu?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Oto szkic: tło ustawione przez agenta widać teraz także na telefonie.",
-  "mobile.settings.appearance.chatBackground": "Tło czatu",
-  "mobile.settings.appearance.chatBackgroundDefault": "Domyślne",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Każdy motyw ma własny kolor. Kolor, przy którym tekst trudno czytać, staje się ciemniejszy lub jaśniejszy.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "Tło zastępuje tło czatu. Aby użyć koloru, wybierz Brak jako tło.",
-  "mobile.settings.appearance.collapseRoutines": "Zwijaj aktywność rutyn",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Kolejne zdarzenia rutyn w czacie są widoczne jako jeden zwinięty wiersz. Stuknij wiersz, aby je pokazać.",
   "mobile.settings.appearance.replyDetails": "Szczegóły odpowiedzi",
   "mobile.settings.appearance.replyDetailsFooter":
     "Wyłącz szczegół, aby ukryć jego wiersz w czatach. Agent nadal rozumuje, uruchamia subagentów i zapisuje wspomnienia.",

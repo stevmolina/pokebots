@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Sito web",
   "mobile.settings.about.privacy": "Informativa sulla privacy",
   "mobile.settings.home.profile": "Profilo",
-  "mobile.settings.home.preferences": "Preferenze",
   "mobile.settings.home.about": "Informazioni su Pokebots",
   "mobile.settings.home.support": "Assistenza",
-  "mobile.settings.home.supportHint": "Ricevi aiuto e salva un log di assistenza",
-  "mobile.settings.home.account": "Account",
   "mobile.settings.billing.title": "Fatturazione",
   "mobile.settings.billing.planCount": { one: "{count} piano", other: "{count} piani" },
   "mobile.settings.billing.noPlans": "Nessun piano",
@@ -159,15 +156,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Puoi scrivere la nota di rilascio?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Ecco una bozza: lo sfondo impostato da un agente ora appare anche sul tuo telefono.",
-  "mobile.settings.appearance.chatBackground": "Sfondo della chat",
-  "mobile.settings.appearance.chatBackgroundDefault": "Predefinito",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Ogni tema mantiene il proprio colore. Un colore che rende il testo difficile da leggere diventa più scuro o più chiaro.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "Lo sfondo sostituisce lo sfondo della chat. Scegli Nessuno come sfondo per usare un colore.",
-  "mobile.settings.appearance.collapseRoutines": "Comprimi attività delle routine",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Gli eventi consecutivi delle routine in una chat appaiono come una riga compressa. Tocca la riga per mostrarli.",
   "mobile.settings.appearance.replyDetails": "Dettagli delle risposte",
   "mobile.settings.appearance.replyDetailsFooter":
     "Disattiva un dettaglio per nascondere la sua riga nelle chat. L'agente continua a ragionare, avviare subagenti e salvare ricordi.",

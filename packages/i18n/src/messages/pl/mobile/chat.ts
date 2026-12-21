@@ -752,7 +752,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Odgałęzienie z: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Odgałęzienie z usuniętego czatu",
   "mobile.chat.threads.new": "Nowy czat",
-  "mobile.chat.threads.agentInfo": "Informacje o agencie",
   "mobile.chat.pullInfo.agent": "Informacje o agencie",
   "mobile.chat.pullInfo.channel": "Informacje o kanale",
   "mobile.chat.threads.draftNote": "Pierwsza wiadomość rozpoczyna nowy czat. Główny czat z {name} się nie zmienia.",
