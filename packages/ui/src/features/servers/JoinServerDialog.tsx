@@ -198,7 +198,7 @@ export function JoinServerDialog(props: JoinServerDialogProps) {
             <Dialog.Description class="sr-only">{dialogDescription()}</Dialog.Description>
 
             <IconButton
-              class="join-server-close"
+              class="ui-dialog-close"
               label={t("common.close")}
               tooltip={t("common.close")}
               variant="ghost"

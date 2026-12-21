@@ -51,7 +51,7 @@ export default function IndependentChat(props: {
       <Dialog.Portal>
         <Dialog.Overlay class="independent-overlay">
           <Dialog.Content as="section" class="independent-sheet" aria-describedby={undefined}>
-            <IconButton class="independent-close" label={t("common.close")} variant="ghost" onClick={props.close}>
+            <IconButton class="ui-dialog-close" label={t("common.close")} variant="ghost" onClick={props.close}>
               <X />
             </IconButton>
             <Dialog.Title as="h2" class="independent-title">

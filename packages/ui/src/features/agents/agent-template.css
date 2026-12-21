@@ -4,15 +4,11 @@
 .agent-template-dialog {
   position: relative;
   display: flex;
-  width: min(420px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 48px);
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-sidebar);
-  color: var(--openbot-text-primary);
 }
 
 .agent-template-status {

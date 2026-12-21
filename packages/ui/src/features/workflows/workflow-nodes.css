@@ -1467,20 +1467,8 @@ fieldset.wfn-picker-group {
   gap: var(--openbot-space-3);
 }
 
-/* Filter pills, as the Higgsfield library: a full pill, light text at half strength until active. */
-.wfn-popover .wfn-library-tabs {
-  padding: 0;
-  background: transparent;
-}
-
-.wfn-popover .wfn-library-tabs .ui-sliding-tabs-trigger {
-  border-radius: var(--openbot-radius-pill);
-  font-size: var(--openbot-text-sm);
-}
-
+/* Filter pills: the default tabs, with the pill in the ring color of the node canvas. */
 .wfn-popover .wfn-library-tabs .ui-sliding-tabs-pill {
-  top: 0;
-  border-radius: var(--openbot-radius-pill);
   background: var(--wfn-ring-strong);
 }
 

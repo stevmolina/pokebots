@@ -269,11 +269,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(440px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   outline: 0;
-  background: var(--openbot-bg-surface);
 }
 .channel-create-dialog .channel-dialog-header {
   padding: var(--channel-dialog-inset);

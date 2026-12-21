@@ -53,7 +53,7 @@
   height: var(--openbot-icon-sm);
 }
 
-/* A tab is the same chip as the other controls of the top row. */
+/* A tab is a pill tab, as the shared tabs: muted text, and a light pill on the selected tab. */
 .side-panel-tab {
   position: relative;
   display: flex;
@@ -64,36 +64,17 @@
   height: var(--openbot-control-sm);
   padding-block: 0;
   padding-inline: var(--openbot-space-1-5) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-secondary);
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-muted);
 }
 
 .side-panel-tab:hover {
-  background: var(--openbot-bg-control-hover);
   color: var(--openbot-text-primary);
 }
 
 .side-panel-tab[data-selected] {
   background: var(--openbot-bg-control-active);
   color: var(--openbot-text-primary);
-}
-
-/* Between two tabs, in the middle of their gap. It hides next to the selected or hovered tab. */
-.side-panel-tab + .side-panel-tab::before {
-  position: absolute;
-  top: 50%;
-  inset-inline-start: calc(var(--openbot-space-1) / -2 - 0.5px);
-  width: 1px;
-  height: var(--openbot-icon-lg);
-  translate: 0 -50%;
-  background: var(--openbot-border-strong);
-  content: "";
-  pointer-events: none;
-}
-
-.side-panel-tab:is([data-selected], :hover)::before,
-.side-panel-tab:is([data-selected], :hover) + .side-panel-tab::before {
-  opacity: 0;
 }
 
 .side-panel-tab-select {
@@ -156,35 +137,44 @@
   opacity: 0;
 }
 
-/* In the side panel, the X sits over the end of the tab, and the icon keeps its place. The X shows on the
- * selected tab, and on another tab under the pointer or with the focus. */
+/* In the side panel, the X sits over the icon at the start of the tab, so the tab does not change its
+ * width. The X shows only on a tab under the pointer or with the keyboard focus, and on the selected
+ * tab on a touch screen. */
 .side-panel-header .side-panel-tab-close {
   position: absolute;
   z-index: 1;
   top: 50%;
-  inset-inline-end: var(--openbot-space-1);
+  inset-inline-start: var(--openbot-space-1-5);
   translate: 0 -50%;
 }
 
-.side-panel-header :where(.side-panel-tab[data-selected]) .side-panel-tab-x {
-  opacity: 1;
-}
-
-.side-panel-tab:is(:hover, :focus-within) .side-panel-tab-close {
-  background: var(--openbot-bg-control-hover);
-}
-
-.side-panel-tab:is(:hover, :focus-within) .side-panel-tab-icon {
+.side-panel-header .side-panel-tab:is(:hover, :has(:focus-visible)) .side-panel-tab-glyph {
   opacity: 0;
 }
 
-.side-panel-tab:is(:hover, :focus-within) .side-panel-tab-x {
+@media (pointer: coarse) {
+  .side-panel-header :where(.side-panel-tab[data-selected]) .side-panel-tab-x {
+    opacity: 1;
+  }
+
+  .side-panel-header :where(.side-panel-tab[data-selected]) .side-panel-tab-glyph {
+    opacity: 0;
+  }
+}
+
+.side-panel-tab:is(:hover, :has(:focus-visible)) .side-panel-tab-icon {
+  opacity: 0;
+}
+
+.side-panel-tab:is(:hover, :has(:focus-visible)) .side-panel-tab-x {
   opacity: 1;
 }
 
-.side-panel-tab-close:hover:not(:disabled):not([data-disabled]) {
-  background: var(--openbot-bg-control-active);
+.side-panel-tab-close:hover:not(:disabled):not([data-disabled]),
+.side-panel-tab-close:focus-visible {
+  background: var(--openbot-hover-strong);
   color: var(--openbot-text-primary);
+  outline: none;
 }
 
 .side-panel-tab-select:focus-visible {
@@ -228,8 +218,9 @@
 }
 
 .side-panel-header .side-panel-tab {
-  flex: 0 1 200px;
-  min-width: min(120px, 100%);
+  flex: 0 1 auto;
+  min-width: min(96px, 100%);
+  max-width: 200px;
   padding: 0;
   user-select: none;
   transition:
@@ -276,11 +267,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The X gives the title room only while it shows. */
-.side-panel-header :where(.side-panel-tab:is([data-selected], :hover, :focus-within)) .side-panel-tab-select {
-  padding-inline-end: calc(var(--openbot-icon-md) + var(--openbot-space-1) * 2);
 }
 
 /* A touch does not hover, so only the X that shows takes a tap. */

@@ -17,12 +17,6 @@
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-control);
-  box-shadow:
-    0 0 0 1px var(--openbot-dialog-ring),
-    var(--openbot-shadow-dialog);
-  color: var(--openbot-text-primary);
   animation: shortcut-sheet-in var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 

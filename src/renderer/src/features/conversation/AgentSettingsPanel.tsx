@@ -830,7 +830,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </Show>
             </SettingsLinkGroup>
             <Show when={props.files}>
-              <fieldset class="agent-library-chips" aria-label={t("agentSettings.library.filter.label")}>
+              <fieldset class="ui-pill-tabs" aria-label={t("agentSettings.library.filter.label")}>
                 <For
                   each={
                     [
@@ -846,7 +846,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       variant="ghost"
                       size="sm"
                       type="button"
-                      class={["agent-library-chip", { "agent-library-chip-active": libraryFilter() === chip.id }]}
+                      class="ui-pill-tab"
                       aria-pressed={libraryFilter() === chip.id ? "true" : "false"}
                       onClick={() => setLibraryFilter(chip.id)}
                     >

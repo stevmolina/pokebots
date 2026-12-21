@@ -177,9 +177,9 @@
   color: var(--openbot-text-on-light);
 }
 
+/* The quiet button: a light fill and no border. */
 :where(.ui-button-variant-outline) {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-control);
+  background: var(--openbot-hover);
   color: var(--openbot-text-secondary);
 }
 
@@ -217,7 +217,11 @@
     background: color-mix(in srgb, var(--openbot-surface-light) 82%, transparent);
   }
 
-  :where(.ui-button-variant-outline):hover:not(:disabled):not([data-disabled]),
+  :where(.ui-button-variant-outline):hover:not(:disabled):not([data-disabled]) {
+    background: var(--openbot-hover-strong);
+    color: var(--openbot-text-primary);
+  }
+
   :where(.ui-button-variant-ghost):hover:not(:disabled):not([data-disabled]) {
     background: var(--openbot-bg-control-hover);
     color: var(--openbot-text-primary);
@@ -578,13 +582,15 @@
   stroke-width: 2.5;
 }
 
+/* A field is a light fill with no border. The border stays transparent so the size does not
+   change, and focus shows a quiet ring. */
 :where(.ui-input, .ui-textarea, .ui-native-select) {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--openbot-border-strong);
+  border: 1px solid transparent;
   border-radius: var(--openbot-radius-md);
   outline: 0;
-  background: var(--openbot-bg-control);
+  background: var(--openbot-hover);
   color: var(--openbot-text-primary);
   font-family: var(--openbot-font-sans);
   font-size: var(--openbot-text-md);
@@ -617,7 +623,7 @@
 }
 
 :where(.ui-textarea)::-webkit-resizer {
-  background-color: var(--openbot-bg-control);
+  background-color: transparent;
   background-image: linear-gradient(
     135deg,
     transparent 46%,
@@ -689,9 +695,10 @@ html.ui-textarea-resizing {
   color: var(--openbot-text-placeholder);
 }
 
-/* A focused field gets a neutral border and no ring. */
+/* A focused field gets a quiet neutral ring. */
 :where(.ui-input, .ui-textarea, .ui-native-select):focus-visible {
   border-color: var(--openbot-border-focus);
+  background: transparent;
 }
 
 :where(.ui-input, .ui-textarea, .ui-native-select)[aria-invalid="true"] {
@@ -716,10 +723,10 @@ html.ui-textarea-resizing {
   justify-content: space-between;
   gap: var(--openbot-space-1-5);
   cursor: pointer;
-  border: 1px solid var(--openbot-border-strong);
+  border: 1px solid transparent;
   border-radius: var(--openbot-radius-md);
   outline: 0;
-  background: transparent;
+  background: var(--openbot-hover);
   padding-block: var(--openbot-space-2);
   padding-inline: 10px var(--openbot-space-2);
   color: var(--openbot-text-primary);
@@ -743,8 +750,7 @@ html.ui-textarea-resizing {
 }
 
 .ui-select-trigger[data-expanded] {
-  border-color: var(--openbot-border-strong);
-  background: var(--openbot-hover);
+  background: var(--openbot-hover-strong);
 }
 
 .ui-select .ui-select-trigger:focus-visible {
@@ -764,7 +770,7 @@ html.ui-textarea-resizing {
 
 @media (hover: hover) and (pointer: fine) {
   .ui-select-trigger:hover:not([data-disabled]) {
-    background: var(--openbot-hover);
+    background: var(--openbot-hover-strong);
   }
 }
 
@@ -2584,14 +2590,49 @@ html.ui-textarea-resizing {
   -webkit-app-region: no-drag;
 }
 
+/* The one dialog shell: the surface color, radius 16, a hairline ring and the one float shadow. A
+ * dialog sets its own width from one of the three width tokens (`--openbot-dialog-width-sm`, `-md`,
+ * `-lg`). A feature rule changes only what is different for it. */
 .ui-dialog-content {
   border: 0;
-  border-radius: var(--openbot-radius-card);
-  box-shadow: 0 0 0 1px var(--openbot-dialog-ring);
+  border-radius: var(--openbot-radius-dialog);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+  box-shadow:
+    0 0 0 1px var(--openbot-dialog-ring),
+    var(--openbot-shadow-float);
+}
+
+/* The one close button of a dialog: a 32 px round button with a hover fill in the top corner. */
+.ui-dialog-close.ui-button {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--openbot-space-3);
+  inset-inline-end: var(--openbot-space-3);
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+  border: 0;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-hover);
+  padding: 0;
+  color: var(--openbot-text-secondary);
+}
+
+.ui-dialog-close.ui-button > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-dialog-close.ui-button:hover:not(:disabled) {
+    background: var(--openbot-hover-strong);
+    color: var(--openbot-text-primary);
+  }
 }
 
 .ui-dialog-content[data-dialog-surface="unstyled"] {
   border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -2609,8 +2650,8 @@ html.ui-textarea-resizing {
   visibility: hidden;
 }
 
-/* The standard confirmation: the icon beside a left-aligned title and description, and the actions
- * on a footer below a divider. The surface has a thin border and no shadow.
+/* The standard confirmation: a centered title and description, an optional plain icon or avatar
+ * above them, and the actions below with no divider. It uses the one dialog shell at the small width.
  * A confirmation always answers the surface that opened it, so it takes the top nested dialog step:
  * it also opens over the marketplace and skills modals on `--openbot-layer-dialog-host`. */
 .ui-confirm-dialog-overlay {
@@ -2618,44 +2659,33 @@ html.ui-textarea-resizing {
 }
 
 .ui-dialog-content.ui-confirm-dialog {
-  --agent-avatar-outline: var(--openbot-bg-sidebar);
+  --agent-avatar-outline: var(--openbot-bg-surface);
 
-  width: min(460px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 2 * var(--openbot-space-6));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-sidebar);
-  color: var(--openbot-text-primary);
-  border: 1px solid var(--openbot-dialog-ring);
-  box-shadow: none;
   animation: ui-confirm-dialog-in var(--openbot-duration-slow) var(--openbot-ease-out);
 }
 
 .ui-confirm-dialog-main {
   min-height: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--openbot-space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--openbot-space-3);
   overflow-y: auto;
-  padding: var(--openbot-space-6);
+  padding: var(--openbot-space-6) var(--openbot-space-6) var(--openbot-space-4);
+  text-align: center;
 }
 
-.ui-confirm-dialog-main[data-no-icon] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
+/* A plain icon in the muted text color, with no tinted disc. */
 .ui-confirm-dialog-icon {
-  width: var(--openbot-control-xl);
-  height: var(--openbot-control-xl);
   display: grid;
   place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-secondary);
+  color: var(--openbot-text-muted);
 }
 
 .ui-confirm-dialog-icon svg {
@@ -2665,7 +2695,6 @@ html.ui-textarea-resizing {
 }
 
 .ui-confirm-dialog[data-tone="destructive"] .ui-confirm-dialog-icon {
-  background: var(--openbot-danger-soft);
   color: var(--openbot-danger-text);
 }
 
@@ -2675,15 +2704,11 @@ html.ui-textarea-resizing {
 }
 
 .ui-confirm-dialog-content {
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--openbot-space-2);
-  padding-top: var(--openbot-space-1-5);
-}
-
-.ui-confirm-dialog-main[data-no-icon] .ui-confirm-dialog-content {
-  padding-top: 0;
 }
 
 .ui-confirm-dialog-title {
@@ -2694,31 +2719,30 @@ html.ui-textarea-resizing {
   line-height: var(--openbot-leading-xl);
   letter-spacing: var(--openbot-tracking-tight);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .ui-confirm-dialog-description {
   margin: 0;
   color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
 }
 
+/* A list or a field below the description reads from the start edge, as body text does. */
 .ui-confirm-dialog-body {
   margin-top: var(--openbot-space-1);
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-md);
   line-height: var(--openbot-leading-md);
+  text-align: start;
 }
 
 .ui-confirm-dialog-body :where(ul, ol) {
   display: grid;
   gap: var(--openbot-space-1);
   margin: 0;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  padding-block: var(--openbot-space-3);
-  padding-inline: var(--openbot-space-8) var(--openbot-space-4);
+  padding-inline-start: var(--openbot-space-6);
   list-style: disc;
 }
 
@@ -2742,10 +2766,9 @@ html.ui-textarea-resizing {
 .ui-confirm-dialog-actions {
   display: flex;
   flex: 0 0 auto;
-  justify-content: flex-end;
+  justify-content: center;
   gap: var(--openbot-space-2);
-  border-top: 1px solid var(--openbot-dialog-ring);
-  padding: var(--openbot-space-4) var(--openbot-space-6);
+  padding: var(--openbot-space-2) var(--openbot-space-6) var(--openbot-space-6);
 }
 
 .ui-confirm-dialog-actions .ui-button svg {
@@ -2797,7 +2820,7 @@ html.ui-textarea-resizing {
   }
 
   .ui-confirm-dialog-actions {
-    padding: var(--openbot-space-3) var(--openbot-space-4);
+    padding: var(--openbot-space-2) var(--openbot-space-4) var(--openbot-space-4);
   }
 }
 

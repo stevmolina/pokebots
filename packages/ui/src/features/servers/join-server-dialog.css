@@ -9,22 +9,10 @@
 
 .join-server-dialog {
   position: relative;
-  width: min(420px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-sidebar);
-  color: var(--openbot-text-primary);
-  box-shadow: 0 0 0 1px var(--openbot-border-strong);
-}
-
-.join-server-close {
-  position: absolute;
-  top: var(--openbot-space-6);
-  inset-inline-end: var(--openbot-space-6);
-  z-index: 2;
-  color: var(--openbot-text-muted);
 }
 
 .join-server-content {
@@ -300,11 +288,6 @@
   .join-server-dialog {
     width: 100%;
     max-height: calc(100dvh - 24px);
-  }
-
-  .join-server-close {
-    top: var(--openbot-space-3);
-    inset-inline-end: var(--openbot-space-3);
   }
 
   .join-server-content {

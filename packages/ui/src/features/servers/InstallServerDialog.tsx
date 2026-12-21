@@ -63,7 +63,7 @@ export function InstallServerDialog(props: InstallServerDialogProps) {
             <Dialog.Title class="sr-only">{t("server.install.title")}</Dialog.Title>
             <Dialog.Description class="sr-only">{t("server.install.description")}</Dialog.Description>
             <IconButton
-              class="join-server-close"
+              class="ui-dialog-close"
               label={t("common.close")}
               tooltip={t("common.close")}
               variant="ghost"

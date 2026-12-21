@@ -5,21 +5,17 @@
 }
 
 .ui-dialog-content.settings-page {
-  --settings-page-radius: 16px;
   --settings-page-nav-width: 224px;
   /* The ink of the text at a low opacity: the one color of every line and fill of the modal. */
   --settings-page-hairline: color-mix(in srgb, var(--openbot-text-primary) 9%, transparent);
   --settings-page-fill: color-mix(in srgb, var(--openbot-text-primary) 6%, transparent);
   --settings-page-fill-strong: color-mix(in srgb, var(--openbot-text-primary) 9%, transparent);
-  --settings-page-shadow:
-    0 24px 56px -16px color-mix(in srgb, var(--openbot-text-primary) 22%, transparent),
-    0 6px 16px -6px color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
   /* The content is a sibling of the overlay, so it centers itself on the window. */
   position: fixed;
   z-index: calc(var(--openbot-layer-dialog) + 2);
   inset: 0;
   display: grid;
-  width: min(900px, calc(100vw - 2 * var(--openbot-space-6)));
+  width: min(var(--openbot-dialog-width-lg), calc(100vw - 2 * var(--openbot-space-6)));
   height: min(700px, calc(100dvh - 2 * var(--openbot-space-6)));
   min-width: 0;
   min-height: 0;
@@ -28,11 +24,7 @@
   margin: auto;
   overflow: hidden;
   outline: 0;
-  border: 1px solid var(--settings-page-hairline);
-  border-radius: var(--settings-page-radius);
   background: var(--openbot-bg-canvas);
-  box-shadow: var(--settings-page-shadow);
-  color: var(--openbot-text-primary);
   animation: settings-page-in var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
@@ -421,7 +413,7 @@
     border: 0;
     background: var(--openbot-bg-canvas);
     padding: var(--openbot-space-4) var(--openbot-space-3) var(--web-phone-bottom-inset, var(--openbot-space-3));
-    box-shadow: var(--settings-page-shadow);
+    box-shadow: var(--openbot-shadow-float);
     transform: translateX(calc(-100% - 24px));
     transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
   }

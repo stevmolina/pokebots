@@ -145,7 +145,7 @@ export function CustomProviderPresetDialog(props: CustomProviderPresetDialogProp
                 </Text>
               </div>
               <IconButton
-                class="custom-provider-close"
+                class="ui-dialog-close custom-provider-close"
                 label={t("common.close")}
                 variant="ghost"
                 onClick={props.onCancel}

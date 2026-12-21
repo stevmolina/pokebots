@@ -17,7 +17,6 @@
 /* The Preview and Code switch, sized to the header's buttons. */
 .ui-sliding-tabs.message-preview-switch {
   gap: var(--openbot-space-0-5);
-  padding: var(--openbot-space-0-5);
 }
 
 .message-preview-switch .ui-sliding-tabs-trigger {
@@ -28,7 +27,6 @@
 }
 
 .message-preview-switch .ui-sliding-tabs-pill {
-  top: var(--openbot-space-0-5);
   height: 22px;
 }
 
