@@ -8,6 +8,7 @@ import {
   type ServerNotificationLevel,
   type SetAgentNotificationLevelInput,
   type TeamRealtimeEvent,
+  type ThreadSettlementSnapshot,
 } from "@pokebots/contracts/ipc";
 import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -23,6 +24,7 @@ import type { createRemoteTeamPeer, RemoteTeamPeerActions } from "@pokebots/team
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
 import {
   listAgentNotificationLevels,
+  readThreadSettlement,
   setAgentNotificationLevel,
   setOwnServerNotificationLevel,
 } from "@pokebots/team-client/team-admin-requests";
@@ -130,6 +132,8 @@ export interface WebHostConnections {
   agentsByHost(): Record<string, ClientAgentSummary[]>;
   listTasks?(hostId: string, agentId: string): Promise<AgentTasksSnapshot | undefined>;
   listTaskReads?(hostId: string, agentId: string): Promise<readonly AgentTaskReadState[]>;
+  readThreadSettlement?(hostId: string): Promise<ThreadSettlementSnapshot>;
+  onThreadSettlement?(listener: (hostId: string, snapshot: ThreadSettlementSnapshot) => void): () => void;
   onTaskList?(listener: (hostId: string, snapshot: AgentTasksSnapshot) => void): () => void;
   /** Whether this tab holds the lock of the opened host. Only then does it speak for that host. */
   holdSelected(hostId: string, held: boolean): void;
@@ -202,7 +206,13 @@ export function createWebHostConnections(options: {
   const entries = new Map<string, HostEntry>();
   const states = new Map<string, WebHostState>();
   const taskListListeners = new Set<(hostId: string, snapshot: AgentTasksSnapshot) => void>();
-  function applyTaskEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+  const settlementListeners = new Set<(hostId: string, snapshot: ThreadSettlementSnapshot) => void>();
+  function applySidebarEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+    if (event.type === "thread-settlement-changed") {
+      for (const listener of settlementListeners)
+        listener(hostId, { threads: event.threads, updatedAt: event.updatedAt });
+      return;
+    }
     if (event.type !== "agent-tasks-changed") return;
     for (const listener of taskListListeners) listener(hostId, event.snapshot);
   }
@@ -300,10 +310,10 @@ export function createWebHostConnections(options: {
           if (update.code === "protocol_error") entry.recovery?.suspend(failed(update.message, update.reference));
           else entry.recovery?.offline(failed(update.message, update.reference));
         },
-        // A status connection shows no workspace. It reads only the events that a notification needs.
+        // The background connection keeps sidebar rows and notifications current.
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
-          applyTaskEvent(host.hostId, event);
+          applySidebarEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -585,7 +595,7 @@ export function createWebHostConnections(options: {
         },
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
-          applyTaskEvent(host.hostId, event);
+          applySidebarEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -615,6 +625,16 @@ export function createWebHostConnections(options: {
       const { entry, request } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_THREAD_READS_CAPABILITY)) return [];
       return runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async readThreadSettlement(hostId) {
+      const { request } = hostRequest(hostId);
+      return runTeamEffect(readThreadSettlement(request).pipe(Effect.mapError((error) => error.cause)));
+    },
+    onThreadSettlement(listener) {
+      settlementListeners.add(listener);
+      return () => {
+        settlementListeners.delete(listener);
+      };
     },
     onTaskList(listener) {
       taskListListeners.add(listener);

@@ -398,7 +398,7 @@ import { shortcutPlatform } from "../shortcuts/shortcut-platform";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
-import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
+import { createServerThreadSettlement, receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -3258,9 +3258,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agent = conversationAgent();
     return ask && agent ? { agentId: agent.id, ask } : undefined;
   });
+  /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
+  const [allMachinesActive, setAllMachinesActive] = createSignal(true);
+  const allMachinesOn = () => allMachinesActive() && servers().length > 1;
   const shelfScope = (serverId: string | undefined) =>
     `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`;
   const openHostScope = () => shelfScope(undefined);
+  const backgroundHosts = workspace.runtime.hosts;
+  const stopSettlement = backgroundHosts?.onThreadSettlement?.((id, snapshot) =>
+    receiveThreadSettlement(shelfScope(id), snapshot),
+  );
+  if (stopSettlement) onCleanup(stopSettlement);
   // The host keeps the shelves of the open host for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
     supported: (serverId) =>
@@ -3269,6 +3277,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.state.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY),
     server: shelfScope,
     servers: () => [undefined],
+    background: () => {
+      const read = backgroundHosts?.readThreadSettlement;
+      if (!allMachinesOn() || !read) return [];
+      return servers()
+        .filter(
+          ({ id }) =>
+            id !== workspace.state.host?.hostId &&
+            (hostMachineState(id) !== "online" ||
+              backgroundHosts?.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)),
+        )
+        .map(({ id }) => ({
+          id,
+          connection: undefined,
+          read: hostMachineState(id) === "online" ? () => read(id) : undefined,
+        }));
+    },
     connection: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : null),
     scope: shelfScope,
     read: () => openHostSettlement().read(),
@@ -3534,9 +3558,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   /** The host a switch left, so the provider step of a new server can go back to it. */
   const [previousHostId, setPreviousHostId] = createSignal<string | null>(null);
-  /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
-  const [allMachinesActive, setAllMachinesActive] = createSignal(true);
-  const allMachinesOn = () => allMachinesActive() && servers().length > 1;
   const backgroundThreadLists = createWebBackgroundThreadLists(workspace.runtime.hosts, () =>
     allMachinesOn()
       ? servers()

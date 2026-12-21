@@ -16,6 +16,7 @@ import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
 import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
+import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { type AllMachinesSource, machineAgentActivity } from "./all-machines-sidebar";
 import { createMachineActivity } from "./machine-activity";
 import { createMachinesStore, machineState } from "./machines-store";
@@ -119,7 +120,12 @@ const AllMachines = createSimpleContext({
     // Keep a known thread list current after the user leaves that server.
     onSettled(() =>
       serversPort().agent.onScopedEvent(({ serverId, event }) => {
-        if (serverId === activeServerId() || event.type !== "agent-tasks-changed") return;
+        if (serverId === activeServerId()) return;
+        if (event.type === "thread-settlement-changed") {
+          receiveThreadSettlement(serverId, { threads: event.threads, updatedAt: event.updatedAt });
+          return;
+        }
+        if (event.type !== "agent-tasks-changed") return;
         const cache = taskLists.get(serverId);
         if (!cache) return;
         const [lists, setLists] = cache;
