@@ -112,6 +112,12 @@ export type BugReportFrequency = (typeof BUG_REPORT_FREQUENCIES)[number];
 export type BugReportRegression = (typeof BUG_REPORT_REGRESSIONS)[number];
 const BUG_REPORT_PLATFORMS: readonly BugReportPlatform[] = ["macOS", "Windows", "Linux", "Web client"];
 
+/**
+ * Whether agents can offer to send a bug report or an idea (`openbot.send_feedback`). Off for now, by
+ * user decision (2026-12-21): the card interrupted chats. Reports from the Help menu stay.
+ */
+export const AGENT_FEEDBACK_ENABLED: boolean = false;
+
 /** The `type` options of the feature request form. */
 export const FEATURE_REQUEST_TYPES = [
   "Small improvement to an existing feature",

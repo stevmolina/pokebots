@@ -1,4 +1,5 @@
 import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
+import { AGENT_FEEDBACK_ENABLED } from "@pokebots/contracts/feedback";
 import type { QueueDeliveryStatus, WithdrawFeedbackStatus } from "@pokebots/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@pokebots/i18n";
 import {
@@ -207,7 +208,7 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                           : undefined
                       }
                       onFix={
-                        props.onRequestFeedbackChange
+                        AGENT_FEEDBACK_ENABLED && props.onRequestFeedbackChange
                           ? () => props.onRequestFeedbackChange?.({ number: sent().number, change: "fix" })
                           : undefined
                       }
