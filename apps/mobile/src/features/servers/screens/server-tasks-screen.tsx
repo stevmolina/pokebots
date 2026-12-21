@@ -199,9 +199,12 @@ function ThreadList({
     if (overAgentChat) router.back();
     else router.push({ pathname: "/chat/[agentId]", params: { agentId, serverId, mainChat: "1" } });
   };
-  const items = useChatListItems(chats, search, (chat) =>
-    [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
-  "list");
+  const items = useChatListItems(
+    chats,
+    search,
+    (chat) => [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
+    "list",
+  );
 
   const renderSideChat = (chat: TaskChat) => (
     <TaskListRow
@@ -214,7 +217,8 @@ function ThreadList({
     />
   );
   const renderItem = ({ item }: { item: ChatListItem<AgentChat> }) => {
-    if (item.kind === "header") return <ChatListHeader group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
+    if (item.kind === "header")
+      return <ChatListHeader group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
     if (item.kind === "page") return <ChatListNextPage count={item.count} onPress={item.onPress} />;
     const sideChat = sideChats.get(item.chat.key);
     if (sideChat) return renderSideChat(sideChat);

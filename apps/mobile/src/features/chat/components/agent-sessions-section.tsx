@@ -50,8 +50,18 @@ export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, searc
       {onNew ? <NewChatRow onNew={onNew} /> : null}
       {query.trim() && items.length === 0 ? <SettingsNote>{t("mobile.search.emptyTitle")}</SettingsNote> : null}
       {items.map((item) => {
-        if (item.kind === "header") return <ChatListHeader key={item.key} group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
-        if (item.kind === "page") return <ChatListNextPage key={item.key} previous={item.previous} count={item.count} onPress={item.onPress} />;
+        if (item.kind === "header")
+          return (
+            <ChatListHeader
+              key={item.key}
+              group={item.group}
+              count={item.count}
+              expanded={item.expanded}
+              onToggle={item.onToggle}
+            />
+          );
+        if (item.kind === "page")
+          return <ChatListNextPage key={item.key} previous={item.previous} count={item.count} onPress={item.onPress} />;
         return <ChatSettingsRow key={item.key} chat={item.chat} active={item.chat.id === activeId} onOpen={onOpen} />;
       })}
       {onAll && !query.trim() ? (

@@ -33,7 +33,7 @@ export function UsageSegments<T extends string>({
     >
       {compact ? (
         <Tabs.List className="self-center bg-transparent p-0" accessibilityLabel={accessibilityLabel}>
-          <Tabs.ScrollView showsHorizontalScrollIndicator={false}>
+          <Tabs.ScrollView showsHorizontalScrollIndicator={false} contentContainerClassName="grow justify-center">
             <Tabs.Indicator className="rounded-full bg-control shadow-none" />
             {options.map((option) => (
               <Tabs.Trigger key={option.value} value={option.value} isDisabled={disabled} className="px-3 py-2">

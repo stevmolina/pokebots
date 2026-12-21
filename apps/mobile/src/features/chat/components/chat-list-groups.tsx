@@ -64,8 +64,11 @@ export function useChatListItems<T extends AgentChat>(
     const start = mode === "sheet" ? visible - size : 0;
     if (start > 0) {
       items.push({
-        kind: "page", key: `previous:${group}`, count: size, previous: true,
-        onPress: () => setExpanded((current) => ({...current, [group]: currentPage - 1})),
+        kind: "page",
+        key: `previous:${group}`,
+        count: size,
+        previous: true,
+        onPress: () => setExpanded((current) => ({ ...current, [group]: currentPage - 1 })),
       });
     }
     addRows(rows.slice(start, visible));
@@ -179,7 +182,15 @@ export function ChatListHeader({
   );
 }
 
-export function ChatListNextPage({ count, previous, onPress }: { count: number; previous?: boolean; onPress: () => void }) {
+export function ChatListNextPage({
+  count,
+  previous,
+  onPress,
+}: {
+  count: number;
+  previous?: boolean;
+  onPress: () => void;
+}) {
   const { t } = useText();
   return (
     <Pressable

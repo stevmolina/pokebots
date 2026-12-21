@@ -2,13 +2,13 @@ import { type ChatActivity, chatListText } from "@pokebots/team-client/chat-stat
 import { useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import AlignLeft from "lucide-react-native/icons/align-left";
 import BookOpen from "lucide-react-native/icons/book-open";
 import CircleDashed from "lucide-react-native/icons/circle-dashed";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import LoaderCircle from "lucide-react-native/icons/loader-circle";
 import Search from "lucide-react-native/icons/search";
 import Terminal from "lucide-react-native/icons/terminal";
+import TextAlignStart from "lucide-react-native/icons/text-align-start";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -21,7 +21,7 @@ const icons = {
   thinking: Ellipsis,
   searching: Search,
   reading: BookOpen,
-  editing: AlignLeft,
+  editing: TextAlignStart,
   testing: LoaderCircle,
   running: Terminal,
 };
