@@ -157,7 +157,7 @@
   /* ---------------------------------------------------------------- the account menu */
 
   /* As on a computer: space, not lines, splits the groups, and the one float shadow is the only edge. */
-  .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu) [role="separator"] {
+  .ui-action-menu:is(.sidebar-footer-menu, .sidebar-goto-menu) :is(hr, [role="separator"]) {
     background: transparent;
   }
 
