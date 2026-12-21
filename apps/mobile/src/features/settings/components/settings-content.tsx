@@ -6,6 +6,7 @@ import {
   type AccessibilityActionInfo,
   type LayoutChangeEvent,
   type ScrollViewProps,
+  StyleSheet,
   View,
 } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -35,7 +36,7 @@ export function SettingsContent({
       headerOverlaysContent={headerOverlaysContent}
       onScroll={onScroll}
       scrollEdgeEffect={false}
-      contentContainerClassName="gap-7 px-4 pb-safe-offset-5 pt-5"
+      contentContainerClassName="gap-6 px-4 pb-safe-offset-5 pt-5"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
     >
@@ -71,21 +72,28 @@ export function SettingsSection({
       style={empty ? { position: "absolute", left: 0, right: 0, opacity: 0 } : undefined}
     >
       {title ? (
-        <Typography type="body-xs" className="px-4 text-grouped-secondary">
+        <Typography type="body-xs" accessibilityRole="header" className="px-4 font-medium text-grouped-secondary">
           {title}
         </Typography>
       ) : null}
-      <ListGroup variant="secondary" className="overflow-hidden rounded-grouped bg-grouped p-0 shadow-none">
+      <ListGroup
+        variant="secondary"
+        className="overflow-hidden rounded-grouped border-border bg-surface p-0 shadow-none"
+        style={{ borderWidth: StyleSheet.hairlineWidth }}
+      >
         {rowsDrawSeparators ? (
           // The group clips the separator of the first row.
-          <View className="-mt-px" onLayout={(event) => setRowsHeight(Math.round(event.nativeEvent.layout.height))}>
+          <View
+            style={{ marginTop: -StyleSheet.hairlineWidth }}
+            onLayout={(event) => setRowsHeight(Math.round(event.nativeEvent.layout.height))}
+          >
             {children}
           </View>
         ) : (
           Children.map(Children.toArray(children), (child, index) =>
             child ? (
               <View>
-                {index > 0 ? <View className="ml-4 h-px bg-grouped-border" /> : null}
+                {index > 0 ? <View className="ms-4 bg-border" style={{ height: StyleSheet.hairlineWidth }} /> : null}
                 {child}
               </View>
             ) : null,
@@ -105,7 +113,7 @@ export function SettingsSection({
 export function SettingsGroupRow({ children }: PropsWithChildren) {
   return (
     <View>
-      <View className="ml-4 h-px bg-grouped-border" />
+      <View className="ms-4 bg-border" style={{ height: StyleSheet.hairlineWidth }} />
       {children}
     </View>
   );

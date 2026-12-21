@@ -57,12 +57,12 @@ import { SPLASH_HANDOFF_DEADLINE_MS, SplashContentReadyContext } from "@/shared/
 const COLUMN_MAX_WIDTH = 420;
 const SIDE_MARGIN = 24;
 // The block stops this far above the sign-in title.
-const PANE_GAP = 40;
+const PANE_GAP = 32;
 // The block under the status bar on the email and code steps, and the gap to their title.
 const COMPACT_HEADER = 146;
 const FORM_GAP = 26;
 // The largest share of the screen that the header takes on the first step.
-const OPTIONS_HEADER_SHARE = 0.5;
+const OPTIONS_HEADER_SHARE = 0.36;
 // The smallest header on the first step, when large text needs the room.
 const MIN_OPTIONS_HEADER = 150;
 // Space between the lowest control and the keyboard. The header never shrinks past this point.
@@ -134,7 +134,7 @@ interface ScanState {
 }
 
 /**
- * The sign-in screen. The stage's lilac block is its header: the block covers the screen at
+ * The sign-in screen. The stage's block is its header: the block covers the screen at
  * launch, rises to make room for the choices, shrinks for the email steps, covers the screen again
  * for the camera and fades so the camera shows through, while the eyes become the scanner frame.
  */
@@ -233,7 +233,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
   const closedHeight = optionsHeight - helpHeight;
   const bottomPad = Math.max(insets.bottom + 8, 24);
   const minOptionsTop = insets.top + MIN_OPTIONS_HEADER + PANE_GAP;
-  // The block takes at most half the screen, as in the design. Short content then sits under the
+  // The block takes at most 36% of the screen, as in the design. Short content then sits under the
   // block, and tall content (large text) pushes the block up.
   const maxOptionsTop = Math.round(viewport.height * OPTIONS_HEADER_SHARE) + PANE_GAP;
   const optionsTop = Math.max(minOptionsTop, Math.min(maxOptionsTop, viewport.height - bottomPad - closedHeight));
