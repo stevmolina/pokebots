@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "打开主聊天",
   "conversation.header.resumeRemote": "恢复远程控制",
   "conversation.header.openRemote": "打开远程控制",
+  "conversation.header.remoteOffline": "服务器离线",
   "conversation.header.publish": "发布助手",
   "conversation.header.modelsUnavailable": "助手 CLI 连接后即可选择模型。",
   "conversation.header.modelNextTurn": "本轮结束后",

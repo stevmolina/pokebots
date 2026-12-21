@@ -37,6 +37,7 @@ export function ConversationHeader() {
     activeRightPanel,
     agentActivity,
     channel,
+    closeSidePanelPane,
     openSidePanelPane,
     jumpToUnreadMessages,
     openChatsTab,
@@ -168,7 +169,8 @@ export function ConversationHeader() {
           ? {
               open: activeRightPanel() === "activity",
               running: activityCompaction(props.agent, props.contextState)?.status === "running",
-              onOpen: () => openSidePanelPane("activity"),
+              onOpen: () =>
+                activeRightPanel() === "activity" ? closeSidePanelPane("activity") : openSidePanelPane("activity"),
             }
           : undefined
       }

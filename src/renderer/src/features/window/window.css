@@ -99,6 +99,15 @@
 }
 
 .app-window
+  > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
+  :is(.conversation-header, .direct-conversation-header, .page-header, .diagram-view-header):has(
+    .sidebar-header-toggle
+  ) {
+  transition: padding-inline-start var(--panel-resize-duration, var(--openbot-duration-overlay))
+    cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.app-window
   > .app-frame-platform-darwin.app-frame-sidebar-compact:not(.web-app-frame, .app-frame-with-server-rail)
   :is(.conversation-header, .direct-conversation-header, .page-header, .diagram-view-header):has(
     .sidebar-header-toggle
@@ -465,10 +474,15 @@
     color: var(--openbot-text-secondary);
   }
 
-  .app-window > .app-frame-edge .conversation-header .header-panel-toggle {
+  .app-window > .app-frame-edge .conversation-header .header-panel-toggle:not(.remote-desktop-button) {
     width: var(--openbot-control-sm);
     min-width: var(--openbot-control-sm);
     padding: 0;
+    color: var(--openbot-text-muted);
+  }
+
+  .app-window > .app-frame-edge .conversation-header .remote-desktop-button {
+    min-width: var(--openbot-control-sm);
     color: var(--openbot-text-muted);
   }
 
@@ -798,6 +812,14 @@
 @media (prefers-reduced-motion: reduce) {
   .quit-shortcut-backdrop {
     animation: none;
+  }
+
+  .app-window
+    > .app-frame-platform-darwin:not(.web-app-frame, .app-frame-with-server-rail)
+    :is(.conversation-header, .direct-conversation-header, .page-header, .diagram-view-header):has(
+      .sidebar-header-toggle
+    ) {
+    transition: none;
   }
 
   :root:not([data-openbot-window-glass])

@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "Hauptchat öffnen",
   "conversation.header.resumeRemote": "Fernsteuerung fortsetzen",
   "conversation.header.openRemote": "Fernsteuerung öffnen",
+  "conversation.header.remoteOffline": "Server ist offline",
   "conversation.header.publish": "Agenten veröffentlichen",
   "conversation.header.modelsUnavailable": "Modelle sind verfügbar, sobald eine Agenten-CLI verbunden ist.",
   "conversation.header.modelNextTurn": "Nach diesem Durchlauf",

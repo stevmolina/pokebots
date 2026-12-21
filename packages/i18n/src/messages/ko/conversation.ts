@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "메인 채팅 열기",
   "conversation.header.resumeRemote": "원격 제어 재개",
   "conversation.header.openRemote": "원격 제어 열기",
+  "conversation.header.remoteOffline": "서버가 오프라인입니다",
   "conversation.header.publish": "에이전트 게시",
   "conversation.header.modelsUnavailable": "에이전트 CLI가 연결되면 모델을 사용할 수 있어요.",
   "conversation.header.modelNextTurn": "이번 턴 이후",

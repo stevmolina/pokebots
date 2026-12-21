@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "メインチャットを開く",
   "conversation.header.resumeRemote": "リモート操作を再開",
   "conversation.header.openRemote": "リモート操作を開く",
+  "conversation.header.remoteOffline": "サーバーはオフラインです",
   "conversation.header.publish": "エージェントを公開",
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",

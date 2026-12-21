@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "Hoofdchat openen",
   "conversation.header.resumeRemote": "Bediening op afstand hervatten",
   "conversation.header.openRemote": "Bediening op afstand openen",
+  "conversation.header.remoteOffline": "Server is offline",
   "conversation.header.publish": "Agent publiceren",
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
