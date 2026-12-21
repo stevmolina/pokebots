@@ -1,7 +1,7 @@
 /**
  * Drives this worktree's running dev app (`bun run dev`) and presses the app's keyboard shortcuts:
  * the shortcut sheet, the sidebar toggle, the chat and unread chat steps, the message box focus,
- * typing to the message box, copying the last reply, and New Chat. Each check reads the result from
+ * typing to the message box, copying the last reply, New Chat, the bot picker for a new chat, and New Agent. Each check reads the result from
  * the page. It writes `.openbot-build/keyboard-shortcuts/report.json` and a screenshot of each step.
  *
  * Usage: bun scripts/keyboard-shortcuts-smoke.ts [--step-delay=<ms>]
@@ -282,11 +282,54 @@ async function main(): Promise<void> {
       return { status: /K/u.test(text) ? "passed" : "failed", detail: text, screenshot };
     });
 
-    await check("New chat", `${mod}+N`, async () => {
+    await check("Choose the bot for a new chat, with a bot open", `${mod}+Shift+O`, async () => {
+      const start = await activeChat(page);
+      await blur(page);
+      await page.keyboard.press(`${mod}+Shift+o`);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByPlaceholder("Choose a bot for a new chat").waitFor({ timeout: 3_000 });
+      const bots = await dialog.getByRole("option").count();
+      const screenshot = await shot(page, "choose-bot");
+      await pace(page);
+      if (bots < 2) {
+        await page.keyboard.press("Escape");
+        return { status: "failed", detail: `${bots} bots in the list; the check needs 2`, screenshot };
+      }
+      // The second bot, so the new chat is not with the bot that was open.
+      const target = dialog
+        .getByRole("option")
+        .filter({ hasNotText: /^Chief/u })
+        .first();
+      const name = (await target.locator(".global-search-result-title").textContent()) ?? "";
+      await target.click();
+      await dialog.waitFor({ state: "detached", timeout: 3_000 });
+      await page.getByText(`A new chat with ${name}.`).waitFor({ timeout: 5_000 });
+      return {
+        status: "passed",
+        detail: `${start} was open; the list had ${bots} bots; the new chat is with ${name}`,
+        screenshot: await shot(page, "choose-bot-new-chat"),
+      };
+    });
+
+    await check("New chat with the open bot", `${mod}+N`, async () => {
+      if ((await chief.count()) > 0) await chief.first().click();
+      await page.waitForTimeout(500);
       await blur(page);
       await page.keyboard.press(`${mod}+n`);
+      await page.getByText(/^A new chat with .+\.$/u).waitFor({ timeout: 5_000 });
+      const dialogs = await page.getByRole("dialog").count();
+      return {
+        status: dialogs === 0 ? "passed" : "failed",
+        detail: `a new chat opened with ${dialogs} dialogs`,
+        screenshot: await shot(page, "new-chat"),
+      };
+    });
+
+    await check("New agent", `${mod}+Shift+N`, async () => {
+      await blur(page);
+      await page.keyboard.press(`${mod}+Shift+n`);
       await page.waitForTimeout(800);
-      const screenshot = await shot(page, "new-chat");
+      const screenshot = await shot(page, "new-agent");
       const form = await page.evaluate(() => document.body.innerText.includes("Create agent"));
       await page
         .getByRole("button", { name: "Cancel" })
