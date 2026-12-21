@@ -20,7 +20,6 @@ import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
-import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
@@ -94,9 +93,8 @@ export const ChatHeader = memo(function ChatHeader({
   const splitShown = useSplitLayout() !== null;
   const warning = useThemeColor("warning");
   const mutedColor = String(useThemeColor("muted"));
-  const calm = useCalmLook();
-  // Keep Sessions in More on the calm agent chat. A side thread has its own More actions.
-  const sessionsInMore = calm && actionsMenu === undefined;
+  // Keep Sessions in More on the agent chat. A side thread has its own More actions.
+  const sessionsInMore = actionsMenu === undefined;
   const sessionsMenu = sessionsInMore ? threadMenu : undefined;
   const pillMenu = threadMenu;
   const sessionsAttention = sessionsMenu?.attention ?? 0;
@@ -437,10 +435,9 @@ export const ChatHeader = memo(function ChatHeader({
       moreButton(BAR_BUTTON_SIZE)
     );
 
-  // The new design centers the name pill between Back and More, as the design preview does. The pill is
+  // The name pill is centered between Back and More. The pill is
   // not the native title view, which took the touches of Back, and not a view drawn over the bar, which
   // the bar covers, so a tap on it did nothing. It is a left bar item as wide as the space to More.
-  const centerTitle = isIOS && calm && !verticalBar;
   const centeredPillWidth = Math.max(120, width - insets.left - insets.right - 2 * (NATIVE_BAR_HEIGHT + 32));
 
   if (isIOS) {
@@ -459,21 +456,15 @@ export const ChatHeader = memo(function ChatHeader({
           />
           {verticalBar ? null : (
             <Stack.Toolbar.View hidesSharedBackground hidden={accessibilityHidden}>
-              {centerTitle ? (
-                // The pill is a bar item, so the bar does not take its touches. Its slot spans from Back to
-                // More, and the pill sits in the middle of that slot.
-                <View
-                  className="flex-row items-center justify-center"
-                  pointerEvents="box-none"
-                  style={{ height: NATIVE_BAR_HEIGHT, width: centeredPillWidth }}
-                >
-                  {titlePill}
-                </View>
-              ) : (
-                <View className="flex-row" style={{ height: NATIVE_BAR_HEIGHT }}>
-                  {titlePill}
-                </View>
-              )}
+              {/* The pill is a bar item, so the bar does not take its touches. Its slot spans from Back to
+                  More, and the pill sits in the middle of that slot. */}
+              <View
+                className="flex-row items-center justify-center"
+                pointerEvents="box-none"
+                style={{ height: NATIVE_BAR_HEIGHT, width: centeredPillWidth }}
+              >
+                {titlePill}
+              </View>
             </Stack.Toolbar.View>
           )}
         </Stack.Toolbar>
@@ -515,7 +506,7 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </Stack.Toolbar>
         <SheetScrollEdgeEffect
-          surface={calm ? "sheet" : "canvas"}
+          surface="sheet"
           style={{ height: topInset + 82, left: 0, position: "absolute", right: 0, top: 0, zIndex: 10 }}
         />
         {verticalBar ? (
@@ -529,7 +520,7 @@ export const ChatHeader = memo(function ChatHeader({
               left: insets.left + 16,
               right: insets.right + 16,
               height: BAR_BUTTON_SIZE,
-              justifyContent: calm ? "center" : undefined,
+              justifyContent: "center",
             }}
           >
             {titlePill}
@@ -566,23 +557,21 @@ export const ChatHeader = memo(function ChatHeader({
           </ChatGlassIconButton>
         )}
 
-        {calm ? <View className="flex-1" /> : titlePill}
+        <View className="flex-1" />
 
         <View className="flex-1" />
         {deleteButton ?? trailingButtons}
-        {calm ? (
-          // The new design centers the name between Back and More, as the design preview does.
-          <View
-            className="absolute inset-y-0 flex-row items-center justify-center"
-            pointerEvents="box-none"
-            style={{ left: insets.left + 16 + BAR_BUTTON_SIZE + 8, right: insets.right + 16 + BAR_BUTTON_SIZE + 8 }}
-          >
-            {titlePill}
-          </View>
-        ) : null}
+        {/* The name is centered between Back and More. */}
+        <View
+          className="absolute inset-y-0 flex-row items-center justify-center"
+          pointerEvents="box-none"
+          style={{ left: insets.left + 16 + BAR_BUTTON_SIZE + 8, right: insets.right + 16 + BAR_BUTTON_SIZE + 8 }}
+        >
+          {titlePill}
+        </View>
       </View>
       <SheetScrollEdgeEffect
-        surface={calm ? "sheet" : "canvas"}
+        surface="sheet"
         style={{ height: topInset + 82, left: 0, position: "absolute", right: 0, top: 0, zIndex: 10 }}
       />
     </>

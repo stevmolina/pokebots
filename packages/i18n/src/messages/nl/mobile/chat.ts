@@ -619,7 +619,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Afgetakt van {title}",
   "mobile.chat.threads.branchedFromDeleted": "Afgetakt van een verwijderde chat",
   "mobile.chat.threads.new": "Nieuwe chat",
-  "mobile.chat.threads.agentInfo": "Agentinfo",
   "mobile.chat.pullInfo.agent": "Agentinfo",
   "mobile.chat.pullInfo.channel": "Kanaalinfo",
   "mobile.chat.threads.draftNote": "Je eerste bericht start een nieuwe chat. De hoofdchat met {name} verandert niet.",

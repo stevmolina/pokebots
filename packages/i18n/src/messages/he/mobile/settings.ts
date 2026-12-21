@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "אתר",
   "mobile.settings.about.privacy": "מדיניות פרטיות",
   "mobile.settings.home.profile": "פרופיל",
-  "mobile.settings.home.preferences": "העדפות",
   "mobile.settings.home.about": "אודות Pokebots",
   "mobile.settings.home.support": "תמיכה",
-  "mobile.settings.home.supportHint": "קבלת עזרה ושמירת יומן תמיכה",
-  "mobile.settings.home.account": "חשבון",
   "mobile.settings.billing.title": "חיוב",
   "mobile.settings.billing.planCount": { one: "תוכנית אחת", two: "שתי תוכניות", other: "{count} תוכניות" },
   "mobile.settings.billing.noPlans": "אין תוכניות",
@@ -156,15 +153,6 @@ export const messages = {
     "רקע עדין שומר על תשובות ארוכות קריאות. בחלק העליון של מסך הבית רואים אותו הכי הרבה.",
   "mobile.settings.appearance.backdrop.previewQuestion": "אפשר לכתוב את הערת הגרסה?",
   "mobile.settings.appearance.backdrop.previewAnswer": "הנה טיוטה: הרקע שסוכן מגדיר מוצג עכשיו גם בטלפון שלך.",
-  "mobile.settings.appearance.chatBackground": "רקע הצ'אט",
-  "mobile.settings.appearance.chatBackgroundDefault": "ברירת מחדל",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "כל ערכת נושא שומרת על צבע משלה. צבע שמקשה על קריאת הטקסט נעשה כהה או בהיר יותר.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "הרקע מחליף את רקע הצ'אט. כדי להשתמש בצבע, יש לבחור ללא כרקע.",
-  "mobile.settings.appearance.collapseRoutines": "כיווץ פעילות שגרות",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "אירועי שגרות רצופים בצ'אט מוצגים כשורה מכווצת אחת. הקישו על השורה כדי להציג אותם.",
   "mobile.settings.appearance.replyDetails": "פרטי תשובות",
   "mobile.settings.appearance.replyDetailsFooter":
     "כבו פרט כדי להסתיר את השורה שלו בצ'אטים. הסוכן ממשיך לחשוב, להפעיל תת־סוכנים ולשמור זיכרונות.",

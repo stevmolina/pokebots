@@ -2,7 +2,6 @@ import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import { type ReactElement, useCallback, useMemo } from "react";
 import { Pressable, View } from "react-native";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { useAllMachinesShown } from "@/features/servers/components/all-machines";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import { AllMachinesMark } from "@/features/servers/components/server-mascot";
@@ -13,6 +12,7 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -96,7 +96,7 @@ export function useMachineChoices(): { choices: MachineChoice[]; current: Machin
 
 /** One machine row: the mark with an online dot, the name, the state and agent count, a check. */
 function MachineRow({ choice, onChosen, size = 30 }: { choice: MachineChoice; onChosen?: () => void; size?: number }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Pressable
       accessibilityRole="button"

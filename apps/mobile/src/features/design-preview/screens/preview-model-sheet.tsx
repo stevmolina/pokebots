@@ -4,10 +4,10 @@ import { View } from "react-native";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { PreviewChips } from "../components/preview-page";
-import { usePreviewColors } from "../components/preview-parts";
 import { PREVIEW_MODEL_GROUPS } from "../model/preview-data";
 import { type PreviewReasoning, type PreviewSpeed, usePreviewModelChoice } from "../model/preview-model-choice";
 import { previewType as type } from "../model/preview-tokens";
@@ -18,7 +18,7 @@ import { previewType as type } from "../model/preview-tokens";
  */
 export function PreviewModelSheet() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const choice = usePreviewModelChoice();
   return (
     <SheetScrollView scrollEdgeEffect={false} contentContainerClassName="gap-5 px-4 pb-safe-offset-5 pt-7">

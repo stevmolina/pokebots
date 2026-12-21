@@ -13,10 +13,11 @@ import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { APP_FONT } from "@/shared/lib/app-font";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { PreviewChips } from "../components/preview-page";
-import { PreviewCircleButton, PreviewGlass, usePreviewColors } from "../components/preview-parts";
+import { PreviewCircleButton, PreviewGlass } from "../components/preview-parts";
 import {
   PREVIEW_CATALOG,
   PREVIEW_CONNECTED_COUNT,
@@ -38,7 +39,7 @@ const KIND_ICON = { app: AppWindow, agent: Bot, skill: Puzzle } as const;
 export function PreviewGridSheet() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");

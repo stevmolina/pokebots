@@ -22,14 +22,3 @@ export async function loadRoutineCollapsePreference(): Promise<void> {
     useRoutineCollapsePreference.setState({ ready: true });
   }
 }
-
-export async function saveRoutineCollapsePreference(enabled: boolean): Promise<void> {
-  if (!useRoutineCollapsePreference.getState().ready || useRoutineCollapsePreference.getState().saving) return;
-  // Apply immediately, including when storage fails. Settings shows the error.
-  useRoutineCollapsePreference.setState({ enabled, saving: true });
-  try {
-    await SecureStore.setItemAsync(key, String(enabled));
-  } finally {
-    useRoutineCollapsePreference.setState({ saving: false });
-  }
-}

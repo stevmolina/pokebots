@@ -7,10 +7,11 @@ import { Children, type PropsWithChildren, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { previewProfile as profile, previewSize as size, previewType as type } from "../model/preview-tokens";
-import { PreviewCircleButton, usePreviewColors } from "./preview-parts";
+import { PreviewCircleButton } from "./preview-parts";
 
 /**
  * A pushed page of the preview: the light gray page, the floating back circle, an optional centered
@@ -24,7 +25,7 @@ export function PreviewPage({
 }: PropsWithChildren<{ title?: string; trailing?: ReactNode; contentTop?: number }>) {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: colors.pageBackground }}>
@@ -78,7 +79,7 @@ export function PreviewPage({
 
 /** A caption over a group, such as "Set up". */
 export function PreviewCaption({ children }: { children: string }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Typography
       style={[
@@ -101,7 +102,7 @@ export function PreviewGroup({
   inset = profile.rowLabelInset,
   fill,
 }: PropsWithChildren<{ inset?: number; fill?: string }>) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const rows = Children.toArray(children).filter(Boolean);
   return (
     <View
@@ -154,7 +155,7 @@ export function PreviewRow({
   chevron?: boolean;
   onPress?: () => void;
 }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const labelStyle = [type.rowLabel, { color: labelColor ?? colors.title }];
   const body = (
     <>
@@ -213,7 +214,7 @@ export function PreviewRow({
 
 /** Gray help text under a group. */
 export function PreviewHelp({ children }: { children: string }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <Typography
       style={[
@@ -248,7 +249,7 @@ export function PreviewChips<T extends string>({
   /** The side padding of a chip; search and the grid use tighter chips than the Library. */
   paddingX?: number;
 }) {
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   return (
     <View style={{ flexDirection: "row", gap: profile.chipGap, paddingHorizontal: profile.groupInset }}>
       {options.map((option) => {

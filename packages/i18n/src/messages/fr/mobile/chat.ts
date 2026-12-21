@@ -657,7 +657,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Dérivé de {title}",
   "mobile.chat.threads.branchedFromDeleted": "Dérivé d’une discussion supprimée",
   "mobile.chat.threads.new": "Nouvelle discussion",
-  "mobile.chat.threads.agentInfo": "Infos de l’agent",
   "mobile.chat.pullInfo.agent": "Infos de l’agent",
   "mobile.chat.pullInfo.channel": "Infos du canal",
   "mobile.chat.threads.draftNote":

@@ -19,7 +19,7 @@ import { PinnedChatItem } from "@/features/agents/components/pinned-agents-grid"
 import { useChatSectionMenu } from "@/features/agents/components/use-chat-section-menu";
 import { useListRowChrome } from "@/features/agents/components/use-list-row-chrome";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
-import { UnreadDot, usePreviewColors } from "@/features/design-preview/components/preview-parts";
+import { UnreadDot } from "@/features/design-preview/components/preview-parts";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import {
@@ -30,6 +30,7 @@ import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { type MenuAction, type MenuComponentRef, MenuView } from "@/shared/components/menu-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
@@ -338,7 +339,7 @@ export const ChannelListRow = memo(function ChannelListRow({
     : t("mobile.channel.list.open", { name: channel.name });
   // The calm look of Settings > Appearance > New design: the row of the design preview.
   const calm = useCalmRows() && !pinned;
-  const calmColors = usePreviewColors();
+  const calmColors = useCalmColors();
   const size = pinned ? 64 : calm ? previewSize.rowAvatar : 54;
   const avatar = (
     <AgentPinAvatar agentId={channel.id} location={pinned ? "pinned" : "row"} size={size}>

@@ -647,7 +647,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Dallandırıldığı yer: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Silinmiş bir sohbetten dallandırıldı",
   "mobile.chat.threads.new": "Yeni sohbet",
-  "mobile.chat.threads.agentInfo": "Ajan bilgisi",
   "mobile.chat.pullInfo.agent": "Ajan bilgisi",
   "mobile.chat.pullInfo.channel": "Kanal bilgisi",
   "mobile.chat.threads.draftNote": "İlk mesajınız yeni bir sohbet başlatır. {name} ile ana sohbet değişmez.",

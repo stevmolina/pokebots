@@ -8,7 +8,6 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
-import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { MobileSearchResultRow } from "@/features/search/components/search-result-row";
 import {
   MOBILE_SEARCH_FILTERS,
@@ -21,7 +20,6 @@ import {
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { BlurEnter, BlurSwap, swapItemMotion } from "@/shared/components/blur-swap";
-import { haptics } from "@/shared/lib/haptics";
 import { useTransitionMode } from "@/shared/lib/motion";
 import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -132,8 +130,7 @@ export function MobileSearchResults({
   const queryScope = useQueryScope();
   const serverId = activeServer.id;
   const [filter, setFilter] = useState<MobileSearchFilter>("all");
-  // The new design shows the filters as chips at the top and names each result's kind on its row.
-  const calm = useCalmLook();
+  // The filters are chips at the top, and each result names its kind on its row.
   const motion = useTransitionMode("searchTransitions");
   const filesSupported = canSearchFiles(serverId);
   const channelState = useChannels(serverId);
@@ -303,11 +300,6 @@ export function MobileSearchResults({
     if (routines.isError) void routines.refetch();
   };
   const loadMore = () => void (filter === "files" ? fetchMoreFiles() : fetchMoreMessages());
-  const selectFilter = (next: MobileSearchFilter) => {
-    if (next === filter || !filters.includes(next)) return;
-    void haptics.selection();
-    setFilter(next);
-  };
   const resultCount = view.sections.reduce((count, section) => count + section.results.length, 0);
   const item = swapItemMotion(motion);
   const showsIdle = filter === "all" && !normalizeMobileSearchQuery(query);
@@ -339,33 +331,22 @@ export function MobileSearchResults({
 
   return (
     <>
-      {calm ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 12 }}
-        >
-          <PreviewChips
-            options={filters.map((id) => ({ id, label: t(FILTER_LABEL[id]) }))}
-            value={filter}
-            // The chips give their own tap feedback, so the choice adds none.
-            onChange={(next) => {
-              if (next !== filter && filters.includes(next)) setFilter(next);
-            }}
-            paddingX={14}
-          />
-        </ScrollView>
-      ) : null}
-      {/* A filter names itself above its results, with a way back to all of them. */}
-      <BlurSwap swapKey={filter} mode={motion}>
-        {filter === "all" || calm ? null : (
-          <SearchCaption
-            label={t(FILTER_LABEL[filter])}
-            action={{ label: t("mobile.search.clearFilter"), onPress: () => selectFilter("all") }}
-          />
-        )}
-      </BlurSwap>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 12 }}
+      >
+        <PreviewChips
+          options={filters.map((id) => ({ id, label: t(FILTER_LABEL[id]) }))}
+          value={filter}
+          // The chips give their own tap feedback, so the choice adds none.
+          onChange={(next) => {
+            if (next !== filter && filters.includes(next)) setFilter(next);
+          }}
+          paddingX={14}
+        />
+      </ScrollView>
       <BlurSwap
         swapKey={showsIdle ? "idle" : `${filter}:${view.state}`}
         mode={motion}
@@ -376,7 +357,6 @@ export function MobileSearchResults({
         ) : view.state === "results" ? (
           <>
             {view.sections.map((section) => {
-              const label = t(FILTER_LABEL[section.key]);
               return (
                 <Animated.View
                   key={section.key}
@@ -388,20 +368,6 @@ export function MobileSearchResults({
                   {/* The rows of a section that comes in come in with it. */}
                   <BlurEnter mode={motion}>
                     <LayoutAnimationConfig skipEntering>
-                      {filter === "all" && !calm ? (
-                        <SearchCaption
-                          label={label}
-                          action={
-                            section.more
-                              ? {
-                                  label: t("mobile.search.seeAll"),
-                                  accessibilityLabel: t("mobile.search.seeAllLabel", { section: label }),
-                                  onPress: () => selectFilter(section.key),
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : null}
                       {section.results.map((result) => (
                         <Animated.View
                           key={result.id}
@@ -416,7 +382,7 @@ export function MobileSearchResults({
                             agents={agentsById}
                             serverNames={serverNames}
                             onLeave={onLeave}
-                            kindLabel={calm ? t(KIND_LABEL[section.key]) : undefined}
+                            kindLabel={t(KIND_LABEL[section.key])}
                           />
                         </Animated.View>
                       ))}
@@ -459,24 +425,13 @@ export function MobileSearchResults({
 }
 
 /** The heading of a group of results, as the home list names its sections. */
-export function SearchCaption({
-  label,
-  action,
-}: {
-  label: string;
-  action?: { label: string; accessibilityLabel?: string; onPress: () => void };
-}) {
+export function SearchCaption({ label }: { label: string }) {
   return (
     // 24 pt above each heading, so the sections read as groups and do not run into each other.
     <View className="flex-row items-center justify-between gap-3 pt-6 pr-3 pb-1.5 pl-5">
       <Typography.Paragraph accessibilityRole="header" className="font-medium text-muted" style={typeScale.caption}>
         {label}
       </Typography.Paragraph>
-      {action ? (
-        <Button size="sm" variant="ghost" accessibilityLabel={action.accessibilityLabel} onPress={action.onPress}>
-          <Button.Label>{action.label}</Button.Label>
-        </Button>
-      ) : null}
     </View>
   );
 }

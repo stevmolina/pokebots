@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Website",
   "mobile.settings.about.privacy": "Privacybeleid",
   "mobile.settings.home.profile": "Profiel",
-  "mobile.settings.home.preferences": "Voorkeuren",
   "mobile.settings.home.about": "Over Pokebots",
   "mobile.settings.home.support": "Ondersteuning",
-  "mobile.settings.home.supportHint": "Krijg hulp en sla een ondersteuningslog op",
-  "mobile.settings.home.account": "Account",
   "mobile.settings.billing.title": "Facturering",
   "mobile.settings.billing.planCount": { one: "{count} abonnement", other: "{count} abonnementen" },
   "mobile.settings.billing.noPlans": "Geen abonnementen",
@@ -158,15 +155,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Kun je de release note schrijven?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Hier is een concept: de achtergrond die een agent instelt, staat nu ook op je telefoon.",
-  "mobile.settings.appearance.chatBackground": "Chatachtergrond",
-  "mobile.settings.appearance.chatBackgroundDefault": "Standaard",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Elk thema houdt een eigen kleur. Een kleur die tekst moeilijk leesbaar maakt, wordt donkerder of lichter.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "De achtergrond vervangt de chatachtergrond. Kies Geen als achtergrond om een kleur te gebruiken.",
-  "mobile.settings.appearance.collapseRoutines": "Routine-activiteit inklappen",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Opeenvolgende routinegebeurtenissen in een chat staan in één ingeklapte rij. Tik op de rij om ze te tonen.",
   "mobile.settings.appearance.replyDetails": "Antwoorddetails",
   "mobile.settings.appearance.replyDetailsFooter":
     "Zet een detail uit om de rij ervan in chats te verbergen. De agent blijft denken, subagents starten en herinneringen opslaan.",

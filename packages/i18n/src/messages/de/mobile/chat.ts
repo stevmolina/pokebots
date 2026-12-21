@@ -663,7 +663,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Abgezweigt von {title}",
   "mobile.chat.threads.branchedFromDeleted": "Abgezweigt von einem gelöschten Chat",
   "mobile.chat.threads.new": "Neuer Chat",
-  "mobile.chat.threads.agentInfo": "Agent-Info",
   "mobile.chat.pullInfo.agent": "Agent-Info",
   "mobile.chat.pullInfo.channel": "Kanal-Info",
   "mobile.chat.threads.draftNote":

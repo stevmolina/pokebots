@@ -652,7 +652,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Ramificado de {title}",
   "mobile.chat.threads.branchedFromDeleted": "Ramificado de un chat eliminado",
   "mobile.chat.threads.new": "Nuevo chat",
-  "mobile.chat.threads.agentInfo": "Info del agente",
   "mobile.chat.pullInfo.agent": "Info del agente",
   "mobile.chat.pullInfo.channel": "Info del canal",
   "mobile.chat.threads.draftNote": "Tu primer mensaje inicia un chat nuevo. El chat principal con {name} no cambia.",

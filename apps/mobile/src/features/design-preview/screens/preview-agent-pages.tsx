@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { RoutineActiveSwitch } from "@/features/agents/components/routine-active-switch";
 import { APP_FONT } from "@/shared/lib/app-font";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import {
@@ -18,7 +19,7 @@ import {
   PreviewPage,
   PreviewRow,
 } from "../components/preview-page";
-import { PreviewFace, usePreviewColors } from "../components/preview-parts";
+import { PreviewFace } from "../components/preview-parts";
 import { PREVIEW_LIBRARY, PREVIEW_ROUTINE, previewAgent } from "../model/preview-data";
 import { previewProfile as profile, previewSize as size, previewType as type } from "../model/preview-tokens";
 
@@ -31,7 +32,7 @@ function useAgent() {
 export function PreviewAgentEditScreen() {
   const { t } = useText();
   const router = useRouter();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const agent = useAgent();
   const [name, setName] = useState(agent.name);
   const done = (
@@ -100,7 +101,7 @@ export function PreviewAgentEditScreen() {
 /** Routines: one card with the routine's name, its schedule in gray and a switch. */
 export function PreviewRoutinesScreen() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const [on, setOn] = useState(true);
   return (
     <PreviewPage title={t("mobile.workspace.preview.routines")}>
@@ -134,7 +135,7 @@ type LibraryFilter = "all" | "media" | "links" | "files";
 /** Library: filter chips, then this week's links, images and files in one gray group. */
 export function PreviewLibraryScreen() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const shown = PREVIEW_LIBRARY.filter(
     (item) =>

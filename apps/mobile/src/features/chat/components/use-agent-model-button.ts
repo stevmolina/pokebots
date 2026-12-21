@@ -1,7 +1,6 @@
 import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import { router } from "expo-router";
 import { createElement, type ReactNode, useMemo } from "react";
-import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
@@ -14,9 +13,8 @@ export function useAgentModelButton(
   taskId?: string,
 ): { label: string; logo: ReactNode; onPress: () => void } | undefined {
   const { t } = useText();
-  const calm = useCalmLook();
   const found = useMobileWorkspaceSelector((current) =>
-    calm && agent ? current.agents.find((item) => item.id === agent.id && item.serverId === agent.serverId) : undefined,
+    agent ? current.agents.find((item) => item.id === agent.id && item.serverId === agent.serverId) : undefined,
   );
   const provider = found?.provider;
   return useMemo(

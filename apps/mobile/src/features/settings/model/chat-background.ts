@@ -8,11 +8,11 @@ import { create } from "zustand";
  * The background color of chats for each theme, or null for the background of the theme. Light and
  * Dark keep their own color, as on the desktop. The color stays on this phone.
  */
-export type ChatBackgroundValue = Record<ChatBackgroundScheme, AvatarColor | null>;
+type ChatBackgroundValue = Record<ChatBackgroundScheme, AvatarColor | null>;
 
 const key = "openbot.mobile.chat-background.v1";
 
-export const useChatBackground = create<ChatBackgroundValue & { ready: boolean }>(() => ({
+const useChatBackground = create<ChatBackgroundValue & { ready: boolean }>(() => ({
   light: null,
   dark: null,
   ready: false,
@@ -41,14 +41,6 @@ export async function loadChatBackground(): Promise<void> {
   } finally {
     useChatBackground.setState({ ready: true });
   }
-}
-
-export async function saveChatBackground(scheme: ChatBackgroundScheme, color: AvatarColor | null): Promise<void> {
-  if (!useChatBackground.getState().ready) return;
-  // Apply immediately, including when storage fails.
-  useChatBackground.setState({ [scheme]: color });
-  const { light, dark } = useChatBackground.getState();
-  await SecureStore.setItemAsync(key, JSON.stringify({ light, dark }));
 }
 
 /**

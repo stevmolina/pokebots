@@ -744,7 +744,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "Ответвление от: {title}",
   "mobile.chat.threads.branchedFromDeleted": "Ответвление от удалённого чата",
   "mobile.chat.threads.new": "Новый чат",
-  "mobile.chat.threads.agentInfo": "Об агенте",
   "mobile.chat.pullInfo.agent": "Об агенте",
   "mobile.chat.pullInfo.channel": "О канале",
   "mobile.chat.threads.draftNote": "Первое сообщение начнёт новый чат. Основной чат с {name} не изменится.",

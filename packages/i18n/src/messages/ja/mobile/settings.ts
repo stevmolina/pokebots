@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Web サイト",
   "mobile.settings.about.privacy": "プライバシーポリシー",
   "mobile.settings.home.profile": "プロフィール",
-  "mobile.settings.home.preferences": "環境設定",
   "mobile.settings.home.about": "Pokebots について",
   "mobile.settings.home.support": "サポート",
-  "mobile.settings.home.supportHint": "ヘルプとサポートログの保存",
-  "mobile.settings.home.account": "アカウント",
   "mobile.settings.billing.title": "お支払い",
   "mobile.settings.billing.planCount": { other: "{count} 件のプラン" },
   "mobile.settings.billing.noPlans": "プランなし",
@@ -159,15 +156,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "リリースノートを書いてくれる？",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "下書きです。エージェントが設定した背景が、スマートフォンにも表示されるようになりました。",
-  "mobile.settings.appearance.chatBackground": "チャットの背景",
-  "mobile.settings.appearance.chatBackgroundDefault": "デフォルト",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "テーマごとに色を保持します。文字が読みにくい色は、暗くまたは明るくなります。",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "背景はチャットの背景に代わって表示されます。色を使うには、背景で「なし」を選択してください。",
-  "mobile.settings.appearance.collapseRoutines": "ルーティンのアクティビティを折りたたむ",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "チャット内で連続するルーティンのイベントを、折りたたんだ1行で表示します。行をタップすると表示されます。",
   "mobile.settings.appearance.replyDetails": "返信の詳細",
   "mobile.settings.appearance.replyDetailsFooter":
     "詳細をオフにすると、チャットでその行が非表示になります。エージェントは引き続き思考し、サブエージェントを実行し、記憶を保存します。",

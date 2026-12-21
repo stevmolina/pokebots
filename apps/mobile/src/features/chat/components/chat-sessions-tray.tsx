@@ -2,12 +2,12 @@ import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { memo, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { usePreviewColors } from "@/features/design-preview/components/preview-parts";
 import { previewType as type } from "@/features/design-preview/model/preview-tokens";
 import { chatStatus } from "@/features/servers/model/agent-task-text";
 import { useAgentChats } from "@/features/workspace/components/use-agent-chats";
 import { type TaskChat, taskChats, workingChats } from "@/features/workspace/model/chats";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useRevealChatListEnd } from "./chat-list-end";
@@ -20,7 +20,7 @@ import { useRevealChatListEnd } from "./chat-list-end";
  */
 export const ChatSessionsTray = memo(function ChatSessionsTray({ agent }: { agent: MobileAgent }) {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const [open, setOpen] = useState(false);
   const revealEnd = useRevealChatListEnd();
   // Set on a tap that opens the list: the next layout, with the rows, scrolls the chat to its end.

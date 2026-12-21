@@ -15,10 +15,10 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
+import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
-import { usePreviewColors } from "../components/preview-parts";
 import { previewSheet } from "../model/preview-tokens";
 
 /** Two rows of six: the six reactions, then five more and the button for the rest. */
@@ -30,7 +30,7 @@ const EMOJI_ROWS = [MESSAGE_REACTIONS.slice(), [...MORE_MESSAGE_REACTIONS.slice(
  */
 export function PreviewMessageSheet() {
   const { t } = useText();
-  const colors = usePreviewColors();
+  const colors = useCalmColors();
   const danger = String(useCSSVariable("--openbot-danger-text"));
   const close = () => {
     void haptics.selection();

@@ -6,7 +6,6 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
-import Info from "lucide-react-native/icons/info";
 import Link2 from "lucide-react-native/icons/link-2";
 import Pin from "lucide-react-native/icons/pin";
 import { useState } from "react";
@@ -17,7 +16,6 @@ import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { setMainSession } from "@/features/chat/model/main-session";
 import { sessionSwitchAction } from "@/features/chat/model/session-switch";
-import { useCalmLook } from "@/features/design-preview/model/calm-look";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -28,7 +26,6 @@ import { useText } from "@/shared/lib/text";
 
 /** The route names in the app stack, such as `app/(app)/task/[taskId].tsx`. */
 const TASK_ROUTE = "task/[taskId]";
-const AGENT_INFO_ROUTE = "agent-info/[agentId]";
 const PINS_ROUTE = "pinned-messages";
 
 /**
@@ -49,9 +46,7 @@ export function AgentSessionsScreen() {
   const insets = useSafeAreaInsets();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
-  // The new design puts the agent's model on top and the pinned messages under the sessions, as the
-  // design preview does.
-  const calm = useCalmLook();
+  // The agent's model is on top and the pinned messages are under the sessions.
   const pinsEnabled = useMessagePinsEnabled(serverId);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -99,7 +94,7 @@ export function AgentSessionsScreen() {
   return (
     <View className="flex-1">
       <SettingsContent>
-        {calm && agent?.provider && !agent.foreignProvider ? (
+        {agent?.provider && !agent.foreignProvider ? (
           <SettingsSection>
             <SettingsRow
               leading={<ProviderMark provider={agent.provider} size={22} />}
@@ -123,33 +118,19 @@ export function AgentSessionsScreen() {
             onNew={() => open(DRAFT_THREAD_ID)}
           />
         ) : null}
-        {calm ? (
-          pinsEnabled ? (
-            <SettingsSection>
-              <SettingsRow
-                leading={<RowIcon icon={Pin} />}
-                onPress={() => {
-                  void haptics.impact("soft");
-                  sheetStack?.dispatch(StackActions.replace(PINS_ROUTE, { agentId, serverId }));
-                }}
-              >
-                <Typography.Paragraph>{t("mobile.chat.pins.title")}</Typography.Paragraph>
-              </SettingsRow>
-            </SettingsSection>
-          ) : null
-        ) : (
+        {pinsEnabled ? (
           <SettingsSection>
             <SettingsRow
-              leading={<RowIcon icon={Info} />}
+              leading={<RowIcon icon={Pin} />}
               onPress={() => {
                 void haptics.impact("soft");
-                sheetStack?.dispatch(StackActions.replace(AGENT_INFO_ROUTE, { agentId, serverId }));
+                sheetStack?.dispatch(StackActions.replace(PINS_ROUTE, { agentId, serverId }));
               }}
             >
-              <Typography.Paragraph>{t("mobile.chat.threads.agentInfo")}</Typography.Paragraph>
+              <Typography.Paragraph>{t("mobile.chat.pins.title")}</Typography.Paragraph>
             </SettingsRow>
           </SettingsSection>
-        )}
+        ) : null}
         {agent ? (
           <SettingsSection>
             <SettingsRow leading={<RowIcon icon={copiedLink ? Check : Link2} />} onPress={copySessionLink}>

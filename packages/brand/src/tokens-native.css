@@ -20,14 +20,17 @@
 
 :root {
   @variant light {
-    --openbot-bg-canvas: #f5f5f7;
-    --openbot-bg-native-canvas: #f5f5f7;
+    /* White like the desktop light theme: the page, sheets and surfaces are white. Gray is only a
+     * fill: bg-control for pills, inputs and a selected row, bg-control-active for a pressed one,
+     * and bg-grouped for a group. The accent is the desktop blue. */
+    --openbot-bg-canvas: #ffffff;
+    --openbot-bg-native-canvas: #ffffff;
     --openbot-bg-native-sidebar: #ffffff;
     --openbot-bg-sidebar: #ffffff;
     --openbot-bg-surface: #ffffff;
-    --openbot-bg-surface-raised: #f0f0f3;
-    --openbot-bg-control: #e9e9ed;
-    --openbot-bg-control-active: #dedee4;
+    --openbot-bg-surface-raised: #ffffff;
+    --openbot-bg-control: #f0f0f2;
+    --openbot-bg-control-active: #e8e8eb;
     --openbot-bg-overlay: rgba(20, 20, 20, 0.28);
     --openbot-border: rgba(20, 20, 20, 0.1);
     --openbot-border-strong: rgba(20, 20, 20, 0.16);
@@ -40,8 +43,8 @@
     --openbot-text-on-status: #07130c;
     --openbot-action: #141414;
     --openbot-action-foreground: #f2f2f2;
-    --openbot-accent: #6960f1;
-    --openbot-accent-text: #5b52df;
+    --openbot-accent: #007cf7;
+    --openbot-accent-text: #0064c8;
     --openbot-logo-production: #cdadec;
     --openbot-logo-eye: #040007;
     --openbot-paper: #f0f0f0;
@@ -55,7 +58,7 @@
     --openbot-warning-text: #865700;
     --openbot-danger-text: #b02a2f;
     --openbot-drawer-scrim: #000000;
-    --openbot-scroll-edge-overlay: rgba(245, 245, 247, 0.46);
+    --openbot-scroll-edge-overlay: rgba(255, 255, 255, 0.46);
     --openbot-shadow-card: 0 1px 2px rgba(20, 20, 20, 0.05);
     --openbot-shadow-overlay: 0 12px 32px rgba(20, 20, 20, 0.12);
 
@@ -65,7 +68,7 @@
      * These two back tracking-openbot-tight and tracking-openbot-wide. */
     --openbot-tracking-tight: -0.1px;
     --openbot-tracking-wide: 0.02em;
-    --openbot-bg-sheet: #fcfcfc;
+    --openbot-bg-sheet: #ffffff;
     --openbot-bg-grouped: #f2f2f2;
     --openbot-text-grouped-secondary: #69696e;
     --openbot-border-grouped: #dddddf;
@@ -87,8 +90,8 @@
     --openbot-file-red-soft: rgba(216, 95, 88, 0.14);
     --openbot-file-pink: #a3478f;
     --openbot-file-pink-soft: rgba(163, 71, 143, 0.12);
-    --openbot-file-default: #5b52df;
-    --openbot-file-default-soft: rgba(91, 82, 223, 0.12);
+    --openbot-file-default: #0064c8;
+    --openbot-file-default-soft: rgba(0, 124, 247, 0.12);
     /* Markdown tables: the desktop values, so a table looks the same on the phone. */
     --openbot-data-table-header-text: #6b6b70;
     --openbot-data-table-text: #1c1c1e;

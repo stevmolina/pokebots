@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Web sitesi",
   "mobile.settings.about.privacy": "Gizlilik politikası",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Tercihler",
   "mobile.settings.home.about": "Pokebots hakkında",
   "mobile.settings.home.support": "Destek",
-  "mobile.settings.home.supportHint": "Yardım alın ve destek günlüğünü kaydedin",
-  "mobile.settings.home.account": "Hesap",
   "mobile.settings.billing.title": "Faturalandırma",
   "mobile.settings.billing.planCount": { one: "{count} plan", other: "{count} plan" },
   "mobile.settings.billing.noPlans": "Plan yok",
@@ -158,15 +155,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Sürüm notunu yazabilir misin?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "İşte bir taslak: Bir ajanın ayarladığı arka plan artık telefonunuzda da görünüyor.",
-  "mobile.settings.appearance.chatBackground": "Sohbet arka planı",
-  "mobile.settings.appearance.chatBackgroundDefault": "Varsayılan",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Her tema kendi rengini korur. Metnin okunmasını zorlaştıran bir renk koyulaşır veya açılır.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "Arka plan, sohbet arka planının yerini alır. Bir renk kullanmak için arka plan olarak Yok seçin.",
-  "mobile.settings.appearance.collapseRoutines": "Rutin etkinliğini daralt",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Bir sohbetteki ardışık rutin olayları daraltılmış tek bir satır olarak görünür. Göstermek için satıra dokunun.",
   "mobile.settings.appearance.replyDetails": "Yanıt ayrıntıları",
   "mobile.settings.appearance.replyDetailsFooter":
     "Sohbetlerde satırını gizlemek için bir ayrıntıyı kapatın. Ajan düşünmeye, alt ajan başlatmaya ve anı kaydetmeye devam eder.",

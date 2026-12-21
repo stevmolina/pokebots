@@ -784,7 +784,6 @@ export const messages = {
   "mobile.chat.threads.branchedFrom": "متفرّعة من {title}",
   "mobile.chat.threads.branchedFromDeleted": "متفرّعة من دردشة محذوفة",
   "mobile.chat.threads.new": "دردشة جديدة",
-  "mobile.chat.threads.agentInfo": "معلومات الوكيل",
   "mobile.chat.pullInfo.agent": "معلومات الوكيل",
   "mobile.chat.pullInfo.channel": "معلومات القناة",
   "mobile.chat.threads.draftNote": "تبدأ رسالتك الأولى دردشة جديدة. لا تتغير الدردشة الرئيسية مع {name}.",

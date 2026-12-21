@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "Site web",
   "mobile.settings.about.privacy": "Politique de confidentialité",
   "mobile.settings.home.profile": "Profil",
-  "mobile.settings.home.preferences": "Préférences",
   "mobile.settings.home.about": "À propos d’Pokebots",
   "mobile.settings.home.support": "Assistance",
-  "mobile.settings.home.supportHint": "Obtenir de l’aide et enregistrer un journal d’assistance",
-  "mobile.settings.home.account": "Compte",
   "mobile.settings.billing.title": "Facturation",
   "mobile.settings.billing.planCount": { one: "{count} formule", other: "{count} formules" },
   "mobile.settings.billing.noPlans": "Aucune formule",
@@ -160,15 +157,6 @@ export const messages = {
   "mobile.settings.appearance.backdrop.previewQuestion": "Pouvez-vous rédiger la note de version ?",
   "mobile.settings.appearance.backdrop.previewAnswer":
     "Voici un brouillon : l’arrière-plan défini par un agent s’affiche maintenant aussi sur votre téléphone.",
-  "mobile.settings.appearance.chatBackground": "Arrière-plan du chat",
-  "mobile.settings.appearance.chatBackgroundDefault": "Par défaut",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "Chaque thème garde sa propre couleur. Une couleur qui rend le texte difficile à lire devient plus foncée ou plus claire.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "L’arrière-plan remplace l’arrière-plan du chat. Choisissez Aucun comme arrière-plan pour utiliser une couleur.",
-  "mobile.settings.appearance.collapseRoutines": "Réduire l’activité des routines",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "Les événements de routines consécutifs d’une discussion s’affichent sur une seule ligne réduite. Touchez la ligne pour les afficher.",
   "mobile.settings.appearance.replyDetails": "Détails des réponses",
   "mobile.settings.appearance.replyDetailsFooter":
     "Désactivez un détail pour masquer sa ligne dans les chats. L'agent continue de réfléchir, de lancer des sous-agents et d'enregistrer des souvenirs.",

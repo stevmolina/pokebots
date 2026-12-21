@@ -21,11 +21,8 @@ export const messages = {
   "mobile.settings.about.website": "웹사이트",
   "mobile.settings.about.privacy": "개인정보 처리방침",
   "mobile.settings.home.profile": "프로필",
-  "mobile.settings.home.preferences": "환경설정",
   "mobile.settings.home.about": "Pokebots 정보",
   "mobile.settings.home.support": "지원",
-  "mobile.settings.home.supportHint": "도움을 받고 지원 로그를 저장해요",
-  "mobile.settings.home.account": "계정",
   "mobile.settings.billing.title": "결제",
   "mobile.settings.billing.planCount": { other: "요금제 {count}개" },
   "mobile.settings.billing.noPlans": "요금제 없음",
@@ -156,15 +153,6 @@ export const messages = {
     "차분한 배경은 긴 답장을 읽기 쉽게 해요. 홈 위쪽에서 가장 잘 보여요.",
   "mobile.settings.appearance.backdrop.previewQuestion": "릴리스 노트 써 줄래?",
   "mobile.settings.appearance.backdrop.previewAnswer": "초안이에요. 에이전트가 설정한 배경이 이제 휴대폰에도 표시돼요.",
-  "mobile.settings.appearance.chatBackground": "채팅 배경",
-  "mobile.settings.appearance.chatBackgroundDefault": "기본값",
-  "mobile.settings.appearance.chatBackgroundFooter":
-    "테마마다 고유한 색상을 유지합니다. 글자를 읽기 어려운 색상은 더 어둡거나 밝아집니다.",
-  "mobile.settings.appearance.chatBackgroundBackdropFooter":
-    "배경이 채팅 배경을 대신해요. 색상을 쓰려면 배경에서 없음을 선택하세요.",
-  "mobile.settings.appearance.collapseRoutines": "루틴 활동 접기",
-  "mobile.settings.appearance.collapseRoutinesFooter":
-    "채팅에서 연속된 루틴 이벤트를 접힌 한 줄로 표시해요. 줄을 탭하면 펼쳐져요.",
   "mobile.settings.appearance.replyDetails": "답장 세부 정보",
   "mobile.settings.appearance.replyDetailsFooter":
     "세부 정보를 끄면 채팅에서 해당 행이 숨겨집니다. 에이전트는 계속 생각하고, 하위 에이전트를 실행하고, 기억을 저장합니다.",
