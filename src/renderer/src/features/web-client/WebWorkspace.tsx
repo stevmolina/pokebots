@@ -466,6 +466,7 @@ import { webWorkflowHost } from "./web-workflows";
  * tab keys, and the web chat has no Back and Forward, server numbers, Find or menu bar.
  */
 const WEB_HIDDEN_SHORTCUTS = [
+  "newInstance",
   "newChat",
   "historyBack",
   "historyForward",
@@ -1256,7 +1257,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }),
   );
   onSettled(() =>
-    onShortcutCommand("newInstance", () => {
+    onShortcutCommand("pickChatAgent", () => {
       if (searchOpen() && searchMode() === "newSession") setSearchOpen(false);
       else openSearchAs("newSession");
       return true;

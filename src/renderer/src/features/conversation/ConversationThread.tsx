@@ -249,12 +249,7 @@ export function ConversationThread() {
     menu: surface.menu(),
     uploads: surface.uploads(),
     voice: { send: surface.sendVoice(false), onToggle: surface.onToggleVoice },
-    above: (
-      <>
-        {surface.speakingBar()}
-        {extras.aboveComposer()}
-      </>
-    ),
+    above: surface.speakingBar(),
     below: runOnRow,
     notices: (
       <>
@@ -548,6 +543,7 @@ export function ConversationThread() {
             replyTo={replyTo()}
             onCancelReply={() => threadComposer.setReply(threadComposer.openDraftKey(), null)}
             queue={threadQueue.view(current().threads.open, threadComposer.openDraftKey())}
+            workers={extras.workers()}
             awaiting={awaiting()}
             selectionActions={selectionActions(current().threads)}
             pendingSends={pendingView.pendingSends}

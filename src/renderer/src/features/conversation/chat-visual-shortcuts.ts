@@ -8,7 +8,14 @@ import { isOpenSettingsShortcut } from "../settings/settings-shortcut";
  * Ctrl, so a plain key such as `?` and the Option arrows stay in the page, as do the edit keys the
  * page needs, such as ⌘C.
  */
-const PAGE_APP_SHORTCUTS = ["shortcuts", "newInstance", "newChat", "toggleSidebar", "stopAgent"] as const;
+const PAGE_APP_SHORTCUTS = [
+  "shortcuts",
+  "newInstance",
+  "pickChatAgent",
+  "newChat",
+  "toggleSidebar",
+  "stopAgent",
+] as const;
 
 /**
  * The app shortcuts that a visual reply's page gives to the app while the page has the focus:

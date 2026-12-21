@@ -51,6 +51,7 @@ export function backgroundWorkerItems(input: {
   });
   const taskRow = (task: AgentTask, state: BackgroundWorker["state"]): BackgroundWorker => ({
     id: task.id,
+    recipientAgentId: task.agentId,
     agent: input.agent,
     title: task.title,
     since: task.createdAt,

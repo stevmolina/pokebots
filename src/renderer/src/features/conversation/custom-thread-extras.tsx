@@ -1,7 +1,5 @@
 import type { MessageReaction } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
-import { BackgroundWorkers } from "@pokebots/ui/features/conversation/BackgroundWorkers";
-import type { JSX } from "@solidjs/web";
 import { createMemo } from "solid-js";
 
 import { backgroundWorkerItems } from "./background-worker-items";
@@ -32,7 +30,7 @@ export function useCustomThreadExtras(input: {
     });
   });
   return {
-    aboveComposer: (): JSX.Element => <BackgroundWorkers items={workers()} />,
+    workers,
     onReact: (message: AgentMessage, emoji: MessageReaction | null) => void reactToMessage(message, emoji),
     readAloud: (message: AgentMessage) =>
       threadReadAloud(props.runtime !== undefined, props.server?.id ?? "local", props.agent?.id, message),

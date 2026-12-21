@@ -1,6 +1,6 @@
-import { Button, buttonVariants, Check, DropdownMenu, Laptop, Server } from "@pokebots/ui";
+import { Button, buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { For, Show } from "solid-js";
+import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 /** Which of the agent programs the machine can run now. Missing on a host from before runners v2. */
 export interface RunOnReadiness {
@@ -94,34 +94,31 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
     const machine = current();
     return machine ? label(machine) : (props.current ?? t("composer.runOn.home"));
   };
-  /** Under a machine's name: which programs are ready, and the load it reported. */
-  const detail = (machine: RunOnMachine) => {
-    if (!machine.online) return undefined;
-    const parts: string[] = [];
-    const lines: string[] = [];
-    if (machine.readiness) {
-      const readiness = machine.readiness;
-      const tool = (ready: boolean, name: string) =>
-        t(ready ? "composer.runOn.toolReady" : "composer.runOn.toolNotReady", { name });
-      lines.push(
-        [tool(readiness.claude, "Claude"), tool(readiness.codex, "Codex"), tool(readiness.github, "GitHub")].join(
-          " · ",
-        ),
-      );
-    }
-    if (machine.load) {
-      const load = machine.load;
-      if (load.cpuPercent !== null)
-        parts.push(t("composer.runOn.cpu", { value: format.percent(load.cpuPercent / 100) }));
-      if (load.memoryAvailableBytes !== null)
-        parts.push(t("composer.runOn.memoryFree", { value: format.fileSize(load.memoryAvailableBytes) }));
-      if (load.diskFreeBytes !== null)
-        parts.push(t("composer.runOn.diskFree", { value: format.fileSize(load.diskFreeBytes) }));
-      parts.push(t("composer.runOn.threads", { running: load.runningThreads, max: load.maxThreads }));
-    }
-    if (parts.length > 0) lines.push(parts.join(" · "));
-    return lines.length > 0 ? lines.join("\n") : undefined;
+  const [expanded, setExpanded] = createSignal(false);
+  const noteId = createUniqueId();
+  const toggleNote = () => {
+    const open = !expanded();
+    setExpanded(open);
+    if (open) requestAnimationFrame(() => document.getElementById(noteId)?.scrollIntoView({ block: "nearest" }));
   };
+  const status = (machine: RunOnMachine) => {
+    if (!machine.online) return { text: t("composer.runOn.offline"), warning: false };
+    const tools = machine.readiness;
+    if (!tools) return undefined;
+    const missing: string[] = [];
+    if (!tools.claude) missing.push("Claude");
+    if (!tools.codex) missing.push("Codex");
+    if (!tools.github) missing.push("GitHub");
+    return missing.length
+      ? { text: t("composer.runOn.unavailable", { name: format.list(missing) }), warning: true }
+      : { text: t("composer.runOn.allReady"), warning: false };
+  };
+  const space = (bytes: number | null) => (bytes === null ? "–" : format.fileSize(bytes));
+  const cpu = (percent: number | null) => (percent === null ? "–" : format.percent(percent / 100));
+  const hasSpace = () =>
+    props.machines.some(
+      ({ online, load }) => online && load && (load.memoryAvailableBytes !== null || load.diskFreeBytes !== null),
+    );
   /**
    * The quieter machine the home suggests while the current one is busy. Shown, never followed, until
    * the person chooses it. Missing for a new session, whose choice only sets where it starts.
@@ -148,6 +145,7 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
           modal={false}
           onOpenChange={(open) => {
             if (open) props.onRefresh();
+            else setExpanded(false);
           }}
         >
           <DropdownMenu.Trigger
@@ -199,27 +197,63 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
               </Show>
               <For each={props.machines} keyed={(machine) => machine.id}>
                 {(machine) => (
-                  <DropdownMenu.Item disabled={props.busy || !machine().online} onSelect={() => choose(machine())}>
-                    <span class="ui-menu-check" data-checked={isCurrent(machine()) ? "" : undefined} aria-hidden="true">
-                      <Show when={isCurrent(machine())}>
-                        <Check />
-                      </Show>
-                    </span>
+                  <DropdownMenu.Item
+                    class="composer-run-on-machine"
+                    aria-current={isCurrent(machine()) ? "true" : undefined}
+                    disabled={props.busy || !machine().online}
+                    onSelect={() => choose(machine())}
+                  >
                     <MachineIcon machine={machine()} />
-                    <span>
-                      <span>{label(machine())}</span>
-                      <Show when={detail(machine())}>
-                        {(line) => <span class="composer-run-on-detail">{line()}</span>}
+                    <span class="composer-run-on-heading">
+                      <span class="composer-run-on-name" title={label(machine())}>
+                        {label(machine())}
+                      </span>
+                      <Show when={status(machine())}>
+                        {(state) => (
+                          <span class="composer-run-on-status" data-warning={state().warning ? "" : undefined}>
+                            {state().text}
+                          </span>
+                        )}
+                      </Show>
+                      <Show when={isCurrent(machine())}>
+                        <Check aria-hidden="true" />
                       </Show>
                     </span>
-                    <Show when={!machine().online}>
-                      <span class="ui-menu-trailing">{t("composer.runOn.offline")}</span>
+                    <Show when={machine().online && machine().load}>
+                      {(load) => (
+                        <span class="composer-run-on-detail">
+                          <span>{t("composer.runOn.cpu", { value: cpu(load().cpuPercent) })}</span>
+                          <span>{t("composer.runOn.memoryFree", { value: space(load().memoryAvailableBytes) })}</span>
+                          <span>{t("composer.runOn.diskFree", { value: space(load().diskFreeBytes) })}</span>
+                          <span>
+                            {t("composer.runOn.threads", { running: load().runningThreads, max: load().maxThreads })}
+                          </span>
+                        </span>
+                      )}
                     </Show>
                   </DropdownMenu.Item>
                 )}
               </For>
               <DropdownMenu.Separator />
-              <p class="composer-run-on-note">{t(props.fresh ? "composer.runOn.note" : "composer.runOn.switchNote")}</p>
+              <div class="composer-run-on-footer">
+                <Show when={hasSpace()}>
+                  <span>{t("composer.runOn.freeSpace")}</span>
+                </Show>
+                <DropdownMenu.Item
+                  class="composer-run-on-disclosure"
+                  closeOnSelect={false}
+                  aria-expanded={expanded() ? "true" : "false"}
+                  aria-controls={noteId}
+                  aria-describedby={expanded() ? noteId : undefined}
+                  onSelect={toggleNote}
+                >
+                  {t("composer.runOn.whatMoves")}
+                  <ChevronDown aria-hidden="true" />
+                </DropdownMenu.Item>
+              </div>
+              <p id={noteId} hidden={!expanded()} class="composer-run-on-note">
+                {t(props.fresh ? "composer.runOn.note" : "composer.runOn.switchNote")}
+              </p>
               <Show when={independent().length > 0}>
                 <DropdownMenu.Separator />
                 <p class="ui-menu-label" aria-hidden="true">

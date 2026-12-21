@@ -5,12 +5,16 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { SidebarAgentWait } from "../sidebar/sidebar-agent-states";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarUsageResetTime } from "../sidebar/sidebar-filtering";
+import { type BackgroundWorker, BackgroundWorkers } from "./BackgroundWorkers";
 import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
 
 export type AwaitingReplyState = "asked" | "working" | "replied" | "failed";
 
 export interface AwaitingReplyItem {
   id: string;
+  recipientAgentId?: string;
+  workers?: readonly BackgroundWorker[];
+  continuation?: boolean;
   /** The agent that owes the reply. A remote or removed agent has no profile. */
   agent?: AgentProfile | undefined;
   name: string;
@@ -51,6 +55,42 @@ export interface AwaitingReplyListProps {
   /** Stops the work of a row that is asked or working. A channel sets it for its sub-tasks. */
   onStop?: ((id: string) => void) | undefined;
   class?: string;
+}
+
+// A worker and a request share a parent chat and recipient, but the worker protocol
+// carries no message ID. Group by recipient without consuming or inferring any reply.
+export function composerProgress(workers: readonly BackgroundWorker[], items: readonly AwaitingReplyItem[]) {
+  const groups = new Map<string, { requests: AwaitingReplyItem[]; tasks: BackgroundWorker[] }>();
+  for (const item of items) {
+    const id = item.recipientAgentId;
+    if (!id) continue;
+    const group = groups.get(id);
+    if (group) group.requests.push(item);
+    else groups.set(id, { requests: [item], tasks: [] });
+  }
+  const standalone = workers.filter((worker) => {
+    const group = worker.recipientAgentId && groups.get(worker.recipientAgentId);
+    if (!group) return true;
+    group.tasks.push(worker);
+    return false;
+  });
+  const replies: AwaitingReplyItem[] = [];
+  for (const item of items) {
+    const group = item.recipientAgentId && groups.get(item.recipientAgentId);
+    if (!group) {
+      replies.push(item);
+      continue;
+    }
+    if (group.requests[0] !== item) continue;
+    group.requests.forEach((request, index) => {
+      replies.push({
+        ...request,
+        continuation: index > 0,
+        ...(group.tasks.length && index === group.requests.length - 1 ? { workers: group.tasks } : {}),
+      });
+    });
+  }
+  return { workers: standalone, replies };
 }
 
 const MARK_STATE: Record<AwaitingReplyState, TaskMarkState> = {
@@ -126,7 +166,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   };
   /** The question or the command of a wait, else the line the row has. */
   const preview = (item: AwaitingReplyItem): string | undefined =>
-    (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview;
+    (item.wait?.kind === "waiting" ? item.wait.detail : null) ?? item.preview ?? item.taskTitle;
   const openAction = (item: AwaitingReplyItem) => {
     const wait = item.wait;
     const agentId = item.agent?.id;
@@ -187,17 +227,20 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
               return (
                 <li
                   class="task-list-item awaiting-replies-item"
+                  data-workers={item().workers ? "" : undefined}
                   data-state={markState(item())}
                   data-wait={item().wait ? "" : undefined}
                   style={{ "--task-list-index": index() }}
                 >
-                  <AgentAvatar
-                    agent={item().agent}
-                    seed={item().agent ? undefined : item().name}
-                    class="awaiting-replies-avatar"
-                  />
+                  <Show when={!item().continuation}>
+                    <AgentAvatar
+                      agent={item().agent}
+                      seed={item().agent ? undefined : item().name}
+                      class="awaiting-replies-avatar"
+                    />
+                  </Show>
                   <span class="awaiting-replies-text">
-                    <span id={`${rowId}-name`} class="awaiting-replies-name">
+                    <span id={`${rowId}-name`} class={item().continuation ? "sr-only" : "awaiting-replies-name"}>
                       {item().name}
                     </span>
                     <Show when={preview(item())}>
@@ -255,6 +298,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
                       </Button>
                     )}
                   </Show>
+                  <Show when={item().workers}>{(workers) => <BackgroundWorkers items={workers()} embedded />}</Show>
                 </li>
               );
             }}

@@ -482,8 +482,6 @@
   "composer.peer.warning": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.placeholder.answer": ["ko", "nl", "zh"],
   "composer.runOn.busySuggest": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.cpu": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.diskFree": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.runOn.independentNote": [
     "ar",
     "de",
@@ -500,7 +498,6 @@
     "tr",
     "zh"
   ],
-  "composer.runOn.memoryFree": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.runOn.offlineSendTitle": [
     "ar",
     "de",
@@ -552,9 +549,6 @@
   ],
   "composer.runOn.sendOnHome": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.runOn.sendOnHomeBody": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.threads": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.toolNotReady": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.toolReady": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.send.answer": ["ko", "nl", "zh"],
   "computerUse.remote.description": ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "computerUse.remote.error": ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],

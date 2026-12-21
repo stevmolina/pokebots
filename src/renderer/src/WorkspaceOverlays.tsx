@@ -1360,6 +1360,14 @@ function WorkspacePickers() {
       return true;
     }),
   );
+  // ⌘⇧O always asks which agent the new chat is for, also with an agent chat open.
+  onSettled(() =>
+    onShortcutCommand("pickChatAgent", () => {
+      if (platform.chatWindow || !tasks.available()) return false;
+      setGlobalSearchVisibility(true, "newSession");
+      return true;
+    }),
+  );
   // Only the bots of the open server have sessions here, so another server's row has none.
   const searchSessions = createMemo(() => {
     if (!globalSearchOpen()) return undefined;
