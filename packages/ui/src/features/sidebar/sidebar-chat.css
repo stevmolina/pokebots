@@ -1324,7 +1324,7 @@
   align-items: center;
   gap: var(--openbot-space-1);
 }
-/* A machine pill: the name as text, a light gray fill when it is the filter. */
+/* A machine pill: the name as text, a light fill when it is the filter. */
 .ui-action-menu .machine-dock .machine-pill[role="menuitem"] {
   flex: none;
   width: auto;
