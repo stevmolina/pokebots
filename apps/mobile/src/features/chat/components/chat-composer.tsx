@@ -21,7 +21,6 @@ import {
   ScrollView,
   TextInput,
   type TextInputInstance,
-  useColorScheme,
   View,
   type ViewStyle,
 } from "react-native";
@@ -825,14 +824,9 @@ export const ChatComposer = memo(function ChatComposer({
     if (dictation.active) finishDictation();
     else dictation.start();
   }, [dictation, finishDictation]);
-  // The agent's own colour for Send, Stop and the dictation controls; a channel keeps the action colour.
-  const accentFill = voiceAccent?.fill ?? String(action);
-  // In dark mode the glyphs on the main control take the text colour, as the other composer glyphs do,
-  // while a white glyph still reads on the agent's colour. A very light colour keeps the dark glyph. In
-  // light mode they take the colour with the higher contrast.
-  const dark = useColorScheme() === "dark";
-  const accentGlyph =
-    dark && (voiceAccent?.lightGlyph ?? true) ? String(foreground) : (voiceAccent?.glyph ?? String(actionForeground));
+  // Keep the action consistent across chats. Voice mode keeps the agent's own palette.
+  const accentFill = String(action);
+  const accentGlyph = String(actionForeground);
 
   // The long-press choice of a send that waits for the keyboard to commit the last words.
   const pendingBusy = useRef<BusySendAction | undefined>(undefined);

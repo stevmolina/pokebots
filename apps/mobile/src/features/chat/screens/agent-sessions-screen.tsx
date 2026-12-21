@@ -43,7 +43,7 @@ export function AgentSessionsScreen() {
     agentId: string;
     activeId: string;
   }>();
-  const { agents } = useMobileWorkspace();
+  const { agents, canUseTasks } = useMobileWorkspace();
   const insets = useSafeAreaInsets();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
@@ -129,7 +129,7 @@ export function AgentSessionsScreen() {
             activeId={current}
             search={search}
             onOpen={open}
-            onNew={() => open(DRAFT_THREAD_ID)}
+            onNew={canUseTasks(serverId) ? () => open(DRAFT_THREAD_ID) : undefined}
           />
         ) : null}
         {!searching && pinsEnabled ? (
