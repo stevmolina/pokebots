@@ -1526,7 +1526,7 @@ button.chat-action-target:active,
   padding-inline: 0;
 }
 
-/* One neutral bubble for every person: the light gray fill and the normal ink. */
+/* One neutral bubble for every person: the light fill and the normal ink. */
 .message-entry-user .ui-bubble-variant-secondary > .ui-bubble-content {
   background: var(--openbot-bg-control-active);
   color: var(--openbot-text-primary);
