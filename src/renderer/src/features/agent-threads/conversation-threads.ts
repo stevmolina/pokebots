@@ -11,6 +11,7 @@ import {
   type ChatPhase,
   type ChatState,
   type ChatVisits,
+  chatPlaceState,
   chatSettledBy,
   chatVisitsAfter,
 } from "@pokebots/team-client/chat-state";
@@ -32,7 +33,7 @@ import {
   threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
@@ -131,10 +132,14 @@ export function createChatVisits(
       const value = shown();
       if (!value) return undefined;
       const { header } = value;
+      const scope = chatVisitScope(value.serverId, value.agentId);
       const chat = sessionChatList(header).find((entry) => entry.key === header.activeId);
+      // The state that the list shows, with the earlier visit. A chat that the list keeps out of Settled
+      // after a host settle opens with that state, so it does not move to Settled when it opens again.
+      const earlier = chat && untrack(() => all().get(scope)?.get(chat.key));
       return {
-        scope: chatVisitScope(value.serverId, value.agentId),
-        open: chat ? { key: chat.key, state: chat.state } : undefined,
+        scope,
+        open: chat ? { key: chat.key, state: chatPlaceState(chat, earlier, Date.now()) } : undefined,
       };
     },
     {

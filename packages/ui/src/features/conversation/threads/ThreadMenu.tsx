@@ -13,7 +13,7 @@ import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { asksForUser, type SessionChat, sessionChats } from "./session-chats";
 import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
@@ -100,8 +100,12 @@ function HeaderMenu(props: { sheet?: boolean | undefined; trigger: JSX.Element; 
  */
 export function ThreadSwitcher(props: ThreadSwitcherProps) {
   const { t } = useText();
+  // The clock ends the time that a chat stays out of Settled after the user leaves it.
+  const [now, setNow] = createSignal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
   const chats = createMemo(() => {
-    const { working, done, recent, settled } = sessionChats(props, Date.now());
+    const { working, done, recent, settled } = sessionChats(props, now());
     return [...working, ...done, ...recent, ...settled];
   });
   const current = () => props.sessions.find((session) => session.id === props.activeId)?.title ?? "";
