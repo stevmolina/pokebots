@@ -60,7 +60,7 @@ const TOKENS = Object.values(ROLE_TOKENS);
 export function useCalmColors(): CalmColors {
   const values = useCSSVariable(TOKENS);
   return useMemo(() => {
-    const color = (token: string) => String(values[TOKENS.indexOf(token)]);
+    const color = (token: (typeof TOKENS)[number]) => String(values[TOKENS.indexOf(token)]);
     const colors: { [Role in keyof typeof ROLE_TOKENS]: string } = {
       background: color(ROLE_TOKENS.background),
       title: color(ROLE_TOKENS.title),

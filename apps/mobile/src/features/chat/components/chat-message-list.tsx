@@ -1763,8 +1763,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       ? tintedMessageColor(solidBubbleColor, String(themeSurface), dark)
       : solidBubbleColor;
   // A channel has no one agent color for the reader's messages.
-  const coloredMessages =
-    calmAgentColor || messageColorMode === "custom" || (messageColorMode === "agent" && target.kind === "agent");
+  const coloredMessages = calmAgentColor || messageColorMode === "custom";
   // Dark text on a light color and white text on a dark one, so the text stays readable.
   const userForeground = readableOn(userBubbleColor);
   const userBubbleStyle = useMemo(() => ({ backgroundColor: userBubbleColor }), [userBubbleColor]);
