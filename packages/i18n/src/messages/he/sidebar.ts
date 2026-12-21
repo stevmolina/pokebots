@@ -33,7 +33,11 @@ export const messages = {
     other: "עדכונים. ממתינים לטיפול {count}",
   },
   "sidebar.updates.servers": "שרתים",
-  "sidebar.updates.upToDate": { one: "{count} שרת מעודכן", two: "{count} שרתים מעודכנים", other: "{count} שרתים מעודכנים" },
+  "sidebar.updates.upToDate": {
+    one: "{count} שרת מעודכן",
+    two: "{count} שרתים מעודכנים",
+    other: "{count} שרתים מעודכנים",
+  },
   "sidebar.updates.appMac": "Pokebots עבור Mac",
   "sidebar.updates.appWindows": "Pokebots עבור Windows",
   "sidebar.updates.appLinux": "Pokebots עבור Linux",

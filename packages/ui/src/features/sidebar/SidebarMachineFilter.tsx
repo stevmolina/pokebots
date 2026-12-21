@@ -49,9 +49,7 @@ export function useSidebarMachineMarks() {
     }
     return shared;
   });
-  const foldersSpanMachines = createMemo(
-    () => new Set(props.allMachines?.sectionServers.values() ?? []).size > 1,
-  );
+  const foldersSpanMachines = createMemo(() => new Set(props.allMachines?.sectionServers.values() ?? []).size > 1);
   return {
     /** A bot row marks its machine only when another machine in view has the same name. */
     agent: (agentId: string): Machine | undefined => {

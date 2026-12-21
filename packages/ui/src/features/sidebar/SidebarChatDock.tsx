@@ -259,8 +259,15 @@ export interface SidebarDockOpenState {
 
 /** The groups on screen and their open state. The list and its unread button share it. */
 export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): SidebarDockOpenState {
-  const { customSectionById, dockGroupIsOpen, orderedPeople, props, sectionParent, toggleDockGroup, userHiddenAgentList } =
-    useSidebarScope();
+  const {
+    customSectionById,
+    dockGroupIsOpen,
+    orderedPeople,
+    props,
+    sectionParent,
+    toggleDockGroup,
+    userHiddenAgentList,
+  } = useSidebarScope();
   const folderIds = createMemo(() =>
     props.layout.order.filter((sectionId) => customSectionById().has(sectionId) && sectionParent(sectionId) === null),
   );
