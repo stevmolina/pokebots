@@ -188,7 +188,7 @@ export const messages = {
   "composer.token.unavailableThread": "Недоступный чат {name}",
   "composer.runOn.label": "Запуск на",
   "composer.runOn.menuTitle": "Запустить этот чат на",
-  "composer.runOn.home": "На этом сервере (основном)",
+  "composer.runOn.home": "На этом сервере",
   "composer.runOn.offline": "Не в сети",
   "composer.runOn.current": "Работает на: {machine}",
   "composer.runOn.note":
@@ -204,6 +204,14 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "У репозитория git нет удалённого адреса, поэтому его работа остаётся на старом компьютере.",
   "composer.runOn.workFailed": "Новый компьютер не смог загрузить ветку {branch}. Загрузите её вручную.",
+  "composer.runOn.allReady": "Всё готово",
+  "composer.runOn.unavailable": "Недоступно: {name}",
+  "composer.runOn.cpu": "ЦП {value}",
+  "composer.runOn.memoryFree": "ОЗУ {value}",
+  "composer.runOn.diskFree": "Диск {value}",
+  "composer.runOn.threads": "Чаты {running}/{max}",
+  "composer.runOn.freeSpace": "Для ОЗУ и диска указано свободное место.",
+  "composer.runOn.whatMoves": "Что переносится?",
   "composer.peer.add": "Добавить сервер",
   "composer.peer.empty": "Нет подключённых серверов.",
   "composer.peer.online": "Подключено",

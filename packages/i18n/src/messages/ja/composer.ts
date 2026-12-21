@@ -188,7 +188,7 @@ export const messages = {
   "composer.token.unavailableThread": "利用できないチャット {name}",
   "composer.runOn.label": "実行場所",
   "composer.runOn.menuTitle": "このチャットの実行場所",
-  "composer.runOn.home": "このサーバー（ホーム）",
+  "composer.runOn.home": "このサーバー",
   "composer.runOn.offline": "オフライン",
   "composer.runOn.current": "{machine} で実行中",
   "composer.runOn.note":
@@ -203,6 +203,14 @@ export const messages = {
   "composer.runOn.workNoRemote": "git リポジトリにリモートがないため、作業は元のコンピューターに残ります。",
   "composer.runOn.workFailed":
     "新しいコンピューターはブランチ {branch} を取得できませんでした。手動で取得してください。",
+  "composer.runOn.allReady": "すべて利用可能",
+  "composer.runOn.unavailable": "利用不可：{name}",
+  "composer.runOn.cpu": "CPU {value}",
+  "composer.runOn.memoryFree": "RAM {value}",
+  "composer.runOn.diskFree": "ディスク {value}",
+  "composer.runOn.threads": "チャット {running}/{max}",
+  "composer.runOn.freeSpace": "RAMとディスクは空き容量です。",
+  "composer.runOn.whatMoves": "何が移動しますか？",
   "composer.peer.add": "サーバーを追加",
   "composer.peer.empty": "接続中のサーバーはありません。",
   "composer.peer.online": "接続済み",
