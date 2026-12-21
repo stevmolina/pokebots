@@ -1,5 +1,5 @@
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
-import { Button, Spinner, Typography } from "heroui-native";
+import { Button, Typography } from "heroui-native";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { AGENT_WAIT_ACTION, AGENT_WAIT_STATE } from "@/features/agents/components/agent-wait-badge";
@@ -9,11 +9,12 @@ import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import type { AwaitingReply, AwaitingReplyState } from "../model/awaiting-replies";
+import { Spinner } from "./chat-subagents";
 import { ThinkingTextGradient } from "./thinking-text-gradient";
 
 const AVATAR_SIZE = 28;
 
-const STATE_KEYS = {
+export const REPLY_STATE_KEYS = {
   asked: "mobile.chat.queue.replyState.asked",
   working: "mobile.chat.queue.replyState.working",
   replied: "mobile.chat.queue.replyState.replied",
@@ -37,7 +38,7 @@ export function AwaitingRepliesSection({
   rows: readonly AwaitingReply[];
   agents: readonly MobileAgent[];
   self: MobileAgent | undefined;
-  onHide: () => void;
+  onHide: (() => void) | undefined;
   /** Opens the steer action of an answer. Absent while no turn runs. */
   onOpenReply: ((deliveryId: string) => void) | undefined;
   /** Opens the chat of a teammate that waits for the person, where the person can answer it. */
@@ -104,10 +105,14 @@ export function AwaitingRepliesSection({
                   ) : null
                 ) : row.state === "working" ? (
                   // Like the desktop block and the chat activity row: a teammate at work moves.
-                  <View className="flex-row items-center gap-2" accessible accessibilityLabel={t(STATE_KEYS.working)}>
-                    <Spinner size="sm" color={secondary} />
+                  <View
+                    className="flex-row items-center gap-2"
+                    accessible
+                    accessibilityLabel={t(REPLY_STATE_KEYS.working)}
+                  >
+                    <Spinner size={14} color={secondary} />
                     <ThinkingTextGradient
-                      text={t(STATE_KEYS.working)}
+                      text={t(REPLY_STATE_KEYS.working)}
                       foreground={String(primaryColor)}
                       muted={secondary}
                       enabled
@@ -118,7 +123,7 @@ export function AwaitingRepliesSection({
                     type="body-sm"
                     className={row.state === "failed" ? "text-danger-text" : "text-grouped-secondary"}
                   >
-                    {t(STATE_KEYS[row.state])}
+                    {t(REPLY_STATE_KEYS[row.state])}
                   </Typography>
                 )
               }
@@ -147,7 +152,7 @@ export function AwaitingRepliesSection({
           );
         })}
       </SettingsSection>
-      {pending ? null : (
+      {pending || !onHide ? null : (
         <SettingsSection>
           <SettingsRow disclosure={false} onPress={onHide}>
             <Typography>{t("mobile.chat.queue.repliesHide")}</Typography>

@@ -30,6 +30,7 @@ export default function QueuedMessagesLayout() {
       })}
     >
       <Stack.Screen name="index" options={{ title: t("mobile.app.route.queuedMessages") }} />
+      <Stack.Screen name="subagent" options={{ title: t("mobile.app.route.subagent") }} />
       <Stack.Screen name="actions" options={{ title: t("mobile.app.route.messageOptions") }} />
       <Stack.Screen name="edit" options={{ title: t("mobile.app.route.editMessage") }} />
     </Stack>

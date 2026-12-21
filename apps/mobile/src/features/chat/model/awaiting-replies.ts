@@ -15,6 +15,7 @@ export interface AwaitingReply {
   id: string;
   agentId: string;
   state: AwaitingReplyState;
+  requestedAt?: string | undefined;
   /** The answer, for a teammate that replied. */
   preview: string | null;
   /** The queued answer, which the person can steer into the running turn. */
@@ -62,7 +63,15 @@ export function awaitingReplies(
       const state = deliveryState(delivery.status);
       if (!state || (state === "failed" && index < lastUserIndex)) continue;
       const wait = state === "failed" ? null : (waits[delivery.recipientAgentId] ?? null);
-      rows.push({ id, agentId: delivery.recipientAgentId, state, preview: null, deliveryId: null, wait });
+      rows.push({
+        id,
+        agentId: delivery.recipientAgentId,
+        state,
+        requestedAt: message.createdAt,
+        preview: null,
+        deliveryId: null,
+        wait,
+      });
     }
   });
   // An answer to a question on an earlier page, or to one sent from another conversation.
