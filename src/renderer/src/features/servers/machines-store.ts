@@ -8,6 +8,7 @@ import type {
 import type { Machine, MachineAgents, MachineState } from "@pokebots/ui/features/servers/MachinesPage";
 import { errorReference } from "@pokebots/user-errors";
 import { createEffect, createMemo, createStore, onCleanup, onSettled, untrack } from "solid-js";
+import type { RemoteWorkspaceFrame } from "./remote-workspace-frame";
 import { serversPort } from "./servers-port";
 
 /** What the Machines page read from one server. */
@@ -45,18 +46,18 @@ const EMPTY_ENTRY = { stale: false, agents: [], reads: {}, hiddenIds: [], layout
  * A read that can succeed on the next try. Access that ended, and a host that needs an update, are
  * not in this set: those stay a failure even when saved agents exist.
  */
-const TRANSIENT_AGENT_READ = new Set([
+const TRANSIENT_READ_ERRORS = new Set([
   "http/504/remote_timeout",
   "http/503/remote_disconnected",
   "signal/host_unavailable",
   "transport/connect_failed",
 ]);
 
-/** Whether a failed agent read should keep the saved agents and try again. */
-function transientAgentListError(error: unknown): boolean {
+/** Whether a failed read should keep the last good value and try again. */
+function transientReadError(error: unknown): boolean {
   const reference = errorReference(error);
   if (!reference) return false;
-  return TRANSIENT_AGENT_READ.has(reference) || reference.startsWith("network/");
+  return TRANSIENT_READ_ERRORS.has(reference) || reference.startsWith("network/");
 }
 
 /** Whether the store shows an agent: one that nobody hid, on this computer or on its joined server. */
@@ -103,6 +104,19 @@ export function serverAcceptsSends(server: ServerSummary): boolean {
   return state !== "offline" && state !== "connecting" && state !== "reconnecting";
 }
 
+type ServerRead = "agents" | "reads" | "hiddenIds" | "layout";
+
+type SavedMachineFrame = Pick<RemoteWorkspaceFrame, "agents" | "sidebarLayout" | "hiddenAgents">;
+
+interface MachineConnection {
+  account: string | null | undefined;
+  sequence: number | undefined;
+  pending: Partial<Record<ServerRead, symbol>>;
+  timers: Partial<Record<ServerRead, ReturnType<typeof setTimeout>>>;
+  liveLayout?: SidebarLayoutSnapshot;
+  readUpdates?: Map<string, ConversationReadState>;
+}
+
 /**
  * The agents of every server, for the Machines page and the "All machines" view of the sidebar. Main
  * keeps one connection to each joined server, so the store reads each one without a switch. A server
@@ -114,191 +128,243 @@ export function createMachinesStore(options: {
   servers: () => readonly ServerSummary[];
   enabled?: (() => boolean) | undefined;
   accountId?: (() => string | null) | undefined;
-  /** Agents from the last load of a joined server, used when a short failure has nothing newer. */
-  savedAgents?: ((serverId: string) => readonly ClientAgentSummary[] | null) | undefined;
+  /** The last workspace frame of this account and server. */
+  savedFrame?: ((serverId: string) => SavedMachineFrame | null) | undefined;
 }) {
   const enabled = () => options.enabled?.() !== false;
   const [entries, setEntries] = createStore<Record<string, MachineEntry>>({});
-  /** Bumped for each read of a server, so an answer of an earlier read is dropped. */
-  const generations = new Map<string, number>();
-  /**
-   * The newest layout that an event gave for each server. A read that started before the event can
-   * answer an older revision; the newer one wins.
-   */
-  const eventLayouts = new Map<string, SidebarLayoutSnapshot>();
-  const reloads = new Map<string, ReturnType<typeof setTimeout>>();
-  const readsReloads = new Map<string, ReturnType<typeof setTimeout>>();
-  // A result belongs to the account and server that asked for it.
-  createEffect(
-    () => ({ account: options.accountId?.(), ids: options.servers().map((server) => server.id) }),
-    ({ account, ids }, previous) => {
-      const removed = (previous?.ids ?? []).filter(
-        (id) => id !== "local" && (account !== previous?.account || !ids.includes(id)),
-      );
-      for (const id of removed) {
-        generations.delete(id);
-        eventLayouts.delete(id);
-        clearTimeout(reloads.get(id));
-        reloads.delete(id);
-        clearTimeout(readsReloads.get(id));
-        readsReloads.delete(id);
-      }
-      setEntries((draft) => {
-        for (const id of removed) delete draft[id];
-      });
-    },
-  );
-  onCleanup(() => {
-    for (const timer of reloads.values()) clearTimeout(timer);
-    for (const timer of readsReloads.values()) clearTimeout(timer);
-    readsReloads.clear();
-  });
+  const connections = new Map<string, MachineConnection>();
 
-  let nextGeneration = 0;
-  async function load(serverId: string): Promise<void> {
-    if (!untrack(() => options.servers().some((server) => server.id === serverId && serverReachable(server)))) return;
-    const generation = ++nextGeneration;
-    generations.set(serverId, generation);
-    setEntries((draft) => {
-      const previous = draft[serverId];
-      // A read again keeps the agents on screen; only the first read shows the loading line.
-      draft[serverId] = previous?.status === "ready" ? previous : { status: "loading", ...EMPTY_ENTRY };
-    });
-    const port = serversPort().agent;
-    try {
-      const [agents, reads, hidden, layout] = await Promise.all([
-        port.listAgents(serverId),
-        // The unread counts are extra: a server that cannot give them still shows its agents.
-        port.listConversationReads(serverId).catch(() => undefined),
-        // An older host has no hidden agents to give.
-        port.listHiddenAgents(serverId).catch(() => undefined),
-        // The folders are extra too: without them, every agent of the server shows in "Settled".
-        port.getSidebarLayout(serverId).catch(() => undefined),
-      ]);
-      if (generations.get(serverId) !== generation) return;
-      const eventLayout = eventLayouts.get(serverId);
-      const newestLayout = eventLayout && (!layout || eventLayout.revision > layout.revision) ? eventLayout : layout;
-      setEntries((draft) => {
-        const previous = draft[serverId];
-        draft[serverId] = {
-          status: "ready",
-          stale: false,
-          agents,
-          reads: reads ?? previous?.reads ?? {},
-          hiddenIds: hidden?.agents.map((agent) => agent.agentId) ?? previous?.hiddenIds ?? [],
-          layout: newestLayout === undefined ? (previous?.layout ?? null) : newestLayout,
-        };
-      });
-    } catch (error) {
-      if (generations.get(serverId) !== generation) return;
-      const previous = untrack(() => entries[serverId]);
-      const saved = options.savedAgents?.(serverId) ?? null;
-      const agents = previous?.status === "ready" && previous.agents.length > 0 ? previous.agents : (saved ?? []);
-      // A short failure keeps a usable list. A failure that does not pass, or a server with nothing
-      // saved, shows the failure line.
-      if (transientAgentListError(error) && agents.length > 0) {
+  function serverAccount(serverId: string) {
+    return serverId === "local" ? null : options.accountId?.();
+  }
+
+  function clearConnection(serverId: string): void {
+    for (const timer of Object.values(connections.get(serverId)?.timers ?? {})) clearTimeout(timer);
+    connections.delete(serverId);
+  }
+
+  function isCurrent(serverId: string, connection: MachineConnection): boolean {
+    return untrack(
+      () =>
+        connections.get(serverId) === connection &&
+        serverAccount(serverId) === connection.account &&
+        options
+          .servers()
+          .some(
+            (server) =>
+              server.id === serverId && serverReachable(server) && server.connectionSequence === connection.sequence,
+          ),
+    );
+  }
+
+  function connectionFor(serverId: string): MachineConnection | undefined {
+    return untrack(() => {
+      const server = options.servers().find((candidate) => candidate.id === serverId);
+      if (!server || !serverReachable(server)) return undefined;
+      const account = serverAccount(serverId);
+      const current = connections.get(serverId);
+      if (current && current.account === account && current.sequence === server.connectionSequence) return current;
+      clearConnection(serverId);
+      if (current && current.account !== account) {
         setEntries((draft) => {
-          const current = draft[serverId];
-          draft[serverId] = {
-            status: "ready",
-            stale: true,
-            agents,
-            reads: current?.reads ?? {},
-            hiddenIds: current?.hiddenIds ?? [],
-            layout: current?.layout ?? null,
-          };
+          delete draft[serverId];
         });
-        scheduleReload(serverId);
-        return;
       }
+      const connection: MachineConnection = { account, sequence: server.connectionSequence, pending: {}, timers: {} };
+      connections.set(serverId, connection);
+      return connection;
+    });
+  }
+
+  function supersede(connection: MachineConnection, field: ServerRead): void {
+    delete connection.pending[field];
+    clearTimeout(connection.timers[field]);
+    delete connection.timers[field];
+  }
+
+  /** A newer read or update supersedes only the field it changes. */
+  function beginRead(serverId: string, connection: MachineConnection, field: ServerRead): () => boolean {
+    supersede(connection, field);
+    const read = Symbol();
+    connection.pending[field] = read;
+    return () => enabled() && isCurrent(serverId, connection) && connection.pending[field] === read;
+  }
+
+  function scheduleRead(serverId: string, connection: MachineConnection, field: ServerRead, loadField: () => void) {
+    if (connection.timers[field] || !enabled() || !isCurrent(serverId, connection)) return;
+    connection.timers[field] = setTimeout(() => {
+      delete connection.timers[field];
+      if (enabled() && isCurrent(serverId, connection)) loadField();
+    }, RELOAD_DELAY_MS);
+  }
+
+  function ensureEntry(serverId: string): void {
+    if (untrack(() => entries[serverId])) return;
+    const frame = serverId === "local" ? null : untrack(() => options.savedFrame?.(serverId));
+    setEntries((draft) => {
+      draft[serverId] = {
+        ...EMPTY_ENTRY,
+        status: "loading",
+        layout: frame?.sidebarLayout ?? null,
+        hiddenIds: frame?.hiddenAgents.map((agent) => agent.agentId) ?? [],
+      };
+    });
+  }
+
+  async function loadAgents(serverId: string, connection: MachineConnection): Promise<void> {
+    const current = beginRead(serverId, connection, "agents");
+    try {
+      const agents = await serversPort().agent.listAgents(serverId);
+      if (current()) rememberWorkspace(serverId, agents);
+    } catch (error) {
+      if (!current()) return;
+      const previous = entries[serverId];
+      const transient = transientReadError(error);
+      const agents = previous?.status === "ready" ? previous.agents : (options.savedFrame?.(serverId)?.agents ?? []);
       setEntries((draft) => {
-        if (draft[serverId]?.status !== "ready") draft[serverId] = { status: "failed", ...EMPTY_ENTRY };
+        const entry = draft[serverId];
+        if (!entry) return;
+        if (transient && agents.length > 0) {
+          entry.status = "ready";
+          entry.stale = true;
+          entry.agents = agents;
+        } else if (entry.status !== "ready") {
+          entry.status = "failed";
+        }
       });
+      if (transient) scheduleRead(serverId, connection, "agents", () => void loadAgents(serverId, connection));
     }
   }
 
-  function scheduleReload(serverId: string): void {
-    if (reloads.has(serverId)) return;
-    reloads.set(
-      serverId,
-      setTimeout(() => {
-        reloads.delete(serverId);
-        void load(serverId);
-      }, RELOAD_DELAY_MS),
-    );
+  async function loadReads(serverId: string, connection: MachineConnection): Promise<void> {
+    const current = beginRead(serverId, connection, "reads");
+    const updates = new Map<string, ConversationReadState>();
+    connection.readUpdates = updates;
+    // The server can still show its agents if it cannot give the unread counts.
+    const reads = await serversPort()
+      .agent.listConversationReads(serverId)
+      .catch((error) => {
+        if (current() && transientReadError(error))
+          scheduleRead(serverId, connection, "reads", () => void loadReads(serverId, connection));
+        return undefined;
+      });
+    if (connection.readUpdates === updates) delete connection.readUpdates;
+    if (current() && reads) rememberReads(serverId, { ...reads, ...Object.fromEntries(updates) });
   }
 
-  function scheduleReadsReload(serverId: string): void {
-    if (readsReloads.has(serverId) || reloads.has(serverId)) return;
-    readsReloads.set(
-      serverId,
-      setTimeout(() => {
-        readsReloads.delete(serverId);
-        void serversPort()
-          .agent.listConversationReads(serverId)
-          .then((reads) => {
-            setEntries((draft) => {
-              const entry = draft[serverId];
-              if (entry?.status === "ready") entry.reads = reads;
-            });
-          })
-          .catch(() => undefined);
-      }, RELOAD_DELAY_MS),
-    );
+  async function loadHiddenIds(serverId: string, connection: MachineConnection): Promise<void> {
+    const current = beginRead(serverId, connection, "hiddenIds");
+    // An older host has no hidden agents to give.
+    const hidden = await serversPort()
+      .agent.listHiddenAgents(serverId)
+      .catch((error) => {
+        if (current() && transientReadError(error))
+          scheduleRead(serverId, connection, "hiddenIds", () => void loadHiddenIds(serverId, connection));
+        return undefined;
+      });
+    if (!current() || !hidden) return;
+    setEntries((draft) => {
+      const entry = draft[serverId];
+      if (entry) entry.hiddenIds = hidden.agents.map((agent) => agent.agentId);
+    });
+  }
+
+  function receiveLayout(serverId: string, connection: MachineConnection, layout: SidebarLayoutSnapshot): void {
+    // A saved frame can come from an earlier connection. Compare only live revisions on this connection.
+    if (connection.liveLayout && layout.revision < connection.liveLayout.revision) return;
+    connection.liveLayout = layout;
+    clearTimeout(connection.timers.layout);
+    delete connection.timers.layout;
+    setEntries((draft) => {
+      const entry = draft[serverId];
+      if (entry) entry.layout = layout;
+    });
+  }
+
+  async function loadLayout(serverId: string, connection: MachineConnection): Promise<void> {
+    const current = beginRead(serverId, connection, "layout");
+    const previous = connection.liveLayout;
+    try {
+      const layout = await serversPort().agent.getSidebarLayout(serverId);
+      if (current()) receiveLayout(serverId, connection, layout);
+    } catch (error) {
+      if (current() && connection.liveLayout === previous && transientReadError(error))
+        scheduleRead(serverId, connection, "layout", () => void loadLayout(serverId, connection));
+    }
+  }
+
+  function load(serverId: string): void {
+    const connection = connectionFor(serverId);
+    if (!enabled() || !connection) return;
+    ensureEntry(serverId);
+    void loadAgents(serverId, connection);
+    void loadReads(serverId, connection);
+    void loadHiddenIds(serverId, connection);
+    void loadLayout(serverId, connection);
   }
 
   onSettled(() =>
     serversPort().agent.onScopedEvent(({ serverId, event }) => {
+      const connection = connections.get(serverId);
+      if (!connection || !isCurrent(serverId, connection)) return;
       if (event.type === "agents-changed") {
-        // The event is newer than a read that is still on its way, so that read is dropped.
-        generations.set(serverId, ++nextGeneration);
+        rememberWorkspace(serverId, event.agents);
+      } else if (event.type === "sidebar-layout-changed") {
+        receiveLayout(serverId, connection, event.layout);
+      } else if (event.type === "hidden-agents-changed") {
+        supersede(connection, "hiddenIds");
         setEntries((draft) => {
           const entry = draft[serverId];
-          if (entry) {
-            entry.status = "ready";
-            entry.stale = false;
-            entry.agents = event.agents;
-          }
+          if (entry) entry.hiddenIds = event.agents.map((agent) => agent.agentId);
         });
-        return;
+      } else if (event.type === "conversation" || event.type === "conversation-page") {
+        scheduleRead(serverId, connection, "reads", () => void loadReads(serverId, connection));
       }
-      // A folder that changes on its server changes in the view at once.
-      if (event.type === "sidebar-layout-changed") {
-        eventLayouts.set(serverId, event.layout);
-        setEntries((draft) => {
-          const entry = draft[serverId];
-          if (entry?.status === "ready") entry.layout = event.layout;
-        });
-        return;
-      }
-      if (event.type === "hidden-agents-changed") {
-        setEntries((draft) => {
-          const entry = draft[serverId];
-          if (entry?.status === "ready") entry.hiddenIds = event.agents.map((agent) => agent.agentId);
-        });
-        return;
-      }
-      // A new message can change its unread count; agents, hidden ids and sidebar layout arrive on their own push events.
-      if ((event.type === "conversation" || event.type === "conversation-page") && enabled() && entries[serverId])
-        scheduleReadsReload(serverId);
     }),
   );
 
-  // Each server that is reachable is read once; one that comes online again is read again.
-  const reachableIds = createMemo(() =>
-    enabled()
-      ? options
-          .servers()
-          .filter(serverReachable)
-          .map((server) => server.id)
-          .join("\n")
-      : "",
+  createEffect(
+    () => ({
+      enabled: enabled(),
+      account: options.accountId?.(),
+      servers: options.servers().map((server) => ({
+        id: server.id,
+        reachable: serverReachable(server),
+        sequence: server.connectionSequence,
+      })),
+    }),
+    (current, previous) => {
+      const servers = new Map(current.servers.map((server) => [server.id, server]));
+      const previousServers = new Map(previous?.servers.map((server) => [server.id, server]));
+      for (const [serverId, before] of previousServers) {
+        const server = servers.get(serverId);
+        const accountChanged = serverId !== "local" && current.account !== previous?.account;
+        if (!server || accountChanged) {
+          clearConnection(serverId);
+          setEntries((draft) => {
+            delete draft[serverId];
+          });
+        } else if (!server.reachable || before.sequence !== server.sequence || !current.enabled) {
+          clearConnection(serverId);
+        }
+      }
+      if (!current.enabled) return;
+      for (const server of current.servers) {
+        const before = previousServers.get(server.id);
+        const accountChanged = server.id !== "local" && current.account !== previous?.account;
+        if (
+          server.reachable &&
+          (!previous?.enabled || !before?.reachable || before.sequence !== server.sequence || accountChanged)
+        ) {
+          load(server.id);
+        }
+      }
+    },
   );
-  createEffect(reachableIds, (ids, previous) => {
-    const before = new Set(previous ? previous.split("\n") : []);
-    for (const serverId of ids ? ids.split("\n") : []) {
-      if (!before.has(serverId)) void load(serverId);
-    }
+
+  onCleanup(() => {
+    for (const serverId of connections.keys()) clearConnection(serverId);
   });
 
   function machineAgents(server: ServerSummary): MachineAgents {
@@ -376,7 +442,7 @@ export function createMachinesStore(options: {
     );
     const results = await Promise.allSettled(marked);
     const serverIds = new Set(results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])));
-    for (const serverId of serverIds) void load(serverId);
+    for (const serverId of serverIds) load(serverId);
   }
 
   /** Whether an agent of a server other than `skipServerId` has a message that the user did not read. */
@@ -399,6 +465,10 @@ export function createMachinesStore(options: {
   }
 
   function rememberWorkspace(serverId: string, agents: ClientAgentSummary[]): void {
+    const connection = connectionFor(serverId);
+    if (!connection) return;
+    supersede(connection, "agents");
+    ensureEntry(serverId);
     setEntries((draft) => {
       const previous = draft[serverId];
       draft[serverId] = { ...EMPTY_ENTRY, ...previous, status: "ready", stale: false, agents };
@@ -406,6 +476,10 @@ export function createMachinesStore(options: {
   }
 
   function rememberReads(serverId: string, reads: Record<string, ConversationReadState>): void {
+    const connection = connectionFor(serverId);
+    if (!connection) return;
+    supersede(connection, "reads");
+    delete connection.readUpdates;
     setEntries((draft) => {
       const entry = draft[serverId];
       if (entry) entry.reads = reads;
@@ -413,6 +487,9 @@ export function createMachinesStore(options: {
   }
 
   function rememberRead(serverId: string, agentId: string, read: ConversationReadState): void {
+    const connection = connectionFor(serverId);
+    if (!connection) return;
+    connection.readUpdates?.set(agentId, read);
     setEntries((draft) => {
       const entry = draft[serverId];
       if (entry) entry.reads[agentId] = read;
@@ -420,12 +497,9 @@ export function createMachinesStore(options: {
   }
 
   async function mutateSidebarLayout(serverId: string, action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot> {
+    const connection = connectionFor(serverId);
     const layout = await serversPort().agent.mutateSidebarLayout(action, serverId);
-    eventLayouts.set(serverId, layout);
-    setEntries((draft) => {
-      const entry = draft[serverId];
-      if (entry?.status === "ready") entry.layout = layout;
-    });
+    if (connection && isCurrent(serverId, connection)) receiveLayout(serverId, connection, layout);
     return layout;
   }
 
@@ -437,7 +511,7 @@ export function createMachinesStore(options: {
     rememberWorkspace,
     sidebarEntry,
     /** Reads the agents of a server again. */
-    reload: (serverId: string) => void load(serverId),
+    reload: load,
     markAllRead,
     hasUnread,
   };

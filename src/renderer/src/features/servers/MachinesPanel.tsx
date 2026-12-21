@@ -24,12 +24,16 @@ export function MachinesPanel() {
   const { openAgent } = useOpenMachineAgent();
   const { openServerSettings } = useServerSettings();
   const { centralAuth } = useAuth();
+  const accountId = () => {
+    const auth = centralAuth();
+    return auth.status === "signed_in" ? auth.user.id : null;
+  };
   const store = createMachinesStore({
     servers: orderedServers,
-    savedAgents: (serverId) => {
-      const auth = centralAuth();
-      if (auth.status !== "signed_in") return null;
-      return readRemoteWorkspaceFrame(auth.user.id, serverId)?.agents ?? null;
+    accountId,
+    savedFrame: (serverId) => {
+      const account = accountId();
+      return account ? readRemoteWorkspaceFrame(account, serverId) : null;
     },
   });
   const [cloudComputers, setCloudComputers] = createSignal<Readonly<Record<string, readonly CloudComputer[]>>>({});

@@ -43,6 +43,10 @@ try {
     await page.addStyleTag({ content: css.source });
     await page.addScriptTag({ type: "module", content: entry.code });
     await page.getByRole("button", { name: /Unresolved\. Builder\. Failed/ }).waitFor();
+    const projects = page.getByRole("region", { name: "Projects" });
+    if (width === 960) {
+      await page.getByRole("button", { name: "Finish sidebar load" }).click();
+    }
     const failed = page.getByRole("button", { name: /Failed$/ });
     const working = page.getByRole("region", { name: "Working" });
     const names = async () => ({
@@ -59,9 +63,10 @@ try {
         .getByRole("region", { name: "Working" })
         .getByRole("button", { name: /^Review\. Editor/ })
         .waitFor();
+      if (width === 960) await projects.getByText("Builder", { exact: true }).waitFor();
       await page.screenshot({
         path: resolve(out, `${width}-${index}.png`),
-        clip: { x: 0, y: 0, width: 280, height: 480 },
+        clip: { x: 0, y: 0, width: 300, height: 660 },
       });
       report.push({ width, active: id, ...(await names()) });
     }

@@ -89,9 +89,9 @@ const AllMachines = createSimpleContext({
       servers: orderedServers,
       enabled: active,
       accountId,
-      savedAgents: (serverId) => {
+      savedFrame: (serverId) => {
         const account = untrack(accountId);
-        return account ? (readRemoteWorkspaceFrame(account, serverId)?.agents ?? null) : null;
+        return account ? readRemoteWorkspaceFrame(account, serverId) : null;
       },
     });
     const taskLists = new Map<string, StoreReturn<AgentTaskLists>>();
