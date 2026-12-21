@@ -220,6 +220,7 @@ import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPa
 import type { SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { createSettingsHostedServersStore } from "@pokebots/ui/features/settings/stores/hosted-servers-store";
 import type { ShortcutId } from "@pokebots/ui/features/shortcuts/shortcut-registry";
+import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/account-menu-pages";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
 import {
@@ -227,7 +228,6 @@ import {
   sidebarAgentWaits,
   sidebarChannelWaits,
 } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
-import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/account-menu-pages";
 import type { SidebarPage, SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import type { SidebarView } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { currentText, useText } from "@pokebots/ui/text";
