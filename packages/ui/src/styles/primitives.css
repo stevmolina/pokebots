@@ -2655,6 +2655,7 @@ html.ui-textarea-resizing {
 
 .ui-dialog-content[data-dialog-surface="unstyled"] {
   border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
