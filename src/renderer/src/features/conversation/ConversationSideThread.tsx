@@ -303,7 +303,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
                 liveViewCard(message)
               }
               surface={surface}
-              aboveComposer={extras.aboveComposer()}
+              workers={extras.workers()}
               olderMessages={current().thread.olderMessages}
               newerMessages={current().thread.newerMessages}
               focusMessage={current().thread.focusMessage}

@@ -39,6 +39,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
     const agent = input.agents.find((candidate) => candidate.id === agentId);
     return {
       id,
+      recipientAgentId: agentId,
       agent,
       name: agent?.name ?? t("chat.activity.agentFallback"),
       state,
@@ -105,6 +106,7 @@ export function threadAwaitingReplies(
     const wait = waits?.[recipientAgentId];
     return {
       id: `${messageId}:${recipientAgentId}`,
+      recipientAgentId,
       agent,
       name: agent?.name ?? t("chat.activity.agentFallback"),
       state: deliveryState(status) ?? "working",

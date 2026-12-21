@@ -33,7 +33,11 @@ import {
   type AttachmentDownloads,
   type AttachmentMediaSource,
 } from "@pokebots/ui/features/conversation/AttachmentCards";
-import { AwaitingReplies, type AwaitingReplyItem } from "@pokebots/ui/features/conversation/AwaitingReplies";
+import {
+  AwaitingReplies,
+  type AwaitingReplyItem,
+  composerProgress,
+} from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@pokebots/ui/features/conversation/activity-timing";
 import { branchPointIds } from "@pokebots/ui/features/conversation/branch-points";
 import { type ChangeMarkerActions, ChatActionMarker } from "@pokebots/ui/features/conversation/ChatActionMarker";
@@ -81,6 +85,7 @@ import { ComposerVoiceControls, type VoicePhase } from "@pokebots/ui/features/co
 import { type TextValue, useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { type BackgroundWorker, BackgroundWorkers } from "../BackgroundWorkers";
 import { createComposerRowsResize } from "../createComposerRowsResize";
 import {
   scrollToUnreadBoundary,
@@ -224,7 +229,7 @@ export interface AgentThreadViewProps {
   /** The files that the draft names. */
   draftAttachments?: DraftAttachment[] | undefined;
   /** Custom: rows that the app shows above the message box, such as background workers. */
-  aboveComposer?: JSX.Element;
+  workers?: readonly BackgroundWorker[] | undefined;
   /** Controls at the start of the toolbar's end group, such as the model chip of the agent. */
   composerControls?: JSX.Element | undefined;
   /** Hide the inline thread title row when the parent header already displays the active session title. */
@@ -474,6 +479,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       (row) => !(hidden.has(row.id) && (row.state === "replied" || row.state === "failed")),
     );
   });
+  const progress = createMemo(() => composerProgress(props.workers ?? [], visibleAwaiting()));
   const [reactionMessageId, setReactionMessageId] = createSignal<string | null>(null);
   const [expandedEmojiId, setExpandedEmojiId] = createSignal<string | null>(null);
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
@@ -1399,7 +1405,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       </section>
       <div class="composer-wrap">
         {props.surface?.above}
-        {props.aboveComposer}
+        <BackgroundWorkers items={progress().workers} />
         {/* One card for everything above the input: see composer-stack.css. */}
         <div class="composer-stack">
           <Show when={hold()}>
@@ -1468,7 +1474,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               );
             }}
           </ComposerStackCard>
-          <ComposerStackCard when={visibleAwaiting().length ? visibleAwaiting() : undefined}>
+          <ComposerStackCard when={progress().replies.length ? progress().replies : undefined}>
             {(items) => (
               <AwaitingReplies
                 items={items()}

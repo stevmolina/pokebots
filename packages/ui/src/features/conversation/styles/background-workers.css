@@ -108,3 +108,21 @@
 .worker-line[data-state="failed"] .worker-activity {
   color: var(--openbot-danger);
 }
+
+.awaiting-replies-item[data-workers] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.worker-tree[data-embedded] {
+  flex: 0 0 100%;
+  margin: 0;
+}
+.worker-tree[data-embedded] .worker-line.ui-button {
+  margin-inline-start: 0;
+  width: 100%;
+}
+.worker-details {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}

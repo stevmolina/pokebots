@@ -7,6 +7,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 
 export interface BackgroundWorker {
   id: string;
+  recipientAgentId?: string;
   agent: AgentProfile | undefined;
   title: string;
   since: string;
@@ -17,7 +18,7 @@ export interface BackgroundWorker {
   onOpen: () => void;
 }
 
-export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] }) {
+export function BackgroundWorkers(props: { items: readonly BackgroundWorker[]; embedded?: boolean }) {
   const { t, format } = useText();
   const [now, setNow] = createSignal(Date.now());
   const [collapsed, setCollapsed] = createSignal<string>();
@@ -25,7 +26,8 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
   const [opened, setOpened] = createSignal(false);
   const running = () => props.items.filter((item) => item.state === "running");
   // The rows of ended workers stay closed until the person opens them, so the message box stays quiet.
-  const expanded = () => (running().length > 0 ? !props.items.some((item) => item.id === collapsed()) : opened());
+  const expanded = () =>
+    props.embedded || (running().length > 0 ? !props.items.some((item) => item.id === collapsed()) : opened());
   const toggle = () => {
     if (running().length === 0) setOpened(!expanded());
     else setCollapsed(expanded() ? props.items[0]?.id : undefined);
@@ -56,21 +58,23 @@ export function BackgroundWorkers(props: { items: readonly BackgroundWorker[] })
   }
   return (
     <Show when={props.items.length}>
-      <div class="worker-tree">
-        <Button
-          variant="ghost"
-          class="worker-heading"
-          aria-expanded={expanded() ? "true" : "false"}
-          aria-controls={listId}
-          onClick={toggle}
-        >
-          <AgentAvatar agent={props.items[0]?.agent} mood={running().length > 0 ? "working" : "idle"} />
-          {running().length > 0
-            ? t("chat.subagents.running", { count: running().length })
-            : t("chat.subagents.ran", { count: props.items.length })}
-          <ChevronUp aria-hidden="true" />
-        </Button>
-        <ul class="sidebar-tree-list" id={listId} hidden={!expanded()}>
+      <div class="worker-tree" data-embedded={props.embedded ? "" : undefined}>
+        <Show when={!props.embedded}>
+          <Button
+            variant="ghost"
+            class="worker-heading"
+            aria-expanded={expanded() ? "true" : "false"}
+            aria-controls={listId}
+            onClick={toggle}
+          >
+            <AgentAvatar agent={props.items[0]?.agent} mood={running().length > 0 ? "working" : "idle"} />
+            {running().length > 0
+              ? t("chat.subagents.running", { count: running().length })
+              : t("chat.subagents.ran", { count: props.items.length })}
+            <ChevronUp aria-hidden="true" />
+          </Button>
+        </Show>
+        <ul class={props.embedded ? "worker-details" : "sidebar-tree-list"} id={listId} hidden={!expanded()}>
           <For each={props.items} keyed={(item) => item.id}>
             {(item) => {
               const step = () => item().step ?? 0;
