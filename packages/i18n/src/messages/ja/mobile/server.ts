@@ -223,7 +223,7 @@ export const messages = {
   "mobile.server.threads.actions": "チャットの操作",
   "mobile.server.threads.stop": "チャットを停止",
   "mobile.server.threads.close": "片付ける",
-  "mobile.server.threads.reopen": "復元",
+  "mobile.server.threads.reopen": "元に戻す",
   "mobile.server.threads.queued": "このチャットで待機中のメッセージ",
   "mobile.server.threads.failedTitle": "チャットが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",

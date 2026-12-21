@@ -11,9 +11,9 @@ import { ChatSettingsRow, chatTitle } from "@/features/chat/components/agent-ses
 import {
   ChatListHeader,
   type ChatListItem,
-  ChatListNextPage,
   ChatListSearch,
   useChatListItems,
+  useSettledPages,
 } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -145,6 +145,7 @@ function ThreadList({
 }: ThreadListProps) {
   const { t } = useText();
   const [search, setSearch] = useState("");
+  const settled = useSettledPages();
   const insets = useSafeAreaInsets();
   const chats = useAgentChats(agents);
   const sideChats = useMemo(() => new Map(taskChats(chats).map((chat) => [chat.key, chat])), [chats]);
@@ -203,7 +204,7 @@ function ThreadList({
     chats,
     search,
     (chat) => [chatTitle(chat, t), chat.agent.name, serverName(chat.agent.serverId)].filter(Boolean).join(" "),
-    "list",
+    settled.pages,
   );
 
   const renderSideChat = (chat: TaskChat) => (
@@ -218,8 +219,9 @@ function ThreadList({
   );
   const renderItem = ({ item }: { item: ChatListItem<AgentChat> }) => {
     if (item.kind === "header")
-      return <ChatListHeader group={item.group} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />;
-    if (item.kind === "page") return <ChatListNextPage count={item.count} onPress={item.onPress} />;
+      return (
+        <ChatListHeader section={item.section} count={item.count} expanded={item.expanded} onToggle={item.onToggle} />
+      );
     const sideChat = sideChats.get(item.chat.key);
     if (sideChat) return renderSideChat(sideChat);
     return (
@@ -278,6 +280,7 @@ function ThreadList({
             keyExtractor={itemKey}
             renderItem={renderItem}
             initialNumToRender={INITIAL_ROWS}
+            onEndReached={settled.more}
             ListHeaderComponent={
               <>
                 {largeTitle}

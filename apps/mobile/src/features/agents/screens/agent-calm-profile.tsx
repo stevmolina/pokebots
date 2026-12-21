@@ -21,6 +21,7 @@ import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { agentSkillsQuery } from "@/features/agents/model/agent-skills-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
+import { useSettledPages } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { setMainSession, useMainSession } from "@/features/chat/model/main-session";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -65,6 +66,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   const manageSkills = useMobileWorkspaceSelector((current) => current.canManageAgentSkills(serverId));
   const { deleting, ask } = useAgentDelete(agent);
   const [tab, setTab] = useState<ProfileTab>("chats");
+  const settled = useSettledPages();
   // The stack that presents this sheet. The sheet has its own stack inside.
   const sheetStack = useNavigation().getParent();
   // While the server reconnects after a reload, its capabilities are not known yet. A task list that
@@ -179,7 +181,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
   // The dot of the computer in the meta line: green while the host serves the control.
   const [success, groupedSecondary] = useCSSVariable(["--openbot-success", "--openbot-text-grouped-secondary"]);
   return (
-    <SettingsContent>
+    <SettingsContent onScroll={tab === "chats" ? settled.onScroll : undefined}>
       {isIOS ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel={moreLabel}>
@@ -281,6 +283,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
         <AgentChatSwitcher
           agent={agent}
           activeId={mainId}
+          settledPages={settled.pages}
           onOpen={openSession}
           onNew={available && hostHasTasks ? () => openSession(DRAFT_THREAD_ID) : undefined}
           onAll={

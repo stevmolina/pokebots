@@ -343,7 +343,7 @@ export const messages = {
   "mobile.server.threads.actions": "פעולות צ'אט",
   "mobile.server.threads.stop": "עצירת הצ'אט",
   "mobile.server.threads.close": "סגירה",
-  "mobile.server.threads.reopen": "שחזור",
+  "mobile.server.threads.reopen": "פתיחה מחדש",
   "mobile.server.threads.queued": "הודעות שממתינות בצ'אט הזה",
   "mobile.server.threads.failedTitle": "הצ'אט נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",

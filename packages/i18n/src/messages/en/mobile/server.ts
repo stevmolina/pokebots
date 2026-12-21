@@ -366,7 +366,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.actions": "Chat actions",
   "mobile.server.threads.stop": "Stop chat",
   "mobile.server.threads.close": "Settle",
-  "mobile.server.threads.reopen": "Restore",
+  "mobile.server.threads.reopen": "Bring back",
   "mobile.server.threads.queued": "Messages that wait in this chat",
   "mobile.server.threads.failedTitle": "The chat failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",

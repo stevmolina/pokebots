@@ -230,7 +230,7 @@ export const messages = {
   "mobile.server.threads.actions": "Sohbet işlemleri",
   "mobile.server.threads.stop": "Sohbeti durdur",
   "mobile.server.threads.close": "Kapat",
-  "mobile.server.threads.reopen": "Geri yükle",
+  "mobile.server.threads.reopen": "Geri getir",
   "mobile.server.threads.queued": "Bu sohbette bekleyen mesajlar",
   "mobile.server.threads.failedTitle": "Sohbet başarısız oldu",
   "mobile.server.threads.failedBody": "Sağlayıcı bir neden belirtmedi. Yeniden denemek için mesaj gönder.",

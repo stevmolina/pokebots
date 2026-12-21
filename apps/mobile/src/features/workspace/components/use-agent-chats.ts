@@ -8,7 +8,8 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { type MobileAgentWaitReason, WAIT_RANK } from "@/features/workspace/model/agent-activity";
-import { type AgentChat, agentChats } from "@/features/workspace/model/chats";
+import { useChatVisits } from "@/features/workspace/model/chat-visits";
+import { type AgentChat, agentChats, visitedChats } from "@/features/workspace/model/chats";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { useChatSettledBy, useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
@@ -74,7 +75,7 @@ function useLiveChats(): LiveChats {
  * The chats of these agents: each agent's own chat and its side threads, with the state of the shared
  * rule. The task lists and the read marks come from the host and stay in the query cache, so every screen
  * shares them, and they stay while the server is away. On a host without `agent-tasks-v1`, each agent has
- * only its own chat.
+ * only its own chat. The visits of this phone (`useChatVisits`) keep an open chat in its place.
  */
 export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
   const queryScope = useQueryScope();
@@ -127,9 +128,11 @@ export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
   const now = useMinuteClock();
   const live = useLiveChats();
-  // A snooze that ended is the only thing here that the clock changes.
+  const visits = useChatVisits((state) => state.visits);
+  // A snooze that ended and the idle time after a visit are the only things here that the clock changes.
   const snoozeNow = Object.values(snoozes).some((until) => until > 0) ? now : 0;
-  return useMemo(() => {
+  const visitNow = [...visits.values()].some((visit) => visit.leftAt !== undefined) ? now : 0;
+  const chats = useMemo(() => {
     const byAgent = new Map(lists.map((list) => [snoozeKey(list.serverId, list.agentId), list.tasks]));
     const unreadTasks = new Set(unreadThreads);
     const unreadOwn = new Set(unreadAgents);
@@ -150,6 +153,7 @@ export function useAgentChats(agents: readonly MobileAgent[]): AgentChat[] {
       },
     });
   }, [agents, lists, unreadThreads, unreadAgents, settledBy, snoozes, snoozeNow, live]);
+  return useMemo(() => visitedChats(chats, visits, Math.max(visitNow, Date.now())), [chats, visits, visitNow]);
 }
 
 function tasksOf(snapshot: AgentTasksSnapshot | undefined): readonly AgentTask[] {

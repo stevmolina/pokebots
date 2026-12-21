@@ -6,12 +6,7 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark";
-import {
-  ChatListHeader,
-  ChatListNextPage,
-  ChatListSearch,
-  useChatListItems,
-} from "@/features/chat/components/chat-list-groups";
+import { ChatListHeader, ChatListSearch, useChatListItems } from "@/features/chat/components/chat-list-groups";
 import { chatStatus } from "@/features/servers/model/agent-task-text";
 import { SettingsNote, SettingsRow } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -31,6 +26,8 @@ interface AgentChatSwitcherProps {
   onAll?: (() => void) | undefined;
   /** When set, the screen owns search in its native navigation header. */
   search?: string | undefined;
+  /** The pages of the Settled section that show. The screen adds one when the member scrolls to its end. */
+  settledPages?: number | undefined;
 }
 
 function useChatsOf(agent: MobileAgent): AgentChat[] {
@@ -38,12 +35,20 @@ function useChatsOf(agent: MobileAgent): AgentChat[] {
   return useAgentChats(agents);
 }
 
-export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, search }: AgentChatSwitcherProps) {
+export function AgentChatSwitcher({
+  agent,
+  activeId,
+  onOpen,
+  onNew,
+  onAll,
+  search,
+  settledPages = 1,
+}: AgentChatSwitcherProps) {
   const { t } = useText();
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
   const chats = useChatsOf(agent);
-  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), "sheet");
+  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), settledPages);
   return (
     <View className="gap-1">
       {search === undefined ? <ChatListSearch value={localSearch} onChange={setLocalSearch} /> : null}
@@ -54,14 +59,12 @@ export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, searc
           return (
             <ChatListHeader
               key={item.key}
-              group={item.group}
+              section={item.section}
               count={item.count}
               expanded={item.expanded}
               onToggle={item.onToggle}
             />
           );
-        if (item.kind === "page")
-          return <ChatListNextPage key={item.key} previous={item.previous} count={item.count} onPress={item.onPress} />;
         return <ChatSettingsRow key={item.key} chat={item.chat} active={item.chat.id === activeId} onOpen={onOpen} />;
       })}
       {onAll && !query.trim() ? (

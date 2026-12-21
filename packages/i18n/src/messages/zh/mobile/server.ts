@@ -222,7 +222,7 @@ export const messages = {
   "mobile.server.threads.actions": "对话操作",
   "mobile.server.threads.stop": "停止对话",
   "mobile.server.threads.close": "归入已处理",
-  "mobile.server.threads.reopen": "恢复",
+  "mobile.server.threads.reopen": "重新打开",
   "mobile.server.threads.queued": "在此对话中等待的消息",
   "mobile.server.threads.failedTitle": "对话失败",
   "mobile.server.threads.failedBody": "服务商没有给出原因，发一条消息可以重试。",

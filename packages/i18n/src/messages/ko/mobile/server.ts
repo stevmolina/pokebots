@@ -219,7 +219,7 @@ export const messages = {
   "mobile.server.threads.actions": "채팅 작업",
   "mobile.server.threads.stop": "채팅 중지",
   "mobile.server.threads.close": "정리",
-  "mobile.server.threads.reopen": "복원",
+  "mobile.server.threads.reopen": "다시 열기",
   "mobile.server.threads.queued": "이 채팅에서 대기 중인 메시지",
   "mobile.server.threads.failedTitle": "채팅이 실패했어요",
   "mobile.server.threads.failedBody": "제공자가 이유를 알려주지 않았어요. 메시지를 보내 다시 시도해 주세요.",

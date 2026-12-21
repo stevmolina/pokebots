@@ -11,6 +11,7 @@ import { useChannelList } from "@/features/channels/components/use-channels";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useChatPullPreference, useChatSwipePreference } from "@/features/settings/model/chat-swipe";
 import { useAgentActivity } from "@/features/workspace/components/use-agent-activity";
+import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
   useAgentFirstUnreadMessageId,
   useApprovalRequests,
@@ -136,6 +137,7 @@ export function MobileChatView({
   );
   const tasks = useOpenAgentTasks(agent.serverId, agent.id);
   const threadMenu = useChatThreadMenu(agent, MAIN_THREAD_ID);
+  useChatVisit(agent, MAIN_THREAD_ID);
   const contextMeter = useComposerContextMeter({ serverId: agent.serverId, agentId: agent.id });
   // The pins of the agent's own chat, on a host with `message-pins-v1`.
   const pins = useMessagePins(agent.serverId, agent.id);

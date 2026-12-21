@@ -75,6 +75,7 @@ import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
+import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -119,6 +120,7 @@ export function AgentTaskScreen() {
   }>();
   const { agents } = useMobileWorkspace();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
+  useChatVisit(agent, taskId === DRAFT_THREAD_ID ? null : taskId);
   if (agent)
     return (
       <AgentTaskChat

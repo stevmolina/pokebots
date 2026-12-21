@@ -11,7 +11,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
-import { ChatListSearch } from "@/features/chat/components/chat-list-groups";
+import { ChatListSearch, useSettledPages } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { setMainSession } from "@/features/chat/model/main-session";
@@ -51,6 +51,7 @@ export function AgentSessionsScreen() {
   const pinsEnabled = useMessagePinsEnabled(serverId);
   const [copiedLink, setCopiedLink] = useState(false);
   const [search, setSearch] = useState("");
+  const settled = useSettledPages();
   const searching = Boolean(search.trim());
 
   const copySessionLink = () => {
@@ -106,7 +107,7 @@ export function AgentSessionsScreen() {
           onCancelButtonPress={() => setSearch("")}
         />
       ) : null}
-      <SettingsContent>
+      <SettingsContent onScroll={settled.onScroll}>
         {!isIOS && agent ? <ChatListSearch value={search} onChange={setSearch} /> : null}
         {!searching && agent?.provider && !agent.foreignProvider ? (
           <SettingsSection>
@@ -128,6 +129,7 @@ export function AgentSessionsScreen() {
             agent={agent}
             activeId={current}
             search={search}
+            settledPages={settled.pages}
             onOpen={open}
             onNew={canUseTasks(serverId) ? () => open(DRAFT_THREAD_ID) : undefined}
           />
