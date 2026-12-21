@@ -69,6 +69,7 @@ import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settleme
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { useUsage } from "../usage/usage-context";
+import { isAdditionalWindow } from "../window/chat-window";
 import { useWindowPage } from "../window/window-page-context";
 import { backgroundWorkKey } from "./background-work-key";
 import { Conversation } from "./Conversation";
@@ -768,9 +769,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         currentUserEmail={props.account().email}
         currentUserChatColor={props.account().chatColor}
         isOwnSender={isOwnSender}
-        // The browser and the remote desktop show in the main window only.
+        // The local browser mounts a native view in the first window. Joined tabs use a live view.
         browserEnabled={
-          !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("browser-control")
+          !platform.landingPreview &&
+          !platform.chatWindow &&
+          (!isAdditionalWindow() || activeServer()?.kind !== "local") &&
+          activeServerSupportsCapability("browser-control")
         }
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
         remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}

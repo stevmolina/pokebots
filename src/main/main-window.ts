@@ -23,8 +23,10 @@ import {
   LOCAL_SERVER_ID,
   type MacPermissionId,
   type QuitGuard,
+  type ServerSummary,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@pokebots/i18n";
+import { sourceText } from "@pokebots/i18n/source";
 import {
   app,
   BrowserWindow,
@@ -52,6 +54,7 @@ import {
   isSelectAllShortcut,
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
+import { runCauseEffect } from "../backend/effect-boundary";
 import { allowPinchZoom } from "../backend/pinch-zoom";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
@@ -183,6 +186,12 @@ export interface MainWindowContext {
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
+  getFullWindows: () => BrowserWindow[];
+  isAdditionalWindow: (sender: WebContents) => boolean;
+  openAdditionalWindow: () => void;
+  activeServerFor: (sender: WebContents) => string;
+  selectServerFor: (sender: WebContents, serverId: string) => Promise<ServerSummary[]>;
+  serversFor: (sender: WebContents, servers: ServerSummary[]) => ServerSummary[];
   /** The windows that each show one chat. They get the same live events as the main window. */
   getChatWindows: () => BrowserWindow[];
   /** The chats that have a window, for the marks in the main window's sidebar. */
@@ -238,7 +247,60 @@ export function createMainWindowController({
       writeBounds: (bounds) => writeMainWindowBounds(statePath, bounds),
       reportError,
     });
-  let rendererReloadTimes: number[] = [];
+  // The first window keeps the saved server, bounds, and native browser. Extra windows
+  // own their selection for as long as they exist.
+  const additionalWindows = new Map<BrowserWindow, { serverId: string; revision: number }>();
+  let nextWindowNumber = 1;
+
+  function getFullWindows(): BrowserWindow[] {
+    return [holder.current, ...additionalWindows.keys()].filter(
+      (window): window is BrowserWindow => window !== null && !window.isDestroyed(),
+    );
+  }
+
+  function syncConversationServers(): void {
+    const serverIds = new Set([
+      ...[...additionalWindows.values()].map(({ serverId }) => serverId),
+      ...chatWindowTargets().map(({ serverId }) => serverId),
+    ]);
+    getServices()?.remoteServers.setChatWindowServers(serverIds);
+  }
+
+  function serversFor(sender: WebContents, servers: ServerSummary[]): ServerSummary[] {
+    const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
+    const selection = window && additionalWindows.get(window);
+    if (!selection) return servers;
+    if (!servers.some(({ id }) => id === selection.serverId)) {
+      selection.serverId = LOCAL_SERVER_ID;
+      syncConversationServers();
+    }
+    return servers.map((server) => ({ ...server, active: server.id === selection.serverId }));
+  }
+
+  function activeServerFor(sender: WebContents): string {
+    const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
+    return (
+      (window && additionalWindows.get(window)?.serverId) ??
+      getServices()?.remoteServers.activeServerId ??
+      LOCAL_SERVER_ID
+    );
+  }
+
+  async function selectServerFor(sender: WebContents, serverId: string): Promise<ServerSummary[]> {
+    const remoteServers = getServices()?.remoteServers;
+    if (!remoteServers) throw new Error(sourceText("error.app.notReady"));
+    const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
+    const selection = window && additionalWindows.get(window);
+    if (!selection) return runCauseEffect(remoteServers.select(serverId));
+
+    const revision = ++selection.revision;
+    await runCauseEffect(remoteServers.select(serverId, { save: false }));
+    if (window && additionalWindows.get(window) === selection && selection.revision === revision) {
+      selection.serverId = serverId;
+      syncConversationServers();
+    }
+    return serversFor(sender, remoteServers.list());
+  }
   /**
    * The windows that were asked to load the app page. The window of a server never is: its empty page
    * that stops is not replaced with the app page.
@@ -246,7 +308,7 @@ export function createMainWindowController({
   const appPageWindows = new WeakSet<BrowserWindow>();
   let closeConfirmationOpen = false;
   /** The user chose to quit in the question, so the next close goes through. */
-  let closeConfirmed = false;
+  const confirmedCloses = new WeakSet<BrowserWindow>();
 
   /**
    * The user can keep OpenBot running for this close, with the tray icon as the way back, quit,
@@ -268,12 +330,14 @@ export function createMainWindowController({
       .then(({ response }) => {
         if (window.isDestroyed()) return;
         if (response === 0) {
-          rememberMainWindowBounds(window.getNormalBounds());
-          getServices()?.browser.releaseUserControlHeldBy({ kind: "local" });
           onHiddenWhileWorking(true);
+          if (window === holder.current) {
+            rememberMainWindowBounds(window.getNormalBounds());
+            getServices()?.browser.releaseUserControlHeldBy({ kind: "local" });
+          }
           window.hide();
         } else if (response === 1) {
-          closeConfirmed = true;
+          confirmedCloses.add(window);
           window.close();
         }
       })
@@ -283,7 +347,9 @@ export function createMainWindowController({
       });
   }
 
-  function createWindow(): BrowserWindow {
+  function createWindow(windowNumber?: number): BrowserWindow {
+    const additional = windowNumber !== undefined;
+    let rendererReloadTimes: number[] = [];
     const cursor = screen.getCursorScreenPoint();
     const bounds = resolveMainWindowBounds(
       currentMainWindowBounds(),
@@ -298,8 +364,9 @@ export function createMainWindowController({
       minHeight: 640,
       show: false,
       ...glassWindowOptions(MAIN_WINDOW_DARK_BACKGROUND),
-      title:
-        developmentProfile === "test-client"
+      title: additional
+        ? getTranslate()("window.additionalTitle", { number: windowNumber })
+        : developmentProfile === "test-client"
           ? getTranslate()("window.localClientTitle")
           : getTranslate()("window.localHostTitle"),
       icon: appIconPath,
@@ -324,8 +391,9 @@ export function createMainWindowController({
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
 
+    if (additional) window.on("page-title-updated", (event) => event.preventDefault());
     window.once("ready-to-show", () => {
-      performance.mark("openbot:window-ready");
+      if (!additional) performance.mark("openbot:window-ready");
       if (
         !windowsKeptHidden &&
         shouldShowDevelopmentWindow({
@@ -333,23 +401,27 @@ export function createMainWindowController({
           testClientEnabled: developmentTestClientEnabled,
         })
       ) {
-        window.show();
+        if (additional) window.showInactive();
+        else window.show();
       }
     });
     window.on("close", (event) => {
+      const otherVisible = getFullWindows().some((other) => other !== window && other.isVisible());
       // On Windows and Linux the close quits OpenBot and stops the agents that work (#6391). Ask
       // first, while the agents are still known: after the close it is too late.
       if (
         process.platform !== "darwin" &&
         !keepRunningInBackground() &&
         !isQuitting() &&
-        !closeConfirmed &&
+        !confirmedCloses.has(window) &&
+        !otherVisible &&
         workingAgents().length > 0
       ) {
         event.preventDefault();
         if (!closeConfirmationOpen) confirmCloseWhileWorking(window);
         return;
       }
+      if (additional) return;
       rememberMainWindowBounds(window.getNormalBounds());
       // Nobody can use a tab without the window, so the agents waiting on it continue.
       getServices()?.browser.releaseUserControlHeldBy({ kind: "local" });
@@ -357,32 +429,38 @@ export function createMainWindowController({
       // window. On Windows and Linux the user chooses it, and the tray icon is the way back. On macOS
       // the Dock icon is the way back, and the menu bar icon too when the user chooses it. The Dock
       // icon stays, so its dot shows that OpenBot still runs.
-      if ((process.platform === "darwin" || keepRunningInBackground()) && !isQuitting()) {
+      if ((process.platform === "darwin" || keepRunningInBackground() || otherVisible) && !isQuitting()) {
         event.preventDefault();
         window.hide();
       }
     });
     window.on("show", () => onHiddenWhileWorking(false));
-    onMainWindowCreated(window);
     window.on("closed", () => {
+      if (additionalWindows.delete(window)) syncConversationServers();
       if (holder.current === window) holder.current = null;
-      // A chat window is a second view of a chat in the main window, so it does not outlive it.
-      for (const chat of chatWindows.values()) chat.window.close();
+      if (getFullWindows().length === 0) {
+        for (const chat of chatWindows.values()) chat.window.close();
+      }
     });
-    window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
-    window.on("resize", () => rememberMainWindowBounds(window.getNormalBounds()));
+    onMainWindowCreated(window);
+    if (!additional) {
+      window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
+      window.on("resize", () => rememberMainWindowBounds(window.getNormalBounds()));
+    }
 
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     // A started navigation can still be cancelled without replacing the live renderer.
-    window.webContents.on("did-navigate", onRendererLoadStarted);
+    if (!additional) window.webContents.on("did-navigate", onRendererLoadStarted);
     // Chromium keeps a zoom level for each origin, and the first load sets the origin, so the saved
     // size is applied on each navigation rather than once when the window is made.
     window.webContents.on("did-navigate", () => {
       const interfaceSize = getServices()?.interfaceSize;
       if (interfaceSize) window.webContents.setZoomFactor(interfaceSize.zoomFactor);
     });
-    window.webContents.on("render-process-gone", onRendererGone);
-    window.webContents.once("destroyed", onRendererGone);
+    if (!additional) {
+      window.webContents.on("render-process-gone", onRendererGone);
+      window.webContents.once("destroyed", onRendererGone);
+    }
     // A dead page gets no keys, so Ctrl+R cannot reach the Reload item on Windows and Linux, and the
     // window stayed white until a restart (#4696). The agents keep running in main.
     window.webContents.on("render-process-gone", (_event, details) => {
@@ -405,7 +483,7 @@ export function createMainWindowController({
         );
       });
     });
-    attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
+    attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: !additional, quitShortcut });
     allowPinchZoom(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -428,7 +506,7 @@ export function createMainWindowController({
       sendToRenderer(
         window,
         IPC_ENDPOINTS.servers.event,
-        withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
+        serversFor(window.webContents, withLocalHostSummary(services.remoteServers.list(), services.host.getStatus())),
       );
     });
 
@@ -444,8 +522,8 @@ export function createMainWindowController({
 
   function announceChatWindows(): void {
     const targets = chatWindowTargets();
-    sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, targets);
-    getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
+    for (const window of getFullWindows()) sendToRenderer(window, IPC_ENDPOINTS.app.chatWindows, targets);
+    syncConversationServers();
   }
 
   function openChatWindow(target: ChatWindowTarget): void {
@@ -521,13 +599,27 @@ export function createMainWindowController({
 
   function loadRenderer(window: BrowserWindow): Promise<void> {
     appPageWindows.add(window);
-    onRendererLoadStarted();
-    return window.loadURL(appRendererUrl(process.env.ELECTRON_RENDERER_URL).toString()).catch((error: unknown) => {
+    const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
+    if (additionalWindows.has(window)) url.searchParams.set("window", "additional");
+    else onRendererLoadStarted();
+    return window.loadURL(url.toString()).catch((error: unknown) => {
       // Another load of the page, such as View > Reload while the start loads, replaced this one. The
       // window still loads OpenBot, so the start waits for that load instead of failing (#11326). A stop
       // also gives ERR_ABORTED, but then nothing loads, and no event would end the wait.
       if (!isReplacedLoad(error) || window.isDestroyed() || !window.webContents.isLoading()) throw error;
       return replacementLoad(window.webContents, error);
+    });
+  }
+
+  function openAdditionalWindow(): void {
+    const services = getServices();
+    if (!services || isQuitting() || windowsKeptHidden) return;
+    const window = createWindow(nextWindowNumber++);
+    additionalWindows.set(window, { serverId: services.remoteServers.activeServerId, revision: 0 });
+    syncConversationServers();
+    loadRenderer(window).catch((error: unknown) => {
+      reportError("Could not load the new window", error);
+      if (!window.isDestroyed()) window.destroy();
     });
   }
 
@@ -551,6 +643,15 @@ export function createMainWindowController({
 
   return {
     getMainWindow: () => holder.current,
+    getFullWindows,
+    isAdditionalWindow: (sender) => {
+      const window = BrowserWindow.fromWebContents(sender);
+      return window !== null && additionalWindows.has(window);
+    },
+    openAdditionalWindow,
+    activeServerFor,
+    selectServerFor,
+    serversFor,
     getChatWindows: () =>
       [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed()),
     chatWindowTargets,
@@ -1268,6 +1369,7 @@ export function configureApplicationMenu(
   workingAgents: () => AgentSummary[],
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
+  openAdditionalWindow: (() => void) | null,
 ): void {
   const mac = process.platform === "darwin";
   const item = (label: AppTextKey, accelerator: string, command: AppShortcutCommand) =>
@@ -1333,6 +1435,13 @@ export function configureApplicationMenu(
         submenu: [
           item("menu.newChat", "CommandOrControl+N", "newInstance"),
           item("menu.newAgent", "CommandOrControl+Shift+N", "newChat"),
+          {
+            id: "new-window",
+            label: translate("menu.newWindow"),
+            accelerator: "CommandOrControl+Alt+N",
+            enabled: openAdditionalWindow !== null,
+            click: () => openAdditionalWindow?.(),
+          },
           { type: "separator" },
           item("menu.search", "CommandOrControl+K", "search"),
           item("menu.searchInBot", "CommandOrControl+Shift+K", "searchInBot"),

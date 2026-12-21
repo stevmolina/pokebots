@@ -119,9 +119,3 @@ export function serverAdminPort(server: Pick<ServerSummary, "id" | "kind">): Ser
     revokeInvite: (inviteId) => window.openbot.servers.revokeInvite(inviteId, serverId),
   };
 }
-
-/** The server main marks active. A test teardown can remove the bridge while a join is pending. */
-export async function activeServerId(): Promise<string> {
-  if (!window.openbot) return "local";
-  return (await window.openbot.servers.list()).find((item) => item.active)?.id ?? "local";
-}

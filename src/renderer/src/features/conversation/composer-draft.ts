@@ -11,6 +11,7 @@ import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { decodeQueueEditRequest, type QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import { skillExamplePrompt } from "@pokebots/ui/components/SkillPreview";
 import { type ComposerSelection, changedRange } from "@pokebots/ui/features/conversation/ComposerEditor";
+import { windowNavigationStorage } from "../window/chat-window";
 import type { ComposerDraft } from "./conversation-types";
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -86,14 +87,14 @@ function isComposerDraft(value: unknown): value is ComposerDraft {
 }
 export function clearStoredQueueEdit(): void {
   try {
-    window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
+    windowNavigationStorage().removeItem(QUEUE_EDIT_STORAGE_KEY);
   } catch {
     // Storage is unavailable, so nothing was stored.
   }
 }
 export function readStoredQueueEdit(): StoredQueueEdit | null {
   try {
-    return decodeStoredQueueEdit(JSON.parse(window.localStorage.getItem(QUEUE_EDIT_STORAGE_KEY) ?? "null"));
+    return decodeStoredQueueEdit(JSON.parse(windowNavigationStorage().getItem(QUEUE_EDIT_STORAGE_KEY) ?? "null"));
   } catch {
     return null;
   }
@@ -193,7 +194,7 @@ export interface StoredThreadQueueEdit extends StoredQueueEdit {
 export function readStoredThreadQueueEdit(): StoredThreadQueueEdit | null {
   try {
     return decodeStoredThreadQueueEdit(
-      JSON.parse(window.localStorage.getItem(THREAD_QUEUE_EDIT_STORAGE_KEY) ?? "null"),
+      JSON.parse(windowNavigationStorage().getItem(THREAD_QUEUE_EDIT_STORAGE_KEY) ?? "null"),
     );
   } catch {
     return null;
@@ -208,12 +209,12 @@ function decodeStoredThreadQueueEdit(value: unknown): StoredThreadQueueEdit | nu
 
 /** Throws when storage is full or unavailable: an edit that cannot be stored must not start. */
 export function storeThreadQueueEdit(edit: StoredThreadQueueEdit): void {
-  window.localStorage.setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
+  windowNavigationStorage().setItem(THREAD_QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
 }
 
 export function clearStoredThreadQueueEdit(): void {
   try {
-    window.localStorage.removeItem(THREAD_QUEUE_EDIT_STORAGE_KEY);
+    windowNavigationStorage().removeItem(THREAD_QUEUE_EDIT_STORAGE_KEY);
   } catch {
     // Storage is unavailable, so nothing was stored.
   }

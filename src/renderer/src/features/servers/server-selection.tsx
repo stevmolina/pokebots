@@ -21,7 +21,7 @@ import { useSettings } from "../settings/settings-context";
 import { useWindowPage } from "../window/window-page-context";
 import { useServerSwitch } from "./server-switch";
 import { useServers } from "./servers-context";
-import { activeServerId, serversPort } from "./servers-port";
+import { serversPort } from "./servers-port";
 
 /**
  * Switching the active server, and the two ways a new one arrives: joining from
@@ -70,8 +70,7 @@ const ServerSelection = createSimpleContext({
       recoverAuthoritativeServer = true,
     ): Promise<boolean> {
       if (agentSetupOpen() && creatingAgent()) return false;
-      // Main has one active server for the app. A chat window stays on its own server, so a switch
-      // from it would move the main window instead.
+      // A chat popout stays on the server of its chat.
       if (chatWindow) return false;
       const selectionIsCurrent = beginServerSelection();
       const analytics = desktopAnalytics.scope();
@@ -229,9 +228,9 @@ const ServerSelection = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const entryPoint = pendingInviteUrl() ? "invite_deep_link" : "in_app";
       try {
-        await serversPort().servers.join(input);
+        const joined = await serversPort().servers.join(input);
         setPendingInviteUrl("");
-        await selectServer(await activeServerId(), false);
+        await selectServer(joined.id, false);
         analytics.track("team_action", { action: "server_joined", result: "succeeded", entry_point: entryPoint });
       } catch (error) {
         analytics.track("team_action", {

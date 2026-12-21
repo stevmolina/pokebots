@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { windowNavigationStorage } from "../window/chat-window";
 
 /** The chat agent last opened on each server. */
 export const AGENT_SELECTION_STORAGE_KEY = "openbot:selected-agent:v1";
@@ -10,7 +11,7 @@ const selectionSchema = z.record(z.string().min(1), z.string().min(1).nullable()
 /** Reads the agent of each server that `key` keeps. */
 export function readAgentSelection(key: string, storage?: AgentSelectionStorage): Record<string, string> {
   try {
-    const value = (storage ?? window.localStorage).getItem(key);
+    const value = (storage ?? windowNavigationStorage()).getItem(key);
     const parsed = selectionSchema.safeParse(JSON.parse(value ?? "{}"));
     if (!parsed.success) return {};
     return Object.fromEntries(
@@ -28,7 +29,7 @@ export function writeAgentSelection(
   storage?: AgentSelectionStorage,
 ): void {
   try {
-    const target = storage ?? window.localStorage;
+    const target = storage ?? windowNavigationStorage();
     const selections = readAgentSelection(key, target);
     if (agentId) selections[serverId] = agentId;
     else delete selections[serverId];

@@ -55,6 +55,21 @@ describe("workspace HTML preview pages", () => {
     expect(pages.add("text/html", html, pages.generation)).toBeDefined();
   });
 
+  it("releases only the preview pages owned by the window that closed", () => {
+    const pages = new FilePreviewPages(2);
+    const firstWindow = { active: true };
+    const secondWindow = { active: true };
+    const first = pages.add("text/html", html, pages.generation, undefined, firstWindow) ?? "";
+    const second = pages.add("text/html", html, pages.generation, undefined, secondWindow) ?? "";
+
+    pages.release(first, secondWindow);
+    expect(pages.get(new URL(first))).toEqual(html);
+    pages.releaseOwner(secondWindow);
+    expect(pages.get(new URL(second))).toBeUndefined();
+    expect(pages.get(new URL(first))).toEqual(html);
+    expect(pages.add("text/html", html, pages.generation, undefined, secondWindow)).toBeUndefined();
+  });
+
   it("rejects non-GET page requests and unknown addresses through the protocol response", async () => {
     const pages = new FilePreviewPages();
     const address = pages.add("text/html", html, pages.generation) ?? "";

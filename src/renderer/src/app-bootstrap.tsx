@@ -7,6 +7,7 @@ import { useSetup } from "./features/onboarding/onboarding-context";
 import { useServerSwitch } from "./features/servers/server-switch";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
+import { isAdditionalWindow } from "./features/window/chat-window";
 
 /**
  * The deep links, and nothing else.
@@ -38,6 +39,7 @@ export function AppBootstrap() {
     useSettings();
 
   onSettled(() => {
+    if (isAdditionalWindow()) return;
     const receiveInvite = (inviteUrl: string) => {
       flush(() => {
         setPendingInviteUrl(inviteUrl);

@@ -39,6 +39,7 @@ export const messages = {
   "menu.selectAll": "בחירת הכול",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "צ'אט חדש",
+  "menu.newWindow": "חלון חדש",
   "menu.newAgent": "סוכן חדש",
   "menu.search": "חיפוש…",
   "menu.searchInBot": "חיפוש בבוט הנוכחי…",
