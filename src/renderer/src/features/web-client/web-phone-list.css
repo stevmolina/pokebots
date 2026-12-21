@@ -1,5 +1,5 @@
 /*
- * The phone chat list, in the plain look of the computer sidebar: a white page, plain controls with no
+ * The phone chat list, in the plain look of the computer sidebar: one page color, plain controls with no
  * edge and no shadow, small uppercase group labels, and one row style for Working and folder rows (face,
  * name, one muted line, muted time, one unread dot). Labels and faces start at one left edge. It only
  * changes how the list looks on a phone. Data, markup and the computer layout stay as they were.
