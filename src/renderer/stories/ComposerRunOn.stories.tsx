@@ -1,6 +1,7 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
 import { ComposerRunOn } from "@pokebots/ui/features/conversation/ComposerRunOn";
 import { AgentThreadView } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
+import { createSignal } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT } from "../src/preview/fixtures";
 
@@ -115,3 +116,53 @@ export const OwnComputer: Story = { args: { current: "mac" } };
 /** Server and desktop runners with readiness and load, and a busy machine with a one-click move. */
 export const RunnerLoad: Story = { args: { current: "ovh", v2: true } };
 export const BusySuggestsMove: Story = { args: { current: "mac", v2: true } };
+
+function MachinePicker(props: { edgeCases?: boolean; busy?: boolean }) {
+  const [current, setCurrent] = createSignal<string | null>(null);
+  const gb = 1024 ** 3;
+  return (
+    <div style={{ display: "grid", "place-items": "end start", height: "100vh", padding: "32px" }}>
+      <ComposerRunOn
+        machines={[
+          {
+            id: "home",
+            name: "Home",
+            kind: "home",
+            online: true,
+            readiness: { claude: true, codex: false, github: true },
+            load: {
+              cpuPercent: 35,
+              memoryAvailableBytes: 5.6 * gb,
+              diskFreeBytes: 47.5 * gb,
+              runningThreads: 3,
+              maxThreads: 4,
+            },
+          },
+          {
+            id: "mac",
+            name: props.edgeCases ? "MacBook-Pro-with-a-very-long-computer-name" : "MacBook Pro de Usuario",
+            kind: "computer",
+            online: true,
+            readiness: { claude: !props.edgeCases, codex: true, github: !props.edgeCases },
+            load: {
+              cpuPercent: props.edgeCases ? null : 47,
+              memoryAvailableBytes: 2.8 * gb,
+              diskFreeBytes: 92.7 * gb,
+              runningThreads: 0,
+              maxThreads: 4,
+            },
+          },
+          ...(props.edgeCases ? [{ id: "offline", name: "Laptop", kind: "computer" as const, online: false }] : []),
+        ]}
+        current={current()}
+        busy={props.busy ?? false}
+        onRefresh={() => undefined}
+        onChange={setCurrent}
+      />
+    </div>
+  );
+}
+
+export const CompareMachines: Story = { args: { current: null }, render: () => <MachinePicker /> };
+export const PartialReports: Story = { args: { current: null }, render: () => <MachinePicker edgeCases /> };
+export const ActiveTurn: Story = { args: { current: null }, render: () => <MachinePicker busy /> };

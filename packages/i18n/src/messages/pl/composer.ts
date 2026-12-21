@@ -188,7 +188,7 @@ export const messages = {
   "composer.token.unavailableThread": "Niedostępny czat {name}",
   "composer.runOn.label": "Uruchom na",
   "composer.runOn.menuTitle": "Uruchom ten czat na",
-  "composer.runOn.home": "Ten serwer (główny)",
+  "composer.runOn.home": "Ten serwer",
   "composer.runOn.offline": "Offline",
   "composer.runOn.current": "Działa na: {machine}",
   "composer.runOn.note":
@@ -203,6 +203,14 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "Repozytorium git nie ma zdalnego repozytorium, więc jego praca zostaje na starym komputerze.",
   "composer.runOn.workFailed": "Nowy komputer nie mógł pobrać gałęzi {branch}. Pobierz ją ręcznie.",
+  "composer.runOn.allReady": "Narzędzia gotowe",
+  "composer.runOn.unavailable": "Niedostępne: {name}",
+  "composer.runOn.cpu": "{value} CPU",
+  "composer.runOn.memoryFree": "{value} RAM",
+  "composer.runOn.diskFree": "{value} dysku",
+  "composer.runOn.threads": "Czaty: {running}/{max}",
+  "composer.runOn.freeSpace": "RAM i dysk pokazują wolne miejsce.",
+  "composer.runOn.whatMoves": "Co się przenosi?",
   "composer.peer.add": "Dodaj serwer",
   "composer.peer.empty": "Brak połączonego serwera.",
   "composer.peer.online": "Połączono",

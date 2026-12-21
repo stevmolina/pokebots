@@ -189,7 +189,7 @@ export const messages = {
   "composer.token.unavailableThread": "Chat no disponible {name}",
   "composer.runOn.label": "Ejecutar en",
   "composer.runOn.menuTitle": "Ejecutar este chat en",
-  "composer.runOn.home": "Este servidor (principal)",
+  "composer.runOn.home": "Este servidor",
   "composer.runOn.offline": "Sin conexión",
   "composer.runOn.current": "Se ejecuta en {machine}",
   "composer.runOn.note":
@@ -205,6 +205,14 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "El repositorio git no tiene remoto, así que su trabajo se queda en el equipo anterior.",
   "composer.runOn.workFailed": "El equipo nuevo no pudo descargar la rama {branch}. Descárgala a mano.",
+  "composer.runOn.allReady": "Todo listo",
+  "composer.runOn.unavailable": "No disponible: {name}",
+  "composer.runOn.cpu": "{value} CPU",
+  "composer.runOn.memoryFree": "{value} RAM",
+  "composer.runOn.diskFree": "{value} disco",
+  "composer.runOn.threads": "{running}/{max} chats",
+  "composer.runOn.freeSpace": "Se muestra el espacio libre en RAM y disco.",
+  "composer.runOn.whatMoves": "¿Qué se mueve?",
   "composer.peer.add": "Añadir servidor",
   "composer.peer.empty": "Ningún servidor conectado.",
   "composer.peer.online": "Conectado",
