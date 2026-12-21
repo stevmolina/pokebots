@@ -301,9 +301,7 @@ function AgentRowBody({
   // An unread agent shows its name in semibold. The other look also has a count on the avatar.
   const unread = unreadCount > 0 || unreadThreads;
   const unreadBadge =
-    !calm && unread ? (
-      <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} />
-    ) : null;
+    !calm && unread ? <AgentUnreadBadge count={unreadCount} avatarSize={54} ringColor={background} /> : null;
   const avatar = (
     <AgentPinAvatar agentId={agent.id} location="row" size={avatarSize}>
       {bloub}
@@ -378,7 +376,10 @@ function AgentRowBody({
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: previewSize.rowTrailingGap }}>
                 <Typography
                   numberOfLines={1}
-                  style={[previewType.rowTitle, { flex: 1, color: calmColors.title, fontWeight: unread ? "600" : "400" }]}
+                  style={[
+                    previewType.rowTitle,
+                    { flex: 1, color: calmColors.title, fontWeight: unread ? "600" : "400" },
+                  ]}
                 >
                   {agent.name}
                 </Typography>

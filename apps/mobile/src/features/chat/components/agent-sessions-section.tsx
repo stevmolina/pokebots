@@ -41,15 +41,7 @@ function useChatsOf(agent: MobileAgent): AgentChat[] {
   return useAgentChats(agents, false);
 }
 
-export function AgentChatSwitcher({
-  agent,
-  activeId,
-  onOpen,
-  onNew,
-  onAll,
-  search,
-  pages,
-}: AgentChatSwitcherProps) {
+export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, search, pages }: AgentChatSwitcherProps) {
   const { t } = useText();
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
