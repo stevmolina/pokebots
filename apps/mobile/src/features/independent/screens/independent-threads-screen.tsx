@@ -4,8 +4,8 @@ import { useIsFocused } from "expo-router";
 import { Button, Input, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Alert, KeyboardAvoidingView, ScrollView, type ScrollViewInstance, View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { Alert, ScrollView, type ScrollViewInstance, View } from "react-native";
+import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import {
@@ -15,6 +15,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { composerBottomGap } from "@/shared/lib/composer-metrics";
 import { useText } from "@/shared/lib/text";
 
 interface Source {
@@ -97,7 +98,7 @@ function OwnerChat({
   const [title, setTitle] = useState("");
   const [draft, setDraft] = useState("");
   const [failures, setFailures] = useState(0);
-  const keyboardProgress = useSharedValue(0);
+  const { progress: keyboardProgress } = useReanimatedKeyboardAnimation();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const [foreground, muted, background, raised, action, actionForeground] = useThemeColor([
@@ -135,7 +136,14 @@ function OwnerChat({
   }
   if (thread)
     return (
-      <KeyboardAvoidingView behavior="padding" className="flex-1 bg-background">
+      <KeyboardAvoidingView
+        automaticOffset
+        behavior="padding"
+        className="bg-background"
+        enabled={focused}
+        keyboardVerticalOffset={composerBottomGap(0) - composerBottomGap(insets.bottom)}
+        style={{ flex: 1 }}
+      >
         <View className="flex-row items-center justify-between px-3">
           <Button
             variant="ghost"
@@ -155,6 +163,7 @@ function OwnerChat({
         <ScrollView
           ref={scroll}
           className="flex-1"
+          keyboardDismissMode="interactive"
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
         >
           {view.entries.map((row) => (
