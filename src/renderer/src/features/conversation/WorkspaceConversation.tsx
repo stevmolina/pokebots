@@ -37,7 +37,7 @@ import { turnsPort } from "../../turns-port";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import { agentThreadSettlement, conversationThreads } from "../agent-threads/conversation-threads";
+import { agentThreadSettlement, conversationThreads, createChatVisits } from "../agent-threads/conversation-threads";
 import { openIndependent } from "../agent-threads/IndependentAccess";
 import { createThreadActivity } from "../agent-threads/thread-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
@@ -65,7 +65,6 @@ import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
-import { createActiveThreadPreferences } from "../sidebar/sidebar-active-threads";
 import { sidebarPort } from "../sidebar/sidebar-port";
 import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
@@ -515,13 +514,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, settlementServer(serverId)),
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
   });
-  const preferences = createActiveThreadPreferences(settlementServer, threadSettlement);
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
-      preferences,
+      // Read when a list shows, after the visits below exist.
+      visits: { visits: (scope) => chatVisits.visits(scope) },
       serverId: activeServerId(),
       reconnecting:
         activeServer()?.kind === "remote" &&
@@ -561,6 +560,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         activeServerSupportsCapability(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
       ),
     });
+  });
+  /** The chat that the user has open keeps its place in the Chats tab and the switcher. */
+  const chatVisits = createChatVisits(() => {
+    const agent = activeAgent();
+    const header = threads()?.header;
+    return agent && header ? { serverId: activeServerId(), agentId: agent.id, header } : undefined;
   });
   const lineage = conversationLineage({
     agent: activeAgent,

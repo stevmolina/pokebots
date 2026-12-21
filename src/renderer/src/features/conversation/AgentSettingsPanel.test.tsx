@@ -18,7 +18,7 @@ function makeSession(id: string, title: string, minutesAgo: number): ThreadItem 
 }
 
 describe("AgentSessions", () => {
-  it("shows the open chats, starts a chat, and adds 25 settled chats at a time", async () => {
+  it("shows one flat list, starts a chat, closes a section by its label, and pages Settled on scroll", async () => {
     const onNew = vi.fn();
     const onRestore = vi.fn();
     render(() => (
@@ -37,15 +37,20 @@ describe("AgentSessions", () => {
     ));
 
     expect(screen.getByText("Minimalist UI mockups")).toBeTruthy();
-    expect(screen.queryByText("Settled chat 0")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Done\s*1$/u, expanded: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Recent\s*1$/u, expanded: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
     expect(onNew).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /^More chats\s*31$/u, expanded: false }));
-    expect(await screen.findByText("Settled chat 24")).toBeTruthy();
-    expect(screen.queryByText("Settled chat 25")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show 5 more" }));
+    // Settled is open at the start. The end of its first page is in view, so the next page loads.
+    expect(screen.getByText("Settled chat 24")).toBeTruthy();
     expect(await screen.findByText("Settled chat 29")).toBeTruthy();
+
+    const settled = screen.getByRole("button", { name: /^Settled\s*30$/u, expanded: true });
+    fireEvent.click(settled);
+    await waitFor(() => expect(screen.queryByText("Settled chat 0")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /^Settled\s*30$/u, expanded: false }));
+    expect(await screen.findByText("Settled chat 0")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Bring back: Settled chat 3" }));
     expect(onRestore).toHaveBeenCalledWith("a3");

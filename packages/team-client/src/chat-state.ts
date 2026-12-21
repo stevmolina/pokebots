@@ -6,6 +6,7 @@ import {
   type AgentTask,
   type AgentTaskActivity,
   isAgentTaskActivity,
+  THREAD_SETTLE_IDLE_MS,
   type ThreadSettledBy,
 } from "@pokebots/contracts/ipc";
 
@@ -160,4 +161,142 @@ export function settledSection<T extends ChatSectionItem>(chats: readonly T[], p
 /** Chats with the same time keep the order of their keys, so a section does not move when nothing changed. */
 function newestFirst(left: ChatSectionItem, right: ChatSectionItem): number {
   return right.changedAt - left.changedAt || left.key.localeCompare(right.key);
+}
+
+/**
+ * The visit of one chat by the member on this device. A list keeps the visits in memory, so a chat does
+ * not move while the member reads it. The times are from the clock of this device.
+ */
+export interface ChatVisit {
+  /** The state of the chat when the member opened it. */
+  openedState: ChatState;
+  /** When the member left the chat, in milliseconds. Undefined while the chat is open. */
+  leftAt?: number | undefined;
+}
+
+/** The visits of this device, by the `key` of each chat. */
+export type ChatVisits = ReadonlyMap<string, ChatVisit>;
+
+/**
+ * The visits after the member opened a chat, or left all chats (`open` undefined). The chat that was
+ * open gets its leave time. Call it when the open chat changes and when the state of the open chat
+ * changes. It returns the same map when nothing changed.
+ */
+export function chatVisitsAfter(
+  visits: ChatVisits,
+  open: { key: string; state: ChatState } | undefined,
+  now: number,
+): ChatVisits {
+  let next: Map<string, ChatVisit> | undefined;
+  const change = (key: string, visit: ChatVisit) => {
+    next ??= new Map(visits);
+    next.set(key, visit);
+  };
+  for (const [key, visit] of visits) {
+    if (visit.leftAt === undefined && key !== open?.key) change(key, { ...visit, leftAt: now });
+  }
+  if (open) {
+    const visit = visits.get(open.key);
+    if (!visit || visit.leftAt !== undefined) change(open.key, { openedState: open.state });
+    // A settled chat that the member opened and that then got new work, or that the member brought
+    // back, is not a visit of a settled chat anymore.
+    else if (visit.openedState === "settled" && open.state !== "settled") change(open.key, { openedState: open.state });
+  }
+  return next ?? visits;
+}
+
+/**
+ * The chat as a list shows it, with the visit of this device.
+ * - The member's own settle and an archive always count.
+ * - A chat that the member opened from Settled stays as it is.
+ * - While the chat is open, a settle of the host does not count: an open chat never settles.
+ * - After the member left, a settle of the host counts when the idle time is over. The idle time starts
+ *   when the member left or at the last change, the later of the two.
+ * - After the member left, the chat sorts by the leave time, so it is the first of its group.
+ */
+export function visitedChat<T extends ChatSectionItem>(chat: T, visit: ChatVisit | undefined, now: number): T {
+  if (!visit || visit.openedState === "settled") return chat;
+  const leftAt = visit.leftAt;
+  const changedAt = leftAt === undefined ? chat.changedAt : Math.max(chat.changedAt, leftAt);
+  const held = leftAt === undefined || now < changedAt + THREAD_SETTLE_IDLE_MS;
+  const settled = chat.settled === "host" && held ? undefined : chat.settled;
+  if (changedAt === chat.changedAt && settled === chat.settled) return chat;
+  return { ...chat, changedAt, settled };
+}
+
+/**
+ * The state that gives the group of a chat in a list that has a Done group. It is the state of the
+ * visited chat, with one difference: a Done chat that the member has open stays in Done after the read.
+ * Use `chatState(visitedChat(...))` for the marks of the row, so the unread mark goes away.
+ */
+export function chatPlaceState(chat: ChatSectionItem, visit: ChatVisit | undefined, now: number): ChatState {
+  const state = chatState(visitedChat(chat, visit, now));
+  const open = visit !== undefined && visit.leftAt === undefined;
+  return open && visit.openedState === "doneUnread" && state === "quiet" ? "doneUnread" : state;
+}
+
+/** A chat in a section of `chatListSections`, with the state for the marks of its row. */
+export interface ChatListRow<T> {
+  chat: T;
+  /** `doneUnread` shows the unread mark. A Done chat that the member has open is `quiet` in the Done section. */
+  state: ChatState;
+}
+
+/**
+ * The sections of the chat list of one bot. It is one flat list: no section is in another section. Each
+ * client shows a section with its label from `chatListText` and hides a section that has no chat.
+ */
+export interface ChatListSections<T> {
+  /** The chats that need the member, then the chats that work. */
+  working: ChatListRow<T>[];
+  /** The chats with output that the member did not read, and the Done chat that the member has open. */
+  done: ChatListRow<T>[];
+  /** The other chats that are not settled. A chat that the member left is first. */
+  recent: ChatListRow<T>[];
+  /** All settled chats. A client shows them `SETTLED_PAGE_SIZE` at a time. */
+  settled: ChatListRow<T>[];
+}
+
+/** The sections of a chat list, in the order that every client shows them. */
+export const CHAT_LIST_SECTIONS = ["working", "done", "recent", "settled"] as const satisfies ReadonlyArray<
+  keyof ChatListSections<unknown>
+>;
+
+/**
+ * Puts the chats of one bot in the sections of its list, for every client. In each section the newest
+ * change is first. Give a new chat with no message a `changedAt` of `Number.MAX_SAFE_INTEGER` to make it
+ * the first chat of Recent.
+ */
+export function chatListSections<T extends ChatSectionItem>(
+  chats: readonly T[],
+  now: number,
+  visits?: ChatVisits,
+): ChatListSections<T> {
+  type Placed = ChatListRow<T> & { changedAt: number };
+  const needs: Placed[] = [];
+  const working: Placed[] = [];
+  const done: Placed[] = [];
+  const recent: Placed[] = [];
+  const settled: Placed[] = [];
+  for (const chat of chats) {
+    const visit = visits?.get(chat.key);
+    const visited: ChatSectionItem = visitedChat(chat, visit, now);
+    const placed = { chat, state: chatState(visited), changedAt: visited.changedAt };
+    const place = chatPlaceState(chat, visit, now);
+    if (place === "needsYou") needs.push(placed);
+    else if (place === "working") working.push(placed);
+    else if (place === "doneUnread") done.push(placed);
+    else if (place === "settled") settled.push(placed);
+    else recent.push(placed);
+  }
+  // The same order as `newestFirst`, with the time of the visited chat.
+  const byNewest = (left: Placed, right: Placed) =>
+    right.changedAt - left.changedAt || left.chat.key.localeCompare(right.chat.key);
+  const rows = (list: Placed[]): ChatListRow<T>[] => list.sort(byNewest).map(({ chat, state }) => ({ chat, state }));
+  return {
+    working: [...rows(needs), ...rows(working)],
+    done: rows(done),
+    recent: rows(recent),
+    settled: rows(settled),
+  };
 }

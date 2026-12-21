@@ -301,6 +301,7 @@ import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import {
   agentThreadSettlement,
   conversationThreads,
+  createChatVisits,
   type MainChatActivity,
 } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
@@ -3396,7 +3397,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
-      preferences: shelfPreferences,
+      // Read when a list shows, after the visits below exist.
+      visits: { visits: (scope) => chatVisits.visits(scope) },
       reconnecting:
         workspace.state.workspaceLoaded && isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue),
       serverId: workspace.state.host?.hostId,
@@ -3433,6 +3435,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         workspace.state.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
       ),
     });
+  });
+  /** The chat that the user has open keeps its place in the Chats tab and the switcher. */
+  const chatVisits = createChatVisits(() => {
+    const agent = workspace.selected();
+    const header = threads()?.header;
+    return agent && header ? { serverId: workspace.state.host?.hostId, agentId: agent.id, header } : undefined;
   });
   /** The workers of the open chat, and the chat that started it. */
   const lineage = createMemo(() => {

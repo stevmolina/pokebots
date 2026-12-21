@@ -1,4 +1,12 @@
-import { type ChatSectionItem, chatListText, chatState, SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
+import {
+  type ChatSectionItem,
+  type ChatVisits,
+  chatListText,
+  chatPlaceState,
+  chatState,
+  chatVisitsAfter,
+  SETTLED_PAGE_SIZE,
+} from "@pokebots/team-client/chat-state";
 import { Button, buttonVariants, Check, ChevronRight, ContextMenu, RotateCcw, Square, toast } from "@pokebots/ui";
 import { createEffect, createMemo, createStore, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -227,7 +235,8 @@ function SidebarChatSectionRow(cardProps: {
   const attention = () =>
     cardProps.group === "needsYou" ? chatAttentionLabel(row().phase, row().activity.waitReason, t) : undefined;
   const stop = () => (working() && !row().activity.reconnecting ? cardProps.onStop : undefined);
-  const unread = () => cardProps.group === "doneUnread";
+  // A Done chat that the member has open stays in Done without the unread mark.
+  const unread = () => cardProps.group === "doneUnread" && chatState(row()) === "doneUnread";
   const hasAction = () => Boolean(stop() || cardProps.onSettle || cardProps.onRestore);
   const label = () =>
     [
@@ -424,7 +433,18 @@ export function useSidebarChatSections(input: {
     snoozed: 1,
     settled: 1,
   });
-  const groups = createMemo(() => groupSidebarChats(rows(), clock()));
+  // The visits of this device, by the row key (server, agent and thread). The open chat keeps its group
+  // while it is open, and is the first chat of its group after the member leaves it.
+  const visits = createMemo<ChatVisits>((previous = new Map()) => {
+    const now = Date.now();
+    const open = rows().find((row) => row.current);
+    return chatVisitsAfter(
+      previous,
+      open && { key: open.key, state: chatPlaceState(sidebarChatItem(open), previous.get(open.key), now) },
+      now,
+    );
+  });
+  const groups = createMemo(() => groupSidebarChats(rows(), clock(), visits()));
   // ⌘⇧S settles the open chat, and ⌘Z undoes the last settle.
   onSettled(() => {
     const register = props.onShortcut;

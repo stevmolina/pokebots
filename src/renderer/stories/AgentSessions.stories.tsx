@@ -16,7 +16,7 @@ import { STORY_AGENT } from "./fixtures";
 import "./agent-threads-story.css";
 
 const IDLE: ThreadStatus = { kind: "idle" };
-/** The row times follow the clock, so the groups hold whenever the story runs. */
+/** The row times follow the clock, so the sections hold whenever the story runs. */
 const NOW = Date.now();
 
 function item(
@@ -176,15 +176,15 @@ export const SideSessionMain: Story = { render: () => <SessionsStory /> };
 /** The agent's own chat is open: the switcher names it. */
 export const MainChatMain: Story = { render: () => <SessionsStory active={MAIN_THREAD_ID} /> };
 
-/** A host that does not keep the settle state: the Settled group holds the archived chats. */
+/** A host that does not keep the settle state: the Settled section holds the archived chats. */
 export const WithArchived: Story = { render: () => <SessionsStory archived={ARCHIVED} /> };
 
-/** More settled chats than one page: "Show 25 more" adds the next page. */
+/** More settled chats than one page: the next page loads when the list scrolls to the end of Settled. */
 export const ManySettled: Story = { render: () => <SessionsStory archived={MANY} settled={[]} archivedSettled /> };
 
 /**
  * A host that keeps the settle state for the user and reads archived chats as settled
- * (`thread-settlement-archived-v1`). Settle and Bring back in a row move a chat between the groups. A chat
+ * (`thread-settlement-archived-v1`). Settle and Bring back in a row move a chat between the sections. A chat
  * that waits or works stays open, also when the user settled it.
  */
 export const WithSettled: Story = {

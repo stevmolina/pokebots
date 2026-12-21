@@ -1,4 +1,4 @@
-import type { ChatActivity, ChatPhase, ChatSettledBy } from "@pokebots/team-client/chat-state";
+import type { ChatActivity, ChatPhase, ChatSettledBy, ChatVisits } from "@pokebots/team-client/chat-state";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 
 /** What the agent does in a thread, as a sidebar row shows it for the agent. */
@@ -73,13 +73,6 @@ export function threadBusy(status: ThreadStatus): boolean {
  * actions then do not show.
  */
 export interface ThreadHeaderProps {
-  /** Snoozes that the host or this device keeps for this agent. */
-  snoozes?:
-    | {
-        until: (id: string) => number | undefined;
-        wake: (id: string) => void;
-      }
-    | undefined;
   activityKey?: ((id: string) => string) | undefined;
   /**
    * Every session that is not archived: the main session first, then the agent's own chat and the side
@@ -114,6 +107,11 @@ export interface ThreadHeaderProps {
    * Missing on a host that does not keep it: Settle then archives the thread.
    */
   settlement?: ThreadSettlementActions | undefined;
+  /**
+   * The visits of this device to the chats of this agent, by session id. A chat that the user has open
+   * keeps its place in the lists. Missing: each chat shows in the section of its state.
+   */
+  visits?: ChatVisits | undefined;
   /** The header actions of the phone "More" menu, listed after the sessions. */
   phoneActions?: ThreadPhoneActions | undefined;
 }

@@ -13,13 +13,13 @@ import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@pokebots/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@pokebots/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { asksForUser, type SessionChat, sessionChats } from "./session-chats";
 import { ChatStateMark } from "./ThreadStatusMark";
 import { ThreadTitle } from "./ThreadTitle";
 import type { ThreadHeaderProps } from "./thread-types";
 
-/** The rows of the switcher. The chats that are not settled come first; "All chats" shows the rest. */
+/** The rows of the switcher. "All chats" opens the Chats tab, which shows the rest. */
 const SWITCHER_ROWS = 12;
 
 export interface ThreadSwitcherProps extends ThreadHeaderProps {
@@ -94,23 +94,29 @@ function HeaderMenu(props: { sheet?: boolean | undefined; trigger: JSX.Element; 
 }
 
 /**
- * The chat switcher of the header: the title of the open chat, which opens the chats of the bot. The chats
- * that are not settled come first, then the last settled ones, up to `SWITCHER_ROWS`. New chat and All
+ * The chat switcher of the header: the title of the open chat, which opens the chats of the bot. The rows
+ * have the order of the Chats tab (Working, Done, Recent, Settled), up to `SWITCHER_ROWS`. New chat and All
  * chats follow.
  */
 export function ThreadSwitcher(props: ThreadSwitcherProps) {
   const { t } = useText();
-  const chats = createMemo(() => sessionChats(props));
+  // The clock ends the time that a chat stays out of Settled after the user leaves it.
+  const [now, setNow] = createSignal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
+  const chats = createMemo(() => {
+    const { working, done, recent, settled } = sessionChats(props, now());
+    return [...working, ...done, ...recent, ...settled];
+  });
   const current = () => props.sessions.find((session) => session.id === props.activeId)?.title ?? "";
   const listed = createMemo(() => {
-    const { open, settled } = chats();
-    const shown = [...open, ...settled].slice(0, SWITCHER_ROWS);
+    const shown = chats().slice(0, SWITCHER_ROWS);
     // The open chat always shows, also when it is settled or old.
-    const active = [...open, ...settled].find((chat) => chat.key === props.activeId);
+    const active = chats().find((chat) => chat.key === props.activeId);
     return active && !shown.includes(active) ? [...shown, active] : shown;
   });
   /** A chat other than the open one asks for the user: the trigger shows the dot of the list. */
-  const othersAsk = () => chats().open.some((chat) => chat.key !== props.activeId && asksForUser(chat.state));
+  const othersAsk = () => chats().some((chat) => chat.key !== props.activeId && asksForUser(chat.state));
   return (
     <HeaderMenu
       sheet={props.sheet}
