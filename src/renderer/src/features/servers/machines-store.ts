@@ -2,6 +2,7 @@ import type {
   ClientAgentSummary,
   ConversationReadState,
   ServerSummary,
+  SidebarLayoutAction,
   SidebarLayoutSnapshot,
 } from "@pokebots/contracts/ipc";
 import type { Machine, MachineAgents, MachineState } from "@pokebots/ui/features/servers/MachinesPage";
@@ -418,8 +419,19 @@ export function createMachinesStore(options: {
     });
   }
 
+  async function mutateSidebarLayout(serverId: string, action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot> {
+    const layout = await serversPort().agent.mutateSidebarLayout(action, serverId);
+    eventLayouts.set(serverId, layout);
+    setEntries((draft) => {
+      const entry = draft[serverId];
+      if (entry?.status === "ready") entry.layout = layout;
+    });
+    return layout;
+  }
+
   return {
     machines,
+    mutateSidebarLayout,
     rememberRead,
     rememberReads,
     rememberWorkspace,

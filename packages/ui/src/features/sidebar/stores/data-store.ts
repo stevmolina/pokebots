@@ -518,6 +518,10 @@ export function createSidebarDataStore(deps: {
     if (!customSectionById().has(sectionId)) return parentId === null;
     if (parentId === null) return true;
     if (!customSectionById().has(parentId) || sectionIsInside(parentId, sectionId)) return false;
+    if (props.allMachines) {
+      const sourceServer = props.allMachines.sectionServers.get(sectionId);
+      if (!sourceServer || sourceServer !== props.allMachines.sectionServers.get(parentId)) return false;
+    }
     return sectionDepth(parentId) + 1 + sidebarFolderHeight(folderParents(), sectionId) < SIDEBAR_FOLDER_LEVELS;
   }
 
@@ -557,8 +561,11 @@ export function createSidebarDataStore(deps: {
     return visibleSectionIds().indexOf(sectionId);
   }
 
-  function sectionAcceptsChat(sectionId: string): boolean {
-    return sectionId === SIDEBAR_UNASSIGNED_SECTION_ID || customSectionById().has(sectionId);
+  function sectionAcceptsChat(sectionId: string, chatId?: string): boolean {
+    if (sectionId !== SIDEBAR_UNASSIGNED_SECTION_ID && !customSectionById().has(sectionId)) return false;
+    if (!props.allMachines || chatId === undefined || sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return true;
+    const chatServer = props.allMachines.agentServers.get(chatId)?.serverId;
+    return chatServer !== undefined && chatServer === props.allMachines.sectionServers.get(sectionId);
   }
 
   /**

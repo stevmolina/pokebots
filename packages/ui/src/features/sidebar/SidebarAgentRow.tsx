@@ -28,10 +28,10 @@ import { useSidebarScope } from "./sidebar-scope";
  */
 export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boolean; userHidden?: boolean }) {
   const {
+    chatDraggable,
     dragOffset,
     draggedChatId,
     endChatDragging,
-    chatsDraggable,
     props,
     sidebarClickIsSuppressed,
     startChatDragging,
@@ -58,7 +58,8 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   // mood inside an effect, where a memo cannot be created.
   const mood = () => (paused() ? "asleep" : (props.agentMoods[rowProps.agent.id] ?? "idle"));
   const hiddenLabel = () => (hiddenByUser() ? `${t("sidebar.hidden.title")}. ` : "");
-  const draggable = () => chatsDraggable() && !props.compact && !rowProps.waiting && !rowProps.userHidden;
+  const draggable = () =>
+    chatDraggable(rowProps.agent.id) && !props.compact && !rowProps.waiting && !rowProps.userHidden;
   const wait = () => {
     const current = state();
     return rowProps.waiting && current?.kind === "waiting" ? current : undefined;

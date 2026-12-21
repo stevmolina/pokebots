@@ -384,6 +384,7 @@ const AllMachines = createSimpleContext({
       toggleSection,
       retry,
       markAllRead: store.markAllRead,
+      mutateSidebarLayout: store.mutateSidebarLayout,
       hasUnread: store.hasUnread,
       pendingCreateServerId,
       setPendingCreateServerId,

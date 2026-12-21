@@ -61,9 +61,11 @@ export interface SidebarDragEngineDeps {
   chatKind: (chatId: string) => "agent" | "channel" | null;
   props: SidebarProps;
   scrollFades: ReturnType<typeof createScrollFades>;
-  sectionAcceptsChat: (sectionId: string) => boolean;
+  sectionAcceptsChat: (sectionId: string, chatId?: string) => boolean;
+  /** The server that owns a section in All machines, or null outside All machines. */
+  sectionServerId: (sectionId: string) => string | null;
   /** The folder rules for a dragged folder. Null when the host keeps sections flat. */
-  folders: () => SidebarDragFolders | null;
+  folders: (sectionId: string) => SidebarDragFolders | null;
   /** Whether a section is closed, so a drag that rests on it can open it. */
   sectionIsCollapsed: (sectionId: string) => boolean;
   /** Opens or closes a section, as a click on its header does. */
@@ -223,7 +225,8 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     sectionDragStartScrollTop = startScrollTop;
     chatDragStartScrollTop = startScrollTop;
     if (!list) return;
-    const measurement = measureSidebarDragSlots(list, assignedSectionId);
+    const scroller = getScrollContainer() ?? list;
+    const measurement = measureSidebarDragSlots(list, assignedSectionId, scroller);
     sectionDragSlots = measurement.sections;
     chatDragSlots = measurement.chats;
     personDragSlots = measurement.people;
@@ -234,6 +237,13 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     if (deps.dockFolders() && dragSession?.source.kind === "section") {
       sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
       sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
+    }
+    // In All machines, a folder only reorders or nests within the server that owns it.
+    if (deps.props.allMachines && dragSession?.source.kind === "section") {
+      const sourceServer = deps.sectionServerId(dragSession.source.id);
+      for (const sectionId of [...sectionDragSlots.keys()]) {
+        if (!sourceServer || deps.sectionServerId(sectionId) !== sourceServer) sectionDragSlots.delete(sectionId);
+      }
     }
   }
 
@@ -314,6 +324,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
    */
   function sidebarDragWorld(session: SidebarDragSession): SidebarDragWorld {
     const scrollTop = getScrollContainer()?.scrollTop ?? 0;
+    const draggedChat = session.source.kind === "chat" ? session.source.id : undefined;
     return {
       chatScrollDelta: scrollTop - chatDragStartScrollTop,
       chatSlots: chatDragSlots,
@@ -322,11 +333,11 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       geometry: dragGeometry,
       personSlots: personDragSlots,
       pinnedSlots: pinnedDragSlots,
-      sectionAcceptsChat,
+      sectionAcceptsChat: (sectionId) => sectionAcceptsChat(sectionId, draggedChat),
       sectionScrollDelta: scrollTop - sectionDragStartScrollTop,
       sectionSlots: sectionDragSlots,
       sourceSectionId: session.source.kind === "chat" ? assignedSectionId(session.source.id) : null,
-      folders: deps.folders(),
+      folders: session.source.kind === "section" ? deps.folders(session.source.id) : null,
       session,
       sessionScrollDelta: scrollTop - session.startScrollTop,
     };
@@ -399,9 +410,13 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       case "section-order": {
         // Folders in folders draw a drop line and move no rows: the folder's new place can be far
         // from the one it leaves, in another folder.
-        if (source.kind !== "section" || deps.folders()) return {};
+        if (source.kind !== "section" || deps.folders(source.id)) return {};
+        const sourceServer = deps.props.allMachines ? deps.sectionServerId(source.id) : null;
+        const ids = sourceServer
+          ? visibleSectionIds().filter((sectionId) => deps.sectionServerId(sectionId) === sourceServer)
+          : visibleSectionIds();
         return reorderOffsets(
-          visibleSectionIds(),
+          ids,
           source.id,
           { id: target.target.sectionId, placement: target.target.placement },
           (sectionId) => sectionDragSlots.get(sectionId),
@@ -482,6 +497,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       !dragState.emptyPinnedDropVisible() &&
       chatPinnedItems().length === 0 &&
       dragSession.source.kind === "chat" &&
+      canPinDraggedItem() &&
       chatKind(dragSession.source.id) !== null
     ) {
       const activeSession = dragSession;

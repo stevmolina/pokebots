@@ -11,6 +11,7 @@ export interface ServersPort {
     | "getStatus"
     | "getRuntimeSnapshot"
     | "getSidebarLayout"
+    | "mutateSidebarLayout"
     | "listAgents"
     | "listConversationReads"
     | "markConversationRead"

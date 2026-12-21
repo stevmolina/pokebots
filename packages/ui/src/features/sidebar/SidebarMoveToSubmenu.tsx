@@ -16,22 +16,30 @@ import { useSidebarScope } from "./sidebar-scope";
 export function SidebarMoveToSubmenu(menuProps: { chatId: string }) {
   const {
     assignChatSection,
+    chatMutable,
+    chatServerId,
     customSectionById,
-    layoutMutable,
     props,
     sectionLabel,
+    sectionServerId,
     startCreateSection,
     visibleSectionIds,
   } = useSidebarScope();
-  /** The folders in list order, so a folder in a folder follows its parent. */
-  const folderIds = () => visibleSectionIds().filter((sectionId) => customSectionById().has(sectionId));
+  /** The folders in list order, so a folder in a folder follows its parent. In All machines, only the chat's server. */
+  const folderIds = () =>
+    visibleSectionIds().filter((sectionId) => {
+      if (!customSectionById().has(sectionId)) return false;
+      if (!props.allMachines) return true;
+      const serverId = chatServerId(menuProps.chatId);
+      return serverId !== null && sectionServerId(sectionId) === serverId;
+    });
   const { t } = useText();
   const currentSectionId = () =>
     customSectionById().has(props.layout.agentAssignments[menuProps.chatId] ?? "")
       ? props.layout.agentAssignments[menuProps.chatId]
       : null;
   return (
-    <Show when={layoutMutable()}>
+    <Show when={chatMutable(menuProps.chatId)}>
       <ContextMenu.Sub>
         <ContextMenu.SubTrigger>
           <FolderInput class="agent-context-icon size-4" aria-hidden="true" />
