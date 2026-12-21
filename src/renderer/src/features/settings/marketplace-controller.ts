@@ -1214,10 +1214,17 @@ export function createMarketplaceController(
     const saved = savedKeyFlow(here, row);
     const [first, ...rest] = saved ? [saved, ...here.filter((flow) => flow !== saved)] : here;
     if (!first) return Promise.resolve(config);
+    return showConnectStep({ name: app.name, iconUrl: app.iconUrl, config }, [first, ...rest]);
+  }
+
+  function showConnectStep(
+    subject: McpConnectSubject,
+    flows: PendingConnect["flows"],
+  ): Promise<McpServerConfig | null> {
     return new Promise((resolve) => {
       setConnecting({
-        subject: { name: app.name, iconUrl: app.iconUrl, config },
-        flows: [first, ...rest],
+        subject,
+        flows,
         settle: (answer) => {
           // Each way out of the step that adds nothing also ends the sign-in that the step waits for.
           if (answer === null) cancelSignIn();
@@ -1226,6 +1233,22 @@ export function createMarketplaceController(
         },
       });
     });
+  }
+
+  /** A chat card signs in to the saved row without installing or changing it. */
+  async function signInSavedMcp(id: string) {
+    const serverId = props.pluginServerId;
+    const config = servers().find((row) => row.id === id && row.transport === "http");
+    if (!serverId || !config) {
+      actionToast.error(t("error.backend.mcpServerGone"));
+      return;
+    }
+    const connected = await showConnectStep({ name: config.name, iconUrl: null, config }, [
+      { kind: "link", id: "sign-in", label: t("mcp.panel.signIn") },
+    ]);
+    if (!connected || !alive) return;
+    const states = await listSignIns(serverId);
+    if (alive && props.pluginServerId === serverId) props.onMcpSignIns?.(serverId, states);
   }
 
   /** Test connects with the dialog-built config; nothing is saved by asking. */
@@ -2124,6 +2147,7 @@ export function createMarketplaceController(
     model,
     readListing,
     appStatesRead,
+    mcpServersRead: (serverId: string) => serversReadFor() === serverId,
     connecting,
     uninstalling,
     skillConfirm,
@@ -2134,6 +2158,7 @@ export function createMarketplaceController(
     uninstallBusy: (plugin: MarketplacePluginDetail) => Boolean(busy[`app:${plugin.slug}`]),
     cancelUninstall: () => setUninstalling(null),
     testPluginApp,
+    signInSavedMcp,
     signInPluginApp,
     signInRelayed: relayed,
     /** The host tab of a sign-in whose page only the joined server can reach, while it waits. */

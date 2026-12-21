@@ -1,0 +1,1 @@
+Desktop chats and channels now show a dialog when you select **Sign in** on an MCP server card. You can open the sign-in page again on a joined server, copy the link on this computer, or cancel and retry.

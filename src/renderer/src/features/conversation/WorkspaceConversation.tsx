@@ -61,7 +61,6 @@ import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { serversPort } from "../servers/servers-port";
-import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
@@ -79,7 +78,6 @@ import { useConversationController } from "./conversation-controller-context";
 import { messagePromptRequestKey, promptRequestKey } from "./conversation-keys";
 import { conversationLineage } from "./conversation-lineage";
 import type { ConversationThreads } from "./conversation-types";
-import { startChatMcpSignIn } from "./mcp-chat-sign-in";
 import {
   createAgentMessageDeleteAccess,
   desktopAgentMessageDeleteAccess,
@@ -113,7 +111,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     appSettingsOpen,
     skillsMarketplaceOpen,
     setSkillsMarketplaceOpen,
-    setPendingMcpSignIn,
     mcpSignIns,
     refreshMcpSignIns,
     setPendingPluginSlug,
@@ -675,23 +672,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
           });
           return shown ? () => openAppSettingRow(target.tab, target.row) : undefined;
         }}
-        // Sign in starts the row's sign-in directly, as the Marketplace button does: on this computer, or
-        // through a host that relays its sign-in page. A failed sign-in opens the row's Marketplace page.
         onOpenMcpSignIn={(() => {
           const server = activeServer();
           if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
-          return (mcpServerId: string) => {
-            void startChatMcpSignIn({
-              calls: desktopMarketplaceCalls().mcp,
-              serverId: server.id,
-              mcpServerId,
-              refresh: () => refreshMcpSignIns(server.id),
-              fallback: () => {
-                setPendingMcpSignIn(mcpServerId);
-                setSkillsMarketplaceOpen(true);
-              },
-            });
-          };
+          return (mcpServerId: string) => setPendingAppConnect({ serverId: server.id, mcpServerId });
         })()}
         // The cloud computer card asks main for the live view link at the press and opens it with the
         // shell. Main asks this computer's service or the joined host, which decides who may open it.

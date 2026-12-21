@@ -5434,7 +5434,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
                 <MarketplaceAppConnectOverlay
-                  appId={connectingApp()}
+                  target={connectingApp()}
+                  browserRuntime={workspace.runtime.browser}
                   server={server()}
                   agents={workspace.shownAgents()}
                   activeAgentId={workspace.state.selectedId ?? ""}
