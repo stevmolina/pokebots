@@ -62,8 +62,7 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景を保存できませんでした。",
   "settings.chatBackdrop.removeFailed": "背景を削除できませんでした。",
   "settings.chatColor.title": "チャットの色",
-  "settings.chatColor.description":
-    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。",
+  "settings.chatColor.description": "アカウントに保存されるあなたの色です。サーバーの他のメンバーにも表示されます。",
   "settings.chatColor.yours": "自分のチャットの色",
   "settings.chatColor.agentLabel": "{name}のチャットの色",
   "settings.chatColor.none": "なし",
@@ -515,7 +514,6 @@ export const messages = {
   "settings.profile.insights.cost": "推定コスト",
   "settings.profile.teammates.title": "最も活発なチームメイト",
   "settings.profile.models.title": "モデルの使用量",
-  "settings.profile.account.title": "アカウント",
   "settings.profile.email.title": "メールアドレス",
   "settings.profile.email.description": "Pokebots へのサインインに使います。",
   "settings.profile.sessions.title": "アカウントのセッション",

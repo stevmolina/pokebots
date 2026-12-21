@@ -310,17 +310,42 @@
   padding: var(--openbot-space-4);
 }
 
-.activity-panel-body > div {
+/* One item: the meta line at the start, one short muted time at the end, and the text below. */
+.activity-panel-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--openbot-space-3);
   overflow-wrap: anywhere;
 }
 
-.activity-panel-body > div > time {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+/* In the panel the meta line starts at the left edge, not at the center as in the chat. */
+.activity-panel-item > .chat-action-marker {
+  width: auto;
+  min-height: 0;
+  justify-content: flex-start;
+  margin: 0;
+  text-align: start;
 }
 
-.activity-panel-body > div > p {
-  margin-block: var(--openbot-space-1);
+.activity-panel-item .chat-action-marker-summary {
+  align-items: flex-start;
+}
+
+/* The time shows once, at the end of the line. */
+.activity-panel-item .chat-action-marker-time {
+  display: none;
+}
+
+.activity-panel-time {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  white-space: nowrap;
+}
+
+.activity-panel-item > p {
+  grid-column: 1 / -1;
+  margin-block: var(--openbot-space-1) 0;
 }
 
 .activity-panel-empty {

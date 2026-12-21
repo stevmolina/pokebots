@@ -301,19 +301,15 @@ export function SettingsModal(props: SettingsModalProps) {
         sidebar={
           <Tabs.List class="settings-modal-nav" aria-label={i18n.t("settings.sections.label")}>
             <For each={visibleSections()} keyed={(entry) => entry.section.value}>
-              {(entry) => {
-                const NavIcon = entry().section.icon;
-                return (
-                  <Tabs.Trigger
-                    class="settings-modal-nav-item"
-                    value={entry().section.value}
-                    aria-current={activeSection().value === entry().section.value ? "page" : undefined}
-                  >
-                    <NavIcon aria-hidden="true" />
-                    <span>{i18n.t(entry().section.titleKey)}</span>
-                  </Tabs.Trigger>
-                );
-              }}
+              {(entry) => (
+                <Tabs.Trigger
+                  class="settings-modal-nav-item"
+                  value={entry().section.value}
+                  aria-current={activeSection().value === entry().section.value ? "page" : undefined}
+                >
+                  <span>{i18n.t(entry().section.titleKey)}</span>
+                </Tabs.Trigger>
+              )}
             </For>
           </Tabs.List>
         }
