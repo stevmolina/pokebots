@@ -112,15 +112,11 @@
 
 /* The modal. It portals out of the workspace, so the rules match the content element itself. */
 .hosted-upsell-modal {
-  width: min(420px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   display: grid;
   gap: var(--openbot-space-2);
   padding: var(--openbot-space-6);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-modal);
   outline: 0;
-  color: var(--openbot-text-primary);
-  background: var(--openbot-bg-sidebar);
 }
 
 .hosted-upsell-modal .hosted-upsell-modal-title {

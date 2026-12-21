@@ -1,5 +1,5 @@
-/* The Independent servers sheet: a small dialog, a centered bold title, plain rows and filled
- * fields. No borders and no cards. An open chat makes the sheet wide and tall. It opens above the
+/* The Independent servers sheet: the one dialog shell at the small width, a centered bold title, plain
+ * rows and the shared filled fields. No borders and no cards. An open chat makes the sheet wide and tall. It opens above the
  * workspace gates, so it takes the top dialog step. */
 .ui-dialog-overlay.independent-overlay {
   z-index: calc(var(--openbot-layer-dialog-host) + 2);
@@ -8,7 +8,7 @@
 .ui-dialog-content.independent-sheet {
   position: relative;
   display: flex;
-  width: min(440px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 2 * var(--openbot-space-6));
   box-sizing: border-box;
   min-width: 0;
@@ -17,10 +17,6 @@
   padding: var(--openbot-space-6);
   overflow: auto;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-surface);
-  box-shadow: var(--openbot-shadow-overlay);
-  color: var(--openbot-text-primary);
 }
 
 .ui-dialog-content.independent-sheet:has(.independent-chat) {
@@ -28,20 +24,12 @@
   height: calc(100dvh - 2 * var(--openbot-space-6));
 }
 
-.independent-close {
-  position: absolute;
-  top: var(--openbot-space-3);
-  inset-inline-end: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-pill);
-  color: var(--openbot-text-muted);
-}
-
 .independent-title {
   margin: 0;
   padding-inline: var(--openbot-space-8);
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-bold);
-  line-height: var(--openbot-leading-2xl);
+  font-size: var(--openbot-text-xl);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-xl);
   text-align: center;
 }
 
@@ -120,16 +108,6 @@
   gap: var(--openbot-space-1);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
-}
-
-/* Fields use the hover fill and no border. */
-.independent-sheet .ui-input {
-  border-color: transparent;
-  background: var(--openbot-bg-sheet-inset);
-}
-
-.independent-sheet .ui-input:focus-visible {
-  border-color: var(--openbot-border-focus);
 }
 
 .independent-actions {

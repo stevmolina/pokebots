@@ -383,7 +383,7 @@ export function AddServerDialog(props: AddServerDialogProps) {
             <Dialog.Description class="sr-only">{t("server.add.description")}</Dialog.Description>
 
             <IconButton
-              class="join-server-close"
+              class="ui-dialog-close"
               label={t("common.close")}
               tooltip={t("common.close")}
               variant="ghost"

@@ -3,7 +3,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { Alert, AlertContent, AlertDescription, AlertIcon } from "./alert";
 import { Button } from "./button";
 import { AlertDialog } from "./complex";
-import { ShieldCheck, Trash2, TriangleAlert } from "./icons";
+import { Trash2, TriangleAlert } from "./icons";
 import { useText } from "./text";
 
 export type ConfirmDialogTone = "destructive" | "default";
@@ -28,9 +28,9 @@ export interface ConfirmDialogProps {
   description?: JSX.Element;
   /** Extra body below the description, such as a list of what the action removes. */
   children?: JSX.Element;
-  /** Replaces the tone icon, for example with an agent avatar. */
+  /** A picture above the title, for example an agent avatar. */
   media?: JSX.Element;
-  /** Replaces the tone icon in the same frame, or `null` to omit the icon column. */
+  /** A plain icon above the title. The dialog shows no icon when this is not set or is `null`. */
   icon?: JSX.Element | null;
   tone?: ConfirmDialogTone;
   /** A string, or a `StableLabel` when the label changes while the dialog is open. */
@@ -111,13 +111,13 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
               });
             }}
           >
-            <div class="ui-confirm-dialog-main" data-no-icon={!props.media && props.icon === null ? "" : undefined}>
+            <div class="ui-confirm-dialog-main">
               <Show
                 when={props.media}
                 fallback={
-                  <Show when={props.icon !== null}>
+                  <Show when={props.icon}>
                     <span class="ui-confirm-dialog-icon" aria-hidden="true">
-                      {props.icon ?? (tone() === "destructive" ? <Trash2 /> : <ShieldCheck />)}
+                      {props.icon}
                     </span>
                   </Show>
                 }

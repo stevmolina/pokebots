@@ -193,7 +193,7 @@ export function CustomAcpAgentDialog(props: CustomAcpAgentDialogProps) {
                 </Text>
               </div>
               <IconButton
-                class="custom-provider-close"
+                class="ui-dialog-close custom-provider-close"
                 label={t("common.close")}
                 variant="ghost"
                 disabled={busy()}

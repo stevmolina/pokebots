@@ -25,7 +25,7 @@ export function BillingDialog(props: BillingDialogProps): JSX.Element {
         <Dialog.Overlay class="billing-dialog-backdrop">
           <Dialog.Content as="section" class="billing-dialog">
             <IconButton
-              class="billing-dialog-close"
+              class="ui-dialog-close"
               label={t("common.close")}
               variant="ghost"
               onClick={() => props.onOpenChange(false)}

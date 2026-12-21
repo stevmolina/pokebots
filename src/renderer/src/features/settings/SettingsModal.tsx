@@ -319,13 +319,13 @@ export function SettingsModal(props: SettingsModalProps) {
         }
         subnav={
           <Show when={activeSectionTabs().length > 1}>
-            <nav class="settings-modal-chips" aria-label={i18n.t(activeSection().titleKey)}>
+            <nav class="ui-pill-tabs settings-modal-chips" aria-label={i18n.t(activeSection().titleKey)}>
               <For each={activeSectionTabs()} keyed={(tab) => tab}>
                 {(tab) => (
                   <Button
                     variant="ghost"
                     type="button"
-                    class="settings-modal-chip"
+                    class="ui-pill-tab"
                     aria-pressed={activeTab() === tab() ? "true" : "false"}
                     onClick={() => selectTab(tab())}
                   >

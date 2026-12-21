@@ -4,17 +4,11 @@
 
 .custom-provider-dialog {
   display: flex;
-  width: min(460px, 100%);
+  width: min(var(--openbot-dialog-width-sm), 100%);
   max-height: calc(100dvh - 48px);
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  /* The same radius the settings modal uses, so the two surfaces read as one family. It also nests
-   * the close button: an 8px glyph target held 8px in from the corner asks for about 16px around it,
-   * which 20px overshot. */
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-sidebar);
-  color: var(--openbot-text-primary);
 }
 
 /* The models of this computer are a table of six columns, which needs the width. */
@@ -27,7 +21,6 @@
   flex-shrink: 0;
   align-items: center;
   gap: var(--openbot-space-3);
-  border-bottom: 1px solid var(--openbot-border);
   padding: var(--openbot-space-4);
 }
 
@@ -53,17 +46,11 @@
   flex: 1;
 }
 
-/* The close button is a 32px target around a 16px glyph, so it overhangs its own glyph by 8px on
- * every side. It is held at the top of the header and pulled out by that 8px, so the glyph keeps the
- * header's own 16px inset from the top and from the inline end and reads as square in the corner.
- * Centring it instead would leave it 26px down while staying 16px in, because the title is two lines
- * tall and the header centres its children. */
-.custom-provider-close {
+/* The shared round close button (`ui-dialog-close`), held in the header row at its top end. */
+.custom-provider-close.ui-dialog-close.ui-button {
+  position: static;
   flex: 0 0 auto;
   align-self: flex-start;
-  margin-block-start: calc(var(--openbot-space-2) * -1);
-  margin-inline-end: calc(var(--openbot-space-2) * -1);
-  color: var(--openbot-text-muted);
 }
 
 /* The form is the layout box; the fields inside it are what scrolls, so the footer stays put and

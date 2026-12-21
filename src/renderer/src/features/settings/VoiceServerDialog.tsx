@@ -334,7 +334,7 @@ export function VoiceServerDialog(props: VoiceServerDialogProps) {
                 </Text>
               </div>
               <IconButton
-                class="custom-provider-close"
+                class="ui-dialog-close custom-provider-close"
                 label={t("common.close")}
                 variant="ghost"
                 onClick={props.onClose}

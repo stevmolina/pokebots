@@ -905,46 +905,10 @@
   line-height: var(--openbot-leading-md);
 }
 
-/* The pages of a section that holds several, such as Account: Profile, Billing, Mobile Connect. They are
- * chips under the title of the section, and the open one has a fill of the ink. */
+/* The pages of a section that holds several, such as Account: Profile, Billing, Mobile Connect. They
+ * are the shared pill tabs (`ui-pill-tabs`) under the title of the section. */
 .settings-modal-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--openbot-space-1-5);
   margin-block-start: calc(-1 * var(--openbot-space-2));
-}
-
-.settings-modal-chip.ui-button {
-  height: var(--openbot-control-sm);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: transparent;
-  padding-inline: var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
-  font: inherit;
-  font-size: var(--openbot-text-md);
-  cursor: pointer;
-  transition:
-    background-color var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease;
-}
-
-.settings-modal-chip.ui-button[aria-pressed="true"] {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--openbot-text-primary) 9%, transparent);
-  color: var(--openbot-text-primary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .settings-modal-chip.ui-button[aria-pressed="false"]:hover {
-    background: var(--openbot-hover);
-    color: var(--openbot-text-primary);
-  }
-}
-
-.settings-modal-chip.ui-button:focus-visible {
-  outline: 0;
-  box-shadow: var(--openbot-focus-ring);
 }
 
 /* The Machines section: one card with a row for each machine. */

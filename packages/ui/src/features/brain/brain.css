@@ -95,17 +95,6 @@
   max-inline-size: 100%;
   scrollbar-width: thin;
 }
-.brain-tabs .ui-sliding-tabs {
-  background: none;
-  box-shadow: none;
-}
-.brain-tabs .ui-sliding-tabs-pill {
-  background: var(--openbot-bg-control-hover);
-  border-radius: var(--openbot-radius-pill);
-}
-.brain-tabs .ui-sliding-tabs-trigger {
-  border-radius: var(--openbot-radius-pill);
-}
 .brain-search {
   display: flex;
   align-items: center;
