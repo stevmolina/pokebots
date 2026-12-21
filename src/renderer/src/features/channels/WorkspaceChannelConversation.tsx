@@ -9,7 +9,6 @@ import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
-import { startChatMcpSignIn } from "../conversation/mcp-chat-sign-in";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
@@ -24,7 +23,6 @@ import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
-import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { useSettings } from "../settings/settings-context";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
@@ -60,8 +58,8 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const {
     appSettingsOpen,
     skillsMarketplaceOpen,
-    setSkillsMarketplaceOpen,
-    setPendingMcpSignIn,
+    pendingAppConnect,
+    setPendingAppConnect,
     mcpSignIns,
     refreshMcpSignIns,
     generalSettings,
@@ -179,13 +177,14 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       browserTakeover={view.browserTakeover()}
       activeTurnId={view.activeTurnId()}
       skillsMarketplaceOpen={skillsMarketplaceOpen()}
-      mcpSettingsOpen={skillsMarketplaceOpen()}
+      mcpSettingsOpen={skillsMarketplaceOpen() || pendingAppConnect() !== null}
       globalOverlayOpen={
         globalSearchOpen() ||
         joinServerOpen() ||
         serverSettingsOpen() ||
         appSettingsOpen() ||
         skillsMarketplaceOpen() ||
+        pendingAppConnect() !== null ||
         quitShortcutHintShown()
       }
       settingsRequest={view.settingsRequest()}
@@ -210,23 +209,10 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onStop={view.onStop}
       onDeleteMessage={view.deleteMessageAction()}
       canDeleteMessage={view.canDeleteMessage}
-      // Sign in starts the row's sign-in directly, as the Marketplace button does: on this computer, or
-      // through a host that relays its sign-in page. A failed sign-in opens the row's Marketplace page.
       onOpenMcpSignIn={(() => {
         const server = activeServer();
         if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
-        return (mcpServerId: string) => {
-          void startChatMcpSignIn({
-            calls: desktopMarketplaceCalls().mcp,
-            serverId: server.id,
-            mcpServerId,
-            refresh: () => refreshMcpSignIns(server.id),
-            fallback: () => {
-              setPendingMcpSignIn(mcpServerId);
-              setSkillsMarketplaceOpen(true);
-            },
-          });
-        };
+        return (mcpServerId: string) => setPendingAppConnect({ serverId: server.id, mcpServerId });
       })()}
       mcpSignedIn={(mcpServerId) => {
         const known = mcpSignIns();

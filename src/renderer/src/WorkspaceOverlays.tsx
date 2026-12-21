@@ -168,14 +168,24 @@ export function WorkspaceOverlays(props: AccountProps) {
  * chat; an app that cannot connect here opens its Marketplace page, which tells why.
  */
 function AppConnect() {
-  const { pendingAppConnect, setPendingAppConnect, setPendingPluginSlug, setSkillsMarketplaceOpen } = useSettings();
+  const { pendingAppConnect, setPendingAppConnect, setPendingPluginSlug, setSkillsMarketplaceOpen, setMcpSignIns } =
+    useSettings();
   const { agentList, activeAgent } = useAgents();
   const { activeServer } = useServers();
   const connectors = useConnectors();
   const platform = usePlatform();
+  // A saved row belongs to one server. Switching servers closes its dialog and cancels the request.
+  const target = createMemo(() => {
+    const request = pendingAppConnect();
+    return request && typeof request !== "string" && request.serverId !== activeServer()?.id ? null : request;
+  });
+  createEffect(target, (current) => {
+    if (!current) setPendingAppConnect(null);
+  });
   return (
     <MarketplaceAppConnectOverlay
-      appId={pendingAppConnect()}
+      target={target()}
+      onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
       server={activeServer()}
       agents={agentList()}
       activeAgentId={activeAgent()?.id ?? ""}
@@ -247,8 +257,6 @@ export function SkillsMarketplace() {
     setPendingPluginConnect,
     pendingMarketplaceListing,
     setPendingMarketplaceListing,
-    pendingMcpSignIn,
-    setPendingMcpSignIn,
     setMcpSignIns,
   } = useSettings();
   const { agentList, activeAgent, agentStatus, agentSetupOpen, creatingAgent } = useAgents();
@@ -293,10 +301,8 @@ export function SkillsMarketplace() {
   };
   // The remote desktop covers the window card, so a link or a search that opens the page hides it.
   // The remote desktop session stays.
-  // A sign-in that an agent's card asked for ends with the page, also when another page closes it.
   createEffect(skillsMarketplaceOpen, (open) => {
-    if (!open) setPendingMcpSignIn(null);
-    else if (untrack(remoteDesktopWorkspaceVisible)) hideRemoteDesktopWorkspace();
+    if (open && untrack(remoteDesktopWorkspaceVisible)) hideRemoteDesktopWorkspace();
   });
 
   return (
@@ -320,8 +326,6 @@ export function SkillsMarketplace() {
       connectors={connectors.active}
       macOS={platform.appInfo() ? platform.appInfo()?.platform === "darwin" : undefined}
       mcpToolRuntimeNote={mcpRuntimeNote()}
-      mcpSignInRequest={pendingMcpSignIn()}
-      onMcpSignInRequestHandled={() => setPendingMcpSignIn(null)}
       onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
       builtInPages={builtInPages()}
       // The account of this computer: its page signs out and in again.

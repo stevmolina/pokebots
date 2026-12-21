@@ -143,21 +143,6 @@ export function MarketplaceOverlay(props: {
   });
   const access = createMarketplaceServerAccess(props);
   const manage = access.manage;
-  /* A memo: the Marketplace reads this prop when a sign-in starts, also from an effect, and a
-     conditional expression in a prop makes a new memo on each read. An effect cannot make one, so an
-     agent card's Sign in stopped there. The live view streams the active server, which is the one the
-     Marketplace opens for. The host shows its private sign-in tab only to an owner or admin: a member
-     gets a sentence. */
-  const pluginHostView = createMemo(() =>
-    props.server?.kind === "remote" &&
-    serverSupportsCapability(props.server, "mcp-sign-in-v1") &&
-    serverSupportsCapability(props.server, "browser-view")
-      ? {
-          runtime: props.browserRuntime ?? conversationPort().browser,
-          clipboard: serverSupportsCapability(props.server, "browser-view-clipboard"),
-        }
-      : undefined,
-  );
   /* What both example controls need: a managed agent whose composer is free to take another line. */
   const composerFree = createMemo(
     () =>
@@ -221,7 +206,6 @@ export function MarketplaceOverlay(props: {
           mcpSignInRequest={props.mcpSignInRequest}
           onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
           onMcpSignIns={props.onMcpSignIns}
-          pluginHostView={pluginHostView()}
           integrationStatusServerId={integrationStatusServerId()}
           integrationStatusRemote={props.server?.kind === "remote"}
           builtInPages={builtInPages()}
@@ -245,7 +229,9 @@ export function MarketplaceOverlay(props: {
  */
 export function MarketplaceAppConnectOverlay(props: {
   /** The app to connect. Absent: no connect step runs. */
-  appId: string | null | undefined;
+  target: ComponentProps<typeof MarketplaceAppConnect>["target"] | null | undefined;
+  browserRuntime?: BrowserViewRuntime | undefined;
+  onMcpSignIns?: ComponentProps<typeof MarketplaceAppConnect>["onMcpSignIns"];
   server: ServerSummary | undefined;
   agents: readonly MarketplaceAgentRow[];
   activeAgentId: string;
@@ -262,12 +248,13 @@ export function MarketplaceAppConnectOverlay(props: {
 }) {
   const access = createMarketplaceServerAccess(props);
   return (
-    <Show when={props.appId} keyed>
-      {(appId) => (
+    <Show when={props.target} keyed>
+      {(target) => (
         <Loading>
           <MarketplaceAppConnect
             {...access.props}
-            appId={appId}
+            target={target}
+            onMcpSignIns={props.onMcpSignIns}
             calls={props.calls}
             macOS={props.macOS}
             connectors={props.connectors}
@@ -289,7 +276,23 @@ function createMarketplaceServerAccess(props: {
   server: ServerSummary | undefined;
   agents: readonly MarketplaceAgentRow[];
   activeAgentId: string;
+  browserRuntime?: BrowserViewRuntime | undefined;
 }) {
+  /* A memo: the Marketplace reads this prop when a sign-in starts, also from an effect, and a
+     conditional expression in a prop makes a new memo on each read. An effect cannot make one, so an
+     agent card's Sign in stopped there. The live view streams the active server, which is the one the
+     Marketplace opens for. The host shows its private sign-in tab only to an owner or admin: a member
+     gets a sentence. */
+  const pluginHostView = createMemo(() =>
+    props.server?.kind === "remote" &&
+    serverSupportsCapability(props.server, "mcp-sign-in-v1") &&
+    serverSupportsCapability(props.server, "browser-view")
+      ? {
+          runtime: props.browserRuntime ?? conversationPort().browser,
+          clipboard: serverSupportsCapability(props.server, "browser-view-clipboard"),
+        }
+      : undefined,
+  );
   const manage = createMemo(() => serverCanAdminister(props.server, "skills-admin-v1"));
   /* A plugin's app is an MCP server, which the host holds. A joined server takes one over
      `mcp-servers-v1` from an admin, or from a member with `mcp-member-access-v1`; another member
@@ -323,6 +326,9 @@ function createMarketplaceServerAccess(props: {
       },
       get agentUpdateServerId() {
         return remoteAdminServer(props.server, "agent-update-v1")?.id;
+      },
+      get pluginHostView() {
+        return pluginHostView();
       },
       get pluginServerId() {
         return pluginServerId();
