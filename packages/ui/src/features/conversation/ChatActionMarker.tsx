@@ -483,8 +483,8 @@ const RUN_ISSUE_RUNS = {
 } as const satisfies Record<RoutineRunIssue, AppTextKey>;
 
 /**
- * Completed routine runs and completed messages between agents from one local day, drawn as one row.
- * The row names how many of each there are, and opens to show each item's own marker.
+ * Finished routine runs and completed messages between agents, drawn as one row. The row names how
+ * many of each there are and the days they cover, and opens to show each item's own marker.
  */
 function DaySummaryMarker(
   props: AgentMessageTextProps & {
@@ -498,19 +498,31 @@ function DaySummaryMarker(
   },
 ) {
   const { t, format } = useText();
-  const routineCount = () => props.summary.entries.filter((entry) => entry.marker.kind === "routine-run").length;
+  const runCount = (status: "succeeded" | RoutineRunIssue) =>
+    props.summary.entries.filter(({ marker }) => marker.kind === "routine-run" && marker.status === status).length;
+  const issueLabel = (issue: RoutineRunIssue) => {
+    const count = runCount(issue);
+    return count > 0 ? runIssueCountLabel(t, issue, count) : null;
+  };
   const messageCount = () => props.summary.entries.filter((entry) => entry.marker.kind === "agent-message").length;
   const label = () =>
     [
-      routineCount() > 0 ? t("chat.daySummary.routines", { count: routineCount() }) : null,
+      runCount("succeeded") > 0 ? t("chat.daySummary.routines", { count: runCount("succeeded") }) : null,
       messageCount() > 0 ? t("chat.daySummary.messages", { count: messageCount() }) : null,
+      issueLabel("interrupted"),
+      issueLabel("cancelled"),
     ]
       .filter((part) => part !== null)
       .join(" · ");
+  const fullLabel = () => [label(), issueLabel("failed")].filter(Boolean).join(" · ");
+  const time = () => {
+    const start = props.summary.entries[0]?.marker.timestamp ?? props.summary.timestamp;
+    return formatDayRange(start, props.summary.timestamp, t, format);
+  };
   return (
     <MarkerGroup
       class="chat-action-marker chat-action-marker-day-summary"
-      label={t("chat.daySummary.accessible", { label: label() })}
+      label={t("chat.daySummary.accessible", { label: fullLabel() })}
       listLabel={t("chat.daySummary.entries")}
       entries={props.summary.entries}
       drawnCount={props.drawnCount}
@@ -524,9 +536,14 @@ function DaySummaryMarker(
       onToggle={props.summary.expanded === undefined ? undefined : props.onToggle}
       summary={(control) => (
         <>
-          <span class="chat-action-marker-label">{label()}</span>
+          <Show when={label()}>
+            <span class="chat-action-marker-label">{label()}</span>
+          </Show>
+          <Show when={issueLabel("failed")}>
+            {(failed) => <span class="chat-action-marker-label chat-action-marker-failed-count">{failed()}</span>}
+          </Show>
           <time class="chat-action-marker-time" datetime={props.summary.timestamp}>
-            {formatMarkerTime(props.summary.timestamp, t, format)}
+            {time()}
           </time>
           <Button
             variant="ghost"
@@ -1490,6 +1507,22 @@ function formatRangeEnd(start: string, end: string, t: AppTranslate, format: App
   // A time today already shows without a date, in the same form as the start.
   if (sameDay(endDate, new Date())) return formatChatTimestamp(endDate, format);
   return format.date(endDate, { timeStyle: "short" });
+}
+
+/** The first and last day of a row that covers more than one day, or the time of its newest entry. */
+function formatDayRange(start: string, end: string, t: AppTranslate, format: AppFormat): string {
+  const startDate = new Date(start);
+  const endDate = new Date(end);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || sameDay(startDate, endDate))
+    return formatMarkerTime(end, t, format);
+  const thisYear = new Date().getFullYear();
+  const day = (date: Date) =>
+    format.date(date, {
+      month: "short",
+      day: "numeric",
+      ...(startDate.getFullYear() === thisYear && endDate.getFullYear() === thisYear ? {} : { year: "numeric" }),
+    });
+  return t("chat.marker.runGroup.timeRange", { start: day(startDate), end: day(endDate) });
 }
 
 function sameDay(first: Date, second: Date): boolean {

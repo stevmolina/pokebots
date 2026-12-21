@@ -4,7 +4,9 @@
 // row; 3. running work stays; 4. closed failures of one routine and one outcome share one row,
 // and a single failure stays one row; 5. an unread message splits the day; 6. an open item stays
 // out of the summary; 7. an open summary draws each entry under the summary row; 8. the Activity
-// pane reads only the compaction of the open chat.
+// pane reads only the compaction of the open chat; 9. finished runs of many days with nothing between
+// them share one row, a failed run joins with its messages, and a conversation, running work and the
+// unread divider end the row; 10. an open row stays open when a run joins it.
 // `bun scripts/chat-day-summary-e2e.ts`. Writes .openbot-build/chat-day-summary-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -19,10 +21,12 @@ import type {
 import { activityCompaction } from "../src/renderer/src/features/conversation/activity-compaction";
 import {
   daySummaryEntryId,
-  daySummaryToggleKey,
   expandDaySummaries,
   groupChatTimelineMarkers,
+  joinRoutineStreaks,
   localDayKey,
+  printsOwnDate,
+  toggleDaySummaryEntries,
 } from "../src/renderer/src/features/conversation/chat-day-summary";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-day-summary-e2e");
@@ -245,19 +249,82 @@ function runChecks(): void {
   const summaryMarker = grouped[0]?.actionMarker;
   assert.equal(summaryMarker?.kind, "day-summary");
   if (summaryMarker?.kind === "day-summary") {
-    const opened = expandDaySummaries(grouped, source, new Map([[daySummaryToggleKey(summaryMarker), true]]));
+    const opened = expandDaySummaries(
+      grouped,
+      source,
+      new Map(),
+      toggleDaySummaryEntries(new Map(), summaryMarker),
+      new Map(),
+    );
     const openedSummary = opened[0]?.actionMarker;
     assert.equal(opened[0]?.id, "s1");
     assert.equal(openedSummary?.kind === "day-summary" ? openedSummary.expanded : false, true);
     assert.equal(opened[1]?.id, daySummaryEntryId("s1"));
     assert.equal(opened[2]?.id, daySummaryEntryId("s2"));
     assert.equal(opened[3]?.id, "keep");
-    const closed = expandDaySummaries(grouped, source, new Map());
+    const closed = expandDaySummaries(grouped, source, new Map(), new Map(), new Map());
     const closedSummary = closed[0]?.actionMarker;
     assert.equal(closed.length, grouped.length);
     assert.equal(closedSummary?.kind === "day-summary" ? closedSummary.expanded : true, false);
   }
   check("open summary keeps details");
+
+  const third = at(2026, 4, 4, 9);
+  const reason = { ...text("reason", nextDay), author: "agent" as const };
+  const streakSource = [
+    run("w1", day, "succeeded"),
+    run("w2", nextDay, "failed", { expanded: true }),
+    reason,
+    run("w3", third, "succeeded"),
+  ];
+  const turns = new Map([["w2", [reason]]]);
+  const join = (rows: AgentMessage[], unreadId?: string) =>
+    joinRoutineStreaks(groupChatTimelineMarkers(rows, unreadId), rows, turns, unreadId);
+  const streak = join(streakSource);
+  assert.deepEqual(
+    streak.map((row) => row.id),
+    ["w1"],
+  );
+  const streakMarker = streak[0]?.actionMarker;
+  assert.equal(streakMarker?.kind, "day-summary");
+  if (streakMarker?.kind === "day-summary") {
+    assert.deepEqual(
+      streakMarker.entries.map((entry) => entry.id),
+      ["w1", "w2", "w3"],
+    );
+    assert.equal(streak[0] && printsOwnDate(streak[0]), true);
+    const opened = toggleDaySummaryEntries(new Map(), streakMarker);
+    const ids = (rows: AgentMessage[], open: typeof opened, runs = new Map<string, boolean>()) =>
+      expandDaySummaries(join(rows), rows, turns, open, runs).map((row) => row.id);
+    const entries = ["w1", daySummaryEntryId("w1"), daySummaryEntryId("w2"), "reason", daySummaryEntryId("w3")];
+    assert.deepEqual(ids(streakSource, new Map()), ["w1"]);
+    assert.deepEqual(ids(streakSource, opened), entries);
+    const older = [run("w0", at(2026, 4, 1, 9), "succeeded"), ...streakSource];
+    assert.deepEqual(ids(older, opened), ["w0", daySummaryEntryId("w0"), ...entries.slice(1)]);
+    assert.deepEqual(ids(streakSource, new Map(), new Map([["w2", true]])), entries);
+  }
+  check("runs of many days share one row and keep their open state");
+
+  const talk = [run("t1", day, "succeeded"), text("ask", nextDay), run("t2", third, "succeeded")];
+  assert.deepEqual(
+    join(talk).map((row) => row.id),
+    ["t1", "ask", "t2"],
+  );
+  const busy = [run("b1", day, "succeeded"), run("b2", nextDay, "running"), run("b3", third, "succeeded")];
+  assert.equal(join(busy).length, 3);
+  assert.deepEqual(
+    join(streakSource, "w3").map((row) => row.id),
+    ["w1", "w3"],
+  );
+  assert.deepEqual(
+    join(streakSource, "reason").map((row) => row.id),
+    ["w1", "w2", "reason", "w3"],
+  );
+  assert.deepEqual(
+    join([run("lone", day, "failed")]).map((row) => marker(row)?.kind),
+    ["routine-run"],
+  );
+  check("conversation, running work and unread end the row");
 
   const startedAt = Date.parse("2026-04-02T15:00:00.000Z");
   const state: AgentContextState = {

@@ -1444,6 +1444,22 @@ button.chat-action-target:active,
   margin-inline-end: var(--openbot-space-1);
 }
 
+/* A summary reads "9 completed routines · 1 failed run · Dec 7–Dec 21". It wraps in a narrow chat. */
+.chat-action-marker-day-summary > .chat-action-marker-summary > .chat-action-marker-content {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.chat-action-marker-failed-count {
+  color: var(--openbot-danger-text);
+}
+
+.chat-action-marker-label + .chat-action-marker-failed-count::before {
+  content: "·" / "";
+  margin-inline-end: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+}
+
 /* The shared .ui-action-menu item rule outranks a single class, so the grid template and the
  * truncation below have to be compounded to reach the row. */
 .ui-action-menu.chat-action-agent-menu {
