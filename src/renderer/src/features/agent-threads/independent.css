@@ -27,9 +27,9 @@
 .independent-title {
   margin: 0;
   padding-inline: var(--openbot-space-8);
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-xl);
+  font-size: var(--openbot-text-2xl);
+  font-weight: var(--openbot-weight-bold);
+  line-height: var(--openbot-leading-2xl);
   text-align: center;
 }
 
