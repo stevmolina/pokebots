@@ -343,6 +343,7 @@ interface ChatMessageListProps {
   /** Opens the thinking of a turn. Absent where no sheet can show it, such as a channel. */
   onOpenTurn?: (turnId: string) => void;
   /** Opens the subagents of a turn. Absent where no sheet can show them, such as a channel. */
+  composerShowsSubagents?: boolean;
   onOpenSubagents?: (messageId: string) => void;
   /** Opens the memory changes of a turn. Absent where no sheet can show them, such as a channel. */
   onOpenMemoryChanges?: (messageId: string) => void;
@@ -498,6 +499,7 @@ interface MessageRowShared {
   /** The agent of an agent chat. A workspace file that a message of no agent names is in its workspace. */
   fileAgentId: string | undefined;
   /** Opens the subagents of a turn in their sheet. Unset where no sheet can show them. */
+  composerShowsSubagents: boolean;
   openSubagents: ((messageId: string) => void) | undefined;
   /** Opens the memory changes of a turn in their sheet. Unset where no sheet can show them. */
   openMemoryChanges: ((messageId: string) => void) | undefined;
@@ -986,7 +988,12 @@ const MessageRow = memo(function MessageRow({
     ) : message.kind === "computer-live-view" ? (
       <ChatComputerLiveViewCard key={message.id} serverId={serverId} machineId={message.machineId} />
     ) : message.kind === "subagents" ? (
-      <ChatSubagents key={message.id} message={message} onOpen={shared.openSubagents} />
+      <ChatSubagents
+        key={message.id}
+        message={message}
+        onOpen={shared.openSubagents}
+        composerShowsSubagents={shared.composerShowsSubagents}
+      />
     ) : message.kind === "memory-changes" ? (
       <ChatMemoryChanges key={message.id} message={message} onOpen={shared.openMemoryChanges} />
     ) : message.kind === "question" ? (
@@ -1590,6 +1597,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   turnSummaries,
   onOpenTurn,
   onOpenSubagents,
+  composerShowsSubagents = false,
   onOpenMemoryChanges,
   questionForm,
   onSelectQuestion,
@@ -2015,6 +2023,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       listWidth,
       fileAgentId: target.kind === "agent" ? target.id : undefined,
       openSubagents: onOpenSubagents,
+      composerShowsSubagents,
       openMemoryChanges: onOpenMemoryChanges,
       openFile: messageFiles.open,
       actions,
@@ -2055,6 +2064,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       listWidth,
       target.id,
       onOpenSubagents,
+      composerShowsSubagents,
       onOpenMemoryChanges,
       messageFiles.open,
       actions,

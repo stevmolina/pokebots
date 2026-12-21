@@ -28,6 +28,7 @@ import {
   subagentShownStep,
 } from "@/features/chat/model/subagents";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { ACTIVITY_ICON_SIZE, ChatActivityLine, useActivityColors } from "./chat-activity-line";
 
@@ -89,13 +90,16 @@ export function useSubagentClock(running: boolean): number {
 
 export function Spinner({ color, size }: { color: string; size: number }) {
   const turn = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) return;
     turn.set(
       withRepeat(withTiming(1, { duration: 900, easing: Easing.linear, reduceMotion: ReduceMotion.System }), -1, false),
     );
     return () => cancelAnimation(turn);
-  }, [turn]);
+  }, [turn, reducedMotion]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 360}deg` }] }));
+  if (reducedMotion) return <LoaderCircle size={size} color={color} />;
   return (
     <Animated.View style={style}>
       <LoaderCircle size={size} color={color} />
@@ -221,13 +225,19 @@ export function useSubagentGroupSummary(subagents: readonly ConversationSubagent
 export function ChatSubagents({
   message,
   onOpen,
+  composerShowsSubagents,
 }: {
   message: SubagentsMessage;
+  composerShowsSubagents: boolean;
   /** Absent where no sheet can show the subagents. */
   onOpen: ((messageId: string) => void) | undefined;
 }) {
   const colors = useActivityColors();
-  const { title, progress, elapsed, running, failed } = useSubagentGroupSummary(message.subagents);
+  const workers = composerShowsSubagents
+    ? message.subagents.filter((subagent) => subagent.status !== "running")
+    : message.subagents;
+  const { title, progress, elapsed, running, failed } = useSubagentGroupSummary(workers);
+  if (!workers.length) return null;
   // The kind icon, or the state while subagents run or after one fails.
   const icon =
     running > 0 ? (

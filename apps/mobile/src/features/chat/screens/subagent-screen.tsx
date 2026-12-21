@@ -22,7 +22,7 @@ import {
   useSubagentColors,
   useSubagentGroupSummary,
 } from "../components/chat-subagents";
-import { firstParam, useConversationMessage } from "../components/use-conversation-message";
+import { firstParam, useDelegatingConversation } from "../components/use-conversation-message";
 import { GENERAL_AGENT_TYPE, SUBAGENT_STATE_LABELS, subagentDuration, subagentElapsedMs } from "../model/subagents";
 
 const STEP_ICONS: Record<ConversationSubagentStepKind, LucideIcon> = {
@@ -39,8 +39,14 @@ const STEP_ICONS: Record<ConversationSubagentStepKind, LucideIcon> = {
 const NO_SUBAGENTS: readonly ConversationSubagent[] = [];
 
 /** The subagents of one `subagents` message. */
-function useSubagents(agentId: string, messageId: string): readonly ConversationSubagent[] {
-  return useConversationMessage(agentId, messageId)?.subagents ?? NO_SUBAGENTS;
+function useSubagents(
+  agentId: string,
+  messageId: string,
+  serverId: string,
+  taskId?: string,
+): readonly ConversationSubagent[] {
+  const conversation = useDelegatingConversation(agentId, serverId, taskId);
+  return conversation?.messages.find((message) => message.id === messageId)?.subagents ?? NO_SUBAGENTS;
 }
 
 /**
@@ -49,11 +55,12 @@ function useSubagents(agentId: string, messageId: string): readonly Conversation
  */
 export function SubagentsScreen() {
   const colors = useSubagentColors();
-  const params = useLocalSearchParams<{ agentId: string; serverId?: string; messageId: string }>();
+  const params = useLocalSearchParams<{ agentId: string; serverId?: string; taskId?: string; messageId: string }>();
   const agentId = firstParam(params.agentId) ?? "";
   const serverId = firstParam(params.serverId);
+  const taskId = firstParam(params.taskId);
   const messageId = firstParam(params.messageId) ?? "";
-  const subagents = useSubagents(agentId, messageId);
+  const subagents = useSubagents(agentId, messageId, serverId ?? "", taskId);
   const { title, progress, elapsed, now } = useSubagentGroupSummary(subagents);
   return (
     <SheetScrollView contentContainerClassName="gap-4 px-5 pb-safe-offset-8 pt-5" keyboardAware={false}>
@@ -77,7 +84,13 @@ export function SubagentsScreen() {
               onOpen={() =>
                 router.push({
                   pathname: "/subagent/detail",
-                  params: { agentId, ...(serverId ? { serverId } : {}), messageId, subagentId: subagent.id },
+                  params: {
+                    agentId,
+                    ...(serverId ? { serverId } : {}),
+                    ...(taskId ? { taskId } : {}),
+                    messageId,
+                    subagentId: subagent.id,
+                  },
                 })
               }
             />
@@ -96,9 +109,16 @@ export function SubagentScreen() {
   const text = useText();
   const { t } = text;
   const colors = useSubagentColors();
-  const params = useLocalSearchParams<{ agentId: string; serverId?: string; messageId: string; subagentId: string }>();
+  const params = useLocalSearchParams<{
+    agentId: string;
+    serverId?: string;
+    taskId?: string;
+    messageId: string;
+    subagentId: string;
+  }>();
   const agentId = firstParam(params.agentId) ?? "";
   const serverId = firstParam(params.serverId);
+  const taskId = firstParam(params.taskId);
   const messageId = firstParam(params.messageId) ?? "";
   const subagentId = firstParam(params.subagentId) ?? "";
   // Two servers can hold an agent with the same id, so the server picks the one of this chat.
@@ -108,7 +128,9 @@ export function SubagentScreen() {
         (candidate) => candidate.id === agentId && (serverId === undefined || candidate.serverId === serverId),
       )?.name ?? "",
   );
-  const subagent = useSubagents(agentId, messageId).find((candidate) => candidate.id === subagentId);
+  const subagent = useSubagents(agentId, messageId, serverId ?? "", taskId).find(
+    (candidate) => candidate.id === subagentId,
+  );
   const now = useSubagentClock(subagent?.status === "running");
   if (!subagent) return <SheetScrollView contentContainerClassName="px-5 pb-safe-offset-8 pt-5" />;
   const meta = [

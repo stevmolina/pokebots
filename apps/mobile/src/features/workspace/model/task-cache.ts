@@ -81,7 +81,11 @@ function queueTaskDelta(queryClient: QueryClient, scope: QueryScope, serverId: s
  * stored list has. The `agent-tasks-v1` events carry none of them. A link does not change; a model change reads the list again.
  */
 function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnapshot | undefined): AgentTasksSnapshot {
-  if (!stored?.tasks.some((task) => task.branch || task.runtime || task.worker || task.awaitedReplies?.length))
+  if (
+    !stored?.tasks.some(
+      (task) => task.branch || task.runtime || task.worker || task.parent || task.awaitedReplies?.length,
+    )
+  )
     return snapshot;
   const held = new Map(stored.tasks.map((task) => [task.id, task] as const));
   return {
@@ -89,6 +93,7 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
     tasks: snapshot.tasks.map((task) => {
       const before = held.get(task.id);
       const branch = task.branch === undefined ? before?.branch : undefined;
+      const parent = task.parent === undefined ? before?.parent : undefined;
       const runtime = task.runtime === undefined ? before?.runtime : undefined;
       const awaitedReplies = task.awaitedReplies ?? before?.awaitedReplies;
       // A thread is a worker for one turn: another turn of it is a chat of its own.
@@ -96,11 +101,12 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
         task.worker === undefined && task.activeTurnId && task.activeTurnId === before?.activeTurnId
           ? before.worker
           : undefined;
-      return branch || runtime || worker || awaitedReplies?.length
+      return branch || runtime || worker || parent || awaitedReplies?.length
         ? {
             ...task,
             ...(awaitedReplies ? { awaitedReplies } : {}),
             ...(branch ? { branch } : {}),
+            ...(parent ? { parent } : {}),
             ...(runtime ? { runtime } : {}),
             ...(worker ? { worker } : {}),
           }
