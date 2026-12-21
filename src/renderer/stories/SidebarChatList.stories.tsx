@@ -284,7 +284,9 @@ export const MainAgentTile: Story = {
 
 /** One folder open, with the folder in it. The others are closed. */
 export const FolderOpen: Story = {
-  args: { collapsedSectionIds: [`dock:open:${haloRxId}`] },
+  args: {
+    collapsedSectionIds: [`dock:closed:${empiricalId}`, `dock:closed:${SIDEBAR_UNASSIGNED_SECTION_ID}`],
+  },
 };
 
 function liveThread(id: string, title: string, minutes: number, status: ThreadStatus, unread = 0): ThreadItem {
@@ -754,7 +756,11 @@ const bigFolderArgs = {
   agentMoods: {},
   channels: [],
   layout: bigFolderLayout,
-  collapsedSectionIds: [`dock:open:${developmentId}`],
+  collapsedSectionIds: [
+    `dock:closed:${personalId}`,
+    `dock:closed:${learningId}`,
+    `dock:closed:${SIDEBAR_UNASSIGNED_SECTION_ID}`,
+  ],
   // Every chat is settled, so only the folders show.
   activeThreads: { ...chatPreferences, preference: () => ({ settledAt: Date.now() }) },
 };

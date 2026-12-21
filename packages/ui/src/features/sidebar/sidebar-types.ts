@@ -40,14 +40,14 @@ export type SidebarView = "agents" | "routines";
 export const SIDEBAR_HIDDEN_GROUP_OPEN_ID = "hidden-agents:open";
 
 /**
- * The folders of the chat sidebar dock open and close one by one. Each open folder is saved in
- * `collapsedSectionIds` as `dock:open:<section id>`, and `dock:none` records that the user closed all
- * of them. With neither, every folder is open. "No folder" is the unassigned section. The colon keeps
- * these ids apart from the section ids that the layout makes. Older versions also saved
- * `dock:view:folders`, `dock:done`, `dock:snoozed` and `dock:open:dock:working`; nothing reads them now.
+ * The folders of the chat sidebar open and close one by one, and every folder is open by default. Each
+ * closed folder is saved in `collapsedSectionIds` as `dock:closed:<section id>`. "No folder" is the
+ * unassigned section. The colon keeps these ids apart from the section ids that the layout makes.
+ * Older versions saved the open folders as `dock:open:<section id>` and `dock:none`, and also
+ * `dock:view:folders`, `dock:done`, `dock:snoozed` and `dock:open:dock:working`. Nothing reads them
+ * now, so an old "all closed" state does not hide the bots. The values stay in the storage.
  */
-export const SIDEBAR_DOCK_OPEN_PREFIX = "dock:open:";
-export const SIDEBAR_DOCK_NONE_ID = "dock:none";
+export const SIDEBAR_DOCK_CLOSED_PREFIX = "dock:closed:";
 // Older versions also saved `threads:open:…`, `tree:open:…`, `shelf-bot:open:…`, `thread-shelf:…`,
 // `lanes:…` and `dock:snooze:…` in `collapsedSectionIds`. Nothing reads them now.
 

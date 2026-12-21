@@ -1,5 +1,6 @@
-/* The one Updates row above the profile, and its list (`SidebarUpdates.tsx`). The row is the accent
- * tint with accent text; the list is a card with one row per app or server. */
+/* The one Updates row above the profile, and its list (`SidebarUpdates.tsx`). The row is the plain
+ * word "Updates" and an unread dot, as a row of the list. The list uses the menu surface: no header, one
+ * row per app or server that needs attention, and one muted line for the servers that are up to date. */
 .sidebar-updates {
   margin: var(--openbot-space-2) var(--openbot-space-3) 0;
 }
@@ -7,35 +8,29 @@
 .sidebar-updates-trigger {
   display: flex;
   width: 100%;
-  height: var(--openbot-control-xl);
+  height: var(--openbot-control-lg);
   align-items: center;
   gap: var(--openbot-space-2);
   border: 0;
   border-radius: var(--openbot-radius-lg);
   outline: 0;
-  background: var(--openbot-accent-soft);
-  padding: 0 var(--openbot-space-3);
-  color: var(--openbot-accent-text);
+  background: transparent;
+  padding: 0 var(--openbot-space-2);
+  color: var(--openbot-text-primary);
   font: inherit;
   font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--openbot-weight-regular);
   cursor: pointer;
 }
 
-.sidebar-updates-trigger:hover {
-  background: var(--openbot-accent-strong);
+.sidebar-updates-trigger:hover,
+.sidebar-updates-trigger[data-expanded] {
+  background: var(--openbot-hover);
 }
 
 .sidebar-updates-trigger:focus-visible {
   outline: 2px solid var(--openbot-focus-ring, var(--openbot-accent));
   outline-offset: 1px;
-}
-
-.sidebar-updates-trigger-icon,
-.sidebar-updates-chevron {
-  width: var(--openbot-space-4);
-  height: var(--openbot-space-4);
-  flex: none;
 }
 
 .sidebar-updates-trigger-label {
@@ -47,74 +42,28 @@
   white-space: nowrap;
 }
 
-.sidebar-updates-badge {
-  display: grid;
-  min-width: calc(var(--openbot-space-4) + var(--openbot-space-1));
-  height: calc(var(--openbot-space-4) + var(--openbot-space-1));
+.sidebar-updates-dot {
+  width: 8px;
+  height: 8px;
   flex: none;
-  place-items: center;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-accent);
-  padding: 0 var(--openbot-space-1-5);
-  color: var(--openbot-text-on-accent);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-bold);
-  font-variant-numeric: tabular-nums;
 }
 
+/* The menu surface: the same radius, color, padding and shadow as a menu. */
 .sidebar-updates-panel {
   max-width: min(var(--kb-popper-anchor-width, 100vw), calc(100vw - 16px));
   z-index: var(--openbot-layer-popover);
-  border-radius: var(--openbot-radius-palette);
+  border-radius: var(--ui-menu-radius);
   outline: 0;
-  background: var(--openbot-bg-surface-raised);
+  background: var(--ui-menu-bg);
   max-height: min(520px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 520px));
   overflow-y: auto;
   box-shadow: var(--ui-menu-panel-shadow);
-  padding: var(--openbot-space-4);
+  padding: var(--ui-menu-padding) var(--ui-menu-inset);
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-popover-content-transform-origin);
   animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
-}
-
-.sidebar-updates-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-2);
-  margin-bottom: var(--openbot-space-2);
-}
-
-.sidebar-updates-title {
-  margin: 0;
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-bold);
-}
-
-.sidebar-updates-close {
-  display: grid;
-  width: var(--openbot-control-xs);
-  height: var(--openbot-control-xs);
-  place-items: center;
-  border: 0;
-  border-radius: var(--openbot-radius-pill);
-  background: transparent;
-  padding: 0;
-  color: var(--openbot-text-primary);
-  cursor: pointer;
-}
-
-.sidebar-updates-close:hover {
-  background: var(--openbot-hover);
-}
-
-.sidebar-updates-close:focus-visible {
-  outline: 2px solid var(--openbot-focus-ring, var(--openbot-accent));
-}
-
-.sidebar-updates-close svg {
-  width: var(--openbot-space-4);
-  height: var(--openbot-space-4);
 }
 
 .sidebar-updates-list {
@@ -127,22 +76,10 @@
 
 .sidebar-updates-row {
   display: flex;
-  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-4) + var(--openbot-space-1));
+  min-height: var(--openbot-control-xl);
   align-items: center;
   gap: var(--openbot-space-3);
   padding-block: var(--openbot-space-1-5);
-}
-
-.sidebar-updates-row-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-updates-row-icon svg {
-  width: calc(var(--openbot-space-4) + var(--openbot-space-0-5));
-  height: calc(var(--openbot-space-4) + var(--openbot-space-0-5));
 }
 
 .sidebar-updates-row-copy {
@@ -156,7 +93,7 @@
 .sidebar-updates-row-name {
   overflow: hidden;
   font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--openbot-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -187,50 +124,30 @@
   color: var(--openbot-text-muted);
 }
 
-.sidebar-updates-row-check {
-  width: var(--openbot-space-4);
-  height: var(--openbot-space-4);
-  color: var(--openbot-success);
-}
-
-/* A tinted action (Update, Retry, Show); Restart is the solid accent. */
+/* One quiet action per row (Update, Restart, Retry, Show): no fill of the accent. */
 .sidebar-updates-action.ui-button {
   height: var(--openbot-control-md);
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--openbot-radius-pill);
   padding: 0 var(--openbot-space-3);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
-}
-
-.sidebar-updates-action.ui-button:not([data-primary]) {
-  background: var(--openbot-accent-soft);
-  color: var(--openbot-accent-text);
-}
-
-.sidebar-updates-action.ui-button:not([data-primary]):hover {
-  background: var(--openbot-accent-strong);
-}
-
-.sidebar-updates-action.ui-button[data-primary] {
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
-}
-
-.sidebar-updates-action.ui-button[data-primary]:hover {
-  background: var(--openbot-accent-hover);
-}
-
-.sidebar-updates-divider {
-  margin: var(--openbot-space-1-5) 0 var(--openbot-space-2);
-  border: 0;
-  border-top: 1px solid var(--openbot-border);
-}
-
-.sidebar-updates-group {
-  margin: var(--openbot-space-2) 0 0;
-  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-medium);
+}
+
+/* Space, not a line, parts this app from the servers. */
+.sidebar-updates-group.ui-group-label {
+  margin-top: var(--openbot-space-3);
+  padding-bottom: var(--openbot-space-1);
+}
+
+.sidebar-updates-group.ui-group-label:first-child {
+  margin-top: var(--openbot-space-1);
+}
+
+.sidebar-updates-current {
+  margin: 0;
+  padding-block: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

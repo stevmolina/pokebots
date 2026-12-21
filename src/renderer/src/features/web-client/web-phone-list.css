@@ -52,21 +52,6 @@
     min-height: 48px;
   }
 
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-name {
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-xl);
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-count {
-    color: color-mix(in srgb, var(--openbot-text-muted) 70%, transparent);
-    font-size: var(--openbot-text-lg);
-  }
-
-  /* The phone list shows a count only while the folder is closed; the desktop list always shows it. */
-  .web-app-frame > .sidebar-chat .sidebar-dock-head .sidebar-dock-count[data-open] {
-    display: none;
-  }
-
   .web-app-frame > .sidebar-chat .sidebar-dock-group + .sidebar-dock-group {
     margin-top: 0;
   }
@@ -146,9 +131,7 @@
   }
 
   .web-app-frame > .sidebar-chat .sidebar-unread-jump.ui-button {
-    gap: var(--openbot-space-2);
-    padding: var(--openbot-space-3) var(--openbot-space-6);
-    font-size: var(--openbot-text-xl);
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--openbot-accent) 35%, transparent);
+    padding: var(--openbot-space-2) var(--openbot-space-4);
+    font-size: var(--openbot-text-md);
   }
 }
