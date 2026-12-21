@@ -175,7 +175,7 @@ RETRY_DELAYS=(300 600 1200 2400 3600 3600)
 
 # A failure that the next try can pass: DNS, a dropped connection, a timeout, a busy server.
 transient_failure() {
-  grep -qE 'ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket hang up|getaddrinfo|Could not resolve host|Failed to connect to|Connection timed out|Operation timed out|unable to access .https|SSL_ERROR_SYSCALL|TLS handshake|HTTP 50[234]|status code 50[234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time-?out)|fetch failed|network timeout|ERR_SOCKET' \
+  grep -qE 'ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket hang up|getaddrinfo|Could not resolve host|Failed to connect to|Connection timed out|Operation timed out|unable to access .https|SSL_ERROR_SYSCALL|TLS handshake|HTTP 50[234]|status code 50[234]|50[234] (Bad Gateway|Service Unavailable|Gateway Time-?out)|fetch failed|network timeout|Timeout awaiting .request|ERR_SOCKET' \
     "$state/last-build.log" 2>/dev/null
 }
 
