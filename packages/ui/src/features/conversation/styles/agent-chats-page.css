@@ -1,5 +1,5 @@
 /*
- * All chats of one bot, as a page over the chat: a white page with a centered column, the bot name,
+ * All chats of one bot, as a page over the chat: a plain page with a centered column, the bot name,
  * one muted line, a search field and the list of the Chats tab.
  */
 .agent-chats-page {
@@ -57,7 +57,7 @@
   font-size: var(--openbot-text-md);
 }
 
-/* A gray pill with no border. */
+/* A filled pill with no border. */
 .agent-chats-page-search {
   display: flex;
   align-items: center;
