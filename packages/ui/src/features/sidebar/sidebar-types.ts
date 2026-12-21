@@ -17,7 +17,7 @@ import type { Machine } from "../servers/MachinesPage";
 import type { ServerMenuProps } from "../servers/ServerMenu";
 import type { SidebarPages } from "./sidebar-pages";
 import type { SidebarPinnedItem } from "./sidebar-pins";
-import type { SidebarThreadActivity, SidebarThreadPreference } from "./sidebar-thread-shelves";
+import type { SidebarThreadActivity, SidebarThreadPreference, SidebarWaitReason } from "./sidebar-thread-shelves";
 
 /**
  * What the sidebar is, as data. These live apart from `Sidebar.tsx` because
@@ -387,8 +387,7 @@ export interface SidebarChatHistory {
 
 export type SidebarRoutinePhase = "running" | "queued" | "failed";
 
-/** What an agent waits for: an answer to its question, an approval, or the user in the browser. */
-export type SidebarWaitReason = "question" | "approval" | "takeover";
+export type { SidebarWaitReason } from "./sidebar-thread-shelves";
 
 export type SidebarAgentState =
   /** `detail` is the question or the command, for the row tooltip. `null` when there is none. */

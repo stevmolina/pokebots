@@ -65,6 +65,7 @@ import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
+import { createActiveThreadPreferences } from "../sidebar/sidebar-active-threads";
 import { sidebarPort } from "../sidebar/sidebar-port";
 import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
@@ -514,11 +515,17 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, settlementServer(serverId)),
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
   });
+  const preferences = createActiveThreadPreferences(settlementServer, threadSettlement);
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
+      preferences,
+      serverId: activeServerId(),
+      reconnecting:
+        activeServer()?.kind === "remote" &&
+        (!serverScope.loaded() || activeServer()?.hostRestart?.state === "restarting"),
       onOpenIndependent: openIndependent,
       // The agent's own `updatedAt` also moves for its side threads and settings; the chat's last message is its real activity.
       agent: {

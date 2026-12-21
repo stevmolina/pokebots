@@ -24,7 +24,7 @@ import {
   type ThreadStatus,
   threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
-import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarActiveThreads, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
@@ -40,6 +40,9 @@ import type { AgentThreadTabsState } from "./agent-thread-tabs";
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface ConversationThreadsInput {
+  serverId: string | undefined;
+  reconnecting: boolean;
+  preferences: Pick<SidebarActiveThreads, "preference" | "update">;
   onOpenIndependent: (url: string, agentId: string, taskId: string | null | undefined) => void;
   agent: { id: string; updatedAt: string };
   /** The title of the agent's own chat in the session list. */
@@ -89,6 +92,7 @@ export interface ConversationThreadsInput {
 
 /** The agent's own chat for its row: the caller reads it from its turns, because it has no task. */
 export interface MainChatActivity {
+  activity?: ThreadItem["activity"];
   status: ThreadStatus;
   phase: ChatPhase;
   unread: number;
@@ -152,6 +156,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     busy: (task) => tasks.sendingToTask(task.id),
   };
   const lists = threadLists(listInput);
+  // A saved frame can describe the last step. It cannot say that the step is still running.
+  if (input.reconnecting) {
+    for (const session of lists.sessions) session.reconnecting = true;
+  }
   const open =
     activeId === MAIN_THREAD_ID
       ? undefined
@@ -291,6 +299,11 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   /** The sessions of this agent: its own chat, its side threads and its new session. */
   const header: ThreadHeaderProps = {
     ...lists,
+    snoozes: {
+      until: (id) => input.preferences.preference(input.serverId, agentId, id).snoozed?.until,
+      wake: (id) => input.preferences.update(input.serverId, agentId, id, { snoozed: undefined }),
+    },
+    activityKey: (id) => JSON.stringify([input.serverId, agentId, id]),
     activeId,
     canStartNew: true,
     onOpen: (id) => tabs.open(agentId, id),

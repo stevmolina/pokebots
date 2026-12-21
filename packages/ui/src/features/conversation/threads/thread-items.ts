@@ -1,5 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
-import { type ChatPhase, taskChatPhase } from "@pokebots/team-client/chat-state";
+import { type ChatPhase, chatActivity, taskChatPhase } from "@pokebots/team-client/chat-state";
 import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID, type ThreadItem, type ThreadStatus } from "./thread-types";
 
@@ -33,6 +33,7 @@ export function sideThreadItem(
     kind: "side",
     title: task.title,
     updatedAt: task.updatedAt,
+    activity: task.state === "running" && task.activeTurnId ? chatActivity(task.activity) : undefined,
     status: agentTaskThreadStatus(task, waitsFor),
     phase: taskChatPhase(task, { waiting: waitsFor !== undefined, busy }),
   };
@@ -45,6 +46,7 @@ export interface ThreadListsInput {
   main: {
     title: string;
     updatedAt: string;
+    activity?: ThreadItem["activity"];
     status?: ThreadStatus | undefined;
     phase?: ChatPhase | undefined;
     unread?: number | undefined;
@@ -87,6 +89,7 @@ export function threadLists(input: ThreadListsInput): ThreadLists {
       updatedAt: input.main.updatedAt,
       status: input.main.status ?? { kind: "idle" },
       phase: input.main.phase,
+      activity: input.main.activity,
       unread: input.main.unread,
     },
   ];

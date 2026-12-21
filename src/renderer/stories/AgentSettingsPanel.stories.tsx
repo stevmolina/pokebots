@@ -8,7 +8,7 @@ import { Button } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentFolderCalls } from "@pokebots/ui/features/conversation/AgentFolders";
 import AgentSettingsPanel from "@pokebots/ui/features/conversation/AgentSettingsPanel";
-import { AgentSessions } from "@pokebots/ui/features/conversation/threads/AgentSessions";
+import { AgentSessions, AgentSessionsToolbar } from "@pokebots/ui/features/conversation/threads/AgentSessions";
 import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { createStore } from "solid-js";
 import { fn } from "storybook/test";
@@ -75,13 +75,27 @@ const session = (id: string, title: string, minutesAgo: number, kind: ThreadItem
   status: { kind: "idle" },
 });
 
-/** Times follow the clock, so the groups show Today, Yesterday and Earlier whenever the story runs. */
+/** Mix requests, active work, unread results and older chats. */
 const ACTIVITY_SESSIONS: ThreadItem[] = [
-  session("s1", "Bot hover thread shortcut", 1),
-  session(MAIN_THREAD_ID, "Main chat", 25, "main"),
-  session("s3", "Elegant sidebar redesign with sessions focus", 60 * 30),
-  session("s4", "GOAL: Implement a unified search window in the Pokebots app", 60 * 24 * 3),
-  session("s5", "Showing Sub-Agents on Bot", 60 * 24 * 9),
+  {
+    ...session("s1", "Simplify the right sidebar", 1),
+    status: { kind: "working" },
+    phase: "working",
+    activity: "editing",
+  },
+  {
+    ...session(MAIN_THREAD_ID, "Publish the desktop update", 25, "main"),
+    status: { kind: "waiting", reason: "approval" },
+    phase: "waiting",
+  },
+  { ...session("s3", "Find similar issues", 8), status: { kind: "working" }, phase: "working", activity: "searching" },
+  {
+    ...session("s4", "Review the server logs", 12),
+    status: { kind: "working" },
+    phase: "working",
+    activity: "reading",
+  },
+  { ...session("s5", "Draft release notes", 3), phase: "done", unread: 1 },
   session("s6", "Sidebar compact toggle", 60 * 24 * 20),
 ];
 
@@ -115,7 +129,7 @@ const ROUTINES: RoutineEditorRecord[] = [
 
 const ROUTINES_TAB = <AgentRoutinesOverview routines={ROUTINES} onOpen={fn()} />;
 
-/** Sessions tab: the timeline under Today, Yesterday and Earlier. The Routines tab has its own list. */
+/** The Chats tab groups work by state. The Routines tab has its own list. */
 export const MinimalistActivity: Story = {
   args: {
     width: 340,
@@ -147,8 +161,10 @@ export const MinimalistActivity: Story = {
         </Button>
       </>
     ),
+    chatActions: <AgentSessionsToolbar canStartNew onNew={fn()} onSearch={fn()} />,
     overview: (
       <AgentSessions
+        layout="embedded"
         sessions={ACTIVITY_SESSIONS}
         archived={ACTIVITY_ARCHIVED}
         activeId="s1"

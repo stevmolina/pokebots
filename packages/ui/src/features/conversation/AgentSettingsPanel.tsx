@@ -211,6 +211,8 @@ export interface AgentSettingsPanelProps {
   chatsRequest?: object | null | undefined;
   /** Inline muted metadata under the agent's name (model picker and computer status). */
   heroMeta?: JSX.Element;
+  /** Search and new chat flank the avatar on the Chats tab. */
+  chatActions?: JSX.Element;
   /**
    * The Chats tab under the agent's face: the chats of the agent.
    */
@@ -1150,6 +1152,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           <div ref={(element) => (pageRoot = element)} class="agent-settings-page">
             <Show when={page() === null}>
               <div class="agent-settings-hero">
+                <Show when={detailsTab() === "activity"}>
+                  <div class="agent-settings-chat-actions">{props.chatActions}</div>
+                </Show>
                 <div ref={(element) => (avatarPickerRoot = element)} class="agent-settings-avatar-picker">
                   <Popover.Root
                     open={draft.avatar.pickerOpen}
