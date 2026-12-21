@@ -137,16 +137,6 @@ export function taskChatPhase(
   return task.outcome ?? "idle";
 }
 
-/** The chats of the Working section: `needsYou`, `working` and `doneUnread` in one list, the newest change first. */
-export function workingSection<T extends ChatSectionItem>(chats: readonly T[]): T[] {
-  return chats
-    .filter((chat) => {
-      const state = chatState(chat);
-      return state === "needsYou" || state === "working" || state === "doneUnread";
-    })
-    .sort(newestFirst);
-}
-
 /**
  * The chats of the Settled section, the newest change first: `pages` pages of `SETTLED_PAGE_SIZE`.
  * Give `Number.POSITIVE_INFINITY` for all of them, for example to count them.
