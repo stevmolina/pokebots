@@ -955,6 +955,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelAttention: true,
                     agentTaskUiBlocks: true,
                     agentTaskSubagents: true,
+                    agentTaskActivity: true,
                     channelIsolation: true,
                     channelPicture: true,
                     channelBrowser: true,
@@ -1991,7 +1992,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       }
       const optional =
         frame.type === "event"
-          ? optionalTeamEvent(frame.payload, { agentTaskUiBlocks: true, agentTaskSubagents: true })
+          ? optionalTeamEvent(frame.payload, {
+              agentTaskUiBlocks: true,
+              agentTaskSubagents: true,
+              agentTaskActivity: true,
+            })
           : null;
       const decoded = optional
         ? { status: "known" as const, event: optionalTeamEventToCurrent(optional) }

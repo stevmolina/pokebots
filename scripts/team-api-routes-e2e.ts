@@ -171,6 +171,7 @@ import {
   AGENT_QUEUE_TASK_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
@@ -531,6 +532,7 @@ import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
+import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
@@ -1828,6 +1830,7 @@ let longThreadQueue = false;
 /** The thread "task-queued" has picked its own model for `agent-thread-runtime-v1`. */
 let runtimeThread = false;
 let workerThread = false;
+let activityThread = false;
 /** The agent whose own chat started the idle thread, as a worker that ended. */
 let lineageParent: string | null = null;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
@@ -1929,6 +1932,12 @@ const fakeAgentTasks: TeamApiAgentTasks = {
       awaitedReplies: [{ messageId: "message-asked", recipientAgentId: "agent-grace", status: "running" }],
     };
     const queued = task("task-queued", queue);
+    const active: AgentTask = {
+      ...task("task-activity", []),
+      state: "running",
+      activeTurnId: "turn-task-activity",
+      activity: "testing",
+    };
     return {
       agentId,
       tasks: [
@@ -1953,6 +1962,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
                 },
               }
             : asking,
+        ...(activityThread ? [active] : []),
       ],
       limit: 10,
     };
@@ -14553,6 +14563,114 @@ async function runRouteChecks() {
       });
     return { socket, events, arrived };
   };
+
+  // ---- Activity of a side thread (agent-task-activity-v1) ----
+  {
+    const path = AGENT_TASKS_ROUTES.list;
+    const body = { agentId: "agent-ada" };
+    const scope = [AGENT_TASKS_CAPABILITY, AGENT_TASK_ACTIVITY_CAPABILITY];
+    const headersFor = (capabilities: readonly string[]) => teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities);
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
+      protocol: TEAM_PROTOCOL_V10,
+      headers: headersFor(scope),
+    });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises side-thread activity to protocol 10 peers",
+      decodeTeamProtocolSupportExpanded(compatibility.body).capabilities.includes(AGENT_TASK_ACTIVITY_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(AGENT_TASK_ACTIVITY_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+
+    activityThread = true;
+    const snapshot = fakeAgentTasks.listTasks(body.agentId);
+    const plain = await call("POST", path, {
+      token: bobToken,
+      json: body,
+      protocol: TEAM_PROTOCOL_V10,
+      headers: headersFor([AGENT_TASKS_CAPABILITY]),
+    });
+    const enriched = await call("POST", path, {
+      token: bobToken,
+      json: body,
+      protocol: TEAM_PROTOCOL_V10,
+      headers: headersFor(scope),
+    });
+    activityThread = false;
+    const readActivity = (value: Json | undefined) =>
+      field(
+        list(field(value, "tasks")).find((task) => field(task, "id") === "task-activity"),
+        "activity",
+      );
+    const codec = teamSideRouteCodec(path);
+    assert.ok(codec);
+    const options = { agentTaskActivity: true };
+    const decoded = codec.response(path, enriched.status, enriched.body, options);
+    check(
+      "the task list carries activity only with the capability and the client keeps it",
+      plain.status === 200 &&
+        enriched.status === 200 &&
+        readActivity(plain.body) === undefined &&
+        readActivity(enriched.body) === "testing" &&
+        readActivity(decoded) === "testing" &&
+        chatListText[chatActivity(undefined)] === "common.chatActivity.working" &&
+        chatActivity("unknown-activity") === "working",
+      [summary(plain), summary(enriched)],
+    );
+
+    const event = { type: "agent-tasks-changed" as const, snapshot };
+    const withActivity = await openEventSocket(scope);
+    const withoutActivity = await openEventSocket([AGENT_TASKS_CAPABILITY]);
+    const clientActivity = (value: unknown) => {
+      const decoded = optionalTeamEvent(value, options);
+      return decoded?.type === event.type
+        ? decoded.snapshot.tasks.find((task) => task.id === "task-activity")?.activity
+        : undefined;
+    };
+    const matches = (value: DynamicRecord) => value.type === event.type;
+    const carried = (value: DynamicRecord) => matches(value) && clientActivity(value) === "testing";
+    let arrived = false;
+    let plainArrived = false;
+    // The sockets accept their capability declarations independently.
+    for (let attempt = 0; attempt < 20 && !(arrived && plainArrived); attempt += 1) {
+      for (const listener of agentEventListeners) listener(event);
+      [arrived, plainArrived] = await Promise.all([
+        withActivity.arrived(carried, 250),
+        withoutActivity.arrived(matches, 250),
+      ]);
+    }
+    withActivity.socket.close();
+    withoutActivity.socket.close();
+    check(
+      "the host sends side-thread activity in change events only to peers with the capability",
+      arrived &&
+        plainArrived &&
+        withoutActivity.events.filter(matches).every((value) => clientActivity(value) === undefined),
+      { with: withActivity.events.filter(matches), without: withoutActivity.events.filter(matches) },
+    );
+
+    const malformed = {
+      ...snapshot,
+      limit: 4,
+      tasks: snapshot.tasks.map((task) => ({ ...task, activity: "unknown-activity" })),
+    };
+    let listRejected = false;
+    let eventRejected = false;
+    try {
+      codec.response(path, 200, malformed, options);
+    } catch (error) {
+      listRejected = String(error).includes("Invalid agent task activity.");
+    }
+    try {
+      optionalTeamEvent({ ...event, snapshot: malformed }, options);
+    } catch (error) {
+      eventRejected = String(error).includes("Invalid agent task activity.");
+    }
+    check("present malformed activity fails list and event decoding", listRejected && eventRejected, {
+      listRejected,
+      eventRejected,
+    });
+  }
 
   // ---- Pinned messages of a chat (message-pins-v1) ----
   {

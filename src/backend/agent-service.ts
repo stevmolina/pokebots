@@ -1201,7 +1201,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             if (isStreamingDelta(notification.method)) {
               if (this.#scope.state._tag === "Closed") return;
               try {
-                this.#turn.handleStreamingDelta(notification);
+                this.#turn.handleStreamingDelta(notification, client);
               } catch (error) {
                 Effect.runFork(Effect.logError(Cause.die(error)));
               }
@@ -2238,6 +2238,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emitFailure: (failure) => this.emit("failure", failure),
         emit: (event) => this.#emit(event),
+        taskReasoningChanged: (threadId, turnId, reasoning) =>
+          this.#tasks.reasoningChanged(threadId, turnId, reasoning),
         emitError: (code, error, agentId, context, link) => this.#emitError(code, error, agentId, context, link),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),

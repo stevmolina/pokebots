@@ -2046,6 +2046,7 @@ export function createRemoteTeamPeer(
                 channelAttention: true,
                 agentTaskUiBlocks: true,
                 agentTaskSubagents: true,
+                agentTaskActivity: true,
                 channelIsolation: true,
                 channelPicture: true,
                 channelBrowser: true,
@@ -2202,7 +2203,11 @@ export function createRemoteTeamPeer(
         return yield* new RemotePeerError({ message: sourceText("error.remote.eventStreamGap") });
       }
       const channel = yield* peerDecode(() =>
-        optionalTeamEvent(frame.payload, { agentTaskUiBlocks: true, agentTaskSubagents: true }),
+        optionalTeamEvent(frame.payload, {
+          agentTaskUiBlocks: true,
+          agentTaskSubagents: true,
+          agentTaskActivity: true,
+        }),
       );
       const decoded = channel
         ? { status: "known" as const, event: optionalTeamEventToCurrent(channel) }

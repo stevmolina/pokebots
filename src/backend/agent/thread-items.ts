@@ -37,7 +37,7 @@ import {
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
-import { stepLabel } from "./step-labels";
+import { shellStepActivity, stepLabel } from "./step-labels";
 import { BUILTIN_TOOL_CATALOG } from "./tool-catalog";
 
 export function isNonActionableCodexWarning(message: string): boolean {
@@ -761,14 +761,27 @@ const READING_OPENBOT_TOOLS = new Set([
  * What a tool step does, for the `activity` of its `turn-progress` event, or null for an item that is
  * not a tool step. An ended step is `reviewing`: the model now reads its result.
  */
-export function toolActivity(item: ThreadItem, completed: boolean): AgentStepActivity | null {
+export function toolActivity(item: ThreadItem, completed: boolean): AgentStepActivity | "testing" | null {
   if (!isToolItem(item)) return null;
   if (completed) return "reviewing";
   if (browserTool(item) !== null) return "browsing";
+  if (isShellCommand(item)) return shellStepActivity(item);
   const openBot = openBotTool(item);
   if (openBot === "send_message") return "delegating";
   if (openBot === "web_search") return "searching";
   if (READING_OPENBOT_TOOLS.has(openBot ?? "")) return "reading";
+  const toolKind = getString(item, "toolKind");
+  if (toolKind === "search") return "searching";
+  if (item.type === "toolCall" && toolKind === null) {
+    const name = getString(item, "name");
+    if (name === "Grep" || name === "Glob") return "searching";
+  }
+  if (item.type === "dynamicToolCall" && !getString(item, "namespace")) {
+    const name = getString(item, "tool");
+    if (name === "grep" || name === "find") return "searching";
+    if (name === "read" || name === "ls") return "reading";
+    if (name === "edit" || name === "write" || name === "apply_patch") return "editing";
+  }
   return TOOL_USAGE_ACTIVITIES[toolUsage(item)?.kind ?? "other"];
 }
 
