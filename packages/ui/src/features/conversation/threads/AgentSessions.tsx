@@ -270,15 +270,17 @@ function matching(chats: readonly SessionChat[], query: string): readonly Sessio
 }
 
 /**
- * The chats of a bot: the open ones by day, the newest first, and then the Settled group, which starts
- * closed. Each list shows a page of chats at a time. `chatState` gives the state and the group of each chat.
+ * The chats of a bot: the open ones by day, the newest first, and then the Settled group. The Settled group
+ * starts open on the All chats page, and in the Chats tab when no open chat shows above it. Otherwise it
+ * starts closed. Each list shows a page of chats at a time. `chatState` gives the state and the group of each chat.
  * The Chats tab of the bot sheet and the All chats page use this one list.
  */
 export function AgentSessions(props: AgentSessionsListProps) {
   const { t, format } = useText();
   const titleId = createUniqueId();
   const [pages, setPages] = createSignal(1);
-  const [settledOpen, setSettledOpen] = createSignal(false);
+  // Undefined until the user opens or closes the Settled group: it then keeps that choice.
+  const [settledChoice, setSettledChoice] = createSignal<boolean | undefined>(undefined);
   const [settledPages, setSettledPages] = createSignal(1);
   // The times of the rows change while the panel stays open, so the clock moves once a minute.
   const [now, setNow] = createSignal(Date.now());
@@ -290,6 +292,8 @@ export function AgentSessions(props: AgentSessionsListProps) {
     open: matching(all().open, props.query ?? ""),
     settled: matching(all().settled, props.query ?? ""),
   }));
+  // An empty page with only a closed group label reads as broken, so the group starts open when it is alone.
+  const settledOpen = () => settledChoice() ?? (props.layout === "page" || all().open.length === 0);
   // A search looks in the settled chats too, so the group opens while there is a search text.
   const settledShownOpen = () => settledOpen() || searching();
   const openShown = () => pages() * SETTLED_PAGE_SIZE;
@@ -348,7 +352,7 @@ export function AgentSessions(props: AgentSessionsListProps) {
                 id={`${titleId}-settled`}
                 class="agent-sessions-settled-toggle"
                 aria-expanded={settledShownOpen() ? "true" : "false"}
-                onClick={() => setSettledOpen((open) => !open)}
+                onClick={() => setSettledChoice(!settledOpen())}
               >
                 <span>{t("conversation.threads.archived")}</span>
                 <span class="agent-sessions-group-count">{format.number(chats().settled.length)}</span>

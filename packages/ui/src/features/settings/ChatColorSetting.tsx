@@ -12,7 +12,6 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { type ColorPickerAnchor, ColorPickerPopover, ColorPickerTrigger } from "../../color-picker";
 import { SettingsLinkGroup, SettingsLinkRow } from "../../components/SettingsPanel";
-import { Palette } from "../../icons";
 import { useText } from "../../text";
 import { ChatColorPicker, useChatColorName } from "./ChatColorPicker";
 
@@ -153,7 +152,6 @@ export function AgentChatColorRow(props: ChatColorSettingProps & { agentName: st
           element.setAttribute("aria-haspopup", "dialog");
           element.setAttribute("aria-expanded", "false");
         }}
-        icon={<Palette aria-hidden="true" />}
         label={t("settings.chatColor.title")}
         value={
           <>

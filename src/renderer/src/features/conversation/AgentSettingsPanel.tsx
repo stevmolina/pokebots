@@ -15,16 +15,10 @@ import {
 } from "@pokebots/contracts/ipc";
 import { fileTypeOf } from "@pokebots/team-client/stored-files";
 import {
-  Blocks,
   BookMarked,
   Button,
-  ChevronRight,
-  FileText,
   Folder,
-  Gauge,
-  Puzzle,
   Table2,
-  Upload,
 } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/SettingsPanel";
@@ -45,7 +39,6 @@ import SharedAgentSettingsPanel, {
   type AgentNotificationLevelOptions,
   type AgentSettingsPanelProps as SharedAgentSettingsPanelProps,
 } from "@pokebots/ui/features/conversation/AgentSettingsPanel";
-import { AttachmentReferenceVisual } from "@pokebots/ui/features/conversation/AttachmentReference";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@pokebots/ui/features/conversation/agent-setting-links";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
 import { AgentSessions, type AgentSessionsProps } from "@pokebots/ui/features/conversation/threads/AgentSessions";
@@ -881,9 +874,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                           class="agent-library-file-row"
                           onClick={() => openLibraryFile(file)}
                         >
-                          <span class="agent-library-file-icon">
-                            <AttachmentReferenceVisual name={file.name} />
-                          </span>
                           <span class="agent-library-file-copy">
                             <span class="agent-library-file-name" dir="auto">
                               {file.name}
@@ -892,7 +882,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                               {format.fileSize(file.size)} · {sidebarMessageTime(file.createdAt, format)}
                             </span>
                           </span>
-                          <ChevronRight aria-hidden="true" />
                         </Button>
                       )}
                     </For>
@@ -912,9 +901,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                           class="agent-library-file-row"
                           onClick={() => openLibraryFile(file)}
                         >
-                          <span class="agent-library-file-icon">
-                            <AttachmentReferenceVisual name={file.name} />
-                          </span>
                           <span class="agent-library-file-copy">
                             <span class="agent-library-file-name" dir="auto">
                               {file.name}
@@ -923,7 +909,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                               {format.fileSize(file.size)} · {sidebarMessageTime(file.createdAt, format)}
                             </span>
                           </span>
-                          <ChevronRight aria-hidden="true" />
                         </Button>
                       )}
                     </For>
@@ -956,7 +941,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             <SettingsLinkGroup inset title={t("agentSettings.groups.knows")}>
               <Show when={props.instructionsFile}>
                 <SettingsLinkRow
-                  icon={<FileText aria-hidden="true" />}
                   label={t("agentSettings.instructions")}
                   onClick={() =>
                     setDraft((state) => {
@@ -967,7 +951,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </Show>
               <Show when={skillsMode() !== "hidden"}>
                 <SettingsLinkRow
-                  icon={<Puzzle aria-hidden="true" />}
                   label={t("agentSettings.links.skills")}
                   value={t("agentSettings.links.skillsCount", { count: draft.skills.count })}
                   onClick={() =>
@@ -983,7 +966,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             <SettingsLinkGroup inset title={t("agentSettings.groups.does")}>
               <Show when={props.onOpenUsage}>
                 <SettingsLinkRow
-                  icon={<Gauge aria-hidden="true" />}
                   label={t("agentSettings.links.usage")}
                   onClick={(trigger) => props.onOpenUsage?.(trigger)}
                 />
@@ -991,7 +973,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               {/* Apps are the server's, not this agent's, so the row says that every agent gets them. */}
               <Show when={props.onOpenApps}>
                 <SettingsLinkRow
-                  icon={<Blocks aria-hidden="true" />}
                   label={t("agentSettings.links.apps")}
                   value={t("agentSettings.links.appsScope")}
                   onClick={() => props.onOpenApps?.()}
@@ -999,7 +980,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </Show>
               <Show when={props.onPublish}>
                 <SettingsLinkRow
-                  icon={<Upload aria-hidden="true" />}
                   label={t("conversation.header.publish")}
                   onClick={() => props.onPublish?.()}
                 />

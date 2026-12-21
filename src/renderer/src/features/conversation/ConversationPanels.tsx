@@ -7,7 +7,7 @@ import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@pokebots/contracts/team-protoco
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import { estimatedUsd, GEMINI_LIVE_HOP_KEYS, GEMINI_LIVE_PRICE } from "@pokebots/team-client/gemini-live-metrics";
 import { classifyFailure } from "@pokebots/telemetry";
-import { buttonVariants, DropdownMenu, Folder, Maximize2, Minimize2, Plus, Smartphone } from "@pokebots/ui";
+import { buttonVariants, DropdownMenu, Folder, Plus, Smartphone } from "@pokebots/ui";
 import { PanelResizer } from "@pokebots/ui/components/PanelResizer";
 import { SettingsLinkGroup, SettingsLinkRow, settingsPanelMaxWidth } from "@pokebots/ui/components/SettingsPanel";
 import { BROWSER_NEW_TAB_URL } from "@pokebots/ui/features/browser/browser-suggestions";
@@ -1177,27 +1177,25 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   <SettingsLinkGroup inset class="agent-settings-overview-card">
                     <Show when={browserOpenable()}>
                       <SettingsLinkRow
-                        icon={<ComputerIcon />}
                         label={t("conversation.sidePanel.pane.browser")}
                         onClick={() => openSidePanelPane("browser")}
                       />
                     </Show>
                     <Show when={filesOpenable()}>
                       <SettingsLinkRow
-                        icon={<Folder aria-hidden="true" />}
                         label={t("conversation.sidePanel.pane.files")}
                         onClick={() => openSidePanelPane("files")}
                       />
                     </Show>
                     <Show when={deviceOpenable()}>
                       <SettingsLinkRow
-                        icon={<Smartphone aria-hidden="true" />}
                         label={t("conversation.sidePanel.pane.device")}
                         onClick={() => openSidePanelPane("device")}
                       />
                     </Show>
+                    {/* An action, not a page, so the row has no chevron. */}
                     <SettingsLinkRow
-                      icon={sidePanel().maximized ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                      chevron={false}
                       label={t(
                         sidePanel().maximized ? "conversation.sidePanel.restore" : "conversation.sidePanel.maximize",
                       )}

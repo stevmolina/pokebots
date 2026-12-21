@@ -1843,10 +1843,9 @@
 
 .agent-library-file-row.ui-button {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   justify-content: stretch;
-  gap: var(--openbot-space-2-5);
   width: 100%;
   height: auto;
   min-height: 46px;
@@ -1854,26 +1853,6 @@
   border: 0;
   border-radius: 0;
   text-align: start;
-}
-
-.agent-library-file-row.ui-button > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke);
-}
-
-.agent-library-file-row.ui-button > svg:dir(rtl) {
-  transform: scaleX(-1);
-}
-
-.agent-library-file-icon {
-  display: grid;
-  width: var(--openbot-control-sm);
-  height: var(--openbot-control-sm);
-  place-items: center;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
 }
 
 .agent-library-file-copy {
@@ -1912,6 +1891,22 @@
   display: grid;
   gap: var(--openbot-space-3);
   padding-bottom: var(--openbot-space-4);
+}
+
+/* Name, Title and Description use the shared field look: a light fill with no border, and a quiet ring
+   only while the field has the focus. */
+.agent-settings-edit-fields .settings-field :is(input, textarea) {
+  border-color: transparent;
+  background: var(--openbot-hover);
+}
+
+.agent-settings-edit-fields .settings-field :is(input, textarea):focus {
+  border-color: var(--openbot-border-focus);
+  background: transparent;
+}
+
+.agent-settings-edit-fields .settings-field :is(input, textarea)[aria-invalid="true"] {
+  border-color: var(--openbot-danger);
 }
 
 /* The heartbeat starter sits next to the new-routine button, so this header has two buttons on the end. */
