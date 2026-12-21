@@ -11,6 +11,7 @@ import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
+import { connectIndependent } from "../agent-threads/IndependentAccess";
 import { useChannels } from "../channels/channels-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
@@ -130,6 +131,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     // The landing preview is a demo page, not an app that installs or links out.
     onMobileApp: platform.landingPreview ? undefined : () => openAppSettings(null, "mobile-connect"),
     onFollowX: platform.landingPreview ? undefined : () => void appPort().openExternal("x"),
+    onIndependent: connectIndependent,
     onSignOut: auth.signedInAccount() ? () => void auth.logoutCentralAccount() : undefined,
     help,
     onCollapse: () => layout.setSidebarCollapsed(true),

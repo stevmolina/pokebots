@@ -23,7 +23,6 @@ import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import type { ThreadWaits } from "../agent-threads/conversation-threads";
-import { IndependentEntryButton } from "../agent-threads/IndependentEntryButton";
 import { sidebarAgentThreads, sidebarSessionItems } from "../agent-threads/sidebar-agent-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
@@ -638,8 +637,6 @@ export function WorkspaceSidebar(props: {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            {/* Cold entry to independent threads: manual URL and login, works with home down. */}
-            <IndependentEntryButton />
             {/* One Updates row above the profile: this app and each server that the user may update. */}
             <SidebarUpdatesRow />
           </>

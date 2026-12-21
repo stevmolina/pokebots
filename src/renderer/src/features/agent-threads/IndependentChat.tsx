@@ -1,5 +1,5 @@
 import { IndependentClient, IndependentSession, type IndependentTransport } from "@pokebots/team-client/independent";
-import { Button, Dialog, Input } from "@pokebots/ui";
+import { Button, Dialog, IconButton, Input, Plus, X } from "@pokebots/ui";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import { AgentThreadView } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import { useText } from "@pokebots/ui/text";
@@ -7,6 +7,10 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { IndependentTarget } from "./IndependentAccess";
 import "./independent.css";
 
+/**
+ * The Independent servers sheet: a small dialog with the connected server as a plain row and an
+ * "Add server" row that shows the address and owner login fields. An open chat makes the sheet wide.
+ */
 export default function IndependentChat(props: {
   initial: IndependentTarget;
   transport?: IndependentTransport;
@@ -17,7 +21,14 @@ export default function IndependentChat(props: {
   const [session, setSession] = createSignal<IndependentSession>();
   const [failed, setFailed] = createSignal(false);
   const [pending, setPending] = createSignal(false);
+  // A "Run on" entry gives the address, so the fields show at once.
+  const [adding, setAdding] = createSignal(Boolean(props.initial.url));
+  let address: HTMLInputElement | undefined;
   let login: HTMLInputElement | undefined;
+  function add() {
+    setAdding(true);
+    requestAnimationFrame(() => address?.focus());
+  }
   async function connect() {
     if (pending() || !login) return;
     const client = new IndependentClient(origin().trim(), login.value.trim(), props.transport);
@@ -39,61 +50,80 @@ export default function IndependentChat(props: {
     >
       <Dialog.Portal>
         <Dialog.Overlay class="independent-overlay">
-          <Dialog.Content class="independent-panel" aria-describedby={undefined}>
-            <div class="independent-row">
-              <Dialog.Title>{t("composer.runOn.independentTitle")}</Dialog.Title>
-              <Button variant="ghost" onClick={props.close}>
-                {t("composer.peer.close")}
-              </Button>
-            </div>
+          <Dialog.Content as="section" class="independent-sheet" aria-describedby={undefined}>
+            <IconButton class="independent-close" label={t("common.close")} variant="ghost" onClick={props.close}>
+              <X />
+            </IconButton>
+            <Dialog.Title as="h2" class="independent-title">
+              {t("composer.runOn.independentTitle")}
+            </Dialog.Title>
             <Show
               keyed
               when={session()}
               fallback={
-                <form
-                  class="independent-login"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void connect();
-                  }}
-                >
-                  <label>
-                    {t("composer.peer.origin")}
-                    <Input
-                      type="url"
-                      required
-                      disabled={pending()}
-                      value={origin()}
-                      onInput={(event) => {
-                        setOrigin(event.currentTarget.value);
-                        if (login) login.value = "";
+                <>
+                  <p class="independent-meta">{t("composer.peer.empty")}</p>
+                  <Show
+                    when={adding()}
+                    fallback={
+                      <Button variant="ghost" class="independent-item" onClick={add}>
+                        <span>{t("composer.peer.add")}</span>
+                        <Plus class="independent-item-end" aria-hidden="true" />
+                      </Button>
+                    }
+                  >
+                    <form
+                      class="independent-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void connect();
                       }}
-                    />
-                  </label>
-                  <label>
-                    {t("composer.peer.login")}
-                    <Input
-                      type="password"
-                      required
-                      autocomplete="off"
-                      disabled={pending()}
-                      ref={(element) => {
-                        login = element;
-                      }}
-                    />
-                  </label>
-                  <Show when={failed()}>
-                    <p role="alert">{t("composer.peer.connect")}</p>
+                    >
+                      <label>
+                        <span>{t("composer.peer.origin")}</span>
+                        <Input
+                          type="url"
+                          required
+                          disabled={pending()}
+                          value={origin()}
+                          ref={(element) => {
+                            address = element;
+                          }}
+                          onInput={(event) => {
+                            setOrigin(event.currentTarget.value);
+                            if (login) login.value = "";
+                          }}
+                        />
+                      </label>
+                      <label>
+                        <span>{t("composer.peer.login")}</span>
+                        <Input
+                          type="password"
+                          required
+                          autocomplete="off"
+                          disabled={pending()}
+                          ref={(element) => {
+                            login = element;
+                          }}
+                        />
+                      </label>
+                      <Show when={failed()}>
+                        <p class="independent-alert" role="alert">
+                          {t("composer.peer.connect")}
+                        </p>
+                      </Show>
+                      <Button type="submit" disabled={pending()}>
+                        {t("composer.peer.signIn")}
+                      </Button>
+                    </form>
                   </Show>
-                  <Button type="submit" disabled={pending()}>
-                    {t("composer.peer.signIn")}
-                  </Button>
-                </form>
+                </>
               }
             >
               {(connected) => (
                 <OwnerChat
                   session={connected}
+                  address={origin().trim()}
                   initial={origin().trim() === props.initial.url ? props.initial : {}}
                   signOut={() => {
                     setSession(undefined);
@@ -109,7 +139,12 @@ export default function IndependentChat(props: {
   );
 }
 
-function OwnerChat(props: { session: IndependentSession; initial: IndependentTarget; signOut: () => void }) {
+function OwnerChat(props: {
+  session: IndependentSession;
+  address: string;
+  initial: IndependentTarget;
+  signOut: () => void;
+}) {
   const { t } = useText();
   const session = props.session;
   const [view, setView] = createSignal(session.read());
@@ -170,11 +205,15 @@ function OwnerChat(props: { session: IndependentSession; initial: IndependentTar
   }
   return (
     <>
-      <div class="independent-row">
-        <strong>{state()?.machineId}</strong>
+      <p class="independent-meta">{t("composer.peer.tools")}</p>
+      <div class="independent-server">
+        <span class="independent-server-name">{state()?.machineId || props.address}</span>
+        <span class="independent-server-status">
+          {view().offline ? t("composer.peer.offline") : t("composer.peer.online")}
+        </span>
         <Show when={thread()}>
           <Button
-            size="sm"
+            size="xs"
             variant="ghost"
             onClick={() => {
               setDraft("");
@@ -185,22 +224,23 @@ function OwnerChat(props: { session: IndependentSession; initial: IndependentTar
             {t("composer.peer.list")}
           </Button>
         </Show>
-        <Button size="sm" variant="ghost" onClick={props.signOut}>
+        <Button size="xs" variant="ghost" onClick={props.signOut}>
           {t("composer.peer.signOut")}
         </Button>
       </div>
-      <p>{t("composer.peer.tools")}</p>
       <Show when={view().offline || view().error}>
-        <p role="alert">{view().error === "migrate" ? t("composer.peer.refused") : t("composer.peer.failure")}</p>
+        <p class="independent-alert" role="alert">
+          {view().error === "migrate" ? t("composer.peer.refused") : t("composer.peer.failure")}
+        </p>
       </Show>
       <Show when={confirm()}>
-        <div class="independent-login">
-          <p>
+        <div class="independent-confirm">
+          <p class="independent-meta">
             {confirm()?.target
               ? t("composer.peer.transferWarning", { name: confirm()?.target ?? "" })
               : t("composer.peer.warning")}
           </p>
-          <div class="independent-row">
+          <div class="independent-actions">
             <Button variant="ghost" onClick={() => setConfirm(undefined)}>
               {t("composer.peer.cancel")}
             </Button>
@@ -221,13 +261,15 @@ function OwnerChat(props: { session: IndependentSession; initial: IndependentTar
               {(item) => (
                 <Button
                   variant="ghost"
+                  class="independent-item"
                   disabled={item().owner !== state()?.machineId || view().pending}
                   onClick={() => {
                     setConfirm(undefined);
                     void session.select(item().id);
                   }}
                 >
-                  {item().title} · {item().owner}
+                  <span>{item().title}</span>
+                  <span class="independent-item-end">{item().owner}</span>
                 </Button>
               )}
             </For>
@@ -240,13 +282,15 @@ function OwnerChat(props: { session: IndependentSession; initial: IndependentTar
             <For each={state()?.agents} keyed={(agent) => agent.id}>
               {(agent) => (
                 <Button
+                  variant="ghost"
+                  class="independent-item"
                   disabled={!title().trim() || view().pending}
                   onClick={() => {
                     setConfirm(undefined);
                     void session.create(agent().id, title());
                   }}
                 >
-                  {t("composer.peer.create", { name: agent().name })}
+                  <span>{t("composer.peer.create", { name: agent().name })}</span>
                 </Button>
               )}
             </For>
@@ -255,7 +299,7 @@ function OwnerChat(props: { session: IndependentSession; initial: IndependentTar
       >
         {(active) => (
           <>
-            <div class="independent-row">
+            <div class="independent-actions">
               <Show when={active().status === "busy"}>{t("composer.peer.busy")}</Show>
               <For each={state()?.peers} keyed={(peer) => peer.id}>
                 {(peer) => (

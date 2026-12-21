@@ -204,4 +204,9 @@ export const messages = {
   "composer.runOn.workNoRemote":
     "У репозитория git нет удалённого адреса, поэтому его работа остаётся на старом компьютере.",
   "composer.runOn.workFailed": "Новый компьютер не смог загрузить ветку {branch}. Загрузите её вручную.",
+  "composer.peer.add": "Добавить сервер",
+  "composer.peer.empty": "Нет подключённых серверов.",
+  "composer.peer.online": "Подключено",
+  "composer.peer.offline": "Не в сети",
+  "composer.runOn.independentTitle": "Независимые серверы",
 } as const satisfies PartialTranslation<typeof source>;

@@ -25,6 +25,7 @@ export function storySidebarPages(
     onSettings: fn(),
     onMobileApp: fn(),
     onFollowX: fn(),
+    onIndependent: fn(),
     onCollapse: fn(),
     shortcutPlatform: "mac",
     settingsShortcut: true,
