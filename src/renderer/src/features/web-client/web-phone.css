@@ -462,25 +462,6 @@
     overflow: visible;
   }
 
-  /*
-   * The unread button sits above the search pill, in the middle of the screen. It does not follow the
-   * layout viewport (`fixed`): it is placed in the list box (`web-phone-list.css`), so it follows the
-   * app with the swipe and the push. The wrap has no height; the button hangs up from its bottom edge,
-   * centered.
-   */
-  .web-app-frame > .sidebar-chat .sidebar-unread-jump-wrap {
-    display: flex;
-    flex: none;
-    align-items: flex-end;
-    justify-content: center;
-    transform: none;
-    pointer-events: none;
-  }
-
-  .web-app-frame > .sidebar-chat .sidebar-chat-list:has(> .sidebar-unread-jump-wrap)::after {
-    display: none;
-  }
-
   /* The end of the list leaves room for the floating search pill. */
   .web-app-frame > .sidebar-chat .sidebar-chat-list::after {
     display: block;
@@ -513,7 +494,7 @@
    * A chat row: the face with its presence dot, the bold name, one muted line, and the time at the end.
    * The row sits 8px in from the screen edge, so its highlight has a margin, and keeps 12px inside, so
    * the face and the text have room. The face and the text start at the same 20px as the group headings.
-   * The text block is centered against the face. The unread dot sits under the time.
+   * The text block is centered against the face.
    */
   .web-app-frame > .sidebar-chat {
     --web-phone-row-margin: 0px;
@@ -559,12 +540,6 @@
     font-variant-numeric: tabular-nums;
     line-height: 20px;
     white-space: nowrap;
-  }
-
-  /* The unread dot is out of the flow of the row; `web-phone-list.css` places it under the time. */
-  .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-row-dot {
-    position: absolute;
-    margin: 0;
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-presence {

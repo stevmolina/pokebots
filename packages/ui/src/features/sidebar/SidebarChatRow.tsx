@@ -5,7 +5,8 @@
  *
  * A chat that waits for the user shows the wait in place of the last message, in the warning color.
  * The face shows that the agent works or waits through its mood. A reply that the user did not read
- * shows as a dot: at the end of a row, on the face of the dock. The chats of a bot show in the Working
+ * shows as a semibold name on a row (`data-unread`), and as a dot on the face of the dock, which has no
+ * name. The chats of a bot show in the Working
  * and Settled sections and in its details, not under its row.
  */
 
@@ -329,10 +330,6 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; cha
           <span class="sidebar-chat-time" aria-hidden="true">
             {view.time}
           </span>
-        </Show>
-        {/* An unread reply: a dot at the end of the row, on a computer and on the phone. */}
-        <Show when={viewProps.look === "row" && view.unread}>
-          <span class="sidebar-chat-row-dot" aria-hidden="true" />
         </Show>
         <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />

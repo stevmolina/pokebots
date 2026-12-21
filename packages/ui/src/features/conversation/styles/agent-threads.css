@@ -289,14 +289,21 @@
   white-space: nowrap;
 }
 
-/* The hover fill covers the whole row. The open chat has no fill: its bold title marks it. */
+/* The open chat: a very light tint, lighter than the hover fill and the same as the open row of the
+ * workspace sidebar. Its title keeps the regular weight: a bold title means unread. */
+.agent-sessions-row[aria-current] {
+  background: color-mix(in srgb, var(--openbot-text-primary) 3%, transparent);
+}
+
+/* The hover fill covers the whole row. */
 @media (hover: hover) and (pointer: fine) {
   .agent-sessions-row:hover {
     background: var(--openbot-hover);
   }
 }
 
-.agent-sessions-row[aria-current] .agent-sessions-title {
+/* A finished chat with output that the member did not read: a semibold title, no dot. */
+.agent-sessions-row[data-state="doneUnread"] .agent-sessions-title {
   font-weight: var(--openbot-weight-semibold);
 }
 
@@ -312,22 +319,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The status word of a Needs you chat: muted text in the place of the time, as wide as a long time. */
 .agent-sessions-attention {
-  max-width: 48%;
+  max-width: 7em;
   flex: none;
   overflow: hidden;
-  color: var(--openbot-accent-text);
+  color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.agent-sessions-unread {
-  width: var(--openbot-space-1-5);
-  height: var(--openbot-space-1-5);
-  flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
 }
 
 .agent-sessions-actions {
@@ -501,6 +501,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A finished chat with output that the member did not read: a semibold title, no dot. */
+.agent-threads-menu-item[data-state="doneUnread"] .agent-threads-menu-title {
+  font-weight: var(--openbot-weight-semibold);
 }
 
 /* A settled chat in the switcher is out of the way, so its title is quieter. */
@@ -958,10 +963,9 @@ body:has(.agent-threads-sheet[data-expanded])::after {
   padding-inline: var(--openbot-space-3);
 }
 
-/* The open thread: an accent tint and a bolder title, so "you are here" reads at a glance. */
+/* The open thread: an accent tint, so "you are here" reads at a glance. A bold title means unread. */
 .agent-threads-sheet .agent-threads-menu-list .agent-threads-menu-item[aria-current] {
   background: color-mix(in srgb, var(--openbot-accent) 14%, transparent);
-  font-weight: var(--openbot-weight-semibold);
 }
 
 /* A state is a small dot here, so the working dots do not look like a second More button. */

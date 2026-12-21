@@ -68,7 +68,10 @@ function chatWait(chat: SessionChat): ThreadStatus {
   return chat.session.status.kind === "waiting" ? chat.session.status : { kind: "waiting", reason: "question" };
 }
 
-/** The mark of a chat in the Chats tab and the header switcher. Only the state of the shared rule decides it. */
+/**
+ * The mark of a chat in the Chats tab and the header switcher. Only the state of the shared rule decides
+ * it. An unread chat has no mark: its title is semibold, and the label below gives the words.
+ */
 function chatMark(chat: SessionChat): ThreadMark {
   switch (chat.state) {
     case "needsYou":
@@ -76,8 +79,6 @@ function chatMark(chat: SessionChat): ThreadMark {
       return chat.phase === "waiting" ? chatWait(chat) : { kind: "failed" };
     case "working":
       return { kind: "working" };
-    case "doneUnread":
-      return { kind: "unread" };
     default:
       return { kind: "idle" };
   }

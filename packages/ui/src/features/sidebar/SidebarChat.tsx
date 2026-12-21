@@ -6,11 +6,11 @@
  * pill. Collapsed, it is a dock: the same buttons, the faces of the chats, the usage rings and the
  * pill in a column.
  *
- * The open chat list is one scroll: the main agent and the pinned chats, the Working section
- * (`SidebarChatSections`), each folder with its bots and "No folder" (`SidebarChatDock`), then the
- * closed Settled section at the bottom. A floating button under the list counts the unread chats out
- * of view and goes to the next one. The "All machines" view keeps the same list for the chats of every server, with
- * machine chips on top.
+ * The open chat list is one scroll: the main agent and the pinned chats, the Needs you, Working and
+ * Done sections (`SidebarChatSections`), each folder with its bots and "No folder" (`SidebarChatDock`),
+ * then the Recent and Settled sections, closed by default. Each section label opens and closes its own
+ * section. The "All machines" view keeps the same list for the chats of every server, with machine chips
+ * on top.
  */
 
 import {
@@ -35,13 +35,8 @@ import { useText } from "../../text";
 import { ServerMark } from "../servers/ServerRail";
 import { ShortcutLabel } from "../shortcuts/ShortcutHint";
 import { type ShortcutId, type ShortcutPlatform, shortcutAria, shortcutText } from "../shortcuts/shortcut-registry";
-import {
-  SidebarChatDock,
-  SidebarUnreadJump,
-  useSidebarChatDockGroups,
-  useSidebarDockOpenState,
-} from "./SidebarChatDock";
-import { SidebarSettledSection, SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSections";
+import { SidebarChatDock, useSidebarChatDockGroups, useSidebarDockOpenState } from "./SidebarChatDock";
+import { SidebarRecentSections, SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSections";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
@@ -532,13 +527,9 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
   const groups = useSidebarChatDockGroups(recent);
   const dockOpen = useSidebarDockOpenState(groups);
   const sections = useSidebarChatSections({ chats: recent, model: () => props.activeThreads });
-  const [listElement, setListElement] = createSignal<HTMLElement>();
   return (
     <nav
-      ref={(element) => {
-        setDragListElement(element);
-        setListElement(element);
-      }}
+      ref={(element) => setDragListElement(element)}
       aria-label={t("sidebar.nav.label")}
       class="agent-list sidebar-chat-list"
       data-sidebar-dragging={draggingKind()}
@@ -587,12 +578,11 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
           </Show>
           <SidebarWorkingSection sections={sections} />
           <SidebarChatDock groups={groups()} open={dockOpen} />
-          <SidebarSettledSection sections={sections} />
+          <SidebarRecentSections sections={sections} />
         </div>
       </div>
       {/* The free area takes the room under a short list. */}
       <FreeAreaMenu />
-      <SidebarUnreadJump list={listElement} open={dockOpen} />
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {reorderAnnouncement()}
       </span>
