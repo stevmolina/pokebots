@@ -168,6 +168,10 @@
     padding: 0;
   }
 
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .remote-desktop-button-label {
+    display: none;
+  }
+
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .agent-threads-header {
     flex: none;
     order: 2;

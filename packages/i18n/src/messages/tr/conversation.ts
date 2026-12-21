@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "Ana sohbeti aç",
   "conversation.header.resumeRemote": "Uzaktan kontrolü sürdür",
   "conversation.header.openRemote": "Uzaktan kontrolü aç",
+  "conversation.header.remoteOffline": "Sunucu çevrimdışı",
   "conversation.header.publish": "Ajanı yayımla",
   "conversation.header.modelsUnavailable": "Modeller bir ajan CLI'sı bağlandıktan sonra kullanılabilir.",
   "conversation.header.modelNextTurn": "Bu turdan sonra",

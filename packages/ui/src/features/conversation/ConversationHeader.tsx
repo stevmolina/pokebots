@@ -1,9 +1,8 @@
-import { Badge, Button, Clock3, History, Lock, Plus } from "@pokebots/ui";
+import { Badge, Button, Clock3, History, Lock, Monitor, MotionTooltip, Plus } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { agentAccessLockLabel } from "@pokebots/ui/features/agents/agent-access";
-import { RemoteDesktopIcon } from "@pokebots/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
 import { UnreadMessagesChip, type UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
@@ -154,42 +153,59 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.agent && props.modelPicker}>{(picker) => <ProviderModelPicker {...picker()} />}</Show>
         <Show when={props.activity}>
-          {(activity) => (
-            <Button
-              variant="ghost"
-              type="button"
-              class="header-panel-toggle activity-header-button"
-              aria-label={t("conversation.sidePanel.openPane", {
-                name: t("conversation.sidePanel.pane.activity"),
-              })}
-              aria-expanded={activity().open ? "true" : "false"}
-              onClick={() => activity().onOpen()}
-            >
-              <History aria-hidden="true" />
-              <Show when={activity().running}>
-                <span class="remote-desktop-button-dot" aria-hidden="true" />
-              </Show>
-            </Button>
-          )}
+          {(activity) => {
+            const label = () =>
+              activity().open
+                ? t("conversation.sidePanel.closePanel")
+                : t("conversation.sidePanel.openPane", {
+                    name: t("conversation.sidePanel.pane.activity"),
+                  });
+            return (
+              <MotionTooltip content={label()} placement="bottom">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="header-panel-toggle activity-header-button"
+                  aria-label={label()}
+                  aria-expanded={activity().open ? "true" : "false"}
+                  onClick={() => activity().onOpen()}
+                >
+                  <History aria-hidden="true" />
+                  <Show when={activity().running}>
+                    <span class="remote-desktop-button-dot" aria-hidden="true" />
+                  </Show>
+                </Button>
+              </MotionTooltip>
+            );
+          }}
         </Show>
         <Show when={props.remoteControl}>
-          {(control) => (
-            <Button
-              variant="ghost"
-              type="button"
-              class="header-panel-toggle remote-desktop-button"
-              aria-label={t(control().active ? "conversation.header.resumeRemote" : "conversation.header.openRemote")}
-              aria-expanded={control().visible ? "true" : "false"}
-              disabled={!control().enabled}
-              onClick={(event) => control().onOpen(event.currentTarget)}
-              data-cuelume-tap="open"
-            >
-              <RemoteDesktopIcon />
-              <Show when={control().active}>
-                <span class="remote-desktop-button-dot" aria-hidden="true" />
-              </Show>
-            </Button>
-          )}
+          {(control) => {
+            const label = () =>
+              !control().enabled
+                ? t("conversation.header.remoteOffline")
+                : t(control().active ? "conversation.header.resumeRemote" : "conversation.header.openRemote");
+            return (
+              <MotionTooltip content={label()} placement="bottom" suppressed={control().visible}>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="header-panel-toggle remote-desktop-button"
+                  aria-label={label()}
+                  aria-expanded={control().visible ? "true" : "false"}
+                  disabled={!control().enabled}
+                  onClick={(event) => control().onOpen(event.currentTarget)}
+                  data-cuelume-tap="open"
+                >
+                  <Monitor aria-hidden="true" />
+                  <span class="remote-desktop-button-label">{t("server.desktop.remoteControl")}</span>
+                  <Show when={control().active}>
+                    <span class="remote-desktop-button-dot" aria-hidden="true" />
+                  </Show>
+                </Button>
+              </MotionTooltip>
+            );
+          }}
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
       </div>

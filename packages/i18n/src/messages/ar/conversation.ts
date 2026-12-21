@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "فتح الدردشة الرئيسية",
   "conversation.header.resumeRemote": "استئناف التحكم عن بُعد",
   "conversation.header.openRemote": "فتح التحكم عن بُعد",
+  "conversation.header.remoteOffline": "الخادم غير متصل",
   "conversation.header.publish": "نشر الوكيل",
   "conversation.header.modelsUnavailable": "تتوفر النماذج بعد اتصال واجهة CLI لوكيل.",
   "conversation.header.modelNextTurn": "بعد هذا الدور",

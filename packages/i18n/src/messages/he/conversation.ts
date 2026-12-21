@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "פתיחת הצ'אט הראשי",
   "conversation.header.resumeRemote": "חידוש השליטה מרחוק",
   "conversation.header.openRemote": "פתיחת השליטה מרחוק",
+  "conversation.header.remoteOffline": "השרת לא מקוון",
   "conversation.header.publish": "פרסום הסוכן",
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
   "conversation.header.modelNextTurn": "אחרי התור הזה",

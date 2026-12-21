@@ -38,11 +38,25 @@
   inset: 10px 0 auto;
   display: flex;
   width: fit-content;
-  max-width: min(440px, calc(100% - 12 * var(--openbot-space-4)));
+  max-width: min(440px, calc(100% - 2 * var(--header-pill-gutter, 176px)));
   height: fit-content;
   align-items: center;
   gap: var(--openbot-space-1);
   margin: 0 auto;
+}
+
+/* On a narrow header (such as with a side panel open), flow the pill between the left toggle and
+   right actions so it never overlaps either control. */
+@container (max-width: 680px) {
+  .conversation-header[data-session-pill] .conversation-session-pill {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    flex: 0 1 auto;
+    margin: 0;
+  }
 }
 
 /*

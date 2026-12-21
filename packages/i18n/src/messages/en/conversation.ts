@@ -56,6 +56,7 @@ export const messages = defineMessages("conversation", {
   "conversation.header.mainChat": "Open main chat",
   "conversation.header.resumeRemote": "Resume remote control",
   "conversation.header.openRemote": "Open remote control",
+  "conversation.header.remoteOffline": "Server is offline",
   "conversation.header.publish": "Publish agent",
   "conversation.header.modelsUnavailable": "Models are available after an agent CLI connects.",
   "conversation.header.modelNextTurn": "After this turn",

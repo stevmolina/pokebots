@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.mainChat": "Открыть основной чат",
   "conversation.header.resumeRemote": "Возобновить удалённое управление",
   "conversation.header.openRemote": "Открыть удалённое управление",
+  "conversation.header.remoteOffline": "Сервер не в сети",
   "conversation.header.publish": "Опубликовать агента",
   "conversation.header.modelsUnavailable": "Модели станут доступны после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
