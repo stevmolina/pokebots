@@ -194,6 +194,15 @@ export function WorkspaceSidebar(props: {
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, shelfScope(serverId)),
   });
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
+  function mainSubagentTurn(agentId: string) {
+    const turn = subagentTurns()[agentId];
+    if (!turn) return undefined;
+    const tasks = agentTasks.snapshot(agentId)?.tasks;
+    return tasks?.some((task) => backgroundWork()[backgroundWorkKey(agentId, task.id)] !== undefined)
+      ? undefined
+      : turn;
+  }
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -205,7 +214,7 @@ export function WorkspaceSidebar(props: {
             updatedAt: agent.updatedAt,
             workId:
               activeTurns()[agent.id] ??
-              (agent.provider === "codex" ? subagentTurns()[agent.id] : undefined) ??
+              mainSubagentTurn(agent.id) ??
               (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
             backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
