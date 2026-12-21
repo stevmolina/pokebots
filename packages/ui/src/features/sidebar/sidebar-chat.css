@@ -291,6 +291,10 @@
   gap: var(--openbot-space-1);
 }
 
+.sidebar-chat-rows > .sidebar-agent-item + .sidebar-agent-item {
+  margin-top: 0;
+}
+
 /* The folders of the list: quiet secondary-text names in line with the row text, a neutral count. */
 .sidebar-chat-list .sidebar-chat-folder-group + .sidebar-chat-folder-group {
   margin-top: var(--openbot-space-2);
@@ -341,6 +345,24 @@
 
 .sidebar-chat .sidebar-chat-row.ui-button:hover {
   background: var(--openbot-hover);
+}
+
+.sidebar-chat .sidebar-agent-item[draggable="true"] .sidebar-chat-row {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.sidebar-chat .agent-list[data-sidebar-dragging] .sidebar-chat-row {
+  cursor: grabbing;
+}
+
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.ui-button:hover {
+  background: transparent;
+}
+
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.sidebar-chat-active.ui-button,
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.sidebar-chat-active.ui-button:hover {
+  background: var(--sidebar-chat-selected);
 }
 
 /* The open chat: a very light tint, not a filled card. */

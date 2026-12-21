@@ -71,12 +71,19 @@ export function createSidebarScope(props: SidebarProps) {
     waitingChats,
   } = createSidebarDataStore({ props, dragActive: () => dragActive(), pointerInList });
   /**
+   * The dock of the chat sidebar: each folder at the top of the layout, and "No folder". Each group
+   * opens and closes by itself. The other sections keep their own collapse.
+   */
+  const dockActive = () => props.pages !== undefined;
+  /**
    * Nothing drags while a filter is set: a drop places a row among the rows that show, and the rows
-   * that the filter hides would lose their place. A chat drags only in the manual orders, because
-   * "Recent activity" and "Unread first" sort each section.
+   * that the filter hides would lose their place. Moving a chat between sections works in every chat
+   * order; reordering inside a section applies only to manual orders outside the dock.
    */
   const layoutDraggable = () => layoutMutable() && !listFiltered();
-  const chatsDraggable = () => layoutDraggable() && !sidebarChatOrderSortsSections(props.chatOrder);
+  const chatsDraggable = () => layoutDraggable();
+  const chatsReorderableInSection = () =>
+    layoutDraggable() && !dockActive() && !sidebarChatOrderSortsSections(props.chatOrder);
   const {
     cancelSectionEditor,
     closeDelete,
@@ -106,11 +113,6 @@ export function createSidebarScope(props: SidebarProps) {
   };
   let agentList: HTMLElement | undefined;
 
-  /**
-   * The dock of the chat sidebar: each folder at the top of the layout, and "No folder". Each group
-   * opens and closes by itself. The other sections keep their own collapse.
-   */
-  const dockActive = () => props.pages !== undefined;
   const dockHolds = (sectionId: string) =>
     dockActive() &&
     (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ||
@@ -161,6 +163,7 @@ export function createSidebarScope(props: SidebarProps) {
     canPinDraggedSidebarItem: dragState.canPinDraggedSidebarItem,
     chatName,
     chatPinnedItems,
+    chatsReorderableInSection,
     dockFolders: dockActive,
     draggedSidebarItem: dragState.draggedSidebarItem,
     filteredChatsBySection,
@@ -192,6 +195,7 @@ export function createSidebarScope(props: SidebarProps) {
     canPinDraggedItem: dragState.canPinDraggedSidebarItem,
     chatKind,
     chatPinnedItems,
+    chatsReorderableInSection,
     commitSidebarDrop,
     dockFolders: dockActive,
     dragState,

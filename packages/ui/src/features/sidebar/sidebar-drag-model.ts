@@ -167,6 +167,8 @@ export interface SidebarDrag {
 export interface SidebarDragWorld {
   chatScrollDelta: number;
   chatSlots: Map<string, ChatDragSlot>;
+  /** True when dropping beside a row reorders inside a section rather than only moving between sections. */
+  chatsReorderableInSection: boolean;
   /** Read untracked, at resolve time - in the component this is a memo, not a value. */
   canPinDraggedItem: () => boolean;
   geometry: SidebarDragGeometry;
@@ -175,6 +177,8 @@ export interface SidebarDragWorld {
   sectionAcceptsChat: (sectionId: string) => boolean;
   sectionScrollDelta: number;
   sectionSlots: Map<string, SectionDragSlot>;
+  /** The assigned section of a dragged chat, kept even if its row scrolls out of view. */
+  sourceSectionId: string | null;
   /**
    * The folder rules, when the host keeps folders in folders (`foldersSupported`). Without them, a
    * dragged section only changes its place in the flat order.
@@ -356,6 +360,10 @@ export function sidebarDropTargetAt(world: SidebarDragWorld, point: SidebarDragP
   }
 
   if (!world.sectionAcceptsChat(section.sectionId)) return null;
+  if (!world.chatsReorderableInSection) {
+    if (session.source.kind === "chat" && world.sourceSectionId === section.sectionId) return null;
+    return { kind: "section", sectionId: section.sectionId };
+  }
   const chat = chatAtPoint(world, point, section.sectionId);
   if (chat && chat.chatId !== session.source.id) {
     const target = targetChatAt(world, session.source.id, chat.chatId, point.clientY);

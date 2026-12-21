@@ -972,9 +972,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         ...pinnedChannels.map((channel) => ({ kind: "channel" as const, id: channel.id })),
       ],
       collapsedSectionIds,
-      // The recent and unread-first orders are not manual, so a drag in the list does not reorder them.
-      // Pins still work.
-      sections: sidebarLayout !== null && !mobileChatOrderSortsSections(chatOrder),
+      // Moving between sections works in every chat order; manual reordering inside a section only
+      // applies when the list does not sort sections itself.
+      sections: sidebarLayout !== null,
+      reorderInSection: !mobileChatOrderSortsSections(chatOrder),
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {
@@ -993,8 +994,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       onDraggingChange: setDragging,
       onDrop: (_dragged, _target, change) => applyChatDrop(workspace(), serverId, change),
       readPins: () => workspace().readChatPins(serverId),
-      // Without manual sections, a drop in the list only unpins: it does not move the chat in the layout.
-      layout: () => (mobileChatOrderSortsSections(chatOrder) ? null : sidebarLayout),
+      // Keep the layout available in sorted orders so cross-section drops still move the chat.
+      layout: () => sidebarLayout,
     }),
     [
       items,

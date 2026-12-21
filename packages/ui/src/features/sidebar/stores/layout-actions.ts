@@ -29,6 +29,7 @@ export function createSidebarLayoutActions(deps: {
   announceError: (cause: unknown) => void;
   assignedSectionId: (chatId: string) => string;
   canPinDraggedSidebarItem: () => boolean;
+  chatsReorderableInSection: () => boolean;
   chatName: (chatId: string) => string;
   draggedSidebarItem: () => SidebarPinnedItem | null;
   /**
@@ -241,13 +242,16 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function moveChatAction(chatId: string, target: ChatDropTarget): SidebarLayoutAction | null {
-    // The "recent activity" and "unread first" orders show the rows by activity, not in the saved
-    // order. A drop next to a row there must not write a position that the user cannot see: the chat
-    // goes to the end.
-    if (sidebarChatOrderSortsSections(props.chatOrder)) return appendChatAction(chatId, target.sectionId);
+    // The dock and sorted orders show rows by activity, not in the saved order. A drop there only
+    // moves the chat to another section; dropping in the same section does nothing.
+    if (!deps.chatsReorderableInSection() || sidebarChatOrderSortsSections(props.chatOrder)) {
+      return assignedSectionId(chatId) === target.sectionId ? null : appendChatAction(chatId, target.sectionId);
+    }
     const idsWithoutSource = sectionChatIdsWithout(target.sectionId, chatId);
     const targetIndex = idsWithoutSource.indexOf(target.chatId);
-    if (targetIndex < 0) return null;
+    if (targetIndex < 0) {
+      return assignedSectionId(chatId) === target.sectionId ? null : appendChatAction(chatId, target.sectionId);
+    }
     return {
       type: "move-agent",
       agentId: chatId,
@@ -317,6 +321,7 @@ export function createSidebarLayoutActions(deps: {
       if (target?.kind === "pinned") pinDraggedSidebarItem();
       else if (target?.kind === "chat") moveDraggedChat(source.id, target.target);
       else if (target?.kind === "section") {
+        if (assignedSectionId(source.id) === target.sectionId) return;
         void props
           .onMutateLayout(appendChatAction(source.id, target.sectionId))
           .then(

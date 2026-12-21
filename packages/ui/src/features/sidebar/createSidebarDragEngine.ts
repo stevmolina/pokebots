@@ -49,6 +49,8 @@ export interface SidebarDragEngineDeps {
   commitSidebarDrop: (source: SidebarDragSource, target: SidebarDropTarget | null) => void;
   /** Read on the resolve path, so it is a predicate over the pin count - never a read of the source. */
   canPinDraggedItem: () => boolean;
+  /** True when a dragged chat can reorder inside a section instead of only moving between sections. */
+  chatsReorderableInSection: () => boolean;
   dragState: SidebarDragWriters;
   /** The chat sidebar's dock, where People and the chats in no folder are no place for a folder. */
   dockFolders: () => boolean;
@@ -127,6 +129,13 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
 
   const dragPreview = createBoundedDragPreview();
 
+  function getScrollContainer(): HTMLElement | undefined {
+    const list = deps.getAgentList();
+    if (!list) return undefined;
+    const inner = list.querySelector<HTMLElement>(".sidebar-chat-scroll");
+    return inner && getComputedStyle(inner).overflowY !== "visible" ? inner : list;
+  }
+
   function stopSidebarDragging(): void {
     if (dragTargetFrame !== null) cancelAnimationFrame(dragTargetFrame);
     if (dragScrollFrame !== null) cancelAnimationFrame(dragScrollFrame);
@@ -187,7 +196,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
    * scroll moved are measured again. The list's own scroll is in the scroll deltas already.
    */
   function remeasureAfterScroll(event: Event): void {
-    if (!dragSession || event.target === deps.getAgentList()) return;
+    if (!dragSession || event.target === getScrollContainer()) return;
     measureSidebarDragTargets();
     if (dragPoint) scheduleSidebarDragTarget(dragPoint);
   }
@@ -210,7 +219,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     personDragSlots = new Map();
     pinnedDragSlots = [];
     const list = deps.getAgentList();
-    const startScrollTop = list?.scrollTop ?? 0;
+    const startScrollTop = getScrollContainer()?.scrollTop ?? 0;
     sectionDragStartScrollTop = startScrollTop;
     chatDragStartScrollTop = startScrollTop;
     if (!list) return;
@@ -238,11 +247,18 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     }
     event.dataTransfer?.setData("text/plain", options.data);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-    dragSession = { source: options.source, startScrollTop: deps.getAgentList()?.scrollTop ?? 0 };
+    dragSession = { source: options.source, startScrollTop: getScrollContainer()?.scrollTop ?? 0 };
     dragPoint = { clientX: event.clientX, clientY: event.clientY };
     dragTarget = null;
     dragState.beginDrag(options.source);
     measureSidebarDragTargets();
+    // Re-measure after Solid flushes `beginDrag` so dynamically shown drop targets (such as "No folder") count.
+    const activeSession = dragSession;
+    queueMicrotask(() => {
+      if (dragSession !== activeSession) return;
+      measureSidebarDragTargets();
+      if (dragPoint) scheduleSidebarDragTarget(dragPoint);
+    });
     const list = deps.getAgentList();
     if (!list) return;
     dragPreview.start({
@@ -297,10 +313,11 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
    * today, and one shared field would hide the day they stop.
    */
   function sidebarDragWorld(session: SidebarDragSession): SidebarDragWorld {
-    const scrollTop = deps.getAgentList()?.scrollTop ?? 0;
+    const scrollTop = getScrollContainer()?.scrollTop ?? 0;
     return {
       chatScrollDelta: scrollTop - chatDragStartScrollTop,
       chatSlots: chatDragSlots,
+      chatsReorderableInSection: deps.chatsReorderableInSection(),
       canPinDraggedItem,
       geometry: dragGeometry,
       personSlots: personDragSlots,
@@ -308,6 +325,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       sectionAcceptsChat,
       sectionScrollDelta: scrollTop - sectionDragStartScrollTop,
       sectionSlots: sectionDragSlots,
+      sourceSectionId: session.source.kind === "chat" ? assignedSectionId(session.source.id) : null,
       folders: deps.folders(),
       session,
       sessionScrollDelta: scrollTop - session.startScrollTop,
@@ -351,7 +369,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
         );
       }
       case "chat": {
-        if (source.kind !== "chat") return {};
+        if (source.kind !== "chat" || !deps.chatsReorderableInSection()) return {};
         const sourceSlot = chatDragSlots.get(source.id);
         const targetSlot = chatDragSlots.get(target.target.chatId);
         // A chat only pushes its own neighbours: aimed at another section it is a move, not a reorder.
@@ -426,11 +444,11 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
 
   function runSidebarDragAutoScroll(): void {
     dragScrollFrame = null;
-    const list = deps.getAgentList();
-    if (!list || !dragSession || !dragPoint || dragScrollSpeed === 0) return;
-    const previousScrollTop = list.scrollTop;
-    list.scrollTop += dragScrollSpeed;
-    if (list.scrollTop === previousScrollTop) {
+    const scroller = getScrollContainer();
+    if (!scroller || !dragSession || !dragPoint || dragScrollSpeed === 0) return;
+    const previousScrollTop = scroller.scrollTop;
+    scroller.scrollTop += dragScrollSpeed;
+    if (scroller.scrollTop === previousScrollTop) {
       dragScrollSpeed = 0;
       return;
     }
@@ -442,7 +460,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
   }
 
   function updateSidebarDragAutoScroll(clientY: number): void {
-    const bounds = dragGeometry.list;
+    const bounds = getScrollContainer()?.getBoundingClientRect() ?? dragGeometry.list;
     if (!bounds) return;
     const edgeSize = Math.min(40, bounds.height / 4);
     if (clientY < bounds.top + edgeSize) {
