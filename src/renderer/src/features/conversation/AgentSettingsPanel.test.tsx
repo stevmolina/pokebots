@@ -18,7 +18,7 @@ function makeSession(id: string, title: string, minutesAgo: number): ThreadItem 
 }
 
 describe("AgentSessions", () => {
-  it("shows one flat list, starts a chat, closes a section by its label, and shows 25 settled chats", async () => {
+  it("shows one flat list, starts a chat, closes a section by its label, and pages Settled on scroll", async () => {
     const onNew = vi.fn();
     const onRestore = vi.fn();
     render(() => (
@@ -42,9 +42,9 @@ describe("AgentSessions", () => {
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
     expect(onNew).toHaveBeenCalledTimes(1);
 
-    // Settled is open at the start and shows its first page.
+    // Settled is open at the start. The end of its first page is in view, so the next page loads.
     expect(screen.getByText("Settled chat 24")).toBeTruthy();
-    expect(screen.queryByText("Settled chat 25")).toBeNull();
+    expect(await screen.findByText("Settled chat 29")).toBeTruthy();
 
     const settled = screen.getByRole("button", { name: /^Settled\s*30$/u, expanded: true });
     fireEvent.click(settled);

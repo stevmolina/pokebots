@@ -242,7 +242,9 @@
 }
 
 .agent-sessions-search.ui-input {
+  width: auto;
   flex: none;
+  align-self: stretch;
   margin-inline: var(--openbot-space-3);
 }
 

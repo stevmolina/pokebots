@@ -298,19 +298,25 @@ function LoadMore(props: { onMore: () => void }) {
   let marker: HTMLDivElement | undefined;
   onSettled(() => {
     const target = marker;
-    if (!target || typeof IntersectionObserver === "undefined") return;
+    if (!target) return;
+    let live = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (!live || !entries.some((entry) => entry.isIntersecting)) return;
         props.onMore();
         // The marker is still in view when the new page is short: observe it again to get a new report.
         observer.unobserve(target);
-        requestAnimationFrame(() => observer.observe(target));
+        requestAnimationFrame(() => {
+          if (live) observer.observe(target);
+        });
       },
       { root: scrollParent(target), rootMargin: "0px 0px 240px 0px" },
     );
     observer.observe(target);
-    return () => observer.disconnect();
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
   });
   return <div ref={(element: HTMLDivElement) => (marker = element)} class="agent-sessions-load-more" aria-hidden="true" />;
 }
@@ -375,8 +381,8 @@ function ChatSection(props: {
               {(chat) => <ChatRow {...props.sessions} chat={chat()} now={props.now} />}
             </For>
           </div>
-          <Show when={props.onMore && rows().length < props.chats.length ? props.onMore : undefined}>
-            {(more) => <LoadMore onMore={more()} />}
+          <Show when={props.onMore !== undefined && rows().length < props.chats.length}>
+            <LoadMore onMore={() => props.onMore?.()} />
           </Show>
         </Show>
       </section>
