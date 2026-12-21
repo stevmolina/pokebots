@@ -180,7 +180,7 @@ export function CalmSettingsScreen() {
               />
             }
           >
-            <Typography.Paragraph>{displayName}</Typography.Paragraph>
+            <Typography.Paragraph className="font-semibold">{displayName}</Typography.Paragraph>
           </SettingsRow>
           {showsBilling ? (
             <SettingsRow

@@ -67,11 +67,10 @@ export function SheetFormField({
         </Typography>
       )}
       <View
-        className="bg-grouped"
+        className="rounded-grouped bg-control"
         style={{
           borderColor: error ? danger : border,
           borderCurve: "continuous",
-          borderRadius: 16,
           borderWidth: appearance === "soft" && !error ? 0 : 1,
           height,
           overflow: "hidden",
@@ -124,7 +123,7 @@ export function SheetFormField({
         </View>
       ) : null}
       {hint ? (
-        <View className="px-1">
+        <View className="px-4">
           <Typography.Paragraph type="body-xs" className="text-text-secondary">
             {hint}
           </Typography.Paragraph>
