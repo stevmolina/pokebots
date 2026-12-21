@@ -10,6 +10,7 @@ import BellOff from "lucide-react-native/icons/bell-off";
 import Calendar from "lucide-react-native/icons/calendar";
 import ChartColumn from "lucide-react-native/icons/chart-column";
 import Circle from "lucide-react-native/icons/circle";
+import CircleArrowUp from "lucide-react-native/icons/circle-arrow-up";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import CircleStop from "lucide-react-native/icons/circle-stop";
 import ClipboardPaste from "lucide-react-native/icons/clipboard-paste";
@@ -76,6 +77,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   "arrow.triangle.branch": GitBranch,
   "arrow.up": ArrowUp,
   "arrow.up.arrow.down": ArrowUpDown,
+  "arrow.up.circle": CircleArrowUp,
   bell: Bell,
   "bell.slash": BellOff,
   "bubble.left.and.bubble.right": MessagesSquare,

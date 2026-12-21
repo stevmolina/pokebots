@@ -33,6 +33,13 @@ export const messages = {
     many: "Обновления. Требуют внимания {count}",
     other: "Обновления. Требуют внимания {count}",
   },
+  "sidebar.updates.availableCount": {
+    one: "Доступно {count} обновление",
+    few: "Доступно {count} обновления",
+    many: "Доступно {count} обновлений",
+    other: "Доступно {count} обновлений",
+  },
+  "sidebar.updates.details": "Подробнее",
   "sidebar.updates.servers": "Серверы",
   "sidebar.updates.upToDate": {
     one: "{count} сервер обновлён",
@@ -52,6 +59,7 @@ export const messages = {
   "sidebar.updates.status.retrying": "Ошибка. Скоро повторим попытку",
   "sidebar.updates.status.updating": "Обновление",
   "sidebar.updates.status.current": "Актуальная версия",
+  "sidebar.updates.action.updateAll": "Обновить всё",
   "sidebar.updates.action.update": "Обновить",
   "sidebar.updates.action.restart": "Перезапустить",
   "sidebar.updates.action.retry": "Повторить",

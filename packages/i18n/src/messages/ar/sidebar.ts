@@ -35,6 +35,15 @@ export const messages = {
     many: "التحديثات، بانتظار الإجراء {count}",
     other: "التحديثات، بانتظار الإجراء {count}",
   },
+  "sidebar.updates.availableCount": {
+    zero: "تتوفر {count} تحديثات",
+    one: "يتوفر تحديث واحد ({count})",
+    two: "يتوفر تحديثان ({count})",
+    few: "تتوفر {count} تحديثات",
+    many: "يتوفر {count} تحديثًا",
+    other: "يتوفر {count} تحديث",
+  },
+  "sidebar.updates.details": "التفاصيل",
   "sidebar.updates.servers": "الخوادم",
   "sidebar.updates.upToDate": {
     zero: "الخوادم المحدّثة: {count}",
@@ -56,6 +65,7 @@ export const messages = {
   "sidebar.updates.status.retrying": "فشل التحديث. ستُعاد المحاولة قريبًا",
   "sidebar.updates.status.updating": "جارٍ التحديث",
   "sidebar.updates.status.current": "محدّث",
+  "sidebar.updates.action.updateAll": "تحديث الكل",
   "sidebar.updates.action.update": "تحديث",
   "sidebar.updates.action.restart": "إعادة التشغيل",
   "sidebar.updates.action.retry": "إعادة المحاولة",

@@ -25,6 +25,7 @@ import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { shortcutPlatform as devicePlatform } from "../shortcuts/shortcut-platform";
 import { useUpdates } from "../updates/updates-context";
+import { useSidebarUpdates } from "../updates/use-sidebar-updates";
 import { useWhatsNew } from "../updates/whats-new-context";
 import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { useUsage } from "../usage/usage-context";
@@ -48,6 +49,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
   const windowPage = useWindowPage();
   const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
   const updates = useUpdates();
+  const sidebarUpdates = useSidebarUpdates();
   const layout = useLayout();
   const channels = useChannels();
   const whatsNew = useWhatsNew();
@@ -137,6 +139,6 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     onCollapse: () => layout.setSidebarCollapsed(true),
     shortcutPlatform: shortcutPlatform(),
     settingsShortcut: true,
-    // The app update is in the one Updates row above the profile, not a footer button.
+    updates: sidebarUpdates(),
   });
 }

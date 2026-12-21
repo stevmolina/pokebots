@@ -1321,19 +1321,23 @@
 }
 
 .sidebar-footer-update[data-has-update="true"] {
-  color: var(--openbot-accent, var(--openbot-text-primary));
+  color: var(--openbot-text-secondary);
 }
 
 .sidebar-footer-update-dot {
   position: absolute;
   top: 5px;
-  right: 5px;
+  inset-inline-end: 5px;
   width: 7px;
   height: 7px;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-accent);
   box-shadow: 0 0 0 1.5px var(--openbot-bg-sidebar);
   pointer-events: none;
+}
+
+.sidebar-footer-update[data-update-tone="warning"] .sidebar-footer-update-dot {
+  background: var(--openbot-warning-text);
 }
 
 .sidebar-footer-round {

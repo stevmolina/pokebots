@@ -1,7 +1,11 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
-import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
+import {
+  isActionableUpdateState,
+  type SidebarUpdateItem,
+  type SidebarUpdatesModel,
+} from "@pokebots/ui/features/updates/SidebarUpdates";
 import { updateWaitState } from "@pokebots/ui/features/updates/update-status";
 import { useText } from "@pokebots/ui/text";
 import { createMemo } from "solid-js";
@@ -10,7 +14,7 @@ import { usePlatform } from "../../platform";
 import { beam } from "../../theme-sweep";
 import { remoteUpdateServer } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
-import { serverUpdateRows, showServerUpdate } from "../servers/server-update-flow";
+import { serverUpdateRows, showServerUpdate, startServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useUpdates } from "./updates-context";
 
@@ -28,7 +32,7 @@ function appState(status: UpdateStatus) {
     case "installing":
       return "installing";
     case "error":
-      // A failed check found no update: Settings > Updates shows it, the row stays quiet.
+      // A failed check found no update: Settings > Updates shows it, the trigger stays quiet.
       if (status.errorCode === "check_failed") return null;
       return "failed";
     default:
@@ -37,12 +41,11 @@ function appState(status: UpdateStatus) {
 }
 
 /**
- * The one Updates row of the desktop sidebar. It joins this app's updater and the update of each
- * joined server that the user may update. The app row keeps the updater's own action (download,
- * restart, retry); each server row opens that server's update dialog, which keeps its confirmation,
- * its member permission and its reconnect handling.
+ * Joins this desktop app's updater and each joined server the user may update into one model for
+ * the sidebar footer's updates icon. Update all starts pending servers in idle-wait mode first,
+ * then runs this app's action so restarting the app cannot interrupt outgoing server requests.
  */
-export function SidebarUpdatesRow() {
+export function useSidebarUpdates(): () => SidebarUpdatesModel {
   const { t, errorMessage } = useText();
   const updates = useUpdates();
   const platform = usePlatform();
@@ -101,30 +104,60 @@ export function SidebarUpdatesRow() {
     };
   });
 
-  const serverItems = createMemo((): SidebarUpdateItem[] => {
+  const serverEntries = createMemo(() => {
     const list = servers();
-    return serverUpdateRows().flatMap((row): SidebarUpdateItem[] => {
+    return serverUpdateRows().flatMap((row) => {
       const server = list.find((entry) => entry.id === row.serverId);
       // A server that was left, or whose role no longer allows updates, has no row.
       if (!remoteUpdateServer(server)) return [];
       return [
         {
-          id: row.serverId,
-          name: server?.name ?? row.name,
-          state: row.state,
-          onAction:
-            row.state === "current"
-              ? undefined
-              : (button) =>
-                  row.opensHere ? showServerUpdate(row.serverId) : openServerSettings(row.serverId, button, "updates"),
+          row,
+          item: {
+            id: row.serverId,
+            name: server?.name ?? row.name,
+            state: row.state,
+            onAction:
+              row.state === "current"
+                ? undefined
+                : (button: HTMLButtonElement) =>
+                    row.opensHere
+                      ? showServerUpdate(row.serverId)
+                      : openServerSettings(row.serverId, button, "updates"),
+          } satisfies SidebarUpdateItem,
         },
       ];
     });
   });
 
-  return (
-    <div class="sidebar-updates-slot">
-      <SidebarUpdates app={app()} servers={serverItems()} />
-    </div>
+  const actionableServerIds = createMemo(() =>
+    serverEntries()
+      .filter(({ row }) => row.opensHere && (row.state === "available" || row.state === "failed"))
+      .map(({ row }) => row.serverId),
   );
+
+  const appActionable = createMemo(() => {
+    const item = app();
+    return Boolean(item?.onAction && isActionableUpdateState(item.state));
+  });
+
+  const actionableCount = createMemo(() => actionableServerIds().length + (appActionable() ? 1 : 0));
+
+  async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
+    const serverIds = actionableServerIds();
+    // Start servers in idle-wait mode before restarting/updating this app so requests land cleanly.
+    if (serverIds.length > 0) {
+      await Promise.allSettled(serverIds.map((id) => startServerUpdate(id, "when-idle")));
+    }
+    if (appActionable()) {
+      await runAppAction(button);
+    }
+  }
+
+  return () => ({
+    app: app(),
+    servers: serverEntries().map((entry) => entry.item),
+    onUpdateAll: actionableCount() > 0 ? runUpdateAll : undefined,
+    actionableCount: actionableCount(),
+  });
 }
