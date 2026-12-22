@@ -1,3 +1,4 @@
+import { deviceSessionEvent } from "@pokebots/contracts/ipc";
 import { feedbackSentIssue } from "@pokebots/contracts/feedback";
 import { serverInstallEvent } from "@pokebots/contracts/hosted-servers";
 import type {
@@ -535,6 +536,8 @@ function chatActionMarker(
   if (signIn) return { kind: "mcp-sign-in", mcpServerId: signIn.mcpServerId, timestamp: message.createdAt };
   const liveView = computerLiveViewEvent(message);
   if (liveView) return { kind: "computer-live-view", machineId: liveView.machineId, timestamp: message.createdAt };
+  const deviceSession = deviceSessionEvent(message);
+  if (deviceSession) return { kind: "device-session", event: deviceSession, timestamp: message.createdAt };
   const install = serverInstallEvent(message);
   if (install) return { kind: "server-install", ...install, timestamp: message.createdAt };
   const issue = feedbackSentIssue(message);

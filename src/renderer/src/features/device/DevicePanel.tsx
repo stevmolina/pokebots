@@ -46,7 +46,13 @@ function isNamedKey(key: string): key is DeviceViewKey {
  * A press, a drag and a release on the screen are touches; typed text and the named keys go to the
  * device. Only one view is open at a time, and closing the pane stops it.
  */
-export default function DevicePanel(props: { serverId: string; calls: DeviceCalls; onClose: () => void }) {
+export default function DevicePanel(props: {
+  serverId: string;
+  calls: DeviceCalls;
+  /** The device to show first, such as the one that the device picker chose. */
+  initialDeviceId?: string | undefined;
+  onClose: () => void;
+}) {
   const { t, sourceText } = useText();
   const [state, setState] = createStore<DeviceState>({
     phase: "loading",
@@ -143,7 +149,7 @@ export default function DevicePanel(props: { serverId: string; calls: DeviceCall
       const result = await props.calls.list(props.serverId);
       if (disposed) return;
       const keep = result.devices.find((device) => device.id === state.selectedId);
-      const next = keep ?? result.devices[0];
+      const next = keep ?? result.devices.find((device) => device.id === props.initialDeviceId) ?? result.devices[0];
       setState((draft) => {
         draft.phase = result.available ? "ready" : "unavailable";
         draft.devices = result.devices;

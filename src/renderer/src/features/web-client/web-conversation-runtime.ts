@@ -30,6 +30,7 @@ import {
   ROUTINE_RUN_COMMAND_ROUTES,
 } from "@pokebots/contracts/team-protocol/routine-run-command-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { decodeSideQuestionResponse, SIDE_QUESTION_ROUTES } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { SKILL_LEARNING_ROUTES } from "@pokebots/contracts/team-protocol/skill-learning-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@pokebots/contracts/team-protocol/webhook-agent-secret-v1";
@@ -75,6 +76,7 @@ import { webBrowserProfileCalls } from "./web-browser-profiles";
 import { geminiLivePort, useWebLiveVoice, webLiveVoicePort } from "./web-live-voice";
 import { webMessageLinks } from "./web-message-link-relay";
 import type { WebWorkspaceRuntime } from "./web-runtime";
+import { webShiplyCalls } from "./web-shiply";
 
 /** The events of the connected host. */
 type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
@@ -189,6 +191,7 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
   const webLiveVoice = useWebLiveVoice();
+  const shiplyCalls = adminRequest && onHostEvent ? webShiplyCalls(adminRequest, onHostEvent) : undefined;
   const listeners = new Set<(event: AttachmentImportEvent) => void>();
   const attachmentMedia = createWebAttachmentMedia(
     remote,
@@ -508,6 +511,9 @@ export function createWebConversationRuntime(
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     // The web runtime has the calls only while its host serves `device-view-v1`.
+    get shiplyCalls() {
+      return hasCapability?.(SHIPLY_CAPABILITY) === true ? shiplyCalls : undefined;
+    },
     get deviceCalls() {
       return remote.device;
     },

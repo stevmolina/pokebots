@@ -43,11 +43,12 @@ import { createSettingsProfileStore } from "@pokebots/ui/features/settings/store
 import { createSettingsUpdatesStore } from "@pokebots/ui/features/settings/stores/updates-store";
 import { cx } from "@pokebots/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Loading, lazy, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { RemoteComputerSettings } from "../computer-use/RemoteComputerSettings";
 import { SessionRunnerSettings } from "../computer-use/SessionRunnerSettings";
+import { createShiplyTarget } from "../shiply/shiply-target";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import { licenseContactUs, trackLicenseEvent } from "./license-analytics";
 import { createNotificationLevelsStore } from "./notification-levels-store";
@@ -68,6 +69,8 @@ import {
   settingsTabShown,
 } from "./settings-tabs";
 import { createSettingsVoiceStore } from "./settings-voice-store";
+
+const ShiplySettings = lazy(() => import("../shiply/ShiplySettings"));
 
 export interface SettingsModalProps {
   open: boolean;
@@ -183,6 +186,11 @@ export function SettingsModal(props: SettingsModalProps) {
     trackLicenseEvent,
   );
   const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
+  /** The Shiply link belongs to the member on the server that the app shows. */
+  const shiply = createShiplyTarget({
+    server: () => props.servers?.find((server) => server.active),
+    web: () => undefined,
+  });
   const voice = createSettingsVoiceStore(() => props.open && activeTab() === "voice");
   const notificationLevels = createNotificationLevelsStore({
     visible: () => props.open && activeTab() === "notifications",
@@ -451,6 +459,13 @@ export function SettingsModal(props: SettingsModalProps) {
             canRevokeSession={Boolean(props.onRevokeAccountSession)}
             onSignOut={props.onSignOut}
           />
+          <Show when={shiply()} keyed>
+            {(target) => (
+              <Loading>
+                <ShiplySettings calls={target.calls} openUrl={(url) => void window.openbot.openUrl(url)} />
+              </Loading>
+            )}
+          </Show>
         </TabPanel>
 
         <TabPanel tab="billing">

@@ -56,6 +56,7 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
+import { ShiplyChatCard } from "../shiply/ShiplyChatCard";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
 import {
@@ -243,6 +244,8 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    shiply,
+    showShiplyPane,
   } = useConversationViewScope();
   const { t, format } = useText();
   // A folder path chip opens its path in the side panel only on this computer, where the agent may read
@@ -736,6 +739,11 @@ export function ConversationTimeline() {
   const mcpSignInReplied = createMemo(() => mcpSignInRepliedIds(timelineMessages()));
   const settingLinkMarker = (marker: ChatActionMarkerModel) => (marker.kind === "setting-link" ? marker : undefined);
   const liveViewMarker = (marker: ChatActionMarkerModel) => (marker.kind === "computer-live-view" ? marker : undefined);
+  /** A device card where this client reaches Shiply. Elsewhere the row keeps the marker. */
+  const deviceCard = (marker: ChatActionMarkerModel) => {
+    const target = shiply();
+    return marker.kind === "device-session" && target ? { event: marker.event, target } : undefined;
+  };
   /**
    * Only the newest note of an expired sign-in offers Sign in: a later message shows the sign-in worked.
    * The agent must still use that provider. OpenCode signs in with a key in settings, so its note has no
@@ -1205,35 +1213,57 @@ export function ConversationTimeline() {
                                                           <Show
                                                             when={liveViewMarker(marker())}
                                                             fallback={
-                                                              <ChatActionMarker
-                                                                onOpenSkill={changeMarkerActions.onOpenSkill}
-                                                                marker={marker()}
-                                                                agents={props.agents}
-                                                                announce={arrives}
-                                                                routineAvailable={routineMarkerAvailable(
-                                                                  marker(),
-                                                                  availableRoutineIds(),
+                                                              <Show
+                                                                when={deviceCard(marker())}
+                                                                fallback={
+                                                                  <ChatActionMarker
+                                                                    onOpenSkill={changeMarkerActions.onOpenSkill}
+                                                                    marker={marker()}
+                                                                    agents={props.agents}
+                                                                    announce={arrives}
+                                                                    routineAvailable={routineMarkerAvailable(
+                                                                      marker(),
+                                                                      availableRoutineIds(),
+                                                                    )}
+                                                                    onSelectAgent={props.onSelectAgent}
+                                                                    onOpenRoutine={openRoutineSettings}
+                                                                    openRoutineThread={openRoutineThread}
+                                                                    routineRunFailure={routineRunFailure}
+                                                                    onOpenHostedSite={(url) =>
+                                                                      void openExternalMessageUrl(url)
+                                                                    }
+                                                                    onOpenLink={(url) =>
+                                                                      void openExternalMessageUrl(url)
+                                                                    }
+                                                                    onWithdrawFeedback={withdrawFeedback()}
+                                                                    onRequestFeedbackChange={requestFeedbackChange()}
+                                                                    onToggleRoutineRun={toggleRoutineRun}
+                                                                    onToggleAgentMessage={toggleAgentMessage}
+                                                                    onToggleDaySummary={toggleDaySummary}
+                                                                    agentMessageText={agentMessageText}
+                                                                    instructions={changeMarkerActions.instructions}
+                                                                    onOpenInstructions={
+                                                                      changeMarkerActions.onOpenInstructions
+                                                                    }
+                                                                    onSignInProvider={signInAction(message())}
+                                                                  />
+                                                                }
+                                                              >
+                                                                {(card) => (
+                                                                  <ShiplyChatCard
+                                                                    event={card().event}
+                                                                    target={card().target}
+                                                                    onOpen={(session, control) =>
+                                                                      showShiplyPane({
+                                                                        kind: "session",
+                                                                        task: session.task,
+                                                                        lease: session.lease,
+                                                                        control,
+                                                                      })
+                                                                    }
+                                                                  />
                                                                 )}
-                                                                onSelectAgent={props.onSelectAgent}
-                                                                onOpenRoutine={openRoutineSettings}
-                                                                openRoutineThread={openRoutineThread}
-                                                                routineRunFailure={routineRunFailure}
-                                                                onOpenHostedSite={(url) =>
-                                                                  void openExternalMessageUrl(url)
-                                                                }
-                                                                onOpenLink={(url) => void openExternalMessageUrl(url)}
-                                                                onWithdrawFeedback={withdrawFeedback()}
-                                                                onRequestFeedbackChange={requestFeedbackChange()}
-                                                                onToggleRoutineRun={toggleRoutineRun}
-                                                                onToggleAgentMessage={toggleAgentMessage}
-                                                                onToggleDaySummary={toggleDaySummary}
-                                                                agentMessageText={agentMessageText}
-                                                                instructions={changeMarkerActions.instructions}
-                                                                onOpenInstructions={
-                                                                  changeMarkerActions.onOpenInstructions
-                                                                }
-                                                                onSignInProvider={signInAction(message())}
-                                                              />
+                                                              </Show>
                                                             }
                                                           >
                                                             {(liveView) => (
