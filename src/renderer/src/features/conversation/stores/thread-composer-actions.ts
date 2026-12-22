@@ -7,6 +7,7 @@ import {
 } from "@pokebots/contracts/attachment-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { type AgentTask, type DraftAttachment, LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
+import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import type { ComposerPasteResult, ComposerSelection } from "@pokebots/ui/features/conversation/ComposerEditor";
 import { DRAFT_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -14,12 +15,20 @@ import { currentText } from "@pokebots/ui/text";
 import { createSignal } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { actionToast } from "../../../action-toast";
+import { isConnectionLoss } from "../../../connection-loss";
 import { confirmPlacementSendTarget } from "../../agent-tasks/placement-send-guard";
 import type { PastedComposerCopy } from "../composer-clipboard";
 import { EMPTY_DRAFT, insertAtSelection, insertPastedText } from "../composer-draft";
-import { threadDraftKey } from "../conversation-keys";
+import { OUTGOING_THREAD_PREFIX, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps, ConversationThreads, ThreadSendResult } from "../conversation-types";
+import type {
+  ComposerDraft,
+  ConversationProps,
+  ConversationTarget,
+  ConversationThreads,
+  ThreadSendResult,
+  ThreadStarts,
+} from "../conversation-types";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
 import type { PendingSendStore } from "./pending-send-store";
@@ -34,7 +43,7 @@ export interface ThreadComposerProps {
   channel?: { id: string } | undefined;
   server?: Pick<NonNullable<ConversationProps["server"]>, "id" | "kind" | "compatibility"> | undefined;
   defaultBusyMessageMode?: ConversationProps["defaultBusyMessageMode"];
-  threads?: Pick<ConversationThreads, "open" | "acceptsFiles" | "acceptsReplies"> | undefined;
+  threads?: Pick<ConversationThreads, "open" | "starting" | "starts" | "acceptsFiles" | "acceptsReplies"> | undefined;
   runtime?: ConversationProps["runtime"];
 }
 
@@ -100,11 +109,54 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     }
   }
 
+  /**
+   * The draft that took the place of another one: a thread that started has the draft of its task. An
+   * import or a dictation that began before writes to the draft that is on screen now.
+   */
+  const movedDrafts = new Map<string, string>();
+  const currentKey = (key: string): string => movedDrafts.get(key) ?? key;
+  /** The files that a message on its way to a new thread waits for, by its `clientMessageId`. */
+  const outgoingDrafts = new Map<string, string>();
+  /** Outgoing drafts whose message the user dismissed. A file that comes later is discarded. */
+  const dismissedDrafts = new Set<string>();
+
   /** The draft of the open side thread, or of the new thread tab. Undefined while the agent's own chat is open. */
   function openDraftKey(): string | undefined {
     const target = currentConversationTarget(deps.props);
-    const open = deps.props.threads?.open;
-    return target && open !== undefined ? threadDraftKey(target, open?.id ?? DRAFT_THREAD_ID) : undefined;
+    const threads = deps.props.threads;
+    return target && threads && threads.open !== undefined
+      ? threadDraftKey(target, threads.open?.id ?? threads.starting?.id ?? DRAFT_THREAD_ID)
+      : undefined;
+  }
+
+  /** Moves a draft, with the files that still import into it. What `to` holds stays after it. */
+  function moveDraft(from: string, to: string): void {
+    deps.setThreadDrafts((current) => {
+      const { [from]: moved, ...rest } = current;
+      if (!moved) return current;
+      const held = rest[to] ?? EMPTY_DRAFT;
+      return {
+        ...rest,
+        [to]: {
+          ...held,
+          ...(held.createArtifact || moved.createArtifact ? { createArtifact: true } : {}),
+          text: [moved.text, held.text].filter((text) => text.trim()).join("\n\n"),
+          attachments: [...moved.attachments, ...held.attachments],
+          replyToMessageId: held.replyToMessageId ?? moved.replyToMessageId,
+        },
+      };
+    });
+    let importing = false;
+    for (const entry of imports.values())
+      if (entry.key === from) {
+        entry.key = to;
+        importing = true;
+      }
+    if (!importing) return;
+    setImportsVersion((version) => version + 1);
+    deps.setPastePreviews((current) =>
+      current.map((preview) => (preview.draftKey === from ? { ...preview, draftKey: to } : preview)),
+    );
   }
 
   /** The draft of a side thread in the side panel. */
@@ -114,11 +166,12 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   function draft(key: string): ComposerDraft {
-    return deps.threadDrafts()[key] ?? EMPTY_DRAFT;
+    return deps.threadDrafts()[currentKey(key)] ?? EMPTY_DRAFT;
   }
 
   /** An empty draft leaves the list, so the stored drafts keep only the boxes with content. */
-  function updateDraft(key: string, update: (draft: ComposerDraft) => ComposerDraft): void {
+  function updateDraft(target: string, update: (draft: ComposerDraft) => ComposerDraft): void {
+    const key = currentKey(target);
     if (deps.draftLocked?.(key)) return;
     deps.setThreadDrafts((current) => {
       const next = update(current[key] ?? EMPTY_DRAFT);
@@ -216,6 +269,10 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     imported: readonly DraftAttachment[],
     at?: { before: string; selection: ComposerSelection },
   ): ComposerPasteResult | undefined {
+    if (dismissedDrafts.has(key)) {
+      discard(imported, serverId);
+      return;
+    }
     dropUnreferenced(key, serverId);
     const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
     const accepted = imported.slice(0, available);
@@ -246,6 +303,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     text: string,
     at: { before: string; selection: ComposerSelection },
   ): ComposerPasteResult | undefined {
+    if (dismissedDrafts.has(key)) return;
     const result = insertPastedText(draft(key).text, text, at);
     if (result) updateDraft(key, (current) => ({ ...current, text: result.value }));
     return result;
@@ -263,8 +321,11 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   ): Promise<ComposerPasteResult | undefined> {
     const target = currentConversationTarget(deps.props);
     if (!key || !target) return;
+    const requestId = crypto.randomUUID();
+    // A send of a new thread takes its files along, so the draft of an import can change.
+    const into = () => imports.get(requestId)?.key ?? key;
     const fallback = (before: string) =>
-      text === undefined ? undefined : insertText(key, text, { before, selection });
+      text === undefined ? undefined : insertText(into(), text, { before, selection });
     if (!deps.props.threads?.acceptsFiles) {
       // A thread that takes no files still takes a long text.
       if (text !== undefined) return fallback(draft(key).text);
@@ -273,18 +334,17 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     }
     dropUnreferenced(key, target.serverId);
     const before = draft(key).text;
-    const requestId = crypto.randomUUID();
     trackImport(requestId, key);
     const previews = pastePreviewTracker(key, deps.setPastePreviews, target.serverId !== LOCAL_SERVER_ID);
     try {
       const imported = await importPastedFiles(
         files,
-        () => draft(key).attachments.length,
+        () => draft(into()).attachments.length,
         (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );
       // The draft refused the files and shows why. The pasted text still comes.
-      return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);
+      return addFiles(into(), target.serverId, imported, { before, selection }) ?? fallback(before);
     } catch (error) {
       actionToast.error(errorMessage(error, t("composer.error.keepAttachments")));
       return fallback(before);
@@ -316,7 +376,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
    * reference the user deleted is discarded. A file that came during the send stays.
    */
   async function send(
-    threads: Pick<ConversationThreads, "onSend" | "onDeliver" | "placement"> & {
+    threads: Pick<ConversationThreads, "onSend" | "onDeliver" | "placement" | "starting" | "starts"> & {
       open?: AgentTask | null | undefined;
       task?: AgentTask | undefined;
     },
@@ -340,6 +400,9 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     }
     // The files of the draft belong to the server on screen now; a switch during the import does not move them (#9123).
     const target = currentConversationTarget(deps.props);
+    // The first message of a thread shows its thread now. The host, and files that still import, come after.
+    if (threads.starts && !threads.task && deps.pendingSends && key && target)
+      return sendToNewThread(deps.pendingSends, threads.starts, threads.starting?.id, key, target);
     await importsEnded(key);
     // An import that ended put its reference in the draft after the user pressed Send.
     const images = key ? rowImages(key) : [];
@@ -384,7 +447,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
           (task?.queue?.length ?? 0) > 0 ||
           pendingSends.list(key).some((item) => item.state !== "failed"));
       const server = deps.props.server;
-      // Older hosts can deduplicate a message but cannot deduplicate a new thread.
+      // Only `sendToNewThread` checks that the host starts one thread for a repeated start.
       const retrySafe =
         target.serverId === LOCAL_SERVER_ID ||
         (task !== null &&
@@ -433,7 +496,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
             };
           }
           if (result.startedTaskId) {
-            pendingSends.move(key, threadDraftKey(target, result.startedTaskId), pending.clientMessageId);
+            pendingSends.move(key, threadDraftKey(target, result.startedTaskId));
           }
           return { messageId: result.messageId };
         },
@@ -454,6 +517,131 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     return sent;
   }
 
+  /** What a send takes from a draft: the text, the files that it names and the images of its row. */
+  function draftMessage(key: string): { text: string; sent: ComposerDraft; dropped: DraftAttachment[] } {
+    const held = draft(key);
+    const images = rowImages(key);
+    // A thread takes its title from the text, so a message of images only names them.
+    const text =
+      held.text.trim() || images.map((image) => serializeAttachmentReference(image.name, image.id)).join(" ");
+    const referenced = attachmentReferenceIds(text);
+    for (const image of images) referenced.add(image.id);
+    return {
+      text,
+      sent: {
+        text: held.text,
+        attachments: held.attachments.filter((attachment) => referenced.has(attachment.id)),
+        replyToMessageId: null,
+      },
+      dropped: held.attachments.filter((attachment) => !referenced.has(attachment.id)),
+    };
+  }
+
+  /**
+   * A host that lets a thread run on its own model also starts one thread for a repeated
+   * `clientMessageId`: the start got that before the model routes. An older host can start two.
+   */
+  function startRetrySafe(serverId: string): boolean {
+    const server = deps.props.server;
+    if (serverId === LOCAL_SERVER_ID) return true;
+    if (server?.id !== serverId) return false;
+    if (server.kind !== "remote") return true;
+    const capabilities = server.compatibility?.capabilities;
+    return Boolean(
+      capabilities?.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY) &&
+        capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY),
+    );
+  }
+
+  /**
+   * Sends the first message of a new thread, or a message behind it, with no wait before the thread
+   * shows. The thread, its row and its empty message box come in one step. The message goes out when its
+   * files imported. When the host answers, the messages and what the user typed meanwhile move to the
+   * task, also in one step.
+   */
+  function sendToNewThread(
+    pendingSends: PendingSendStore,
+    starts: ThreadStarts,
+    startingId: string | undefined,
+    key: string,
+    target: ConversationTarget,
+  ): boolean {
+    const importsFiles = [...imports.values()].some((entry) => entry.key === key);
+    const { text, sent, dropped } = draftMessage(key);
+    if (!text && !importsFiles) return false;
+    const clientMessageId = crypto.randomUUID();
+    const startId = startingId ?? starts.begin(text, clientMessageId);
+    // The thread can have its task already, when the host answered during this send.
+    const startKey = threadDraftKey(target, startId);
+    if (importsFiles) {
+      const outgoing = threadDraftKey(target, `${OUTGOING_THREAD_PREFIX}${clientMessageId}`);
+      outgoingDrafts.set(clientMessageId, outgoing);
+      moveDraft(key, outgoing);
+    } else {
+      updateDraft(key, () => EMPTY_DRAFT);
+      if (dropped.length) discard(dropped, target.serverId);
+    }
+    pendingSends.add(
+      currentKey(startKey),
+      {
+        clientMessageId,
+        draft: sent,
+        // An image with no words has no name before it imported.
+        text: text || t("composer.reply.attachment"),
+        retrySafe: startRetrySafe(target.serverId),
+        serverId: target.serverId,
+      },
+      async (pending) => {
+        const outgoing = outgoingDrafts.get(clientMessageId);
+        let message = { text: pending.text, draft: pending.draft };
+        if (outgoing) {
+          await importsEnded(outgoing);
+          // The user took the message back during the import.
+          if (!outgoingDrafts.delete(clientMessageId)) return { error: "" };
+          const complete = draftMessage(outgoing);
+          updateDraft(outgoing, () => EMPTY_DRAFT);
+          if (complete.dropped.length) discard(complete.dropped, target.serverId);
+          if (!complete.text) return { error: t("composer.error.keepAttachments") };
+          message = { text: complete.text, draft: complete.sent };
+          pendingSends.update(clientMessageId, message);
+        }
+        const result = await starts.deliver(
+          startId,
+          message.text,
+          message.draft.attachments.map((attachment) => attachment.id),
+          null,
+          undefined,
+          undefined,
+          undefined,
+          clientMessageId,
+        );
+        if ("error" in result) {
+          if (!isConnectionLoss(result.reference)) playActionSound("error");
+          return { error: result.error ?? "", ...(result.reference != null ? { reference: result.reference } : {}) };
+        }
+        if (result.startedTaskId) {
+          const startedKey = threadDraftKey(target, result.startedTaskId);
+          pendingSends.move(startKey, startedKey);
+          moveDraft(startKey, startedKey);
+          movedDrafts.set(startKey, startedKey);
+          starts.finish(startId);
+        }
+        return { messageId: result.messageId };
+      },
+    );
+    return true;
+  }
+
+  /** A thread that starts and has no message left is a new thread again, with what its message box holds. */
+  function endEmptyStart(key: string): void {
+    const threads = deps.props.threads;
+    const target = currentConversationTarget(deps.props);
+    if (!threads?.starting || !threads.starts || !target || deps.pendingSends?.hasUnsent(key) !== false) return;
+    if (key !== threadDraftKey(target, threads.starting.id)) return;
+    threads.starts.cancel(threads.starting.id);
+    moveDraft(key, threadDraftKey(target, DRAFT_THREAD_ID));
+  }
+
   function retryPendingSend(key: string, clientMessageId: string): void {
     deps.pendingSends?.retry(key, clientMessageId);
   }
@@ -465,16 +653,31 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (current.text.trim() || current.attachments.length > 0) return;
     const removed = deps.pendingSends.remove(key, clientMessageId, true);
     if (!removed) return;
-    updateDraft(key, () => removed.draft);
-    if (key === openDraftKey()) deps.requestFocus?.();
+    const outgoing = outgoingDrafts.get(clientMessageId);
+    if (outgoing) {
+      // The files that came, and the ones that still import, go back with the text.
+      outgoingDrafts.delete(clientMessageId);
+      moveDraft(outgoing, key);
+    } else updateDraft(key, () => removed.draft);
+    const open = key === openDraftKey();
+    endEmptyStart(key);
+    if (open) deps.requestFocus?.();
   }
 
   function dismissPendingSend(key: string, clientMessageId: string): void {
     const removed = deps.pendingSends?.remove(key, clientMessageId);
     const target = currentConversationTarget(deps.props);
-    if (removed && target && removed.draft.attachments.length) {
+    if (!removed) return;
+    const outgoing = outgoingDrafts.get(clientMessageId);
+    if (outgoing) {
+      outgoingDrafts.delete(clientMessageId);
+      dismissedDrafts.add(outgoing);
+      if (target) discard(draft(outgoing).attachments, target.serverId);
+      updateDraft(outgoing, () => EMPTY_DRAFT);
+    } else if (target && removed.draft.attachments.length) {
       discard(removed.draft.attachments, target.serverId);
     }
+    endEmptyStart(key);
   }
 
   /**
@@ -490,18 +693,21 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const target = currentConversationTarget(deps.props);
     if (!key || !target) return;
     const before = draft(key).text;
-    const fallback = () =>
-      copy.text ? insertText(key, expandAttachmentReferences(copy.text), { before, selection }) : undefined;
-    if (!deps.props.threads?.acceptsFiles) return fallback();
     const requestId = crypto.randomUUID();
+    const into = () => imports.get(requestId)?.key ?? key;
+    const fallback = () =>
+      copy.text ? insertText(into(), expandAttachmentReferences(copy.text), { before, selection }) : undefined;
+    if (!deps.props.threads?.acceptsFiles) return fallback();
     trackImport(requestId, key);
     try {
       const imported = await importPastedFiles(
         copy.files,
-        () => draft(key).attachments.length,
+        () => draft(into()).attachments.length,
         (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
       );
-      const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
+      const available = dismissedDrafts.has(into())
+        ? 0
+        : Math.max(0, INPUT_LIMITS.attachments - draft(into()).attachments.length);
       const accepted = imported.slice(0, available);
       discard(imported.slice(available), target.serverId);
       if (!accepted.length) return fallback();
@@ -510,13 +716,13 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
         const attachment = replacements.get(reference.attachmentId);
         return attachment ? { attachmentId: attachment.id, name: attachment.name } : null;
       });
-      const result = insertAtSelection(draft(key).text, text, { before, selection });
+      const result = insertAtSelection(draft(into()).text, text, { before, selection });
       if (result.value.length > INPUT_LIMITS.messageText) {
         discard(accepted, target.serverId);
         actionToast.error(t("error.agent.messageTooLong"));
         return;
       }
-      updateDraft(key, (current) => ({
+      updateDraft(into(), (current) => ({
         ...current,
         text: result.value,
         attachments: [...current.attachments, ...accepted],
@@ -585,7 +791,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     trackImport(requestId, key);
     try {
       const attachments = await choose({ filter: "photos", limit }, target.serverId);
-      if (attachments.length) addFiles(key, target.serverId, attachments);
+      if (attachments.length) addFiles(imports.get(requestId)?.key ?? key, target.serverId, attachments);
     } catch (error) {
       actionToast.error(errorMessage(error, t("error.attachment.photoPickerFailed")));
     } finally {
@@ -615,6 +821,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
 
   return {
     openDraftKey,
+    /** The draft that a key names now: the draft of a thread that starts moves to its task. */
+    currentKey,
     importing,
     pasteCopy,
     releaseCut,

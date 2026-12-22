@@ -417,6 +417,8 @@ export function ConversationThread() {
               threadSearchOpen() && chatSearchOpensMessage(message.body, threadSearchQuery())
             }
             task={current().threads.open ?? null}
+            starting={current().threads.starting}
+            viewId={current().threads.viewId}
             limit={current().threads.limit}
             busyThreads={current()
               .threads.tasks.filter((task) => task.state === "running")

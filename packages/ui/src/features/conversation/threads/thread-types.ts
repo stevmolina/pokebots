@@ -13,8 +13,8 @@ export type ThreadStatus =
   | { kind: "failed" };
 
 /**
- * One session of an agent: a side thread, the agent's own chat (`main`), or a new session that has no
- * message yet (`draft`): its first message starts it.
+ * One session of an agent: a side thread, the agent's own chat (`main`), or a new session that the host
+ * does not have yet (`draft`): its first message starts it. No action of the host can name a draft.
  */
 export interface ThreadItem {
   id: string;
