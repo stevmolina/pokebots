@@ -74,6 +74,7 @@ function expectRowsKept(before: Contents, after: Contents): void {
         model: null,
         reasoning_effort: null,
         run_on: null,
+        pending_runtime: null,
       })),
     );
   }
@@ -87,7 +88,7 @@ function threadColumns(db: DatabaseSync): string[] {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 68 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 69 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -101,7 +102,7 @@ describe("agent thread runtime migration", () => {
       const before = contents(db);
       migrateOpenBotDatabase(db);
       expectRowsKept(before, contents(db));
-      expect(threadColumns(db).slice(-4, -1)).toEqual(RUNTIME_COLUMNS);
+      expect(threadColumns(db).filter((name) => RUNTIME_COLUMNS.includes(name))).toEqual(RUNTIME_COLUMNS);
       expectHealthy(db);
     });
   }
@@ -110,7 +111,7 @@ describe("agent thread runtime migration", () => {
     const db = new DatabaseSync(":memory:");
     databases.push(db);
     migrateOpenBotDatabase(db);
-    expect(threadColumns(db).slice(-4, -1)).toEqual(RUNTIME_COLUMNS);
+    expect(threadColumns(db).filter((name) => RUNTIME_COLUMNS.includes(name))).toEqual(RUNTIME_COLUMNS);
     expect(db.prepare("SELECT COUNT(*) AS count FROM projection_agent_threads").get()).toEqual({ count: 0 });
     expectHealthy(db);
   });
@@ -163,9 +164,9 @@ describe("agent thread runtime migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = threadColumns(db);
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=69; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=70; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(threadColumns(db)).toEqual(columnsBefore);
@@ -177,7 +178,7 @@ describe("agent thread runtime migration", () => {
     migrateOpenBotDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 65 at most: version 66 is newer than it supports.
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
@@ -193,6 +194,39 @@ describe("agent thread runtime migration", () => {
       { thread_id: "openbot-thread-closed", provider: null },
       { thread_id: "openbot-thread-open", provider: "codex" },
     ]);
+    expectHealthy(db);
+  });
+});
+
+describe("pending thread runtime migration", () => {
+  it("preserves the current thread choices, and rolls back both the column and marker on failure", () => {
+    const db = databaseAt(68);
+    seed(db);
+    db.exec(`UPDATE projection_agent_threads
+      SET provider = 'codex', model = 'gpt-5', reasoning_effort = 'high'
+      WHERE thread_id = 'openbot-thread-open'`);
+    const before = contents(db);
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 69
+      BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 69 failed");
+    expect(contents(db)).toEqual(before);
+    expect(threadColumns(db)).not.toContain("pending_runtime");
+    expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 69").get()).toBeUndefined();
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+
+    db.exec("DROP TRIGGER fail_marker");
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({
+      ...before,
+      projection_agent_threads: before.projection_agent_threads?.map((row) => ({ ...row, pending_runtime: null })),
+    });
+    db.prepare("UPDATE projection_agent_threads SET pending_runtime = ? WHERE thread_id = ?").run(
+      "null",
+      "openbot-thread-open",
+    );
+    const saved = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(saved);
     expectHealthy(db);
   });
 });
