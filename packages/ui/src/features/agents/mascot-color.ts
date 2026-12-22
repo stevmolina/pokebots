@@ -1,18 +1,20 @@
-// The accessories below overlap the fur's hue. Coordinates are fractions of the square artwork.
-const props: Record<string, readonly [number, number, number, number]> = {
-  dev: [0.3, 0.58, 0.7, 0.83],
-  research: [0.51, 0.49, 0.94, 0.94],
-  analyst: [0.32, 0.56, 0.68, 0.82],
-  photographer: [0.35, 0.59, 0.65, 0.82],
-  builder: [0.27, 0.04, 0.73, 0.34],
-  wizard: [0.27, 0, 0.73, 0.34],
-  messenger: [0.32, 0.54, 0.68, 0.84],
-  data: [0.32, 0.55, 0.68, 0.84],
-  planner: [0.33, 0.55, 0.67, 0.85],
-  gamer: [0.31, 0.57, 0.69, 0.8],
-  traveler: [0.3, 0.57, 0.7, 0.84],
-  finance: [0.36, 0.53, 0.64, 0.8],
-};
+// Protect details close to the fur hue. Coordinates are fractions of the square artwork.
+function accessory(seed: string, x: number, y: number): boolean {
+  switch (seed) {
+    case "pokebots:plush:dev":
+      return x > 0.3 && x < 0.7 && y > 0.58 && y < 0.83;
+    case "pokebots:plush:research":
+      return (x - 0.68) ** 2 + (y - 0.612) ** 2 < 0.137 ** 2;
+    case "pokebots:plush:builder":
+      return y < 0.31;
+    case "pokebots:plush:messenger":
+      return Math.abs(x - 0.5) / 0.18 + Math.abs(y - 0.68) / 0.155 < 1;
+    case "pokebots:plush:photographer":
+      return x > 0.4 && x < 0.6 && y > 0.68 && y < 0.79;
+    default:
+      return false;
+  }
+}
 
 function hue(r: number, g: number, b: number, range: number) {
   const peak = Math.max(r, g, b);
@@ -22,7 +24,6 @@ function hue(r: number, g: number, b: number, range: number) {
 // Find the dominant fur hue and its median brightness. Map shadows and highlights
 // separately so a light dye preserves both the pile and the edge of the silhouette.
 export function tintFur(data: Uint8ClampedArray, width: number, seed: string, color: string) {
-  const box = props[seed.split(":")[2] ?? ""];
   const counts = new Uint32Array(36);
   const hues = new Float32Array(data.length / 4).fill(-1);
   const light = new Uint8Array(hues.length);
@@ -37,7 +38,7 @@ export function tintFur(data: Uint8ClampedArray, width: number, seed: string, co
     if ((data[j + 3] ?? 0) < 30 || range < 14 || peak < 50) continue;
     const x = (i % width) / width,
       y = Math.floor(i / width) / width;
-    if (box && x > box[0] && y > box[1] && x < box[2] && y < box[3]) continue;
+    if (accessory(seed, x, y)) continue;
     const h = hue(r, g, b, range);
     hues[i] = h;
     light[i] = 0.28 * r + 0.49 * g + 0.23 * b;
