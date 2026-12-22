@@ -157,6 +157,6 @@ export const messages = {
     "De verbinding viel weg terwijl de agent zijn context comprimeerde. De agent gaat verder.",
   "status.agent.providerExitContinues": "De agent stopte voordat zijn antwoord klaar was. De agent gaat verder.",
   "status.agent.updateRestartContinues":
-    "De server is opnieuw gestart om een update te installeren. De agent gaat verder.",
+    "Pokebots is opnieuw gestart om een update te installeren. De agent gaat verder.",
   "status.agent.branchTitle": "Afgetakte chat",
 } as const satisfies PartialTranslation<typeof source>;

@@ -866,7 +866,7 @@ type TeamApiRemoteComputers = Pick<
 
 type TeamApiSessionRunners = Pick<
   SessionRunnerHost,
-  "attach" | "detach" | "setState" | "receive" | "sessionDisconnected" | "machines" | "onChanged"
+  "attach" | "detach" | "setState" | "receive" | "pause" | "sessionDisconnected" | "machines" | "onChanged"
 > &
   Partial<
     Pick<SessionRunnerHost, "independentServers" | "runnerPairing" | "sendPaired" | "touchRunner" | "forgetRunner">

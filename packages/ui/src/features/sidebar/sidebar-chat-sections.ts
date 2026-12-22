@@ -71,12 +71,12 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
   return chatState(sidebarChatItem(source));
 }
 
-/** The sections of the sidebar. `working` also has the chats that wait for the member. */
-export type SidebarChatGroup = "working" | "done" | "snoozed" | "settled";
+/** The sections of the sidebar. Only explicit waits go in Needs you. */
+export type SidebarChatGroup = "needsYou" | "working" | "done" | "snoozed" | "settled";
 
 /**
- * Project the shared chat state into the sidebar groups and sort each by latest change. The chats that wait
- * for the member come first in Working. The visits of this device keep an open chat in its group:
+ * Project the shared chat state into the sidebar groups and sort each by latest change. Failures and limits
+ * keep their place at the top of Working. The visits of this device keep an open chat in its group:
  * `chatPlaceState` gives the group. Each item is the visited chat, so `chatState(item)` gives the marks of
  * its row: a Done chat that the member read shows no unread mark.
  *
@@ -88,8 +88,14 @@ export function groupSidebarChats<T extends SidebarChatSource>(
   now: number,
   visits?: ChatVisits,
 ): Record<SidebarChatGroup, (T & ChatSectionItem)[]> {
-  const needsYou: (T & ChatSectionItem)[] = [];
-  const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = { working: [], done: [], snoozed: [], settled: [] };
+  const alerts: (T & ChatSectionItem)[] = [];
+  const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = {
+    needsYou: [],
+    working: [],
+    done: [],
+    snoozed: [],
+    settled: [],
+  };
   for (const source of sources) {
     const item = sidebarChatItem(source);
     const visit = visits?.get(item.key);
@@ -99,11 +105,11 @@ export function groupSidebarChats<T extends SidebarChatSource>(
     const row = visitedChat(item, visit, now);
     if (place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides))
       groups.snoozed.push(row);
-    else if (place === "needsYou") needsYou.push(row);
+    else if (place === "needsYou" && row.phase !== "waiting") alerts.push(row);
     else groups[place === "doneUnread" ? "done" : place].push(row);
   }
-  for (const items of [needsYou, ...Object.values(groups)]) {
+  for (const items of [alerts, ...Object.values(groups)]) {
     items.sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
   }
-  return { ...groups, working: [...needsYou, ...groups.working] };
+  return { ...groups, working: [...alerts, ...groups.working] };
 }

@@ -119,6 +119,6 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れました。エージェントは続行します。",
   "status.agent.providerExitContinues": "エージェントは回答を終える前に停止しました。エージェントは続行します。",
   "status.agent.updateRestartContinues":
-    "サーバーはアップデートをインストールするために再起動しました。エージェントは続行します。",
+    "Pokebots はアップデートをインストールするために再起動しました。エージェントは続行します。",
   "status.agent.branchTitle": "分岐したチャット",
 } as const satisfies PartialTranslation<typeof source>;

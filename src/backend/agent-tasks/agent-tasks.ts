@@ -1680,6 +1680,8 @@ function publicHold(reason: string | null): AgentTaskHold | null {
     case "agent-client-changing":
     // The provider replaces its CLI after the running turns, and the agent's process starts again on it (#8915).
     case "provider-cli-replaced":
+    // The computer that runs the session restarts into an update, and the session continues there.
+    case "runner-away":
       return "agent-restarting";
     case "usage-limit":
       return "usage-limit";

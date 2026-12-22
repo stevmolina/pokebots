@@ -62,12 +62,15 @@ const results: Array<{ name: string; ok: boolean; detail: string }> = [];
 const OLD = { id: "sha256:aaaa", labels: "0.73.0-custom|5dfb288b7|2026-11-26T02:29:12Z" };
 const NEW = { id: "sha256:bbbb", labels: "0.73.0-custom|9c41d2e07|2026-11-26T19:04:00Z" };
 const OLDER = { id: "sha256:cccc", labels: "0.73.0-custom|1503cf943|2026-11-18T01:30:00Z" };
-const BROKEN = { id: "sha256:dddd", labels: "0.73.0-custom|e0e0e0e0e|2026-11-27T08:00:00Z" };
+const BROKEN = { id: "sha256:dddd", labels: "0.73.0-custom|e0e0e0e0e|2026-11-27T08:00:00Z", schema: "70-1" };
 const NEXT = { id: "sha256:eeee", labels: "0.74.0-custom|f1f1f1f1f|2026-11-28T08:00:00Z" };
 /** A build that the timer stages after the app downloaded NEW. */
 const LATER = { id: "sha256:ffff", labels: "0.73.0-custom|a1b2c3d4e|2026-11-26T20:00:00Z" };
 /** The build of the prepare scenario: newer than LATER, older than BROKEN. */
-const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z" };
+const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z", schema: "69-1" };
+/** A build with the database format of PREP that does not come back online, and one that does. */
+const BROKEN_SAME = { id: "sha256:2222", labels: "0.73.0-custom|b2b2b2b2b|2026-11-27T09:00:00Z", schema: "69-1" };
+const SAME = { id: "sha256:3333", labels: "0.73.0-custom|c3c3c3c3c|2026-11-27T10:00:00Z", schema: "69-1" };
 /** The app state: a copy has it, and a rollback restores it. */
 const STATE_FILES = [
   ".config/OpenBot/openbot.db-wal",
@@ -173,6 +176,7 @@ case "$1" in
     esac ;;
   inspect)
     case "$3" in
+      *state-schema*) id=$(resolve "$4") || exit 1; cat "$F/schemas/$id" 2>/dev/null || true ;;
       *Labels*) id=$(resolve "$4") || exit 1; cat "$F/images/$id" ;;
       *State.Running*) cat "$F/running" ;;
       *State.Paused*) if [ -e "$F/paused" ]; then echo true; else echo false; fi ;;
@@ -211,8 +215,8 @@ case "$1" in
         cat "$(tagfile openbot-vps:current)" >"$F/container"
         echo true >"$F/running"
         ls "/work/backups/openbot-e2e-state" >"$F/copies-at-start"
-        # A new version changes its data when it starts, as a migration does.
-        if grep -qxF "$(cat "$F/container")" "$F/offline-images" 2>/dev/null; then
+        # A new version with another database format changes its data when it starts, as a migration does.
+        if [ "$(cat "$F/container")" = sha256:dddd ]; then
           echo migrated >/work/data/.config/OpenBot/openbot.db
           echo migrated >/work/data/.config/OpenBot/settings.json
           rm /work/data/.local/share/keyrings/login.keyring
@@ -327,6 +331,7 @@ async function main(): Promise<void> {
   await rm(reportRoot, { recursive: true, force: true });
   for (const folder of [
     "fake/images",
+    "fake/schemas",
     "fake/tags",
     "update/requests",
     "update/status",
@@ -336,11 +341,13 @@ async function main(): Promise<void> {
     "data",
   ])
     await mkdir(join(work, folder), { recursive: true });
-  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER, PREP])
+  for (const image of [OLD, NEW, OLDER, BROKEN, NEXT, LATER, PREP, BROKEN_SAME, SAME]) {
     await writeFile(join(fake, "images", image.id), `${image.labels}\n`);
+    if ("schema" in image) await writeFile(join(fake, "schemas", image.id), `${image.schema}\n`);
+  }
   await writeFile(join(fake, "container"), `${OLD.id}\n`);
   await writeFile(join(fake, "running"), "true\n");
-  await writeFile(join(fake, "offline-images"), `${BROKEN.id}\n`);
+  await writeFile(join(fake, "offline-images"), `${BROKEN.id}\n${BROKEN_SAME.id}\n`);
   await writeFile(join(fake, "tags", "openbot-vps_current"), `${OLD.id}\n`);
   await mkdir(join(work, "bin"), { recursive: true });
   // The disk is full while /work/no-space exists, and looking at it takes 4 s while /work/slow-disk
@@ -989,6 +996,46 @@ async function main(): Promise<void> {
       "the failed image is not offered again",
       (await read(join(work, "update/status/staged.ready"))) === "",
       `staged "${await read(join(work, "update/status/staged.ready"))}"`,
+    );
+
+    // A build with the same database format: the old image opens the data as it is, so no copy is made,
+    // also when the build fails or the disk has no room for a copy.
+    const sameFormat = async (image: { id: string }, name: string) => {
+      await setRegistry(image);
+      script("stage");
+      const copiesBefore = copies().join();
+      const start = (await fakeLog()).length;
+      const installed = shell(
+        "BACKUP_MIN_FREE_BYTES=999999999999999 OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update install",
+      );
+      const record = JSON.parse((await read(join(work, "update/host/installs.log"))).split("\n").at(-1) ?? "{}");
+      return { installed, record, name, copied: copies().join() !== copiesBefore, log: (await fakeLog()).slice(start) };
+    };
+    await writeFile(join(work, "data", DATABASE), "written after the last copy\n");
+    const failedSame = await sameFormat(BROKEN_SAME, "failed");
+    check(
+      "a failed install with the same database format starts the old image on the same data, without a copy",
+      failedSame.installed.status !== 0 &&
+        !failedSame.copied &&
+        failedSame.record.result === "rolled-back" &&
+        failedSame.record.backup === "" &&
+        failedSame.log.includes(`tag ${BROKEN_SAME.id} openbot-vps:current`) &&
+        (await read(join(fake, "container"))) === PREP.id &&
+        (await read(join(fake, "running"))) === "true" &&
+        (await read(join(work, "data", DATABASE))) === "written after the last copy" &&
+        (await read(join(work, "update/host/failed-image"))) === BROKEN_SAME.id,
+      `container ${await read(join(fake, "container"))}, database "${await read(join(work, "data", DATABASE))}", ${JSON.stringify(failedSame.record)}`,
+    );
+    const updatedSame = await sameFormat(SAME, "installed");
+    check(
+      "an install with the same database format makes no copy, also on a nearly full disk",
+      updatedSame.installed.status === 0 &&
+        !updatedSame.copied &&
+        updatedSame.record.result === "installed" &&
+        updatedSame.record.phases.copy === 0 &&
+        (await read(join(fake, "container"))) === SAME.id &&
+        (await read(join(work, "data", DATABASE))) === "written after the last copy",
+      JSON.stringify(updatedSame.record),
     );
 
     const beforeShell = (await fakeLog()).length;

@@ -154,6 +154,6 @@ export const messages = {
   "status.agent.planStopped": "توقف الوكيل وفي خطته خطوات مفتوحة. أرسل رسالة للمتابعة.",
   "status.agent.compactionContinues": "توقف الاتصال أثناء ضغط الوكيل لسياقه. يتابع الوكيل.",
   "status.agent.providerExitContinues": "توقف الوكيل قبل أن يكمل إجابته. يتابع الوكيل.",
-  "status.agent.updateRestartContinues": "أعيد تشغيل الخادم لتثبيت تحديث. يتابع الوكيل.",
+  "status.agent.updateRestartContinues": "أعيد تشغيل Pokebots لتثبيت تحديث. يتابع الوكيل.",
   "status.agent.branchTitle": "دردشة متفرعة",
 } as const satisfies PartialTranslation<typeof source>;

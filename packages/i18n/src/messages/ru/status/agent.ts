@@ -119,6 +119,6 @@ export const messages = {
     "Агент остановился, в плане остались незавершённые шаги. Отправьте сообщение, чтобы продолжить.",
   "status.agent.compactionContinues": "Соединение прервалось, пока агент сжимал контекст. Агент продолжает.",
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
-  "status.agent.updateRestartContinues": "Сервер перезапустился, чтобы установить обновление. Агент продолжает.",
+  "status.agent.updateRestartContinues": "Pokebots перезапустился, чтобы установить обновление. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",
 } as const satisfies PartialTranslation<typeof source>;

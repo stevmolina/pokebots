@@ -117,6 +117,6 @@ export const messages = {
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",
   "status.agent.compactionContinues": "A conexão parou enquanto o agente compactava o contexto. O agente continua.",
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
-  "status.agent.updateRestartContinues": "O servidor foi reiniciado para instalar uma atualização. O agente continua.",
+  "status.agent.updateRestartContinues": "O Pokebots foi reiniciado para instalar uma atualização. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",
 } as const satisfies PartialTranslation<typeof source>;

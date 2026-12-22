@@ -19,6 +19,7 @@ import { Conversation, createConversationController } from "../src/features/conv
 import { ConversationView } from "../src/features/conversation/ConversationView";
 import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
 import { composerDraftKey } from "../src/features/conversation/conversation-keys";
+import { THREAD_OPTIONS } from "./agent-threads-fixtures";
 import browserTakeoverPreviewUrl from "./assets/browser-takeover-preview.svg";
 import {
   CONVERSATION_STORY_ARGS,
@@ -2819,3 +2820,160 @@ function dailyRoutineMessages(): RendererAgentMessage[] {
     said("daily-reply", "agent", "Start with the one that answered on Friday.", at(0, 8)),
   ];
 }
+
+export const TableWhileInThread: Story = {
+  args: { unreadCount: 0, firstUnreadMessageId: null },
+  render: (storyArgs) => {
+    const [covered, setCovered] = createSignal(false);
+    const [stage, setStage] = createSignal(0);
+    const [replace, setReplace] = createSignal(false);
+    const rating: UiConfirmBlock = {
+      type: "confirm",
+      title: "Which leads would you pursue?",
+      fields: ["Accounting", "Construction", "Education"].map((label) => ({
+        label,
+        select: label,
+        options: ["Pursue", "Pass"],
+      })),
+      actions: [{ id: "save", label: "Save ratings", style: "primary" }],
+    };
+    const prompt = { ...uiBlockPrompt, questions: uiBlockFallbackQuestions(rating) };
+    const task = requireFixture(
+      THREAD_OPTIONS.tasks?.chief?.find((item) => item.id === "pricing"),
+      "Pricing thread",
+    );
+    const threads: NonNullable<Parameters<typeof Conversation>[0]["threads"]> = {
+      header: {
+        sessions: [],
+        archived: [],
+        get activeId() {
+          return covered() ? task.id : "main";
+        },
+        canStartNew: true,
+        onOpen: () => setCovered(false),
+        onNew: () => setCovered(true),
+        onArchive: fn(),
+        onRestore: fn(),
+      },
+      side: { tabs: [], thread: () => undefined, onToSide: fn(), onToChat: fn(), onClose: fn(), onMove: fn() },
+      get open() {
+        return covered() ? task : undefined;
+      },
+      tasks: [task],
+      limit: 3,
+      running: 0,
+      get conversation() {
+        return covered() ? THREAD_OPTIONS.taskConversations?.pricing : undefined;
+      },
+      olderMessages: undefined,
+      newerMessages: undefined,
+      approval: undefined,
+      acceptsFiles: false,
+      acceptsReplies: false,
+      onSend: async () => false,
+      onStop: fn(),
+      onRead: fn(),
+      onRespondApproval: async () => false,
+      contextState: undefined,
+      branchSource: () => undefined,
+      routineThread: () => undefined,
+      onOpenRoutineThread: async () => false,
+      onOpenRoutineRun: async () => false,
+      focusMessage: null,
+      onOpenMessage: async () => false,
+    };
+    const transcript = (): RendererAgentMessage[] => {
+      const rows: RendererAgentMessage[] = [
+        ...shortReadingHistory,
+        {
+          id: replace() && stage() >= 2 ? "review-final" : "review",
+          author: "agent",
+          time: "10:01",
+          kind: "text",
+          turnId: "sales-review",
+          streaming: stage() < 2,
+          body:
+            stage() === 0
+              ? "Reviewing sales."
+              : [
+                  "Reviewing sales.",
+                  "",
+                  "| Area | Remaining work |",
+                  "| --- | --- |",
+                  ...[
+                    "Targeting",
+                    "Prospecting",
+                    "Research",
+                    "Drafting",
+                    "Delivery",
+                    ...(stage() >= 4 ? ["Validation", "Approval", "Scheduling"] : []),
+                  ].map(
+                    (area) => `| ${area} | Check the account and confirm who owns the next step before outreach. |`,
+                  ),
+                  "",
+                  "End of review. Confirm the plan before contacting anyone.",
+                ].join("\n"),
+        },
+      ];
+      if (stage() >= 3)
+        rows.push(
+          { id: "next-request", author: "you", body: "Show me the leads.", kind: "text", time: "10:02" },
+          {
+            id: "next-reply",
+            author: "agent",
+            body: "Here are three leads to rate.",
+            kind: "text",
+            time: "10:03",
+            turnId: prompt.turnId,
+          },
+        );
+      return rows;
+    };
+    return (
+      <>
+        <div style={{ position: "fixed", top: "0", left: "0", "z-index": 9999 }}>
+          <button type="button" onClick={() => setCovered(!covered())}>
+            Toggle thread
+          </button>
+          <button type="button" onClick={() => setStage(1)}>
+            Stream
+          </button>
+          <button type="button" onClick={() => setStage(2)}>
+            Finish
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setReplace(true);
+              setStage(2);
+            }}
+          >
+            Replace
+          </button>
+          <button type="button" onClick={() => setStage(3)}>
+            Append
+          </button>
+          <button type="button" onClick={() => setStage(4)}>
+            Grow
+          </button>
+        </div>
+        <MockedConversation
+          args={{
+            ...storyArgs,
+            threads,
+            get activeTurnId() {
+              return stage() < 2 ? "sales-review" : stage() >= 3 ? prompt.turnId : null;
+            },
+            get prompt() {
+              return stage() >= 3 ? prompt : undefined;
+            },
+            get promptUiBlock() {
+              return stage() >= 3 ? { ...uiBlockPendingLetter, spec: rating } : undefined;
+            },
+          }}
+          messages={transcript()}
+        />
+      </>
+    );
+  },
+};

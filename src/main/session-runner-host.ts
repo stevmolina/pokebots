@@ -27,7 +27,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { providerLabel } from "../backend/agent/thread-items";
-import type { AgentProvider } from "../backend/agent-client";
+import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
 import { runnerMaxThreads, SessionRunnerMetrics } from "./session-runner-metrics";
@@ -96,6 +96,8 @@ const SWEEP_INTERVAL_MS = 10_000;
 /** How long `open` and the git work may take on the runner. */
 const OPEN_TIMEOUT_MS = 120_000;
 const WORK_TIMEOUT_MS = 180_000;
+/** How long the turns of a runner that restarts into an update wait for it (`session-runner-pause-v1`). */
+const RUNNER_AWAY_MS = 3 * 60_000;
 /** The most runners that the file keeps. The oldest seen is dropped first. */
 const KNOWN_RUNNERS_MAX = 64;
 
@@ -231,14 +233,21 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #sessions = new Map<string, OpenSession>();
   readonly #opening = new Map<string, Promise<RemoteSessionClient>>();
   readonly #listeners = new Set<() => void>();
+  /** The runners that said they come back, or that this server waits for after its own restart. */
+  readonly #awaited = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #awaitedListeners = new Set<() => void>();
+  readonly #awayMs: number;
   #metrics: SessionRunnerMetrics | null = null;
   #countLocalActiveTurns: () => number = () => 0;
   #link: SessionRunnerHostLink | null = null;
   #sweep: ReturnType<typeof setInterval> | null = null;
   #saving: Promise<void> = Promise.resolve();
 
-  constructor(options: { now?: () => number; storePath?: string | null; pairingDir?: string | null } = {}) {
+  constructor(
+    options: { now?: () => number; storePath?: string | null; pairingDir?: string | null; awayMs?: number } = {},
+  ) {
     this.#now = options.now ?? Date.now;
+    this.#awayMs = options.awayMs ?? RUNNER_AWAY_MS;
     this.#storePath = options.storePath ?? null;
     const pairingDir =
       options.pairingDir === undefined
@@ -325,12 +334,14 @@ export class SessionRunnerHost implements SessionRunnerPort {
       return true;
     }
     // A runner that comes back on another session (a reconnect) loses what waited on the old one.
-    if (live && live.sessionId !== sessionId) this.#offline(state.runnerId, "The computer reconnected.");
+    if (live && live.sessionId !== sessionId)
+      this.#offline(state.runnerId, "The computer reconnected.", "keep-waiting");
     const providers = state.providers.filter(isAgentProvider);
     const now = this.#now();
     const renamed = !known || known.name !== state.machineName;
     this.#known.set(state.runnerId, { runnerId: state.runnerId, memberId, name: state.machineName, lastSeenAt: now });
     const current = this.#live.get(state.runnerId);
+    const returned = this.#awaited.has(state.runnerId) && current?.providers.join() !== providers.join();
     const changed = current && !sameMetrics(current.state, state);
     if (current) {
       current.state = state;
@@ -340,13 +351,70 @@ export class SessionRunnerHost implements SessionRunnerPort {
       this.#live.set(state.runnerId, { runnerId: state.runnerId, memberId, sessionId, providers, seenAt: now, state });
     if (!current || renamed) this.#save();
     if (!current || renamed || changed) this.#changed();
+    if (returned) this.#awaitedChanged();
     return true;
+  }
+
+  /**
+   * The runner of this session restarts into an update and comes back (`session-runner-pause-v1`): its
+   * turns wait for it and continue. False when the session runs no such runner.
+   */
+  pause(memberId: string, sessionId: string, runnerId: string): boolean {
+    const live = this.#live.get(runnerId);
+    if (!live || live.memberId !== memberId || live.sessionId !== sessionId) return false;
+    this.expect(runnerId);
+    const name = this.#known.get(runnerId)?.name ?? runnerId;
+    this.#offline(runnerId, sourceText("error.agent.runnerOffline", { machine: name }), "returns");
+    return true;
+  }
+
+  /** Waits for a runner for a limited time. After it, a start on the runner fails as for any offline one. */
+  expect(runOn: string): void {
+    if (!this.#known.has(runOn)) return;
+    clearTimeout(this.#awaited.get(runOn));
+    const timer = setTimeout(() => {
+      this.#awaited.delete(runOn);
+      this.#awaitedChanged();
+    }, this.#awayMs);
+    timer.unref?.();
+    this.#awaited.set(runOn, timer);
+  }
+
+  /**
+   * Whether a start of `provider` on this runner waits. A runner that just came back can still start its
+   * providers, so the wait ends when it names this one.
+   */
+  awaits(runOn: string, provider: AgentProvider): boolean {
+    return this.#awaited.has(runOn) && this.#live.get(runOn)?.providers.includes(provider) !== true;
+  }
+
+  onAwaitedChanged(listener: () => void): () => void {
+    this.#awaitedListeners.add(listener);
+    return () => this.#awaitedListeners.delete(listener);
+  }
+
+  #awaitedChanged(): void {
+    for (const listener of this.#awaitedListeners) {
+      try {
+        listener();
+      } catch (error) {
+        logger.warn("A session runner listener failed.", toLogValue(error));
+      }
+    }
+  }
+
+  #stopWaiting(runnerId: string): void {
+    const timer = this.#awaited.get(runnerId);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.#awaited.delete(runnerId);
+    this.#awaitedChanged();
   }
 
   /** The event connections of a session closed: its runner cannot be reached any more. */
   sessionDisconnected(sessionId: string): void {
     for (const runner of [...this.#live.values()])
-      if (runner.sessionId === sessionId) this.#offline(runner.runnerId, "The computer disconnected.");
+      if (runner.sessionId === sessionId) this.#offline(runner.runnerId, "The computer disconnected.", "keep-waiting");
   }
 
   /**
@@ -503,15 +571,18 @@ export class SessionRunnerHost implements SessionRunnerPort {
         }
       },
       catch: (error) =>
-        error instanceof SessionRunnerCallFailed
-          ? // The runner's own words can send the person to a setting that it does not have.
-            new Error(
-              this.providerRefusal(runOn, input.provider) ??
-                sourceText("error.agent.runnerRefused", { reason: error.message }),
-            )
-          : error instanceof Error
-            ? error
-            : new Error(String(error)),
+        // The runner left before the session opened. Nothing ran, so the message goes back to the queue.
+        error instanceof SessionRunnerCallFailed && error.failure.kind === "stopped"
+          ? new ProviderStoppedError(input.provider, error.message)
+          : error instanceof SessionRunnerCallFailed
+            ? // The runner's own words can send the person to a setting that it does not have.
+              new Error(
+                this.providerRefusal(runOn, input.provider) ??
+                  sourceText("error.agent.runnerRefused", { reason: error.message }),
+              )
+            : error instanceof Error
+              ? error
+              : new Error(String(error)),
     });
   }
 
@@ -649,6 +720,9 @@ export class SessionRunnerHost implements SessionRunnerPort {
   stop(): void {
     this.detach();
     this.#listeners.clear();
+    this.#awaitedListeners.clear();
+    for (const timer of this.#awaited.values()) clearTimeout(timer);
+    this.#awaited.clear();
   }
 
   #event(sessionKey: string, operation: SessionRunnerOperation, payload: unknown): SessionRunnerCallEvent | null {
@@ -684,6 +758,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   /** Removes a runner: its calls fail, its sessions end, and it shows no more, until it pairs again. */
   forgetRunner(runnerId: string): void {
     this.#offline(runnerId, "The runner was removed.");
+    this.#stopWaiting(runnerId);
     if (this.#known.delete(runnerId)) {
       this.#save();
       this.#changed();
@@ -737,10 +812,15 @@ export class SessionRunnerHost implements SessionRunnerPort {
       logger.warn("A message for a member's computer was not sent.", { operation });
   }
 
-  /** The runner went away: its calls fail and its sessions are lost, so their turns end with a clear error. */
-  #offline(runnerId: string, reason: string): void {
+  /**
+   * The runner went away: its calls fail and its sessions are lost, so their turns end with a clear error.
+   * One that `returns` keeps its turns for the time that `expect` gives. `keep-waiting`: only its connection
+   * ended, so what already waits for it goes on waiting.
+   */
+  #offline(runnerId: string, reason: string, how: "gone" | "returns" | "keep-waiting" = "gone"): void {
     this.#pairing?.dialOut.drop(runnerId);
     if (!this.#live.delete(runnerId)) return;
+    if (how === "gone") this.#stopWaiting(runnerId);
     for (const [callId, pending] of [...this.#pending]) {
       if (pending.runnerId !== runnerId) continue;
       this.#pending.delete(callId);
@@ -750,7 +830,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
     for (const [key, open] of [...this.#sessions]) {
       if (open.runnerId !== runnerId) continue;
       this.#sessions.delete(key);
-      open.client.lost(reason);
+      open.client.lost(reason, how === "returns");
     }
     this.#changed();
   }

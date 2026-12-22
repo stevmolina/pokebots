@@ -117,6 +117,6 @@ export const messages = {
   "status.agent.planStopped": "Ajan, planında açık adımlar varken durdu. Devam etmesi için bir mesaj gönderin.",
   "status.agent.compactionContinues": "Ajan bağlamını sıkıştırırken bağlantı kesildi. Ajan devam ediyor.",
   "status.agent.providerExitContinues": "Ajan yanıtını bitirmeden durdu. Ajan devam ediyor.",
-  "status.agent.updateRestartContinues": "Sunucu bir güncelleme yüklemek için yeniden başladı. Ajan devam ediyor.",
+  "status.agent.updateRestartContinues": "Pokebots bir güncelleme yüklemek için yeniden başladı. Ajan devam ediyor.",
   "status.agent.branchTitle": "Dallandırılmış sohbet",
 } as const satisfies PartialTranslation<typeof source>;

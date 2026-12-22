@@ -787,7 +787,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "رفض ومتابعة",
   "server.update.dialog.restartWaiting": "بانتظار انتهاء {reasons}.",
   "server.update.dialog.restartSoon": "تبدأ إعادة التشغيل بعد لحظات.",
-  "server.update.dialog.agentTime": "لدى الوكلاء دقيقتان للانتهاء. ثم يعيد الخادم التشغيل ويتابعون من تلقاء أنفسهم.",
+  "server.update.dialog.agentTime": "لدى الوكلاء 15 ثانية للانتهاء. ثم يعيد الخادم التشغيل ويتابعون من تلقاء أنفسهم.",
   "server.update.dialog.restartRunning": "جارٍ بدء Pokebots {version}…",
   "server.update.dialog.onlineStep": "العودة إلى الاتصال",
   "server.update.dialog.waitIdle": "الانتظار حتى يصبح الوكلاء خاملين",

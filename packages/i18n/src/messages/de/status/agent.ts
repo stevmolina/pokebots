@@ -124,6 +124,6 @@ export const messages = {
   "status.agent.providerExitContinues":
     "Der Agent hat aufgehört, bevor seine Antwort fertig war. Der Agent macht weiter.",
   "status.agent.updateRestartContinues":
-    "Der Server wurde neu gestartet, um ein Update zu installieren. Der Agent macht weiter.",
+    "Pokebots wurde neu gestartet, um ein Update zu installieren. Der Agent macht weiter.",
   "status.agent.branchTitle": "Abgezweigter Chat",
 } as const satisfies PartialTranslation<typeof source>;

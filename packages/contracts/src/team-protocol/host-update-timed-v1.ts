@@ -2,7 +2,7 @@
 //
 // What it grants: an owner or admin asks the host to update as `host-update-v1` does, with a restart
 // that does not wait for running agents with no end. The host makes its backup copy while the agents
-// work, gives the work a short time to finish (two minutes), then restarts. It still waits for a file
+// work, gives the work a short time to finish (15 seconds), then restarts. It still waits for a file
 // transfer, an update step in progress and its own start. The turns that the restart stops continue by
 // themselves after it, with a note to check what they finished.
 //

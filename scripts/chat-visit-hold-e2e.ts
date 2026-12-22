@@ -46,9 +46,14 @@ const MINUTE = 60_000;
 const start = Date.parse("2026-12-21T09:00:00.000Z");
 const at = (minutes: number) => start + minutes * MINUTE;
 
-/** The sections of the shared list, by the sidebar group that shows the same chats. */
-type Section = "working" | "done" | "settled";
-const SIDEBAR_GROUPS = ["working", "done", "snoozed", "settled"] as const satisfies readonly SidebarChatGroup[];
+/** The sidebar sections in display order. */
+const SIDEBAR_GROUPS = [
+  "needsYou",
+  "done",
+  "working",
+  "snoozed",
+  "settled",
+] as const satisfies readonly SidebarChatGroup[];
 
 /** The key of a chat as the sidebar makes it: the server, the agent and the thread. */
 const chatKey = (serverId: string, agentId: string, threadId: string) => JSON.stringify([serverId, agentId, threadId]);
@@ -77,7 +82,7 @@ function botChats(): Map<string, SidebarChatSource> {
 }
 
 interface Place {
-  section: Section | "snoozed" | undefined;
+  section: SidebarChatGroup | undefined;
   index: number;
   /** The state for the marks of the row: `doneUnread` shows the unread mark. */
   mark: ChatState | undefined;
@@ -258,9 +263,10 @@ assert.equal(working.shared.section, "working", "7: new work puts a visited chat
   const first = order(at(0));
   report.set("order", first);
   const thread = (key: string | undefined) => key && JSON.parse(key)[2];
-  assert.deepEqual(first.working?.map(thread), ["question", "review", "build"], "8: a wait first, then the last start");
+  assert.deepEqual(first.needsYou?.map(thread), ["question"]);
+  assert.deepEqual(first.working?.map(thread), ["review", "build"]);
   let minute = 0;
-  for (const key of [...(first.working ?? []), ...(first.done ?? []), ...(first.working ?? [])]) {
+  for (const key of [...(first.needsYou ?? []), ...(first.done ?? []), ...(first.working ?? [])]) {
     minute += 1;
     reader.openChat(key, at(minute));
     const activity = reader.chats.get(key)?.activity;
@@ -274,6 +280,23 @@ assert.equal(working.shared.section, "working", "7: new work puts a visited chat
   const build = chatKey("server-1", "agent-1", "build");
   reader.change(build, { activity: { eventAt: at(minute), step: "editing" } }, at(minute));
   assert.deepEqual(order(at(minute)), first, "8: a step of the work moves no row");
+}
+
+// Requests move out of Working until answered. Failures and limits are not requests.
+for (const waitReason of ["question", "approval", "takeover"] as const) {
+  const groups = (phase: SidebarThreadActivity["phase"]) =>
+    groupSidebarChats(
+      [{ key: MAIN, activity: { phase, waitReason, eventAt: now, unread: true }, preference: {} }],
+      now,
+    );
+  const waiting = groups("waiting");
+  assert.equal(waiting.needsYou.length, 1);
+  assert.equal(waiting.working.length, 0);
+  for (const phase of ["working", "failed", "limited", "done"] as const) {
+    const next = groups(phase);
+    assert.equal(next.needsYou.length, 0);
+    assert.equal(next[phase === "done" ? "done" : "working"].length, 1);
+  }
 }
 
 // 9. A load that shows that a chat ended long ago is not an event. The end of work is.

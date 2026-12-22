@@ -357,6 +357,7 @@
     "./team-protocol/agent-thread-runtime-v1": "./src/team-protocol/agent-thread-runtime-v1.ts",
     "./team-protocol/agent-thread-placement-v1": "./src/team-protocol/agent-thread-placement-v1.ts",
     "./team-protocol/independent-threads-v1": "./src/team-protocol/independent-threads-v1.ts",
+    "./team-protocol/session-runner-pause-v1": "./src/team-protocol/session-runner-pause-v1.ts",
     "./team-protocol/session-runner-v1": "./src/team-protocol/session-runner-v1.ts",
     "./team-protocol/session-runner-v2": "./src/team-protocol/session-runner-v2.ts",
     "./team-protocol/reasoning-efforts-v1": "./src/team-protocol/reasoning-efforts-v1.ts",

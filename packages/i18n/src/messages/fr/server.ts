@@ -647,7 +647,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Le redémarrage attend la fin : {reasons}.",
   "server.update.dialog.restartSoon": "Le redémarrage commence dans un instant.",
   "server.update.dialog.agentTime":
-    "Les agents ont 2 minutes pour terminer. Ensuite, le serveur redémarre et ils continuent seuls.",
+    "Les agents ont 15 secondes pour terminer. Ensuite, le serveur redémarre et ils continuent seuls.",
   "server.update.dialog.restartRunning": "Démarrage d’Pokebots {version}…",
   "server.update.dialog.onlineStep": "De nouveau en ligne",
   "server.update.dialog.waitIdle": "Attendre que les agents soient inactifs",

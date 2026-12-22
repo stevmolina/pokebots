@@ -167,6 +167,7 @@ import { ROUTINE_RUN_PLACE_CODECS } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
 import { SERVER_SAFE_MODE_CODECS } from "./server-safe-mode-v1";
+import { SESSION_RUNNER_PAUSE_CODECS } from "./session-runner-pause-v1";
 import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
 import { SESSION_RUNNER_V2_CODECS } from "./session-runner-v2";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
@@ -389,6 +390,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_PLACEMENT_CODECS,
   ...SESSION_RUNNER_CODECS,
   ...SESSION_RUNNER_V2_CODECS,
+  ...SESSION_RUNNER_PAUSE_CODECS,
   ...GEMINI_LIVE_CODECS,
   ...BROWSER_PROFILES_CODECS,
   ...WORKFLOWS_CODECS,

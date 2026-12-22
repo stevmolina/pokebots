@@ -52,13 +52,17 @@ ARG REVISION=unknown
 # (docker/vps-update). It is the commit time, not the build time, so a build of an older commit that
 # runs later is not newer.
 ARG CREATED=
+# The versions of the databases that this build writes, such as 69-1 (scripts/state-schema-version.ts).
+# A host copies the data before an update only when this differs between the two images.
+ARG STATE_SCHEMA=
 # GitHub links the package to the repository through `source`.
 LABEL org.opencontainers.image.title=OpenBot \
   org.opencontainers.image.source=https://github.com/stevmolina/pokebots \
   org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0 \
   org.opencontainers.image.version=${VERSION} \
   org.opencontainers.image.revision=${REVISION} \
-  org.opencontainers.image.created=${CREATED}
+  org.opencontainers.image.created=${CREATED} \
+  run.pokebots.state-schema=${STATE_SCHEMA}
 # OpenBot reads its own build here, and offers only a newer staged image (src/main/hosted-update-adapter.ts).
 ENV LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/openbot OPENBOT_IMAGE_REVISION=${REVISION} OPENBOT_IMAGE_CREATED=${CREATED}
 # Only /data stays when an update replaces the container, so the tools that the user and agents

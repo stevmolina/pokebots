@@ -24,6 +24,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@pokebots/i18n/source";
 import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
+import type { RestartReadiness } from "../src/main/update-readiness";
 
 const repo = resolve(import.meta.dirname, "..");
 const out = join(repo, ".openbot-build", "custom-auto-update-race-e2e");
@@ -184,15 +185,22 @@ function stageApprovedBuild(directory: string, commit: string): void {
   writeFileSync(join(directory, "approved-commit"), commit);
 }
 
+const idle: RestartReadiness = { safeToRestart: true, reasons: [] };
+const transferring: RestartReadiness = { safeToRestart: false, reasons: ["agent-turn", "file-transfer"] };
+const working: RestartReadiness = { safeToRestart: false, reasons: ["agent-turn", "session-runner"] };
+
 try {
-  await step("only an idle app can quit for an approved build", async () => {
-    const directory = join(root, "install");
-    const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist });
-    // Use the real lock, probes and swap in a temporary folder. The test process stands in
-    // for the running app. A marker simulates its exit, and the fake open clears the marker.
-    const exited = join(directory, "exited");
-    const copied = join(directory, "copied");
-    const script = `
+  await step(
+    "work that a stop would lose holds an approved build, and running agents hold it for a short time",
+    async () => {
+      const directory = join(root, "install");
+      const agentTimeMs = 1_500;
+      const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, agentTimeMs });
+      // Use the real lock, probes and swap in a temporary folder. The test process stands in
+      // for the running app. A marker simulates its exit, and the fake open clears the marker.
+      const exited = join(directory, "exited");
+      const copied = join(directory, "copied");
+      const script = `
       source "$1"
       state="$2"
       export HOME="$state"
@@ -211,49 +219,64 @@ try {
       take_lock
       if ask_app probe "$3"; then install_app "$3"; else defer_install "$3" "$?"; fi
     `;
-    for (const mode of ["silent", "normal exit", "busy", "busy after copy", "idle"]) {
-      const commit = (mode === "silent" || mode === "normal exit" ? "a" : "b").repeat(40);
-      if (mode === "silent" || mode === "busy") stageApprovedBuild(directory, commit);
-      if (mode === "normal exit") writeFileSync(exited, "");
-      rmSync(copied, { force: true });
-      const child = spawn("/bin/bash", ["-c", script, "test", realJobCopy, directory, commit], {
-        env: { ...process.env, TEST_PID: String(process.pid) },
-      });
-      let quits = 0;
-      const poll = setInterval(() => {
-        if (mode === "silent" || existsSync(exited)) return;
-        if (job.shouldQuitForInstall(() => mode === "idle" || (mode === "busy after copy" && !existsSync(copied)))) {
-          quits += 1;
-          writeFileSync(exited, "");
-        }
-      }, 10);
-      const result = await new Promise((resolve) => child.once("close", resolve));
-      clearInterval(poll);
-      assert.equal(result, 0, mode);
-      const status = JSON.parse(readFileSync(join(directory, "status.json"), "utf8"));
-      const installed = mode === "idle" || mode === "normal exit";
-      assert.equal(quits, mode === "idle" ? 1 : 0, mode);
-      assert.equal(existsSync(copied), installed || mode === "busy after copy", mode);
-      for (const name of ["staged-commit", "approved-commit"]) {
-        if (installed) assert.ok(!existsSync(join(directory, name)));
-        else assert.equal(readFileSync(join(directory, name), "utf8"), commit);
-      }
-      if (installed) {
-        assert.equal(status.status, "installed", mode);
-        assert.equal(readFileSync(join(directory, "installed-commit"), "utf8").trim(), commit);
-      } else {
-        assert.equal(status.status, mode === "silent" ? "restart_required" : "waiting", mode);
-        const update = job.status("0.0.0");
-        assert.equal(update.phase, mode === "silent" ? "error" : "installing", mode);
-        assert.equal(
-          update.message,
-          sourceText(mode === "silent" ? "error.update.restartRequired" : "status.update.waitingForWork"),
-          mode,
+      for (const mode of ["silent", "normal exit", "busy", "busy after copy", "idle", "agents work"]) {
+        const commit = (mode === "silent" || mode === "normal exit" ? "a" : mode === "agents work" ? "e" : "b").repeat(
+          40,
         );
+        if (mode === "silent" || mode === "busy" || mode === "agents work") stageApprovedBuild(directory, commit);
+        if (mode === "normal exit") writeFileSync(exited, "");
+        rmSync(copied, { force: true });
+        const child = spawn("/bin/bash", ["-c", script, "test", realJobCopy, directory, commit], {
+          env: { ...process.env, TEST_PID: String(process.pid) },
+        });
+        let quits = 0;
+        const startedAt = Date.now();
+        let quitAfterMs = 0;
+        const poll = setInterval(() => {
+          if (mode === "silent" || existsSync(exited)) return;
+          const readiness = () => {
+            if (mode === "agents work") return working;
+            return mode === "idle" || (mode === "busy after copy" && !existsSync(copied)) ? idle : transferring;
+          };
+          if (job.shouldQuitForInstall(readiness)) {
+            quits += 1;
+            quitAfterMs = Date.now() - startedAt;
+            writeFileSync(exited, "");
+          }
+        }, 10);
+        const result = await new Promise((resolve) => child.once("close", resolve));
+        clearInterval(poll);
+        assert.equal(result, 0, mode);
+        const status = JSON.parse(readFileSync(join(directory, "status.json"), "utf8"));
+        const installed = mode === "idle" || mode === "normal exit" || mode === "agents work";
+        assert.equal(quits, mode === "idle" || mode === "agents work" ? 1 : 0, mode);
+        if (mode === "agents work") assert.ok(quitAfterMs >= agentTimeMs, `The agents got ${quitAfterMs} ms.`);
+        assert.equal(existsSync(copied), installed || mode === "busy after copy", mode);
+        for (const name of ["staged-commit", "approved-commit"]) {
+          if (installed) assert.ok(!existsSync(join(directory, name)));
+          else assert.equal(readFileSync(join(directory, name), "utf8"), commit);
+        }
+        if (installed) {
+          assert.equal(status.status, "installed", mode);
+          assert.equal(readFileSync(join(directory, "installed-commit"), "utf8").trim(), commit);
+        } else {
+          assert.equal(status.status, mode === "silent" ? "restart_required" : "waiting", mode);
+          const update = job.status("0.0.0");
+          assert.equal(update.phase, mode === "silent" ? "error" : "installing", mode);
+          assert.equal(
+            update.message,
+            sourceText(mode === "silent" ? "error.update.restartRequired" : "status.update.waitingForWork"),
+            mode,
+          );
+        }
       }
-    }
-    return { restartRequired: "silent", deferred: ["busy", "busy after copy"], installed: ["normal exit", "idle"] };
-  });
+      return {
+        restartRequired: "silent",
+        deferred: ["busy", "busy after copy"],
+        installed: ["normal exit", "idle", "agents work"],
+      };
+    },
+  );
 
   await step("install the temporary job", async () => {
     const result = setup([]);
@@ -370,13 +393,13 @@ try {
     const before = runCount();
     writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "restart_required", commit }));
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       false,
       "no automatic retry after silence",
     );
     writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "waiting", commit }));
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       false,
       "older jobs also reported waiting after silence",
     );
@@ -384,13 +407,13 @@ try {
     writeFileSync(join(directory, "status.json"), JSON.stringify({ status: "waiting", commit, busy: true }));
     writeFileSync(join(directory, "approved-commit"), "d".repeat(40));
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       false,
       "another build has approval",
     );
     writeFileSync(join(directory, "approved-commit"), commit);
     assert.equal(
-      job.retryWhenIdle(() => false),
+      job.retryWhenIdle(() => transferring),
       false,
       "work is still active",
     );
@@ -404,18 +427,18 @@ try {
     mkdirSync(lock);
     writeFileSync(join(lock, "pid"), String(process.pid));
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       false,
       "the previous run still holds the lock",
     );
     rmSync(lock, { recursive: true });
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       true,
       "the first idle poll starts a run",
     );
     assert.equal(
-      job.retryWhenIdle(() => true),
+      job.retryWhenIdle(() => idle),
       false,
       "the same wait cannot start another run",
     );
