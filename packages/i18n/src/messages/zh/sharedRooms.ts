@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "3 到 24 个字符：字母 a 到 z、数字、_ 或 -。",
   "sharedRooms.addBot": "添加机器人",
   "sharedRooms.together": "允许机器人协作",
-  "sharedRooms.turnLimit": "轮次上限",
-  "sharedRooms.turns": { one: "{count} 轮", other: "{count} 轮" },
   "sharedRooms.pauseMine": "暂停我的机器人",
   "sharedRooms.pauseAll": "暂停所有机器人",
   "sharedRooms.leave": "退出房间",

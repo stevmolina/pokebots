@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "Da 3 a 24 caratteri: lettere dalla a alla z, numeri, _ o -.",
   "sharedRooms.addBot": "Aggiungi bot",
   "sharedRooms.together": "I bot collaborano",
-  "sharedRooms.turnLimit": "Limite di turni",
-  "sharedRooms.turns": { one: "{count} turno", other: "{count} turni" },
   "sharedRooms.pauseMine": "Metti in pausa i miei bot",
   "sharedRooms.pauseAll": "Metti in pausa tutti i bot",
   "sharedRooms.leave": "Esci dalla stanza",

@@ -1,10 +1,10 @@
-import type {
-  SharedRoomContact,
-  SharedRoomFeature,
-  SharedRoomGuests,
-  SharedRoomMe,
-  SharedRoomsResult,
-  SharedRoomView,
+import {
+  SHARED_ROOM_DEFAULT_SETTINGS,
+  type SharedRoomContact,
+  type SharedRoomFeature,
+  type SharedRoomMe,
+  type SharedRoomsResult,
+  type SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
 import { ConfirmDialog } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
@@ -131,12 +131,10 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
     return !(await store.opened(result.channelId, serverId(), result.failed?.length ? result.failed : undefined));
   }
 
-  async function join(
-    request: (agentIds: string[], guests: SharedRoomGuests) => Parameters<typeof store.execute>[0],
-    agentIds: string[],
-    guests: SharedRoomGuests,
-  ) {
-    await arrive(await store.execute(request(agentIds, guests), serverId()));
+  /** A new room starts with the default. The room settings change it later. */
+  const { guests } = SHARED_ROOM_DEFAULT_SETTINGS;
+  async function join(request: Parameters<typeof store.execute>[0]) {
+    await arrive(await store.execute(request, serverId()));
   }
 
   if (dialog.kind === "create") {
@@ -149,7 +147,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
         onQuery={search}
         handles={handles()}
         signIn={signIn()}
-        onCreate={async (name, people, agentIds, guests) => {
+        onCreate={async (name, people, agentIds) => {
           const target = serverId();
           const result = await store.execute({ kind: "create", name, people, agentIds, guests }, target);
           if (!(await arrive(result))) return;
@@ -157,9 +155,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
           if (result.failed?.length && result.channelId)
             store.show({ kind: "invite", channelId: result.channelId, serverId: target, failed: result.failed });
         }}
-        onJoinLink={(link, agentIds, guests) =>
-          join((ids, open) => ({ kind: "join", link, agentIds: ids, guests: open }), agentIds, guests)
-        }
+        onJoinLink={(link, agentIds) => join({ kind: "join", link, agentIds, guests })}
         onClose={store.close}
       />
     );
@@ -177,13 +173,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
           bots={bots()}
           server={server()}
           signIn={signIn()}
-          onJoin={(agentIds, guests) =>
-            join(
-              (ids, open) => ({ kind: "accept", invitationId: dialog.invitationId, agentIds: ids, guests: open }),
-              agentIds,
-              guests,
-            )
-          }
+          onJoin={(agentIds) => join({ kind: "accept", invitationId: dialog.invitationId, agentIds, guests })}
           onDecline={async () => {
             await store.execute({ kind: "decline", invitationId: dialog.invitationId }, serverId());
             store.close();
@@ -201,9 +191,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
         bots={bots()}
         server={{ ...server(), servers: [] }}
         signIn={signIn()}
-        onJoin={(agentIds, guests) =>
-          join((ids, open) => ({ kind: "open", roomId: dialog.roomId, agentIds: ids, guests: open }), agentIds, guests)
-        }
+        onJoin={(agentIds) => join({ kind: "open", roomId: dialog.roomId, agentIds, guests })}
         onClose={store.close}
       />
     );

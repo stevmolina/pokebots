@@ -76,8 +76,6 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.aliasRule": "3 to 24 letters a to z, numbers, _ or -.",
   "sharedRooms.addBot": "Add bot",
   "sharedRooms.together": "Let bots work together",
-  "sharedRooms.turnLimit": "Turn limit",
-  "sharedRooms.turns": { one: "{count} turn", other: "{count} turns" },
   "sharedRooms.pauseMine": "Pause my bots",
   "sharedRooms.pauseAll": "Pause all bots",
   "sharedRooms.leave": "Leave room",

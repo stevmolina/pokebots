@@ -10,6 +10,7 @@ import { type ChannelBridge, newBridgeKey, storedBridge } from "@pokebots/contra
 import type { Channel } from "@pokebots/contracts/ipc";
 import {
   SHARED_ROOM_AGENT_LIMIT,
+  SHARED_ROOM_DEFAULT_SETTINGS,
   type SharedRoomConnection,
   type SharedRoomContact,
   type SharedRoomFeature,
@@ -438,7 +439,7 @@ export class SharedRoomsService {
     const stored: StoredSharedRoom = {
       role: detail.room.role === "owner" ? "owner" : "member",
       me: { id: account.me.id, name: account.me.name, tag: account.me.tag },
-      settings: { guests, together: false, togetherLimit: 10, paused: false },
+      settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, guests },
       people: [],
       connection: "ok",
       features: account.features,

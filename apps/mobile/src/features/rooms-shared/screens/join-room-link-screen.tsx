@@ -1,4 +1,4 @@
-import type { SharedRoomGuests } from "@pokebots/contracts/shared-rooms";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { useText } from "@/shared/lib/text";
-import { RoomBotsChoice, toggled } from "../components/room-bots-choice";
+import { RoomBotsChoice, useRoomBots } from "../components/room-bots-choice";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
 import { useRoomAction } from "../model/use-room-action";
 import { useRefreshSharedRooms } from "../model/use-shared-rooms";
@@ -19,8 +19,7 @@ export function JoinRoomLinkScreen() {
   const { channelStore } = useMobileWorkspaceActions();
   const refresh = useRefreshSharedRooms();
   const [link, setLink] = useState("");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [guests, setGuests] = useState<SharedRoomGuests>("answer");
+  const bots = useRoomBots(serverId);
   const [disconnected, setDisconnected] = useState(false);
   const { pending, error, run } = useRoomAction();
   const canJoin = Boolean(link.trim() && serverId) && !pending;
@@ -32,8 +31,8 @@ export function JoinRoomLinkScreen() {
       const result = await channelStore.sharedRooms(serverId, {
         kind: "join",
         link: link.trim(),
-        agentIds: chosen,
-        guests,
+        agentIds: bots.chosen,
+        guests: SHARED_ROOM_DEFAULT_SETTINGS.guests,
       });
       setDisconnected(!result.connected);
       if (!result.connected) return;
@@ -68,14 +67,7 @@ export function JoinRoomLinkScreen() {
         value={link}
         onChangeText={setLink}
       />
-      <RoomBotsChoice
-        serverId={serverId}
-        chosen={chosen}
-        onToggle={(id) => setChosen((current) => toggled(current, id))}
-        guests={guests}
-        onGuestsChange={setGuests}
-        disabled={pending}
-      />
+      <RoomBotsChoice serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
       <Typography.Paragraph type="body-xs" align="center" className="px-4 text-grouped-secondary">
         {t("mobile.channel.room.privacy")}
       </Typography.Paragraph>

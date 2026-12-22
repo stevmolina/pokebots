@@ -1,6 +1,6 @@
 import type { SharedRoomGuests } from "@pokebots/contracts/shared-rooms";
 import { Typography } from "heroui-native";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useUniwind } from "uniwind";
 import { AgentChoiceRow } from "@/features/agents/components/agent-choice-list";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -44,55 +44,52 @@ export function GuestsRow({
   );
 }
 
-/**
- * The agents that this person puts in a room, none chosen at first. "Others can" shows only with a
- * chosen agent.
- */
+/** The agents for a room. A person with one agent brings it; with more, nothing is chosen for them. */
+export function useRoomBots(serverId: string, initial: string[] = []) {
+  const agents = useMobileWorkspaceSelector((current) => current.agents);
+  const [picked, setPicked] = useState<string[] | undefined>(initial.length > 0 ? initial : undefined);
+  const [only, ...others] = agents.filter((agent) => agent.serverId === serverId);
+  const chosen = picked ?? (only && others.length === 0 ? [only.id] : []);
+  return {
+    chosen,
+    toggle: (id: string) => setPicked(toggled(chosen, id)),
+    reset: () => setPicked(undefined),
+  };
+}
+
+/** The agents that this person puts in a room. It may stay empty. */
 export function RoomBotsChoice({
   serverId,
   chosen,
   onToggle,
-  guests,
-  onGuestsChange,
-  disabled,
 }: {
   serverId: string;
   chosen: readonly string[];
   onToggle: (agentId: string) => void;
-  guests: SharedRoomGuests;
-  onGuestsChange: (guests: SharedRoomGuests) => void;
-  disabled?: boolean;
 }) {
   const { t } = useText();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const choices = useMemo(() => agents.filter((agent) => agent.serverId === serverId), [agents, serverId]);
   return (
-    <>
-      <SettingsSection title={t("mobile.channel.room.yourBots")}>
-        {choices.length === 0 ? <SettingsNote>{t("mobile.channel.form.noAgents")}</SettingsNote> : null}
-        {choices.map((agent) => (
-          <AgentChoiceRow
-            key={agent.id}
-            id={agent.id}
-            name={agent.name}
-            serverId={agent.serverId}
-            avatarSeed={agent.avatarSeed}
-            avatarHue={agent.avatarHue}
-            avatarColor={agent.avatarColor}
-            selected={chosen.includes(agent.id)}
-            onToggle={onToggle}
-          />
-        ))}
-      </SettingsSection>
-      {chosen.length > 0 ? (
-        <SettingsSection>
-          <GuestsRow value={guests} disabled={disabled} onChange={onGuestsChange} />
-        </SettingsSection>
-      ) : null}
-    </>
+    <SettingsSection title={t("mobile.channel.room.yourBots")}>
+      {choices.length === 0 ? <SettingsNote>{t("mobile.channel.form.noAgents")}</SettingsNote> : null}
+      {choices.map((agent) => (
+        <AgentChoiceRow
+          key={agent.id}
+          id={agent.id}
+          name={agent.name}
+          serverId={agent.serverId}
+          avatarSeed={agent.avatarSeed}
+          avatarHue={agent.avatarHue}
+          avatarColor={agent.avatarColor}
+          selected={chosen.includes(agent.id)}
+          onToggle={onToggle}
+        />
+      ))}
+    </SettingsSection>
   );
 }
 
-export function toggled(list: readonly string[], id: string): string[] {
+function toggled(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
 }

@@ -77,7 +77,7 @@ export function startRoomsApiFixture(options: {
   joinReply?: () => Response | undefined;
   port?: number;
 }) {
-  const loopCap = options.loopCap ?? 8;
+  const loopCap = options.loopCap ?? Number.POSITIVE_INFINITY;
   const rooms = new Map<string, FixtureRoom>();
   const invites = new Map<string, string>();
   const messages: FixtureMessage[] = [];

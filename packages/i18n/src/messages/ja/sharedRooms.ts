@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "a〜z、数字、_、- で3〜24文字。",
   "sharedRooms.addBot": "ボットを追加",
   "sharedRooms.together": "ボット同士の連携",
-  "sharedRooms.turnLimit": "ターン上限",
-  "sharedRooms.turns": { other: "{count} ターン" },
   "sharedRooms.pauseMine": "自分のボットを一時停止",
   "sharedRooms.pauseAll": "すべてのボットを一時停止",
   "sharedRooms.leave": "ルームを退出",

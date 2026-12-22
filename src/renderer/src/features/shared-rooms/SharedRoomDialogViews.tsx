@@ -1,10 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type {
-  SharedRoomGuests,
-  SharedRoomInvitee,
-  SharedRoomMe,
-  SharedRoomsResult,
-} from "@pokebots/contracts/shared-rooms";
+import type { SharedRoomInvitee, SharedRoomMe, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import {
   Alert,
   AlertDescription,
@@ -159,11 +154,14 @@ function ServerField(props: RoomServerChoice) {
   );
 }
 
-/** My bots for the room and what others may ask of them. */
-function createBots(initial: () => string[]) {
-  const [chosen, setChosen] = createSignal(initial());
-  const [guests, setGuests] = createSignal<SharedRoomGuests>("answer");
-  return { chosen, setChosen, guests, setGuests };
+/** My bots for the room. A person with one bot brings it; with more, nothing is chosen for them. */
+function createBots(bots: () => RoomBot[], initial: string[] = []) {
+  const [picked, setPicked] = createSignal<string[] | undefined>(initial.length ? initial : undefined);
+  const chosen = () => {
+    const [only, ...others] = bots();
+    return picked() ?? (only && !others.length ? [only.id] : []);
+  };
+  return { chosen, setChosen: setPicked, reset: () => setPicked(undefined) };
 }
 
 /** The people field's own state: chips, what is typed, and what is typed but not yet a chip. */
@@ -200,13 +198,8 @@ export function CreateRoomDialogView(
     BotProps & {
       initialAgentIds: string[];
       signIn?: SignInNotice;
-      onCreate: (
-        name: string,
-        people: SharedRoomInvitee[],
-        agentIds: string[],
-        guests: SharedRoomGuests,
-      ) => Promise<void>;
-      onJoinLink: (link: string, agentIds: string[], guests: SharedRoomGuests) => Promise<void>;
+      onCreate: (name: string, people: SharedRoomInvitee[], agentIds: string[]) => Promise<void>;
+      onJoinLink: (link: string, agentIds: string[]) => Promise<void>;
       onClose: () => void;
     },
 ) {
@@ -215,13 +208,13 @@ export function CreateRoomDialogView(
   const [link, setLink] = createSignal("");
   const [joining, setJoining] = createSignal(false);
   const request = createRequest();
-  const bots = createBots(() => props.initialAgentIds);
+  const bots = createBots(() => props.bots, props.initialAgentIds);
   const people = createPeople(() => []);
   createEffect(
     () => props.server.serverId,
     (_serverId, previous) => {
       // Another server has other bots.
-      if (previous !== undefined) bots.setChosen([]);
+      if (previous !== undefined) bots.reset();
     },
   );
   const ready = () => !props.signIn && !request.busy() && (joining() ? link().trim() : name().trim()) !== "";
@@ -229,11 +222,11 @@ export function CreateRoomDialogView(
   function submit() {
     if (!ready()) return;
     if (joining()) {
-      void request.run(() => props.onJoinLink(link().trim(), bots.chosen(), bots.guests()));
+      void request.run(() => props.onJoinLink(link().trim(), bots.chosen()));
       return;
     }
     const invitees = people.invitees();
-    if (invitees) void request.run(() => props.onCreate(name().trim(), invitees, bots.chosen(), bots.guests()));
+    if (invitees) void request.run(() => props.onCreate(name().trim(), invitees, bots.chosen()));
   }
 
   return (
@@ -268,13 +261,7 @@ export function CreateRoomDialogView(
           <Input size="lg" dir="ltr" autocomplete="off" value={link()} onValueChange={setLink} />
         </Field>
       </Show>
-      <RoomBotPicker
-        bots={props.bots}
-        chosen={bots.chosen()}
-        onChange={bots.setChosen}
-        guests={bots.guests()}
-        onGuests={bots.setGuests}
-      />
+      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <ServerField {...props.server} />
       <footer class="channel-editor-footer">
         <Button variant="ghost" size="sm" type="button" onClick={() => setJoining((value) => !value)}>
@@ -295,18 +282,18 @@ export function JoinRoomDialogView(
     /** Who invites. Absent for a room that is mine already. */
     from?: string | undefined;
     signIn?: SignInNotice;
-    onJoin: (agentIds: string[], guests: SharedRoomGuests) => Promise<void>;
+    onJoin: (agentIds: string[]) => Promise<void>;
     onDecline?: (() => Promise<void>) | undefined;
     onClose: () => void;
   },
 ) {
   const { t } = useText();
   const request = createRequest();
-  const bots = createBots(() => []);
+  const bots = createBots(() => props.bots);
   createEffect(
     () => props.server.serverId,
     (_serverId, previous) => {
-      if (previous !== undefined) bots.setChosen([]);
+      if (previous !== undefined) bots.reset();
     },
   );
   return (
@@ -314,7 +301,7 @@ export function JoinRoomDialogView(
       title={props.roomName}
       onClose={props.onClose}
       onSubmit={() => {
-        if (!props.signIn) void request.run(() => props.onJoin(bots.chosen(), bots.guests()));
+        if (!props.signIn) void request.run(() => props.onJoin(bots.chosen()));
       }}
       error={request.error()}
       signIn={props.signIn}
@@ -326,13 +313,7 @@ export function JoinRoomDialogView(
           </Text>
         )}
       </Show>
-      <RoomBotPicker
-        bots={props.bots}
-        chosen={bots.chosen()}
-        onChange={bots.setChosen}
-        guests={bots.guests()}
-        onGuests={bots.setGuests}
-      />
+      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <ServerField {...props.server} />
       <Text class="shared-block" tone="muted" variant="body-sm">
         {t("sharedRooms.privacy")}

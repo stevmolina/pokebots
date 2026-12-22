@@ -1,4 +1,4 @@
-import type { SharedRoomGuests } from "@pokebots/contracts/shared-rooms";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { SettingsNote } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { useText } from "@/shared/lib/text";
-import { RoomBotsChoice, toggled } from "../components/room-bots-choice";
+import { RoomBotsChoice, useRoomBots } from "../components/room-bots-choice";
 import { RoomServerSection } from "../components/room-server-section";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
 import { useRoomAction } from "../model/use-room-action";
@@ -33,8 +33,7 @@ export function RoomInvitationScreen() {
   const targets = invitation ? servers.filter((server) => invitation.serverIds.includes(server.id)) : servers;
   const [pickedServer, setPickedServer] = useState(params.serverId ?? "");
   const serverId = targets.some((server) => server.id === pickedServer) ? pickedServer : (targets[0]?.id ?? "");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [guests, setGuests] = useState<SharedRoomGuests>("answer");
+  const bots = useRoomBots(serverId);
   const [disconnected, setDisconnected] = useState(false);
   const { pending, error, run } = useRoomAction();
   const roomName = invitation?.roomName ?? params.roomName;
@@ -49,7 +48,7 @@ export function RoomInvitationScreen() {
   async function join() {
     let channelId: string | undefined;
     const done = await run(async () => {
-      const choice = { agentIds: chosen, guests };
+      const choice = { agentIds: bots.chosen, guests: SHARED_ROOM_DEFAULT_SETTINGS.guests };
       const result = await channelStore.sharedRooms(
         serverId,
         invitation
@@ -87,18 +86,10 @@ export function RoomInvitationScreen() {
         value={serverId}
         onChange={(next) => {
           setPickedServer(next);
-          setChosen([]);
+          bots.reset();
         }}
       />
-      <RoomBotsChoice
-        key={serverId}
-        serverId={serverId}
-        chosen={chosen}
-        onToggle={(id) => setChosen((current) => toggled(current, id))}
-        guests={guests}
-        onGuestsChange={setGuests}
-        disabled={pending}
-      />
+      <RoomBotsChoice key={serverId} serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
       <Typography.Paragraph type="body-xs" align="center" className="px-4 text-grouped-secondary">
         {t("mobile.channel.room.privacy")}
       </Typography.Paragraph>

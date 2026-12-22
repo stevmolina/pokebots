@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { SharedRoomGuests } from "@pokebots/contracts/shared-rooms";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "heroui-native";
 import { useState } from "react";
@@ -11,7 +11,7 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
-import { RoomBotsChoice, toggled } from "../components/room-bots-choice";
+import { RoomBotsChoice, useRoomBots } from "../components/room-bots-choice";
 import { invitees, RoomPeopleField } from "../components/room-people-field";
 import { RoomServerSection } from "../components/room-server-section";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
@@ -35,8 +35,7 @@ export function NewRoomScreen() {
   const [name, setName] = useState("");
   const [chips, setChips] = useState<PeopleChip[]>([]);
   const [text, setText] = useState("");
-  const [chosen, setChosen] = useState<string[]>(params.agentId ? [params.agentId] : []);
-  const [guests, setGuests] = useState<SharedRoomGuests>("answer");
+  const bots = useRoomBots(serverId, params.agentId ? [params.agentId] : []);
   const [disconnected, setDisconnected] = useState(false);
   const { pending, error, run } = useRoomAction();
   const canCreate = Boolean(name.trim() && serverId) && !pending;
@@ -51,8 +50,8 @@ export function NewRoomScreen() {
         kind: "create",
         name: name.trim(),
         people,
-        agentIds: chosen,
-        guests,
+        agentIds: bots.chosen,
+        guests: SHARED_ROOM_DEFAULT_SETTINGS.guests,
       });
       setDisconnected(!result.connected);
       if (!result.connected) return;
@@ -113,19 +112,12 @@ export function NewRoomScreen() {
         value={serverId}
         onChange={(next) => {
           setPickedServer(next);
-          setChosen([]);
+          bots.reset();
           // A contact belongs to the account of one server.
           setChips((current) => current.filter((chip) => "address" in chip.invitee));
         }}
       />
-      <RoomBotsChoice
-        serverId={serverId}
-        chosen={chosen}
-        onToggle={(id) => setChosen((current) => toggled(current, id))}
-        guests={guests}
-        onGuestsChange={setGuests}
-        disabled={pending}
-      />
+      <RoomBotsChoice serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
       {disconnected ? <RoomSignIn serverId={serverId} /> : null}
       <RoomError message={error} />
       <Button

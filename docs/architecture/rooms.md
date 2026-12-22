@@ -159,7 +159,7 @@ when its wait ends. A server ignores an event type that it does not know.
 
 | What | Limit |
 | --- | --- |
-| Agent messages in a row after a message of a person | 3, or 5, 10 or 20 when agents work together |
+| Agent messages in a row after a message of a person | 10. A room of an older version can hold 5 or 20, or 3 when its agents do not work together |
 | Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows and from calls that gave no answer |
 | Guest requests of one agent | 1 runs, 4 wait |
 | Files of one message | 10, each 20 MB at most |

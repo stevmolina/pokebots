@@ -1,6 +1,5 @@
 import {
   managesSharedRoom,
-  SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomPendingInvite,
   type SharedRoomPerson,
   type SharedRoomSettings,
@@ -22,11 +21,6 @@ import {
   ItemMedia,
   ItemTitle,
   Plus,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   SwitchField,
   UserAvatar,
 } from "@pokebots/ui";
@@ -236,44 +230,26 @@ export function RoomBotSettings(props: { channelId: string; room: SharedRoomView
   const request = createRoomRequest();
   const save = (settings: Partial<SharedRoomSettings>) =>
     void request.send({ kind: "settings", channelId: props.channelId, settings });
-  const turns = (count: number) => t("sharedRooms.turns", { count });
+  const ownerPauses = () => props.room.role === "owner" && props.room.features.includes("members");
   return (
     <div class="shared-settings">
       <RoomError message={request.error()} />
       <Show when={props.hasBots}>
         <GuestsSelect value={props.room.settings.guests} onChange={(guests) => save({ guests })} />
-        <SwitchField
-          checked={props.room.settings.together}
-          onChange={(together) => save({ together })}
-          label={t("sharedRooms.together")}
-        />
-        <Show when={props.room.settings.together}>
-          <div class="shared-row">
-            <span class="shared-row-label">{t("sharedRooms.turnLimit")}</span>
-            <Select<SharedRoomSettings["togetherLimit"]>
-              options={[...SHARED_ROOM_TOGETHER_LIMITS]}
-              value={props.room.settings.togetherLimit}
-              onChange={(togetherLimit) => {
-                if (togetherLimit && togetherLimit !== props.room.settings.togetherLimit) save({ togetherLimit });
-              }}
-              itemComponent={(item) => <SelectItem item={item.item}>{turns(item.item.rawValue)}</SelectItem>}
-            >
-              <SelectTrigger size="sm" aria-label={t("sharedRooms.turnLimit")}>
-                <SelectValue<SharedRoomSettings["togetherLimit"]>>
-                  {(state) => turns(state.selectedOption() ?? 0)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent />
-            </Select>
-          </div>
+        {/* On in each new room. Only a room where it is off shows it, so that it can be turned on. */}
+        <Show when={!props.room.settings.together}>
+          <SwitchField checked={false} onChange={(together) => save({ together })} label={t("sharedRooms.together")} />
         </Show>
-        <SwitchField
-          checked={props.room.settings.paused}
-          onChange={(paused) => save({ paused })}
-          label={t("sharedRooms.pauseMine")}
-        />
+        {/* The owner has one pause, for every bot. Their own pause shows only while it is on. */}
+        <Show when={!ownerPauses() || props.room.settings.paused}>
+          <SwitchField
+            checked={props.room.settings.paused}
+            onChange={(paused) => save({ paused })}
+            label={t("sharedRooms.pauseMine")}
+          />
+        </Show>
       </Show>
-      <Show when={props.room.role === "owner" && props.room.features.includes("members")}>
+      <Show when={ownerPauses()}>
         <SwitchField
           checked={props.room.paused}
           onChange={(paused) => void request.send({ kind: "pause", channelId: props.channelId, paused })}

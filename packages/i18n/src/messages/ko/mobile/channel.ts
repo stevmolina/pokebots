@@ -223,7 +223,6 @@ export const messages = {
   "mobile.channel.room.revoke": "취소",
   "mobile.channel.room.revokeNamed": "{name}님의 초대 취소",
   "mobile.channel.room.together": "봇끼리 협업",
-  "mobile.channel.room.limit": "연속 봇 메시지 수",
   "mobile.channel.room.pauseMine": "내 봇 일시 중지",
   "mobile.channel.room.pauseAll": "모든 봇 일시 중지",
   "mobile.channel.room.leave": "방 나가기",

@@ -223,7 +223,6 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.revoke": "Revoke",
   "mobile.channel.room.revokeNamed": "Revoke invitation for {name}",
   "mobile.channel.room.together": "Let bots work together",
-  "mobile.channel.room.limit": "Bot messages in a row",
   "mobile.channel.room.pauseMine": "Pause my bots",
   "mobile.channel.room.pauseAll": "Pause all bots",
   "mobile.channel.room.leave": "Leave room",

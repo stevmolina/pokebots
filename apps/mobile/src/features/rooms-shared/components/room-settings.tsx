@@ -1,6 +1,5 @@
 import {
   canLeaveSharedRoom,
-  SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomPerson,
   type SharedRoomSettings,
   type SharedRoomView,
@@ -13,7 +12,7 @@ import UserPlus from "lucide-react-native/icons/user-plus";
 import { Alert, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
@@ -42,7 +41,7 @@ export function RoomSettings({
   hasAgents: boolean;
   disabled: boolean;
 }) {
-  const { t, format } = useText();
+  const { t } = useText();
   const { theme } = useUniwind();
   const { channelStore } = useMobileWorkspaceActions();
   const { pending: busy, error, run } = useRoomAction();
@@ -52,6 +51,8 @@ export function RoomSettings({
   const owner = room.role === "owner";
   const locked = disabled || busy || removed;
   const settings = room.settings;
+  // The owner has one pause, for every bot. Their own pause shows only while it is on.
+  const ownPause = hasAgents && (!(owner && members) || settings.paused);
   const change = (next: Partial<SharedRoomSettings>) =>
     void run(() => channelStore.sharedRooms(serverId, { kind: "settings", channelId, settings: next }));
 
@@ -162,10 +163,11 @@ export function RoomSettings({
           {hasAgents ? (
             <GuestsRow value={settings.guests} disabled={locked} onChange={(guests) => change({ guests })} />
           ) : null}
-          {hasAgents ? (
+          {/* On in each new room. Only a room where it is off shows it, so that it can be turned on. */}
+          {hasAgents && !settings.together ? (
             <View className="px-4 py-3">
               <SettingsSwitch
-                value={settings.together}
+                value={false}
                 disabled={locked}
                 label={t("mobile.channel.room.together")}
                 dark={theme === "dark"}
@@ -173,26 +175,7 @@ export function RoomSettings({
               />
             </View>
           ) : null}
-          {hasAgents && settings.together ? (
-            <SettingsRow
-              trailing={
-                <SettingsPicker
-                  value={settings.togetherLimit}
-                  options={SHARED_ROOM_TOGETHER_LIMITS.map((limit) => ({
-                    value: limit,
-                    label: format.number(limit),
-                  }))}
-                  enabled={!locked}
-                  dark={theme === "dark"}
-                  label={t("mobile.channel.room.limit")}
-                  onChange={(togetherLimit) => change({ togetherLimit })}
-                />
-              }
-            >
-              <Typography.Paragraph>{t("mobile.channel.room.limit")}</Typography.Paragraph>
-            </SettingsRow>
-          ) : null}
-          {hasAgents ? (
+          {ownPause ? (
             <View className="px-4 py-3">
               <SettingsSwitch
                 value={settings.paused}

@@ -265,7 +265,6 @@ export const messages = {
   "mobile.channel.room.revoke": "إلغاء",
   "mobile.channel.room.revokeNamed": "إلغاء دعوة {name}",
   "mobile.channel.room.together": "تعاون الروبوتات",
-  "mobile.channel.room.limit": "رسائل الروبوتات المتتالية",
   "mobile.channel.room.pauseMine": "إيقاف روبوتاتي مؤقتًا",
   "mobile.channel.room.pauseAll": "إيقاف كل الروبوتات مؤقتًا",
   "mobile.channel.room.leave": "مغادرة الغرفة",
