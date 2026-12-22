@@ -251,6 +251,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Ce canal n’est lié à aucun salon.",
   "error.team.sessionRunnerCallNotFound": "Cette demande de session n’est plus ouverte.",
   "error.team.sharedRoomRemoved": "Vous n’êtes plus dans ce salon.",
+  "error.team.sharedRoomThreadUnavailable":
+    "Ce message n’est pas dans le salon, vous ne pouvez donc pas répondre dans un fil.",
   "error.team.sharedRoomLeaveBeforeDelete": "Quittez ce salon partagé avant de supprimer la discussion.",
   "error.team.sharedRoomGuestToolsOff":
     "Les autres ne peuvent plus utiliser les outils de vos bots dans ce salon. Autorisez-le avant de reprendre cette tâche.",

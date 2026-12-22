@@ -2,6 +2,7 @@ import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
 import { markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
+import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
 import { serializeSelectionInstruction } from "@pokebots/contracts/selection-instruction";
 import { type CauseCode, classifyFailure, type FailureProperties } from "@pokebots/telemetry";
 import { useQueryClient } from "@tanstack/react-query";
@@ -85,7 +86,14 @@ import {
   takeComposerRequest,
   useComposerRequest,
 } from "../model/composer-requests";
-import { type OutboxMessage, outboxChatKey, outboxChatMessage, outboxRowId, outboxTargetKey } from "../model/outbox";
+import {
+  channelChatId,
+  type OutboxMessage,
+  outboxChatKey,
+  outboxChatMessage,
+  outboxRowId,
+  outboxTargetKey,
+} from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
@@ -176,6 +184,12 @@ export interface ChatViewProps {
     onSend: (channelId: string, text: string) => void;
   };
   questionForm?: QuestionPromptController;
+  /** Opens a thread of a shared room. Absent for a chat without threads, such as a thread itself. */
+  onOpenThread?: (rootId: string, write: boolean) => void;
+  /** The messages that can have a thread. Keep the set stable while its ids stay the same. */
+  threadRootIds?: ReadonlySet<string>;
+  /** The threads that show a line, by the message that each line stands under. */
+  threadLines?: ReadonlyMap<string, readonly RoomThreadLine[]>;
   /** Opens the form of an open question, in a channel where several agents can ask. */
   onSelectQuestion?: (messageId: string) => void;
   /** A channel task needs the user. */
@@ -318,6 +332,9 @@ export function ChatView({
   sendToChannel,
   questionForm,
   onSelectQuestion,
+  onOpenThread,
+  threadRootIds,
+  threadLines,
   needsAction = false,
   channelLeadAgentId = null,
   channelTurnSummaries,
@@ -398,7 +415,10 @@ export function ChatView({
     "accent-foreground",
   ]);
   const [artifactDraft, setArtifactDraft] = useState<string | null>(null);
-  const artifactKey = `${target.kind}:${target.serverId}:${target.id}`;
+  // A thread of a shared room has its own draft, files and unsent messages.
+  const threadRootId = target.kind === "channel" ? target.threadRootId : undefined;
+  const chatId = channelChatId(target.id, threadRootId);
+  const artifactKey = `${target.kind}:${target.serverId}:${chatId}`;
   const createArtifact = artifactDraft === artifactKey;
   const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
   // The message whose text the reader selects in its bubble, and the selected part of it.
@@ -407,8 +427,8 @@ export function ChatView({
   const [replyFocusVersion, setReplyFocusVersion] = useState(0);
   // Each chat keeps its own unsent text, so a look at another chat does not lose it.
   const draftChat = useMemo(
-    () => ({ kind: target.kind, serverId: target.serverId, id: target.id }),
-    [target.kind, target.serverId, target.id],
+    () => ({ kind: target.kind, serverId: target.serverId, id: chatId }),
+    [target.kind, target.serverId, chatId],
   );
   const [sharedDraft, setSharedDraft] = useComposerDraft(draftChat);
   // The messages whose text and files are in the composer. The send replaces them. The outbox keeps
@@ -468,7 +488,7 @@ export function ChatView({
   const [showStarter, setShowStarter] = useState(true);
   // The messages of this chat that the host has not drawn yet. They wait for the connection, in order.
   const { store: outbox, snapshot: outboxSnapshot } = useOutbox();
-  const outboxKey = outboxChatKey(target);
+  const outboxKey = outboxChatKey(draftChat);
   const outboxMessages = useMemo(
     () =>
       outboxSnapshot.messages.filter(
@@ -514,7 +534,7 @@ export function ChatView({
     [queued, heldQueueEdit],
   );
   const queueCount = queueRows.length + (queuePending ? 1 : 0);
-  usePublishedQueuedChat(queue?.chatId ?? `${target.serverId}:${target.id}`, queue ?? null, queuePending);
+  usePublishedQueuedChat(queue?.chatId ?? `${target.serverId}:${chatId}`, queue ?? null, queuePending);
   // The thinking sheet reads the agent's conversation, so a channel does not open it. A thread opens it with its task.
   const turnLines = useTurnStepLines(target.serverId);
   const conversationMessages = conversation?.messages;
@@ -661,20 +681,19 @@ export function ChatView({
   const composerRequest = useComposerRequest((state) => state.request);
   useEffect(() => {
     if (!isFocused || !composerRequest) return;
-    const request = takeComposerRequest({ kind: target.kind, serverId: target.serverId, id: target.id });
+    const request = takeComposerRequest(draftChat);
     if (!request) return;
     const files = request.files ?? [];
     void composerAttachments
       .addShared(request.text, files, (text) => setDraft((current) => (current ? `${current}\n${text}` : text)))
       .finally(() => deleteComposerFiles(files));
-  }, [isFocused, composerRequest, target.kind, target.serverId, target.id, composerAttachments.addShared, setDraft]);
+  }, [isFocused, composerRequest, draftChat, composerAttachments.addShared, setDraft]);
   const composerFocus = useComposerRequest((state) => state.focus);
   const [handoffFocusVersion, setHandoffFocusVersion] = useState(0);
   useEffect(() => {
     if (!isFocused || !composerFocus) return;
-    if (takeComposerFocus({ kind: target.kind, serverId: target.serverId, id: target.id }))
-      setHandoffFocusVersion((version) => version + 1);
-  }, [isFocused, composerFocus, target.kind, target.serverId, target.id]);
+    if (takeComposerFocus(draftChat)) setHandoffFocusVersion((version) => version + 1);
+  }, [isFocused, composerFocus, draftChat]);
   const lastUserId =
     messages.findLast((message) => message.kind === "message" && message.author === "user")?.id ?? null;
   // The host accepted a message to an idle agent, and nothing shows its turn yet. Turn events can
@@ -1175,6 +1194,7 @@ export function ChatView({
               text,
               target.members.map((member) => ({ agentId: member.id })),
             ),
+            ...(threadRootId === undefined ? {} : { threadRootId }),
           },
       {
         text,
@@ -1474,6 +1494,9 @@ export function ChatView({
                   olderError={olderError}
                   onLoadOlder={loadOlder}
                   onReply={readOnly ? undefined : replyToMessage}
+                  onOpenThread={onOpenThread}
+                  threadRootIds={threadRootIds}
+                  threadLines={threadLines}
                   onBranch={onBranch && !readOnly ? branchMessage : undefined}
                   branchPoints={branchPoints}
                   onReact={canReact && !readOnly ? react : undefined}
@@ -1686,7 +1709,7 @@ export function ChatView({
                     mentionReferences={mentionReferences}
                     skillPickerVersion={skillPickerVersion}
                     onSuggestionsVisibleChange={setSuggestionsOpen}
-                    key={target.id}
+                    key={chatId}
                     action={action}
                     actionForeground={actionForeground}
                     agentName={target.name}
@@ -1696,7 +1719,11 @@ export function ChatView({
                         : selection
                           ? t("mobile.chat.selection.describe")
                           : (busySend.placeholder ??
-                            (room ? t("mobile.channel.room.messageEveryone", { name: target.name }) : undefined))
+                            (threadRootId !== undefined
+                              ? t("mobile.channel.room.threadReply")
+                              : room
+                                ? t("mobile.channel.room.messageEveryone", { name: target.name })
+                                : undefined))
                     }
                     bottomInset={insets.bottom}
                     disabled={!canSend}

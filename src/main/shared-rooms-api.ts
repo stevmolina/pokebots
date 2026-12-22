@@ -27,6 +27,8 @@ const message = Schema.Struct({
   author: text,
   kind: text,
   body: text,
+  /** The first message of the thread that this one is in. */
+  thread: optional(Schema.Number),
   at: optional(text),
   author_id: optional(text),
   agent: optional(text),

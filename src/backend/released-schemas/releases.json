@@ -943,6 +943,11 @@
           "88243c5e2cac82f3"
         ]
       }
+    },
+    {
+      "tag": "v1.0.1",
+      "newInstall": { "migrations": [[0, 61], 69], "objects": [[0, 132], "03d453af1aba5f44", [133, 205]] },
+      "upgraded": { "migrations": [[0, 64], 69], "objects": [[0, 132], "03d453af1aba5f44", [133, 205]] }
     }
   ],
   "statements": {
@@ -952,6 +957,7 @@
     "014d2597a63ad49c": "CREATE INDEX deliveries_message\n    ON projection_deliveries(message_id)",
     "020c26df670fd64b": "CREATE TABLE projection_reactions (\n    agent_id TEXT NOT NULL,\n    message_id TEXT NOT NULL,\n    emoji TEXT NOT NULL,\n    actor_kind TEXT NOT NULL CHECK(actor_kind IN ('user', 'bot')),\n    actor_bot_id TEXT NOT NULL,\n    updated_at TEXT NOT NULL,\n    last_event_sequence INTEGER NOT NULL,\n    PRIMARY KEY(agent_id, message_id, actor_kind, actor_bot_id)\n  )",
     "0320c0d732f7e15d": "CREATE INDEX agent_memories_agent\n    ON projection_agent_memories(agent_id, updated_at DESC, memory_id)",
+    "03d453af1aba5f44": "CREATE TABLE projection_agent_threads (\n    thread_id TEXT PRIMARY KEY REFERENCES projection_threads(thread_id) ON DELETE CASCADE,\n    agent_id TEXT NOT NULL,\n    legacy_task_id TEXT UNIQUE,\n    origin TEXT NOT NULL CHECK(origin IN ('user', 'agent')),\n    title TEXT NOT NULL,\n    title_source TEXT NOT NULL CHECK(title_source IN ('auto', 'agent', 'user')),\n    outcome TEXT CHECK(outcome IS NULL OR outcome IN ('completed', 'failed', 'interrupted')),\n    error TEXT,\n    created_at TEXT NOT NULL,\n    updated_at TEXT NOT NULL,\n    archived_at TEXT,\n    last_event_sequence INTEGER NOT NULL\n  , branch_source_thread_id TEXT, branch_source_message_id TEXT, branch_through_message_id TEXT, routine_id TEXT, provider TEXT, model TEXT, reasoning_effort TEXT, run_on TEXT, pending_runtime TEXT)",
     "0506acd0d04f04cb": "CREATE TABLE projection_direct_messages (\n    message_id TEXT PRIMARY KEY,\n    thread_id TEXT NOT NULL REFERENCES projection_direct_threads(thread_id) ON DELETE CASCADE,\n    sender_member_id TEXT NOT NULL,\n    recipient_member_id TEXT NOT NULL,\n    text TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    message_json TEXT NOT NULL CHECK(json_valid(message_json)),\n    last_event_sequence INTEGER NOT NULL\n  )",
     "054143d4c8c41d4b": "CREATE INDEX mcp_servers_order ON projection_mcp_servers(position, mcp_server_id)",
     "060e73905e00cbe7": "CREATE TABLE crm_private_fields (\n    field TEXT NOT NULL PRIMARY KEY CHECK(field IN ('name', 'contactName', 'contactEmail', 'phone',\n      'billingEmail', 'domain', 'taxId', 'address', 'stripeCustomerId', 'notes', 'amounts', 'dates', 'status',\n      'tags', 'plans', 'method', 'owner'))\n  )",

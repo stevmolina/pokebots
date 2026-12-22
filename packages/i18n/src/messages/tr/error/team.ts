@@ -220,6 +220,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "Bu kanal bir odaya bağlı değil.",
   "error.team.sessionRunnerCallNotFound": "Bu oturum isteği artık açık değil.",
   "error.team.sharedRoomRemoved": "Artık bu odada değilsiniz.",
+  "error.team.sharedRoomThreadUnavailable": "Bu mesaj odada olmadığı için yazışmada yanıt veremezsiniz.",
   "error.team.sharedRoomLeaveBeforeDelete": "Sohbeti silmeden önce bu paylaşılan odadan ayrılın.",
   "error.team.sharedRoomGuestToolsOff":
     "Diğer kişiler artık bu odada botlarınızı araçlarla kullanamaz. Bu göreve devam etmeden önce buna izin verin.",

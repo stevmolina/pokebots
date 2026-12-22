@@ -56,6 +56,15 @@ export const messages = {
   "sharedRooms.removed": "Non sei più in questa stanza.",
   "sharedRooms.empty": "Non c’è ancora nessun altro.",
   "sharedRooms.waitingFor": "In attesa di {names}",
+
+  "sharedRooms.thread.reply": "Rispondi nel thread",
+  "sharedRooms.thread.title": "Thread",
+  "sharedRooms.thread.replies": { one: "{count} risposta", many: "{count} risposte", other: "{count} risposte" },
+  "sharedRooms.thread.earlier": {
+    one: "{count} risposta in un thread precedente",
+    many: "{count} risposte in un thread precedente",
+    other: "{count} risposte in un thread precedente",
+  },
   "sharedRooms.invited": "Invitati",
   "sharedRooms.revoke": "Revoca",
   "sharedRooms.personActions": "Azioni per {name}",

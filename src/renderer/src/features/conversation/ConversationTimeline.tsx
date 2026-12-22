@@ -193,6 +193,9 @@ export function ConversationTimeline() {
     timelineIndexById,
     unreadBoundaryMessageId,
     moveChatSearch,
+    openPanelThread,
+    activeRightPanel,
+    shownPanelThreadId,
     openExternalMessageUrl,
     openReactionMessageId,
     openRoutineSettings,
@@ -1622,6 +1625,12 @@ export function ConversationTimeline() {
                     if (currentMessage) void copyMessage(currentMessage);
                   },
                 };
+                const replyInThread = () => {
+                  const currentMessage = message() ?? initialMessage;
+                  return channel?.threads?.canReply(currentMessage)
+                    ? () => openPanelThread(currentMessage.id)
+                    : undefined;
+                };
                 // An agent's actions stand beside its answer, and its steps show with them and open only the
                 // trace. In an agent chat, "Show agent steps" keeps the open list above the answer.
                 const stepsInRow = () =>
@@ -1660,6 +1669,7 @@ export function ConversationTimeline() {
                   message: message() ?? initialMessage,
                   reactions: !channel,
                   ...messageActions,
+                  onReplyInThread: replyInThread(),
                   readAloud: messageReadAloud(),
                   onMarkUnread: markUnreadAction(message() ?? initialMessage),
                   sendToChannel: sendToChannelAction(message() ?? initialMessage),
@@ -1847,6 +1857,7 @@ export function ConversationTimeline() {
                                     }}
                                     onReact={messageActions.onReact}
                                     onReply={messageActions.onReply}
+                                    onReplyInThread={replyInThread()}
                                     menu={rowMenu()}
                                     onCopy={rowCopy()}
                                     copied={rowCopied()}
@@ -1919,6 +1930,13 @@ export function ConversationTimeline() {
                         )}
                       </Show>
                     </ChatRowBoundary>
+                    {channel?.threads && (
+                      <channel.threads.Rows
+                        messageId={(message() ?? initialMessage).id}
+                        openId={activeRightPanel() === "thread" ? shownPanelThreadId() : null}
+                        onOpen={openPanelThread}
+                      />
+                    )}
                   </div>
                 );
               }}

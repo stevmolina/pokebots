@@ -56,6 +56,14 @@ export const messages = {
   "sharedRooms.removed": "Artık bu odada değilsiniz.",
   "sharedRooms.empty": "Burada henüz başka kimse yok.",
   "sharedRooms.waitingFor": "{names} bekleniyor",
+
+  "sharedRooms.thread.reply": "İleti dizisinde yanıtla",
+  "sharedRooms.thread.title": "İleti dizisi",
+  "sharedRooms.thread.replies": { one: "{count} yanıt", other: "{count} yanıt" },
+  "sharedRooms.thread.earlier": {
+    one: "Önceki bir ileti dizisinde {count} yanıt",
+    other: "Önceki bir ileti dizisinde {count} yanıt",
+  },
   "sharedRooms.invited": "Davet edilenler",
   "sharedRooms.revoke": "Geri al",
   "sharedRooms.personActions": "{name} için işlemler",

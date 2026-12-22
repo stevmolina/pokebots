@@ -349,3 +349,57 @@
 .message-entry-person-start.message-entry-actions-beside .message-stack:not(:has(.message-media-before)) > .ui-bubble {
   max-width: 100%;
 }
+
+/* The line of a thread under its first message. It starts where the text of the messages starts. */
+.room-thread-line {
+  container-type: inline-size;
+  display: flex;
+  min-width: 0;
+  padding-block: var(--openbot-space-1);
+  padding-inline-start: calc(var(--openbot-space-6) + var(--openbot-space-1));
+}
+.room-thread-line-own {
+  justify-content: flex-end;
+  padding-inline-start: 0;
+}
+.room-thread-row.ui-button {
+  max-width: 100%;
+  min-width: 0;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2);
+  font-weight: var(--openbot-weight-regular);
+}
+.room-thread-faces {
+  display: flex;
+  flex: none;
+  gap: var(--openbot-space-1);
+}
+.room-thread-faces > .agent-avatar {
+  width: var(--openbot-space-6);
+  height: var(--openbot-space-6);
+}
+/* In a narrow chat the time gives way first: the count tells the reader what is new. */
+.room-thread-count {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-thread-time {
+  flex: 0 9999 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Beside an open panel there is no room for the time and every face, so the count stays whole. */
+@container (max-width: 220px) {
+  .room-thread-time,
+  .room-thread-faces > .agent-avatar:not(:first-child),
+  .room-thread-faces > .shared-avatar:not(:first-child) {
+    display: none;
+  }
+}

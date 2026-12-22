@@ -42,9 +42,15 @@ export interface SharedRoomProposalsPort {
   roomName(channelId: string): string;
   agentName(agentId: string): string;
   /** A line that only this server shows. */
-  note(channelId: string, text: string): void;
+  note(channelId: string, text: string, threadRootId: string | undefined): void;
   /** Posts the result in the room, once for each id. */
-  share(channelId: string, agent: AgentSummary, id: string, text: string): Effect.Effect<void, unknown>;
+  share(
+    channelId: string,
+    agent: AgentSummary,
+    id: string,
+    text: string,
+    threadRootId: string | undefined,
+  ): Effect.Effect<void, unknown>;
   /** For tests. */
   expiresAfter?: number;
 }
@@ -56,14 +62,24 @@ const NAME_LIMIT = 60;
 const RESULT_LIMIT = BRIDGED_TEXT_LIMIT - 100;
 const LAUNCH_MARK = "shared-room-action:";
 
-/** The mark on the launch of an approved action: its id and its room. */
-export const sharedRoomLaunchMark = (id: string, channelId: string) => `${LAUNCH_MARK}${id}:${channelId}`;
+export interface SharedRoomLaunchMark {
+  id: string;
+  channelId: string;
+  /** The thread of the room that the request came from. Absent for the main chat. */
+  threadRootId?: string;
+}
 
-export function readSharedRoomLaunchMark(mark: string | undefined): { id: string; channelId: string } | null {
-  if (!mark?.startsWith(LAUNCH_MARK)) return null;
-  const rest = mark.slice(LAUNCH_MARK.length);
-  const end = rest.indexOf(":");
-  return end > 0 && rest.length > end + 1 ? { id: rest.slice(0, end), channelId: rest.slice(end + 1) } : null;
+/** The mark on the launch of an approved action: its id, the thread of the request, and its room. */
+export const sharedRoomLaunchMark = ({ id, channelId, threadRootId }: SharedRoomLaunchMark) =>
+  `${LAUNCH_MARK}${id}${threadRootId === undefined ? "" : `/${encodeURIComponent(threadRootId)}`}:${channelId}`;
+
+export function readSharedRoomLaunchMark(mark: string | undefined): SharedRoomLaunchMark | null {
+  const parts = /^([^/:]+)(?:\/([^/:]+))?:(.+)$/su.exec(
+    mark?.startsWith(LAUNCH_MARK) ? mark.slice(LAUNCH_MARK.length) : "",
+  );
+  const [, id, thread, channelId] = parts ?? [];
+  if (!id || !channelId) return null;
+  return { id, channelId, ...(thread ? { threadRootId: decodeURIComponent(thread) } : {}) };
 }
 
 /** The words of an action. Null when a chat tag is left, because the task would read it as more than its words. */
@@ -100,6 +116,7 @@ export class SharedRoomProposals {
     agent: AgentSummary,
     asker: SharedRoomAsker,
     text: string,
+    threadRootId?: string,
   ): Effect.Effect<void, unknown> | null {
     const open = [...this.#waiting.values()].filter((item) => item.channelId === channelId && item.kind === "action");
     if (open.length >= ROOM_LIMIT || open.some((item) => item.agentId === agent.id)) return null;
@@ -125,7 +142,7 @@ export class SharedRoomProposals {
       if (!(yield* asked)) return;
       const started = this.port.member(channelId, agent.id)
         ? yield* this.port.owner
-            .start(agent.id, sharedRoomLaunchMark(id, channelId), action)
+            .start(agent.id, sharedRoomLaunchMark({ id, channelId, threadRootId }), action)
             .pipe(Effect.orElseSucceed(() => false))
         : false;
       const by = { agent: names.agent };
@@ -134,6 +151,7 @@ export class SharedRoomProposals {
         started
           ? sourceText("status.host.sharedRoomActionStarted", by)
           : sourceText("status.host.sharedRoomActionNotStarted", by),
+        threadRootId,
       );
     });
   }
@@ -141,22 +159,22 @@ export class SharedRoomProposals {
   /** The end of an approved action. The owner reads the result and decides if the room gets it. */
   readonly result = Effect.fn("SharedRoomProposals.result")(function* (
     this: SharedRoomProposals,
-    mark: { id: string; channelId: string },
+    mark: SharedRoomLaunchMark,
     agentId: string,
     result: { completed: boolean; text: string },
   ) {
-    const { channelId } = mark;
+    const { channelId, threadRootId } = mark;
     const requestId = `${SHARED_ROOM_RESULT_REQUEST}${mark.id}`;
     if (this.#waiting.has(requestId)) return;
     const by = { agent: shortName(this.port.agentName(agentId)) };
     const text = visibleLines(result.text);
     if (!result.completed || !text) {
-      this.port.note(channelId, sourceText("status.host.sharedRoomActionFailed", by));
+      this.port.note(channelId, sourceText("status.host.sharedRoomActionFailed", by), threadRootId);
       return;
     }
     // A paused or closed room gets nothing. The result stays in the task of the agent.
     if (!this.port.member(channelId, agentId)) {
-      this.port.note(channelId, sourceText("status.host.sharedRoomActionKept", by));
+      this.port.note(channelId, sourceText("status.host.sharedRoomActionKept", by), threadRootId);
       return;
     }
     const shown = text.length > RESULT_LIMIT ? `${text.slice(0, RESULT_LIMIT)}…` : text;
@@ -168,7 +186,7 @@ export class SharedRoomProposals {
       }),
     });
     const current = this.port.member(channelId, agentId);
-    if (shared && current) yield* this.port.share(channelId, current, mark.id, shown);
+    if (shared && current) yield* this.port.share(channelId, current, mark.id, shown, threadRootId);
   });
 
   /** Drops what waits for the owner in a room: it was paused, closed or closed to other people. */

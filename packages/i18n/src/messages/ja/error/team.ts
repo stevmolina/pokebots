@@ -219,6 +219,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "このチャンネルはルームにリンクされていません。",
   "error.team.sessionRunnerCallNotFound": "そのセッションのリクエストはもう開いていません。",
   "error.team.sharedRoomRemoved": "このルームにはもう参加していません。",
+  "error.team.sharedRoomThreadUnavailable": "このメッセージはルームにないため、スレッドで返信できません。",
   "error.team.sharedRoomLeaveBeforeDelete": "チャットを削除する前に、この共有ルームから退出してください。",
   "error.team.sharedRoomGuestToolsOff":
     "このルームでは、他の人はあなたのボットのツールを使えなくなりました。このタスクを続けるには、先に許可してください。",

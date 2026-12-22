@@ -40,6 +40,7 @@ import {
 import { withTransaction } from "./database/sqlite-transaction";
 import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
+import { stampThreads } from "./shared-room-threads";
 import { revokeRoutineWebhooks } from "./webhook-route-store";
 
 /**
@@ -158,7 +159,7 @@ export class ChannelStore {
   /** A channel as a client reads it: a shared room carries its `room` view (`shared-rooms-stored.ts`). */
   client<T extends Channel>(channel: T): T {
     return storedSharedRoom(channel)
-      ? clientSharedChannel(channel, sharedRoomStopped(this.messages(channel.id, undefined, 30)))
+      ? clientSharedChannel(channel, sharedRoomStopped(this.conversation(channel.id, null, undefined, 30)))
       : channel;
   }
 
@@ -319,6 +320,56 @@ export class ChannelStore {
       if (!isChannelMessage(value)) throw new Error("Invalid stored channel message.");
       return value;
     });
+  }
+
+  /**
+   * The messages of one conversation of a shared room: a thread with its root, or the main chat
+   * without the replies of its threads (`threadRootId` null). A thread always has its root.
+   */
+  conversation(
+    channelId: string,
+    threadRootId: string | null,
+    before = Number.MAX_SAFE_INTEGER,
+    limit?: number,
+  ): ChannelMessage[] {
+    const thread = "json_extract(message_json, '$.threadRootId')";
+    const rows = databaseRows(
+      this.database.connection
+        .prepare(
+          `SELECT message_json FROM projection_channel_messages WHERE channel_id = ? AND sequence < ? AND ${SHOWN_MESSAGE_SQL} AND ${
+            threadRootId === null ? `${thread} IS NULL` : `(message_id = ? OR ${thread} = ?)`
+          } ORDER BY sequence DESC, message_id DESC LIMIT ?`,
+        )
+        .all(channelId, before, ...(threadRootId === null ? [] : [threadRootId, threadRootId]), limit ?? -1),
+    );
+    const messages = rows.reverse().map((row) => {
+      const value = JSON.parse(requiredStringColumn(row, "message_json"));
+      if (!isChannelMessage(value)) throw new Error("Invalid stored channel message.");
+      return value;
+    });
+    if (threadRootId === null || messages[0]?.id === threadRootId) return messages;
+    const root = this.message(channelId, threadRootId);
+    return root && root.sequence < before ? [root, ...messages] : messages;
+  }
+
+  /** The id of the channel message that is `roomMessageId` in the room: one that came from there, or one that was sent. */
+  messageOfRoom(channelId: string, roomMessageId: number): string | null {
+    const received = databaseRow(
+      this.database.connection
+        .prepare(
+          "SELECT message_id FROM projection_channel_messages WHERE channel_id = ? AND json_extract(message_json, '$.roomMessageId') = ?",
+        )
+        .get(channelId, roomMessageId),
+    );
+    if (received) return requiredStringColumn(received, "message_id");
+    const sent = databaseRow(
+      this.database.connection
+        .prepare(
+          "SELECT json_extract(payload_json, '$.messageId') AS message_id FROM orchestration_events WHERE aggregate_type = 'channel-bridge' AND aggregate_id = ? AND event_type = 'channel.bridge-sent' AND json_extract(payload_json, '$.roomMessageId') = ?",
+        )
+        .get(channelId, roomMessageId),
+    );
+    return sent ? optionalStringColumn(sent, "message_id") : null;
   }
 
   /** One message by id, read through the primary key rather than the whole history. A deleted message is null. */
@@ -588,9 +639,12 @@ export class ChannelStore {
     const deleted = this.database.connection.prepare(
       "SELECT 1 FROM projection_channel_messages WHERE channel_id = ? AND message_id = ? AND json_extract(message_json, '$.deleted') = 1",
     );
-    const messages = change.messages.filter(
+    const kept = change.messages.filter(
       (message) => isDeletedChannelMessage(message) || deleted.get(channel.id, message.id) === undefined,
     );
+    const messages = storedSharedRoom(channel)
+      ? stampThreads(this, channel.id, { messages: kept, tasks: change.tasks })
+      : kept;
     const payload = { ...change, channel, messages };
     return this.database.dispatch(
       commandId,

@@ -278,6 +278,7 @@ import {
   REMOTE_COMPUTER_USE_CAPABILITY,
   type RemoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_LISTENING_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-listening-v1";
 import { ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-quiet-answers-v1";
@@ -3180,6 +3181,7 @@ export class TeamApiServer {
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelBridge: route.capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
       sharedRooms: route.capabilities.has(SHARED_ROOMS_CAPABILITY),
+      roomThreads: route.capabilities.has(ROOM_THREADS_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
@@ -3539,7 +3541,7 @@ export class TeamApiServer {
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
         if (capability === CHANNEL_BRIDGE_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
-        if (capability === SHARED_ROOMS_CAPABILITY)
+        if (capability === SHARED_ROOMS_CAPABILITY || capability === ROOM_THREADS_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.sharedRooms !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;

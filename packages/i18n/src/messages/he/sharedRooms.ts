@@ -56,6 +56,15 @@ export const messages = {
   "sharedRooms.removed": "אינך עוד בחדר הזה.",
   "sharedRooms.empty": "עדיין אין כאן אף אחד אחר.",
   "sharedRooms.waitingFor": "בהמתנה ל-{names}",
+
+  "sharedRooms.thread.reply": "מענה בשרשור",
+  "sharedRooms.thread.title": "שרשור",
+  "sharedRooms.thread.replies": { one: "תגובה אחת ({count})", two: "{count} תגובות", other: "{count} תגובות" },
+  "sharedRooms.thread.earlier": {
+    one: "תגובה אחת ({count}) בשרשור קודם",
+    two: "{count} תגובות בשרשור קודם",
+    other: "{count} תגובות בשרשור קודם",
+  },
   "sharedRooms.invited": "הוזמנו",
   "sharedRooms.revoke": "ביטול",
   "sharedRooms.personActions": "פעולות עבור {name}",

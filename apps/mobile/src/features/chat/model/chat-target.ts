@@ -17,6 +17,8 @@ export type ChatTarget =
       bridge?: { servers: readonly { key: string; name: string }[] } | null;
       /** A shared room, on a host with `shared-rooms-v1`. */
       room?: SharedRoomView | null;
+      /** One thread of the shared room, by the id of its first message. Absent for the main chat. */
+      threadRootId?: string;
     };
 
 /** The target of a chat with one agent, such as an agent task. */

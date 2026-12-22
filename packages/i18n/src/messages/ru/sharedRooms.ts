@@ -56,6 +56,21 @@ export const messages = {
   "sharedRooms.removed": "Вас больше нет в этой комнате.",
   "sharedRooms.empty": "Пока здесь больше никого нет.",
   "sharedRooms.waitingFor": "Ожидаем: {names}",
+
+  "sharedRooms.thread.reply": "Ответить в ветке",
+  "sharedRooms.thread.title": "Ветка",
+  "sharedRooms.thread.replies": {
+    one: "{count} ответ",
+    few: "{count} ответа",
+    many: "{count} ответов",
+    other: "{count} ответа",
+  },
+  "sharedRooms.thread.earlier": {
+    one: "{count} ответ в более ранней ветке",
+    few: "{count} ответа в более ранней ветке",
+    many: "{count} ответов в более ранней ветке",
+    other: "{count} ответа в более ранней ветке",
+  },
   "sharedRooms.invited": "Приглашены",
   "sharedRooms.revoke": "Отозвать",
   "sharedRooms.personActions": "Действия для {name}",

@@ -98,6 +98,8 @@ export interface ChannelsEnvironment {
    * way to reach the host for them.
    */
   sharedRooms?: SharedRoomsEnvironment;
+  /** Whether the host keeps threads in a shared room (`room-threads-v1`); `supported()` is checked as well. */
+  roomThreadsSupported: () => boolean;
   /** Clears whatever else covers the workspace, because a channel is about to cover it. */
   beforeOpen: () => void;
   /** Whether a message that arrives now is in front of the reader. */
@@ -633,6 +635,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     /** Whether the host links channels to rooms on Rooms. Every reader sees a link. */
     bridgeSupported: () => supported() && env.bridge?.supported() === true,
     sharedRooms,
+    roomThreadsSupported: () => supported() && env.roomThreadsSupported(),
     /** Whether this reader can link, unlink, invite and join. The host checks it again. */
     bridgeCanManage: () => env.bridge?.canManage() === true,
     bridgeServer: () => env.bridge?.server() ?? null,
@@ -655,6 +658,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
       if (request.kind !== "rooms" && request.kind !== "invite") await refreshAfter();
       return result;
     },
+    /** Whether a message that arrives now is in front of the reader. */
+    canMarkRead: env.canMarkRead,
     messageDeletionSupported,
     deletesAnyMessage: env.deletesAnyMessage,
     deleteMessage,

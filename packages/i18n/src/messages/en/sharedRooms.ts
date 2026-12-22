@@ -58,6 +58,14 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.empty": "No one else is here yet.",
   "sharedRooms.waitingFor": "Waiting for {names}",
 
+  "sharedRooms.thread.reply": "Reply in thread",
+  "sharedRooms.thread.title": "Thread",
+  "sharedRooms.thread.replies": { one: "{count} reply", other: "{count} replies" },
+  "sharedRooms.thread.earlier": {
+    one: "{count} reply in an earlier thread",
+    other: "{count} replies in an earlier thread",
+  },
+
   "sharedRooms.invited": "Invited",
   "sharedRooms.revoke": "Revoke",
   "sharedRooms.personActions": "Actions for {name}",

@@ -20,6 +20,8 @@ export interface MessageActionsInput {
   /** Unset where a reaction cannot be saved. `null` removes the reader's reaction. */
   onReact?: (emoji: string | null) => Promise<void>;
   onReply?: () => void;
+  /** Opens the thread of the message. Unset where the chat has no threads. */
+  onReplyInThread?: () => void;
   /** Unset where the message has no branch: it is not the last answer of a finished turn. */
   onBranch?: () => void;
   onSelectText?: () => void;
@@ -115,6 +117,7 @@ export function useMessageActions(input: MessageActionsInput | null) {
           readAloudId: input.readAloudId,
           onReact: react,
           onReply: input.onReply,
+          onReplyInThread: input.onReplyInThread,
           onBranch: input.onBranch,
           onSelectText: input.onSelectText,
           onMarkUnread: input.onMarkUnread,

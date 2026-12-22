@@ -3299,6 +3299,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelBrowser: true,
           channelBridge: true,
           sharedRooms: true,
+          roomThreads: true,
         }),
       );
       if (!response.ok) {

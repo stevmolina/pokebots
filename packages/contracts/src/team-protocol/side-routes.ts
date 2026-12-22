@@ -27,6 +27,7 @@ import { isChannelHistoryExtentRoute, withChannelHistoryExtent } from "./history
 import { isMcpSignInListRoute, mcpManyServersResponse, mcpManySignInsResponse } from "./mcp-many-servers-v1";
 import { isMcpRoute, mcpRequest, mcpResponse } from "./mcp-v1";
 import { optionalRouteCodec } from "./optional-routes";
+import { withRoomThreadSend, withRoomThreads } from "./room-threads-v1";
 import { isRoutineResultsRoute, routineResultsWhatsAppResponse } from "./routine-results-whatsapp-v1";
 import { withSharedRoom } from "./shared-rooms-v1";
 import { isStorageRoute, storageRequest, storageResponse } from "./storage-v1";
@@ -65,6 +66,8 @@ export interface TeamSideRouteOptions {
   channelBridge?: boolean;
   /** shared-rooms-v1: a channel keeps `room`, and a message of it keeps `author.shared`. */
   sharedRooms?: boolean;
+  /** room-threads-v1: a message of a page, and the `send` command, keep `threadRootId`. Passed as `channelIsolation` is. */
+  roomThreads?: boolean;
   /** channel-seen-subtasks-v1: a waiting task of a channel page keeps `seenDependencies`. Passed as `channelAttention` is. */
   channelSeenSubtasks?: boolean;
   /** channel-task-waits-v1: the first page of a channel keeps `waits`. Passed as `channelAttention` is. */
@@ -91,7 +94,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const projected = channelRequest(path, value);
     const isolated = options?.channelIsolation ? withChannelDraftIsolation(path, projected, value) : projected;
     const pictured = options?.channelPicture ? withChannelDraftPicture(path, isolated, value) : isolated;
-    return options?.channelBrowser ? withChannelDraftBrowser(path, pictured, value) : pictured;
+    const browsed = options?.channelBrowser ? withChannelDraftBrowser(path, pictured, value) : pictured;
+    return options?.roomThreads ? withRoomThreadSend(path, browsed, value) : browsed;
   },
   response: (path, status, value, options) => {
     const projected = channelResponse(path, status, value);
@@ -104,7 +108,9 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const browsed = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
     const browser = options?.channelBridge && status < 400 ? withChannelBridge(path, browsed, value) : browsed;
     const roomed = options?.sharedRooms && status < 400 ? withSharedRoom(path, browser, value) : browser;
-    const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, roomed, value) : roomed;
+    const threaded = options?.roomThreads && status < 400 ? withRoomThreads(path, roomed, value) : roomed;
+    const seen =
+      options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, threaded, value) : threaded;
     const waits = options?.channelTaskWaits && status < 400 ? withChannelTaskWaits(path, seen, value) : seen;
     return options?.channelAttention && status < 400 && isChannelAttentionRoute(path)
       ? withChannelAttention(path, waits, value)

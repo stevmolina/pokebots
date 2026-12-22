@@ -197,7 +197,11 @@ describe("the proposals of a shared room", () => {
   });
 
   it("reads only its own mark", () => {
-    expect(readSharedRoomLaunchMark(sharedRoomLaunchMark("id", "a:b"))).toEqual({ id: "id", channelId: "a:b" });
+    for (const mark of [
+      { id: "id", channelId: "a:b" },
+      { id: "id", channelId: "a/b:c", threadRootId: "shared-guest:1/2:x" },
+    ])
+      expect(readSharedRoomLaunchMark(sharedRoomLaunchMark(mark))).toEqual(mark);
     for (const mark of [
       undefined,
       "",

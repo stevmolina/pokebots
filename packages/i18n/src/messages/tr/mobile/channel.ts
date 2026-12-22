@@ -220,6 +220,13 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Rooms oturumu kapalı. Oda ayarlarından giriş yapın.",
   "mobile.channel.room.lineOffline": "Bağlantı gelince mesajlar gönderilir.",
   "mobile.channel.room.linePaused": "Botlar bu odada duraklatıldı.",
+  "mobile.channel.room.threadReply": "İleti dizisinde yanıtla",
+  "mobile.channel.room.thread": "İleti dizisi",
+  "mobile.channel.room.threadReplies": { one: "{count} yanıt", other: "{count} yanıt" },
+  "mobile.channel.room.threadEarlier": {
+    one: "Önceki bir ileti dizisinde {count} yanıt",
+    other: "Önceki bir ileti dizisinde {count} yanıt",
+  },
   "mobile.channel.room.invitePeople": "Kişi davet et",
   "mobile.channel.room.personActions": "{name}, seçenekler",
   "mobile.channel.room.removeTitle": "{name} çıkarılsın mı?",

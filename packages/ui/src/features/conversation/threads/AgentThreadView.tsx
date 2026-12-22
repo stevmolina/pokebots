@@ -21,6 +21,7 @@ import type {
   ComposerThread,
 } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
+import { ChannelActivityIndicator, type ChannelWorker } from "@pokebots/ui/features/channels/ChannelActivityIndicator";
 import { AgentActivityIndicator, nextAgentActivityLabel } from "@pokebots/ui/features/conversation/AgentActivity";
 import {
   type AgentStep,
@@ -62,6 +63,7 @@ import { ApprovalCard } from "@pokebots/ui/features/conversation/ConversationPro
 import { dayMarkerLabel } from "@pokebots/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@pokebots/ui/features/conversation/chat-grouping";
 import type { ComposerSurface } from "@pokebots/ui/features/conversation/composer-adapter";
+import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import {
   preferredMessageScrollBehavior,
   ScrollToLatestButton,
@@ -187,6 +189,25 @@ export interface AgentThreadQueue {
   onReorder: (deliveryIds: string[]) => void;
 }
 
+/** What a thread of a channel has in place of the agent and the task of a side thread. */
+export interface ChannelThread {
+  title: string;
+  /** The words of the empty message box. */
+  placeholder: string;
+  /** The first message of the thread. The count of the replies stands under it. */
+  rootId: string;
+  repliesLabel?: string | undefined;
+  author: (message: AgentMessage) => ChatMessageAuthor;
+  /** The agents that work in this thread now. */
+  workers: ChannelWorker[];
+  /** Work runs in this thread that Stop ends. */
+  working: boolean;
+  /** The agents that a mention can name, the bots of other people, and whether a mention can name everyone. */
+  mentionAgents: AgentProfile[];
+  guests?: readonly ComposerGuest[] | undefined;
+  everyoneMention: boolean;
+}
+
 /** Stands in for the agent name, so the name in the empty-thread subtitle can be a button. */
 const AGENT_NAME_MARKER = "\u0000";
 
@@ -209,8 +230,11 @@ export interface AgentThreadViewProps {
   busyThreads?: readonly AgentThreadBusy[] | undefined;
   /** Stops the turn of another side thread by its task id and cancels its queued messages. */
   onStopThread?: ((taskId: string) => void) | undefined;
-  agent: AgentProfile;
+  /** The agent of the thread. Missing in a thread of a channel, where several agents and people write. */
+  agent?: AgentProfile | undefined;
   agents: AgentProfile[];
+  /** A thread of a channel, in place of a thread of one agent. `task` is null then. */
+  channel?: ChannelThread | undefined;
   /**
    * Custom: starts the new thread with another agent. With it, the avatar of a new thread is a menu of
    * the agents. Missing for a thread that has started, or where the host cannot move the new thread.
@@ -474,6 +498,7 @@ export interface AgentThreadSelectionActions {
  */
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage } = useText();
+  const agentName = () => props.agent?.name ?? "";
   // Resolved once, so the card is built one time for the check and the row.
   const attention = children(() => props.attention);
   const [sending, setSending] = createSignal(false);
@@ -670,7 +695,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       setReplyFocus((current) => current + 1);
     };
   };
-  const active = () => (props.task ? isAgentTaskActive(props.task) : false);
+  const active = () => (props.task ? isAgentTaskActive(props.task) : props.channel?.working === true);
   /** The answers that end a finished turn: each offers a branch. */
   const branchPoints = createMemo(() => branchPointIds(props.messages, props.task?.activeTurnId));
   /** A turn runs, so a branch waits: the backend copies only a thread that does not run. */
@@ -688,12 +713,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return () => setDeleteTargetId(message.id);
   };
   const deleteMessage = (messageId: string) => props.onDeleteMessage?.(messageId) ?? Promise.resolve();
-  const title = () => props.task?.title ?? props.starting?.title ?? t("conversation.threads.new");
+  const title = () =>
+    props.channel?.title ?? props.task?.title ?? props.starting?.title ?? t("conversation.threads.new");
   const placeholder = () =>
-    props.task || props.starting
+    props.channel?.placeholder ??
+    (props.task || props.starting
       ? // The tab already names the thread, and a title can be a whole message.
-        t("conversation.threads.view.placeholder", { name: props.agent.name })
-      : t("conversation.threads.view.newPlaceholder", { name: props.agent.name });
+        t("conversation.threads.view.placeholder", { name: agentName() })
+      : t("conversation.threads.view.newPlaceholder", { name: agentName() }));
   const voicePhase = () => props.voice?.phase ?? "idle";
   const recording = () => voicePhase() === "recording";
   /** As in the agent's own chat, nothing sends while the microphone opens or the speech becomes text. */
@@ -716,6 +743,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   // An answer from another agent to a request of this thread shows with the name of that agent.
   const author = (message: AgentMessage): ChatMessageAuthor => {
+    if (props.channel) return props.channel.author(message);
     if (message.author === "you")
       return ownMessageAuthor({
         name: t("chat.message.you"),
@@ -724,8 +752,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         chatColor: undefined,
       });
     const senderId = message.senderAgentId;
-    if (senderId === undefined || senderId === props.agent.id)
-      return { kind: "agent", name: props.agent.name, agent: props.agent };
+    if (senderId === undefined || senderId === props.agent?.id)
+      return { kind: "agent", name: agentName(), agent: props.agent };
     const sender = props.agents.find((candidate) => candidate.id === senderId);
     return {
       kind: "agent",
@@ -753,6 +781,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const changeMarker = (message: AgentMessage) => {
     const marker = message.actionMarker;
     return marker?.kind === "skill-lifecycle" || marker?.kind === "instructions-change" ? marker : undefined;
+  };
+  /** The agent whose workspace holds the files that a message names. In a channel, the agent that wrote it. */
+  const fileAgentId = (message: AgentMessage) => {
+    if (!props.channel) return props.agent?.id;
+    return message.author === "agent" ? message.senderAgentId : undefined;
   };
   /** Opens the shared files that a message of `agentId` links to, as in the agent's chat. */
   const sharedFileOpener = (agentId: string | undefined) => {
@@ -921,8 +954,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     message.questionPrompt === undefined &&
     !agentMessageMarker(message) &&
     !changeMarker(message);
+  /** Several people write in a channel, so a person's run has the name of the person. */
+  const senderRunKey = (message: AgentMessage) => {
+    if (message.author === "agent") return `agent:${message.senderAgentId ?? props.agent?.id}`;
+    return props.channel ? `${message.author}:${message.senderMember?.id}` : message.author;
+  };
   const senderRunRow = (message: AgentMessage) => ({
-    author: message.author === "agent" ? `agent:${message.senderAgentId ?? props.agent.id}` : message.author,
+    author: senderRunKey(message),
     ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
@@ -1125,9 +1163,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         {(actions) => (
           <MessageSelectionActions
             scope={selectionScope()}
-            contextKey={props.task?.id}
+            contextKey={viewId()}
             // As the message box: a quote waits in a locked box, and could go to the next thread.
-            disabled={!props.task || sending() || voicePhase() === "transcribing"}
+            disabled={!(props.task || props.channel) || sending() || voicePhase() === "transcribing"}
             onSend={(messageId, body) => actions().onSend(messageId, body)}
             onQuote={quoteSelection}
             quoteShortcut={actions().quoteShortcut}
@@ -1149,73 +1187,78 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           measureUnreadDivider();
         }}
       >
-        <Show when={empty()}>
-          <div class="agent-thread-empty">
-            <Show
-              when={canChangeAgent()}
-              fallback={
-                <AgentAvatar agent={props.agent} mood="idle" motion="always" class="agent-thread-empty-avatar" />
-              }
-            >
-              {(change) => (
-                <DropdownMenu.Root placement="bottom" gutter={8} open={agentMenuOpen()} onOpenChange={setAgentMenuOpen}>
-                  <DropdownMenu.Trigger
-                    class="agent-thread-empty-agent"
-                    aria-label={t("conversation.threads.view.changeAgent", { name: props.agent.name })}
-                  >
-                    <AgentAvatar agent={props.agent} mood="idle" motion="always" class="agent-thread-empty-avatar" />
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content class="agent-thread-empty-agent-menu">
-                      <DropdownMenu.RadioGroup
-                        value={props.agent.id}
-                        onChange={(agentId) => {
-                          if (agentId !== props.agent.id) change()(agentId);
-                        }}
-                      >
-                        <For each={props.agents} keyed={(option) => option.id}>
-                          {(option) => (
-                            <DropdownMenu.RadioItem
-                              value={option().id}
-                              closeOnSelect
-                              class="agent-thread-empty-agent-option"
-                            >
-                              <AgentAvatar agent={option()} class="agent-thread-empty-agent-option-avatar" />
-                              <span>{option().name}</span>
-                              <Show when={props.agent.id === option().id}>
-                                <Check aria-hidden="true" class="agent-thread-empty-agent-check" />
-                              </Show>
-                            </DropdownMenu.RadioItem>
-                          )}
-                        </For>
-                      </DropdownMenu.RadioGroup>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-              )}
-            </Show>
-            <h2 class="agent-thread-empty-title">{t("conversation.threads.view.emptyTitle")}</h2>
-            <p class="agent-thread-empty-subtitle">
+        <Show when={empty() ? props.agent : undefined}>
+          {(agent) => (
+            <div class="agent-thread-empty">
               <Show
                 when={canChangeAgent()}
-                fallback={t("conversation.threads.view.emptySubtitle", { name: props.agent.name })}
+                fallback={<AgentAvatar agent={agent()} mood="idle" motion="always" class="agent-thread-empty-avatar" />}
               >
-                {emptySubtitleParts()[0]}
-                <Button
-                  type="button"
-                  variant="link"
-                  class="agent-thread-empty-agent-name"
-                  aria-label={t("conversation.threads.view.changeAgent", { name: props.agent.name })}
-                  aria-haspopup="menu"
-                  aria-expanded={agentMenuOpen() ? "true" : "false"}
-                  onClick={() => setAgentMenuOpen(true)}
-                >
-                  {props.agent.name}
-                </Button>
-                {emptySubtitleParts()[1]}
+                {(change) => (
+                  <DropdownMenu.Root
+                    placement="bottom"
+                    gutter={8}
+                    open={agentMenuOpen()}
+                    onOpenChange={setAgentMenuOpen}
+                  >
+                    <DropdownMenu.Trigger
+                      class="agent-thread-empty-agent"
+                      aria-label={t("conversation.threads.view.changeAgent", { name: agent().name })}
+                    >
+                      <AgentAvatar agent={agent()} mood="idle" motion="always" class="agent-thread-empty-avatar" />
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content class="agent-thread-empty-agent-menu">
+                        <DropdownMenu.RadioGroup
+                          value={agent().id}
+                          onChange={(agentId) => {
+                            if (agentId !== agent().id) change()(agentId);
+                          }}
+                        >
+                          <For each={props.agents} keyed={(option) => option.id}>
+                            {(option) => (
+                              <DropdownMenu.RadioItem
+                                value={option().id}
+                                closeOnSelect
+                                class="agent-thread-empty-agent-option"
+                              >
+                                <AgentAvatar agent={option()} class="agent-thread-empty-agent-option-avatar" />
+                                <span>{option().name}</span>
+                                <Show when={agent().id === option().id}>
+                                  <Check aria-hidden="true" class="agent-thread-empty-agent-check" />
+                                </Show>
+                              </DropdownMenu.RadioItem>
+                            )}
+                          </For>
+                        </DropdownMenu.RadioGroup>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                )}
               </Show>
-            </p>
-          </div>
+              <h2 class="agent-thread-empty-title">{t("conversation.threads.view.emptyTitle")}</h2>
+              <p class="agent-thread-empty-subtitle">
+                <Show
+                  when={canChangeAgent()}
+                  fallback={t("conversation.threads.view.emptySubtitle", { name: agent().name })}
+                >
+                  {emptySubtitleParts()[0]}
+                  <Button
+                    type="button"
+                    variant="link"
+                    class="agent-thread-empty-agent-name"
+                    aria-label={t("conversation.threads.view.changeAgent", { name: agent().name })}
+                    aria-haspopup="menu"
+                    aria-expanded={agentMenuOpen() ? "true" : "false"}
+                    onClick={() => setAgentMenuOpen(true)}
+                  >
+                    {agent().name}
+                  </Button>
+                  {emptySubtitleParts()[1]}
+                </Show>
+              </p>
+            </div>
+          )}
         </Show>
         <Show when={props.newerMessages}>
           {(newer) => <ScrollToLatestButton onClick={() => loadLatest(newer())} />}
@@ -1238,9 +1281,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </Show>
           {/* The start of the thread shows once its first message is loaded. */}
           <Show when={props.task?.origin === "agent" && !props.olderMessages}>
-            <p class="agent-thread-origin">
-              {t("conversation.threads.view.startedByAgent", { name: props.agent.name })}
-            </p>
+            <p class="agent-thread-origin">{t("conversation.threads.view.startedByAgent", { name: agentName() })}</p>
           </Show>
           <For each={shownRows()} keyed={(message) => props.pendingSends?.rowKey?.(message) ?? message.id}>
             {(message) => {
@@ -1333,6 +1374,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                         <ChatMessageRow
                           message={message()}
                           author={author(message())}
+                          showAuthor={
+                            props.channel && author(message()).kind !== "you"
+                              ? !continuesRunIds().has(message().id)
+                              : undefined
+                          }
+                          showTime={props.channel ? !continuesRunIds().has(message().id) : undefined}
                           animate={message().animate === true}
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
@@ -1345,8 +1392,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onOpenLink={props.onOpenLink}
                           onPreview={props.onPreview}
                           onAttachmentAction={props.onAttachmentAction}
-                          onOpenSharedFile={sharedFileOpener(props.agent.id)}
-                          onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                          onOpenSharedFile={sharedFileOpener(fileAgentId(message()))}
+                          onOpenWorkspaceFile={workspaceFileOpener(fileAgentId(message()))}
                           mediaSource={props.mediaSource}
                           downloads={props.downloads}
                           onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
@@ -1358,8 +1405,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           }}
                           actions={messageActions(message())}
                           steps={stepsInRow() ? stepsDisclosure() : undefined}
-                          actionTime={props.compactMessageActions === false}
-                          actionsBeside={stepsInRow() || author(message()).kind === "you"}
+                          actionTime={props.channel !== undefined || props.compactMessageActions === false}
+                          actionsBeside={
+                            stepsInRow() ||
+                            author(message()).kind === "you" ||
+                            (props.channel !== undefined && author(message()).kind === "agent") ||
+                            author(message()).side === "start"
+                          }
                           menu={messageMenu(message())}
                           data-chat-search-message={message().id}
                         />
@@ -1368,11 +1420,25 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       {card()}
                     </Show>
                   </Show>
+                  <Show when={message().id === props.channel?.rootId && props.channel?.repliesLabel}>
+                    {(label) => (
+                      <div class="time-marker">
+                        <span>{label()}</span>
+                      </div>
+                    )}
+                  </Show>
                   <Show when={branchDividerAfter(message().id)}>{(source) => <BranchDivider source={source()} />}</Show>
                 </div>
               );
             }}
           </For>
+          <Show when={props.channel && props.channel.workers.length > 0 ? props.channel.workers : undefined}>
+            {(workers) => (
+              <div class="virtual-chat-row virtual-chat-row-activity">
+                <ChannelActivityIndicator workers={workers()} />
+              </div>
+            )}
+          </Show>
           {/* One row for the start and the turn after it, so it does not draw again when the host answers. */}
           <Show when={running() !== undefined || starting()}>
             <div class="virtual-chat-row virtual-chat-row-activity">
@@ -1402,7 +1468,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <div class="virtual-chat-row">
                 <ApprovalCard
                   approval={approval}
-                  agentName={props.agent.name}
+                  agentName={agentName()}
                   onApprove={() => props.onRespondApproval("accept")}
                   onReject={() => props.onRespondApproval("decline")}
                   onAlwaysAllow={props.onAlwaysAllowApproval}
@@ -1591,8 +1657,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </Show>
           <div class="composer-input-label" ref={draftRows.label}>
             <ComposerEditor
-              agentId={props.agent.id}
-              agents={props.agents}
+              agentId={props.agent?.id}
+              agents={props.channel?.mentionAgents ?? props.agents}
+              guests={props.channel?.guests}
+              everyoneMention={props.channel?.everyoneMention}
               skills={props.skills}
               skillsLoadFailed={props.skillsLoadFailed}
               mcpServers={props.mcpServers}

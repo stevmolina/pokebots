@@ -86,6 +86,48 @@ export function createMockChannels(
     sharedRoomAgentId,
     sharedRoomsScenario,
   );
+  /** The preview has no model, so a bot that a thread names works for a moment and answers there. */
+  const answerInThread = (channelId: string, taskId: string, agentId: string, threadRootId: string) => {
+    const step = (update: (task: ChannelTask) => void) => {
+      const channel = requireChannel(channelId);
+      const task = tasks.get(channelId)?.find((item) => item.id === taskId);
+      if (!task) return;
+      update(task);
+      task.revision += 1;
+      const next = { ...channel, revision: channel.revision + 1 };
+      channels.set(channelId, next);
+      changed(channelId, next.revision);
+    };
+    setTimeout(() => step((task) => Object.assign(task, { state: "running" })), 250);
+    setTimeout(
+      () =>
+        step((task) => {
+          task.state = "completed";
+          const id = `channel-result-${crypto.randomUUID()}`;
+          const list = messages.get(channelId) ?? [];
+          const name = agentName(agentId);
+          list.push({
+            id,
+            channelId,
+            sequence: list.length + 1,
+            author: { kind: "agent", id: agentId, name, shared: { name, owner: "Ana", kind: "agent", you: true } },
+            taskId,
+            superseded: false,
+            threadRootId,
+            message: {
+              id,
+              author: "assistant",
+              text: "Done. The hero now has one button: **Start free**.",
+              createdAt: new Date().toISOString(),
+              status: "completed",
+              replyToMessageId: null,
+            },
+          });
+          messages.set(channelId, list);
+        }),
+      3_000,
+    );
+  };
   /** The preview's Rooms: one room to pick, and a link that names no other server yet. */
   const bridgeExecute = async (request: ChannelBridgeRequest): Promise<ChannelBridgeResult> => {
     if (request.kind === "rooms") return { connected: true, rooms: [{ id: "r_preview", name: "Launch room" }] };
@@ -265,12 +307,14 @@ export function createMockChannels(
           sequence: list.length + 1,
           author: {
             kind: "member",
-            id: "preview",
+            // The preview account, so the app knows a sent message as the reader's own.
+            id: channel.room ? "local-user:user-1" : "preview",
             name: "You",
             ...(channel.room ? { shared: { name: "Ana", kind: "person" as const, you: true } } : {}),
           },
           taskId: quiet ? null : taskId,
           superseded: false,
+          ...(input.threadRootId === undefined ? {} : { threadRootId: input.threadRootId }),
           message: {
             id,
             author: "user",
@@ -301,6 +345,8 @@ export function createMockChannels(
           });
         }
         messages.set(channel.id, list);
+        const owner = recipients[0];
+        if (input.threadRootId !== undefined && owner) answerInThread(channel.id, taskId, owner, input.threadRootId);
       }
       tasks.set(channel.id, work);
       channels.set(channel.id, structuredClone(channel));

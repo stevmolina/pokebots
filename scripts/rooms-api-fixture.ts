@@ -15,7 +15,8 @@ import { Schema } from "effect";
 export interface FixtureMessage {
   id: number;
   room: string;
-  thread: null;
+  /** The first message of the thread, as the service stores it: threads are flat. */
+  thread: number | null;
   author: string;
   kind: "human" | "agent" | "system";
   body: string;
@@ -62,6 +63,7 @@ const decodeBody = Schema.decodeUnknownSync(
     user_id: Schema.optionalKey(Schema.String),
     key: Schema.optionalKey(Schema.String),
     files: Schema.optionalKey(Schema.Array(Schema.String)),
+    thread: Schema.optionalKey(Schema.NullOr(Schema.Number)),
     bots: Schema.optionalKey(
       Schema.Array(
         Schema.Struct({ name: Schema.String, open: Schema.Boolean, look: Schema.optionalKey(Schema.String) }),
@@ -375,6 +377,8 @@ export function startRoomsApiFixture(options: {
         return Response.json({ room: summary(room, person.id), messages: shown(after()) });
       if (rest === "/messages" && request.method === "POST") {
         const agent = url.searchParams.get("agent");
+        const parent = body.thread ? messages.find((item) => item.id === body.thread && item.room === room.id) : null;
+        if (parent === undefined) return fail(404, "not_found");
         if (agent) {
           if (room.paused) return Response.json({ error: { code: "invalid_request" } }, { status: 400 });
           if (room.streak + 1 > loopCap) {
@@ -394,6 +398,7 @@ export function startRoomsApiFixture(options: {
             author_id: person.id,
             kind: agent ? "agent" : "human",
             body: String(body.body),
+            thread: parent ? (parent.thread ?? parent.id) : null,
             agent,
             key,
             files: (body.files ?? []).flatMap((id) => {

@@ -56,6 +56,11 @@ export const messages = {
   "sharedRooms.removed": "このルームのメンバーではなくなりました。",
   "sharedRooms.empty": "まだ他に誰もいません。",
   "sharedRooms.waitingFor": "{names} の参加を待っています",
+
+  "sharedRooms.thread.reply": "スレッドで返信",
+  "sharedRooms.thread.title": "スレッド",
+  "sharedRooms.thread.replies": { other: "{count} 件の返信" },
+  "sharedRooms.thread.earlier": { other: "以前のスレッドに {count} 件の返信" },
   "sharedRooms.invited": "招待中",
   "sharedRooms.revoke": "取り消す",
   "sharedRooms.personActions": "{name} さんの操作",
