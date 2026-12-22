@@ -39,6 +39,7 @@ case_() {
           # "failure" is a broken build; "failure nomac" got no machine.
           [[ -f "$root/no-machine" ]] && echo 0 || echo 1
           ;;
+        "api "*"runs?branch=main"*) ;; # No other build: custom-auto-update-ready-e2e.sh tests that.
         "api "*)
           [[ "$2" == *"head_sha=abc"*"branch=main"*"event=push"* ]] || { echo badquery >>"$CALLS"; return 1; }
           local answer
