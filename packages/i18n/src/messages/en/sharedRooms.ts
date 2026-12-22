@@ -56,6 +56,7 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.removed": "You are no longer in this room.",
   "sharedRooms.signedOut": "Connect your Rooms account to continue.",
   "sharedRooms.empty": "No one else is here yet.",
+  "sharedRooms.waitingFor": "Waiting for {names}",
 
   "sharedRooms.invited": "Invited",
   "sharedRooms.revoke": "Revoke",

@@ -216,8 +216,7 @@ export const messages = {
   "mobile.channel.room.guestsAnswer": "Задавать вопросы",
   "mobile.channel.room.guestsWork": "Давать им задачи",
   "mobile.channel.room.guestsOff": "Ничего",
-  "mobile.channel.room.guestsWorkWarning":
-    "Тогда ваши боты используют свои инструменты для чужих запросов.",
+  "mobile.channel.room.guestsWorkWarning": "Тогда ваши боты используют свои инструменты для чужих запросов.",
   "mobile.channel.room.privacy": "Участники видят только то, что написано в этой комнате.",
   "mobile.channel.room.invites": "{name} приглашает вас",
   "mobile.channel.room.invitesYou": "{name} приглашает вас в эту комнату.",

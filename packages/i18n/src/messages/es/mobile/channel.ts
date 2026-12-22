@@ -197,7 +197,7 @@ export const messages = {
   "mobile.channel.room.guestsWork": "Darles tareas",
   "mobile.channel.room.guestsOff": "Nada",
   "mobile.channel.room.guestsWorkWarning":
-    "Tus bots usan entonces sus herramientas para peticiones de otras personas.",
+    "Entonces tus bots usan sus herramientas para las peticiones de otras personas.",
   "mobile.channel.room.privacy": "Las personas de aquí solo ven lo que se escribe en esta sala.",
   "mobile.channel.room.invites": "{name} te invita",
   "mobile.channel.room.invitesYou": "{name} te invita a esta sala.",
