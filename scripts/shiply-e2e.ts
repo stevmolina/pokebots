@@ -316,6 +316,17 @@ async function wire(
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
 
+async function advertised(at: number): Promise<string> {
+  const response = await fetch(`http://127.0.0.1:${at}${TEAM_API_ROUTES.compatibility}`, {
+    headers: {
+      [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V10),
+      [TEAM_APP_VERSION_HEADER]: APP_VERSION,
+      ...teamCapabilityHeaders(TEAM_PROTOCOL_V10, allCapabilities),
+    },
+  });
+  return response.text();
+}
+
 async function call<T>(path: string, token: string, decode: (value: unknown) => T, body?: unknown): Promise<T> {
   const response = await wire(path, { token, body });
   assert.equal(response.status, 200, `${path}: ${JSON.stringify(response.body)}`);
@@ -433,14 +444,12 @@ try {
   assert.ok(ownerId && memberId);
 
   await step("The host advertises shiply-v1; a host without Shiply and an old client get no routes", async () => {
-    const compatibility = await fetch(`http://127.0.0.1:${port}${TEAM_API_ROUTES.compatibility}`);
-    assert.ok((await compatibility.text()).includes(SHIPLY_CAPABILITY));
+    assert.ok((await advertised(port)).includes(SHIPLY_CAPABILITY));
     const old = allCapabilities.filter((capability) => capability !== SHIPLY_CAPABILITY);
     const refused = await wire(SHIPLY_ROUTES.status, { token: owner, capabilities: old });
     assert.equal(refused.status, 400);
     const plain = await serve(false);
-    const plainCompatibility = await fetch(`http://127.0.0.1:${plain}${TEAM_API_ROUTES.compatibility}`);
-    assert.ok(!(await plainCompatibility.text()).includes(SHIPLY_CAPABILITY));
+    assert.ok(!(await advertised(plain)).includes(SHIPLY_CAPABILITY));
     const plainAnswer = await wire(SHIPLY_ROUTES.status, { token: await signIn(OWNER, plain), at: plain });
     assert.equal(plainAnswer.status, 400);
   });
@@ -518,11 +527,13 @@ try {
 
   await step("Events go only to the devices of the member who changed, and only with the capability", async () => {
     await until(() => fixture.streams(OWNER_EMAIL) > 0);
+    process.stdout.write("  stream open\n");
     const before = { owner: ownerEvents.count, member: memberEvents.count };
     // Let the changes of the member's link end before the count.
     await sessionsOf(member);
     const memberBefore = memberEvents.count;
     fixture.emit(OWNER_EMAIL);
+    process.stdout.write(`  counts ${JSON.stringify(before)} ${ownerEvents.count} ${memberEvents.count}\n`);
     await until(() => ownerEvents.count > before.owner);
     assert.equal(memberEvents.count, memberBefore);
     assert.equal(oldEvents.count, 0);
