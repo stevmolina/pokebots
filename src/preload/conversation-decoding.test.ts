@@ -6,6 +6,7 @@ import {
   decodeAgentTaskReadStates,
   decodeFilePreview,
   decodeOptionalFilePreviewPageUrl,
+  decodeSavedConversationPage,
 } from "./conversation-decoding";
 
 const preview = {
@@ -16,6 +17,46 @@ const preview = {
   bytes: new Uint8Array([60]),
 };
 const pageUrl = "openbot-visual://preview/6e25cdd3-e985-4b45-8f86-572bb037ed50";
+
+describe("saved conversation page decoding", () => {
+  const page = {
+    agentId: "agent-1",
+    threadId: "thread-1",
+    activeTurnId: null,
+    revision: 4,
+    messages: [
+      {
+        id: "message-1",
+        turnId: "turn-1",
+        author: "assistant",
+        text: "Saved reply",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        status: "complete",
+      },
+    ],
+    references: {},
+    pageInfo: { hasOlder: true, olderCursor: null },
+  };
+
+  it("accepts a saved page and a chat with no copy", () => {
+    expect(decodeSavedConversationPage(page)).toEqual(page);
+    expect(decodeSavedConversationPage(null)).toBeNull();
+  });
+
+  it("rejects a page with parts that are not valid", () => {
+    for (const invalid of [
+      undefined,
+      "page",
+      { ...page, agentId: 1 },
+      { ...page, revision: "4" },
+      { ...page, messages: [{ id: "message-1" }] },
+      { ...page, references: { "message-1": { text: 1 } } },
+      { ...page, pageInfo: null },
+    ]) {
+      expect(() => decodeSavedConversationPage(invalid)).toThrow();
+    }
+  });
+});
 
 describe("file preview page decoding", () => {
   it("keeps a temporary page address and accepts previews from main without it", () => {
