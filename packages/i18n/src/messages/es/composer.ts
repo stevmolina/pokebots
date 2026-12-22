@@ -89,6 +89,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "Activando el servidor…",
   "composer.placeholder.cliSetup": "Completa la configuración de la CLI del agente para empezar",
   "composer.placeholder.reply": "Responder…",
+  "composer.reconnect.body": "Puedes enviar ahora. El mensaje saldrá cuando vuelva el servidor.",
   "composer.placeholder.message": "Enviar mensaje a {name}",
   "composer.placeholder.messageAgent": "Enviar mensaje al agente",
   "composer.placeholder.answer": "Escribe tu respuesta",

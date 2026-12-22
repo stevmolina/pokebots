@@ -85,6 +85,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "正在唤醒服务器…",
   "composer.placeholder.cliSetup": "请先完成助手 CLI 设置，才能开始",
   "composer.placeholder.reply": "回复…",
+  "composer.reconnect.body": "现在可以发送。服务器恢复后，消息会自动发出。",
   "composer.placeholder.message": "发消息给 {name}",
   "composer.placeholder.messageAgent": "给助手发消息",
   "composer.add.label": "添加到提示词",

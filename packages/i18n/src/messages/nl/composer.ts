@@ -93,6 +93,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "Server wekken…",
   "composer.placeholder.cliSetup": "Rond de configuratie van de agent-CLI af om te beginnen",
   "composer.placeholder.reply": "Antwoorden…",
+  "composer.reconnect.body": "Je kunt nu verzenden. Het bericht gaat weg zodra de server terug is.",
   "composer.placeholder.message": "Bericht aan {name}",
   "composer.placeholder.messageAgent": "Bericht aan agent",
   "composer.add.label": "Toevoegen aan prompt",

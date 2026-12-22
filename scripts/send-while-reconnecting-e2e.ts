@@ -5,7 +5,8 @@
 // With a chat of the dev host open in the client, the script stops the dev host with SIGSTOP (and its
 // child processes, by PID). That is a slow host: the process lives, and it answers nothing. When the
 // client shows the host as not online, the script:
-//   1. types a message with real key events, checks that Send is enabled, and presses Enter;
+//   1. checks that the empty box says "Reconnecting to <server>", types a message with real key events,
+//      checks that the notice shows and that Send is enabled, and presses Enter;
 //   2. checks that the box is empty and the chat shows the message as waiting for the server;
 //   3. does the same for a second message;
 //   4. continues the host (SIGCONT), waits for the client to be online, and reads the chat on the host.
@@ -229,10 +230,20 @@ try {
   report.times.clientNotOnline = Date.now();
   logger.info(`The client shows the host as "${await hostState(page, server.id)}".`);
 
+  const reconnecting = english("server.connection.reconnecting", { name: server.name });
+  // The empty box names the server that it waits for, not a setup step.
+  const shown = ((await page.locator(".composer-editor-placeholder").first().textContent()) ?? "").trim();
+  check("the empty box says that the app reconnects", shown === reconnecting, shown);
+
   // 3. Type two messages. Each must be accepted with Send enabled and Enter.
   for (const [index, text] of MESSAGES.entries()) {
     await composer.click();
     await page.keyboard.type(text);
+    if (index === 0) {
+      const notice = page.locator(".composer-notice").filter({ hasText: reconnecting });
+      await notice.waitFor({ timeout: 10_000 }).catch(() => undefined);
+      check("a notice above the text says that the app reconnects", await notice.isVisible());
+    }
     const sendEnabled = await sendButton.isEnabled();
     await shot(page, `${index + 2}-typed`);
     await page.keyboard.press("Enter");

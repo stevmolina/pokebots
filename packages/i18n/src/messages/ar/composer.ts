@@ -87,6 +87,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "جارٍ إيقاظ الخادم…",
   "composer.placeholder.cliSetup": "أكمل إعداد CLI الوكيل للبدء",
   "composer.placeholder.reply": "رد…",
+  "composer.reconnect.body": "يمكنك الإرسال الآن. ستُرسَل الرسالة عند عودة الخادم.",
   "composer.placeholder.message": "مراسلة {name}",
   "composer.placeholder.messageAgent": "مراسلة الوكيل",
   "composer.placeholder.answer": "اكتب إجابتك",

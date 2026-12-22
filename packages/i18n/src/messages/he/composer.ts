@@ -87,6 +87,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "מעיר את השרת…",
   "composer.placeholder.cliSetup": "יש להשלים את הגדרת ה-CLI של הסוכן כדי להתחיל",
   "composer.placeholder.reply": "תשובה…",
+  "composer.reconnect.body": "אפשר לשלוח עכשיו. ההודעה תצא כשהשרת יחזור.",
   "composer.placeholder.message": "הודעה אל {name}",
   "composer.placeholder.messageAgent": "הודעה אל הסוכן",
   "composer.placeholder.answer": "הקלדת התשובה",
