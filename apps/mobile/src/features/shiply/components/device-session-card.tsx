@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { router, useIsFocused } from "expo-router";
 import { Button, Spinner } from "heroui-native";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Pressable, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -201,7 +201,7 @@ function CardPreview({
   const focused = useIsFocused();
   const foreground = useAppForeground();
   const { height } = useWindowDimensions();
-  const box = useRef<View>(null);
+  const box = useRef<ViewInstance>(null);
   const visible = useCallback(
     () =>
       new Promise<boolean>((resolve) => {

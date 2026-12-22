@@ -3,7 +3,6 @@ import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import { isNarrationItemId, showsNarration } from "@pokebots/contracts/conversation-narration";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@pokebots/contracts/conversation-read";
-import { deviceSessionEvent } from "@pokebots/contracts/device-session-events";
 import type {
   AgentExchangeSummary,
   AttachmentSummary,
@@ -23,6 +22,7 @@ import type {
   VideoGenerationInfo,
 } from "@pokebots/contracts/ipc";
 import {
+  deviceSessionEvent,
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
