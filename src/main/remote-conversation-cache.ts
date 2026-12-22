@@ -105,7 +105,7 @@ export class RemoteConversationCache {
   readonly #deletes = new Set<PendingDelete>();
   #epoch = 0;
   /** The agents of each server at the last `keepAgents`, because the same list comes often. */
-  readonly #rosters = new Map<string, string>();
+  readonly #rosters = new Map<string, ReadonlySet<string>>();
   /** Per server and agent, all its side threads at the last complete list. */
   readonly #threads = new Map<string, Map<string, ReadonlySet<string>>>();
   readonly #serverGenerations = new Map<string, number>();
@@ -241,14 +241,14 @@ export class RemoteConversationCache {
       return hit.page;
     }
     const cipher = this.#cipher;
-    if (!cipher || this.#isDeleting(key) || !this.#canPersist()) return null;
+    if (!cipher || this.#isDeleting(key) || this.#isGone(key) || !this.#canPersist()) return null;
     const ticket = this.ticket(key);
     const saved = yield* Effect.tryPromise(async () => {
       const bytes = await readFile(join(this.#serverDirectory(hash(key.account), key.serverId), fileName(key)));
       const file = decodeSavedFile(cipher.decrypt(bytes), key.account);
       return file && memoryKey(file.key) === cacheKey ? file : null;
     }).pipe(Effect.catch(() => Effect.succeed(null)));
-    if (!saved || !this.#isCurrent(ticket)) return null;
+    if (!saved || !this.#isCurrent(ticket) || this.#isGone(key)) return null;
     // A live read can be saved while the file was read.
     const newer = this.#memory.get(cacheKey);
     if (newer) return newer.page;
@@ -273,10 +273,10 @@ export class RemoteConversationCache {
 
   /** Deletes the chats of the agents that the server no longer has. */
   keepAgents(serverId: string, agentIds: readonly string[]): Effect.Effect<void> {
-    const roster = JSON.stringify([...agentIds].sort());
-    if (this.#rosters.get(serverId) === roster) return Effect.void;
-    this.#rosters.set(serverId, roster);
+    const previous = this.#rosters.get(serverId);
     const kept = new Set(agentIds);
+    this.#rosters.set(serverId, kept);
+    if (previous?.size === kept.size && [...previous].every((agentId) => kept.has(agentId))) return Effect.void;
     for (const agentId of this.#agentGenerations.get(serverId)?.keys() ?? [])
       if (!kept.has(agentId)) this.#raiseAgentGeneration(serverId, agentId);
     for (const [cacheKey, { key }] of this.#memory)
@@ -320,6 +320,12 @@ export class RemoteConversationCache {
   #isGoneThread({ serverId, agentId, taskId }: SavedConversationKey): boolean {
     const threads = this.#threads.get(serverId)?.get(agentId);
     return taskId !== null && threads !== undefined && !threads.has(taskId);
+  }
+
+  /** The last list of the host does not have it. Its file can still be there for a moment. */
+  #isGone(key: SavedConversationKey): boolean {
+    const agents = this.#rosters.get(key.serverId);
+    return this.#isGoneThread(key) || (agents !== undefined && !agents.has(key.agentId));
   }
 
   /** Deletes the chats of one server. */

@@ -14,10 +14,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ConversationPage } from "@pokebots/contracts/ipc";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import type { AgentSummary, AgentTask, ConversationPage } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
+import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -57,6 +59,14 @@ const BREAKS = {
   "no-copy": ["cache: a saved chat returns while the host is unreachable"],
   "no-delete": ["cache: a sign-out deletes the copies", "cache: a server removal deletes the copies"],
   "late-write": ["cache: a read that ends after a delete saves nothing"],
+  "no-events": [
+    "cache: an event of a side thread changes its copy, and a thread that is gone loses it",
+    "cache: a chat that changes with no window on it is read again",
+    "cache: a chat that changed while the app was away is read after the connection",
+  ],
+  "keep-missing": ["cache: a chat that the host does not have any more loses its copy"],
+  "join-old-read": ["cache: a read after a delete does not join a read from before it"],
+  "clear-once": ["cache: a read that starts while the sessions close saves nothing"],
   "plain-text": ["cache: the files on the disk hold no plain text"],
   "no-gate": ["gate: a chat read is not delayed by 60 background reads"],
   "hold-writes": ["gate: writes and sends are never held"],
@@ -105,9 +115,11 @@ plugin({
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
 const { RemoteServerClient } = await import("../src/main/remote-server-client");
 const { RemoteConversationCache } = await import("../src/main/remote-conversation-cache");
+const { RemoteConversationFreshness } = await import("../src/main/remote-conversation-freshness");
 const { REMOTE_READ_GATE_LIMITS, RemoteReadGate, remoteReadPriority } = await import("../src/main/remote-read-gate");
 const { TeamWebRtcBridge } = await import("../src/main/team-webrtc-bridge");
-const { TeamWebRtcClientTransport } = await import("../src/main/team-webrtc-client-transport");
+const { TeamWebRtcClientTransport, TeamWebRtcRequestError } = await import("../src/main/team-webrtc-client-transport");
+const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 
 type Transport = InstanceType<typeof TeamWebRtcClientTransport>;
 type HostAnswer = Effect.Success<ReturnType<Transport["request"]>>;
@@ -187,6 +199,24 @@ if (broken === "late-write") {
   };
 }
 
+if (broken === "no-events") {
+  RemoteConversationCache.prototype.update = () => Effect.void;
+  RemoteConversationCache.prototype.keepThreads = () => Effect.void;
+  RemoteConversationFreshness.prototype.changed = () => undefined;
+  RemoteConversationFreshness.prototype.connected = () => undefined;
+}
+if (broken === "keep-missing") RemoteConversationCache.prototype.forgetAgent = () => Effect.void;
+if (broken === "join-old-read") RemoteServerClient.prototype.startNewChatReads = () => undefined;
+if (broken === "clear-once") {
+  const forget = RemoteServerManager.prototype.forgetSavedCopies;
+  let calls = 0;
+  // The second call is the one after the disconnects.
+  RemoteServerManager.prototype.forgetSavedCopies = function () {
+    calls += 1;
+    return calls === 1 ? forget.call(this) : Effect.void;
+  };
+}
+
 const message = (id: string, text: string) => ({
   id,
   turnId: `turn-${id}`,
@@ -196,19 +226,42 @@ const message = (id: string, text: string) => ({
   status: "completed" as const,
 });
 
-function hostPage(agentId: string, text = SECRET_TEXT): ConversationPage {
+function hostPage(agentId: string, text = SECRET_TEXT, revision = 7): ConversationPage {
   return {
     agentId,
     threadId: `thread-${agentId}`,
     activeTurnId: "turn-running",
-    revision: 7,
+    revision,
     messages: [message("m1", "Hello"), message("m2", text)],
     references: {},
     pageInfo: { hasOlder: false, olderCursor: null },
   };
 }
 
+/** The times of the app, shorter. The order of the steps stays the same. */
+const FRESHNESS = { settleMs: 100, maxSettleMs: 400, connectMs: 50, pauseMs: 20, repeatMs: 3_600_000 };
+
 const unused = () => Effect.die(new Error("Not used by this check."));
+
+const agentSummary = (id: string): AgentSummary => ({
+  id,
+  provider: "codex",
+  name: id,
+  title: "",
+  description: "",
+  notifications: true,
+  model: "gpt-5",
+  reasoningEffort: "medium",
+  threadId: `thread-${id}`,
+  workspacePath: "/tmp",
+  avatarSeed: id,
+  avatarHue: null,
+  avatarUrl: null,
+  updatedAt: null,
+  preview: "",
+});
+
+const isChatRead = (path: string) => path.includes("/conversation-page") || path === AGENT_TASKS_ROUTES.read;
 
 /** A host behind the real transport class. It answers after a delay, waits for a release, or is away. */
 class SlowHost extends TeamWebRtcClientTransport {
@@ -217,28 +270,56 @@ class SlowHost extends TeamWebRtcClientTransport {
   requests = 0;
   /** Set, a chat read waits for it before it answers. */
   held: Promise<void> | null = null;
+  /** Set, each chat read fails with this answer of the host. */
+  refusal: { status: number; message: string } | null = null;
+  /** The chats that changed on another device: the text of the newest message, and the revision. */
+  readonly changedChats = new Map<string, { text: string; revision: number }>();
+  /** The agents of the host. */
+  agents = ["agent-1", "agent-2", "agent-3"];
+  /** The path of each request, and the most chat reads that were out at the same time. */
+  readonly paths: string[] = [];
+  mostOut = 0;
+  #out = 0;
   override readonly request: Transport["request"] = (_hostId, path, init) =>
-    Effect.promise(async () => {
-      this.requests += 1;
-      // A host that is away does not answer at all: the request waits for the connection.
-      if (this.away) await new Promise(() => undefined);
-      await delay(this.delayMs);
-      if (this.held) await this.held;
-      return this.#answer(path, init);
+    Effect.tryPromise({
+      try: async () => {
+        this.requests += 1;
+        this.paths.push(path);
+        // A host that is away does not answer at all: the request waits for the connection.
+        if (this.away) await new Promise(() => undefined);
+        if (isChatRead(path)) this.#out += 1;
+        this.mostOut = Math.max(this.mostOut, this.#out);
+        // The answer is what the host has when the request comes.
+        const answer = this.#answer(path, init);
+        await delay(this.delayMs);
+        if (this.held) await this.held;
+        if (isChatRead(path)) this.#out -= 1;
+        if (this.refusal && isChatRead(path))
+          throw new TeamWebRtcRequestError(this.refusal.status, "refused", this.refusal.message);
+        return answer;
+      },
+      catch: (cause) => new RemoteWorkflowError({ cause }),
     });
   override readonly leaveHost: Transport["leaveHost"] = () => Effect.void;
-  override readonly disconnect: Transport["disconnect"] = () => Effect.void;
+  onDisconnect: () => Promise<void> = async () => undefined;
+  override readonly disconnect: Transport["disconnect"] = () => Effect.promise(() => this.onDisconnect());
   override forgetStoredSessions(): Effect.Effect<void> {
     return Effect.void;
   }
 
   #answer(path: string, init: RequestInit): HostAnswer {
     const chat = /^\/v1\/agents\/([^/]+)\/conversation-page/u.exec(path)?.[1];
-    if (chat) return JSON.parse(JSON.stringify(hostPage(chat)));
+    if (chat) {
+      const changed = this.changedChats.get(chat);
+      return JSON.parse(JSON.stringify(hostPage(chat, changed?.text, changed?.revision)));
+    }
     if (path === AGENT_TASKS_ROUTES.read) {
       const { references: _, pageInfo: __, ...snapshot } = hostPage("agent-1", "Text of a side thread.");
       return JSON.parse(JSON.stringify(snapshot));
     }
+    if (path === TEAM_API_ROUTES.agents.all) return JSON.parse(JSON.stringify(this.agents.map(agentSummary)));
+    // An older host: it does not have the other routes that a connection reads.
+    if (path === "/v1/remote-screen/capabilities") throw new TeamWebRtcRequestError(404, "not_found", "Not found.");
     if (init?.method === "GET") return [];
     return {};
   }
@@ -275,14 +356,26 @@ async function openDesktop(root: string, cipher: ReturnType<typeof testCipher> |
         return EMAIL;
       },
     },
-    { webrtcTransport: host, accountReady: Effect.never, ...(cipher ? { savedConversationCipher: cipher } : {}) },
+    {
+      webrtcTransport: host,
+      accountReady: Effect.never,
+      savedConversationFreshness: FRESHNESS,
+      ...(cipher ? { savedConversationCipher: cipher } : {}),
+    },
   );
   await ran(manager.initialize());
   const readLive = (agentId: string, serverId = SERVER) =>
     ran(manager.readAgentConversationPage(agentId, { type: "latest" }, 50, serverId));
   const readSaved = (agentId: string, taskId: string | null = null, serverId = SERVER) =>
     ran(manager.readSavedConversationPage(agentId, taskId, serverId));
-  return { host, manager, readLive, readSaved, stop: () => ran(manager.stop()) };
+  const readThread = (taskId: string, agentId = "agent-1") =>
+    ran(
+      manager.request(SERVER, AGENT_TASKS_ROUTES.read, (value: unknown) => value, {
+        method: "POST",
+        body: { agentId, taskId },
+      }),
+    );
+  return { host, manager, readLive, readSaved, readThread, stop: () => ran(manager.stop()) };
 }
 
 async function profile(): Promise<string> {
@@ -331,6 +424,43 @@ async function untilFiles(root: string, count: number): Promise<void> {
   }
 }
 
+async function until(done: () => Promise<boolean>, failure: string): Promise<void> {
+  const end = performance.now() + 5_000;
+  while (!(await done())) {
+    assert.ok(performance.now() < end, failure);
+    await delay(10);
+  }
+}
+
+/** The reads of one message, which only compare the revision. */
+const probes = (host: SlowHost) => host.paths.filter((path) => /conversation-page.*limit=1(?:&|$)/u.test(path));
+
+const sideThread = (id: string): AgentTask => ({
+  id,
+  agentId: "agent-1",
+  threadId: `thread-${id}`,
+  origin: "user",
+  title: id,
+  state: "idle",
+  outcome: null,
+  hold: null,
+  activeTurnId: null,
+  progress: null,
+  error: null,
+  queuedMessages: [],
+  createdAt: "2026-12-20T10:00:00.000Z",
+  updatedAt: "2026-12-20T10:00:00.000Z",
+  closedAt: null,
+});
+
+const deleteMessage = (manager: InstanceType<typeof RemoteServerManager>) =>
+  ran(
+    manager.request(SERVER, MESSAGE_DELETE_ROUTES.agent, () => undefined, {
+      method: "POST",
+      body: { agentId: "agent-1", messageId: "m2" },
+    }),
+  );
+
 async function cacheChecks(): Promise<void> {
   await check("cache: a saved chat returns while the host is unreachable", () =>
     withProfile(async (root) => {
@@ -375,12 +505,7 @@ async function cacheChecks(): Promise<void> {
       const cipher = testCipher();
       const first = await openDesktop(root, cipher);
       await first.readLive("agent-1");
-      await ran(
-        first.manager.request(SERVER, AGENT_TASKS_ROUTES.read, (value: unknown) => value, {
-          method: "POST",
-          body: { agentId: "agent-1", taskId: "task-1" },
-        }),
-      );
+      await first.readThread("task-1");
       await first.stop();
       const second = await openDesktop(root, cipher);
       const thread = await second.readSaved("agent-1", "task-1");
@@ -493,13 +618,7 @@ async function cacheChecks(): Promise<void> {
       const deletes: Record<string, (desktop: Awaited<ReturnType<typeof openDesktop>>) => Promise<unknown>> = {
         signOut: ({ manager }) => ran(manager.disconnectRemoteSessions()),
         accessEnded: async ({ host }) => host.emit("error", SERVER, "session_revoked", "Access ended."),
-        messageDelete: ({ manager }) =>
-          ran(
-            manager.request(SERVER, MESSAGE_DELETE_ROUTES.agent, () => undefined, {
-              method: "POST",
-              body: { agentId: "agent-1", messageId: "m2" },
-            }),
-          ),
+        messageDelete: ({ manager }) => deleteMessage(manager),
         agentDelete: ({ manager }) =>
           ran(manager.request(SERVER, TEAM_API_ROUTES.agent.one("agent-1"), () => undefined, { method: "DELETE" })),
       };
@@ -520,6 +639,208 @@ async function cacheChecks(): Promise<void> {
         outcomes[name] = null;
       }
       return outcomes;
+    }),
+  );
+
+  await check("cache: a read after a delete does not join a read from before it", () =>
+    withProfile(async (root) => {
+      const desktop = await openDesktop(root, testCipher());
+      const release = Promise.withResolvers<void>();
+      desktop.host.held = release.promise;
+      const old = desktop.readLive("agent-1");
+      await delay(desktop.host.delayMs * 2);
+      desktop.host.held = null;
+      desktop.host.changedChats.set("agent-1", { text: "The message is gone.", revision: 8 });
+      await deleteMessage(desktop.manager);
+      // The first read is still out.
+      const fresh = desktop.readLive("agent-1");
+      await delay(1);
+      release.resolve();
+      assert.equal((await old).messages.at(-1)?.text, SECRET_TEXT);
+      assert.equal((await fresh).messages.at(-1)?.text, "The message is gone.", "The read joined the old one.");
+      assert.equal((await desktop.readSaved("agent-1"))?.messages.at(-1)?.text, "The message is gone.");
+      await desktop.stop();
+      return { chatReads: desktop.host.paths.filter(isChatRead).length };
+    }),
+  );
+
+  await check("cache: a read that starts while the sessions close saves nothing", () =>
+    withProfile(async (root) => {
+      const desktop = await openDesktop(root, testCipher());
+      let late: Promise<unknown> = Promise.resolve();
+      // The sign-out disconnects the host after the first clear. The host answers one more read there.
+      desktop.host.onDisconnect = async () => {
+        late = desktop.readLive("agent-1");
+        await late;
+      };
+      await ran(desktop.manager.disconnectRemoteSessions());
+      await late;
+      assert.equal(await desktop.readSaved("agent-1"), null, "The late read is saved for the next account.");
+      await desktop.stop();
+      assert.deepEqual(await savedFiles(root), []);
+      return { files: 0 };
+    }),
+  );
+
+  await check("cache: a chat that the host does not have any more loses its copy", () =>
+    withProfile(async (root) => {
+      const desktop = await openDesktop(root, testCipher());
+      const outcomes: Record<string, string> = {};
+      const refusals = {
+        "403": { status: 403, message: "Not for this person." },
+        "404": { status: 404, message: "Not found." },
+        "thread not found": { status: 500, message: sourceText("error.backend.threadNotFound") },
+        "500": { status: 500, message: "The host failed." },
+        "503": { status: 503, message: "The host is away." },
+      };
+      for (const [name, refusal] of Object.entries(refusals)) {
+        await desktop.readLive("agent-1");
+        await desktop.readThread("task-1");
+        await untilFiles(root, 2);
+        desktop.host.refusal = refusal;
+        const thread = await desktop.readThread("task-1").catch(() => "failed");
+        const chat = await desktop.readLive("agent-1").catch(() => "failed");
+        assert.deepEqual([thread, chat], ["failed", "failed"]);
+        desktop.host.refusal = null;
+        const kept = [await desktop.readSaved("agent-1"), await desktop.readSaved("agent-1", "task-1")].map(Boolean);
+        const gone = refusal.status < 500 || name === "thread not found";
+        assert.deepEqual(kept, [!gone, !gone], `${name}: the copies are ${gone ? "still there" : "gone"}.`);
+        await untilFiles(root, gone ? 0 : 2);
+        outcomes[name] = gone ? "deleted" : "kept";
+      }
+      await desktop.stop();
+      return outcomes;
+    }),
+  );
+
+  await check("cache: an event of a side thread changes its copy, and a thread that is gone loses it", () =>
+    withProfile(async (root) => {
+      const cipher = testCipher();
+      const desktop = await openDesktop(root, cipher);
+      for (const id of ["task-1", "task-2"]) await desktop.readThread(id);
+      const changed = (taskId: string) => {
+        const { references: _, pageInfo: __, ...snapshot } = hostPage("agent-1", "A shorter thread.", 8);
+        desktop.host.emit("event", SERVER, { type: "agent-task-conversation", taskId, snapshot });
+      };
+      const listed = (ids: string[]) =>
+        desktop.host.emit("event", SERVER, {
+          type: "agent-tasks-changed",
+          snapshot: { agentId: "agent-1", tasks: ids.map(sideThread), limit: 3 },
+        });
+      changed("task-1");
+      changed("task-never-opened");
+      await until(
+        async () => (await desktop.readSaved("agent-1", "task-1"))?.messages.at(-1)?.text === "A shorter thread.",
+        "The copy keeps the deleted message.",
+      );
+      assert.equal(await desktop.readSaved("agent-1", "task-never-opened"), null, "An event made a new copy.");
+
+      // A list that is full does not name each thread, so a thread that it misses can be there.
+      listed(Array.from({ length: INPUT_LIMITS.agentTasks }, (_, index) => `other-${index}`));
+      await delay(100);
+      assert.ok(await desktop.readSaved("agent-1", "task-2"), "A full list deleted a copy.");
+      listed(["task-1"]);
+      await until(
+        async () => (await desktop.readSaved("agent-1", "task-2")) === null,
+        "The copy of a thread that is gone is still there.",
+      );
+      await untilFiles(root, 1);
+      await desktop.stop();
+      const next = await openDesktop(root, cipher);
+      const saved = await next.readSaved("agent-1", "task-1");
+      assert.equal(saved?.messages.at(-1)?.text, "A shorter thread.", "The disk keeps the deleted message.");
+      await next.stop();
+      return { files: 1 };
+    }),
+  );
+
+  await check("cache: an agent that is gone loses its copy, also while its file is read", () =>
+    withProfile(async (root) => {
+      const cipher = testCipher();
+      const first = await openDesktop(root, cipher);
+      for (const id of ["agent-1", "agent-2"]) await first.readLive(id);
+      await first.stop();
+      const second = await openDesktop(root, cipher);
+      const early = second.readSaved("agent-1");
+      const agents = [agentSummary("agent-2")];
+      second.host.emit("event", SERVER, { type: "agents-changed", agents });
+      await early;
+      assert.equal(await second.readSaved("agent-1"), null, "The read put the copy back.");
+      await untilFiles(root, 1);
+      assert.equal(await second.readSaved("agent-1"), null);
+      assert.ok(await second.readSaved("agent-2"));
+      await second.stop();
+      return { files: 1 };
+    }),
+  );
+
+  await check("cache: a chat that changes with no window on it is read again", () =>
+    withProfile(async (root) => {
+      const desktop = await openDesktop(root, testCipher());
+      for (const id of ["agent-1", "agent-2", "agent-3"]) await desktop.readLive(id);
+      desktop.host.emit("connected", SERVER);
+      await until(async () => probes(desktop.host).length === 3, "The first comparison did not end.");
+      desktop.host.paths.length = 0;
+      desktop.host.mostOut = 0;
+      // A busy agent: many changes, one after the other.
+      for (let revision = 8; revision < 28; revision += 1) {
+        for (const id of ["agent-1", "agent-2", "agent-never-opened"]) {
+          desktop.host.changedChats.set(id, { text: `Text ${revision}`, revision });
+          desktop.host.emit("event", SERVER, { type: "conversation-invalidated", agentId: id, revision });
+        }
+        await delay(2);
+      }
+      const stale = await timed(() => desktop.readSaved("agent-1"));
+      assert.equal(stale.value?.messages.at(-1)?.text, SECRET_TEXT, "An old copy must show at once.");
+      assert.ok(stale.ms < SAVED_READ_LIMIT_MS);
+      for (const id of ["agent-1", "agent-2"])
+        await until(
+          async () => (await desktop.readSaved(id))?.messages.at(-1)?.text === "Text 27",
+          "The copy keeps the old messages.",
+        );
+      await delay(FRESHNESS.maxSettleMs);
+      const reads = desktop.host.paths.filter(isChatRead);
+      assert.ok(reads.length <= 4, `20 changes of 2 chats made ${reads.length} reads.`);
+      assert.ok(!reads.some((path) => path.includes("agent-never-opened")), "A chat with no copy was read.");
+      assert.equal(desktop.host.mostOut, 1, `The reads were not one at a time: ${desktop.host.paths.join(" ")}`);
+      await desktop.stop();
+      return { changes: 40, reads: reads.length, mostOut: desktop.host.mostOut };
+    }),
+  );
+
+  await check("cache: a chat that changed while the app was away is read after the connection", () =>
+    withProfile(async (root) => {
+      const cipher = testCipher();
+      const first = await openDesktop(root, cipher);
+      for (let index = 0; index < 8; index += 1) await first.readLive(`agent-${index}`);
+      await first.stop();
+
+      const second = await openDesktop(root, cipher);
+      second.host.agents = Array.from({ length: 8 }, (_, index) => `agent-${index}`);
+      second.host.changedChats.set("agent-3", { text: "Changed on the phone.", revision: 9 });
+      await delay(FRESHNESS.connectMs * 3);
+      assert.equal(second.host.paths.filter(isChatRead).length, 0, "A read went out with no connection.");
+      second.host.emit("connected", SERVER);
+      // A link that drops: the copies that are left wait for the next connection.
+      await until(async () => probes(second.host).length === 2, "The comparison did not start.");
+      second.host.emit("disconnected", SERVER, true);
+      await delay(second.host.delayMs + FRESHNESS.pauseMs * 10);
+      assert.ok(probes(second.host).length <= 3, "The comparison went on with no connection.");
+      second.host.emit("connected", SERVER);
+      await until(
+        async () => (await second.readSaved("agent-3"))?.messages.at(-1)?.text === "Changed on the phone.",
+        "The copy keeps the deleted message.",
+      );
+      await until(async () => new Set(probes(second.host)).size === 8, "The comparison did not reach each copy.");
+      await delay(FRESHNESS.pauseMs * 10);
+      const full = second.host.paths.filter((path) => isChatRead(path) && !probes(second.host).includes(path));
+      assert.deepEqual(
+        full.map((path) => path.split("?")[0]),
+        [TEAM_API_ROUTES.agent.conversationPage("agent-3")],
+        "A chat with no change was read.",
+      );
+      await second.stop();
+      return { copies: 8, smallReads: probes(second.host).length, fullReads: full.length };
     }),
   );
 
@@ -660,6 +981,8 @@ async function gateChecks(): Promise<void> {
       [TEAM_API_ROUTES.agent.conversationRead("agent-1"), { throughMessageId: "m1" }],
       [TEAM_API_ROUTES.agent.one("agent-1"), undefined, "DELETE"],
       [TEAM_API_ROUTES.agents.all, undefined],
+      // The queue row of the open chat.
+      [TEAM_API_ROUTES.agent.queue("agent-1"), undefined],
       ["/v1/route-that-no-list-names", {}],
     ];
     const askedAt = client.now();
