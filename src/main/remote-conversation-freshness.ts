@@ -41,7 +41,7 @@ export interface RemoteConversationFreshnessLimits {
   repeatMs: number;
 }
 
-export const REMOTE_CONVERSATION_FRESHNESS_LIMITS: RemoteConversationFreshnessLimits = {
+const REMOTE_CONVERSATION_FRESHNESS_LIMITS: RemoteConversationFreshnessLimits = {
   settleMs: 5_000,
   maxSettleMs: 60_000,
   connectMs: 10_000,
