@@ -105,11 +105,11 @@ import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid } from "@/shared/lib/platform";
-import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
@@ -531,7 +531,6 @@ interface MessageRowShared {
   };
 }
 
-/** Where a new chat started, as the desktop divider shows it. The agent does not see the messages above. */
 /** What the host of a shared room wrote, such as who joined: a quiet line, as a day label is. */
 function RoomNoteRow({ body }: { body: string }) {
   return (
@@ -541,6 +540,7 @@ function RoomNoteRow({ body }: { body: string }) {
   );
 }
 
+/** Where a new chat started, as the desktop divider shows it. The agent does not see the messages above. */
 function ContextResetMarkerRow({ muted }: { muted: ViewStyle["backgroundColor"] }) {
   const { t } = useText();
   return (
