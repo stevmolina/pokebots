@@ -389,6 +389,7 @@
     "./shared-rooms-stored": "./src/shared-rooms-stored.ts",
     "./shared-rooms-decoding": "./src/shared-rooms-decoding.ts",
     "./team-protocol/pokebots-integrations-v1": "./src/team-protocol/pokebots-integrations-v1.ts",
+    "./team-protocol/room-threads-v1": "./src/team-protocol/room-threads-v1.ts",
     "./team-protocol/rooms-v1": "./src/team-protocol/rooms-v1.ts",
     "./team-protocol/channel-bridge-v1": "./src/team-protocol/channel-bridge-v1.ts",
     "./team-protocol/shared-rooms-v1": "./src/team-protocol/shared-rooms-v1.ts",

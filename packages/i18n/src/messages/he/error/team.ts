@@ -218,6 +218,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
   "error.team.sessionRunnerCallNotFound": "בקשת השיחה הזו כבר לא פתוחה.",
   "error.team.sharedRoomRemoved": "אינך בחדר הזה יותר.",
+  "error.team.sharedRoomThreadUnavailable": "ההודעה הזו לא נמצאת בחדר, לכן אי אפשר להשיב עליה בשרשור.",
   "error.team.sharedRoomLeaveBeforeDelete": "צא מהחדר המשותף הזה לפני שתמחק את הצ'אט.",
   "error.team.sharedRoomGuestToolsOff":
     "אנשים אחרים כבר לא יכולים להשתמש בבוטים שלך עם כלים בחדר הזה. אפשר זאת לפני שתמשיך את המשימה.",

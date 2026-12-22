@@ -211,6 +211,11 @@ export interface ChannelMessage {
   message: ConversationMessage;
   /** On a message that came through a linked room: its id in the room. The Team API drops it. */
   roomMessageId?: number;
+  /**
+   * In a shared room, the message whose thread this one is in. Threads are flat: a reply to a reply has
+   * the same root. Absent on a message of the main chat, and from a host without `room-threads-v1`.
+   */
+  threadRootId?: string;
 }
 
 /** Deletes one message of a channel from its history and view. Agents can still remember it. */
@@ -294,6 +299,8 @@ export type ChannelCommand =
       recipientAgentId: string | null;
       replyToMessageId: string | null;
       attachmentDraftIds: string[];
+      /** Puts the message in the thread of this message. Only for a shared room of a host with `room-threads-v1`. */
+      threadRootId?: string;
     }
   | {
       /**
@@ -517,6 +524,7 @@ export function isChannelMessage(value: unknown): value is ChannelMessage {
     isBoundedString(value.author.name, INPUT_LIMITS.accountName) &&
     (value.taskId === null || isIdentifier(value.taskId)) &&
     typeof value.superseded === "boolean" &&
+    (value.threadRootId === undefined || isIdentifier(value.threadRootId)) &&
     isConversationMessage(value.message)
   );
 }
@@ -649,6 +657,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
     (value.recipientAgentId === null || isIdentifier(value.recipientAgentId)) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     identifiers(value.attachmentDraftIds) &&
+    (value.threadRootId === undefined || isIdentifier(value.threadRootId)) &&
     (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0)
   ) {
     return {
@@ -658,6 +667,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
       recipientAgentId: value.recipientAgentId,
       replyToMessageId: value.replyToMessageId,
       attachmentDraftIds: value.attachmentDraftIds,
+      ...(value.threadRootId === undefined ? {} : { threadRootId: value.threadRootId }),
     };
   }
   if (

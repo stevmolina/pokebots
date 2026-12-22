@@ -228,6 +228,7 @@ export const messages = defineMessages("error.team", {
   "error.team.bridgeNotLinked": "This channel is not linked to a room.",
   "error.team.sessionRunnerCallNotFound": "That session request is not open.",
   "error.team.sharedRoomRemoved": "You are not in this room anymore.",
+  "error.team.sharedRoomThreadUnavailable": "This message is not in the room, so you cannot reply in a thread.",
   "error.team.sharedRoomLeaveBeforeDelete": "Leave this shared room before you delete the chat.",
   "error.team.sharedRoomGuestToolsOff":
     "Other people can no longer use your bots with tools in this room. Allow it before you continue this task.",

@@ -71,6 +71,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
               channelBrowser: true,
               channelBridge: true,
               sharedRooms: true,
+              roomThreads: true,
             }),
           )
         : codec.encodeRequest(method, path, options.body, {
@@ -176,6 +177,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
               channelBrowser: true,
               channelBridge: true,
               sharedRooms: true,
+              roomThreads: true,
               channelSeenSubtasks: true,
               channelTaskWaits: true,
               mcpManyServers: true,

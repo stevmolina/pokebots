@@ -218,6 +218,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
   "error.team.sessionRunnerCallNotFound": "طلب الجلسة هذا لم يعد مفتوحًا.",
   "error.team.sharedRoomRemoved": "لم تعد في هذه الغرفة.",
+  "error.team.sharedRoomThreadUnavailable": "هذه الرسالة ليست في الغرفة، لذا لا يمكنك الرد في سلسلة.",
   "error.team.sharedRoomLeaveBeforeDelete": "غادر هذه الغرفة المشتركة قبل حذف المحادثة.",
   "error.team.sharedRoomGuestToolsOff":
     "لم يعد بإمكان الآخرين استخدام بوتاتك مع أدواتها في هذه الغرفة. اسمح بذلك قبل متابعة هذه المهمة.",

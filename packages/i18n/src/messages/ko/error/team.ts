@@ -217,6 +217,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
   "error.team.sessionRunnerCallNotFound": "그 세션 요청은 이미 열려 있지 않아요.",
   "error.team.sharedRoomRemoved": "이 방에 더 이상 참여하고 있지 않습니다.",
+  "error.team.sharedRoomThreadUnavailable": "이 메시지는 방에 없으므로 스레드로 답장할 수 없습니다.",
   "error.team.sharedRoomLeaveBeforeDelete": "채팅을 삭제하기 전에 이 공유 방에서 나가세요.",
   "error.team.sharedRoomGuestToolsOff":
     "이 방에서 다른 사람은 더 이상 내 봇의 도구를 사용할 수 없습니다. 이 작업을 계속하려면 먼저 허용하세요.",

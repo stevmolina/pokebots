@@ -228,6 +228,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "Este canal no está vinculado a una sala.",
   "error.team.sessionRunnerCallNotFound": "Esa solicitud de sesión ya no está abierta.",
   "error.team.sharedRoomRemoved": "Ya no estás en esta sala.",
+  "error.team.sharedRoomThreadUnavailable": "Este mensaje no está en la sala, así que no puedes responder en un hilo.",
   "error.team.sharedRoomLeaveBeforeDelete": "Sal de esta sala compartida antes de eliminar el chat.",
   "error.team.sharedRoomGuestToolsOff":
     "Otras personas ya no pueden usar las herramientas de tus bots en esta sala. Permítelo antes de continuar esta tarea.",

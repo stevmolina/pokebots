@@ -154,7 +154,13 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     find: (channelId: string, start: string) =>
       host.messages(channelId).find((entry) => entry.message.text.startsWith(start)),
     tasks: (channelId: string) => channels.store.tasks(channelId),
-    send: (channelId: string, text: string, attachmentDraftIds: string[] = [], replyToMessageId?: string) =>
+    send: (
+      channelId: string,
+      text: string,
+      attachmentDraftIds: string[] = [],
+      replyToMessageId?: string,
+      threadRootId?: string,
+    ) =>
       runCauseEffect(
         channels.command(
           {
@@ -165,6 +171,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
             recipientAgentId: null,
             replyToMessageId: replyToMessageId ?? null,
             attachmentDraftIds,
+            ...(threadRootId ? { threadRootId } : {}),
           },
           owner,
         ),
@@ -234,6 +241,193 @@ async function until<T>(label: string, read: () => T | Promise<T>, waitMs = WAIT
 const quiet = () => new Promise((done) => setTimeout(done, 500));
 
 const root = await mkdtemp(join(tmpdir(), "pokebots-shared-rooms-"));
+
+/** Threads between two servers: each reply, answer and handoff stays in the thread of its message. */
+async function threads(room: { ana: Host; a: string; ben: Host; b: string; roomId: string; service: RoomsUnderTest }) {
+  const { ana, a, ben, b, roomId, service } = room;
+  const sides = [
+    [ana, a],
+    [ben, b],
+  ] as const;
+  for (const [host, channelId] of sides) {
+    await host.run({
+      kind: "settings",
+      channelId,
+      settings: { together: true, togetherLimit: 5, guests: "answer" },
+    });
+    host.asked.length = 0;
+    host.judge.prompts.length = 0;
+    host.judge.answer = '{"replies":[]}';
+  }
+  const inThread = (host: Host, channelId: string, rootId: string) =>
+    host.messages(channelId).filter((entry) => entry.threadRootId === rootId);
+  const mainChat = (host: Host, channelId: string) =>
+    host.messages(channelId).filter((entry) => entry.threadRootId === undefined);
+
+  await ana.send(a, "Topic: the poster colour is SECRET-BLUE");
+  const rootA = await until("Ana's root", () => ana.find(a, "Topic: the poster"));
+  const rootB = await until("Ben reads the root", () => ben.find(b, "Topic: the poster"));
+  await ana.send(a, "MAIN-CHAT-ONLY words about lunch");
+  await until("Ben reads the main chat", () => ben.find(b, "MAIN-CHAT-ONLY"));
+  await quiet();
+  const mains = sides.map(([host, channelId]) => mainChat(host, channelId).length);
+
+  // Ana's root was sent from here, so it has no room id of its own: the reply finds it by its receipt.
+  await ben.send(b, "Reply from Ben in the thread", [], undefined, rootB.id);
+  const benReply = await until("Ana gets Ben's reply", () => ana.find(a, "Reply from Ben in the thread"));
+  await ana.send(a, "Reply from Ana in the thread", [], undefined, benReply.id);
+  const anaReply = await until("Ben gets Ana's reply", () => ben.find(b, "Reply from Ana in the thread"));
+  check(
+    "A thread reply goes both ways and has the same root on each server",
+    benReply.threadRootId === rootA.id &&
+      anaReply.threadRootId === rootB.id &&
+      ana.find(a, "Reply from Ana in the thread")?.threadRootId === rootA.id,
+    { benReply: benReply.threadRootId, anaReply: anaReply.threadRootId },
+  );
+  await ben.send(b, "A quote from an older app", [], anaReply.id);
+  const quotedReply = await until("Ana gets the quote", () => ana.find(a, "A quote from an older app"));
+  check("A reply that quotes a thread message goes in its thread", quotedReply.threadRootId === rootA.id);
+  await quiet();
+  check(
+    "The small model reads a thread message with its thread only",
+    [ana, ben].every(
+      (host) =>
+        host.judge.prompts.length > 0 &&
+        host.judge.prompts.some((prompt) => prompt.includes("Reply from")) &&
+        host.judge.prompts
+          .filter((prompt) => prompt.includes("Reply from"))
+          .every((prompt) => prompt.includes("SECRET-BLUE") && !prompt.includes("MAIN-CHAT-ONLY")),
+    ),
+    [ana.judge.prompts, ben.judge.prompts],
+  );
+
+  ben.replies.set("ben-analyst", "The thread answer.");
+  await ana.send(a, "@Analyst which colour is it?", [], undefined, rootA.id);
+  const guestA = await until("Ana reads the thread answer", () => ana.find(a, "The thread answer."));
+  const guestB = ben.find(b, "The thread answer.");
+  const guestPrompt = ben.asked.at(-1)?.prompt ?? "";
+  check(
+    "A guest answer lands in the thread on both servers, with no tools and no task",
+    guestA.threadRootId === rootA.id &&
+      guestB?.threadRootId === rootB.id &&
+      ben.asked.length === 1 &&
+      guestPrompt.includes("You have no tools, files, memory or accounts here.") &&
+      !guestPrompt.includes("PRIVATE-"),
+    guestPrompt,
+  );
+  check(
+    "A guest answer reads the thread with its first message, and not the main chat",
+    guestPrompt.includes("SECRET-BLUE") && !guestPrompt.includes("MAIN-CHAT-ONLY"),
+    guestPrompt,
+  );
+
+  // My own agent: its task, its packet and its answer.
+  const tasksBefore = ana.tasks(a).length;
+  await ana.send(a, "@Designer make it lighter", [], undefined, rootA.id);
+  const task = await until("Ana's Designer gets the task", () => ana.tasks(a)[tasksBefore]);
+  const designer = agentSummary(ana.directory, "ana-designer", "Designer");
+  const history = new ChannelHistory(ana.channels.store, () => Effect.succeed("Summary."), ana.channels.memories);
+  const packet = await Effect.runPromise(history.prepare(task, designer, undefined, null, []));
+  const delivered = {
+    throughSequence: 7,
+    channelFacts: packet.channelFacts,
+    channelMemories: packet.channelMemories,
+  };
+  const next = await Effect.runPromise(history.prepare(task, designer, undefined, delivered, []));
+  check(
+    "The packet of a thread task has the whole thread, not the main chat, and leaves its cursor",
+    [packet.text, next.delta ?? ""].every(
+      (text) =>
+        text.includes("in a thread of the shared room") &&
+        text.includes("SECRET-BLUE") &&
+        text.includes("Reply from Ben in the thread") &&
+        !text.includes("MAIN-CHAT-ONLY"),
+    ) &&
+      packet.throughSequence === 0 &&
+      next.throughSequence === 7,
+    packet.text,
+  );
+  ben.asked.length = 0;
+  ben.replies.set("ben-analyst", "Checked in the thread.");
+  await ana.finish(a, "ana-designer", "@Analyst (Ben) please check this");
+  const checked = await until("Ana reads the handoff answer", () => ana.find(a, "Checked in the thread."));
+  check(
+    "An answer of my agent and its handoff stay in the thread on both servers",
+    ana.find(a, "@Analyst (Ben) please check")?.threadRootId === rootA.id &&
+      ben.find(b, "@Analyst (Ben) please check")?.threadRootId === rootB.id &&
+      checked.threadRootId === rootA.id &&
+      ben.find(b, "Checked in the thread.")?.threadRootId === rootB.id,
+  );
+  await ana.send(a, "@Writer note the lunch");
+  const mainTask = await until("Ana's Writer gets a main chat task", () =>
+    ana.tasks(a).find((item) => item.instruction === "@Writer note the lunch"),
+  );
+  const writer = agentSummary(ana.directory, "ana-writer", "Writer");
+  const mainPacket = await Effect.runPromise(history.prepare(mainTask, writer, undefined, null, []));
+  check(
+    "The packet of a main chat task has no thread reply",
+    mainPacket.text.includes("MAIN-CHAT-ONLY") && !mainPacket.text.includes("Reply from Ben in the thread"),
+  );
+  await ana.finish(a, "ana-writer", "Lunch is noted.");
+  await until("Ben reads the lunch", () => ben.find(b, "Lunch is noted."));
+  await quiet();
+  check(
+    "The main chat has no message of the thread",
+    sides.every(([host, channelId], index) => mainChat(host, channelId).length === (mains[index] ?? 0) + 2),
+    sides.map(([host, channelId]) => mainChat(host, channelId).map((entry) => entry.message.text)),
+  );
+
+  // Two agents that hand work to each other in the thread stop at the limit, and the note is there too.
+  ben.replies.set("ben-analyst", "@Writer (Ana) over to you");
+  ana.replies.set("ana-writer", "@Analyst (Ben) back to you");
+  const start = inThread(ana, a, rootA.id).length;
+  await ana.send(a, "@Writer start in the thread", [], undefined, rootA.id);
+  await ana.finish(a, "ana-writer", "@Analyst (Ben) please review");
+  await until("the thread stops", () =>
+    sides.some(([host, channelId]) =>
+      host
+        .messages(channelId)
+        .some((entry) => entry.message.text === sourceText("status.host.sharedRoomStopped") && entry.threadRootId),
+    ),
+  );
+  await quiet();
+  const made = inThread(ana, a, rootA.id)
+    .slice(start)
+    .filter((entry) => entry.author.kind === "agent").length;
+  check("Agents in a thread stop at the limit of the room", made === 5, made);
+  check(
+    "A stop in a thread does not stop the main chat",
+    sides.every(([host, channelId]) => !sharedRoomStopped(host.channels.store.conversation(channelId, null))),
+  );
+
+  // The root still waits to be sent: the reply waits for it, and never goes to the main chat.
+  service.offline.add("token-ana");
+  await ana.send(a, "Root written offline");
+  const late = await until("the offline root", () => ana.find(a, "Root written offline"));
+  await ana.send(a, "Reply written offline", [], undefined, late.id);
+  await quiet();
+  service.offline.delete("token-ana");
+  const lateReply = await until("Ben gets the offline reply", () => ben.find(b, "Reply written offline"));
+  check(
+    "A reply to a message that was not sent yet arrives in its thread",
+    lateReply.threadRootId !== undefined && lateReply.threadRootId === ben.find(b, "Root written offline")?.id,
+  );
+
+  // A thread whose first message this chat does not have: here, a line of the room about a person.
+  const line = (await service.messages(roomId)).find((message) => message.kind === "system");
+  assert.ok(line, "The room has a line about a person.");
+  const orphan = await service.api("ben", `/rooms/${roomId}/messages`, { body: "Under a line", thread: line.id });
+  assert.equal(orphan.status, 200);
+  const shown = await until("Ana gets the reply with no root", () => ana.find(a, "Under a line"));
+  check("A reply whose first message is not in the chat shows as a normal message", shown.threadRootId === undefined);
+  await assert.rejects(ana.send(a, "Under nothing", [], undefined, "no-such-message"), {
+    message: sourceText("error.team.sharedRoomThreadUnavailable"),
+  });
+  check("A reply in the thread of an unknown message is refused", ana.find(a, "Under nothing") === undefined);
+
+  for (const [host, channelId] of sides)
+    await host.run({ kind: "settings", channelId, settings: { together: false, togetherLimit: 5 } });
+}
 
 async function fullService(service: RoomsUnderTest) {
   const posts = async (roomId: string, start: string) =>
@@ -641,6 +835,8 @@ async function fullService(service: RoomsUnderTest) {
     await ben.finish(b, "ben-analyst", "The numbers are done.");
     await until("Ana reads the result", () => ana.find(a, "The numbers are done."));
     await ben.run({ kind: "settings", channelId: b, settings: { guests: "answer" } });
+
+    await threads({ ana, a, ben, b, roomId, service });
 
     const bytes = new TextEncoder().encode("The launch plan.");
     const [draft] = await runCauseEffect(

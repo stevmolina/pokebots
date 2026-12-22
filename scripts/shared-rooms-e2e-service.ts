@@ -17,6 +17,8 @@ const PEOPLE = {
 export type Person = "ana" | "ben" | "cara" | "dan";
 
 export interface RoomsMessage {
+  id: number;
+  kind: string;
   author: string;
   body: string;
   files: { id: string }[];
@@ -166,6 +168,8 @@ export async function startRooms(options: { features: boolean; database: string 
       return json.messages.map((message: unknown) => {
         const item = isDynamicRecord(message) ? message : {};
         return {
+          id: Number(item.id ?? 0),
+          kind: String(item.kind ?? ""),
           author: String(item.author ?? ""),
           body: String(item.body ?? ""),
           files: Array.isArray(item.files)

@@ -25,6 +25,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { ChannelService } from "../backend/channel-service";
+import { roomReceipt } from "../backend/shared-room-threads";
 import type { RoomsCallInput, RoomsCallReply } from "./rooms-service";
 
 /**
@@ -550,7 +551,7 @@ export class ChannelBridgeService {
       const task = entry.taskId ? (tasks.get(entry.taskId) ?? null) : null;
       const decision = outboundMessage(entry, task, streaming, shared !== null);
       if (decision === "skip" || decision === "wait") continue;
-      const receipt = `channel-bridge:${channelId}:${entry.id}`;
+      const receipt = roomReceipt(channelId, entry.id);
       // An agent post waits while the room is paused. A shared room drops it: after the pause it
       // would read as a new answer.
       const held = () =>
@@ -588,6 +589,8 @@ export class ChannelBridgeService {
           if (shared) held();
           continue;
         }
+        // The room does not have the thread of this reply anymore. It must not hold the later messages.
+        if (status === 404 && entry.threadRootId) continue;
         return yield* sent;
       }
       store.database.dispatch(
