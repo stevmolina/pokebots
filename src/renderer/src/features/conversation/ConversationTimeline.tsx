@@ -986,6 +986,13 @@ export function ConversationTimeline() {
                   const current = index();
                   return current === undefined ? undefined : timelineMessages()[current - 1];
                 };
+                /* A change to a routine draws no date above it, so the date falls to the next message. */
+                const previousDatedMessage = () => {
+                  const rows = timelineMessages();
+                  let previous = (index() ?? 0) - 1;
+                  while (rows[previous]?.actionMarker?.kind === "routine-lifecycle") previous -= 1;
+                  return rows[previous];
+                };
                 const initialMessage = untrack(message);
                 if (!initialMessage) return null;
                 const arrives = untrack(() => initialMessage.animate === true && markMessageSeen(initialMessage.id));
@@ -1007,7 +1014,7 @@ export function ConversationTimeline() {
                   const current = message();
                   if (!current) return null;
                   if (printsOwnDate(current)) return null;
-                  const previous = previousMessage();
+                  const previous = previousDatedMessage();
                   if (current.createdAt)
                     return dayMarkerLabel(previous?.createdAt, current.createdAt, {
                       t,

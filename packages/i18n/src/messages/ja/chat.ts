@@ -228,6 +228,7 @@ export const messages = {
   "chat.marker.runGroup.accessible": { other: "{name}、完了した実行 {count} 回、{time}" },
   "chat.daySummary.routines": { other: "完了したルーティン {count} 件" },
   "chat.daySummary.messages": { other: "エージェントとのメッセージ {count} 件" },
+  "chat.daySummary.changes": { other: "ルーティンの変更 {count} 件" },
   "chat.daySummary.show": "完了した作業を表示",
   "chat.daySummary.hide": "完了した作業を非表示",
   "chat.daySummary.accessible": "{label}",

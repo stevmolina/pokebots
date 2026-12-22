@@ -2,13 +2,17 @@ import type {
   AgentMessage,
   AgentMessageMarkerModel,
   ChatActionMarkerModel,
+  RoutineLifecycleMarkerModel,
   RoutineRunMarkerModel,
 } from "@pokebots/ui/data";
 import { type RoutineRunOpenState, routineRunToggleKey } from "./routine-run-timeline";
 
 type RoutineRunIssue = "failed" | "interrupted" | "cancelled";
 type AgentMessageIssue = "failed" | "interrupted" | "cancelled" | "unavailable";
-type DaySummaryEntry = { id: string; marker: RoutineRunMarkerModel | AgentMessageMarkerModel };
+type DaySummaryEntry = {
+  id: string;
+  marker: RoutineRunMarkerModel | AgentMessageMarkerModel | RoutineLifecycleMarkerModel;
+};
 type DaySummaryMarker = Extract<ChatActionMarkerModel, { kind: "day-summary" }>;
 
 const RUN_ISSUES: readonly RoutineRunIssue[] = ["failed", "interrupted", "cancelled"];
@@ -221,20 +225,22 @@ export function groupChatTimelineMarkers(
 
 type TimelineEntry = DaySummaryEntry & { index: number };
 
-/** The routine runs and agent messages that one row stands for, or null for any other row. */
+/** The routine runs, routine changes and agent messages that one row stands for, or null for any other row. */
 function quietEntries(row: AgentMessage): DaySummaryEntry[] | null {
   const marker = row.actionMarker;
   if (marker?.kind === "day-summary") return marker.entries;
   if (marker?.kind === "routine-run-group") return marker.runs;
   if (marker?.kind === "routine-run" && (marker.status === "succeeded" || isRunIssue(marker.status)))
     return [{ id: row.id, marker }];
+  if (marker?.kind === "routine-lifecycle") return [{ id: row.id, marker }];
   return null;
 }
 
 /**
  * Joins finished routine work with nothing between it into one row, across days, so a chat that only
  * runs routines does not draw a date and a line for each day. A failed run joins with its messages,
- * and the row counts it. Any other row ends the group: a conversation, work that is still running,
+ * and the row counts it. A change to a routine joins the runs beside it. Changes with no run between
+ * them stay rows of their own, because they answer a request in the chat. Any other row ends the group: a conversation, work that is still running,
  * and the first unread message, so the unread divider keeps a row. One row on its own stays as it is.
  * Use it on the rows of `groupChatTimelineMarkers`; `sourceRows` are the rows that it grouped.
  */
@@ -251,7 +257,8 @@ export function joinRoutineStreaks(
     if (!streak) return;
     const first = streak.heads[0];
     const entries = streak.entries.toSorted((a, b) => a.index - b.index).map(({ id, marker }) => ({ id, marker }));
-    if (first && streak.heads.length > 1) joined.push(daySummaryMessage(first, entries));
+    const hasWork = entries.some(({ marker }) => marker.kind !== "routine-lifecycle");
+    if (first && hasWork && streak.heads.length > 1) joined.push(daySummaryMessage(first, entries));
     else joined.push(...streak.rows);
     streak = null;
   };
@@ -318,12 +325,13 @@ export function daySummaryEntryId(messageId: string): string {
 }
 
 /**
- * Whether a row prints its own date, so the timeline draws no date above it: a completed run, an
- * entry of an open summary, and a summary of more than one day.
+ * Whether a row prints its own date, so the timeline draws no date above it: a completed run, a
+ * change to a routine, an entry of an open summary, and a summary of more than one day.
  */
 export function printsOwnDate(message: AgentMessage): boolean {
   const marker = message.actionMarker;
   if (marker?.kind === "routine-run" && marker.status === "succeeded") return true;
+  if (marker?.kind === "routine-lifecycle") return true;
   if (message.id.endsWith(DAY_ENTRY_SUFFIX)) return true;
   return marker?.kind === "day-summary" && localDayKey(marker.timestamp) !== marker.day;
 }

@@ -6,7 +6,8 @@
 // out of the summary; 7. an open summary draws each entry under the summary row; 8. the Activity
 // pane reads only the compaction of the open chat; 9. finished runs of many days with nothing between
 // them share one row, a failed run joins with its messages, and a conversation, running work and the
-// unread divider end the row; 10. an open row stays open when a run joins it.
+// unread divider end the row; 10. an open row stays open when a run joins it; 11. a change to a routine
+// joins the runs beside it, and changes with no run stay rows with no date above them.
 // `bun scripts/chat-day-summary-e2e.ts`. Writes .openbot-build/chat-day-summary-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -325,6 +326,36 @@ function runChecks(): void {
     ["routine-run"],
   );
   check("conversation, running work and unread end the row");
+
+  const change = (id: string, when: string): AgentMessage => ({
+    ...text(id, when),
+    author: "agent",
+    body: "",
+    actionMarker: {
+      kind: "routine-lifecycle",
+      action: "updated",
+      sourceAgentId: null,
+      routineId: "routine-a",
+      routineName: "Morning",
+      status: "completed",
+      timestamp: when,
+    },
+  });
+  const edited = join([run("e1", day, "succeeded"), change("e2", nextDay), change("e3", third)]);
+  assert.deepEqual(
+    edited.map((row) => row.id),
+    ["e1"],
+  );
+  const editedMarker = edited[0]?.actionMarker;
+  assert.equal(editedMarker?.kind, "day-summary");
+  if (editedMarker?.kind === "day-summary") assert.equal(editedMarker.entries.length, 3);
+  const changes = join([text("request", day), change("k1", day), change("k2", nextDay), text("answer", nextDay)]);
+  assert.deepEqual(
+    changes.map((row) => row.id),
+    ["request", "k1", "k2", "answer"],
+  );
+  assert.deepEqual(changes.map(printsOwnDate), [false, true, true, false]);
+  check("routine changes join the runs beside them");
 
   const startedAt = Date.parse("2026-04-02T15:00:00.000Z");
   const state: AgentContextState = {

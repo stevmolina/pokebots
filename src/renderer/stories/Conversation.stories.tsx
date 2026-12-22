@@ -2794,6 +2794,21 @@ function dailyRoutineMessages(): RendererAgentMessage[] {
     said("daily-ask", "you", "Look for new prospects every weekday at 9.", at(15, 10)),
     said("daily-ok", "agent", "Done. I will report here each morning.", at(15, 10)),
     ...runs,
+    ...[21, 21, 22].map(
+      (hour, index): RendererAgentMessage => ({
+        ...said(`daily-change-${index}`, "agent", "", at(1, hour)),
+        kind: "action-marker",
+        actionMarker: {
+          kind: "routine-lifecycle",
+          action: "updated",
+          sourceAgentId: null,
+          routineId: index === 1 ? "weekly-prospects" : "daily-prospects",
+          routineName: index === 1 ? "Weekly prospects" : "Daily prospects",
+          status: "completed",
+          timestamp: at(1, hour),
+        },
+      }),
+    ),
     said("daily-next", "you", "Which prospect should I call first?", at(0, 8)),
     said("daily-reply", "agent", "Start with the one that answered on Friday.", at(0, 8)),
   ];

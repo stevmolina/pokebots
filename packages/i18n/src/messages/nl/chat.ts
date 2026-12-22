@@ -241,6 +241,7 @@ export const messages = {
   },
   "chat.daySummary.routines": { one: "{count} voltooide routine", other: "{count} voltooide routines" },
   "chat.daySummary.messages": { one: "{count} bericht met agents", other: "{count} berichten met agents" },
+  "chat.daySummary.changes": { one: "{count} routinewijziging", other: "{count} routinewijzigingen" },
   "chat.daySummary.show": "Voltooid werk tonen",
   "chat.daySummary.hide": "Voltooid werk verbergen",
   "chat.daySummary.accessible": "{label}",

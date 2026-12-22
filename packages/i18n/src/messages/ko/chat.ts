@@ -234,6 +234,7 @@ export const messages = {
   },
   "chat.daySummary.routines": { other: "완료한 루틴 {count}개" },
   "chat.daySummary.messages": { other: "에이전트와 주고받은 메시지 {count}개" },
+  "chat.daySummary.changes": { other: "루틴 변경 {count}회" },
   "chat.daySummary.show": "완료한 작업 보기",
   "chat.daySummary.hide": "완료한 작업 숨기기",
   "chat.daySummary.accessible": "{label}",

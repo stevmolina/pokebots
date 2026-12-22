@@ -333,6 +333,12 @@ export const messages = {
     many: "{count} сообщений с агентами",
     other: "{count} сообщения с агентами",
   },
+  "chat.daySummary.changes": {
+    one: "{count} изменение регулярных задач",
+    few: "{count} изменения регулярных задач",
+    many: "{count} изменений регулярных задач",
+    other: "{count} изменения регулярных задач",
+  },
   "chat.daySummary.show": "Показать завершённую работу",
   "chat.daySummary.hide": "Скрыть завершённую работу",
   "chat.daySummary.accessible": "{label}",

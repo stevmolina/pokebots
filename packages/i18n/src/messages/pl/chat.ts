@@ -338,6 +338,12 @@ export const messages = {
     many: "{count} wiadomości z agentami",
     other: "{count} wiadomości z agentami",
   },
+  "chat.daySummary.changes": {
+    one: "{count} zmiana rutyny",
+    few: "{count} zmiany rutyn",
+    many: "{count} zmian rutyn",
+    other: "{count} zmiany rutyn",
+  },
   "chat.daySummary.show": "Pokaż ukończoną pracę",
   "chat.daySummary.hide": "Ukryj ukończoną pracę",
   "chat.daySummary.accessible": "{label}",

@@ -103,6 +103,17 @@ export interface RoutineRunMarkerModel {
   expanded?: boolean;
 }
 
+/** An agent or the user created, changed or deleted a routine. */
+export interface RoutineLifecycleMarkerModel {
+  kind: "routine-lifecycle";
+  action: RoutineConversationEvent["action"];
+  sourceAgentId: string | null;
+  routineId: string;
+  routineName: string;
+  status: "completed";
+  timestamp: string;
+}
+
 export type ChatActionMarkerModel =
   | (SkillConversationEvent & {
       kind: "skill-lifecycle";
@@ -129,15 +140,7 @@ export type ChatActionMarkerModel =
        */
       issue?: "failed" | "interrupted" | "cancelled" | "unavailable";
     }
-  | {
-      kind: "routine-lifecycle";
-      action: RoutineConversationEvent["action"];
-      sourceAgentId: string | null;
-      routineId: string;
-      routineName: string;
-      status: "completed";
-      timestamp: string;
-    }
+  | RoutineLifecycleMarkerModel
   | RoutineRunMarkerModel
   /**
    * Consecutive completed runs of one routine, oldest first, drawn as one row. Only the timeline
@@ -161,13 +164,16 @@ export type ChatActionMarkerModel =
   /**
    * Completed routine runs and completed messages between agents from one local day, oldest first,
    * drawn as one row. When nothing stands between them, the row also holds the finished work of later
-   * days and the runs that did not complete. Only the timeline joins them. `day` is the local calendar
+   * days, the runs that did not complete and the changes to routines. Only the timeline joins them. `day` is the local calendar
    * day (`YYYY-MM-DD`) of the first entry. `timestamp` is the time of the newest entry. The row keeps the id of the first entry.
    */
   | {
       kind: "day-summary";
       day: string;
-      entries: Array<{ id: string; marker: RoutineRunMarkerModel | AgentMessageMarkerModel }>;
+      entries: Array<{
+        id: string;
+        marker: RoutineRunMarkerModel | AgentMessageMarkerModel | RoutineLifecycleMarkerModel;
+      }>;
       timestamp: string;
       /** Set when the timeline shows each entry as its own row: whether they show. */
       expanded?: boolean;
