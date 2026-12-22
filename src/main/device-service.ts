@@ -75,11 +75,20 @@ export interface DeviceWatch {
 export interface DeviceSource {
   readonly available: boolean;
   list(): Effect.Effect<DeviceSummary[], DeviceError>;
-  watch(deviceId: string, watcher: DeviceWatcher): Effect.Effect<DeviceWatch, DeviceError>;
+  /** `automated`: the input of this watch comes from software, not from a person. */
+  watch(
+    deviceId: string,
+    watcher: DeviceWatcher,
+    options?: { automated?: boolean },
+  ): Effect.Effect<DeviceWatch, DeviceError>;
+  /** True when a person sent input to the device a short time ago. */
+  personDriving?(deviceId: string): boolean;
 }
 
 const HELPER_START_TIMEOUT_MS = 20_000;
 const DEFAULT_IDLE_STOP_MS = 20_000;
+/** How long after its last input a person still drives a device. */
+const PERSON_DRIVING_MS = 30_000;
 const MAX_BUFFERED_STREAM_BYTES = 2 * DEVICE_VIEW_MAX_FRAME_BYTES;
 /** What serve-sim's control socket reads after the tag. */
 type ControlMessage =
@@ -154,6 +163,7 @@ export class DeviceService implements DeviceSource {
   readonly #options: DeviceServiceOptions;
   readonly #helpers = new Map<string, Helper>();
   readonly #starting = new Map<string, Promise<Helper>>();
+  readonly #personInputAt = new Map<string, number>();
   #stopped = false;
 
   constructor(options: DeviceServiceOptions) {
@@ -174,6 +184,7 @@ export class DeviceService implements DeviceSource {
     this: DeviceService,
     deviceId: string,
     watcher: DeviceWatcher,
+    options?: { automated?: boolean },
   ) {
     if (!this.available || this.#stopped)
       return yield* new DeviceError({ message: sourceText("error.backend.deviceUnavailable") });
@@ -190,7 +201,10 @@ export class DeviceService implements DeviceSource {
     if (helper.config) watcher.config(helper.config);
     if (helper.lastFrame) watcher.frame(helper.lastFrame);
     const watch: DeviceWatch = {
-      input: (input) => this.#input(helper, input),
+      input: (input) => {
+        if (!options?.automated && input.type !== "ack") this.#personInputAt.set(deviceId, Date.now());
+        this.#input(helper, input);
+      },
       stop: () =>
         Effect.sync(() => {
           if (!helper.watchers.delete(watcher) || helper.watchers.size > 0 || helper.ended) return;
@@ -203,6 +217,10 @@ export class DeviceService implements DeviceSource {
     };
     return watch;
   }).bind(this);
+
+  personDriving(deviceId: string): boolean {
+    return Date.now() - (this.#personInputAt.get(deviceId) ?? 0) < PERSON_DRIVING_MS;
+  }
 
   /** Stops every helper. The app calls this when it quits. */
   readonly stop = Effect.fn("DeviceService.stop")(function* (this: DeviceService) {

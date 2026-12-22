@@ -1,5 +1,18 @@
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
+  decodeShiplyControlFromMain,
+  decodeShiplyDeviceListFromMain,
+  decodeShiplyFrameFromMain,
+  decodeShiplyReplayFromMain,
+  decodeShiplyRequestFromMain,
+  decodeShiplyRouteFromMain,
+  decodeShiplySessionFromMain,
+  decodeShiplySessionListFromMain,
+  decodeShiplyStartFromMain,
+  decodeShiplyStatusFromMain,
+  decodeShiplyStopFromMain,
+} from "./shiply-decoding";
+import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
   decodeAddedAgent,
@@ -1207,6 +1220,24 @@ const openbotApi: OpenBotDesktopApi = {
     disconnect: decodeAgentComputerStatusFromMain,
     machines: decodeAgentComputerMachineListFromMain,
     liveView: decodeComputerLiveViewFromMain,
+  }),
+  shiply: bridgeGroup(IPC_ENDPOINTS.shiply, {
+    status: decodeShiplyStatusFromMain,
+    linkStart: decodeShiplyStatusFromMain,
+    linkCancel: decodeShiplyStatusFromMain,
+    unlink: decodeShiplyStatusFromMain,
+    setHostOffer: decodeShiplyStatusFromMain,
+    devices: decodeShiplyDeviceListFromMain,
+    route: decodeShiplyRouteFromMain,
+    start: decodeShiplyStartFromMain,
+    approve: decodeShiplyStartFromMain,
+    request: decodeShiplyRequestFromMain,
+    sessions: decodeShiplySessionListFromMain,
+    session: decodeShiplySessionFromMain,
+    frame: decodeShiplyFrameFromMain,
+    control: decodeShiplyControlFromMain,
+    stop: decodeShiplyStopFromMain,
+    replay: decodeShiplyReplayFromMain,
   }),
   bitwardenConnector: bridgeGroup(IPC_ENDPOINTS.bitwardenConnector, {
     status: decodeBitwardenConnectorStatus,

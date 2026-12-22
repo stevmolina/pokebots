@@ -358,6 +358,7 @@ import { InterfaceSizeService } from "./interface-size-service";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
 import { LibraryFoldersService } from "./library-folders-service";
+import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { combineDeviceSources, LimrunDeviceSource, limrunCredentialsPresent } from "./limrun-device-source";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
@@ -655,6 +656,7 @@ const ONEPASSWORD_MACHINES_FILE = "openbot-onepassword-machines-v1.json";
 const BITWARDEN_CONNECTOR_FILE = "openbot-bitwarden-connector-v1.json";
 /** The Agent Computer API key of this server (`agent-computer-v1`), with the same cipher. */
 const AGENT_COMPUTER_FILE = "openbot-agent-computer-v1.json";
+const SHIPLY_LINKS_FILE = "openbot-shiply-v1.json";
 /** The Proton Pass agent access key of this computer or host, with the same cipher. */
 const PROTONPASS_CONNECTOR_FILE = "openbot-protonpass-connector-v1.json";
 /** The Keeper Commander config (device key and clone code) of this computer or host, with the same cipher. */
@@ -735,6 +737,8 @@ const TEARDOWN_ORDER = {
   hostEvents: 85.5,
   // After the connections that hold it.
   signalIngress: 86,
+  /** Before the host and the devices: the host bridge stops its recordings while the simulators run. */
+  shiply: 89,
   host: 90,
   /** After the host and the device view: their sockets close before the helpers stop. */
   devices: 90.5,
@@ -866,6 +870,8 @@ export interface ApplicationServices {
   rooms: RoomsService;
   channelBridge: ChannelBridgeService;
   agentComputer: AgentComputerService;
+  /** The Shiply links of the members of this computer. */
+  shiply: ShiplyHost;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -2595,6 +2601,47 @@ export async function createApplicationServices({
   });
   /** The plan storage of a hosted server, set after its sign-in. The agent instructions name it. */
   let hostedStorageGb: number | null = null;
+  // The Device pane's iOS simulators. Its own state folder keeps serve-sim from joining a helper that
+  // another app started for the same simulator. A Limrun sign-in adds cloud iPhones on any computer.
+  const simulatorDevices = devicesSupportedOn(process.platform, process.arch)
+    ? new DeviceService({
+        stateDirectory: join(app.getPath("userData"), "device-helper"),
+        spawnHelper: spawnDeviceHelper,
+      })
+    : null;
+  const limrunDevices = limrunCredentialsPresent() ? new LimrunDeviceSource() : null;
+  const deviceParts = [simulatorDevices, limrunDevices].filter(
+    (part): part is DeviceService | LimrunDeviceSource => part !== null,
+  );
+  const firstDevice = deviceParts[0];
+  const devices: DeviceSource | null =
+    deviceParts.length > 1
+      ? combineDeviceSources(deviceParts)
+      : deviceParts.length === 1 && firstDevice
+        ? firstDevice
+        : null;
+  if (simulatorDevices || limrunDevices)
+    teardown.push(TEARDOWN_ORDER.devices, "the device view helpers", () =>
+      runCauseEffect(
+        Effect.gen(function* () {
+          if (simulatorDevices) yield* simulatorDevices.stop();
+          if (limrunDevices) yield* limrunDevices.stop();
+        }),
+      ),
+    );
+  // The Shiply link of each member, and the simulators that the owner offers to Shiply.
+  // `host` is built later, after the agent service; the owner is read when it is needed.
+  let shiplyOwnerHost: HostService | null = null;
+  const shiply = await createShiplyHost({
+    path: join(app.getPath("userData"), SHIPLY_LINKS_FILE),
+    cipher: secretCipher,
+    devices: simulatorDevices,
+    owner: () => shiplyOwnerHost?.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER,
+    url: process.env.OPENBOT_SHIPLY_URL,
+    fetch: accountServiceFetch,
+    shrinkFrame: scaleDeviceFrame,
+  });
+  teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -2827,6 +2874,8 @@ export async function createApplicationServices({
     ]),
     vaultItems: vault.items,
     linkWallet: linkAccount,
+    agentDevices: shiply.agentHost,
+    deviceToolsShown: shiply.toolsShown,
     agentComputerKey: () => agentComputer.key(),
     agentComputerConnected: () => agentComputer.key() !== null || nativeIntegrations.available("computer"),
     agentComputerCredential: (memberId) => memberComputerCredential(memberId),
@@ -2884,6 +2933,13 @@ export async function createApplicationServices({
     tables,
   });
   teardown.push(TEARDOWN_ORDER.service, "the agent service", () => runCauseEffect(service.stop()));
+  let shiplyToolsWereShown = shiply.toolsShown();
+  shiply.service.onChanged(() => {
+    if (shiply.toolsShown() === shiplyToolsWereShown) return;
+    shiplyToolsWereShown = !shiplyToolsWereShown;
+    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+  });
+  shiply.onApproved((member, origin, session) => service.deviceSessionApproved(member, origin, session));
   /*
    * The host archives the idle side threads of its agents by itself, also for the members of a joined
    * server. A development build can shorten the idle time and the interval, so a check does not wait for days.
@@ -4150,6 +4206,10 @@ export async function createApplicationServices({
     void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
     roomsListener?.refresh();
   };
+  shiplyOwnerHost = host;
+  shiply.bridge.sync();
+  // The signed-in person is the owner of the offer, so a change of account starts or stops the polls.
+  centralAuth.on("changed", shiply.bridge.sync);
   centralAuth.on("changed", checkNativeIntegrations);
   const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
   nativeIntegrationCheck.unref?.();
@@ -4171,38 +4231,12 @@ export async function createApplicationServices({
   }
   // Small copies of image attachments, for the cards of the Workflows canvas here and on joined clients.
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
-  // The Device pane's iOS simulators. Its own state folder keeps serve-sim from joining a helper that
-  // another app started for the same simulator. A Limrun sign-in adds cloud iPhones on any computer.
-  const simulatorDevices = devicesSupportedOn(process.platform, process.arch)
-    ? new DeviceService({
-        stateDirectory: join(app.getPath("userData"), "device-helper"),
-        spawnHelper: spawnDeviceHelper,
-      })
-    : null;
-  const limrunDevices = limrunCredentialsPresent() ? new LimrunDeviceSource() : null;
-  const deviceParts = [simulatorDevices, limrunDevices].filter(
-    (part): part is DeviceService | LimrunDeviceSource => part !== null,
-  );
-  const firstDevice = deviceParts[0];
-  const devices: DeviceSource | null =
-    deviceParts.length > 1
-      ? combineDeviceSources(deviceParts)
-      : deviceParts.length === 1 && firstDevice
-        ? firstDevice
-        : null;
-  if (simulatorDevices || limrunDevices)
-    teardown.push(TEARDOWN_ORDER.devices, "the device view helpers", () =>
-      runCauseEffect(
-        Effect.gen(function* () {
-          if (simulatorDevices) yield* simulatorDevices.stop();
-          if (limrunDevices) yield* limrunDevices.stop();
-        }),
-      ),
-    );
   const host = new HostService({
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
+    // Present, so the host advertises `shiply-v1`: each member links their own Shiply account.
+    shiply: shiply.service,
     store: teamStore,
     agents: service,
     // Defined below with the startup it waits for; a request runs only after this returns.
@@ -5727,6 +5761,7 @@ export async function createApplicationServices({
     rooms,
     channelBridge,
     agentComputer,
+    shiply,
     passwordManagers,
     vault,
     mailbox,

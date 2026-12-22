@@ -54,6 +54,7 @@ import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
 import { readVideoToolShape } from "./agent/video-reader";
 import { CREATE_WEBHOOK_ROUTINE_TOOL, UPDATE_WEBHOOK_ROUTINE_TOOL } from "./agent/webhook-routine-tool";
 import { AGENT_COMPUTER_TOOL_DEFINITIONS } from "./agent-computer/agent-computer-tools";
+import { DEVICE_TOOL_DEFINITIONS } from "./agent-devices/device-tools";
 import {
   START_AGENT_TASK_TOOL,
   START_TASK_TOOL,
@@ -649,6 +650,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     shape: listWaitsToolSchema.shape,
   },
   ...AGENT_COMPUTER_TOOL_DEFINITIONS,
+  ...DEVICE_TOOL_DEFINITIONS,
   {
     name: RUN_CODING_TASK_TOOL,
     description:

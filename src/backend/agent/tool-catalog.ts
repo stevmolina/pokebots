@@ -3,6 +3,7 @@ import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { z } from "zod";
 import { isAgentComputerTool } from "../agent-computer/agent-computer-tools";
+import { isDeviceTool } from "../agent-devices/device-tools";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
@@ -88,11 +89,23 @@ const OWN_WEB_SEARCH_CATALOG = BUILTIN_TOOL_CATALOG.filter(
 
 type ToolCatalog = typeof BUILTIN_TOOL_CATALOG;
 
-function withoutAgentComputer(catalog: ToolCatalog): ToolCatalog {
-  return catalog.filter((tool) => tool.namespace !== OPENBOT_DYNAMIC_TOOLS.name || !isAgentComputerTool(tool.tool));
+const filtered = new Map<string, ToolCatalog>();
+
+/** `catalog` without the tools that this process does not list now. One array for each choice. */
+function withShown(catalog: ToolCatalog, computer: boolean, devices: boolean): ToolCatalog {
+  if (computer && devices) return catalog;
+  const cacheKey = `${catalog === BUILTIN_TOOL_CATALOG}:${computer}:${devices}`;
+  let shown = filtered.get(cacheKey);
+  if (!shown) {
+    shown = catalog.filter(
+      (tool) =>
+        tool.namespace !== OPENBOT_DYNAMIC_TOOLS.name ||
+        ((computer || !isAgentComputerTool(tool.tool)) && (devices || !isDeviceTool(tool.tool))),
+    );
+    filtered.set(cacheKey, shown);
+  }
+  return shown;
 }
-const NO_COMPUTER_CATALOG = withoutAgentComputer(BUILTIN_TOOL_CATALOG);
-const OWN_WEB_SEARCH_NO_COMPUTER_CATALOG = withoutAgentComputer(OWN_WEB_SEARCH_CATALOG);
 
 /**
  * Whether this process lists the `computer_*` tools: an Agent Computer key, or a Pokebots account
@@ -105,12 +118,20 @@ export function showAgentComputerTools(shown: () => boolean): void {
   agentComputerToolsShown = shown;
 }
 
+/**
+ * Whether this process lists the `device_*` tools: a member has a Shiply link, or this computer has
+ * devices. A call of a member without a link is refused. Read as `agentComputerToolsShown` is.
+ */
+let deviceToolsShown: () => boolean = () => false;
+
+export function showDeviceTools(shown: () => boolean): void {
+  deviceToolsShown = shown;
+}
+
 /** The deferred tools of an agent on `provider`. */
 function catalogFor(provider: AgentProviderId): ToolCatalog {
-  const computer = agentComputerToolsShown();
-  if (OWN_WEB_SEARCH_PROVIDERS.has(provider))
-    return computer ? OWN_WEB_SEARCH_CATALOG : OWN_WEB_SEARCH_NO_COMPUTER_CATALOG;
-  return computer ? BUILTIN_TOOL_CATALOG : NO_COMPUTER_CATALOG;
+  const base = OWN_WEB_SEARCH_PROVIDERS.has(provider) ? OWN_WEB_SEARCH_CATALOG : BUILTIN_TOOL_CATALOG;
+  return withShown(base, agentComputerToolsShown(), deviceToolsShown());
 }
 
 /**
@@ -206,7 +227,7 @@ function dynamicTools(definitions: ReturnType<typeof toolDefinitions>) {
   ];
 }
 
-/** Built once for each of the four catalogs, on first use. */
+/** Built once for each catalog, on first use. */
 const definitionsByCatalog = new Map<ToolCatalog, ReturnType<typeof toolDefinitions>>();
 const dynamicByCatalog = new Map<ToolCatalog, ReturnType<typeof dynamicTools>>();
 const kimiDynamicByCatalog = new Map<ToolCatalog, ReturnType<typeof dynamicTools>>();

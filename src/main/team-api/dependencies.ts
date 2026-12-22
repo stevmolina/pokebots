@@ -1,4 +1,5 @@
 import type { Effect } from "effect";
+import type { TeamApiShiply } from "./route-shiply";
 import type { BrainService } from "../../backend/brain-service";
 import type { ChannelService } from "../../backend/channel-service";
 import type { AcpRegistry } from "../acp-registry";
@@ -949,6 +950,8 @@ export interface TeamApiOptions {
   browserView?: TeamApiBrowserView | undefined;
   /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */
   deviceView?: TeamApiDeviceView | undefined;
+  /** Present, so the host advertises `shiply-v1`: each member links their own Shiply account. */
+  shiply?: TeamApiShiply | undefined;
   remoteScreen?: TeamApiRemoteScreen | undefined;
   /** The roles that may control this computer through remote desktop. Every member when not set. */
   remoteControlAccess?: (() => RemoteControlAccess) | undefined;

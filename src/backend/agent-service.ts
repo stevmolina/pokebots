@@ -1,3 +1,4 @@
+import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -289,7 +290,8 @@ import {
   type ToolUsageSignal,
 } from "./agent/thread-items";
 import { ThreadLifecycle } from "./agent/thread-lifecycle";
-import { showAgentComputerTools } from "./agent/tool-catalog";
+import type { AgentDeviceHost, AgentDeviceOrigin } from "./agent-devices/device-host";
+import { showAgentComputerTools, showDeviceTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
 import {
@@ -646,6 +648,10 @@ export interface AgentServiceOptions {
    * a server. `null` when there is none.
    */
   agentComputerOwnerId?: () => string | null;
+  /** The Shiply devices, for the `device_*` tools. */
+  agentDevices?: AgentDeviceHost;
+  /** True while the `device_*` tools are listed. */
+  deviceToolsShown?: () => boolean;
   /** The Link account of this computer, or `null`. Agents ask it for one-time cards. */
   linkWallet?: LinkWallet | null;
   /** Where the API keys that users enter through `request_api_key` are saved, or `null`. */
@@ -853,6 +859,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // The `computer_*` tools show only while an agent can start an Agent Computer.
     const agentComputerConnected = options.agentComputerConnected;
     if (agentComputerConnected) showAgentComputerTools(agentComputerConnected);
+    if (options.deviceToolsShown) showDeviceTools(options.deviceToolsShown);
     this.#developmentDefaults = developmentDefaults;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
@@ -2436,6 +2443,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       githubConnected: () => Boolean(githubConnector?.mcpServer()),
       agentComputer,
       agentComputerCredential: options.agentComputerCredential,
+      agentDevices: options.agentDevices,
       ...(options.agentComputerOwnerId ? { agentComputerOwnerId: options.agentComputerOwnerId } : {}),
       feedbackFacts: options.feedbackFacts ?? null,
       feedback: options.feedback ?? null,
@@ -5486,6 +5494,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     // "Delete history" removed the pins of the chat.
     this.#messagePins.messagesDeleted(agentId);
+    yield* this.#tools.releaseDeviceSessions(target.threadId);
     yield* this.#threads.endThreadContext(target.threadId);
     yield* this.#memoryReview.chatCleared(agentId);
   }, Effect.uninterruptible).bind(this);
@@ -8883,8 +8892,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       // A Stop also ends the automatic plan continuation of its lane. A channel turn has none.
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
-      return endContinuation.pipe(Effect.andThen(this.#interruptTurn(agentId, turnId, executionThreadId)));
+      const threadId = executionThreadId ?? this.#conversation.snapshotWithTurn(agentId, turnId)?.threadId;
+      // A stopped turn keeps no device that the agent booked.
+      const release = threadId ? this.#tools.releaseDeviceSessions(threadId) : Effect.void;
+      return endContinuation.pipe(
+        Effect.andThen(this.#interruptTurn(agentId, turnId, executionThreadId)),
+        Effect.ensuring(Effect.forkDetach(release)),
+      );
     }).pipe(Effect.asVoid);
+  }
+
+  /** A person approved the paid device that an agent asked for. */
+  deviceSessionApproved(member: string, origin: AgentDeviceOrigin, session: ShiplySession): void {
+    this.#tools.noteDeviceSession(member, origin, session);
   }
 
   /**
@@ -9179,6 +9199,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     threadId: string,
   ) {
+    // A deleted thread keeps no device that its agent booked.
+    yield* this.#tools.releaseDeviceSessions(threadId);
     const sessions = yield* lifecycleStep("list execution sessions", () =>
       this.#store.database.listProviderSessions(threadId),
     );

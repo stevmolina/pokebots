@@ -71,6 +71,8 @@ import { accountIpcHandlers } from "./ipc/account-handlers";
 import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
 import { agentComputerIpcHandlers } from "./ipc/agent-computer-handlers";
+import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
+import { SHIPLY_LOCAL_MEMBER } from "./shiply-host";
 import { agentDockIpcHandlers } from "./ipc/agent-dock-handlers";
 import { agentFolderIpcHandlers } from "./ipc/agent-folder-handlers";
 import { agentIpcHandlers } from "./ipc/agent-handlers";
@@ -995,6 +997,7 @@ function registerIpcHandlers({
   rooms,
   channelBridge,
   agentComputer,
+  shiply,
   passwordManagers,
   vault,
   billing,
@@ -1150,6 +1153,11 @@ function registerIpcHandlers({
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
+    ...shiplyIpcHandlers({
+      shiply: shiply.service,
+      member: () => host.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER,
+      remoteServers,
+    }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
@@ -1874,6 +1882,11 @@ if (!hasSingleInstanceLock) {
       setIpcCallObserver((call) => trace.record({ kind: "ipc", ...call }));
       service.on("event", (event) => trace.observeAgentEvent(event));
       service.on("event", (event) => forwardAgentEvent("local", event));
+      // Not an agent service event: a joined member gets only their own, from the Team API server.
+      shiply.service.onChanged((member) => {
+        if (member === (host.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER))
+          forwardAgentEvent("local", { type: "shiply-changed" });
+      });
       // A routine or its owner can be deleted outside the events API. Its route is then revoked here.
       // Turns and channel messages also send these events, so only a deleted owner starts a sync.
       let webhookAgentIds = new Set(service.listAgents().map((agent) => agent.id));

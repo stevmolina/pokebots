@@ -250,6 +250,7 @@ import {
 } from "./fixtures";
 import { mockAgentAnalytics, mockHostAnalytics } from "./mock-agent-analytics";
 import { createMockAgentComputer } from "./mock-agent-computer";
+import { createMockShiply } from "./mock-shiply";
 import { createMockAuth, type MockAuthOptions } from "./mock-auth";
 import { createMockBilling, previewBillingServers } from "./mock-billing";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
@@ -1941,6 +1942,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     rooms: { execute: async () => ({ connected: false }) },
     channelBridge: { execute: (request) => mockChannels.bridgeExecute(request) },
     agentComputer: createMockAgentComputer(),
+    shiply: createMockShiply(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),
     vault: createMockVault(),
