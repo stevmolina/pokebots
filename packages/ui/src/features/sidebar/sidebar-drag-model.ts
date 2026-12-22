@@ -374,9 +374,11 @@ export function sidebarDropTargetAt(world: SidebarDragWorld, point: SidebarDragP
 
 /**
  * Where a dragged folder lands. On the header of a folder, the top and bottom quarters put it before
- * or after that folder, and the middle puts it in. Below the header, in the folder's own rows, it goes
- * in. Between two sections, it goes before or after the nearer one. A place that would make the
- * folder hold itself or go deeper than the limit is no target.
+ * or after that folder, and the middle puts it in. Below the header, on the folder's own rows, it goes
+ * before or after that folder, by the nearer half, so a drag over open folders changes the order and does
+ * not put one in another. Between two sections, it goes before or after the nearer one. Above or below
+ * them all, it goes first or last. A place that would make the folder hold itself or go deeper than the
+ * limit is no target.
  */
 function folderTargetAtPoint(
   world: SidebarDragWorld,
@@ -397,7 +399,7 @@ function folderTargetAtPoint(
   }
   // Slots come in document order, so of the sections that hold the point, the deepest one wins.
   const slot = header?.slot ?? closestVerticalSlot(world.sectionSlots.values(), point.clientY, scrollDelta, accepts);
-  if (!slot) return null;
+  if (!slot) return folderEndTarget(world, folders, sourceId, y);
   const parentId = folders.parent(slot.sectionId);
   const beside = (placement: "before" | "after"): SidebarDropTarget | null =>
     folders.canNest(sourceId, parentId)
@@ -414,7 +416,26 @@ function folderTargetAtPoint(
   }
   if (y < slot.top) return beside("before");
   if (y > slot.bottom) return beside("after");
-  return into ?? beside(y < slot.centerY ? "before" : "after");
+  return beside(y < slot.centerY ? "before" : "after") ?? into;
+}
+
+/** Above every folder a dragged folder goes first, and below every folder it goes last, at the top level. */
+function folderEndTarget(
+  world: SidebarDragWorld,
+  folders: SidebarDragFolders,
+  sourceId: string,
+  y: number,
+): SidebarDropTarget | null {
+  if (!folders.canNest(sourceId, null)) return null;
+  const slots = [...world.sectionSlots.values()].filter(
+    (slot) => slot.sectionId !== sourceId && folders.parent(slot.sectionId) === null,
+  );
+  const first = slots[0];
+  const last = slots.at(-1);
+  if (!first || !last) return null;
+  return y < first.top
+    ? { kind: "section-order", target: { sectionId: first.sectionId, placement: "before" } }
+    : { kind: "section-order", target: { sectionId: last.sectionId, placement: "after" } };
 }
 
 /**

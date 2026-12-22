@@ -162,8 +162,9 @@ export function createSidebarScope(props: SidebarProps) {
       (props.allMachines.foldersSupportedServerIds?.has(serverId) ?? false)
     );
   };
+  /** All machines always has the rules, as its list mixes servers with and without folders in folders. */
   const dragFolders = (sectionId: string) =>
-    sectionFoldersSupported(sectionId)
+    sectionFoldersSupported(sectionId) || (props.allMachines && sectionDraggable(sectionId))
       ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent }
       : null;
 
@@ -202,7 +203,6 @@ export function createSidebarScope(props: SidebarProps) {
     sectionFoldersSupported,
     sectionLabel,
     sectionParent,
-    sectionServerId,
     visiblePinnedKeys,
     visibleSectionIds,
   });

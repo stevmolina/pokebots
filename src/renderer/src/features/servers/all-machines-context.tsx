@@ -17,6 +17,7 @@ import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-task
 import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
 import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
+import { createAllMachinesSectionOrder } from "./all-machines-section-order";
 import { type AllMachinesSource, machineAgentActivity } from "./all-machines-sidebar";
 import { createMachineActivity } from "./machine-activity";
 import { createMachinesStore, machineState } from "./machines-store";
@@ -32,6 +33,8 @@ const ALL_MACHINES_STORAGE_KEY = "openbot:sidebar-all-machines";
 const FILTER_STORAGE_KEY = "openbot:sidebar-all-machines-filter";
 /** The open group of the dock and the closed folders of the view, one id per line. */
 const SECTIONS_STORAGE_KEY = "openbot:sidebar-all-machines-sections";
+/** The order of the top folders of the view, one id per line. */
+const SECTION_ORDER_STORAGE_KEY = "openbot:sidebar-all-machines-section-order";
 
 function read(key: string): string | null {
   try {
@@ -71,6 +74,7 @@ const AllMachines = createSimpleContext({
     const { centralAuth } = useAuth();
     const [chosen, setChosen] = createSignal(read(ALL_MACHINES_STORAGE_KEY) === "true");
     const [chosenFilter, setChosenFilter] = createSignal(read(FILTER_STORAGE_KEY) || null);
+    const { sectionOrder, saveSectionOrder } = createAllMachinesSectionOrder(SECTION_ORDER_STORAGE_KEY);
     const [collapsedSectionIds, setCollapsedSectionIds] = createSignal<string[]>(
       (read(SECTIONS_STORAGE_KEY) ?? "").split("\n").filter(Boolean),
     );
@@ -382,6 +386,8 @@ const AllMachines = createSimpleContext({
       searchSources,
       collapsedSectionIds,
       toggleSection,
+      sectionOrder,
+      saveSectionOrder,
       retry,
       markAllRead: store.markAllRead,
       mutateSidebarLayout: store.mutateSidebarLayout,

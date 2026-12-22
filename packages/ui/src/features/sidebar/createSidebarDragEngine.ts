@@ -238,11 +238,16 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
       sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
     }
-    // In All machines, a folder only reorders or nests within the server that owns it.
+    // In All machines, a folder can go beside a top folder of any server, but in a folder only on its own
+    // server. A folder in a folder of another server is no target, so its top folder takes the drop.
     if (deps.props.allMachines && dragSession?.source.kind === "section") {
-      const sourceServer = deps.sectionServerId(dragSession.source.id);
+      const sourceId = dragSession.source.id;
+      const folders = deps.folders(sourceId);
+      sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
+      sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
       for (const sectionId of [...sectionDragSlots.keys()]) {
-        if (!sourceServer || deps.sectionServerId(sectionId) !== sourceServer) sectionDragSlots.delete(sectionId);
+        const sameServer = deps.sectionServerId(sectionId) === deps.sectionServerId(sourceId);
+        if (!sameServer && folders?.parent(sectionId) !== null) sectionDragSlots.delete(sectionId);
       }
     }
   }
@@ -411,12 +416,8 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
         // Folders in folders draw a drop line and move no rows: the folder's new place can be far
         // from the one it leaves, in another folder.
         if (source.kind !== "section" || deps.folders(source.id)) return {};
-        const sourceServer = deps.props.allMachines ? deps.sectionServerId(source.id) : null;
-        const ids = sourceServer
-          ? visibleSectionIds().filter((sectionId) => deps.sectionServerId(sectionId) === sourceServer)
-          : visibleSectionIds();
         return reorderOffsets(
-          ids,
+          visibleSectionIds(),
           source.id,
           { id: target.target.sectionId, placement: target.target.placement },
           (sectionId) => sectionDragSlots.get(sectionId),
