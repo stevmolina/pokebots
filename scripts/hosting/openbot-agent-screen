@@ -53,18 +53,8 @@ unlock() {
   exec 9>&-
 }
 
-display_taken() {
-  local number=$1 file
-  [ -e "/tmp/.X${number}-lock" ] && return 0
-  for file in "$STATE"/*/display; do
-    [ -f "$file" ] || continue
-    [ "$(cat "$file")" = ":$number" ] && return 0
-  done
-  return 1
-}
-
 assign_display() {
-  local agent dir number
+  local agent dir number file reserved=" "
   agent=$(agent_id "$1")
   dir=$STATE/$agent
   mkdir -p "$dir"
@@ -72,8 +62,14 @@ assign_display() {
     cat "$dir/display"
     return
   fi
+  # Scan the reservations once under the lock. A cat process per file per
+  # candidate can take longer than both the lock and the caller deadlines.
+  for file in "$STATE"/*/display; do
+    [ -f "$file" ] || continue
+    reserved+="$(<"$file") "
+  done
   number=2
-  while display_taken "$number"; do
+  while [[ "$reserved" == *" :$number "* || -e "/tmp/.X${number}-lock" ]]; do
     number=$((number + 1))
     [ "$number" -lt 200 ] || fail "No free virtual display."
   done

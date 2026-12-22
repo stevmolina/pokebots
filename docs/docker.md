@@ -361,7 +361,8 @@ example when it was killed or the host restarted. It exits with 1 when the last 
 failed or stopped, or the newest backup is overdue. Root keeps the state in
 `/srv/openbot/<name>/backup-status`.
 
-A daily backup, with a verification after it:
+A daily backup, with a verification after it. `create` turns it on. For an instance made before
+2026-12-22, turn it on once:
 
 ```sh
 systemctl enable --now openbot-instance-backup@main.timer

@@ -197,7 +197,7 @@ setup() {
   # The update requests of the app. `start` enables the path unit of each instance.
   install -m 0644 "$HERE/$UPDATE_UNIT@.path" "$UNIT_DIRECTORY/"
   sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$UPDATE_UNIT@.service" >"$UNIT_DIRECTORY/$UPDATE_UNIT@.service"
-  # Backups. The operator enables the timer of each instance.
+  # Backups. `create` enables the timer of each new instance.
   install -m 0644 "$HERE/$BACKUP_UNIT@.timer" "$UNIT_DIRECTORY/"
   sed "s#/opt/openbot-docker/instances/#$HERE/#" "$HERE/$BACKUP_UNIT@.service" >"$UNIT_DIRECTORY/$BACKUP_UNIT@.service"
   # Automatic updates of all instances.
@@ -401,6 +401,9 @@ create() {
   # Pokebots: the backups before each automatic update, so a new instance updates by itself too.
   printf '# Backups before each automatic update (openbot-instance auto-update).\nOPENBOT_BACKUP_DIR=/srv/openbot-backups\nOPENBOT_BACKUP_KEEP=3\n' >>"$env"
   start "$name"
+  # The daily backup. An instance without it still works, and an automatic update makes a backup too.
+  systemctl enable --now --quiet "$BACKUP_UNIT@$name.timer" ||
+    echo "The daily backup of $name is off. Run: systemctl enable --now $BACKUP_UNIT@$name.timer" >&2
   echo "Sign in the instance: openbot-instance run $name login"
 }
 

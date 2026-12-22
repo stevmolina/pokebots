@@ -47,6 +47,19 @@ with socket.socket(socket.AF_UNIX) as s:
         assert json.loads(result.stdout)['result'] == 'ready'
     pids = set()
     try:
+        # All new assignments must finish within the caller's ten-second deadline.
+        for number in range(2, 122):
+            directory = base / 'state' / f'saved-{number}'
+            directory.mkdir(parents=True)
+            (directory / 'display').write_text(f':{number}\n')
+        def assign(agent):
+            return subprocess.check_output([launcher, 'assign', agent], env=env,
+                                           text=True, timeout=10).strip()
+        assert assign('saved-2') == ':2'
+        first = assign('first')
+        assert int(first.removeprefix(':')) >= 122
+        assert assign('first') == first
+        assert assign('other') != first
         ready(call('first'))
         old = pid('first')
         pids.add(old)
@@ -85,7 +98,7 @@ with socket.socket(socket.AF_UNIX) as s:
         blocked.write_text('do not remove')
         result = call('blocked')
         assert result.returncode != 0 and blocked.read_text() == 'do not remove'
-        report = {'unknown_socket_preserved': True, 'stale_socket_refused': True, 'concurrent_initializations': len(attempts),
+        report = {'saved_displays': 120, 'unknown_socket_preserved': True, 'stale_socket_refused': True, 'concurrent_initializations': len(attempts),
                   'replacement_started': True, 'healthy_driver_reused': True,
                   'other_agent_preserved': True}
         artifact = root / '.openbot-build/agent-screen-e2e.json'
