@@ -163,6 +163,7 @@ const Settings = createSimpleContext({
      */
     const [pendingAgentTemplateId, setPendingAgentTemplateId] = createSignal<string | null>(null);
     const [appSettingsOpen, setAppSettingsOpen] = createSignal(false);
+    const [mobileSignInRequest, setMobileSignInRequest] = createSignal<number>();
     /** Counts each open request, so the settings page can tell a new request while it is open. */
     const [appSettingsOpenRequest, setAppSettingsOpenRequest] = createSignal(0);
     /** The tab that the next opening shows. Undefined keeps the tab that was open last. */
@@ -517,9 +518,10 @@ const Settings = createSimpleContext({
     }
 
     /** Remembers what to focus when the dialog closes; the dialog itself restores it. */
-    function openAppSettings(trigger?: HTMLElement | null, tab?: SettingsTab): void {
+    function openAppSettings(trigger?: HTMLElement | null, tab?: SettingsTab, signInPhone = false): void {
       const target = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       appSettingsRestoreTarget = target;
+      setMobileSignInRequest(signInPhone ? appSettingsOpenRequest() + 1 : undefined);
       setAppSettingsTab(tab);
       setAppSettingsOpen(true);
       setAppSettingsOpenRequest((count) => count + 1);
@@ -801,6 +803,8 @@ const Settings = createSimpleContext({
       appSettingsOpen,
       setAppSettingsOpen,
       appSettingsOpenRequest,
+      mobileSignInRequest,
+      clearMobileSignInRequest: () => setMobileSignInRequest(undefined),
       appSettingsRestoreTarget: () => appSettingsRestoreTarget,
       appSettingsTab,
       openAppSettings,

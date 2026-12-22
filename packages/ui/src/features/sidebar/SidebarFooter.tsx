@@ -3,7 +3,7 @@
  *
  * 1. Profile: the account photo with the status dot of the active machine. Its menu stays short and has
  *    plain text rows: the weekly usage, the plan, the machine pills, a "Go to" submenu with the daily
- *    pages and More, a Help submenu with the mobile app and community links, Settings and the account
+ *    pages and More, a Help submenu with community links, Settings and the account
  *    actions.
  * 2. Connect apps: a grid button that opens the Marketplace modal.
  */
@@ -196,7 +196,7 @@ export function SidebarProfileMenu(props: {
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
-          {/* Help also holds the mobile app and community links. The Discord link is the Help one. */}
+          {/* Help also holds community links. The Discord link is the Help one. */}
           <DropdownMenu.Sub
             overlap
             onOpenChange={(next: boolean) => {
@@ -213,24 +213,16 @@ export function SidebarProfileMenu(props: {
                 aria-label={t("app.help.label")}
               >
                 <HelpMenuItems {...props.pages.help} />
-                <Show when={props.pages.onMobileApp || props.pages.onFollowX}>
-                  <DropdownMenu.Separator />
-                  <Show when={props.pages.onMobileApp}>
-                    {(open) => (
-                      <DropdownMenu.Item onSelectAfterClose={() => open()()}>
-                        <Smartphone class="agent-context-icon size-4" aria-hidden="true" />
-                        <span>{t("sidebar.mobileApp.title")}</span>
-                      </DropdownMenu.Item>
-                    )}
-                  </Show>
-                  <Show when={props.pages.onFollowX}>
-                    {(open) => (
+                <Show when={props.pages.onFollowX}>
+                  {(open) => (
+                    <>
+                      <DropdownMenu.Separator />
                       <DropdownMenu.Item onSelectAfterClose={() => open()()}>
                         <XMark class="agent-context-icon size-4" />
                         <span>{t("sidebar.community.followX")}</span>
                       </DropdownMenu.Item>
-                    )}
-                  </Show>
+                    </>
+                  )}
                 </Show>
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
@@ -330,6 +322,14 @@ export function SidebarFooter(props: { pages: SidebarPages }) {
     <div class="sidebar-footer" role="toolbar" aria-label={t("sidebar.footer.label")}>
       <SidebarProfileMenu pages={props.pages} />
       <div class="sidebar-footer-actions">
+        <Show when={props.pages.onMobileApp}>
+          {(connect) => (
+            <Button variant="ghost" size="sm" type="button" class="no-drag" onClick={() => connect()()}>
+              <Smartphone aria-hidden="true" />
+              {t("sidebar.mobileApp.title")}
+            </Button>
+          )}
+        </Show>
         <FooterUpdatesButton pages={props.pages} />
         <ConnectAppsButton pages={props.pages} />
       </div>

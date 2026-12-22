@@ -331,7 +331,7 @@ export const messages = {
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Pokebots'ta nasıl göründüğünüzü yönetin.",
   "settings.tab.mobileConnect.title": "Mobil Bağlantı",
-  "settings.tab.mobileConnect.description": "Telefonunuzda güvenli bir şekilde oturum açın.",
+  "settings.tab.mobileConnect.description": "Telefonunuzu tek kullanımlık QR koduyla eşleştirin.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "Adanın ne zaman gösterileceğini ve ne kadar büyük olacağını seçin.",
   "settings.tab.agentDock.title": "Ajan yuvası",

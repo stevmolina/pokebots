@@ -131,7 +131,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     settingsNotice: updateNotice(),
     account: auth.signedInAccount() ?? undefined,
     // The landing preview is a demo page, not an app that installs or links out.
-    onMobileApp: platform.landingPreview ? undefined : () => openAppSettings(null, "mobile-connect"),
+    onMobileApp: platform.landingPreview ? undefined : () => openAppSettings(null, "mobile-connect", true),
     onFollowX: platform.landingPreview ? undefined : () => void appPort().openExternal("x"),
     onIndependent: connectIndependent,
     onSignOut: auth.signedInAccount() ? () => void auth.logoutCentralAccount() : undefined,

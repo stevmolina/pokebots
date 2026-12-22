@@ -1207,6 +1207,8 @@ function AppSettings(props: AccountProps) {
     notificationFocusRequest,
     setAppSettingsOpen,
     appSettingsTab,
+    mobileSignInRequest,
+    clearMobileSignInRequest,
     hostedServerDeleteRequest,
     generalSettings,
     builtInDisplayGeometry,
@@ -1282,6 +1284,8 @@ function AppSettings(props: AccountProps) {
         notificationFocusRequest={notificationFocusRequest()}
         restoreFocusTarget={appSettingsRestoreTarget()}
         openTab={appSettingsTab()}
+        mobileSignInRequest={mobileSignInRequest()}
+        onMobileSignInRequestHandled={clearMobileSignInRequest}
         hostedServerDeleteRequest={hostedServerDeleteRequest()}
       />
     </Loading>

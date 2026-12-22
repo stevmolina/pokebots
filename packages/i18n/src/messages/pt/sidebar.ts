@@ -188,7 +188,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Chat fixado movido para a posição {position} de {total}.",
   "sidebar.announce.personFallback": "pessoa",
   "sidebar.announce.chatFallback": "chat",
-  "sidebar.mobileApp.title": "Pokebots para celular",
+  "sidebar.mobileApp.title": "Conectar celular",
   "sidebar.storage.lowTitle": "Armazenamento quase cheio",
   "sidebar.storage.fullTitle": "Armazenamento cheio",
   "sidebar.storage.body": "{used} de {total} em uso em {server}.",

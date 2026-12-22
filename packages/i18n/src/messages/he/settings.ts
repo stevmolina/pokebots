@@ -320,7 +320,7 @@ export const messages = {
   "settings.tab.profile.title": "פרופיל",
   "settings.tab.profile.description": "ניהול האופן שבו מוצגים ב-Pokebots.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
-  "settings.tab.mobileConnect.description": "התחברות מאובטחת בטלפון.",
+  "settings.tab.mobileConnect.description": "אפשר לחבר את הטלפון באמצעות קוד QR חד־פעמי.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "בחירת מתי האי מוצג ומה גודלו.",
   "settings.tab.agentDock.title": "מעגן סוכנים",

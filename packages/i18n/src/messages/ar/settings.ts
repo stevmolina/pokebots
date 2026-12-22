@@ -331,7 +331,7 @@ export const messages = {
   "settings.tab.profile.title": "الملف الشخصي",
   "settings.tab.profile.description": "إدارة كيفية ظهورك في Pokebots.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
-  "settings.tab.mobileConnect.description": "سجّل الدخول بأمان على هاتفك.",
+  "settings.tab.mobileConnect.description": "أقرن هاتفك باستخدام رمز QR لمرة واحدة.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "اختر متى تظهر الجزيرة وما حجمها.",
   "settings.tab.agentDock.title": "شريط الوكلاء",

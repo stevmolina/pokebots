@@ -22,7 +22,7 @@ import {
   X,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import { ANDROID_PLAY_STORE_URL } from "../mobile-app/android-play-store";
 import { IOS_APP_STORE_URL } from "../mobile-app/ios-app-store";
@@ -169,6 +169,7 @@ type AddScreen = "ask" | "install" | "signin";
  */
 export function MobileConnectAddPhoneDialog(props: {
   open: boolean;
+  startAtSignIn?: boolean;
   store: Store;
   canCancelTicket: boolean;
   onClose: () => void;
@@ -203,6 +204,12 @@ export function MobileConnectAddPhoneDialog(props: {
     setScreen("signin");
     if (!live()) void props.store.createTicket();
   };
+  createEffect(
+    () => props.open && props.startAtSignIn,
+    (direct) => {
+      if (direct) untrack(toSignIn);
+    },
+  );
   const back = () => setScreen("ask");
   const app = () => PHONE_APPS.find((candidate) => candidate.platform === platform()) ?? PHONE_APPS[0];
   const title = () => {
