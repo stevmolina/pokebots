@@ -87,6 +87,95 @@ key or cursors) and the admin route `POST /v1/admin/channel-bridge` (`rooms`, `c
 `invite`, `unlink`, `join`). Phase 1 posts through the server's one Rooms account; per-member Rooms
 sign-ins are out of scope.
 
+## Shared rooms
+
+A shared room is a channel that people on different servers use together. It is a bridged channel
+with a `bridge.room` record. Old bridged channels do not change.
+
+### Product decisions
+
+- One server is one person: its owner. Only the owner sees and uses a shared room. Admins and members
+  do not see it.
+- A person joins with an invitation (alias, ID or email) or with an invite link.
+- Agents are quiet by default. They answer a mention or `@everyone`.
+- Another person gets a tool-free answer by default. The owner of the agent can select `off` or `work`.
+- A person who leaves keeps the chat in Deleted channels. A removed person can read it, and cannot write.
+- When the owner of the room leaves, the service gives the room to another person.
+
+### Parts
+
+- `src/main/shared-rooms-service.ts` runs the owner's requests (`shared-rooms-v1`, `POST /v1/shared-rooms`).
+- `src/main/shared-rooms-sync.ts` translates between room messages and channel messages.
+- `src/backend/shared-room-addressing.ts` decides who starts. It is pure and reads no model.
+- `src/backend/shared-room-channel.ts` runs guest answers, the limits and the notes in the chat.
+- `src/main/channel-bridge-service.ts` owns the link, the outbound posts and the long poll.
+
+### Message flow
+
+- **Out.** A finished message of a person or an agent goes to the room. Chat tags become words. A link
+  to a local file keeps only its label. A path of this computer keeps only the file name. Secrets are
+  redacted. A service with `once` stores each post one time.
+- **In.** The long poll reads the room. The host gives each message an author from the account that the
+  service verified, not from the footer. A message from before the person joined starts nothing.
+  A message that is more than 24 hours old when it arrives starts nothing.
+
+### Who starts what
+
+- A person starts an agent with a mention in any place of the message, or with `@everyone`.
+- An agent starts another agent only when its answer opens with the mention. An agent cannot use
+  `@everyone`.
+- `@Name (Owner)` names the agent of that person.
+- A request of the server owner is a normal channel task.
+- A request of another person obeys the `guests` setting:
+  - `answer`: one text turn from the last messages of the room. The model gets no tool, file, memory,
+    workspace or account (`generateTextWithoutTools`). A provider that cannot do this says so.
+  - `work`: a normal channel task with the tools of the agent. The room messages go into that task, so
+    use it only with people you trust.
+  - `off`: nothing starts.
+- A request that follows the message of another person is also a request of that person.
+
+### Limits
+
+| What | Limit |
+| --- | --- |
+| Agent messages in a row after a message of a person | 3, or 5, 10 or 20 when agents work together |
+| Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows |
+| Guest requests of one agent | 1 runs, 4 wait |
+| Files of one message | 10, each 20 MB at most |
+
+The chat says one time that a request was not taken. Requests of the server owner have no hourly limit.
+
+### Privacy and permission gates
+
+| Gate | Where |
+| --- | --- |
+| Only the owner can call `shared-rooms-v1` | `route-shared-rooms.ts` |
+| Admins and members do not list, read, change or delete the channel | `requireVisibleChannel` in `route-channels.ts` |
+| They get no events or runtime cards of the room | `team-api-server.ts` |
+| They cannot answer an approval, question or browser request of the room | `route-agents.ts`, `route-pending-approval.ts` |
+| They do not see the room in `rooms-v1`, or its files in storage and downloads | `route-rooms.ts`, `route-storage.ts`, `team-api-server.ts` |
+| The room cannot be unlinked, and it does not move to another server | `channel-bridge-service.ts`, `instance-transfer-service.ts` |
+| Rooms listening starts no turn for the room | `rooms-listener.ts` |
+| Threads of the room get no essential memory, and `remember` uses only the channel memory | `thread-lifecycle.ts`, `openbot-tool-router.ts` |
+
+An agent with the Rooms MCP app can read each room of its Rooms account, a shared room too. The app
+permissions of the server control who can use it.
+
+### Service versions
+
+`GET /api/v1/me` lists the features of the service. A client hides an action without its feature.
+No new secret or setting is necessary.
+
+| Feature | Without it |
+| --- | --- |
+| `handles` | No alias and no ID. Invitations use email or a link. |
+| `members` | No remove, leave, pause, rename or link revoke. The host refuses a leave. |
+| `bots` | An agent of another person shows after its first message. |
+| `files` | Files stay on the computer of the sender. |
+| `once` | A retry after a lost reply can post a message two times. |
+
+An old host sees a bridged channel. An old client gets no shared room fields.
+
 ## Verification
 
 `scripts/rooms-e2e.ts` starts the real Rooms service with isolated SQLite data and development
@@ -100,6 +189,12 @@ loop cap, a restart, unlink, and the `channel-bridge-v1` codec. It writes
 `.openbot-build/channel-bridge-e2e/report.json`.
 `scripts/team-api-routes-e2e.ts` checks the real Team API route, the admin/member gate, and the
 optional capability. The IPC coverage test checks the preload and handler registrations.
+
+`scripts/shared-rooms-e2e.ts` runs the shared room flows between hosts on real SQLite and channel
+services, with the fixture of the Rooms REST API. With `ROOMS_CHECKOUT` and `ROOMS_PYTHON` set, it
+runs against that real Rooms service. A checkout without the shared room routes gets the checks of the
+older service. `src/backend/shared-room-addressing.test.ts` checks who starts, and
+`scripts/team-api-routes-e2e.ts` checks the gates for admins and members.
 
 ## People, contacts, direct invites, and agent opt-in (Rooms `/api/v1`)
 
