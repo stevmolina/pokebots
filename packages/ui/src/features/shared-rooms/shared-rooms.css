@@ -349,3 +349,46 @@
 .message-entry-person-start.message-entry-actions-beside .message-stack:not(:has(.message-media-before)) > .ui-bubble {
   max-width: 100%;
 }
+
+/* The line of a thread under its first message. It starts where the text of the messages starts. */
+.room-thread-line {
+  display: flex;
+  min-width: 0;
+  padding-block: var(--openbot-space-1);
+  padding-inline-start: calc(var(--openbot-space-6) + var(--openbot-space-1));
+}
+.room-thread-line-own {
+  justify-content: flex-end;
+  padding-inline-start: 0;
+}
+.room-thread-row.ui-button {
+  max-width: 100%;
+  min-width: 0;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2);
+  font-weight: var(--openbot-weight-regular);
+}
+.room-thread-faces {
+  display: flex;
+  flex: none;
+}
+.room-thread-faces > .agent-avatar {
+  width: var(--openbot-space-6);
+  height: var(--openbot-space-6);
+}
+.room-thread-faces > * + * {
+  margin-inline-start: calc(-1 * var(--openbot-space-1));
+}
+.room-thread-count {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-thread-time {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

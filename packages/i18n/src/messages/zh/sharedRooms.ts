@@ -56,6 +56,11 @@ export const messages = {
   "sharedRooms.removed": "你已不在此房间中。",
   "sharedRooms.empty": "这里还没有其他人。",
   "sharedRooms.waitingFor": "正在等待 {names}",
+
+  "sharedRooms.thread.reply": "在消息串中回复",
+  "sharedRooms.thread.title": "消息串",
+  "sharedRooms.thread.replies": { other: "{count} 条回复" },
+  "sharedRooms.thread.earlier": { other: "较早的消息串中有 {count} 条回复" },
   "sharedRooms.invited": "已邀请",
   "sharedRooms.revoke": "撤销",
   "sharedRooms.personActions": "对 {name} 的操作",

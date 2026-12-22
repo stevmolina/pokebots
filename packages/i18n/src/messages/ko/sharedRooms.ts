@@ -56,6 +56,11 @@ export const messages = {
   "sharedRooms.removed": "더 이상 이 방의 멤버가 아닙니다.",
   "sharedRooms.empty": "아직 다른 사람이 없습니다.",
   "sharedRooms.waitingFor": "참여 대기 중: {names}",
+
+  "sharedRooms.thread.reply": "스레드에서 답장",
+  "sharedRooms.thread.title": "스레드",
+  "sharedRooms.thread.replies": { other: "답장 {count}개" },
+  "sharedRooms.thread.earlier": { other: "이전 스레드의 답장 {count}개" },
   "sharedRooms.invited": "초대됨",
   "sharedRooms.revoke": "취소",
   "sharedRooms.personActions": "{name}님에 대한 작업",

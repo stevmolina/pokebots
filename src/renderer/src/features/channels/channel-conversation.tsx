@@ -11,13 +11,15 @@ import {
   type AgentApproval,
   type AgentEvent,
   type BrowserTakeoverRequest,
+  type ChannelPage,
   channelBrowserAgent,
 } from "@pokebots/contracts/ipc";
+import { roomConversation } from "@pokebots/contracts/room-threads";
 import type { AgentMessage } from "@pokebots/ui/data";
+import type { ChatMessageAuthor } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import { unloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo } from "solid-js";
-import { agentMessagesEqual } from "../../app-message-projection";
 import { channelAwaitingReplies } from "../../awaiting-replies";
 import type {
   AgentSettingsRequest,
@@ -39,7 +41,6 @@ import {
   activeChannelRuns,
   channelApproval,
   channelBrowserTakeover,
-  channelConversationRows,
   channelMessageHasContent,
   channelWorkers,
   channelWorkingTurns,
@@ -48,7 +49,12 @@ import {
   sentChannelMessageId,
   waitingChannelPrompt,
 } from "./channel-conversation-rows";
+import { createChannelRows } from "./channel-rows";
 import { useChannels } from "./channels-context";
+import { createRoomThreads } from "./room-threads";
+
+/** The main chat of a room reads older pages until it has this many messages. */
+const MAIN_CHAT_MIN = 20;
 
 export interface ChannelConversationEnvironment {
   channelId: string;
@@ -79,6 +85,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const summary = () => channels.state.channels.find((channel) => channel.id === channelId);
   const threads = () => summary()?.threads;
   const room = () => page()?.channel.room ?? summary()?.room;
+  const threadsAvailable = () => room() !== undefined && channels.roomThreadsSupported();
   const readOnly = () => page()?.channel.archived === true || room()?.connection === "removed";
   const memberThreadIds = createMemo(() => new Set(threads()?.map((thread) => thread.threadId)));
   /** An agent that the host stops gets no tab here, as it gets no work. A member with no thread here cannot use a tab yet. */
@@ -100,43 +107,36 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     return agent?.name ?? authored?.author.name ?? t("chat.message.agentFallback");
   };
 
-  const entries = createMemo(() => page()?.messages.filter(channelMessageHasContent) ?? []);
-
-  /*
-   * A row keeps its object while it does not change, so a streamed chunk draws one row again and not
-   * the whole transcript.
-   *
-   * A row that comes after the rows this view already drew arrives live, so it enters as a new bubble
-   * of an agent chat does. Before, a channel message showed in one frame. The rows of the first page
-   * and of an older page do not enter. The reader's own message does not enter again: the row that
-   * the send drew at once entered already.
-   */
-  let rowsById = new Map<string, AgentMessage>();
-  let drawn = false;
+  /** The main chat of the channel: a room keeps the replies of a thread out of it. */
+  const mainPage = createMemo(() => {
+    const current = page();
+    return current && threadsAvailable() ? roomConversation(current, null) : current;
+  });
   const ownRow = (row: AgentMessage) =>
     row.author === "you" && row.senderMember !== undefined && env.isOwnSender(row.senderMember.id);
-  const messages = createMemo((): AgentMessage[] => {
-    const current = page();
-    if (!current) return [];
-    const next = new Map<string, AgentMessage>();
-    const mappedRows = channelConversationRows(entries(), current.tasks);
-    const lastKnown = mappedRows.findLastIndex((mapped) => rowsById.has(mapped.id));
-    const rows = mappedRows.map((mapped, index) => {
-      const known = rowsById.get(mapped.id);
-      const live = known ? known.animate === true : drawn && index > lastKnown && !ownRow(mapped);
-      const fresh = live ? { ...mapped, animate: true } : mapped;
-      const row = known && agentMessagesEqual(known, fresh) ? known : fresh;
-      next.set(row.id, row);
-      return row;
-    });
-    rowsById = next;
-    drawn = true;
-    return rows;
+  const messages = createChannelRows(mainPage, ownRow);
+  /** The first unread message, with the threads. The host counts the replies of a thread too. */
+  const firstUnread = createMemo(() =>
+    firstUnreadChannelMessageId(
+      page()?.messages.filter(channelMessageHasContent) ?? [],
+      summary()?.unreadCount ?? 0,
+      env.isOwnSender,
+    ),
+  );
+  /** The unread messages of the main chat: where they start, and how many they are. */
+  const mainUnread = createMemo((): { firstId: string | null; count: number } => {
+    const count = summary()?.unreadCount ?? 0;
+    const all = page()?.messages ?? [];
+    const start = all.findIndex((entry) => entry.id === firstUnread());
+    if (start < 0 || !all.some((entry) => entry.threadRootId !== undefined)) return { firstId: firstUnread(), count };
+    const unread = all.slice(start).filter((entry) => channelMessageHasContent(entry));
+    const main = threadsAvailable() ? unread.filter((entry) => entry.threadRootId === undefined) : unread;
+    return { firstId: main[0]?.id ?? null, count: Math.max(0, count - (unread.length - main.length)) };
   });
-  const unreadCount = () => summary()?.unreadCount ?? 0;
+  const unreadCount = () => mainUnread().count;
   const stoppedTurns = new Set<string>();
   const workingTurns = createMemo(() => {
-    const current = page();
+    const current = mainPage();
     return current ? channelWorkingTurns(current, stoppedTurns) : [];
   });
 
@@ -169,7 +169,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     return current ? channelBrowserTakeover(current, threads(), env.takeovers()) : undefined;
   });
   const activeRuns = createMemo(() => {
-    const current = page();
+    const current = mainPage();
     return current ? activeChannelRuns(current) : [];
   });
 
@@ -194,13 +194,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
    * The id of the stored message is read from the page after the send. A failure throws to the
    * view, which keeps the message as not sent; its Retry sends the same operation id again.
    */
-  async function sendMessage(
-    body: string,
-    attachmentDraftIds: string[],
-    replyToMessageId: string | null,
-    _target?: unknown,
-    clientMessageId?: string,
-  ): Promise<SendMessageResult> {
+  async function sendMessage(input: {
+    text: string;
+    attachmentDraftIds: string[];
+    replyToMessageId: string | null;
+    clientMessageId?: string | undefined;
+    /** The first message of the thread that the message goes to. The main chat without it. */
+    rootId?: string | undefined;
+  }): Promise<SendMessageResult> {
+    const body = input.text;
     if (!env.connectionReady() || readOnly()) return { error: t("channel.error.action") };
     const sequenceBefore = page()?.throughSequence ?? 0;
     // A request that opens with a member is addressed to that member, the way a reader writes it. A
@@ -210,12 +212,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     try {
       const after = await channels.send({
         type: "send",
-        operationId: clientMessageId ?? crypto.randomUUID(),
+        operationId: input.clientMessageId ?? crypto.randomUUID(),
         channelId,
         text: body,
         recipientAgentId: mention?.id ?? null,
-        replyToMessageId,
-        attachmentDraftIds,
+        replyToMessageId: input.replyToMessageId,
+        attachmentDraftIds: input.attachmentDraftIds,
+        ...(input.rootId === undefined ? {} : { threadRootId: input.rootId }),
       });
       const messageId = sentChannelMessageId(after, sequenceBefore, body, env.isOwnSender);
       return messageId ? { messageId } : { error: t("channel.error.action") };
@@ -247,9 +250,9 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
    * for its retry, and a later stop that succeeds would clear the error of the one that failed.
    */
   let rowStopping = false;
-  async function stopWork() {
+  async function stopWork(runs: readonly string[]) {
     if (!env.connectionReady()) return;
-    for (const taskId of activeRuns()) {
+    for (const taskId of runs) {
       const stopped = await channels.command({
         type: "stop",
         operationId: crypto.randomUUID(),
@@ -270,6 +273,99 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     { equals: (before, after) => JSON.stringify(before) === JSON.stringify(after) },
   );
 
+  const guests = () => {
+    const current = room();
+    if (!current) return undefined;
+    const members = new Set(page()?.channel.members.map((member) => member.agentId));
+    const mine = channels.agents().filter((agent) => members.has(agent.id));
+    return roomGuests(
+      current,
+      mine.map((agent) => agent.name),
+    );
+  };
+  /** The agents that a mention can name: the members. A hidden agent gets no work here either. */
+  const mentionAgents = () => {
+    const members = new Set(page()?.channel.members.map((member) => member.agentId));
+    return channels.agents().filter((agent) => members.has(agent.id));
+  };
+  const agentAuthor = (id: string): ChatMessageAuthor => {
+    if (room()) {
+      const agent = channels.agents().find((candidate) => candidate.id === id);
+      const shared = page()?.messages.findLast((entry) => entry.author.id === id)?.author.shared;
+      if (agent) return { kind: "agent", name: agent.name, agent, avatarSeed: id, owner: t("sharedRooms.you") };
+      if (shared?.kind === "agent") {
+        const face = sharedRoomFace(room()?.people ?? [], shared.owner ?? "", shared.name, shared.look);
+        return {
+          kind: "agent",
+          name: shared.name,
+          avatarSeed: face.seed,
+          avatarHue: face.hue,
+          avatarColor: face.color,
+          owner: shared.you ? t("sharedRooms.you") : shared.owner,
+        };
+      }
+    }
+    // An agent on another server, through a linked room: the name, then the server.
+    const bridged = bridgedAuthorOrigin({ id, name: agentName(id) });
+    if (bridged)
+      return {
+        kind: "agent",
+        name: bridged.sender,
+        avatarSeed: id,
+        origin: { server: bridged.server, serverKey: bridged.serverKey },
+      };
+    return {
+      kind: "agent",
+      name: agentName(id),
+      agent: channels.agents().find((candidate) => candidate.id === id),
+      avatarSeed: id,
+    };
+  };
+  const workersOf = (current: ChannelPage) =>
+    channelWorkers(current, channels.agents(), t("chat.activity.agentFallback"), env.pausedAgentIds());
+  async function markRead() {
+    const current = page();
+    if (!current || !env.connectionReady()) return;
+    await channels.command({
+      type: "read",
+      channelId,
+      throughSequence: current.throughSequence,
+      operationId: crypto.randomUUID(),
+    });
+  }
+  const threadViews = createRoomThreads({
+    available: () => threadsAvailable() && !readOnly(),
+    page,
+    loadOlder: channels.loadOlder,
+    ownRow,
+    ownAuthor: (author) => env.isOwnSender(author.id),
+    agentAuthor,
+    workers: workersOf,
+    activeRuns: activeChannelRuns,
+    stop: (current) => void stopWork(activeChannelRuns(current)),
+    mentionAgents,
+    guests,
+    send: ({ rootId, ...input }) => sendMessage({ ...input, rootId }),
+  });
+  // The replies of a long thread can fill the loaded page, so the main chat reads more until it has a view.
+  createEffect(
+    () => {
+      const current = page();
+      const main = mainPage();
+      return current && main && main !== current && main.messages.length < MAIN_CHAT_MIN ? current.olderCursor : null;
+    },
+    (cursor) => {
+      if (cursor) void channels.loadOlder();
+    },
+  );
+  // Only replies in threads are new. No divider can show for them, so the open room counts as read.
+  createEffect(
+    () => threadsAvailable() && (summary()?.unreadCount ?? 0) > 0 && mainUnread().firstId === null && page() !== null,
+    (threadsOnly) => {
+      if (threadsOnly && channels.canMarkRead()) void markRead();
+    },
+  );
+
   const source: ConversationChannelSource = {
     id: channelId,
     name: () => room()?.name ?? page()?.channel.name ?? summary()?.name ?? "",
@@ -279,61 +375,18 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       const current = room();
       return current ? t("sharedRooms.messageEveryone", { name: current.name }) : undefined;
     },
-    guests: () => {
-      const current = room();
-      if (!current) return undefined;
-      const members = new Set(page()?.channel.members.map((member) => member.agentId));
-      const mine = channels.agents().filter((agent) => members.has(agent.id));
-      return roomGuests(
-        current,
-        mine.map((agent) => agent.name),
-      );
-    },
+    guests,
     sharedRoom: () => room() !== undefined,
     mentionedGuests: namedBots,
     HeaderActions: () => <ChannelHeaderActions channelId={channelId} />,
     attachmentsHidden: () => room()?.features.includes("files") === false,
     ownMessage: ownRow,
-    author: (message) => {
-      const id = message.senderAgentId ?? "";
-      if (room()) {
-        const agent = channels.agents().find((candidate) => candidate.id === id);
-        const shared = page()?.messages.findLast((entry) => entry.author.id === id)?.author.shared;
-        if (agent) return { kind: "agent", name: agent.name, agent, avatarSeed: id, owner: t("sharedRooms.you") };
-        if (shared?.kind === "agent") {
-          const face = sharedRoomFace(room()?.people ?? [], shared.owner ?? "", shared.name, shared.look);
-          return {
-            kind: "agent",
-            name: shared.name,
-            avatarSeed: face.seed,
-            avatarHue: face.hue,
-            avatarColor: face.color,
-            owner: shared.you ? t("sharedRooms.you") : shared.owner,
-          };
-        }
-      }
-      // An agent on another server, through a linked room: the name, then the server.
-      const bridged = bridgedAuthorOrigin({ id, name: agentName(id) });
-      if (bridged)
-        return {
-          kind: "agent",
-          name: bridged.sender,
-          avatarSeed: id,
-          origin: { server: bridged.server, serverKey: bridged.serverKey },
-        };
-      return {
-        kind: "agent",
-        name: agentName(id),
-        agent: channels.agents().find((candidate) => candidate.id === id),
-        avatarSeed: id,
-      };
-    },
+    author: (message) => agentAuthor(message.senderAgentId ?? ""),
     workers: () => {
-      const current = page();
-      return current
-        ? channelWorkers(current, channels.agents(), t("chat.activity.agentFallback"), env.pausedAgentIds())
-        : [];
+      const current = mainPage();
+      return current ? workersOf(current) : [];
     },
+    threads: threadViews,
     memberThreadIds,
     browserOwner,
     workingTurns,
@@ -342,7 +395,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       return agentId ? agentName(agentId) : undefined;
     },
     awaitingReplies: () => {
-      const current = page();
+      const current = mainPage();
       if (!current || current.channel.archived) return [];
       return channelAwaitingReplies({
         tasks: current.tasks,
@@ -388,31 +441,24 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     loaded: () => page() !== null,
     messages,
     unreadCount,
-    firstUnreadMessageId: () => firstUnreadChannelMessageId(entries(), unreadCount(), env.isOwnSender),
+    firstUnreadMessageId: () => mainUnread().firstId,
     hasOlder: () => Boolean(page()?.olderCursor),
     unloadedHistory: () => unloadedHistory(page()),
-    /** The agents that a mention can name: the members. A hidden agent gets no work here either. */
-    mentionAgents: () => {
-      const members = new Set(page()?.channel.members.map((member) => member.agentId));
-      return channels.agents().filter((agent) => members.has(agent.id));
-    },
+    mentionAgents,
     activeTurnId: () => activeRuns()[0] ?? null,
     prompt,
     promptUiBlock: () => waiting()?.entry.message.uiBlock,
     approval,
     browserTakeover,
     settingsRequest,
-    onSendMessage: sendMessage,
-    onMarkRead: async () => {
-      const current = page();
-      if (!current || !env.connectionReady()) return;
-      await channels.command({
-        type: "read",
-        channelId,
-        throughSequence: current.throughSequence,
-        operationId: crypto.randomUUID(),
-      });
-    },
+    onSendMessage: (
+      text: string,
+      attachmentDraftIds: string[],
+      replyToMessageId: string | null,
+      _target?: unknown,
+      clientMessageId?: string,
+    ) => sendMessage({ text, attachmentDraftIds, replyToMessageId, clientMessageId }),
+    onMarkRead: markRead,
     onLoadOlder: () => void channels.loadOlder(),
     onAnswerPrompt: (answers: Record<string, string[]>, options?: PromptAnswerOptions) => {
       const requestId = prompt()?.requestId;
@@ -429,7 +475,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       if (requestId === undefined) return Promise.resolve(false);
       return respond(() => channels.port().agent.respondToBrowserTakeover({ requestId, decision }));
     },
-    onStop: () => void stopWork(),
+    onStop: () => void stopWork(activeRuns()),
     /** The Delete action of the channel. A host without `message-delete-v1` has none. */
     deleteMessageAction: () => (channels.messageDeletionSupported() ? deleteMessage : undefined),
     canDeleteMessage,

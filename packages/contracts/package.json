@@ -385,6 +385,7 @@
     "./team-protocol/v10-webrtc-adapter": "./src/team-protocol/v10-webrtc-adapter.ts",
     "./rooms": "./src/rooms.ts",
     "./channel-bridge": "./src/channel-bridge.ts",
+    "./room-threads": "./src/room-threads.ts",
     "./shared-rooms": "./src/shared-rooms.ts",
     "./shared-rooms-stored": "./src/shared-rooms-stored.ts",
     "./shared-rooms-decoding": "./src/shared-rooms-decoding.ts",

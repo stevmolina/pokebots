@@ -19,6 +19,7 @@ import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
+import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
@@ -350,6 +351,7 @@ export function createConversationViewScope(props: ConversationProps) {
     openSubagentPanel,
     panelThreadId,
     openPanelThread,
+    forgetPanelThread,
     sidePanel,
     sidePanelOpen,
     setSidePanelMaximized,
@@ -690,7 +692,14 @@ export function createConversationViewScope(props: ConversationProps) {
     if (open) open();
     else setActiveRightPanel(pane);
   }
-  const sideThreadIds = () => props.threads?.side.tabs.map((thread) => thread.id) ?? [];
+  /** The thread tabs of the side panel. A room has one: the thread that opened last. */
+  const sidePanelThreads = (): readonly ThreadItem[] => {
+    if (!channel) return props.threads?.side.tabs ?? [];
+    const rootId = panelThreadId();
+    const tab = rootId === null ? undefined : channel.threads?.tab(rootId);
+    return tab ? [tab] : [];
+  };
+  const sideThreadIds = () => sidePanelThreads().map((thread) => thread.id);
   /**
    * The side panel after its last tab closed: on a phone, or when the user closed the settings pane
    * itself, the panel closes. Otherwise it opens the bot/channel settings pane when available instead
@@ -764,7 +773,11 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   /** Closes the tab of a side thread in the side panel. The thread stays in the thread list. */
   function closePanelThread(id: string) {
-    leavePanelThread(id, () => props.threads?.side.onClose(id));
+    // The thread of a room opened over the chat alone, so its close gives the chat the room back.
+    if (channel && sidePanel().panes.length === 0 && sidePanel().files.length === 0) {
+      hideBrowserPanel();
+      forgetPanelThread();
+    } else leavePanelThread(id, () => (channel ? forgetPanelThread() : props.threads?.side.onClose(id)));
   }
   /** Moves the tab of a side panel thread back to the chat, and opens it there. */
   function movePanelThreadToChat(id: string) {
@@ -3105,6 +3118,7 @@ export function createConversationViewScope(props: ConversationProps) {
     openPanelThread,
     closePanelThread,
     movePanelThreadToChat,
+    sidePanelThreads,
     moveThreadToPanel,
     toggleSubagentPanel,
     sidePanel,

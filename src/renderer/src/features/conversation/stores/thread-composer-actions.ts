@@ -40,7 +40,7 @@ type Drafts = Record<string, ComposerDraft>;
 
 export interface ThreadComposerProps {
   agent?: Pick<NonNullable<ConversationProps["agent"]>, "id" | "busyMessageMode"> | undefined;
-  channel?: { id: string } | undefined;
+  channel?: Pick<NonNullable<ConversationProps["channel"]>, "id" | "threads" | "attachmentsHidden"> | undefined;
   server?: Pick<NonNullable<ConversationProps["server"]>, "id" | "kind" | "compatibility"> | undefined;
   defaultBusyMessageMode?: ConversationProps["defaultBusyMessageMode"];
   threads?: Pick<ConversationThreads, "open" | "starting" | "starts" | "acceptsFiles" | "acceptsReplies"> | undefined;
@@ -71,6 +71,10 @@ export interface ThreadComposerActionsDeps {
  * `agent-thread-files-v1`: `agent-tasks-v1` carries text only.
  */
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
+  /** The thread of a room takes the files that the room takes, and always a reply. */
+  const acceptsFiles = () =>
+    deps.props.channel?.threads ? !deps.props.channel.attachmentsHidden?.() : deps.props.threads?.acceptsFiles === true;
+  const acceptsReplies = () => deps.props.channel?.threads !== undefined || deps.props.threads?.acceptsReplies === true;
   /** The thread draft that each import in progress goes to, by request id. A send waits for them. */
   const imports = new Map<string, { key: string; ended: Promise<void>; end: () => void }>();
   /** Changes when an import starts or ends, so that a view that reads `importing` draws again. */
@@ -250,7 +254,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   function claimImport(requestId: string, serverId: string): boolean {
     const key = openDraftKey();
     if (!key) return false;
-    if (!deps.props.threads?.acceptsFiles) {
+    if (!acceptsFiles()) {
       refuseFiles();
       return false;
     }
@@ -326,7 +330,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const into = () => imports.get(requestId)?.key ?? key;
     const fallback = (before: string) =>
       text === undefined ? undefined : insertText(into(), text, { before, selection });
-    if (!deps.props.threads?.acceptsFiles) {
+    if (!acceptsFiles()) {
       // A thread that takes no files still takes a long text.
       if (text !== undefined) return fallback(draft(key).text);
       refuseFiles();
@@ -413,7 +417,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const before = key ? draft(key).text : "";
     const attachments = key ? draft(key).attachments : [];
     // A server that lost the reply route takes the message without its reply.
-    const replyToMessageId = key && deps.props.threads?.acceptsReplies ? draft(key).replyToMessageId : null;
+    const replyToMessageId = key && acceptsReplies() ? draft(key).replyToMessageId : null;
     const createArtifact = key ? draft(key).createArtifact : false;
     const referenced = attachmentReferenceIds(text);
     for (const image of images) referenced.add(image.id);
@@ -450,6 +454,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       // Only `sendToNewThread` checks that the host starts one thread for a repeated start.
       const retrySafe =
         target.serverId === LOCAL_SERVER_ID ||
+        // Each host takes one operation id of a channel message one time.
+        deps.props.channel !== undefined ||
         (task !== null &&
           server?.id === target.serverId &&
           (server.kind !== "remote" ||
@@ -697,7 +703,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const into = () => imports.get(requestId)?.key ?? key;
     const fallback = () =>
       copy.text ? insertText(into(), expandAttachmentReferences(copy.text), { before, selection }) : undefined;
-    if (!deps.props.threads?.acceptsFiles) return fallback();
+    if (!acceptsFiles()) return fallback();
     trackImport(requestId, key);
     try {
       const imported = await importPastedFiles(
@@ -805,7 +811,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
    */
   async function sendFile(thread: Pick<ConversationThreads, "onSend">, body: string, file: File): Promise<boolean> {
     const target = currentConversationTarget(deps.props);
-    if (!target || !deps.props.threads?.acceptsFiles) return false;
+    if (!target || !acceptsFiles()) return false;
     const [attachment] = await importPastedFiles(
       [file],
       () => 0,
