@@ -7,6 +7,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, flush, onSettled, reconcile, snapshot, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
+import { createSharedRoomsStore, type SharedRoomsEnvironment } from "../shared-rooms/shared-rooms-store";
 import { mergeChannelPage } from "./channel-page-merge";
 
 /**
@@ -92,6 +93,11 @@ export interface ChannelsEnvironment {
    * Pokebots servers. Absent where the client has no way to reach the host for it.
    */
   bridge?: ChannelBridgeEnvironment;
+  /**
+   * Shared rooms (`shared-rooms-v1`): only the server's owner uses them. Absent where the client has no
+   * way to reach the host for them.
+   */
+  sharedRooms?: SharedRoomsEnvironment;
   /** Clears whatever else covers the workspace, because a channel is about to cover it. */
   beforeOpen: () => void;
   /** Whether a message that arrives now is in front of the reader. */
@@ -604,6 +610,15 @@ export function createChannelsController(env: ChannelsEnvironment) {
       state.page.messages = state.page.messages.filter((message) => message.id !== messageId);
     });
   }
+  const sharedRooms = createSharedRoomsStore({
+    env: env.sharedRooms,
+    supported: () => supported() && env.sharedRooms?.supported() === true,
+    scopeKey: () => `${env.scopeKey()}:${env.sharedRooms?.activeServerId?.() ?? ""}`,
+    reload: async (channelId) => {
+      await refresh();
+      if (channelId) await open(channelId);
+    },
+  });
   return {
     state,
     port: env.port,
@@ -617,6 +632,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     browserSupported: () => supported() && env.browserSupported(),
     /** Whether the host links channels to rooms on Rooms. Every reader sees a link. */
     bridgeSupported: () => supported() && env.bridge?.supported() === true,
+    sharedRooms,
     /** Whether this reader can link, unlink, invite and join. The host checks it again. */
     bridgeCanManage: () => env.bridge?.canManage() === true,
     bridgeServer: () => env.bridge?.server() ?? null,

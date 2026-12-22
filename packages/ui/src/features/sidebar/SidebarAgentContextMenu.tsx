@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Settings,
   Star,
+  Users,
 } from "@pokebots/ui";
 import { Show } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -122,6 +123,20 @@ export function SidebarAgentContextMenu(menuProps: {
           <Settings class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.agentMenu.settings")}</span>
         </ContextMenu.Item>
+        <Show
+          when={
+            !menuProps.userHidden && (props.sharedRooms?.canCreateWith?.(menuProps.agent.id) ?? !props.allMachines)
+              ? props.sharedRooms
+              : undefined
+          }
+        >
+          {(rooms) => (
+            <ContextMenu.Item onSelectAfterClose={() => rooms().onCreate(menuProps.agent.id)}>
+              <Users class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("sharedRooms.newWith", { name: menuProps.agent.name })}</span>
+            </ContextMenu.Item>
+          )}
+        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />

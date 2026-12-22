@@ -197,6 +197,8 @@ export interface CopyButtonProps extends Omit<ButtonProps, "children" | "onClick
   /** Called after the value is on the clipboard. */
   onCopy?: () => void;
   onCopyError?: (error: unknown) => void;
+  /** The owner put the value on the clipboard itself: the button shows that it is copied. */
+  written?: boolean | undefined;
 }
 
 export function CopyButton(props: CopyButtonProps): JSX.Element {
@@ -213,6 +215,7 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
     "iconOnly",
     "onCopy",
     "onCopyError",
+    "written",
     "disabled",
     "class",
     "size",
@@ -232,19 +235,30 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
     },
   );
 
+  function showCopied(): void {
+    clearResetTimer();
+    setCopied(true);
+    resetTimer = window.setTimeout(() => {
+      resetTimer = undefined;
+      setCopied(false);
+    }, 1_500);
+  }
+
+  createEffect(
+    () => props.written === true,
+    (written) => {
+      if (written) showCopied();
+    },
+  );
+
   onCleanup(clearResetTimer);
 
   async function copyValue(): Promise<void> {
     if (!props.value) return;
     try {
       await navigator.clipboard.writeText(props.value);
-      clearResetTimer();
-      setCopied(true);
+      showCopied();
       props.onCopy?.();
-      resetTimer = window.setTimeout(() => {
-        resetTimer = undefined;
-        setCopied(false);
-      }, 1_500);
     } catch (error) {
       clearResetTimer();
       setCopied(false);

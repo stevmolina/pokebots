@@ -2069,6 +2069,7 @@ export function createRemoteTeamPeer(
                 channelPicture: true,
                 channelBrowser: true,
                 channelBridge: true,
+                sharedRooms: true,
                 channelSeenSubtasks: true,
                 channelTaskWaits: true,
                 mcpManyServers: true,
@@ -2408,6 +2409,7 @@ export function createRemoteTeamPeer(
                   channelPicture: true,
                   channelBrowser: true,
                   channelBridge: true,
+                  sharedRooms: true,
                 }),
               )
             : // A caller names a provider and model on agent creation only when the host advertises

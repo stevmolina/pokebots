@@ -207,6 +207,7 @@ export const messages = {
   "error.team.roomsListeningUnsupported": "שרת זה אינו תומך בהאזנה ל-Rooms.",
   "error.team.integrationStatusUnsupported": "שרת זה אינו מדווח על השילובים שלו עם Pokebots.",
   "error.team.bridgeUnavailable": "השרת הזה לא יכול לשתף ערוצים עם שרתים אחרים. עדכנו אותו לגרסה החדשה של Pokebots.",
+  "error.team.sharedRoomsUnavailable": "חדרים משותפים אינם זמינים בשרת הזה.",
   "error.team.bridgeRoomLinked": "ערוץ אחר בשרת הזה מקושר לחדר הזה.",
   "error.team.bridgeInviteOwnerOnly": "רק הבעלים של החדר יכולים ליצור קישור הזמנה.",
   "error.team.bridgeWaitingForOwner": "הבעלים של החדר צריכים לאשר אתכם קודם. נסו שוב אחרי שיאשרו.",
@@ -216,4 +217,10 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "הערוץ הזה כבר מקושר לחדר.",
   "error.team.bridgeNotLinked": "הערוץ הזה לא מקושר לחדר.",
   "error.team.sessionRunnerCallNotFound": "בקשת השיחה הזו כבר לא פתוחה.",
+  "error.team.sharedRoomRemoved": "אינך בחדר הזה יותר.",
+  "error.team.sharedRoomLeaveBeforeDelete": "צא מהחדר המשותף הזה לפני שתמחק את הצ'אט.",
+  "error.team.sharedRoomGuestToolsOff":
+    "אנשים אחרים כבר לא יכולים להשתמש בבוטים שלך עם כלים בחדר הזה. אפשר זאת לפני שתמשיך את המשימה.",
+  "error.team.sharedRoomAliasTaken": "הכינוי הזה תפוס.",
+  "error.team.sharedRoomFeatureMissing": "Rooms עדיין לא יכול לעשות את זה.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -56,7 +56,12 @@ export async function routeStorage(
     const { channelId, force } = await readJson(request);
     if (!isString(channelId)) throw new HttpError(400, sourceText("error.team.storageUnsupported"));
     const body = parseGetStorageUsageInput({ scope: "channel", channelId, force });
-    requireVisibleChannel(channels, channelId, canAdministerServer(member.role) ? new Set() : hiddenAgentIds);
+    requireVisibleChannel(
+      channels,
+      channelId,
+      canAdministerServer(member.role) ? new Set() : hiddenAgentIds,
+      member.role,
+    );
     try {
       const usage = await runCauseEffect(storage.usage(body));
       // As on the channel read route, a message of an agent hidden from this peer is not shown, and its
@@ -108,10 +113,13 @@ export async function routeStorage(
       const input = parseGetStorageUsageInput(body);
       requireVisibleBodyAgent(body, hiddenAgentIds);
       const living = canAdministerServer(member.role) ? null : agentIds();
-      return json(200, visibleStorage(await runCauseEffect(storage.usage(input)), hiddenAgentIds, living));
+      const visible = visibleStorage(await runCauseEffect(storage.usage(input)), hiddenAgentIds, living);
+      return json(200, member.role === "owner" || !channels ? visible : withoutSharedRooms(visible, channels));
     }
     if (deleteFile) {
       const { fileId } = parseDeleteStoredFileInput(body);
+      if (member.role !== "owner" && channels?.store.sharedAttachment(fileId))
+        throw new StorageNotFoundError(sourceText("error.team.attachmentNotFound"));
       await runCauseEffect(storage.deleteFile(fileId));
       if (libraryFolders) await runCauseEffect(libraryFolders.removeFiles([fileId]));
     }
@@ -146,5 +154,15 @@ function visibleStorage(
     agents: usage.agents.filter((row) => visible(row.agentId)),
     conversations: usage.conversations.filter((row) => visible(row.agentId)),
     files: usage.files.filter((file) => visible(file.agentId)),
+  };
+}
+
+/** A file and a chat of a shared room are the server owner's only, as the room is. */
+function withoutSharedRooms(usage: StorageUsage, channels: Pick<ChannelService, "store">): StorageUsage {
+  const files = channels.store.sharedAttachmentIds();
+  return {
+    ...usage,
+    conversations: usage.conversations.filter((row) => !channels.store.sharedThread(row.id)),
+    files: usage.files.filter((file) => !files.has(file.id)),
   };
 }

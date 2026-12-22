@@ -10,8 +10,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentMachineRow } from "@/features/agents/components/agent-list-row";
 import { ChatListDivider } from "@/features/agents/components/chat-list-divider";
 import { ChatRow, ShowMoreSettled } from "@/features/agents/components/chat-row";
+import { ChannelListRow } from "@/features/channels/components/channel-list";
 import { CalmGroupLabel } from "@/features/design-preview/components/calm-home";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
+import { RoomInvitationRow } from "@/features/rooms-shared/components/room-invitation-row";
+import { useAllMachineRooms } from "@/features/rooms-shared/model/use-shared-rooms";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import { AllMachinesMark } from "@/features/servers/components/server-mascot";
 import { setAllMachines, useAllMachines } from "@/features/servers/model/all-machines";
@@ -37,6 +40,8 @@ import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useMinuteClock } from "@/shared/lib/use-minute-clock";
+
+const NO_AGENTS: ReadonlyMap<string, MobileAgent> = new Map();
 
 /** Whether home shows All machines now: the switch is on and the phone has two servers or more. */
 export function useAllMachinesShown(): boolean {
@@ -121,8 +126,9 @@ function MachineFolderRow({
 }
 
 /**
- * Home in All machines: the Working chats of every server, one divider, the merged folders with
- * every bot, then the settled chats. A row opens the chat on its server. Channels and the add actions stay per server.
+ * Home in All machines: the invitations and shared rooms of the person's own servers, then the Working
+ * chats of every server, one divider, the merged folders with every bot, then the settled chats. A row
+ * opens the chat on its server. Private channels stay per server.
  */
 export function AllMachinesList({
   header,
@@ -179,6 +185,22 @@ export function AllMachinesList({
     [selectServer, activeServerId],
   );
   const openServerOfChat = useCallback((chat: AgentChat) => openServerOf(chat.agent), [openServerOf]);
+  const openServerOfRoom = useCallback(
+    (serverId: string) => {
+      if (serverId !== activeServerId) selectServer(serverId);
+    },
+    [selectServer, activeServerId],
+  );
+  const { invitations, rooms } = useAllMachineRooms();
+  // The agents that each room draws its picture from: those of its own server.
+  const agentsByServer = useMemo(() => {
+    const byServer = new Map<string, Map<string, MobileAgent>>();
+    for (const agent of agents) {
+      const ofServer = byServer.get(agent.serverId) ?? new Map<string, MobileAgent>();
+      byServer.set(agent.serverId, ofServer.set(agent.id, agent));
+    }
+    return byServer;
+  }, [agents]);
   return (
     <Animated.FlatList
       data={items}
@@ -199,12 +221,26 @@ export function AllMachinesList({
               {t("mobile.agent.machines.offline", { name: server.name })}
             </Typography>
           ))}
+          {invitations.map((invitation) => (
+            <RoomInvitationRow key={invitation.id} invitation={invitation} />
+          ))}
+          {rooms.map(({ serverId, channel }) => (
+            <ChannelListRow
+              key={`${serverId}:${channel.id}`}
+              channel={channel}
+              serverId={serverId}
+              agents={agentsByServer.get(serverId) ?? NO_AGENTS}
+              onOpen={openServerOfRoom}
+            />
+          ))}
         </View>
       }
       ListEmptyComponent={
-        <Typography style={[previewType.help, { color: colors.groupCaption, padding: 20, textAlign: "center" }]}>
-          {t("mobile.agent.machines.empty")}
-        </Typography>
+        invitations.length + rooms.length > 0 ? undefined : (
+          <Typography style={[previewType.help, { color: colors.groupCaption, padding: 20, textAlign: "center" }]}>
+            {t("mobile.agent.machines.empty")}
+          </Typography>
+        )
       }
       renderItem={({ item }) => {
         if (item.kind === "chats") {

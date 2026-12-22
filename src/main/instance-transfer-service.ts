@@ -87,6 +87,7 @@ import {
   type SaveEventRoutineInput,
 } from "@pokebots/contracts/ipc-events";
 import { isDynamicRecord, isOneOf } from "@pokebots/contracts/runtime-values";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
@@ -585,7 +586,8 @@ export class InstanceTransferService {
     for (const channelId of channelPort.store.ids()) {
       const channel = channelPort.store.get(channelId);
       const members = channel.members.flatMap((member) => keys.get(member.agentId) ?? []);
-      if (members.length === 0) continue;
+      // A shared room holds other people's messages and needs this server's Rooms account: it does not move.
+      if (members.length === 0 || storedSharedRoom(channel)) continue;
       if (channels.length === TRANSFER_CHANNELS) {
         warnings.push(sourceText("error.import.transferChannelLimit", { limit: TRANSFER_CHANNELS }));
         break;

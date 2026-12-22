@@ -209,6 +209,8 @@ export interface ThreadLifecycleHooks {
 }
 
 export interface ThreadLifecycleOptions {
+  /** A channel that people on other servers read: its threads get no memories of the agent. */
+  sharedRoomChannel?: (channelId: string) => boolean;
   homeAgentRules?: () => HomeAgentRulesPreference;
   store: AgentStore;
   mailbox: MailboxStore;
@@ -283,6 +285,7 @@ export class ThreadLifecycle {
   readonly #memories: AgentMemories;
   readonly #compaction: ContextCompaction;
   readonly #hooks: ThreadLifecycleHooks;
+  readonly #sharedRoomChannel: (channelId: string) => boolean;
   readonly #mcpServers: McpServerSource;
   readonly #mcpToolRuntimes: McpToolRuntimeSource | undefined;
   readonly #mcpEndpoint: McpEndpointSource | undefined;
@@ -349,6 +352,7 @@ export class ThreadLifecycle {
 
   constructor(options: ThreadLifecycleOptions) {
     this.#store = options.store;
+    this.#sharedRoomChannel = options.sharedRoomChannel ?? (() => false);
     this.#mailbox = options.mailbox;
     this.#conversation = options.conversation;
     this.#memories = options.memories;
@@ -888,6 +892,7 @@ export class ThreadLifecycle {
         instructionsFile,
         homeRules,
         yield* this.#workspaceSkills(agent, client),
+        publicThreadId,
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1654,8 +1659,11 @@ export class ThreadLifecycle {
     instructionsFile: InstructionsFileInPrompt,
     homeRules: string,
     workspaceSkills: readonly string[] = [],
+    publicThreadId: string | null = null,
   ): DynamicRecord {
-    const memories = this.#memories.essentialFor(agent.id);
+    const channelId = this.#conversation.channelForThread(publicThreadId);
+    const sharedRoom = channelId !== null && this.#sharedRoomChannel(channelId);
+    const memories = sharedRoom ? [] : this.#memories.essentialFor(agent.id);
     const options = {
       // The driver entry is in this set only while the driver is ready. A change to the entry replaces
       // the session, so this text always agrees with the tools that the session has.
@@ -1824,6 +1832,7 @@ export class ThreadLifecycle {
         yield* this.#instructionsFile(agent, client),
         homeRules ?? (yield* this.#readHomeRules(agent, client)),
         yield* this.#workspaceSkills(agent, client),
+        publicThreadId,
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(

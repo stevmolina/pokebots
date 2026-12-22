@@ -28,6 +28,7 @@ import {
   MotionTooltip,
   Plus,
   Search,
+  Users,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -40,6 +41,7 @@ import { SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSect
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
+import { SidebarInvitations } from "./SidebarInvitations";
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
 import { sortByLayoutOrder } from "./sidebar-agent-order";
@@ -111,6 +113,17 @@ function NewOnServerButton() {
               </DropdownMenu.Item>
             )}
           </For>
+          <Show when={props.sharedRooms}>
+            {(rooms) => (
+              <>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
+                  <Users aria-hidden="true" />
+                  <span>{t("sharedRooms.new")}</span>
+                </DropdownMenu.Item>
+              </>
+            )}
+          </Show>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -164,7 +177,16 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
                   <Hash aria-hidden="true" />
                   {t("sidebar.new.channel")}
                 </DropdownMenu.Item>
-                <Show when={props.onJoinSharedChannel}>
+                <Show when={props.sharedRooms}>
+                  {(rooms) => (
+                    <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
+                      <Users aria-hidden="true" />
+                      {t("sharedRooms.new")}
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
+                {/* "Join with a link" moves into New shared room on a host that has it. */}
+                <Show when={!props.sharedRooms && props.onJoinSharedChannel}>
                   {(join) => (
                     <DropdownMenu.Item onSelectAfterClose={() => join()()}>
                       <Globe2 aria-hidden="true" />
@@ -555,6 +577,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             />
             <SidebarSearchField onOpen={props.onOpenSearch} />
           </Show>
+          <SidebarInvitations />
           <SidebarFeaturedAgent />
           <Show
             when={props.allMachines}

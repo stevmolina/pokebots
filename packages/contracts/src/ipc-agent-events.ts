@@ -106,6 +106,8 @@ export type AgentEvent =
   | { type: "workflows-changed"; workflowId: string; agentId?: string }
   /** The CRM of this server changed. The CRM page reads it again. */
   | { type: "crm-changed" }
+  /** The invitations or a shared room of this server changed. Only its owner hears it. */
+  | { type: "shared-rooms-changed" }
   /** The Vault of this server changed. Server settings of a joined server read it again. */
   | { type: "vault-changed" }
   /** The Shiply link, devices or sessions of this person changed (`shiply-v1`). Views read them again. */
@@ -315,6 +317,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "workflows-changed":
       return isIdentifier(value.workflowId) && (value.agentId === undefined || isIdentifier(value.agentId));
     case "crm-changed":
+    case "shared-rooms-changed":
     case "vault-changed":
     case "shiply-changed":
     case "browser-profiles-changed":

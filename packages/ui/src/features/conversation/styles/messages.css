@@ -98,6 +98,12 @@
   overflow-wrap: anywhere;
 }
 
+.message-author-owner {
+  margin-inline-start: var(--openbot-space-2);
+  overflow-wrap: anywhere;
+  color: var(--openbot-text-muted);
+}
+
 .message-author-name-button {
   height: auto;
   min-width: 0;
@@ -234,7 +240,7 @@
   .message-entry-actions-beside .message-author-avatar {
     position: absolute;
     bottom: anchor(--message-bubble bottom);
-    left: 0;
+    inset-inline-start: 0;
   }
 }
 

@@ -6,6 +6,7 @@ import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
+import { type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import CircleX from "lucide-react-native/icons/circle-x";
@@ -29,6 +30,7 @@ import {
   type GestureResponderEvent,
   Pressable,
   StyleSheet,
+  Text,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -107,6 +109,7 @@ import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
@@ -179,6 +182,8 @@ const OPENING_ROWS = 6;
 /** The opening rows reach back to the latest user message when it is this near the end. */
 const OPENING_ROWS_TO_USER = 12;
 const ROW_STYLE = { paddingBottom: CHAT_ROW_GAP };
+/** Under a note of a shared room with another note under it: the two read as one block. */
+const FOLLOWED_NOTE_STYLE = { paddingBottom: 2 };
 /** The side padding of the list. */
 const LIST_PADDING = 16;
 /** While the reply is short, the latest user message shows at most this part of the screen height. */
@@ -448,6 +453,8 @@ type ChatUpload = NonNullable<ChatMessageListProps["upload"]>;
 interface MessageRowShared {
   agents: MobileAgent[];
   agentsById: ReadonlyMap<string, MobileAgent>;
+  /** The people of a shared room, for the picture of another person's agent. */
+  roomPeople: readonly SharedRoomPerson[] | undefined;
   serverId: string;
   canSend: boolean;
   muted: ViewStyle["backgroundColor"];
@@ -528,6 +535,15 @@ interface MessageRowShared {
     /** The row of the selected message. A tap outside it ends the selection. */
     selectionArea: (view: ViewInstance | null) => void;
   };
+}
+
+/** What the host of a shared room wrote, such as who joined: a quiet line, as a day label is. */
+function RoomNoteRow({ body }: { body: string }) {
+  return (
+    <Typography.Paragraph type="body-xs" align="center" className="px-4 text-muted" style={lineDirectionStyle(body)}>
+      {body}
+    </Typography.Paragraph>
+  );
 }
 
 /** Where a new chat started, as the desktop divider shows it. The agent does not see the messages above. */
@@ -822,7 +838,23 @@ const MessageRow = memo(function MessageRow({
   // The author of a channel message: its agent, or a person.
   const speaker = message.kind === "message" && message.speaker ? agentsById.get(message.speaker.id) : undefined;
   // A person or agent on another server, through a linked room: the name, then the server.
-  const speakerOrigin = message.kind === "message" && message.speaker ? bridgedAuthorOrigin(message.speaker) : null;
+  // In a shared room the host names the author and, for an agent, the person who owns it.
+  const sharedAuthor = message.kind === "message" ? message.speaker?.shared : undefined;
+  const speakerOrigin =
+    message.kind === "message" && message.speaker && !sharedAuthor ? bridgedAuthorOrigin(message.speaker) : null;
+  const speakerName =
+    message.kind === "message" && message.speaker
+      ? (sharedAuthor?.name ?? speakerOrigin?.sender ?? message.speaker.name)
+      : "";
+  // Another person in a shared room: a person's bubble on the left, with their initials and name.
+  const personBubble = sharedAuthor?.kind === "person" && !sharedAuthor.you;
+  const speakerOwner =
+    sharedAuthor?.kind === "agent" ? (sharedAuthor.you ? t("mobile.channel.room.you") : sharedAuthor.owner) : undefined;
+  // An agent that is not on this server: in a shared room its owner says how its picture is drawn.
+  const roomFace =
+    !speaker && sharedAuthor?.kind === "agent" && shared.roomPeople
+      ? sharedRoomFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name, sharedAuthor.look)
+      : null;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
@@ -903,23 +935,26 @@ const MessageRow = memo(function MessageRow({
       message.kind === "message" ? (
         <ChatBubble
           key={key}
-          agent={message.author === "agent"}
+          agent={message.author === "agent" && !personBubble}
           fill={plainBubbleFill}
           collapsed={waiting}
           animateSize={shared.textReveal}
           className={
             message.author === "user"
               ? `max-w-full self-end px-4 py-3 ${userBubbleStyle || memberColor || plainBubbleFill ? "" : "bg-control/60"}`
-              : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
+              : personBubble
+                ? `max-w-full self-start px-4 py-3 ${plainBubbleFill ? "" : "bg-control/60"}`
+                : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
           }
           style={[
             { borderCurve: "circular", overflow: "hidden" },
             // A row with files is as wide as the list, and its column takes the width of its widest
             // child. A percentage would be of that column: the text wraps after the row has its
             // height, and the bubble covers the next row. The width in points does not depend on it.
-            message.author === "user" && message.attachments?.length
+            (message.author === "user" || personBubble) && message.attachments?.length
               ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH }
               : undefined,
+            personBubble && plainBubbleFill ? { backgroundColor: plainBubbleFill } : undefined,
             message.author === "user"
               ? memberColor
                 ? {
@@ -936,6 +971,7 @@ const MessageRow = memo(function MessageRow({
       ) : null,
     [
       message,
+      personBubble,
       waiting,
       shared.textReveal,
       shared.listWidth,
@@ -968,6 +1004,8 @@ const MessageRow = memo(function MessageRow({
       <RoutineMarkerRow key={message.id} message={message} />
     ) : message.kind === "routine-run-group" ? (
       <RoutineRunGroupRow key={message.id} group={message} />
+    ) : message.kind === "room-note" ? (
+      <RoomNoteRow key={message.id} body={message.body} />
     ) : message.kind === "context-reset" ? (
       <ContextResetMarkerRow key={message.id} muted={muted} />
     ) : message.kind === "app-suggestion" ? (
@@ -1034,16 +1072,17 @@ const MessageRow = memo(function MessageRow({
               <BloubAvatarThumbnail
                 agentId={speaker?.id}
                 serverId={speaker?.serverId}
-                seed={speaker?.avatarSeed ?? message.speaker.id}
-                hue={speaker?.avatarHue ?? null}
-                color={speaker?.avatarColor ?? null}
+                seed={speaker?.avatarSeed ?? roomFace?.seed ?? message.speaker.id}
+                hue={speaker?.avatarHue ?? roomFace?.hue ?? null}
+                color={speaker?.avatarColor ?? roomFace?.color ?? null}
                 size={20}
               />
             ) : null}
+            {personBubble ? <ProfileAvatar neutral name={speakerName} size={20} /> : null}
             <Typography.Paragraph type="body-xs" className="shrink text-muted" numberOfLines={1}>
-              {message.superseded
-                ? t("mobile.chat.speaker.superseded", { name: speakerOrigin?.sender ?? message.speaker.name })
-                : (speakerOrigin?.sender ?? message.speaker.name)}
+              {message.superseded ? t("mobile.chat.speaker.superseded", { name: speakerName }) : speakerName}
+              {/* In the same line of text, so long names end in one ellipsis. */}
+              {speakerOwner ? <Text className="text-muted/70"> {speakerOwner}</Text> : null}
             </Typography.Paragraph>
             {speakerOrigin ? (
               <View
@@ -1171,11 +1210,13 @@ const MessageRow = memo(function MessageRow({
       // The selected text: a tap here does not end the selection.
       ref={selecting ? actions.selectionArea : undefined}
       className={
-        message.author === "agent"
-          ? "max-w-full self-start gap-1"
-          : message.attachments?.length
-            ? "max-w-full self-end gap-1"
-            : "max-w-[92%] self-end gap-1"
+        personBubble && !message.attachments?.length
+          ? "max-w-[92%] self-start gap-1"
+          : message.author === "agent"
+            ? "max-w-full self-start gap-1"
+            : message.attachments?.length
+              ? "max-w-full self-end gap-1"
+              : "max-w-[92%] self-end gap-1"
       }
     >
       {message.replyToMessageId ? (
@@ -1408,7 +1449,10 @@ function ChatRow({ item }: { item: VisibleMessage }) {
     );
   return (
     <Animated.View
-      style={[ROW_STYLE, response ? row.responseStyle : undefined]}
+      style={[
+        message.kind === "room-note" && message.followed ? FOLLOWED_NOTE_STYLE : ROW_STYLE,
+        response ? row.responseStyle : undefined,
+      ]}
       accessibilityElementsHidden={response && !row.responseVisible}
       importantForAccessibility={response && !row.responseVisible ? "no-hide-descendants" : "auto"}
     >
@@ -1992,10 +2036,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   // The rows keep clear of the side insets: the rail of iPhone Duo and the edges in landscape.
   const listWidth = columnWidth - insets.left - insets.right - LIST_PADDING * 2;
   const messageFiles = useMessageFileOpener(target.serverId);
+  const roomPeople = target.kind === "channel" ? target.room?.people : undefined;
   const shared = useMemo<MessageRowShared>(
     () => ({
       agents,
       agentsById,
+      roomPeople,
       serverId: target.serverId,
       canSend,
       muted,
@@ -2037,6 +2083,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     [
       agents,
       agentsById,
+      roomPeople,
       target.kind,
       target.serverId,
       canSend,

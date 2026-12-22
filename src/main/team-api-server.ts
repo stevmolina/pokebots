@@ -17,6 +17,7 @@ import {
   type AgentAccessLevel,
   type AgentAccessRole,
   type AgentEvent,
+  type AgentRuntimeSnapshot,
   type AgentSummary,
   AnalyticsInputError,
   agentAccessRank,
@@ -39,6 +40,7 @@ import {
   type VoiceLiveEvent,
 } from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
+import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@pokebots/contracts/team-protocol/acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -290,6 +292,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
+import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -355,6 +358,7 @@ import { listenLoopback } from "./listen-loopback";
 import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
+import { agentEventThread, withoutThreads } from "./shared-room-events";
 import { isClientUse } from "./team-api/client-use";
 import type { TeamApiMcpServerOwners, TeamApiOptions, TeamApiSidebarLayout } from "./team-api/dependencies";
 import { HttpError } from "./team-api/http-error";
@@ -524,6 +528,7 @@ import { routeRoutinesOnce } from "./team-api/route-routines-once";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
 import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
+import { routeSharedRooms } from "./team-api/route-shared-rooms";
 import { routeSharedTables } from "./team-api/route-shared-tables";
 import { routeShiply } from "./team-api/route-shiply";
 import { routeSideQuestion } from "./team-api/route-side-question";
@@ -1749,8 +1754,10 @@ export class TeamApiServer {
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
       if ((await routeIntegrationStatus(context, this.#options.integrationStatus)) === "handled") return;
       if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
-      if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
-      if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
+      if ((await routeRooms(context, this.#options.rooms, this.#options.channels)) === "handled") return;
+      if ((await routeChannelBridge(context, this.#options.channelBridge, this.#options.channels)) === "handled")
+        return;
+      if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
       if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
@@ -1927,7 +1934,8 @@ export class TeamApiServer {
       if ((await routeContextReset(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeContextCompact(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWaits(context, this.#options.agents, hidden)) === "handled") return;
-      if ((await routePendingApproval(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routePendingApproval(context, this.#options.agents, hidden, this.#options.channels)) === "handled")
+        return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;
@@ -2105,6 +2113,14 @@ export class TeamApiServer {
   }
 
   #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
+    // A file of a shared room, and its preview, are for the server owner only (`shared-rooms-v1`).
+    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/preview)?$/);
+    if (
+      attachment &&
+      context.member.role !== "owner" &&
+      this.#options.channels?.store.sharedAttachment(pathIdentifier(attachment[1], "attachmentId"))
+    )
+      return Promise.reject(new HttpError(404, sourceText("error.team.attachmentNotFound")));
     return routeFiles(context, {
       agents: this.#options.agents,
       mailbox: this.#options.mailbox,
@@ -2119,12 +2135,13 @@ export class TeamApiServer {
       sidebarLayout: this.#options.sidebarLayout,
       libraryFolders: this.#options.libraryFolders,
       duplicateAgent: (agentId, operationId) => this.#duplicateAgent(agentId, operationId),
+      channels: this.#options.channels,
       ...(this.#options.admin?.modelVisibility ? { visibleModels: this.#options.admin.modelVisibility } : {}),
     });
   }
 
   #routeEvents(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    return routeEvents(context, { events: this.#options.events });
+    return routeEvents(context, { events: this.#options.events, channels: this.#options.channels });
   }
 
   #checkRate(request: IncomingMessage, username: string): void {
@@ -2420,8 +2437,12 @@ export class TeamApiServer {
         continue;
       }
       const { member, blocked, key: blockedKey } = accessFor(connection);
+      // Events of a shared room are for the server owner only (`shared-rooms-v1`).
+      if (member.role !== "owner" && this.#isSharedRoomEvent(event)) continue;
       // Only owners and admins may read the CRM (`crm-v1`), so only they hear that it changed.
       if (event.type === "crm-changed" && !canAdministerServer(member.role)) continue;
+      // Only the server's owner uses shared rooms (`shared-rooms-v1`).
+      if (event.type === "shared-rooms-changed" && member.role !== "owner") continue;
       const protocol = eventProtocol(connection.capabilities);
       // An event this client's protocol cannot describe is skipped for this client only. Thrown
       // out of the loop, it would stop the event for every client after this one. With `sharedAs`,
@@ -2591,10 +2612,10 @@ export class TeamApiServer {
       const completionSnapshot = encodeEvent(
         {
           type: "runtime-snapshot",
-          snapshot: runtimeSnapshot(),
+          snapshot: this.#runtimeSnapshotFor(member, runtimeSnapshot()),
         },
         encodingOptions,
-        "runtime-snapshot",
+        member.role === "owner" ? "runtime-snapshot:owner" : "runtime-snapshot",
       );
       if (!completionSnapshot) continue;
       // The snapshot is this client's own. It does not fit, so this client loses the snapshot and
@@ -2666,7 +2687,32 @@ export class TeamApiServer {
    * provider's own sign-in only, as `GET /v1/agents/usage` does: a released client reads one limit per
    * provider. A broadcast gives `access`, which it reads once for each member.
    */
+  /** Whether an event tells about a shared room: its channel, or an execution thread of it. */
+  #isSharedRoomEvent(event: AgentEvent): boolean {
+    const store = this.#options.channels?.store;
+    if (!store) return false;
+    if (
+      event.type === "channels-changed" ||
+      event.type === "channel-memories-changed" ||
+      event.type === "channel-routines-changed"
+    )
+      return store.exists(event.channelId) && isSharedRoomChannel(store.get(event.channelId));
+    const threadId = agentEventThread(event);
+    return threadId !== null && store.sharedThread(threadId);
+  }
+
+  #runtimeSnapshotFor(member: AccessMember, snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapshot {
+    const store = this.#options.channels?.store;
+    return !store || member.role === "owner"
+      ? snapshot
+      : withoutThreads(snapshot, (threadId) => store.sharedThread(threadId));
+  }
+
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
+    if (event.type === "runtime-snapshot") {
+      const member = access?.().member ?? this.#connectionMember(connection);
+      return { ...event, snapshot: this.#runtimeSnapshotFor(member, event.snapshot) };
+    }
     if (event.type === "usage-changed" && event.usage.limits.some((limit) => limit.accountId !== undefined))
       return {
         ...event,
@@ -2897,14 +2943,15 @@ export class TeamApiServer {
     connection.snapshotResponsePending = true;
     if (rateLimited) connection.nextSnapshotRequestAt = now + RUNTIME_SNAPSHOT_REQUEST_INTERVAL_MS;
     try {
+      const member = this.#connectionMember(connection);
       const payload = this.#encodeProviderEvent(
         {
           type: "runtime-snapshot",
-          snapshot: this.#options.agents.getRuntimeSnapshot(),
+          snapshot: this.#runtimeSnapshotFor(member, this.#options.agents.getRuntimeSnapshot()),
         },
         connection.capabilities,
         {},
-        this.#blockedAgentIds(this.#connectionMember(connection)),
+        this.#blockedAgentIds(member),
       );
       if (!payload) throw new Error("Runtime snapshot is not supported by Team protocol v1.");
       if (Buffer.byteLength(payload) > AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT) {
@@ -3107,6 +3154,7 @@ export class TeamApiServer {
       channelPicture: route.capabilities.has(CHANNEL_PICTURE_CAPABILITY),
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelBridge: route.capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
+      sharedRooms: route.capabilities.has(SHARED_ROOMS_CAPABILITY),
       channelSeenSubtasks: route.capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: route.capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
       mcpManyServers: route.capabilities.has(MCP_MANY_SERVERS_CAPABILITY),
@@ -3466,6 +3514,8 @@ export class TeamApiServer {
         if (capability === ROOMS_CAPABILITY) return this.#options.rooms !== undefined;
         if (capability === CHANNEL_BRIDGE_CAPABILITY)
           return this.#options.channels !== undefined && this.#options.channelBridge !== undefined;
+        if (capability === SHARED_ROOMS_CAPABILITY)
+          return this.#options.channels !== undefined && this.#options.sharedRooms !== undefined;
         if (capability === COMPUTER_MANAGEMENT_CAPABILITY || capability === AGENT_COMPUTER_CAPABILITY)
           return this.#options.agentComputer !== undefined;
         if (capability === COMPUTER_ACCOUNT_MACHINES_CAPABILITY)
@@ -3880,6 +3930,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "routine-flows-changed") return ROUTINE_FLOWS_CAPABILITY;
   if (event.type === "workflows-changed") return WORKFLOWS_CAPABILITY;
   if (event.type === "crm-changed") return CRM_CAPABILITY;
+  if (event.type === "shared-rooms-changed") return SHARED_ROOMS_CAPABILITY;
   if (event.type === "vault-changed") return VAULT_CAPABILITY;
   if (event.type === "browser-profiles-changed") return BROWSER_PROFILES_EVENTS_CAPABILITY;
   if (event.type === "library-folders-changed") return LIBRARY_FOLDERS_EVENTS_CAPABILITY;

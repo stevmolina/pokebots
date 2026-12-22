@@ -69,6 +69,11 @@ export type ChatMessage =
       /** Incoming files show under the marker, so the marker keeps a row of its own. */
       standalone: boolean;
     }
+  /**
+   * What the host of a shared room wrote, such as who joined. `followed` marks a note with another
+   * note under it, so the two stand close together.
+   */
+  | { id: string; kind: "room-note"; body: string; createdAt: string; followed?: true }
   /** Where a new chat started: the agent does not see the messages above it. */
   | { id: string; kind: "context-reset" }
   /** A saved MCP server of the host that an agent asked the user to sign in to, as the desktop card. */
@@ -1025,6 +1030,8 @@ function projectChannelMessage(
   replaced: boolean,
   request: ReturnType<typeof channelRoutineRequest>,
 ): ChatMessage | null {
+  if (entry.author.kind === "coordinator" && entry.author.id === "shared-room")
+    return { id: entry.id, kind: "room-note", body: entry.message.text, createdAt: entry.message.createdAt };
   // A routine's request is its instruction, with the event data of a webhook: it shows as its marker (#11686).
   if (request)
     return {
@@ -1115,6 +1122,19 @@ function projectChannelMessage(
   };
 }
 
+const followedNotes = new WeakMap<ChatMessage, ChatMessage>();
+
+/** A note with another note under it, as one object for each, so its row renders once. */
+function closeNotes(row: ChatMessage, index: number, rows: readonly ChatMessage[]): ChatMessage {
+  if (row.kind !== "room-note" || rows[index + 1]?.kind !== "room-note") return row;
+  let followed = followedNotes.get(row);
+  if (!followed) {
+    followed = { ...row, followed: true };
+    followedNotes.set(row, followed);
+  }
+  return followed;
+}
+
 /** Keep channel authors explicit: another human member is not the current user. */
 export function projectChannelMessages(
   messages: ChannelMessage[],
@@ -1154,7 +1174,10 @@ export function projectChannelMessages(
         entry.message.attachments?.length,
     )
     .flatMap((entry) => {
-      const self = entry.author.kind === "member" && entry.author.id === memberId;
+      // In a shared room, a message of this person from another device has a different author ID.
+      const self =
+        entry.author.kind === "member" &&
+        (entry.author.id === memberId || (entry.author.shared?.kind === "person" && entry.author.shared.you === true));
       const cached = projectedChannelMessages.get(entry);
       const latest = latestRuns.has(entry.message.id);
       const progress = showsUpdate(entry);
@@ -1188,7 +1211,8 @@ export function projectChannelMessages(
           : [message];
       projectedChannelMessages.set(entry, { self, latest, progress, replaced, run, rows });
       return rows;
-    });
+    })
+    .map(closeNotes);
 }
 
 /** `previous` when it holds exactly `ids`, else a new set of them. */

@@ -8,6 +8,7 @@ import {
   type ChannelDraft,
   isAvatarHue,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -286,7 +287,9 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   const { channelId, archived, imagePath, ...draftChange } = args;
   if (channelId === taskChannelId) throw new Error(OWN_CHANNEL_IN_TASK);
   const image = yield* picture(imagePath);
-  if (!channels.store.exists(channelId)) throw new Error(UNKNOWN_CHANNEL);
+  // People on other servers read a shared room, so only its owner changes it, in the app.
+  if (!channels.store.exists(channelId) || storedSharedRoom(channels.store.get(channelId)))
+    throw new Error(UNKNOWN_CHANNEL);
   const actor = channels.agentActor(senderAgentId);
   const changesDraft = Object.values(draftChange).some((value) => value !== undefined);
   // A restore comes before the other changes and an archive after them, so an archived channel

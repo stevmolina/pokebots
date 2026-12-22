@@ -20,6 +20,7 @@ import {
   channelRoutingConversationEvent,
   isChannelChangeMarker,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Exit, Fiber, Schema, Scope } from "effect";
@@ -93,13 +94,18 @@ const bridgeError = (key: BridgeErrorKey) => new ChannelBridgeError({ cause: new
 type Decision = { kind: BridgedKind; sender: string; senderId?: string; text: string } | "skip" | "wait";
 
 /** What goes to the room for one channel message: a person's or an agent's finished answer. */
-function outboundMessage(entry: ChannelMessage, task: ChannelTask | null, streamingTurns: Set<string>): Decision {
+function outboundMessage(
+  entry: ChannelMessage,
+  task: ChannelTask | null,
+  streamingTurns: Set<string>,
+  files: boolean,
+): Decision {
   const message = entry.message;
   if (entry.superseded || entry.author.kind === "coordinator" || isBridgedAuthorId(entry.author.id)) return "skip";
   if (channelRoutingConversationEvent(message) !== null || isChannelChangeMarker(message)) return "skip";
   if (message.status === "streaming") return "wait";
-  if (message.status !== "completed" || !message.text.trim() || message.questionPrompt || message.uiBlock)
-    return "skip";
+  const empty = !message.text.trim() && !(files && message.attachments?.length);
+  if (message.status !== "completed" || empty || message.questionPrompt || message.uiBlock) return "skip";
   if (entry.author.kind === "member") {
     // A routine run, an agent's request from another chat and a workflow are not people.
     if (/^(?:routine|agent|workflow):/u.test(entry.author.id)) return "skip";
@@ -130,6 +136,23 @@ export interface ChannelBridgeServiceOptions {
   timing?: { scanDelay?: number; retry?: number; busy?: number };
 }
 
+/** What a shared room does differently from a bridged channel (`shared-rooms-sync.ts`). */
+export interface SharedRoomTransport {
+  /** Shows one answer of the room wait. Returns the newest message id it read, or null when it cannot read it. */
+  receive(channelId: string, json: unknown, since: number): Effect.Effect<number | null, unknown>;
+  state(channelId: string, state: "offline" | "signed-out" | "removed"): Effect.Effect<void>;
+  /** The post of one channel message. Null to leave it out. */
+  outbound(
+    channelId: string,
+    entry: ChannelMessage,
+    kind: "p" | "a",
+    sender: string,
+    text: string,
+  ): Effect.Effect<RoomsCallInput | null, unknown>;
+  /** The channel changed. */
+  changed(channelId: string): void;
+}
+
 export class ChannelBridgeService {
   readonly #scope = Scope.makeUnsafe();
   readonly #listeners = new Map<string, Fiber.Fiber<void>>();
@@ -137,11 +160,22 @@ export class ChannelBridgeService {
   readonly #scanAgain = new Set<string>();
   #unsubscribe: (() => void) | null = null;
   #stopped = false;
+  #shared: SharedRoomTransport | null = null;
 
   constructor(readonly options: ChannelBridgeServiceOptions) {}
 
   get #channels(): ChannelService {
     return this.options.channels;
+  }
+
+  useSharedRooms(transport: SharedRoomTransport): void {
+    this.#shared = transport;
+  }
+
+  /** Starts both directions of a channel that was just linked. */
+  watch(channelId: string): void {
+    this.#listen(channelId);
+    this.#scan(channelId);
   }
 
   /** Starts the poll of every linked channel, and watches channel changes for posts. */
@@ -217,6 +251,9 @@ export class ChannelBridgeService {
       }
       case "unlink": {
         const bridge = yield* this.#linked(request.channelId);
+        // Unlinked, a shared room would be a channel that admins and members read. Its owner leaves it.
+        const stored = this.#read(request.channelId);
+        if (stored && storedSharedRoom(stored)) return yield* bridgeError("error.team.bridgeRoomsRefused");
         yield* this.#stopChannel(request.channelId);
         // Best effort: the other servers drop this server from their list.
         yield* this.#post(
@@ -356,6 +393,24 @@ export class ChannelBridgeService {
     return (yield* this.#decode(decodeSendReply, reply)).id;
   });
 
+  readonly #postShared = Effect.fn("ChannelBridgeService.postShared")(function* (
+    this: ChannelBridgeService,
+    channelId: string,
+    entry: ChannelMessage,
+    kind: "p" | "a",
+    sender: string,
+    text: string,
+  ) {
+    const input = yield* (this.#shared?.outbound(channelId, entry, kind, sender, text) ?? Effect.succeed(null)).pipe(
+      Effect.mapError(() => bridgeError("error.team.roomsRequestFailed")),
+    );
+    if (!input) return "skipped" as const;
+    const reply = yield* this.#call(input);
+    if (!reply) return null;
+    if (reply.status >= 400) return yield* new ChannelBridgeError({ cause: new RoomsStatus(reply.status) });
+    return (yield* this.#decode(decodeSendReply, reply)).id;
+  });
+
   #personName(personId: string, storedName: string): string {
     return this.options.personName?.(personId, storedName) ?? storedName;
   }
@@ -439,6 +494,7 @@ export class ChannelBridgeService {
     }
     if (!this.#listeners.has(channelId)) this.#listen(channelId);
     this.#scan(channelId);
+    if (storedSharedRoom(channel)) this.#shared?.changed(channelId);
   }
 
   /** Posts the channel's new messages, after a short wait so a burst of changes is one pass. */
@@ -488,16 +544,40 @@ export class ChannelBridgeService {
         entry.message.status === "streaming" && entry.message.turnId ? [entry.message.turnId] : [],
       ),
     );
+    const shared = storedSharedRoom(channel);
+    if (shared?.connection === "removed") return null;
     for (const entry of messages) {
-      const decision = outboundMessage(entry, entry.taskId ? (tasks.get(entry.taskId) ?? null) : null, streaming);
+      const task = entry.taskId ? (tasks.get(entry.taskId) ?? null) : null;
+      const decision = outboundMessage(entry, task, streaming, shared !== null);
       if (decision === "skip" || decision === "wait") continue;
-      if (decision.kind === "a" && bridge.paused) continue;
       const receipt = `channel-bridge:${channelId}:${entry.id}`;
+      // An agent post waits while the room is paused. A shared room drops it: after the pause it
+      // would read as a new answer.
+      const held = () =>
+        store.database.dispatch(
+          receipt,
+          [
+            {
+              aggregateType: "channel-bridge",
+              aggregateId: channelId,
+              eventType: "channel.bridge-held",
+              payload: { messageId: entry.id },
+            },
+          ],
+          () => 0,
+        );
+      if (decision.kind === "a" && bridge.paused) {
+        if (shared && store.database.commandResult(receipt) === undefined) held();
+        continue;
+      }
       if (store.database.commandResult(receipt) !== undefined) continue;
       const sender = decision.senderId ? this.#personName(decision.senderId, decision.sender) : decision.sender;
-      const sent = yield* this.#post(bridge, decision.kind, sender, decision.text).pipe(
-        Effect.catch((failure) => Effect.succeed(failure)),
-      );
+      const post =
+        shared && this.#shared && (decision.kind === "p" || decision.kind === "a")
+          ? this.#postShared(channelId, entry, decision.kind, sender, decision.text)
+          : this.#post(bridge, decision.kind, sender, decision.text);
+      const sent = yield* post.pipe(Effect.catch((failure) => Effect.succeed(failure)));
+      if (sent === "skipped") continue;
       if (sent === null) return SIGNED_OUT_MS;
       if (sent instanceof ChannelBridgeError) {
         const status = sent.cause instanceof RoomsStatus ? sent.cause.status : 0;
@@ -505,6 +585,7 @@ export class ChannelBridgeService {
         // An agent post to a paused room is refused with 400: show the pause and hold agent posts.
         if (status === 400 && decision.kind === "a") {
           yield* this.#setPaused(channelId, true);
+          if (shared) held();
           continue;
         }
         return yield* sent;
@@ -543,6 +624,8 @@ export class ChannelBridgeService {
         const channel = this.#read(channelId);
         const bridge = channel ? storedBridge(channel) : null;
         if (!channel || !bridge || channel.archived) return;
+        const shared = storedSharedRoom(channel) ? this.#shared : null;
+        if (storedSharedRoom(channel)?.connection === "removed") return;
         const since = Math.max(bridge.startAfter, this.#channels.bridgedThrough(channelId), this.#cursor(channelId));
         const reply = yield* this.options.rooms
           .call({
@@ -551,10 +634,21 @@ export class ChannelBridgeService {
           })
           .pipe(Effect.catch(() => Effect.succeed("failed" as const)));
         if (reply === null) {
+          if (shared) yield* shared.state(channelId, "signed-out");
+          yield* Effect.sleep(SIGNED_OUT_MS);
+          continue;
+        }
+        if (shared && reply !== "failed" && (reply.status === 401 || reply.status === 403 || reply.status === 404)) {
+          if (reply.status !== 401) {
+            yield* shared.state(channelId, "removed");
+            return;
+          }
+          yield* shared.state(channelId, "signed-out");
           yield* Effect.sleep(SIGNED_OUT_MS);
           continue;
         }
         if (reply === "failed" || reply.status >= 500) {
+          if (shared) yield* shared.state(channelId, "offline");
           yield* Effect.sleep(this.options.timing?.retry ?? RETRY_MS);
           continue;
         }
@@ -566,6 +660,19 @@ export class ChannelBridgeService {
         if (reply.status === 403 || reply.status === 404) {
           logger.warn("The room of a linked channel cannot be read.", { channelId, status: reply.status });
           yield* Effect.sleep(ROOM_GONE_MS);
+          continue;
+        }
+        if (shared) {
+          const through = yield* shared.receive(channelId, reply.json, since).pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() => {
+                logger.warn("A room answer did not reach its channel.", { channelId, cause: String(cause) });
+                return null;
+              }),
+            ),
+          );
+          if (through === null) yield* Effect.sleep(this.options.timing?.retry ?? RETRY_MS);
+          else this.#cursors.set(channelId, through);
           continue;
         }
         const decoded = Schema.decodeUnknownOption(messagesReply)(reply.json);

@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { Channel, ChannelBrowser, ChannelDraft, ChannelIcon } from "@pokebots/contracts/ipc";
+import { canLeaveSharedRoom, managesSharedRoom } from "@pokebots/contracts/shared-rooms";
 import {
   Button,
   buttonVariants,
@@ -24,12 +25,14 @@ import { ResizableTextarea } from "@pokebots/ui/components/ResizableTextarea";
 import { SettingsField, SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/SettingsPanel";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@pokebots/ui/features/agents/InstructionsLimit";
+import { channelFaces } from "@pokebots/ui/features/channels/ChannelAvatar";
 import { ChannelContextActions } from "@pokebots/ui/features/channels/ChannelContextActions";
 import { ChannelMemberRow } from "@pokebots/ui/features/channels/ChannelMemberRow";
 import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPictureEditor";
 import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createStore, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from "solid-js";
+import { RoomBotSettings, RoomLeave, RoomPeople } from "../shared-rooms/RoomSettings";
 import { ChannelBridgeSection } from "./ChannelBridgeSection";
 import { useChannels } from "./channels-context";
 import { matchesAgentSearch, toggleChannelMember } from "./channels-draft";
@@ -321,6 +324,33 @@ export function ChannelEditor(props: ChannelEditorProps) {
     });
   }
 
+  const room = () => channel()?.room;
+  const nameLocked = () => {
+    const shared = room();
+    return shared !== undefined && !managesSharedRoom(shared);
+  };
+  const canLeave = () => {
+    const shared = room();
+    return shared !== undefined && canLeaveSharedRoom(shared);
+  };
+  /** A room takes bots, and a channel takes members. */
+  const addLabel = () => (room() ? "sharedRooms.addBot" : "channel.members.add");
+  /** The room name while its owner types it. */
+  const [roomName, setRoomName] = createSignal<string>();
+  function renameRoom(current: string, typed: string): void {
+    const channelId = channel()?.id;
+    const name = typed.trim();
+    if (!channelId || !name || name === current) {
+      setRoomName(undefined);
+      return;
+    }
+    void channels.perform(async () => {
+      await channels.sharedRooms.execute({ kind: "rename", channelId, name });
+      await channels.refresh();
+      setRoomName(undefined);
+    });
+  }
+
   /** The picture editor shows only where the channel picture is kept: on this computer, or on a host with `channel-picture-v1`. */
   const pictureChannel = () => (channels.pictureSupported() ? channel() : undefined);
 
@@ -349,12 +379,41 @@ export function ChannelEditor(props: ChannelEditorProps) {
     if (saved && current.imageUrl) await channels.setImage(current.id, null);
   }
 
+  /** A shared room keeps its people first, so these rows come after its bots. */
+  const links = () => (
+    <>
+      <SettingsLinkGroup>
+        <SettingsLinkRow
+          label={t("channel.settings.memories")}
+          value={t("channel.settings.memoryCount", { count: props.memoryCount })}
+          onClick={props.onOpenMemories}
+        />
+        <SettingsLinkRow
+          label={t("channel.settings.routines")}
+          value={t("channel.settings.routineCount", { count: props.routineCount })}
+          onClick={props.onOpenRoutines}
+        />
+      </SettingsLinkGroup>
+      {/* The host refuses both for an archived channel. A room does not offer them. */}
+      <Show when={!room() && channels.contextActionsSupported() && !channel()?.archived && channel()}>
+        {(current) => (
+          <ChannelContextActions
+            channelName={current().name}
+            startNewConversation={() => channels.clearContext(current().id)}
+            compact={() => channels.compactContext(current().id)}
+            deleteHistory={deleteHistoryAction(current().id)}
+          />
+        )}
+      </Show>
+    </>
+  );
+
   return (
     <div class="channel-editor">
       <Show when={pictureChannel()}>
         {(current) => (
           <ChannelPictureEditor
-            members={current().members}
+            members={channelFaces(current())}
             agents={agentList()}
             icon={current().icon}
             imageUrl={current().imageUrl}
@@ -369,8 +428,13 @@ export function ChannelEditor(props: ChannelEditorProps) {
           aria-label={t("channel.form.name")}
           placeholder={t("channel.form.namePlaceholder")}
           maxlength={INPUT_LIMITS.agentName}
-          value={fields.name}
+          value={roomName() ?? room()?.name ?? fields.name}
+          disabled={nameLocked()}
           onValueChange={(name) => {
+            if (room()) {
+              setRoomName(name);
+              return;
+            }
             setFields((state) => {
               state.name = name;
             });
@@ -378,49 +442,55 @@ export function ChannelEditor(props: ChannelEditorProps) {
               state.name = true;
             });
           }}
-          onBlur={saveName}
-        />
-      </SettingsField>
-      <SettingsField label={t("channel.form.title")}>
-        <Input
-          aria-label={t("channel.form.titleLabel")}
-          placeholder={t("channel.form.titlePlaceholder")}
-          maxlength={INPUT_LIMITS.agentTitle}
-          value={fields.title}
-          onValueChange={(title) => {
-            setFields((state) => {
-              state.title = title;
-            });
-            setDirty((state) => {
-              state.title = true;
-            });
+          onBlur={(event) => {
+            const current = room();
+            if (!current) saveName();
+            else renameRoom(current.name, event.currentTarget.value);
           }}
-          onBlur={saveText("title")}
         />
       </SettingsField>
-      <SettingsField label={t("channel.form.instructions")}>
-        <ResizableTextarea
-          class="settings-instructions-input"
-          rows="4"
-          aria-label={t("channel.form.instructionsLabel")}
-          resizeLabel={t("channel.form.instructionsResize")}
-          placeholder={t("channel.form.instructionsPlaceholder")}
-          invalid={instructionsTooLong(fields.instructions)}
-          value={fields.instructions}
-          onValueChange={(instructions) => {
-            setFields((state) => {
-              state.instructions = instructions;
-            });
-            setDirty((state) => {
-              state.instructions = true;
-            });
-          }}
-          onBlur={saveText("instructions")}
-        />
-        <InstructionsLimit text={fields.instructions} />
-      </SettingsField>
+      <Show when={!room()}>
+        <SettingsField label={t("channel.form.title")}>
+          <Input
+            aria-label={t("channel.form.titleLabel")}
+            placeholder={t("channel.form.titlePlaceholder")}
+            maxlength={INPUT_LIMITS.agentTitle}
+            value={fields.title}
+            onValueChange={(title) => {
+              setFields((state) => {
+                state.title = title;
+              });
+              setDirty((state) => {
+                state.title = true;
+              });
+            }}
+            onBlur={saveText("title")}
+          />
+        </SettingsField>
+        <SettingsField label={t("channel.form.instructions")}>
+          <ResizableTextarea
+            class="settings-instructions-input"
+            rows="4"
+            aria-label={t("channel.form.instructionsLabel")}
+            resizeLabel={t("channel.form.instructionsResize")}
+            placeholder={t("channel.form.instructionsPlaceholder")}
+            invalid={instructionsTooLong(fields.instructions)}
+            value={fields.instructions}
+            onValueChange={(instructions) => {
+              setFields((state) => {
+                state.instructions = instructions;
+              });
+              setDirty((state) => {
+                state.instructions = true;
+              });
+            }}
+            onBlur={saveText("instructions")}
+          />
+          <InstructionsLimit text={fields.instructions} />
+        </SettingsField>
+      </Show>
       {/* A host without `channel-browser-v1` drops the setting, so its select would never save. */}
-      <Show when={channels.browserSupported()}>
+      <Show when={!room() && channels.browserSupported()}>
         <SettingsField label={t("channel.settings.browser")}>
           <Select<string>
             options={browserOptions()}
@@ -443,7 +513,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
           </Select>
         </SettingsField>
       </Show>
-      <Show when={channels.isolationSupported()}>
+      <Show when={!room() && channels.isolationSupported()}>
         <SwitchField
           checked={channel()?.isolated === true}
           onChange={(isolated) =>
@@ -455,35 +525,25 @@ export function ChannelEditor(props: ChannelEditorProps) {
           description={t("channel.settings.isolatedDescription")}
         />
       </Show>
-      <SettingsLinkGroup>
-        <SettingsLinkRow
-          label={t("channel.settings.memories")}
-          value={t("channel.settings.memoryCount", { count: props.memoryCount })}
-          onClick={props.onOpenMemories}
-        />
-        <SettingsLinkRow
-          label={t("channel.settings.routines")}
-          value={t("channel.settings.routineCount", { count: props.routineCount })}
-          onClick={props.onOpenRoutines}
-        />
-      </SettingsLinkGroup>
-      {/* The host refuses both for an archived channel. */}
-      <Show when={channels.contextActionsSupported() && !channel()?.archived && channel()}>
-        {(current) => (
-          <ChannelContextActions
-            channelName={current().name}
-            startNewConversation={() => channels.clearContext(current().id)}
-            compact={() => channels.compactContext(current().id)}
-            deleteHistory={deleteHistoryAction(current().id)}
-          />
-        )}
-      </Show>
+      <Show when={!room()}>{links()}</Show>
       {/* A host without `channel-bridge-v1` cannot link the channel to a room. */}
-      <Show when={channels.bridgeSupported() && channel()}>
+      <Show
+        when={
+          !room() &&
+          channels.bridgeSupported() &&
+          // Shared rooms replace the offer to link. A channel that is linked keeps its section.
+          (!channels.sharedRooms.supported() || channel()?.bridge) &&
+          channel()
+        }
+      >
         {(current) => <ChannelBridgeSection channel={current()} />}
       </Show>
-      <section class="channel-members" aria-label={t("channel.members.title")}>
-        <h3 class="channel-members-title">{t("channel.members.title")}</h3>
+      {/* Keyed, so another room starts with its own people, invitations and errors. */}
+      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+        {(channelId) => <Show when={room()}>{(shared) => <RoomPeople channelId={channelId} room={shared()} />}</Show>}
+      </Show>
+      <section class="channel-members" aria-label={room() ? t("sharedRooms.yourBots") : t("channel.members.title")}>
+        <h3 class="channel-members-title">{room() ? t("sharedRooms.yourBots") : t("channel.members.title")}</h3>
         <ItemGroup class="channel-member-list">
           <For each={members()}>
             {(entry) => (
@@ -492,7 +552,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
                 fallbackName={t("channel.members.unavailable", { id: entry.agentId })}
                 actions={
                   <ItemActions>
-                    <Show when={entry.agent}>
+                    <Show when={!room() && entry.agent}>
                       {(agent) => (
                         <Tooltip.Root openDelay={250} closeDelay={75} placement="top" gutter={8}>
                           {/* The trigger is the button itself, the way `ServerRail` does it: an
@@ -560,12 +620,12 @@ export function ChannelEditor(props: ChannelEditorProps) {
               disabled={!available().length}
             >
               <Plus aria-hidden="true" />
-              {t("channel.members.add")}
+              {t(addLabel())}
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content ref={(element) => (pickerPanel = element)} class="ui-action-menu channel-member-menu">
                 <ContentExitMotion panel={() => pickerPanel} />
-                <Popover.Title class="sr-only">{t("channel.members.add")}</Popover.Title>
+                <Popover.Title class="sr-only">{t(addLabel())}</Popover.Title>
                 <label class="search-field channel-member-search">
                   <Search class="channel-search-icon" aria-hidden="true" />
                   <Input
@@ -600,7 +660,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
                     }}
                     class={["channel-member-options", pickerFades.classes()]}
                     onScroll={pickerFades.measure}
-                    aria-label={t("channel.members.add")}
+                    aria-label={t(addLabel())}
                     options={matching()}
                     optionValue="id"
                     optionTextValue="name"
@@ -625,10 +685,23 @@ export function ChannelEditor(props: ChannelEditorProps) {
             </Popover.Portal>
           </Popover.Root>
         </ItemGroup>
-        <Show when={!members().length}>
+        <Show when={!room() && !members().length}>
           <p class="channel-members-note">{t("channel.members.empty")}</p>
         </Show>
       </section>
+      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+        {(channelId) => (
+          <Show when={room()}>
+            {(shared) => (
+              <RoomBotSettings channelId={channelId} room={shared()} hasBots={(channel()?.members.length ?? 0) > 0} />
+            )}
+          </Show>
+        )}
+      </Show>
+      <Show when={room()}>{links()}</Show>
+      <Show when={channels.sharedRooms.supported() && canLeave() && channel()?.id} keyed>
+        {(channelId) => <RoomLeave channelId={channelId} />}
+      </Show>
     </div>
   );
 }

@@ -156,7 +156,7 @@ export function ConversationComposer() {
   const { t, sourceText: localizeSourceText } = useText();
   const messageLabel = () =>
     channel
-      ? t("channel.composer.placeholder", { name: channel.name() })
+      ? (channel.placeholder?.() ?? t("channel.composer.placeholder", { name: channel.name() }))
       : props.agent?.name
         ? t("composer.placeholder.message", { name: props.agent.name })
         : t("composer.placeholder.messageAgent");
@@ -554,7 +554,9 @@ export function ConversationComposer() {
   return (
     <Show
       when={!channel?.readOnly()}
-      fallback={<p class="channel-preview-notice">{t("channel.conversation.archivedNotice")}</p>}
+      fallback={
+        <p class="channel-preview-notice">{channel?.readOnlyNotice?.() ?? t("channel.conversation.archivedNotice")}</p>
+      }
     >
       <ComposerBody />
     </Show>
@@ -840,7 +842,11 @@ export function ConversationComposer() {
             <ComposerEditor
               agentId={props.agent?.id}
               agents={props.mentionAgents ?? props.agents}
-              everyoneMention={Boolean(channel) && (props.mentionAgents ?? props.agents).length > 1}
+              everyoneMention={
+                Boolean(channel) &&
+                (props.mentionAgents ?? props.agents).length + (channel?.guests?.()?.length ?? 0) > 1
+              }
+              guests={channel?.guests?.()}
               skills={installedSkills()}
               skillsLoadFailed={installedSkillsLoadFailed()}
               mcpServers={mcpServers()}
@@ -874,9 +880,14 @@ export function ConversationComposer() {
               onSubmitAlternate={submitOnModEnter()}
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
-              onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
+              // Without a receiver for files, a long paste stays text, as it must where no file can go.
+              onPasteFiles={
+                channel?.attachmentsHidden?.()
+                  ? undefined
+                  : (files, selection, text) => pasteFiles(files, selection, undefined, text)
+              }
               onCopyAttachments={editorSurface().onCopyAttachments}
-              onPasteAttachments={editorSurface().onPasteAttachments}
+              onPasteAttachments={channel?.attachmentsHidden?.() ? undefined : editorSurface().onPasteAttachments}
               onOpenAttachment={(attachment) =>
                 canPreviewAttachment(attachment)
                   ? void previewAttachment(attachment)
@@ -910,9 +921,9 @@ export function ConversationComposer() {
                   ? () => updateCurrentDraft({ createArtifact: true })
                   : undefined
               }
-              onAttach={openAttachmentPicker}
+              onAttach={channel?.attachmentsHidden?.() ? undefined : openAttachmentPicker}
               // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
-              onChoosePhotos={surface.menu().onChoosePhotos}
+              onChoosePhotos={channel?.attachmentsHidden?.() ? undefined : surface.menu().onChoosePhotos}
               onPickSkill={pickSkill()}
               onTeach={surface.menu().onTeach}
               onSideQuestion={askSideQuestion()}

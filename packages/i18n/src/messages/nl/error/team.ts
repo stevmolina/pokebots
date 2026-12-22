@@ -219,6 +219,7 @@ export const messages = {
   "error.team.integrationStatusUnsupported": "Deze server meldt zijn Pokebots-integraties niet.",
   "error.team.bridgeUnavailable":
     "Deze server kan geen kanalen delen met andere servers. Werk hem bij naar de nieuwste Pokebots.",
+  "error.team.sharedRoomsUnavailable": "Gedeelde ruimtes zijn niet beschikbaar op deze server.",
   "error.team.bridgeRoomLinked": "Een ander kanaal op deze server is aan die ruimte gekoppeld.",
   "error.team.bridgeInviteOwnerOnly": "Alleen de eigenaar van de ruimte kan een uitnodigingslink maken.",
   "error.team.bridgeWaitingForOwner": "De eigenaar van de ruimte moet je eerst goedkeuren. Probeer het daarna opnieuw.",
@@ -228,4 +229,10 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "Dit kanaal is al aan een ruimte gekoppeld.",
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
   "error.team.sessionRunnerCallNotFound": "Dat sessieverzoek staat niet meer open.",
+  "error.team.sharedRoomRemoved": "Je zit niet meer in deze ruimte.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Verlaat deze gedeelde ruimte voordat je de chat verwijdert.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Anderen kunnen je bots in deze ruimte niet meer met tools gebruiken. Sta dit toe voordat je deze taak hervat.",
+  "error.team.sharedRoomAliasTaken": "Die alias is al bezet.",
+  "error.team.sharedRoomFeatureMissing": "Rooms kan dit nog niet.",
 } as const satisfies PartialTranslation<typeof source>;

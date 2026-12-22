@@ -12,7 +12,7 @@ import { Badge, buttonVariants, ContextMenu } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
@@ -44,7 +44,9 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
   const waitLabel = () => (stateLabel() ? `. ${stateLabel()}` : "");
   const draggable = () => !rowProps.channel.archived && chatsDraggable() && !props.compact && !rowProps.waiting;
   const [menuOpen, setMenuOpen] = createSignal(false);
-  const title = () => rowProps.channel.title.trim();
+  /* A shared room is named by the room, which its owner renames for everyone. */
+  const name = () => rowProps.channel.room?.name ?? rowProps.channel.name;
+  const title = () => (rowProps.channel.room ? "" : rowProps.channel.title.trim());
   // A row from a saved frame has no last message yet: it shows no preview and no time until the list loads.
   const previewPending = () => props.channelPreviewsPending === true && !rowProps.channel.lastMessage;
   /* Running work is a prefix on the preview line rather than a word beside the name: one line
@@ -74,7 +76,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             "sidebar-agent-row-dragging": draggedChatId() === rowProps.channel.id,
           },
         ]}
-        aria-label={`${rowProps.channel.name}${title() ? `, ${title()}` : ""}${labelPreview()}${waitLabel()}`}
+        aria-label={`${name()}${rowProps.channel.room ? `, ${t("sharedRooms.shared")}` : ""}${title() ? `, ${title()}` : ""}${labelPreview()}${waitLabel()}`}
         aria-pressed={active() ? "true" : "false"}
         data-cuelume-navigate=""
         onClick={(event: MouseEvent) => {
@@ -83,7 +85,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
       >
         <span class="agent-row-avatar">
           <ChannelAvatar
-            members={rowProps.channel.members}
+            members={channelFaces(rowProps.channel)}
             agents={props.agents}
             layout="cluster"
             icon={rowProps.channel.icon}
@@ -94,9 +96,12 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         <span class="agent-row-copy">
           <span class="agent-row-heading">
             <span class="agent-row-title">
-              <strong dir="auto">{rowProps.channel.name}</strong>
-              <Show when={rowProps.channel.bridge}>
-                <ChannelSharedMark />
+              <strong dir="auto">{name()}</strong>
+              <Show when={rowProps.channel.bridge || rowProps.channel.room}>
+                <ChannelSharedMark
+                  room={Boolean(rowProps.channel.room)}
+                  picture={Boolean(rowProps.channel.icon || rowProps.channel.imageUrl)}
+                />
               </Show>
               <Show when={title()}>
                 {(label) => (
@@ -150,7 +155,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         when={wait()}
         fallback={
           <SidebarNameTooltip
-            name={rowProps.channel.name}
+            name={name()}
             title={title()}
             preview={preview()}
             detail={stateLabel()}
@@ -161,11 +166,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
         }
       >
         {(current) => (
-          <SidebarWaitTooltip
-            wait={current()}
-            menuOpen={menuOpen()}
-            name={props.compact ? rowProps.channel.name : undefined}
-          >
+          <SidebarWaitTooltip wait={current()} menuOpen={menuOpen()} name={props.compact ? name() : undefined}>
             {row()}
           </SidebarWaitTooltip>
         )}

@@ -1,4 +1,5 @@
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import type { SharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import type { AppTextKey } from "@pokebots/i18n";
 import { Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@pokebots/ui";
 import type { ComposerAgent, ComposerBrowserTab, ComposerMcpServer, ComposerSkill, ComposerThread } from "../../data";
@@ -16,10 +17,23 @@ export interface PickerFrame {
   bottom: number;
 }
 
+/** A bot that another person brought to a shared room and opened to mentions. */
+export interface ComposerGuest {
+  name: string;
+  owner: string;
+  /** The text that addresses it, such as `@Designer`. */
+  mention: string;
+  /** What its picture is drawn from. */
+  face: SharedRoomFace;
+}
+
 export type PickerOption =
-  | { type: "agent"; agent: ComposerAgent }
+  /** `mine` marks one of my own bots in a shared room, where each bot shows whose it is. */
+  | { type: "agent"; agent: ComposerAgent; mine?: boolean }
+  /** A bot of another person in a shared room. It inserts its mention as plain text. */
+  | { type: "guest"; guest: ComposerGuest }
   /** Addresses every member of a channel. It inserts the text `@everyone`. */
-  | { type: "everyone" }
+  | { type: "everyone"; room?: boolean }
   /** `showSlug` is set when another listed skill has the same name: the slug tells them apart. */
   | { type: "skill"; skill: ComposerSkill; showSlug: boolean }
   | { type: "mcp"; server: ComposerMcpServer }
@@ -45,6 +59,7 @@ export interface PickerSection {
 export function pickerOptionKey(option: PickerOption): string {
   if (option.type === "agent") return `agent:${option.agent.id}`;
   if (option.type === "everyone") return "everyone";
+  if (option.type === "guest") return `guest:${option.guest.owner}/${option.guest.name}`;
   if (option.type === "skill") return `skill:${option.skill.skillId}`;
   if (option.type === "tab") return `tab:${option.tab.id}`;
   if (option.type === "thread") return `thread:${option.thread.id}`;
@@ -54,6 +69,8 @@ export function pickerOptionKey(option: PickerOption): string {
 export function pickerOptionText(option: PickerOption, t: TextValue["t"]): string {
   if (option.type === "agent") return t("composer.picker.option.agent", { name: option.agent.name });
   if (option.type === "everyone") return t("composer.picker.everyone");
+  if (option.type === "guest")
+    return t("composer.picker.option.agent", { name: `${option.guest.name}, ${option.guest.owner}` });
   if (option.type === "skill") {
     const name = option.showSlug ? `${option.skill.name} ${option.skill.slug}` : option.skill.name;
     return t("composer.picker.option.skill", { name });
@@ -68,6 +85,7 @@ export function pickerOptionText(option: PickerOption, t: TextValue["t"]): strin
 export function pickerOptionName(option: PickerOption, t: TextValue["t"]): string {
   if (option.type === "agent") return option.agent.name;
   if (option.type === "everyone") return t("composer.picker.everyone");
+  if (option.type === "guest") return option.guest.name;
   if (option.type === "skill") return option.skill.name;
   if (option.type === "tab") return tabTitle(option.tab);
   if (option.type === "thread") return option.thread.title;
@@ -79,12 +97,15 @@ export function pickerOptionDescription(
   t: TextValue["t"],
   format: TextValue["format"],
 ): string | undefined {
-  if (option.type === "everyone") return t("composer.picker.everyoneDescription");
+  if (option.type === "everyone")
+    return t(option.room ? "sharedRooms.everyoneDescription" : "composer.picker.everyoneDescription");
+  if (option.type === "guest") return option.guest.owner;
   if (option.type === "attachment") return format.fileSize(option.attachment.size);
   if (option.type === "skill") return skillDescription(option.skill);
   if (option.type === "mcp") return mcpServerDescription(option.server);
   if (option.type === "tab") return browserDisplayUrl(option.tab.url) || undefined;
   if (option.type === "thread") return option.snippet ?? threadDetail(option.thread);
+  if (option.mine) return t("sharedRooms.you");
   return option.agent.description.trim() || option.agent.title.trim() || undefined;
 }
 
@@ -151,7 +172,9 @@ export function pickerOptionBadge(
   if (option.type === "tab") return null;
   if (option.type === "thread") return { label: t(THREAD_STATE_LABELS[threadStateLabel(option.thread)]) };
   if (option.type === "agent") return { label: t("composer.picker.badge.agent"), icon: Bot };
-  if (option.type === "everyone") return { label: t("composer.picker.badge.channel"), icon: UsersRound };
+  if (option.type === "everyone")
+    return { label: t(option.room ? "sharedRooms.badge" : "composer.picker.badge.channel"), icon: UsersRound };
+  if (option.type === "guest") return { label: t("composer.picker.badge.agent"), icon: Bot };
   if (option.type === "attachment") return { label: t("composer.picker.badge.file"), icon: File };
   if (option.type === "mcp") return { label: MCP_BADGE, icon: Plug };
   switch (option.skill.origin ?? "marketplace") {

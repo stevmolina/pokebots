@@ -1,4 +1,10 @@
-import type { AttachmentSummary, AvatarColor, ConversationReaction, InstalledSkill } from "@pokebots/contracts/ipc";
+import type {
+  AttachmentSummary,
+  AvatarColor,
+  AvatarHue,
+  ConversationReaction,
+  InstalledSkill,
+} from "@pokebots/contracts/ipc";
 import {
   Bubble,
   BubbleContent,
@@ -8,11 +14,12 @@ import {
   MessageAvatar,
   MessageContent,
   MessageHeader,
+  UserAvatar,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { children, createMemo, For, Show } from "solid-js";
 import { avatarHeadColor } from "../../bloub-avatar";
-import type { AgentMessage, AgentProfile } from "../../data";
+import type { AgentMessage, AgentProfile, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { BridgedOrigin } from "../channels/ChannelBridgeParts";
@@ -35,11 +42,21 @@ export interface ChatMessageAuthor {
   agent?: AgentProfile | undefined;
   /** The face to draw when the profile is gone: the author id keeps deleted agents apart. */
   avatarSeed?: string | undefined;
+  /** The hue and colour of that face, when they are known without the profile. */
+  avatarHue?: AvatarHue | null | undefined;
+  avatarColor?: AvatarColor | null | undefined;
   /**
    * The chat color of a person. The row does not draw it: every person has the same neutral bubble,
    * and an agent's reply has no bubble. The agent dock still tints an agent's bubble.
    */
   chatColor?: AvatarColor | undefined;
+  /** Who owns a bot of a shared room, shown muted after its name: a person's name, or "You". */
+  owner?: string | undefined;
+  /**
+   * "start" puts another person on the left, with their initials beside the bubble, as a shared room
+   * does. Without it, every person stands on the right.
+   */
+  side?: "start" | undefined;
   /** The other Pokebots server of a message that came through a linked room. Its name shows after the author's. */
   origin?: { server: string; serverKey: string } | undefined;
 }
@@ -63,7 +80,8 @@ export interface ChatMessageRowProps {
   animate?: boolean;
   /** An entering agent message shows its text at once instead of fading its words in. */
   textAtOnce?: boolean | undefined;
-  agents: AgentProfile[];
+  /** Whom a mention in the text can name. */
+  agents: ComposerAgent[];
   skills?: InstalledSkill[] | undefined;
   referencedMessage?: AgentMessage | undefined;
   /** Who wrote the quoted message. A chat with several authors has to name the one it quotes. */
@@ -134,24 +152,32 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const own = () => props.author.kind === "you";
   const member = () => props.author.kind === "member";
   const person = () => own() || member();
+  // Where the row stands. A person on the left keeps a bubble, so a bubble is a person there too.
+  const atStart = () => member() && props.author.side === "start";
+  const align = () => (person() && !atStart() ? "end" : "start");
+  // A face, or the space for one, stands before every row that is not on the right.
+  const faced = () => !person() || atStart();
   // A memo, because `Bubble` reads the variant more than once.
   const variant = createMemo(() => conversationBubbleVariant(props.message));
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
+  const hue = () => (props.author.agent ? props.author.agent.avatarHue : props.author.avatarHue) ?? null;
+  const color = () => (props.author.agent ? props.author.agent.avatarColor : props.author.avatarColor) ?? null;
   // A colour literal in an inline style is refused by `check:ui`, and rightly: this is the agent's
   // own head colour, read through the same helper the action markers use, so a name matches the
   // face beside it.
   const authorStyle = () => {
     const currentSeed = seed();
     if (own() || currentSeed === undefined) return undefined;
-    return `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`;
+    return `--message-author-color: ${avatarHeadColor(currentSeed, hue(), color())}`;
   };
   const rowClass = () => [
     "message-entry",
     {
       "message-entry-animated": props.animate === true,
-      "message-entry-user": person(),
+      "message-entry-user": person() && !atStart(),
       "message-entry-agent": !person(),
-      "message-entry-with-author": props.showAuthor === true && !person(),
+      "message-entry-person-start": atStart(),
+      "message-entry-with-author": props.showAuthor === true && faced(),
       "message-entry-actions-beside": beside(),
     },
     props.class,
@@ -239,7 +265,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const bubble = (content: JSX.Element): JSX.Element => (
     <Bubble
-      align={person() ? "end" : "start"}
+      align={align()}
       variant={variant()}
       data-author={person() ? "user" : "assistant"}
       data-streaming={props.message.streaming === true ? "" : undefined}
@@ -251,7 +277,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       <Show when={(props.reactions?.length ?? 0) > 0}>
         <BubbleReactions
           class="message-reaction-anchor"
-          align={person() ? "start" : "end"}
+          align={align() === "end" ? "start" : "end"}
           overflowCount={props.reactionOverflowCount}
           role="group"
           aria-label={t("chat.row.reactions", {
@@ -297,7 +323,8 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   // The actions, the time and the steps stand under the bubble. A named author shows the time beside
   // the name. A row beside the bubble goes under it only when the line has no room. The reader's own
   // row can stand beside the bubble too, before it; another person's row stays under it.
-  const beside = () => props.actionsBeside === true && !member();
+  // A person on the left has the actions beside the bubble, so a run of messages stays as close as mine.
+  const beside = () => props.actionsBeside === true && (!member() || atStart());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
       {props.actions}
@@ -313,9 +340,14 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const body = (): JSX.Element => (
     <>
+      <Show when={props.showAuthor && atStart()}>
+        <MessageAvatar class="message-author-avatar">
+          <UserAvatar class="shared-avatar" user={{ name: props.author.name, email: "", avatarUrl: null }} decorative />
+        </MessageAvatar>
+      </Show>
       <Show when={props.showAuthor && !person()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
+          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} hue={hue()} color={color()} />}>
             {(agent) => (
               <Button
                 variant="ghost"
@@ -329,13 +361,13 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </Show>
         </MessageAvatar>
       </Show>
-      <Show when={props.showAuthor === false && !person()}>
+      <Show when={props.showAuthor === false && faced()}>
         <div class="message-author-gutter" aria-hidden="true" />
       </Show>
       <MessageContent>
         <Show when={props.showAuthor && !own()}>
           <MessageHeader class="message-author-name">
-            <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
+            <Show when={props.author.agent} fallback={<span dir="auto">{props.author.name}</span>}>
               {(agent) => (
                 <Button
                   variant="ghost"
@@ -345,6 +377,13 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
                 >
                   {props.author.name}
                 </Button>
+              )}
+            </Show>
+            <Show when={props.author.owner}>
+              {(owner) => (
+                <span class="message-author-owner" dir="auto">
+                  {owner()}
+                </span>
               )}
             </Show>
             <Show when={props.author.origin}>
@@ -403,7 +442,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         // The trigger is the row, so it draws the `Message` primitive's element itself:
         // `as={Message}` would spread Kobalte's own props onto the DOM.
         data-slot="message"
-        data-align={person() ? "end" : "start"}
+        data-align={align()}
         aria-label={t("chat.row.label", { name: props.author.name })}
         data-author={person() ? "user" : "assistant"}
         data-chat-search-message={props["data-chat-search-message"]}

@@ -12,13 +12,13 @@
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
 import type { AppFormat } from "@pokebots/i18n";
-import { buttonVariants, ContextMenu, MotionTooltip } from "@pokebots/ui";
+import { buttonVariants, ContextMenu, MotionTooltip, Users } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark, type ServerMarkServer } from "../servers/ServerRail";
@@ -92,6 +92,26 @@ function useWaitText() {
       : t(SIDEBAR_WAIT_TITLE[wait.reason]);
 }
 
+/** The one action that a bot of a server that is not open has: a shared room on its own server. */
+function ElsewhereAgentMenu(menuProps: { agent: AgentProfile }) {
+  const { props } = useSidebarScope();
+  const { t } = useText();
+  return (
+    <Show when={props.sharedRooms?.canCreateWith?.(menuProps.agent.id) ? props.sharedRooms : undefined}>
+      {(rooms) => (
+        <ContextMenu.Portal>
+          <ContextMenu.Content class="agent-context-menu" aria-label={menuProps.agent.name}>
+            <ContextMenu.Item onSelectAfterClose={() => rooms().onCreate(menuProps.agent.id)}>
+              <Users class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("sharedRooms.newWith", { name: menuProps.agent.name })}</span>
+            </ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      )}
+    </Show>
+  );
+}
+
 function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatView {
   const { props } = useSidebarScope();
   const { t, format } = useText();
@@ -162,7 +182,12 @@ function useAgentView(agent: () => AgentProfile, pinned: () => boolean): ChatVie
     },
     avatar: () => <AgentAvatar agent={agent()} motion="idle" mood={mood()} />,
     mark: () => <SidebarAgentIndicator state={markState} />,
-    menu: () => (elsewhere() ? null : <SidebarAgentContextMenu agent={agent()} pinned={pinned()} />),
+    menu: () =>
+      elsewhere() ? (
+        <ElsewhereAgentMenu agent={agent()} />
+      ) : (
+        <SidebarAgentContextMenu agent={agent()} pinned={pinned()} />
+      ),
     open: () => {
       const other = elsewhere();
       if (other) {
@@ -187,6 +212,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
   const { t, format } = useText();
   const waitText = useWaitText();
   const chatsOnScreen = useChatsOnScreen();
+  const marks = useSidebarMachineMarks();
   const wait = () => props.channelWaits?.[channel().id];
   // A channel from a saved frame has no last message yet: it shows no preview until the list loads.
   const previewPending = () => props.channelPreviewsPending === true && !channel().lastMessage;
@@ -195,7 +221,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
       return `channel:${channel().id}`;
     },
     get name() {
-      return channel().name;
+      return channel().room?.name ?? channel().name;
     },
     get preview() {
       const current = wait();
@@ -221,10 +247,23 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     get present() {
       return channel().activeTasks > 0;
     },
-    server: undefined,
-    avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
+    get server() {
+      return marks.channel(channel().id);
+    },
+    avatar: () => (
+      <ChannelAvatar
+        members={channelFaces(channel())}
+        agents={props.agents}
+        layout="cluster"
+        icon={channel().room ? channel().icon : undefined}
+        imageUrl={channel().room ? channel().imageUrl : undefined}
+      />
+    ),
     mark: () => null,
-    nameMark: () => (channel().bridge ? <ChannelSharedMark /> : null),
+    nameMark: () =>
+      channel().bridge || channel().room ? (
+        <ChannelSharedMark room={Boolean(channel().room)} picture={Boolean(channel().icon || channel().imageUrl)} />
+      ) : null,
     menu: () => <SidebarChannelContextMenu channel={channel()} pinned={pinned()} />,
     open: () => props.onSelectChannel?.(channel().id),
   };

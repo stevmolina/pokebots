@@ -227,6 +227,7 @@ export const messages = {
   "error.team.integrationStatusUnsupported": "Dieser Server meldet seine Pokebots-Integrationen nicht.",
   "error.team.bridgeUnavailable":
     "Dieser Server kann keine Kanäle mit anderen Servern teilen. Aktualisiere ihn auf das neueste Pokebots.",
+  "error.team.sharedRoomsUnavailable": "Gemeinsame Räume sind auf diesem Server nicht verfügbar.",
   "error.team.bridgeRoomLinked": "Ein anderer Kanal auf diesem Server ist mit diesem Raum verknüpft.",
   "error.team.bridgeInviteOwnerOnly": "Nur der Besitzer des Raums kann einen Einladungslink erstellen.",
   "error.team.bridgeWaitingForOwner": "Der Besitzer des Raums muss dich zuerst bestätigen. Versuche es danach erneut.",
@@ -236,4 +237,10 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "Dieser Kanal ist bereits mit einem Raum verknüpft.",
   "error.team.bridgeNotLinked": "Dieser Kanal ist mit keinem Raum verknüpft.",
   "error.team.sessionRunnerCallNotFound": "Diese Sitzungsanfrage ist nicht mehr offen.",
+  "error.team.sharedRoomRemoved": "Du bist nicht mehr in diesem Raum.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Verlasse diesen geteilten Raum, bevor du den Chat löschst.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Andere können deine Bots in diesem Raum nicht mehr mit Werkzeugen nutzen. Erlaube das, bevor du diese Aufgabe fortsetzt.",
+  "error.team.sharedRoomAliasTaken": "Dieser Alias ist vergeben.",
+  "error.team.sharedRoomFeatureMissing": "Rooms kann das noch nicht.",
 } as const satisfies PartialTranslation<typeof source>;

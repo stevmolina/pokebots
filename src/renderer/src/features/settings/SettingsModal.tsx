@@ -35,6 +35,7 @@ import type { GeneralSettingsValue } from "@pokebots/ui/features/settings/app-se
 import { SettingsDialogShell, type SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { SettingsMachinesTab } from "@pokebots/ui/features/settings/SettingsMachinesTab";
 import { SettingsMobileConnectTab } from "@pokebots/ui/features/settings/SettingsMobileConnectTab";
+import type { SettingsProfileSharedRooms } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SettingsProfileTab } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SettingsUpdatesTab } from "@pokebots/ui/features/settings/SettingsUpdatesTab";
 import { createSettingsHostedServersStore } from "@pokebots/ui/features/settings/stores/hosted-servers-store";
@@ -120,6 +121,8 @@ export interface SettingsModalProps {
   onListAccountSessions?: () => Promise<AccountSession[]>;
   onRevokeAccountSession?: (sessionId: string) => Promise<void>;
   onSignOut?: (() => Promise<void>) | undefined;
+  /** My alias and ID for shared rooms. Without it, Account shows no row for them. */
+  sharedRooms?: SettingsProfileSharedRooms | undefined;
   processAvatarFile?: (file: File) => Promise<AvatarImageInput>;
   billingApi?: BillingDesktopApi;
   /** The commercial license of the account. It shows only when the account server sells licenses. */
@@ -458,6 +461,7 @@ export function SettingsModal(props: SettingsModalProps) {
             canListSessions={Boolean(props.onListAccountSessions)}
             canRevokeSession={Boolean(props.onRevokeAccountSession)}
             onSignOut={props.onSignOut}
+            sharedRooms={props.sharedRooms}
           />
           <Show when={shiply()} keyed>
             {(target) => (

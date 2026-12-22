@@ -178,6 +178,7 @@ import {
   type WorkflowMediaSpecs,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { AGENT_THREAD_READS_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@pokebots/contracts/team-protocol/claude-api-key-v1";
 import { ContextCompactRefusedError } from "@pokebots/contracts/team-protocol/context-compact-v1";
@@ -218,6 +219,7 @@ import { DrainScheduler } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
+import { generateGuestAnswer } from "./agent/guest-answer";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -734,6 +736,19 @@ export type AgentUpdate = UpdateAgentInput & {
   /** Only the local `agentFolders` handler sets it, like `additionalFolders`. */
   excludedFolders?: string[];
 };
+
+/**
+ * The providers whose side turn starts with no tools at all. A guest answer also gets no instruction
+ * file of this computer: see `generateGuestAnswer`.
+ */
+const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
+  "codex",
+  "claude",
+  "pi",
+  "inception",
+  "deepseek",
+  "openrouter",
+]);
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
@@ -1656,6 +1671,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelThread: (threadId) => this.channels.store.channelForThread(threadId) !== null,
+      sharedRoomChannel: (channelId) =>
+        this.channels.store.exists(channelId) && storedSharedRoom(this.channels.store.get(channelId)) !== null,
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       hooks: {
@@ -1727,6 +1744,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
       agents: () => this.listAgents(),
+      answerWithoutTools: (agent, prompt) => this.#answerWithoutTools(agent, prompt),
       generate: (lead, prompt, fallbacks = [], background = false) =>
         Effect.gen({ self: this }, function* () {
           const modelOf = (agent: AgentSummary) =>
@@ -2721,6 +2739,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#attention.agentIdForRequest(requestId);
   }
 
+  threadIdForRequest(requestId: string | number): string | undefined {
+    return this.#attention.threadIdForRequest(requestId);
+  }
+
   pendingApproval(requestId: string | number): AgentApproval | undefined {
     return this.#attention.pendingApproval(requestId);
   }
@@ -3328,6 +3350,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * The models one agent can run: the catalogue, and the models that only the agent's account after
    * the first serves (#5217).
    */
+  /**
+   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Null for a
+   * provider that cannot run so: the others have tools of their own that need no permission.
+   */
+  readonly #answerWithoutTools = Effect.fn("AgentService.answerWithoutTools")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    prompt: string,
+  ) {
+    if (!TOOL_FREE_PROVIDERS.has(agent.provider)) return null;
+    yield* this.#providers.ensureProvider(agent.provider);
+    const model = this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model);
+    if (!model)
+      return yield* new ProfileGenerationFailed({
+        cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
+      });
+    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+    return yield* this.#profileClients.run(client, (cancelled) =>
+      generateGuestAnswer(
+        client,
+        { ...model, defaultReasoningEffort: agent.reasoningEffort },
+        prompt,
+        cancelled,
+        this.#providers.codexHome(agent.providerAccountId),
+      ),
+    );
+  });
+
+  /** The invitations or the shared rooms of this server changed. Only the owner hears it. */
+  sharedRoomsChanged(): void {
+    this.#emit({ type: "shared-rooms-changed" });
+  }
+
   #agentModels(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): AgentModelOption[] {
     const models = this.#endpoints.available();
     const own = this.#providers

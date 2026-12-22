@@ -1,5 +1,6 @@
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { type DynamicRecord, isDynamicRecord, isString } from "./runtime-values";
+import type { StoredSharedRoom } from "./shared-rooms-stored";
 
 /**
  * A bridged channel: a channel linked to a room on Rooms (rooms.mcpbox.dev), so that people and agents
@@ -45,6 +46,8 @@ export interface ChannelBridge extends ChannelBridgeView {
   startAfter: number;
   /** Channel messages up to this sequence came before the link. They are not posted. */
   sentAfter: number;
+  /** A shared room keeps its own record here (`shared-rooms-stored.ts`). A client never reads it. */
+  room?: StoredSharedRoom;
 }
 
 export function channelBridgeView(bridge: ChannelBridgeView): ChannelBridgeView {

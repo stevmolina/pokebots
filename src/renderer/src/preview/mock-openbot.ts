@@ -274,6 +274,7 @@ import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { mockRoutineFlows } from "./mock-routine-flows";
 import { type MockRoutineResultsOptions, mockRoutineResults } from "./mock-routine-results";
+import type { MockSharedRoomsScenario } from "./mock-shared-rooms";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { createMockStorage } from "./mock-storage";
@@ -348,6 +349,8 @@ export interface MockOpenBotOptions
   storyForeignAgent?: boolean;
   /** The channels, and their history, when the preview starts. */
   channels?: MockChannelSeed[];
+  /** Seeds the preview's shared room chat ("Launch week") and one waiting invitation. */
+  sharedRooms?: boolean | MockSharedRoomsScenario;
   /** The sidebar sections and assignments when the preview starts. */
   sidebarLayout?: SidebarLayoutSnapshot;
 }
@@ -1385,6 +1388,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     emitAgentEvent,
     (agentId) => agents.find((entry) => entry.id === agentId)?.name ?? agentId,
     options.channels,
+    options.sharedRooms ? (agents[0]?.id ?? undefined) : undefined,
+    typeof options.sharedRooms === "object" ? options.sharedRooms : undefined,
   );
   const mockProviderRuntimes = createMockProviderRuntimes(options, runtime);
   const mockVoice = createMockVoice(options, runtime);
@@ -1944,6 +1949,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     onePasswordConnector: createMockOnePasswordConnector(),
     rooms: { execute: async () => ({ connected: false }) },
     channelBridge: { execute: (request) => mockChannels.bridgeExecute(request) },
+    sharedRooms: { execute: (request) => mockChannels.sharedRoomsExecute(request) },
     agentComputer: createMockAgentComputer(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),

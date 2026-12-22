@@ -82,6 +82,19 @@ export const SIDEBAR_CHAT_ORDER_LABEL = {
 } as const satisfies Record<SidebarChatOrder, AppTextKey>;
 
 /** Where an agent row of the "All machines" view lives: its server, and the agent's own id there. */
+export interface SidebarSharedRooms {
+  invitations: { id: string; roomName: string; fromName: string }[];
+  onOpenInvitation: (invitationId: string) => void;
+  /** "New shared room", with one bot already chosen when it starts from that bot. */
+  onCreate: (agentId?: string) => void;
+  /**
+   * Whether a room can start from this bot row. Set in the "All machines" view, where each bot has its own
+   * server. Without it, the view has no such item.
+   */
+  canCreateWith?: ((agentId: string) => boolean) | undefined;
+  onLeave: (channelId: string) => void;
+}
+
 export interface SidebarMachineAgentRef {
   serverId: string;
   agentId: string;
@@ -126,6 +139,8 @@ export interface SidebarAllMachines {
   attention: Readonly<Record<string, SidebarMachineAttention>>;
   /** The server and own id of each agent row, by row id. */
   agentServers: ReadonlyMap<string, SidebarMachineAgentRef>;
+  /** The server and own id of each shared room row, by row id. */
+  channelServers?: ReadonlyMap<string, { serverId: string; channelId: string }> | undefined;
   /** The servers that have each folder, by folder id: folders with the same name show as one. */
   sectionServers: ReadonlyMap<string, readonly string[]>;
   /** Servers that are online and accept sidebar layout edits (`sidebar-layout`). */
@@ -160,6 +175,8 @@ export interface SidebarProps {
   onCreateChannel?: (() => void) | undefined;
   /** "Join a shared channel": an invite link to a room that other servers share. */
   onJoinSharedChannel?: (() => void) | undefined;
+  /** Present only on a server with shared rooms that this reader owns. */
+  sharedRooms?: SidebarSharedRooms | undefined;
   /** Marks every agent chat and channel read. The free-area menu offers it while `hasUnread` is set. */
   onMarkAllRead?: (() => void) | undefined;
   hasUnread?: boolean | undefined;

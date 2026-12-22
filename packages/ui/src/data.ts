@@ -395,7 +395,10 @@ export interface AgentProfile {
 export type ComposerAgent = Pick<
   AgentProfile,
   "id" | "name" | "title" | "description" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "chatColor"
->;
+> & {
+  /** A bot of another person in a shared room: a mention shows it, and there is no chat to open. */
+  remote?: boolean | undefined;
+};
 
 /** The skill fields that the composer, the queue and rich text read. */
 export type ComposerSkill = Pick<

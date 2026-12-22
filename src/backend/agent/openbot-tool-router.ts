@@ -333,6 +333,14 @@ function requestAborted(signal: AbortSignal | undefined) {
  */
 const LISTED_DESCRIPTION_LENGTH = 300;
 
+/** The tools that read or change the agent's own memories, which a shared room never gets. */
+const SHARED_ROOM_REFUSED_TOOLS: ReadonlySet<string> = new Set([
+  "search_memories",
+  "list_memories",
+  "set_memory_inclusion",
+  "forget_memory",
+]);
+
 /** What `pin_message` tells the agent when the host refuses its pin. */
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-found": "That message cannot be pinned: it is still streaming, it is a status line, or it was deleted.",
@@ -2739,6 +2747,11 @@ export class OpenBotToolRouter {
       );
       if (workflowResult) return workflowResult;
     }
+
+    // People on other servers read a shared room. A turn there never reads or changes the agent's own
+    // memories; `remember` goes to the channel, which is isolated.
+    if (SHARED_ROOM_REFUSED_TOOLS.has(params.tool) && this.#channels.store.sharedThread(executionThreadId))
+      return openBotToolFailure("This tool does not work in a shared room, because people on other servers read it.");
 
     // An isolated channel keeps what its members learn in it (#4332). The fact becomes a channel
     // memory, which only the packets of this channel show, so the agent's own chats do not get it.

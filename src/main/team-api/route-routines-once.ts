@@ -71,7 +71,12 @@ export async function routeRoutinesOnce(
       throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
     const channelId = owner.id;
     // Owners and admins keep every channel, as on the channel routes.
-    requireVisibleChannel(channels, channelId, canAdministerServer(member.role) ? new Set() : hiddenAgentIds);
+    requireVisibleChannel(
+      channels,
+      channelId,
+      canAdministerServer(member.role) ? new Set() : hiddenAgentIds,
+      member.role,
+    );
     if (path === ROUTINES_ONCE_ROUTES.list)
       return json(200, { routines: agents.listChannelRoutines(channelId).filter((routine) => !isReleased(routine)) });
     // A channel routine has no place: the channel parsers leave `runIn` out.

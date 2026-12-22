@@ -47,7 +47,12 @@ function channelConversationMessage(entry: ChannelMessage): AgentMessage {
       },
     };
   if (member)
-    return { ...row, id: entry.id, author: "you", senderMember: { id: entry.author.id, name: entry.author.name } };
+    return {
+      ...row,
+      id: entry.id,
+      author: "you",
+      senderMember: { id: entry.author.id, name: entry.author.shared?.name ?? entry.author.name },
+    };
   return { ...row, id: entry.id, author: "agent", senderAgentId: entry.author.id };
 }
 

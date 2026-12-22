@@ -25,6 +25,7 @@ import { type QuietTurnCompletedEvent, quietTurnEvent } from "./quiet-turn-v1";
 import { type RemoteComputerCallEvent, remoteComputerCallEvent } from "./remote-computer-use-v1";
 import { type RoutineFlowsEvent, routineFlowsEvent } from "./routine-flows-v1";
 import { type SessionRunnerCallEvent, sessionRunnerCallEvent } from "./session-runner-v1";
+import { type SharedRoomsEvent, sharedRoomsEvent } from "./shared-rooms-v1";
 import { type ShiplyChangedEvent, shiplyEvent } from "./shiply-v1";
 import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders-v1";
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
@@ -64,6 +65,7 @@ export type OptionalTeamEvent =
   | VaultEvent
   | WorkflowsEvent
   | CrmEvent
+  | SharedRoomsEvent
   | ShiplyChangedEvent;
 
 export interface OptionalTeamEventOptions {
@@ -110,6 +112,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     vaultEvent(value) ??
     workflowsEvent(value) ??
     crmEvent(value) ??
+    sharedRoomsEvent(value) ??
     shiplyEvent(value);
   const blocks = event && options?.agentTaskUiBlocks ? withAgentTaskEventUiBlocks(event, value) : event;
   const subagents = blocks && options?.agentTaskSubagents ? withAgentTaskEventSubagents(blocks, value) : blocks;

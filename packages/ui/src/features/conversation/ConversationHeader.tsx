@@ -33,6 +33,8 @@ export interface ConversationHeaderProps {
   /** The chat switcher in the pill, after the name of the agent. It shows the title of the open chat. */
   switcher?: JSX.Element | undefined;
   /** The "More" menu of the header, with the actions that the header does not show as buttons. */
+  /** Actions of this chat alone, such as "Invite people" of a shared room. */
+  actions?: JSX.Element | undefined;
   threads?: JSX.Element | undefined;
   /**
    * The Activity pane of an agent chat on a computer. It holds the context summary. Absent on a
@@ -139,6 +141,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         {props.threads}
       </div>
       <div class="conversation-header-actions no-drag">
+        {props.actions}
         <Show when={props.unread}>{(unread) => <UnreadMessagesChip {...unread()} />}</Show>
         <Show when={props.agent && props.pendingModel}>
           {(change) => {

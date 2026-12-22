@@ -1,4 +1,5 @@
 import type { ChannelIcon } from "@pokebots/contracts/ipc";
+import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 
 export type ChatTarget =
@@ -14,6 +15,8 @@ export type ChatTarget =
       imageUrl?: string | null;
       /** The other servers of a channel linked to a room on Rooms. Absent for a channel that is not shared. */
       bridge?: { servers: readonly { key: string; name: string }[] } | null;
+      /** A shared room, on a host with `shared-rooms-v1`. */
+      room?: SharedRoomView | null;
     };
 
 /** The target of a chat with one agent, such as an agent task. */

@@ -17,4 +17,13 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "ربط {person} هذه القناة بالغرفة {room}. الرسائل هنا تذهب الآن إلى كل خادم في الغرفة.",
   "status.host.bridgeUnlinkedNote": "ألغى {person} ربط هذه القناة بالغرفة {room}.",
+  "status.host.sharedRoomStopped": "توقفت البوتات عند الحد. أرسل رسالة لتتابع.",
+  "status.host.sharedRoomNoToolFree": "لا أستطيع الرد في هذه الغرفة. لا يمكنني الرد دون أدوات على هذا الكمبيوتر.",
+  "status.host.sharedRoomGuestBusy": "هناك طلبات كثيرة على البوتات هنا. حاول لاحقًا.",
+  "status.host.sharedRoomFileUnavailable": "الملف غير متاح: {name}",
+  "status.host.sharedRoomJoined": "انضم {person} إلى الغرفة.",
+  "status.host.sharedRoomLeft": "غادر {person} الغرفة.",
+  "status.host.sharedRoomMemberRemoved": "أُزيل {person} من الغرفة.",
+  "status.host.sharedRoomRenamed": "أصبح اسم الغرفة {name}.",
+  "status.host.sharedRoomNewOwner": "أصبح {person} مالك الغرفة.",
 } as const satisfies PartialTranslation<typeof source>;

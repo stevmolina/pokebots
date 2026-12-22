@@ -25,6 +25,9 @@ export interface ServersPort {
     | "saveMcpServer"
     | "setMcpServerEnabled"
     | "testMcpServer"
+    | "listChannels"
+    | "readChannel"
+    | "channelCommand"
     | "signInMcpServer"
     | "mcpSignInPage"
     | "mcpSignInRelay"
@@ -37,6 +40,7 @@ export interface ServersPort {
     | "saveMcpSignInApp"
     | "removeMcpSignInApp"
   >;
+  sharedRooms: OpenBotDesktopApi["sharedRooms"];
   events: OpenBotDesktopApi["events"];
   auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
   browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;

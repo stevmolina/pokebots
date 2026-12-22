@@ -17,4 +17,13 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "{person} bu kanalı {room} odasına bağladı. Buradaki mesajlar artık odadaki her sunucuya gider.",
   "status.host.bridgeUnlinkedNote": "{person} bu kanalın {room} odasıyla bağlantısını kaldırdı.",
+  "status.host.sharedRoomStopped": "Botlar sınırda durdu. Devam etmeleri için bir mesaj gönderin.",
+  "status.host.sharedRoomNoToolFree": "Bu odada yanıt veremiyorum. Bu bilgisayarda araçlar olmadan yanıt veremiyorum.",
+  "status.host.sharedRoomGuestBusy": "Buradaki botlar için çok fazla istek var. Daha sonra tekrar deneyin.",
+  "status.host.sharedRoomFileUnavailable": "Dosya kullanılamıyor: {name}",
+  "status.host.sharedRoomJoined": "{person} odaya katıldı.",
+  "status.host.sharedRoomLeft": "{person} odadan ayrıldı.",
+  "status.host.sharedRoomMemberRemoved": "{person} odadan çıkarıldı.",
+  "status.host.sharedRoomRenamed": "Odanın yeni adı {name}.",
+  "status.host.sharedRoomNewOwner": "{person} artık odanın sahibi.",
 } as const satisfies PartialTranslation<typeof source>;

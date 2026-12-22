@@ -199,6 +199,7 @@ export function ConversationHeader() {
           )}
         </Show>
       }
+      actions={channel?.HeaderActions ? <channel.HeaderActions /> : undefined}
       pinnedMessages={pinnedMessages()}
     />
   );

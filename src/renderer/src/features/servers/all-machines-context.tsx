@@ -1,3 +1,4 @@
+import type { SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import {
   createEffect,
   createMemo,
@@ -16,6 +17,7 @@ import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
 import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
+import { createMachineRooms } from "../shared-rooms/all-machines-rooms-store";
 import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { createAllMachinesSectionOrder } from "./all-machines-section-order";
 import { type AllMachinesSource, machineAgentActivity } from "./all-machines-sidebar";
@@ -65,6 +67,19 @@ function save(key: string, value: string): void {
  * servers: their agents, unread counts and folders (`createMachinesStore`), and what their agents do
  * now (`createMachineActivity`).
  */
+/**
+ * A shared room of another server that opens once the switch to that server lands, as
+ * `pendingCreateServerId` does for the new agent form.
+ */
+interface PendingRoom {
+  serverId: string;
+  channelId: string;
+  /** Open the room settings too. */
+  edit?: boolean | undefined;
+  /** People who got no invitation when the room was made. */
+  failed?: SharedRoomsResult["failed"];
+}
+
 const AllMachines = createSimpleContext({
   name: "All machines",
   init: () => {
@@ -83,6 +98,7 @@ const AllMachines = createSimpleContext({
      * server that is not open, and the sidebar that opens the form is the one of the next scope.
      */
     const [pendingCreateServerId, setPendingCreateServerId] = createSignal<string | null>(null);
+    const [pendingRoom, setPendingRoom] = createSignal<PendingRoom | null>(null);
     const active = () => chosen() && platform.chatWindow === null;
     const orderedServers = createMemo(() => orderServers(servers(), localServerHidden()));
     const accountId = () => {
@@ -99,6 +115,7 @@ const AllMachines = createSimpleContext({
         return account ? readRemoteWorkspaceFrame(account, serverId) : null;
       },
     });
+    const rooms = createMachineRooms({ servers: orderedServers, enabled: active, accountId, activeServerId });
     const taskLists = new Map<string, StoreReturn<AgentTaskLists>>();
     /** Agents whose task lists were already loaded on each server's current connection sequence. */
     const loadedTaskAgents = new Map<string, { sequence: number | undefined; agentIds: Set<string> }>();
@@ -411,6 +428,9 @@ const AllMachines = createSimpleContext({
       hasUnread: store.hasUnread,
       pendingCreateServerId,
       setPendingCreateServerId,
+      rooms,
+      pendingRoom,
+      setPendingRoom,
     };
   },
 });

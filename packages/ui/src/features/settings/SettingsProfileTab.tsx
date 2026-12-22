@@ -1,4 +1,5 @@
 import type { AccountSession, CentralAuthUser, ClientAgentSummary, HostAnalytics } from "@pokebots/contracts/ipc";
+import type { SharedRoomMe } from "@pokebots/contracts/shared-rooms";
 import { type ProfileStats, profileStats } from "@pokebots/team-client/profile-stats";
 import {
   Badge,
@@ -19,6 +20,7 @@ import {
 } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
+import { RoomsIdentity } from "../shared-rooms/RoomsIdentity";
 import { ProfileActivity, type ProfileActivityPhase } from "./ProfileActivity";
 import { ProfileEditDialog } from "./ProfileEditDialog";
 import { ProfileShareDialog } from "./ProfileShareDialog";
@@ -44,6 +46,13 @@ interface SettingsProfileTabProps {
   onSignOut?: (() => Promise<void>) | undefined;
   /** The activity of this computer. Nothing shows without it. */
   activity?: ProfileActivityState | undefined;
+  /** My alias and ID for shared rooms. Nothing shows without it. */
+  sharedRooms?: SettingsProfileSharedRooms | undefined;
+}
+
+export interface SettingsProfileSharedRooms {
+  me: SharedRoomMe;
+  onSaveAlias: (alias: string) => Promise<void>;
 }
 
 /** `Date.prototype.toLocaleString()` with no options: the date and the time, each field numeric. */
@@ -156,6 +165,18 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
             </Show>
           </ItemActions>
         </Item>
+        <Show when={props.sharedRooms}>
+          {(rooms) => (
+            <Item class="settings-modal-account-email-row">
+              <ItemContent>
+                <ItemTitle>{t("sharedRooms.yourId")}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <RoomsIdentity me={rooms().me} onSaveAlias={rooms().onSaveAlias} />
+              </ItemActions>
+            </Item>
+          )}
+        </Show>
       </ItemGroup>
       <Show when={props.canListSessions}>
         <SettingsSection

@@ -39,6 +39,7 @@ import { messages as routine } from "./routine";
 import { messages as server } from "./server";
 import { messages as settings } from "./settings";
 import { shared } from "./shared";
+import { messages as sharedRooms } from "./sharedRooms";
 import { messages as sharedTable } from "./sharedTable";
 import { messages as shiply } from "./shiply";
 import { messages as sidebar } from "./sidebar";
@@ -123,4 +124,5 @@ export const nl = {
   ...sitePage,
   ...brain,
   ...crm,
+  ...sharedRooms,
 } as const satisfies PartialTranslation<AppMessages>;

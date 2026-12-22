@@ -9,6 +9,7 @@ import { useQuestionPrompt } from "@/features/chat/components/use-question-promp
 import { projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { type TurnStepsSummary, unansweredChannelTurnSummaries } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
+import { roomLine } from "@/features/rooms-shared/model/shared-room";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import {
   useApprovalRequests,
@@ -153,10 +154,15 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
     threadIds,
     liveQuestions,
   ]);
+  const room = channel?.room;
+  const roomNote = room && room.connection !== "removed" ? roomLine(room) : null;
+  const removedFromRoom = room?.connection === "removed";
   const activities = useMemo(() => (online ? memberWork : []), [online, memberWork]);
   // The host says why a request does not start (channel-task-waits-v1); an older host says nothing.
   const statusNotes = useMemo(() => {
-    if (archived || !online) return [];
+    if (archived) return [];
+    const roomNotes = roomNote ? [t(roomNote)] : [];
+    if (!online) return roomNotes;
     const notes = (page?.waits ?? []).flatMap((wait) => {
       const name = serverAgents.find((agent) => agent.id === wait.agentId)?.name;
       if (!name) return [];
@@ -164,8 +170,8 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
         ? [t("mobile.channel.chat.waitBusy", { name, channel: wait.channelName })]
         : [t("mobile.channel.chat.waitFull", { name })];
     });
-    return [...new Set(notes)];
-  }, [archived, online, page?.waits, serverAgents, t]);
+    return [...new Set([...roomNotes, ...notes])];
+  }, [archived, online, page?.waits, serverAgents, t, roomNote]);
   // A finished turn of a member with no answer, such as a stopped one, shows its steps in its own row.
   // A member's running turn shows them in its activity row. An activity with no turn is the member's latest turn.
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
@@ -257,7 +263,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       .finally(() => setOlderLoading(false));
   }, [store, serverId, channelId, olderLoading]);
   // The phone keeps a message while the server is offline and sends it when it is back.
-  const canSend = Boolean(channel) && !archived;
+  const canSend = Boolean(channel) && !archived && !removedFromRoom;
   const messageDelete = useMessageDelete(serverId, { kind: "channel", channelId });
   const [selectedPromptId, selectPrompt] = useState<string | null>(null);
   const pendingPrompts = shownMessages.filter((message) => message.kind === "question" && !message.prompt.resolution);
@@ -294,9 +300,11 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       members,
       icon: channel?.icon,
       imageUrl: channel?.imageUrl,
-      bridge: channel?.bridge ? { servers: channel.bridge.servers } : null,
+      // A shared room also has a bridge on the host: the room view takes its place.
+      bridge: channel?.bridge && !channel.room ? { servers: channel.bridge.servers } : null,
+      room: channel?.room ?? null,
     }),
-    [channelId, serverId, name, members, channel?.icon, channel?.imageUrl, channel?.bridge],
+    [channelId, serverId, name, members, channel?.icon, channel?.imageUrl, channel?.bridge, channel?.room],
   );
   // A pull past the latest message opens the channel's info sheet on top of this chat, unless
   // Settings turns the pull off.
@@ -315,10 +323,12 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       ready={Boolean(page)}
       historyLoadFailed={Boolean(state.error) || (!state.loading && !channel)}
       canSend={canSend}
-      readOnly={archived}
+      readOnly={archived || removedFromRoom}
       deleteMessage={messageDelete.deleteMessage}
       deletesAnyMessage={messageDelete.deletesAny}
-      notice={archived ? t("mobile.channel.chat.deletedNotice") : null}
+      notice={
+        removedFromRoom ? t("mobile.channel.room.removed") : archived ? t("mobile.channel.chat.deletedNotice") : null
+      }
       statusNotes={statusNotes}
       activities={activities}
       activeTurnId={null}

@@ -1,3 +1,4 @@
+import type { SharedRoomsRequest, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import type { Effect } from "effect";
 import type { BrainService } from "../../backend/brain-service";
 import type { ChannelService } from "../../backend/channel-service";
@@ -214,6 +215,7 @@ type TeamApiAgentMethods = Pick<
   | "compactAgentContext"
   | "compactTaskContext"
   | "agentIdForRequest"
+  | "threadIdForRequest"
   | "pendingApproval"
   | "respondToPrompt"
   | "respondToApproval"
@@ -265,6 +267,14 @@ export type TeamApiMcpSignIns = Pick<
  * `connectors-v1`: the GitHub connection and the messaging connections of this host. The WhatsApp
  * methods serve `whatsapp-connector-v1`.
  */
+/** The shared rooms of this server's owner (`shared-rooms-service.ts`). */
+export interface TeamApiSharedRooms {
+  execute(
+    request: SharedRoomsRequest,
+    owner: { id: string; name: string },
+  ): Effect.Effect<SharedRoomsResult, { readonly cause: unknown }>;
+}
+
 export interface TeamApiConnectors {
   github: Pick<GitHubConnectorService, "status" | "pages" | "connect" | "cancel" | "disconnect" | "repositories">;
   messaging: Pick<
@@ -889,6 +899,8 @@ export interface TeamApiOptions {
   rooms?: RoomsService;
   /** `channel-bridge-v1`: the links of channels to rooms on Rooms. */
   channelBridge?: ChannelBridgeService;
+  /** `shared-rooms-v1`: the shared rooms of the server's owner. */
+  sharedRooms?: TeamApiSharedRooms;
   pokebotsIntegrations?: PokebotsIntegrationRoutes;
   /** `integration-status-v1`: whether the Pokebots account integrations of this host work now. */
   integrationStatus?: () => IntegrationStatus;

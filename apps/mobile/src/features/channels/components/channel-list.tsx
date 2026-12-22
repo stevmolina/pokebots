@@ -6,6 +6,7 @@ import { Link, router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Globe from "lucide-react-native/icons/globe";
+import UsersRound from "lucide-react-native/icons/users-round";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -35,7 +36,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { ChannelAvatar } from "./channel-avatar";
+import { ChannelAvatar, hasOwnPicture } from "./channel-avatar";
 
 function useChannelMenuActions(channel: ChannelSummary, serverId: string) {
   const { t } = useText();
@@ -280,10 +281,13 @@ export const ChannelListRow = memo(function ChannelListRow({
   rightInset = 20,
   scrolling = false,
   index = 0,
+  onOpen,
 }: {
   channel: ChannelSummary;
   serverId: string;
   agents: ReadonlyMap<string, MobileAgent>;
+  /** For a row of All machines: runs before the chat opens. The row has no swipe, drag or menu. */
+  onOpen?: (serverId: string) => void;
   pinned?: boolean;
   leftInset?: number;
   rightInset?: number;
@@ -332,10 +336,13 @@ export const ChannelListRow = memo(function ChannelListRow({
   // A pinned chat sits in the header, so it keeps its swipe and its menu. A list row draws the
   // picture first. The swipe and the menu mount when the list stops.
   const rowChrome = useListRowChrome(!pinned, scrolling, index);
-  const chrome = pinned || rowChrome;
-  const openLabel = title
+  const chrome = !onOpen && (pinned || rowChrome);
+  const openName = title
     ? t("mobile.channel.list.openWithTitle", { name: channel.name, title })
     : t("mobile.channel.list.open", { name: channel.name });
+  const openLabel = channel.room ? `${openName}, ${t("mobile.channel.room.shared")}` : openName;
+  // A shared room with no picture of its own already shows two people, so it gets no second mark.
+  const marked = channel.room ? hasOwnPicture(channel) : Boolean(channel.bridge);
   // The calm look of Settings > Appearance > New design: the row of the design preview.
   const calm = useCalmRows() && !pinned;
   const calmColors = useCalmColors();
@@ -355,16 +362,30 @@ export const ChannelListRow = memo(function ChannelListRow({
   const trigger = (
     <ChatLinkPressable
       chatId={channel.id}
+      {...(onOpen
+        ? {
+            onPress: () => {
+              onOpen(serverId);
+              router.push({ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } });
+            },
+          }
+        : null)}
       accessibilityRole="button"
       accessibilityLabel={
         unread ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}` : openLabel
       }
-      accessibilityActions={[
-        {
-          name: "pin",
-          label: t(isPinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", { name: channel.name }),
-        },
-      ]}
+      accessibilityActions={
+        onOpen
+          ? []
+          : [
+              {
+                name: "pin",
+                label: t(isPinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", {
+                  name: channel.name,
+                }),
+              },
+            ]
+      }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "pin") togglePin();
       }}
@@ -426,7 +447,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography>
-                  {channel.bridge ? <SharedMark color={calmColors.time} /> : null}
+                  {marked ? <SharedMark room={Boolean(channel.room)} color={calmColors.time} /> : null}
                 </View>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -462,7 +483,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography.Paragraph>
-                  {channel.bridge ? <SharedMark /> : null}
+                  {marked ? <SharedMark room={Boolean(channel.room)} /> : null}
                 </View>
                 <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -482,7 +503,9 @@ export const ChannelListRow = memo(function ChannelListRow({
       )}
     </ChatLinkPressable>
   );
-  const content = !chrome ? (
+  const content = onOpen ? (
+    trigger
+  ) : !chrome ? (
     <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
       <Link.Trigger>{trigger}</Link.Trigger>
     </Link>
@@ -514,13 +537,15 @@ export const ChannelListRow = memo(function ChannelListRow({
   );
 });
 
-/** The mark of a channel that other Pokebots servers share through a room on Rooms. */
-function SharedMark({ color }: { color?: string }) {
+/** The mark of a shared room, or of a channel that other Pokebots servers share through Rooms. */
+function SharedMark({ room, color }: { room: boolean; color?: string }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
+  // As on desktop, a room shows two people and a linked channel the globe.
+  const Mark = room ? UsersRound : Globe;
   return (
-    <View accessible accessibilityLabel={t("mobile.channel.bridge.sharedMark")}>
-      <Globe size={12} color={color ?? muted} />
+    <View accessible accessibilityLabel={t(room ? "mobile.channel.room.shared" : "mobile.channel.bridge.sharedMark")}>
+      <Mark size={12} color={color ?? muted} />
     </View>
   );
 }

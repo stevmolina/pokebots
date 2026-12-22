@@ -1,6 +1,7 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import {
   integrationRequest,
   POKEBOTS_BRAIN_ID,
@@ -8,10 +9,12 @@ import {
   POKEBOTS_INTEGRATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { BrainService } from "../src/backend/brain-service";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { JoinedIntegrationAccess } from "../src/main/joined-integration-access";
 import { RoomsService } from "../src/main/rooms-service";
+import { SharedRoomsService } from "../src/main/shared-rooms-service";
 // Drives the real `TeamApiServer` on a loopback port over HTTP, as a remote client does. The team
 // store and the direct-message store are the real ones on temporary files. The agent service, the
 // mailbox and the browser are small in-memory stand-ins that record each call, so a check can show
@@ -67,6 +70,7 @@ import {
   type BitwardenConnectorStatus,
   type CentralAuthUser,
   CHANNEL_CHATS_CAPABILITY,
+  CHANNEL_DELETE_CAPABILITY,
   type ChannelRoutine,
   type ConversationMessage,
   type CustomAgentResult,
@@ -1789,6 +1793,7 @@ const fakeAgents: TeamApiAgents = {
   },
   // Request 7 is the report of `agent-ada` that `pendingApproval` returns.
   agentIdForRequest: (requestId) => (requestId === 7 ? "agent-ada" : undefined),
+  threadIdForRequest: () => undefined,
   pendingApproval: (requestId) => {
     record("pendingApproval", requestId);
     // Longer than a runtime snapshot carries (240 characters), so only this read gives all of it.
@@ -10163,20 +10168,92 @@ async function runRouteChecks() {
         leadAgentId: null,
       }),
     );
+    // shared-rooms-v1: one channel of this host is a shared room with a file, which only the owner sees.
+    const roomFile = join(root, "shared-room-plan.txt");
+    writeFileSync(roomFile, "the plan");
+    const bridge = new ChannelBridgeService({
+      rooms: { call: () => Effect.succeed(null) },
+      channels: pictures,
+      serverName: () => "Team API E2E",
+      agentName: () => null,
+    });
+    // The execution thread of the shared room, set when the room exists.
+    let roomThread: string | undefined;
+    const fileRow = (id: string): StorageUsage["files"][number] => ({
+      id,
+      name: `${id}.txt`,
+      size: 1,
+      kind: "file",
+      mimeType: "text/plain",
+      previewKind: "none",
+      previewUrl: null,
+      source: "attachment",
+      agentId: "agent-ada",
+      conversation: null,
+      messageId: null,
+      createdAt: new Date(0).toISOString(),
+      status: "available",
+      deletable: true,
+    });
+    const deletedFiles: string[] = [];
     channelHost = new TeamApiServer({
       appVersion: APP_VERSION,
       store,
-      agents: fakeAgents,
+      agents: {
+        ...fakeAgents,
+        threadIdForRequest: (requestId) => (requestId === 7 ? roomThread : undefined),
+      },
+      events: fakeEvents,
       agentAccess,
-      mailbox,
+      rooms: new RoomsService(
+        { accessToken: () => Effect.succeed("fixture-rooms-token"), refreshAccessToken: () => Effect.succeed(null) },
+        "https://rooms.example",
+        async () =>
+          Response.json({
+            rooms: ["r_1", "r_2"].map((id) => ({ id, name: id, notice: "", paused: false, role: "owner" })),
+          }),
+      ),
+      storage: {
+        usage: () =>
+          Effect.succeed<StorageUsage>({
+            scope: "host",
+            agentId: null,
+            conversationId: null,
+            scannedAt: new Date(0).toISOString(),
+            freeBytes: null,
+            breakdown: [],
+            agents: [],
+            conversations: [],
+            files: ["shared-room-file", "shared-copy", "other-file"].map(fileRow),
+            truncated: false,
+          }),
+        deleteFile: (fileId) =>
+          Effect.sync(() => {
+            deletedFiles.push(fileId);
+            return undefined;
+          }),
+        clear: () => Effect.void,
+        disk: () => Effect.die(new Error("Not in this test.")),
+        diskUse: () => Effect.die(new Error("Not in this test.")),
+      },
+      mailbox: {
+        resolveAttachment: (id) =>
+          id === "shared-room-file"
+            ? Effect.succeed({ path: roomFile, mimeType: "text/plain", name: "plan.txt" })
+            : mailbox.resolveAttachment(id),
+      },
       browser,
       channels: pictures,
       // channel-bridge-v1 over the real bridge, with a Rooms account that is not connected.
-      channelBridge: new ChannelBridgeService({
-        rooms: { call: () => Effect.succeed(null) },
+      channelBridge: bridge,
+      sharedRooms: new SharedRoomsService({
+        rooms: { call: () => Effect.succeed(null), file: () => Effect.succeed(null) },
         channels: pictures,
-        serverName: () => "Team API E2E",
-        agentName: () => null,
+        mailbox: new MailboxStore(join(root, "channel-mailbox"), join(root, "channel-shared"), database),
+        agents: () => agents,
+        privateRoots: () => [root],
+        bridge,
+        notify: () => {},
       }),
       now: () => clock,
       logger: createOpenBotLogger("team-api-e2e-channels", (line) => logged.push(line)),
@@ -10254,6 +10331,243 @@ async function runRouteChecks() {
         errorIs(bridgeUnlinked, 400, sourceText("error.team.bridgeNotLinked")),
       [summary(bridgeAdmin), summary(bridgeMember), summary(bridgeUnsupported), summary(bridgeUnlinked)],
     );
+
+    {
+      const sharedId = "channel-shared-room";
+      const created = pictures.store.create(sharedId, {
+        name: "friends",
+        title: "",
+        instructions: "",
+        members: [{ agentId: "agent-ada" }],
+        leadAgentId: null,
+      });
+      const createdAt = new Date().toISOString();
+      pictures.store.update(created, {
+        messages: [
+          {
+            id: "shared-room-message",
+            channelId: sharedId,
+            sequence: 0,
+            author: { kind: "member", id: "friend", name: "Friend" },
+            taskId: null,
+            superseded: false,
+            message: {
+              id: "shared-room-message",
+              author: "user",
+              text: "The plan is attached.",
+              createdAt,
+              status: "completed",
+              attachments: [
+                {
+                  id: "shared-room-file",
+                  name: "plan.txt",
+                  mimeType: "text/plain",
+                  size: 8,
+                  kind: "file",
+                  previewKind: "text",
+                  previewUrl: null,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      await runCauseEffect(
+        pictures.setBridge(sharedId, () => ({
+          roomId: "r_1",
+          roomName: "Friends",
+          key: "a1b2c3d4",
+          startAfter: 0,
+          sentAfter: 1,
+          servers: [],
+          paused: false,
+          room: {
+            role: "owner",
+            me: { id: "user-owner", name: "Owner", tag: "aaaa" },
+            settings: { guests: "answer", together: false, togetherLimit: 10, paused: false },
+            people: [],
+            connection: "ok",
+            features: [],
+            joinedThrough: 0,
+          },
+        })),
+      );
+      const shared = [CHANNEL_CHATS_CAPABILITY, CHANNEL_DELETE_CAPABILITY, MESSAGE_DELETE_CAPABILITY];
+      const as = (token: string) => ({ base: at, token, protocol: TEAM_PROTOCOL_V9, capabilities: shared });
+      const probe = async (token: string) => {
+        const rows = list((await call("GET", CHANNEL_ROUTES.list, as(token))).body);
+        const readReply = await call("POST", CHANNEL_ROUTES.read, { ...as(token), json: { channelId: sharedId } });
+        const file = await call("GET", "/v1/attachments/shared-room-file", as(token));
+        return {
+          listed: rows.some((row) => field(row, "id") === sharedId),
+          read: readReply.status,
+          file: file.status,
+        };
+      };
+      const ownerView = await probe(owner.sessionToken);
+      const adminView = await probe(adaToken);
+      const memberView = await probe(bobToken);
+      check(
+        "shared-rooms-v1: only the server owner lists, reads and downloads from a shared room",
+        ownerView.listed &&
+          ownerView.read === 200 &&
+          ownerView.file === 200 &&
+          [adminView, memberView].every((view) => !view.listed && view.read === 404 && view.file === 404),
+        { ownerView, adminView, memberView },
+      );
+
+      const refused = [
+        await call("POST", MESSAGE_DELETE_ROUTES.channel, {
+          ...as(adaToken),
+          json: { channelId: sharedId, messageId: "shared-room-message" },
+        }),
+        await call("POST", CHANNEL_ROUTES.delete, { ...as(bobToken), json: { channelId: sharedId } }),
+        await call("POST", CHANNEL_BRIDGE_ROUTE, {
+          ...as(adaToken),
+          capabilities: [CHANNEL_BRIDGE_CAPABILITY],
+          json: { kind: "unlink", channelId: sharedId },
+        }),
+      ];
+      // An admin is not the owner: a delete by id and the routines of the room answer as a missing channel.
+      const adminDelete = await call("POST", CHANNEL_ROUTES.delete, { ...as(adaToken), json: { channelId: sharedId } });
+      const adminRoutines = await call("POST", EVENTS_ROUTES.listRoutines, {
+        ...as(adaToken),
+        capabilities: [EVENTS_CAPABILITY],
+        json: { owner: { kind: "channel", id: sharedId } },
+      });
+      check(
+        "shared-rooms-v1: an admin cannot delete a shared room by its id or reach its routines",
+        adminDelete.status === 404 && adminRoutines.status === 404 && !pictures.store.get(sharedId).archived,
+        [summary(adminDelete), summary(adminRoutines)],
+      );
+      const route = (token: string) =>
+        call("POST", SHARED_ROOMS_ROUTE, {
+          ...as(token),
+          capabilities: [SHARED_ROOMS_CAPABILITY],
+          json: { kind: "state" },
+        });
+      const ownerRoute = await route(owner.sessionToken);
+      const adminRoute = await route(adaToken);
+      const memberRoute = await route(bobToken);
+      check(
+        "shared-rooms-v1: an admin and a member cannot delete a message of, unlink or ask about a shared room",
+        refused.every((reply) => reply.status === 403 || reply.status === 404) &&
+          pictures.store.messages(sharedId).length === 1 &&
+          ownerRoute.status === 200 &&
+          field(ownerRoute.body, "connected") === false &&
+          adminRoute.status === 403 &&
+          memberRoute.status === 403,
+        [...refused.map(summary), summary(ownerRoute), summary(adminRoute), summary(memberRoute)],
+      );
+
+      const listen = async (token: string) => {
+        const socket = new WebSocket(`${at.replace("http", "ws")}${TEAM_API_ROUTES.events}`, [
+          TEAM_PROTOCOL_V1_WEBSOCKET,
+          `openbot-token.${token}`,
+        ]);
+        const seen: string[] = [];
+        let done: () => void = () => {};
+        const last = new Promise<void>((resolveLast) => {
+          done = resolveLast;
+        });
+        socket.addEventListener("message", (message) => {
+          const value = JSON.parse(String(message.data));
+          if (!isDynamicRecord(value) || value.type !== "channels-changed") return;
+          seen.push(String(value.channelId));
+          if (value.channelId === channelId) done();
+        });
+        await new Promise<void>((resolveOpen, reject) => {
+          socket.addEventListener("open", () => resolveOpen(), { once: true });
+          socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+        });
+        socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: false, capabilities: shared }));
+        return { socket, seen, last };
+      };
+      const ownerEvents = await listen(owner.sessionToken);
+      const adminEvents = await listen(adaToken);
+      // The host reads the declared capabilities from the socket before the events go out.
+      await new Promise((resolveLater) => setTimeout(resolveLater, 200));
+      for (const id of [sharedId, channelId])
+        for (const listener of agentEventListeners) listener({ type: "channels-changed", channelId: id, revision: 9 });
+      await Promise.all([ownerEvents.last, adminEvents.last]);
+      check(
+        "shared-rooms-v1: only the owner hears that a shared room changed",
+        ownerEvents.seen.includes(sharedId) && !adminEvents.seen.includes(sharedId),
+        { owner: ownerEvents.seen, admin: adminEvents.seen },
+      );
+      ownerEvents.socket.close();
+      adminEvents.socket.close();
+
+      // The other routes that reach the server's Rooms account, its files or its requests.
+      roomThread = pictures.store.context(sharedId, "agent-ada").threadId;
+      database.connection
+        .prepare(
+          `INSERT INTO projection_attachments
+             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
+           VALUES (?, 'thread-message', ?, 'plan.txt', '', '{}', ?, 0)`,
+        )
+        .run(`${roomThread}:m1:shared-copy`, `${roomThread}:m1`, createdAt);
+      const roomsRoute = (token: string, json: object) =>
+        call("POST", ROOMS_ROUTE, { ...as(token), capabilities: [ROOMS_CAPABILITY], json });
+      const roomIds = (reply: Reply) => list(field(reply.body, "rooms")).map((row) => field(row, "id"));
+      const ownerRooms = await roomsRoute(owner.sessionToken, { kind: "list" });
+      const adminRooms = await roomsRoute(adaToken, { kind: "list" });
+      const adminRead = await roomsRoute(adaToken, { kind: "read", roomId: "r_1", since: 0 });
+      const adminSend = await roomsRoute(adaToken, { kind: "send", roomId: "r_1", body: "hello" });
+      check(
+        "shared-rooms-v1: the rooms-v1 route does not list, read or post to a shared room for an admin",
+        isDeepStrictEqual(roomIds(ownerRooms), ["r_1", "r_2"]) &&
+          isDeepStrictEqual(roomIds(adminRooms), ["r_2"]) &&
+          adminRead.status === 404 &&
+          adminSend.status === 404,
+        [summary(ownerRooms), summary(adminRooms), summary(adminRead), summary(adminSend)],
+      );
+
+      const files = (reply: Reply) => list(field(reply.body, "files")).map((row) => field(row, "id"));
+      const usage = (token: string) =>
+        call("POST", STORAGE_ROUTES.usage, {
+          ...as(token),
+          capabilities: [STORAGE_CAPABILITY],
+          json: { scope: "host" },
+        });
+      const remove = (token: string, fileId: string) =>
+        call("POST", STORAGE_ROUTES.deleteFile, {
+          ...as(token),
+          capabilities: [STORAGE_CAPABILITY],
+          json: { fileId },
+        });
+      const ownerUsage = await usage(owner.sessionToken);
+      const adminUsage = await usage(adaToken);
+      const removed = [await remove(adaToken, "shared-room-file"), await remove(adaToken, "shared-copy")];
+      const copy = await call("GET", "/v1/attachments/shared-copy", as(adaToken));
+      check(
+        "shared-rooms-v1: storage does not show, download or delete a file of a shared room for an admin",
+        isDeepStrictEqual(files(ownerUsage), ["shared-room-file", "shared-copy", "other-file"]) &&
+          isDeepStrictEqual(files(adminUsage), ["other-file"]) &&
+          removed.every((reply) => reply.status === 404) &&
+          copy.status === 404 &&
+          deletedFiles.length === 0,
+        [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
+      );
+
+      const answers = callsOf("respondToApproval").length;
+      const answer = (token: string) =>
+        call("POST", TEAM_API_ROUTES.respond.approval, {
+          ...as(token),
+          json: { requestId: 7, decision: "decline" },
+        });
+      const adminAnswer = await answer(adaToken);
+      const memberAnswer = await answer(bobToken);
+      const reached = callsOf("respondToApproval").length - answers;
+      const ownerAnswer = await answer(owner.sessionToken);
+      check(
+        "shared-rooms-v1: an admin and a member cannot answer a request of work in a shared room",
+        [adminAnswer, memberAnswer].every((reply) => reply.status === 409 || reply.status === 404) &&
+          reached === 0 &&
+          ownerAnswer.status === 204,
+        [summary(adminAnswer), summary(memberAnswer), summary(ownerAnswer), reached],
+      );
+    }
 
     const set = await put(png);
     const version = versionOf(set);

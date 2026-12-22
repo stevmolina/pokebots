@@ -35,7 +35,7 @@ import type {
   WorkspaceDirectory,
 } from "@pokebots/contracts/ipc";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
-import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@pokebots/ui/data";
+import type { AgentMessage, AgentProfile, ComposerAgent, ComposerThreadMessageMatch } from "@pokebots/ui/data";
 import type { BrowserViewRuntime } from "@pokebots/ui/features/browser/BrowserLiveView";
 import type { ChannelWorker } from "@pokebots/ui/features/channels/ChannelActivityIndicator";
 import type { AwaitingReplyItem } from "@pokebots/ui/features/conversation/AwaitingReplies";
@@ -43,6 +43,7 @@ import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/
 import type { ChatMessageAuthor } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
 import type { ComposerRunOnProps } from "@pokebots/ui/features/conversation/ComposerRunOn";
+import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type { SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -114,6 +115,20 @@ export interface ConversationChannelSource {
   name: () => string;
   /** An archived channel takes no message and no answer. */
   readOnly: () => boolean;
+  /** Why a read-only channel takes no message, when it is not archived. */
+  readOnlyNotice?: (() => string | undefined) | undefined;
+  /** The words of the empty message box, when the channel has its own. */
+  placeholder?: (() => string | undefined) | undefined;
+  /** Bots of other people that a mention can name, after the member agents. */
+  guests?: (() => readonly ComposerGuest[] | undefined) | undefined;
+  /** The bots of other people in a shared room, for the chips of mentions in messages. */
+  mentionedGuests?: (() => readonly ComposerAgent[]) | undefined;
+  /** A room that people of other servers are in. Its messages never name a server. */
+  sharedRoom?: (() => boolean) | undefined;
+  /** Actions of the chat header, after the title. */
+  HeaderActions?: (() => JSX.Element) | undefined;
+  /** The channel takes no file, so the composer offers none. */
+  attachmentsHidden?: (() => boolean) | undefined;
   /** The agent that wrote an agent row, with the name the channel keeps for it. */
   author: (message: AgentMessage) => ChatMessageAuthor;
   /** A person's message that this user sent, not another member's. */

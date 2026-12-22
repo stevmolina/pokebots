@@ -28,6 +28,7 @@ import { isMcpSignInListRoute, mcpManyServersResponse, mcpManySignInsResponse } 
 import { isMcpRoute, mcpRequest, mcpResponse } from "./mcp-v1";
 import { optionalRouteCodec } from "./optional-routes";
 import { isRoutineResultsRoute, routineResultsWhatsAppResponse } from "./routine-results-whatsapp-v1";
+import { withSharedRoom } from "./shared-rooms-v1";
 import { isStorageRoute, storageRequest, storageResponse } from "./storage-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
@@ -62,6 +63,8 @@ export interface TeamSideRouteOptions {
   channelBrowser?: boolean;
   /** channel-bridge-v1: a channel keeps `bridge`, its link to a room. Passed as `channelIsolation` is. */
   channelBridge?: boolean;
+  /** shared-rooms-v1: a channel keeps `room`, and a message of it keeps `author.shared`. */
+  sharedRooms?: boolean;
   /** channel-seen-subtasks-v1: a waiting task of a channel page keeps `seenDependencies`. Passed as `channelAttention` is. */
   channelSeenSubtasks?: boolean;
   /** channel-task-waits-v1: the first page of a channel keeps `waits`. Passed as `channelAttention` is. */
@@ -100,7 +103,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const pictured = options?.channelPicture && status < 400 ? withChannelPicture(path, isolated, value) : isolated;
     const browsed = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
     const browser = options?.channelBridge && status < 400 ? withChannelBridge(path, browsed, value) : browsed;
-    const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, browser, value) : browser;
+    const roomed = options?.sharedRooms && status < 400 ? withSharedRoom(path, browser, value) : browser;
+    const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, roomed, value) : roomed;
     const waits = options?.channelTaskWaits && status < 400 ? withChannelTaskWaits(path, seen, value) : seen;
     return options?.channelAttention && status < 400 && isChannelAttentionRoute(path)
       ? withChannelAttention(path, waits, value)
@@ -118,7 +122,8 @@ const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
       : projected;
     const pictured = options?.channelPicture ? withChannelPicture(path, isolated, value) : isolated;
     const browsed = options?.channelBrowser ? withChannelBrowser(CHANNEL_ROUTES.command, pictured, value) : pictured;
-    return options?.channelBridge ? withChannelBridge(CHANNEL_ROUTES.command, browsed, value) : browsed;
+    const bridged = options?.channelBridge ? withChannelBridge(CHANNEL_ROUTES.command, browsed, value) : browsed;
+    return options?.sharedRooms ? withSharedRoom(CHANNEL_ROUTES.command, bridged, value) : bridged;
   },
 };
 const MCP_CODEC: TeamSideRouteCodec = {

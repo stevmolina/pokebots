@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { type ChannelDraft, type ChannelSummary, canAdministerServer, isChannelDraft } from "@pokebots/contracts/ipc";
+import { managesSharedRoom } from "@pokebots/contracts/shared-rooms";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
@@ -20,6 +21,7 @@ import { ChannelBridgeSection } from "@/features/channels/components/channel-bri
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { CopyLinkRow } from "@/features/links/components/copy-link-row";
+import { RoomLeave, RoomSettings } from "@/features/rooms-shared/components/room-settings";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -138,6 +140,9 @@ function ChannelForm({
   const choices = useMemo(() => agents.filter((agent) => agent.serverId === serverId), [agents, serverId]);
   const agentsById = useMemo(() => new Map(choices.map((agent) => [agent.id, agent])), [choices]);
   const disabled = saving || !available || finished || Boolean(channel?.archived);
+  // A shared room: its name is the room's, it has no lead, and Leave room takes the place of Delete.
+  const room = channel?.room;
+  const renames = !room || managesSharedRoom(room);
   // Discard turns prevention off before it repeats the action, so the hook does not warn.
   const [discarding, setDiscarding] = useState(false);
   usePreventRemove(!discarding && !finished && (dirty || saving), ({ repeat }) => {
@@ -182,20 +187,25 @@ function ChannelForm({
   }
   function save() {
     if (!valid || !dirty) return;
+    const name = draft.name.trim();
+    const renamed = Boolean(room) && name !== base.name;
+    const otherEdits = (["title", "instructions", "members", "leadAgentId"] as const).some(
+      (key) => JSON.stringify(draft[key]) !== JSON.stringify(base[key]),
+    );
     const signature = JSON.stringify(draft);
     if (operation.current?.signature !== signature) operation.current = { signature, id: Crypto.randomUUID() };
     const operationId = operation.current.id;
-    void run(
-      () =>
-        store.command(serverId, {
+    void run(async () => {
+      if (renamed) await store.sharedRooms(serverId, { kind: "rename", channelId, name });
+      if (!room || otherEdits)
+        await store.command(serverId, {
           type: "save",
           operationId,
           channelId,
-          draft: { ...draft, name: draft.name.trim() },
+          draft: { ...draft, name },
           ...(!create ? { update: true } : {}),
-        }),
-      create,
-    );
+        });
+    }, create);
   }
   const leadOptions = draft.members.flatMap((member) => {
     const agent = agentsById.get(member.agentId);
@@ -242,6 +252,7 @@ function ChannelForm({
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
+      {!create && room ? <Stack.Screen options={{ title: t("mobile.channel.room.settings") }} /> : null}
       <SheetSaveAction
         dirty={dirty}
         canSave={valid && !disabled}
@@ -278,10 +289,10 @@ function ChannelForm({
         appearance="soft"
         value={draft.name}
         onChangeText={(name) => setEdits((current) => ({ ...current, name }))}
-        editable={!disabled}
+        editable={!disabled && renames}
         maxLength={INPUT_LIMITS.agentName}
       />
-      {!create ? (
+      {!create && !room ? (
         <>
           <SheetFormField
             label={t("mobile.channel.form.title")}
@@ -318,9 +329,11 @@ function ChannelForm({
             );
           }}
         >
-          <Typography.Paragraph>{t("mobile.channel.form.agents")}</Typography.Paragraph>
+          <Typography.Paragraph>
+            {t(room ? "mobile.channel.room.yourBots" : "mobile.channel.form.agents")}
+          </Typography.Paragraph>
         </SettingsRow>
-        {leadOptions.length > 0 && draft.leadAgentId ? (
+        {!room && leadOptions.length > 0 && draft.leadAgentId ? (
           <SettingsRow
             leading={<RowIcon icon={Crown} />}
             trailing={
@@ -341,7 +354,16 @@ function ChannelForm({
           </SettingsRow>
         ) : null}
       </SettingsSection>
-      {!create ? (
+      {!create && room && !channel?.archived ? (
+        <RoomSettings
+          serverId={serverId}
+          channelId={channelId}
+          room={room}
+          hasAgents={(channel?.members.length ?? 0) > 0}
+          disabled={!available || saving || finished}
+        />
+      ) : null}
+      {!create && !room ? (
         // The shareable deep link of this channel, which also works for an archived channel.
         <SettingsSection>
           <CopyLinkRow target={{ serverId, channelId }} />
@@ -370,7 +392,7 @@ function ChannelForm({
         </SettingsSection>
       ) : null}
       {/* The host refuses these for an archived channel. */}
-      {!create && channel && !channel.archived && contextActionsSupported ? (
+      {!create && channel && !channel.archived && !room && contextActionsSupported ? (
         <ChannelContextActions
           serverId={serverId}
           channelId={channelId}
@@ -380,7 +402,10 @@ function ChannelForm({
           canDeleteHistory={canAdministerServer(role)}
         />
       ) : null}
-      {!create && channel && !channel.archived && bridgeSupported ? (
+      {!create && room && !channel?.archived ? (
+        <RoomLeave serverId={serverId} channelId={channelId} room={room} disabled={!available || saving || finished} />
+      ) : null}
+      {!create && channel && !channel.archived && !room && bridgeSupported ? (
         <ChannelBridgeSection
           serverId={serverId}
           serverName={serverName}
@@ -394,7 +419,7 @@ function ChannelForm({
           disabled={!available || saving || finished}
         />
       ) : null}
-      {!create && !channel?.archived ? (
+      {!create && !channel?.archived && !room ? (
         <SettingsSection>
           {canManage ? (
             <SettingsRow

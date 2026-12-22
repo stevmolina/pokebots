@@ -50,6 +50,7 @@ import {
   type TurnStepsSummary,
 } from "@/features/chat/model/turn-thinking";
 import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
+import { roomMentions } from "@/features/rooms-shared/model/shared-room";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
@@ -452,6 +453,10 @@ export function ChatView({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const composerAttachments = useChatAttachments([], undefined, () => workspace().attachmentSupport(target.serverId));
   const attachments = composerAttachments;
+  const room = target.kind === "channel" ? target.room : null;
+  // Without the `files` feature a room takes no files.
+  const takesFiles = !room || room.features.includes("files");
+  const mentions = useMemo(() => (room ? roomMentions(room, "everyone") : undefined), [room]);
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   // A message sent from this phone keeps its local row ID after the host names it. The host knows
   // only its own ID, so a reaction or a reply sends that one.
@@ -1365,7 +1370,7 @@ export function ChatView({
         <ChatDropTarget
           // A drop needs the composer, as a paste does. A secret request or question replaces it, and
           // the voice bar or the dictation strip hides its attachments.
-          enabled={isFocused && writable && !secretRequest && !secretQuestion && !voiceOpen && !dictating}
+          enabled={isFocused && writable && takesFiles && !secretRequest && !secretQuestion && !voiceOpen && !dictating}
           onDropFiles={(dropped) => addPastedFiles(attachments, dropped)}
         >
           <View
@@ -1676,6 +1681,7 @@ export function ChatView({
                     handoffFocusVersion={handoffFocusVersion}
                     onCancelReply={cancelReply}
                     mentionAgents={mentionAgents}
+                    roomMentions={mentions}
                     mentionSkills={mentionSkills}
                     mentionReferences={mentionReferences}
                     skillPickerVersion={skillPickerVersion}
@@ -1689,11 +1695,12 @@ export function ChatView({
                         ? t("mobile.chat.question.answerPlaceholder")
                         : selection
                           ? t("mobile.chat.selection.describe")
-                          : busySend.placeholder
+                          : (busySend.placeholder ??
+                            (room ? t("mobile.channel.room.messageEveryone", { name: target.name }) : undefined))
                     }
                     bottomInset={insets.bottom}
                     disabled={!canSend}
-                    attachments={attachments}
+                    attachments={takesFiles ? attachments : undefined}
                     draft={draft}
                     fallbackBackground={fieldBackground}
                     foreground={foreground}

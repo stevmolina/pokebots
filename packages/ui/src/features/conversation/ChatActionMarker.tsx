@@ -47,6 +47,8 @@ interface ChatActionMarkerProps {
   marker: ChatActionMarkerModel;
   agents: AgentProfile[];
   announce?: boolean | undefined;
+  /** A quiet note that the day labels of the chat already date, as the notes of a shared room. */
+  hideTime?: boolean | undefined;
   onOpenSkill?: ((skill: { skillId: string }) => void) | undefined;
   routineAvailable?: boolean | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
@@ -176,6 +178,7 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                           marker={marker()}
                           agents={props.agents}
                           announce={props.announce}
+                          hideTime={props.hideTime}
                           onOpenSkill={props.onOpenSkill}
                           routineAvailable={props.routineAvailable}
                           onSelectAgent={props.onSelectAgent}
@@ -807,18 +810,20 @@ function SingleChatActionMarker(
             <span class="chat-action-completion">{t("chat.marker.status.completed")}</span>
             <span aria-hidden="true">·</span>
           </Show>
-          <time
-            class={
-              skillInstallCount(props.marker)
-                ? "chat-action-marker-time chat-action-run-group-time"
-                : "chat-action-marker-time"
-            }
-            datetime={props.marker.timestamp}
-          >
-            {completedRun()
-              ? (dayMarkerLabel(undefined, props.marker.timestamp, { t, format }) ?? t("chat.marker.unknownTime"))
-              : formatMarkerTime(props.marker.timestamp, t, format)}
-          </time>
+          <Show when={!props.hideTime}>
+            <time
+              class={
+                skillInstallCount(props.marker)
+                  ? "chat-action-marker-time chat-action-run-group-time"
+                  : "chat-action-marker-time"
+              }
+              datetime={props.marker.timestamp}
+            >
+              {completedRun()
+                ? (dayMarkerLabel(undefined, props.marker.timestamp, { t, format }) ?? t("chat.marker.unknownTime"))
+                : formatMarkerTime(props.marker.timestamp, t, format)}
+            </time>
+          </Show>
           <Show when={props.marker.kind === "routine-run" && props.marker}>
             {(marker) => (
               <RoutineThreadLink

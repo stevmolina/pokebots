@@ -217,6 +217,7 @@ export const messages = defineMessages("error.team", {
   "error.team.integrationStatusUnsupported": "This server does not report its Pokebots integrations.",
   "error.team.bridgeUnavailable":
     "This server cannot share channels with other servers. Update it to the newest Pokebots.",
+  "error.team.sharedRoomsUnavailable": "Shared rooms are not available on this server.",
   "error.team.bridgeRoomLinked": "Another channel on this server is linked to that room.",
   "error.team.bridgeInviteOwnerOnly": "Only the owner of the room can make an invite link.",
   "error.team.bridgeWaitingForOwner": "The owner of the room must approve you first. Try again after they approve.",
@@ -226,4 +227,10 @@ export const messages = defineMessages("error.team", {
   "error.team.bridgeAlreadyLinked": "This channel is already linked to a room.",
   "error.team.bridgeNotLinked": "This channel is not linked to a room.",
   "error.team.sessionRunnerCallNotFound": "That session request is not open.",
+  "error.team.sharedRoomRemoved": "You are not in this room anymore.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Leave this shared room before you delete the chat.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Other people can no longer use your bots with tools in this room. Allow it before you continue this task.",
+  "error.team.sharedRoomAliasTaken": "That alias is taken.",
+  "error.team.sharedRoomFeatureMissing": "Rooms cannot do this yet.",
 });

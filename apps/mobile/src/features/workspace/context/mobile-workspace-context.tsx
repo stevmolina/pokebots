@@ -415,6 +415,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { session, sessionScope } = useMobileSession();
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
+  // The shared room reads have no account in their keys, so they go with the account.
+  useEffect(() => () => queryClient.removeQueries({ queryKey: ["shared-rooms"] }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
   const [memberCountByServer, setMemberCountByServer] = useState<Readonly<Record<string, number>>>({});
   if (!session) throw new Error("MobileWorkspaceProvider requires a signed-in mobile session.");
@@ -1916,6 +1918,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
       }
       if (event.type === "channels-changed") channelStore.changed(serverId, event.channelId);
+      if (event.type === "shared-rooms-changed") {
+        // An invitation or a room changed: the invitation rows and the room settings read again.
+        void queryClient.invalidateQueries({ queryKey: ["shared-rooms", serverId] });
+        return;
+      }
       if (
         event.type === "channels-changed" ||
         event.type === "channel-memories-changed" ||
@@ -2860,6 +2867,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.hidden;
     return byServer;
   }, [visiblePreferences]);
+  const hiddenChannelIdsByServer = useMemo(() => {
+    const byServer: Record<string, readonly string[]> = {};
+    for (const [serverId, current] of Object.entries(preferences))
+      byServer[serverId] = current.hiddenChannels ?? NO_IDS;
+    return byServer;
+  }, [preferences]);
   const pinnedAgentIdsByServer = useMemo(() => {
     const byServer: Record<string, readonly string[]> = {};
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.pinned;
@@ -3024,6 +3037,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       searchAgents,
       hiddenAgents,
       hiddenAgentIdsByServer,
+      hiddenChannelIdsByServer,
       pinnedAgentIdsByServer,
       pinnedAgentIds,
       pinnedChannelIds,
@@ -3061,6 +3075,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     searchAgents,
     hiddenAgents,
     hiddenAgentIdsByServer,
+    hiddenChannelIdsByServer,
     pinnedAgentIdsByServer,
     pinnedAgentIds,
     pinnedChannelIds,

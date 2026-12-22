@@ -25,10 +25,17 @@ export function ChannelJoinScreen() {
   const { channelStore } = useMobileWorkspaceActions();
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const canBridge = useMobileWorkspaceSelector((current) => current.canBridgeChannels);
+  const canShareRooms = useMobileWorkspaceSelector((current) => current.canShareRooms);
   const agents = useMobileWorkspaceSelector((current) => current.agents);
   const targets = useMemo(
-    () => servers.filter((server) => canAdministerServer(server.role) && canBridge(server.id)),
-    [servers, canBridge],
+    () =>
+      servers.filter(
+        (server) =>
+          canAdministerServer(server.role) &&
+          canBridge(server.id) &&
+          !(server.role === "owner" && canShareRooms(server.id)),
+      ),
+    [servers, canBridge, canShareRooms],
   );
   const [invite, setInvite] = useState("");
   const [serverId, setServerId] = useState(() => targets[0]?.id ?? "");

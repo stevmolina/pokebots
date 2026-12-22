@@ -38,6 +38,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { PricingOrder } from "@pokebots/contracts/license";
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
+import { decodeSharedRoomsResult } from "@pokebots/contracts/shared-rooms-decoding";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@pokebots/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_COMPUTER_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-computer-v1";
@@ -127,6 +128,7 @@ import { ROUTINE_FLOWS_CAPABILITY } from "@pokebots/contracts/team-protocol/rout
 import { ROUTINE_RECOVERY_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@pokebots/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/skill-learning-v1";
@@ -405,6 +407,7 @@ import type { HostClaudeUserSetupCalls } from "../settings/provider-claude-user-
 import type { HostProviderEnvironmentCalls } from "../settings/provider-environment";
 import type { HostModelVisibilityCalls } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache";
+import { roomsPageChats, sharedRoomsIdentity, sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
 import { AppShortcuts } from "../shortcuts/AppShortcuts";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { shortcutPlatform } from "../shortcuts/shortcut-platform";
@@ -2577,6 +2580,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       agentsOf: async () => workspace.profiles().map((agent) => ({ id: agent.id, name: agent.name })),
       joined: (_serverId, channelId) => void channels.refresh().then(() => openChannel(channelId)),
     },
+    sharedRooms: {
+      supported: () =>
+        workspace.state.capabilities.includes(SHARED_ROOMS_CAPABILITY) && workspace.state.host?.role === "owner",
+      execute: (request) => hostRequest()("POST", SHARED_ROOMS_ROUTE, decodeSharedRoomsResult, request),
+    },
     beforeOpen: () => {
       setCreating(false);
       // Not `showAgents`: the list restores the saved channel after a host connects, and that must
@@ -2598,6 +2606,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   onCleanup(
     workspace.onHostEvent((event) => {
       if (event.type === "channels-changed") void channels.changed(event.channelId);
+      else if (event.type === "shared-rooms-changed") void channels.sharedRooms.refresh();
       else if (event.type === "runtime-snapshot") void channels.resync();
     }),
   );
@@ -4402,6 +4411,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             >
                               {(account, controls) => (
                                 <RoomsPanel
+                                  chats={roomsPageChats(channels)}
                                   accountControls={roomsBuiltIn() ? controls : undefined}
                                   request={(input) =>
                                     account !== "manual"
@@ -4535,6 +4545,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     showingArchivedChannels={channelsListed() && channels.state.archived}
                     onToggleArchivedChannels={channelsListed() ? channels.toggleArchived : undefined}
                     onCreateChannel={channelsListed() ? channels.create : undefined}
+                    sharedRooms={channelsListed() ? sidebarSharedRooms(channels) : undefined}
                     onJoinSharedChannel={
                       channelsListed() && channels.bridgeJoinTargets().length ? channels.join : undefined
                     }
@@ -4894,6 +4905,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   <Show when={accountSettingsLoaded()}>
                     <Loading>
                       <WebAccountSettings
+                        sharedRooms={sharedRoomsIdentity(channels)}
                         geminiLiveAvailable={
                           workspace.state.host?.role === "owner" &&
                           workspace.state.capabilities.includes(GEMINI_LIVE_CAPABILITY)

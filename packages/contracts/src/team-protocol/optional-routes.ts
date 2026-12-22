@@ -170,6 +170,7 @@ import { SERVER_SAFE_MODE_CODECS } from "./server-safe-mode-v1";
 import { SESSION_RUNNER_PAUSE_CODECS } from "./session-runner-pause-v1";
 import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
 import { SESSION_RUNNER_V2_CODECS } from "./session-runner-v2";
+import { SHARED_ROOMS_CODECS } from "./shared-rooms-v1";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
 import { SHIPLY_CODECS } from "./shiply-v1";
 import { SIDE_QUESTION_CODECS } from "./side-question-v1";
@@ -297,6 +298,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROOMS_LISTENING_CODECS,
   ...INTEGRATION_STATUS_CODECS,
   ...CHANNEL_BRIDGE_CODECS,
+  ...SHARED_ROOMS_CODECS,
   ...HOME_AGENT_RULES_CODECS,
   ...HOME_AGENT_RULES_V2_CODECS,
   ...THREAD_AUTO_ARCHIVE_CODECS,

@@ -361,6 +361,7 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import { decodeSharedRoomsResultFromMain } from "./shared-rooms-decoding";
 import {
   decodeShiplyControlFromMain,
   decodeShiplyDeviceListFromMain,
@@ -1210,6 +1211,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   rooms: bridgeGroup(IPC_ENDPOINTS.rooms, { execute: decodeRoomsResultFromMain }),
   channelBridge: bridgeGroup(IPC_ENDPOINTS.channelBridge, { execute: decodeChannelBridgeResultFromMain }),
+  sharedRooms: bridgeGroup(IPC_ENDPOINTS.sharedRooms, { execute: decodeSharedRoomsResultFromMain }),
   independent: bridgeGroup(IPC_ENDPOINTS.independent, { request: decodeIndependentResponse }),
   agentComputer: bridgeGroup(IPC_ENDPOINTS.agentComputer, {
     manage: decodeComputerManagementResultFromMain,

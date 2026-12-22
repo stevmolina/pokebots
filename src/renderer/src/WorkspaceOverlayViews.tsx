@@ -28,6 +28,7 @@ import {
 } from "./features/servers/server-capabilities";
 import type { MarketplaceCalls } from "./features/settings/marketplace-calls";
 import type { MarketplaceAgentRow } from "./features/settings/marketplace-controller";
+import { SharedRoomDialogs } from "./features/shared-rooms/SharedRoomDialogs";
 import {
   AgentTemplateInstall,
   GlobalSearch,
@@ -448,6 +449,7 @@ export function ChannelCreateOverlay() {
       <Show when={channels.state.editing === "join"}>
         <ChannelJoinDialog />
       </Show>
+      <SharedRoomDialogs />
     </>
   );
 }

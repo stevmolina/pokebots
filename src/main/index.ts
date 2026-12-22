@@ -123,6 +123,7 @@ import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
+import { sharedRoomsIpcHandlers } from "./ipc/shared-rooms-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
@@ -1000,6 +1001,7 @@ function registerIpcHandlers({
   bitwardenConnector,
   rooms,
   channelBridge,
+  sharedRooms,
   agentComputer,
   shiply,
   passwordManagers,
@@ -1156,6 +1158,7 @@ function registerIpcHandlers({
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector, remoteServers }),
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
+    ...sharedRoomsIpcHandlers({ getSharedRooms: () => sharedRooms, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
     ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),

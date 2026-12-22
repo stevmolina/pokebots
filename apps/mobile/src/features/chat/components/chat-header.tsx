@@ -15,11 +15,13 @@ import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { BridgedServerStack } from "@/features/channels/components/bridged-server-mark";
-import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { ChannelAvatar, hasOwnPicture } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
+import { RoomSummaryLine } from "@/features/rooms-shared/components/room-summary-line";
+import { useSharedRoomServers } from "@/features/rooms-shared/model/use-shared-rooms";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { showsOffline, showsOnline } from "@/features/workspace/model/server-status";
 import { useColumnWidth, useSplitLayout } from "@/shared/components/adaptive-split";
@@ -132,11 +134,15 @@ export const ChatHeader = memo(function ChatHeader({
             members: target.members.map((member) => ({ agentId: member.id })),
             icon: target.icon,
             imageUrl: target.imageUrl,
+            ...(target.room ? { room: target.room } : {}),
           }
         : { members: [] },
     [target],
   );
   const iconColor = String(foreground);
+  const room = target.kind === "channel" ? target.room : null;
+  // "New shared room with <agent>": from the chat of an agent of a server that this person owns.
+  const sharesRooms = useSharedRoomServers().some((server) => server.id === target.serverId);
   const identity = (
     <>
       {target.kind === "channel" ? (
@@ -167,9 +173,18 @@ export const ChatHeader = memo(function ChatHeader({
           <View className="size-1 rounded-full bg-muted" />
         </>
       ) : null}
-      <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>
-        {title ?? target.name}
-      </Typography.Paragraph>
+      {room ? (
+        <View className="min-w-0 shrink">
+          <Typography.Paragraph className="font-semibold" numberOfLines={1} style={typeScale.rowTitle}>
+            {title ?? target.name}
+          </Typography.Paragraph>
+          <RoomSummaryLine room={room} mark={target.kind === "channel" && hasOwnPicture(target)} />
+        </View>
+      ) : (
+        <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>
+          {title ?? target.name}
+        </Typography.Paragraph>
+      )}
       {target.kind === "channel" && target.bridge ? (
         <View
           accessible
@@ -251,10 +266,24 @@ export const ChatHeader = memo(function ChatHeader({
     title: t("mobile.chat.header.profile"),
     image: "person.crop.circle",
   };
+  const newRoomShown = plainChat && target.kind === "agent" && sharesRooms;
+  const newRoomAction: MenuAction = {
+    id: "new-room",
+    title: t("mobile.channel.room.newWith", { name: target.name }),
+    image: "person.2",
+  };
+  const inviteShown = plainChat && room?.role === "owner" && room.connection === "ok";
+  const inviteAction: MenuAction = {
+    id: "invite",
+    title: t("mobile.channel.room.invitePeople"),
+    image: "person.badge.plus",
+  };
   const moreActions: MenuAction[] = [
     ...(profileShown ? [profileAction] : []),
     ...(sessionsMenu ? [sessionsAction] : []),
     ...(browserShown ? [browserAction] : []),
+    ...(newRoomShown ? [newRoomAction] : []),
+    ...(inviteShown ? [inviteAction] : []),
     ...(pinsShown ? [pinsAction] : []),
     ...(sideQuestionShown
       ? [{ id: "side-question-section", title: "", displayInline: true, subactions: [sideQuestionAction] }]
@@ -267,6 +296,13 @@ export const ChatHeader = memo(function ChatHeader({
       router.push({ pathname: "/agent-info/[agentId]", params: { agentId: target.id, serverId: target.serverId } });
     } else if (id === "sessions") sessionsMenu?.open();
     else if (id === "attention") openChannelActions();
+    else if (id === "new-room")
+      router.push({ pathname: "/new-room", params: { serverId: target.serverId, agentId: target.id } });
+    else if (id === "invite")
+      router.push({
+        pathname: "/channel-info/[channelId]/invite",
+        params: { channelId: target.id, serverId: target.serverId },
+      });
     else if (id === "browser") openBrowser();
     else if (id === "pins") openPins();
     else if (id === "side-question") openSideQuestion();

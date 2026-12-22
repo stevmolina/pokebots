@@ -187,7 +187,7 @@ export function RichMessageText(props: RichMessageTextProps) {
                 name={agent.name}
                 class="message-reference-chip message-agent-tag"
                 icon={<AgentAvatar agent={liveAgent(agent)} />}
-                onClick={() => props.onSelectAgent(agent.id)}
+                onClick={agent.remote ? undefined : () => props.onSelectAgent(agent.id)}
               />
             );
           }

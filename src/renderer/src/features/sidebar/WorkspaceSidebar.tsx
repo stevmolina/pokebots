@@ -42,6 +42,8 @@ import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { createAllMachinesRoomRows } from "../shared-rooms/all-machines-room-rows";
+import { sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { usePresence } from "../team/team-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -404,8 +406,9 @@ export function WorkspaceSidebar(props: {
 
   /**
    * The "All machines" view: the chats and folders of the chosen machines as one list. The open
-   * server gives its live agents, states and folders; the context gives the other servers. Channels,
-   * pins and people belong to one server, so the view has none of them.
+   * server gives its live agents, states and folders; the context gives the other servers. Shared rooms
+   * of my own servers show (`all-machines-room-rows.ts`). Private channels, pins and people belong to one
+   * server, so the view has none of them.
    */
   const allMachinesOn = () => allMachines.active();
   const topOrders = createSidebarTopOrders("openbot:sidebar-top-order");
@@ -436,6 +439,8 @@ export function WorkspaceSidebar(props: {
       sectionOrder: allMachines.sectionOrder(),
     });
   });
+
+  const roomRows = createAllMachinesRoomRows({ agentServers: () => allMachinesSidebar()?.agentServers });
 
   const reconnectingAgentIds = createMemo(() => {
     const merged = allMachinesSidebar();
@@ -536,16 +541,19 @@ export function WorkspaceSidebar(props: {
   return (
     <>
       <Sidebar
-        channels={allMachinesOn() ? [] : visibleChannels()}
+        channels={allMachinesOn() ? roomRows.channels() : visibleChannels()}
         deletedChannels={allMachinesOn() ? [] : sidebarChannels().filter((channel) => channel.archived)}
         activeChannelId={channels.state.selectedId}
-        onSelectChannel={(id) => void channels.open(id)}
-        onEditChannel={(id) => void channels.editChannel(id)}
+        onSelectChannel={(id) => (allMachinesOn() ? roomRows.open(id) : void channels.open(id))}
+        onEditChannel={(id) => (allMachinesOn() ? roomRows.open(id, true) : void channels.editChannel(id))}
         onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
         onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
         showingArchivedChannels={channelsListed() && !allMachinesOn() && channels.state.archived}
         onToggleArchivedChannels={channelsListed() && !allMachinesOn() ? channels.toggleArchived : undefined}
         onCreateChannel={channelsListed() && !allMachinesOn() ? channels.create : undefined}
+        sharedRooms={
+          allMachinesOn() ? roomRows.sharedRooms() : channelsListed() ? sidebarSharedRooms(channels) : undefined
+        }
         onJoinSharedChannel={
           channelsListed() && !allMachinesOn() && channels.bridgeJoinTargets().length ? channels.join : undefined
         }
@@ -557,6 +565,7 @@ export function WorkspaceSidebar(props: {
             void markAllAgentMessagesRead();
             if (filter === null) void channels.markAllRead();
           }
+          if (allMachinesOn()) void roomRows.markAllRead();
           if (allMachinesOn() && filter !== activeServerId()) void allMachines.markAllRead(activeServerId(), filter);
         }}
         hasUnread={(() => {
@@ -564,9 +573,15 @@ export function WorkspaceSidebar(props: {
           const ownUnread = agentList().some(
             (agent) => !userPausedAgentIds().has(agent.id) && (agentUnreadReplies()[agent.id] ?? 0) > 0,
           );
-          if (filter === activeServerId()) return ownUnread;
-          if (filter !== null) return allMachines.hasUnread(activeServerId(), filter);
-          return ownUnread || channels.hasUnread() || (allMachinesOn() && allMachines.hasUnread(activeServerId()));
+          const roomUnread = allMachinesOn() && roomRows.hasUnread();
+          if (filter === activeServerId()) return ownUnread || roomUnread;
+          if (filter !== null) return allMachines.hasUnread(activeServerId(), filter) || roomUnread;
+          return (
+            ownUnread ||
+            channels.hasUnread() ||
+            roomUnread ||
+            (allMachinesOn() && allMachines.hasUnread(activeServerId()))
+          );
         })()}
         view={layout.sidebarView()}
         serverName={
@@ -626,8 +641,9 @@ export function WorkspaceSidebar(props: {
                 activeServerId: activeServerId(),
                 filter: allMachines.filter(),
                 onFilterChange: allMachines.setFilter,
-                attention: view.attention,
+                attention: roomRows.attention(view.attention),
                 agentServers: view.agentServers,
+                channelServers: roomRows.channelServers(),
                 sectionServers: view.sectionServers,
                 mutableServerIds: allMachinesMutableServerIds(),
                 foldersSupportedServerIds: allMachinesFoldersServerIds(),
@@ -645,7 +661,7 @@ export function WorkspaceSidebar(props: {
         activeDirectMemberId={activeDirectMemberId()}
         agentStates={allMachinesSidebar()?.agentStates ?? sidebarAgentStates()}
         channelWaits={channelWaits()}
-        channelPreviewsPending={!channels.state.listed}
+        channelPreviewsPending={!allMachinesOn() && !channels.state.listed}
         agentMoods={allMachinesSidebar()?.agentMoods ?? agentMoods()}
         layout={allMachinesSidebar()?.layout ?? sidebarLayout()}
         layoutMutable={
@@ -682,7 +698,9 @@ export function WorkspaceSidebar(props: {
         onCreateAgent={createAgentHere}
         onEditAgent={editAgent}
         onCopyAgentLink={(agentId) => copyEntityLink({ serverId: activeServerId(), agentId })}
-        onCopyChannelLink={(channelId) => copyEntityLink({ serverId: activeServerId(), channelId })}
+        onCopyChannelLink={(channelId) =>
+          copyEntityLink(roomRows.channelServers().get(channelId) ?? { serverId: activeServerId(), channelId })
+        }
         duplicateSupported={activeServerSupportsCapability("agent-duplication")}
         duplicatingAgentIds={duplicatingAgentIds()}
         onDuplicateAgent={duplicateAgent}

@@ -5,7 +5,7 @@
  * Each server shows its mark: the plush of its link key, the same on every server.
  */
 
-import { Badge, Globe2 } from "@pokebots/ui";
+import { Badge, Globe2, Users } from "@pokebots/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { ServerMark } from "../servers/ServerRail";
@@ -74,13 +74,21 @@ export function ChannelSharedBadge(props: { servers: readonly BridgedServer[]; r
   );
 }
 
-/** The sidebar mark of a shared channel: a small globe after the name. */
-export function ChannelSharedMark() {
+/**
+ * The sidebar mark after the name: a small globe for a linked channel. A shared room shows people only
+ * beside a picture of its own, because its neutral avatar says it already; a screen reader hears both.
+ */
+export function ChannelSharedMark(props: { room?: boolean | undefined; picture?: boolean | undefined }) {
   const { t } = useText();
+  const label = () => t(props.room ? "sharedRooms.shared" : "channel.bridge.sharedMark");
   return (
-    <span class="bridged-sidebar-mark" title={t("channel.bridge.sharedMark")}>
-      <Globe2 aria-hidden="true" />
-      <span class="sr-only">{t("channel.bridge.sharedMark")}</span>
-    </span>
+    <Show when={!props.room || props.picture} fallback={<span class="sr-only">{label()}</span>}>
+      <span class="bridged-sidebar-mark" title={label()}>
+        <Show when={props.room} fallback={<Globe2 aria-hidden="true" />}>
+          <Users aria-hidden="true" />
+        </Show>
+        <span class="sr-only">{label()}</span>
+      </span>
+    </Show>
   );
 }

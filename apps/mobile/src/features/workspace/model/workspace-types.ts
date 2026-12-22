@@ -472,6 +472,8 @@ export interface MobileWorkspaceContextValue {
   hiddenAgents: MobileAgent[];
   /** The hidden agents of each server, the phone's own list and the host's, for views of every server. */
   hiddenAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
+  /** The hidden channels of each server, for views of every server. */
+  hiddenChannelIdsByServer: Readonly<Record<string, readonly string[]>>;
   /** The pinned agents of each server, for views of every server. */
   pinnedAgentIdsByServer: Readonly<Record<string, readonly string[]>>;
   pinnedAgentIds: string[];
@@ -1226,6 +1228,8 @@ export interface MobileWorkspaceContextValue {
   canUseRooms: (serverId: string) => boolean;
   /** True when the host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
   canBridgeChannels: (serverId: string) => boolean;
+  /** The host has shared rooms (`shared-rooms-v1`). */
+  canShareRooms: (serverId: string) => boolean;
   canUseBrain: (serverId: string) => boolean;
   /** True when the host advertises agent-tasks-v1. */
   canUseTasks: (serverId: string) => boolean;
@@ -1472,6 +1476,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseShiply"
   | "canUseRooms"
   | "canBridgeChannels"
+  | "canShareRooms"
   | "canUseBrain"
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"
@@ -1580,6 +1585,7 @@ type MobileWorkspaceStateKey =
   | "searchAgents"
   | "hiddenAgents"
   | "hiddenAgentIdsByServer"
+  | "hiddenChannelIdsByServer"
   | "pinnedAgentIdsByServer"
   | "pinnedAgentIds"
   | "pinnedChannelIds"

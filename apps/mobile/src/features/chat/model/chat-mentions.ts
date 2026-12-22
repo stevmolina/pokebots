@@ -80,6 +80,18 @@ export function insertMention(
   return `${before}${serializeChatTagReference(kind, agent.name, agent.id)} ${after}`;
 }
 
+/** Writes `@name` as plain text over the typed `@query`, for a name that has no agent on this server. */
+export function insertPlainMention(source: string, range: { start: number; end: number }, name: string) {
+  const wireOffset = (position: number) => {
+    let offset = position;
+    for (const mention of mentionDraft(source).mentions) {
+      if (mention.end <= position) offset += mention.wire.length - (mention.end - mention.start);
+    }
+    return offset;
+  };
+  return `${source.slice(0, wireOffset(range.start))}@${name} ${source.slice(wireOffset(range.end))}`;
+}
+
 interface MentionMatcher {
   expression: RegExp;
   /** The place in the agent list of each lower-case name. */

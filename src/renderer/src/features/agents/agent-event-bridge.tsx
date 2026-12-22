@@ -690,6 +690,10 @@ export function AgentEventBridge() {
         void channels.changed(event.channelId);
         return;
       }
+      if (event.type === "shared-rooms-changed") {
+        void channels.sharedRooms.refresh();
+        return;
+      }
       enqueueEvent(event);
     });
     // After a reload, a question that still waits is only in the runtime snapshot. Main drops
