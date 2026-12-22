@@ -54,6 +54,7 @@ import {
   boundedHistoryPage,
   ChannelHistory,
   type ChannelTextModel,
+  channelRow,
   type DeliveredChannelContext,
   type DeliveredChannelText,
   historyMessagePart,
@@ -4012,7 +4013,7 @@ export class ChannelService {
           return yield* channelFailure(new Error("Message not found in this channel."));
         const offset =
           typeof args.offset === "number" && Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
-        return historyMessagePart(message, offset);
+        return historyMessagePart(channelRow(message, channel), offset);
       }
       const page = yield* channelSync(() =>
         this.store.page(
@@ -4026,11 +4027,14 @@ export class ChannelService {
       );
       // The cursors still count every row, so the next page starts where this one ended.
       const shown = page.messages.filter((message) => message.sequence > reset);
-      return boundedHistoryPage({
-        ...page,
-        messages: shown.filter((message) => !isMemberThinking(message)),
-        olderCursor: shown.length < page.messages.length ? null : page.olderCursor,
-      });
+      return boundedHistoryPage(
+        {
+          ...page,
+          messages: shown.filter((message) => !isMemberThinking(message)),
+          olderCursor: shown.length < page.messages.length ? null : page.olderCursor,
+        },
+        channel,
+      );
     }
     const operationId = `tool:${turnId}:${callId}`;
     if ((yield* channelSync(() => this.store.database.commandResult(`channels:${operationId}`))) !== undefined)

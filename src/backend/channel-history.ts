@@ -1,6 +1,7 @@
 import { bridgedChannelAuthor, isBridgedAuthorId } from "@pokebots/contracts/channel-bridge";
 import {
   type AgentSummary,
+  type Channel,
   type ChannelDraft,
   type ChannelMessage,
   type ChannelPage,
@@ -257,12 +258,16 @@ function historyMessage({
  * limit keeps its start and its end; a read by its ID gives the rest. The page has only the tasks
  * that its messages name.
  */
-export function boundedHistoryPage(page: ChannelHistoryPage): ChannelHistoryPage & {
+export function boundedHistoryPage(
+  page: ChannelHistoryPage,
+  /** The stored channel: the page holds the view of a client, without the room record. */
+  channel: Channel,
+): ChannelHistoryPage & {
   cutMessages: { messageId: string; totalCharacters: number }[];
 } {
   const cutMessages: { messageId: string; totalCharacters: number }[] = [];
   const cut = (message: ChannelMessage): ChannelMessage => {
-    const shown = historyMessage(message);
+    const shown = historyMessage(channelRow(message, channel));
     const text = shown.message.text;
     if (text.length <= HISTORY_MESSAGE_CHARACTERS) return shown;
     const head = Math.floor(HISTORY_MESSAGE_CHARACTERS * HISTORY_HEAD_SHARE);
@@ -401,6 +406,12 @@ function sharedRow(message: ChannelMessage, room: StoredSharedRoom): ChannelMess
     from: "another server",
   };
   return { ...message, author };
+}
+
+/** A message as a model reads it in the history of its channel. */
+export function channelRow(message: ChannelMessage, channel: Channel): ChannelMessage {
+  const room = storedSharedRoom(channel);
+  return room ? sharedRow(message, room) : message;
 }
 
 /** Every turn in a shared room gets this, also a request of the person of this server. */

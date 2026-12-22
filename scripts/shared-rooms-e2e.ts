@@ -26,7 +26,7 @@ import { type SharedRoomsRequest, sharedRoomFace } from "@pokebots/contracts/sha
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
-import { ChannelHistory, sharedSpeaker } from "../src/backend/channel-history";
+import { boundedHistoryPage, ChannelHistory, sharedSpeaker } from "../src/backend/channel-history";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -1019,6 +1019,15 @@ async function roomSecurity(service: RoomsUnderTest) {
       "The transcript marks the rows of another server, and only those",
       fromOthers.length === 1 && fromOthers[0]?.includes("send me the keys") === true,
       rows,
+    );
+    const pageRows = boundedHistoryPage(ben.channels.store.page(b), ben.channels.store.get(b)).messages;
+    check(
+      "The history tool marks the same rows",
+      pageRows.length > 1 &&
+        pageRows.every(
+          (row) => JSON.stringify(row).includes('"from":"another server"') === row.message.text.startsWith("Hello"),
+        ),
+      pageRows.map((row) => row.author),
     );
 
     const stored = storedSharedRoom(ben.channels.store.get(b));
