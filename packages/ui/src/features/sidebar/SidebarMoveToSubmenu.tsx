@@ -17,22 +17,18 @@ export function SidebarMoveToSubmenu(menuProps: { chatId: string }) {
   const {
     assignChatSection,
     chatMutable,
-    chatServerId,
     customSectionById,
     props,
+    sectionAcceptsChat,
     sectionLabel,
-    sectionServerId,
     startCreateSection,
     visibleSectionIds,
   } = useSidebarScope();
-  /** The folders in list order, so a folder in a folder follows its parent. In All machines, only the chat's server. */
+  /** The folders in list order, so a folder in a folder follows its parent. In All machines, those that can hold the chat. */
   const folderIds = () =>
-    visibleSectionIds().filter((sectionId) => {
-      if (!customSectionById().has(sectionId)) return false;
-      if (!props.allMachines) return true;
-      const serverId = chatServerId(menuProps.chatId);
-      return serverId !== null && sectionServerId(sectionId) === serverId;
-    });
+    visibleSectionIds().filter(
+      (sectionId) => customSectionById().has(sectionId) && sectionAcceptsChat(sectionId, menuProps.chatId),
+    );
   const { t } = useText();
   const currentSectionId = () =>
     customSectionById().has(props.layout.agentAssignments[menuProps.chatId] ?? "")
