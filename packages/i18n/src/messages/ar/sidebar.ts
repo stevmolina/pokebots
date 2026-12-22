@@ -64,6 +64,8 @@ export const messages = {
   "sidebar.updates.status.failed": "فشل التحديث",
   "sidebar.updates.status.retrying": "فشل التحديث. ستُعاد المحاولة قريبًا",
   "sidebar.updates.status.updating": "جارٍ التحديث",
+  "sidebar.updates.status.offline": "يُحدَّث عند عودته إلى الاتصال",
+  "sidebar.updates.status.updated": "تم التحديث",
   "sidebar.updates.status.current": "محدّث",
   "sidebar.updates.action.updateAll": "تحديث الكل",
   "sidebar.updates.action.update": "تحديث",

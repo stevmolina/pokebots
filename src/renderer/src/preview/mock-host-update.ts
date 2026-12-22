@@ -79,7 +79,11 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
         ...status,
         phase: mode === "now" ? "installing" : "ready",
         progress: 100,
-        restart: { requestedBy: "Preview admin", mode, waitingFor: mode === "now" ? [] : ["agent-turn"] },
+        restart: {
+          requestedBy: "Preview admin",
+          mode: mode === "now" ? "now" : "when-idle",
+          waitingFor: mode === "now" ? [] : ["agent-turn"],
+        },
       };
       return clone(status);
     },

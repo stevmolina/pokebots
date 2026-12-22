@@ -412,7 +412,8 @@ open a database that a newer one migrated, so it does not start.
 A VPS that runs one Pokebots container from a Compose stack, such as `/srv/stacks/openbot`, downloads
 new images by itself and installs one only when the owner or an admin selects Install in Server
 Settings > Updates, on the desktop, the web client or the phone. An install restarts the server, and
-each restart drops every client, so it never happens by itself.
+each restart drops every client, so it never happens by itself. **Update all** on the desktop also asks
+this server. It gives running agents two minutes, and their work continues after the restart.
 
 Set it up once, as root, from a checkout of this repository on the VPS:
 

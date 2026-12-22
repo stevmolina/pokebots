@@ -1,4 +1,4 @@
-import type { UpdateStatus } from "@pokebots/contracts/ipc";
+import type { ServerSummary, UpdateStatus } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
 import {
@@ -12,10 +12,11 @@ import { createMemo } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
 import { beam } from "../../theme-sweep";
-import { remoteUpdateServer } from "../servers/server-capabilities";
+import { remoteUpdateServer, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateRows, showServerUpdate, startServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
+import { serverUpdateRequested, updateAllServers } from "../servers/update-all-servers";
 import { useUpdates } from "./updates-context";
 
 const UPDATE_FAILED_TOAST_ID = "app-update-action-failed";
@@ -42,8 +43,8 @@ function appState(status: UpdateStatus) {
 
 /**
  * Joins this desktop app's updater and each joined server the user may update into one model for
- * the sidebar footer's updates icon. Update all starts pending servers in idle-wait mode first,
- * then runs this app's action so restarting the app cannot interrupt outgoing server requests.
+ * the sidebar footer's updates icon. Update all asks each server that the user administers, then runs
+ * this app's action.
  */
 export function useSidebarUpdates(): () => SidebarUpdatesModel {
   const { t, errorMessage } = useText();
@@ -108,8 +109,11 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
     const list = servers();
     return serverUpdateRows().flatMap((row) => {
       const server = list.find((entry) => entry.id === row.serverId);
+      // An offline server whose request waits has its own row below.
+      if (server && waitsOffline(server)) return [];
       // A server that was left, or whose role no longer allows updates, has no row.
-      if (!remoteUpdateServer(server)) return [];
+      // One that restarts into its update has no capabilities for a moment, and keeps its row.
+      if (!remoteUpdateServer(server) && !(server && row.state === "updating")) return [];
       return [
         {
           row,
@@ -117,8 +121,9 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
             id: row.serverId,
             name: server?.name ?? row.name,
             state: row.state,
+            detail: row.detail,
             onAction:
-              row.state === "current"
+              row.state === "current" || row.state === "updated"
                 ? undefined
                 : (button: HTMLButtonElement) =>
                     row.opensHere
@@ -129,6 +134,17 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
       ];
     });
   });
+
+  const offlineItems = createMemo((): SidebarUpdateItem[] =>
+    servers()
+      .filter(waitsOffline)
+      .map((server) => ({ id: server.id, name: server.name, state: "offline" })),
+  );
+
+  /** The servers that Update all asks, also those that this session does not know to be out of date. */
+  const administered = createMemo(() =>
+    servers().filter((server) => server.kind === "remote" && serverRoleCanAdminister(server)),
+  );
 
   const actionableServerIds = createMemo(() =>
     serverEntries()
@@ -144,20 +160,25 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
   const actionableCount = createMemo(() => actionableServerIds().length + (appActionable() ? 1 : 0));
 
   async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
-    const serverIds = actionableServerIds();
-    // Start servers in idle-wait mode before restarting/updating this app so requests land cleanly.
-    if (serverIds.length > 0) {
-      await Promise.allSettled(serverIds.map((id) => startServerUpdate(id, "when-idle")));
-    }
-    if (appActionable()) {
-      await runAppAction(button);
-    }
+    const asked = new Set(administered().map((server) => server.id));
+    // A member's server is not asked for a new version. A known one updates when its agents are idle.
+    const others = actionableServerIds().filter((id) => !asked.has(id));
+    const requested = Promise.all([updateAllServers(), ...others.map((id) => startServerUpdate(id, "when-idle"))]);
+    // The app's own action gives the servers a short time to answer before it restarts the app.
+    if (appActionable()) await runAppAction(button);
+    await requested;
   }
 
   return () => ({
     app: app(),
-    servers: serverEntries().map((entry) => entry.item),
+    servers: [...serverEntries().map((entry) => entry.item), ...offlineItems()],
     onUpdateAll: actionableCount() > 0 ? runUpdateAll : undefined,
     actionableCount: actionableCount(),
+    updateAllNames: administered().map((server) => server.name),
   });
+}
+
+/** Update all asked for this server, and it is not connected now. */
+function waitsOffline(server: ServerSummary): boolean {
+  return server.kind === "remote" && server.state !== "online" && serverUpdateRequested(server.id);
 }

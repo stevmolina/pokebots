@@ -1053,6 +1053,31 @@ export const UpdatesReady: Story = {
   decorators: Updates.decorators ?? [],
 };
 
+/** After Update all: one line for each server with its result. Open Details to see them. */
+export const UpdatesOfAllServers: Story = {
+  args: {
+    ...Updates.args,
+    pages: updatesPages({
+      app: { id: "app", name: "Pokebots for Mac", state: "ready", onAction: fn() },
+      servers: [
+        { id: "research", name: "Research server", state: "updating", onAction: fn() },
+        { id: "acme", name: "Acme HQ", state: "updated" },
+        { id: "lab", name: "Home lab", state: "offline" },
+        {
+          id: "studio",
+          name: "Studio",
+          state: "failed",
+          detail: "Updates from this app are turned off on this server.",
+          onAction: fn(),
+        },
+      ],
+      onUpdateAll: fn(),
+      updateAllNames: ["Research server", "Acme HQ", "Home lab", "Studio"],
+    }),
+  },
+  decorators: Updates.decorators ?? [],
+};
+
 export const UpdatesWaiting: Story = {
   args: {
     ...Updates.args,

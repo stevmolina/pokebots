@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "업데이트 실패",
   "sidebar.updates.status.retrying": "실패했습니다. 곧 다시 시도합니다",
   "sidebar.updates.status.updating": "업데이트 중",
+  "sidebar.updates.status.offline": "다시 온라인이 되면 업데이트돼요",
+  "sidebar.updates.status.updated": "업데이트됨",
   "sidebar.updates.status.current": "최신 상태",
   "sidebar.updates.action.updateAll": "모두 업데이트",
   "sidebar.updates.action.update": "업데이트",

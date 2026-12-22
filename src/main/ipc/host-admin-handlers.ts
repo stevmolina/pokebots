@@ -64,9 +64,10 @@ import {
   type ServerAuditName,
   type ServerSummary,
   type ThreadAutoArchiveSetting,
-  UPDATE_RESTART_MODES,
+  UPDATE_RESTART_REQUESTS,
   type UpdateHostIdentityInput,
   type UpdateRestartMode,
+  type UpdateRestartRequest,
 } from "@pokebots/contracts/ipc";
 import { isOneOf } from "@pokebots/contracts/runtime-values";
 import { AGENT_ACCESS_CAPABILITY, AGENT_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -133,6 +134,10 @@ import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import {
+  HOST_UPDATE_TIMED_CAPABILITY,
+  startUpdateRequest,
+} from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import {
   decodeIntegrationStatusResponse,
@@ -566,9 +571,16 @@ export function hostAdminIpcHandlers({
         local: localUpdate,
         remote: (serverId) => remoteUpdate(serverId, HOST_UPDATE_ROUTES.check, {}),
       }),
-      startUpdate: scopedHandler(parseRestartMode, {
+      startUpdate: scopedHandler(parseRestartRequest, {
         local: localUpdate,
-        remote: (restart, serverId) => remoteUpdate(serverId, HOST_UPDATE_ROUTES.start, { restart }),
+        remote: (restart, serverId) => {
+          const start = startUpdateRequest(
+            restart,
+            remoteServers.supportsCapability(serverId, HOST_UPDATE_TIMED_CAPABILITY) &&
+              remoteServers.list().find((server) => server.id === serverId)?.role !== "member",
+          );
+          return remoteUpdate(serverId, start.route, start.body);
+        },
       }),
       cancelUpdate: scopedQueryHandler({
         local: localUpdate,
@@ -903,7 +915,7 @@ function parseMemoryLimitCount(value: unknown): number {
   return value;
 }
 
-function parseRestartMode(value: unknown): UpdateRestartMode {
-  if (!isOneOf(UPDATE_RESTART_MODES, value)) throw new Error("A restart mode is required.");
+function parseRestartRequest(value: unknown): UpdateRestartRequest {
+  if (!isOneOf(UPDATE_RESTART_REQUESTS, value)) throw new Error("A restart mode is required.");
   return value;
 }

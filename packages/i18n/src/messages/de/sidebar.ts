@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "Update fehlgeschlagen",
   "sidebar.updates.status.retrying": "Fehlgeschlagen. Neuer Versuch folgt",
   "sidebar.updates.status.updating": "Wird aktualisiert",
+  "sidebar.updates.status.offline": "Wird aktualisiert, sobald er wieder online ist",
+  "sidebar.updates.status.updated": "Aktualisiert",
   "sidebar.updates.status.current": "Aktuell",
   "sidebar.updates.action.updateAll": "Alle aktualisieren",
   "sidebar.updates.action.update": "Aktualisieren",

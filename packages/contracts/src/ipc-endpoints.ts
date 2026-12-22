@@ -226,7 +226,7 @@ import type {
   TestCompanySignInResult,
   UpdatePreference,
   UpdatePreferenceChange,
-  UpdateRestartMode,
+  UpdateRestartRequest,
   UpdateStatus,
   VerifyEmailCodeInput,
 } from "./ipc-app-auth";
@@ -1563,7 +1563,7 @@ export const IPC_ENDPOINTS = {
     checkRelease: scopedQuery<HostReleaseStatus, "required">()("host-admin:check-release"),
     getUpdateStatus: scopedQuery<HostUpdateStatus, "required">()("host-admin:get-update-status"),
     checkForUpdate: scopedQuery<HostUpdateStatus, "required">()("host-admin:check-for-update"),
-    startUpdate: scopedRequest<UpdateRestartMode, HostUpdateStatus, "required">()("host-admin:start-update"),
+    startUpdate: scopedRequest<UpdateRestartRequest, HostUpdateStatus, "required">()("host-admin:start-update"),
     cancelUpdate: scopedQuery<HostUpdateStatus, "required">()("host-admin:cancel-update"),
     setUpdateSettings: scopedRequest<HostUpdateSettingsChange, HostUpdateStatus, "required">()(
       "host-admin:set-update-settings",

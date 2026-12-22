@@ -152,6 +152,14 @@ export type UpdatePreferenceChange = Partial<UpdatePreference>;
 export const UPDATE_RESTART_MODES = ["when-idle", "now"] as const;
 export type UpdateRestartMode = (typeof UPDATE_RESTART_MODES)[number];
 
+/**
+ * How a client asks a server to restart. `timed` gives running agents two minutes, then restarts, and
+ * the agents continue by themselves (`host-update-timed-v1`). A server without that capability, and a
+ * member who is not an administrator, get `when-idle`.
+ */
+export const UPDATE_RESTART_REQUESTS = [...UPDATE_RESTART_MODES, "timed"] as const;
+export type UpdateRestartRequest = (typeof UPDATE_RESTART_REQUESTS)[number];
+
 export interface ScheduledUpdateRestart {
   /** The name of the member who asked, or null when this computer installs updates automatically. */
   requestedBy: string | null;

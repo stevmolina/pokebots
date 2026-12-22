@@ -41,6 +41,7 @@ import {
   CURRENT_MESSAGE_SEPARATOR,
   combinedPromptInput,
   deliveryPromptInput,
+  restartContinuationPrompt,
   restartedResultInput,
   restatedContinuationInput,
   type TagReferenceSource,
@@ -118,6 +119,8 @@ interface SessionRetry {
 export interface DrainHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   isStopping(): boolean;
+  /** Whether the service stops for a restart into an update, which continues the open deliveries. */
+  turnsHeldForRestart(): boolean;
   /** Whether this agent is being deleted. Its queued messages are deleted with it and never start. */
   isDeleting(agentId: string): boolean;
   /**
@@ -865,14 +868,17 @@ export class DrainScheduler {
       }
       // An automatic plan continuation runs only when nothing else waits in the lane and its chain
       // is still in memory. Otherwise its deliveries end as their last turn did, and the drain runs again.
-      const planNote = context.planContinuation?.queued
-        ? this.#planContinuation.claim(
-            agentId,
-            taskId,
-            context.delivery.id,
-            this.#mailbox.laneQueuedIds(agentId, taskId).length > 0,
-          )
-        : null;
+      // One that a restart into an update stopped keeps its mark in the database, and always runs.
+      const planNote = context.planContinuation?.restarted
+        ? restartContinuationPrompt()
+        : context.planContinuation?.queued
+          ? this.#planContinuation.claim(
+              agentId,
+              taskId,
+              context.delivery.id,
+              this.#mailbox.laneQueuedIds(agentId, taskId).length > 0,
+            )
+          : null;
       if (context.planContinuation?.queued && planNote === null) {
         yield* this.endPlanContinuation(agentId, taskId);
         return;
@@ -1265,7 +1271,9 @@ export class DrainScheduler {
         return batch.some((item) => item.restartedResult) ? restartedResultInput(input) : input;
       };
       // The request is already in the session, so a plan continuation sends only its note. A new
-      // session, which gets the history handoff, gets the request again before the note (#8779).
+      // session, which gets the history handoff, gets the request again before the note (#8779). So does a
+      // routine run in its own session, which is always new, and work whose request also holds the
+      // messages of its channel.
       const completeInput =
         planNote === undefined ? promptInput(execution?.text) : [{ type: "text" as const, text: planNote }];
       // A channel packet with only unread messages, or an external message without the guidance, goes
@@ -1281,7 +1289,8 @@ export class DrainScheduler {
         const chosen =
           deltaInput && shortened?.sendsDelta(delivery.id, providerThreadId)
             ? deltaInput
-            : planNote !== undefined && handoff && handoffHasHistory(handoff)
+            : planNote !== undefined &&
+                ((handoff && handoffHasHistory(handoff)) || ownSession || channelDelivery || messagingDelivery)
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
         const input = brainBlock
@@ -1488,6 +1497,9 @@ export class DrainScheduler {
             );
             return;
           }
+          // The stop of the provider failed this start. The delivery stays open, and the next start of
+          // Pokebots continues it or sends it again.
+          if (this.#hooks.turnsHeldForRestart()) return;
           if (stopRequested() && !isRequestTimeout(error, "turn/start")) {
             const current = this.#mailbox.getDelivery(delivery.id)?.delivery;
             if (current?.turnId) {

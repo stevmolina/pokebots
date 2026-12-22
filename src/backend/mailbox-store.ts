@@ -180,6 +180,11 @@ export interface UsageLimitContinuation {
 interface PlanContinuationMarker {
   turnIds: string[];
   queued?: true;
+  /**
+   * With `queued`: a restart into an update stopped the turn. Unlike the other continuations, this one
+   * needs nothing from memory, so it also runs after one more restart and before other messages.
+   */
+  restarted?: true;
 }
 
 interface StoredDelivery {
@@ -3616,6 +3621,29 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   /**
+   * A delivery whose turn a restart into an update stopped, back at its place in the queue, so the agent
+   * continues by itself. As `requeueForPlan`, the queue shows it as running.
+   */
+  requeueForRestart = Effect.fn("MailboxStore.requeueForRestart")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    turnId: string,
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    try {
+      const turnIds = this.#state.deliveries.find((candidate) => candidate.id === deliveryId)?.planContinuation
+        ?.turnIds;
+      yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
+        status: "queued",
+        turnId: null,
+        error: null,
+        planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true, restarted: true },
+      });
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  /**
    * Ends the deliveries of this lane that wait for an automatic plan continuation that will not run:
    * after a restart, a Stop, or a new message. Their last turn completed. Returns their ids.
    */
@@ -4635,7 +4663,8 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
       (isRecord(value.planContinuation) &&
         Array.isArray(value.planContinuation.turnIds) &&
         value.planContinuation.turnIds.every(isString) &&
-        (value.planContinuation.queued === undefined || value.planContinuation.queued === true)))
+        (value.planContinuation.queued === undefined || value.planContinuation.queued === true) &&
+        (value.planContinuation.restarted === undefined || value.planContinuation.restarted === true)))
   );
 }
 

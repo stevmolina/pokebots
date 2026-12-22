@@ -55,6 +55,8 @@ export const messages = {
   "sidebar.updates.status.failed": "העדכון נכשל",
   "sidebar.updates.status.retrying": "העדכון נכשל. ננסה שוב בקרוב",
   "sidebar.updates.status.updating": "בעדכון",
+  "sidebar.updates.status.offline": "יתעדכן כשיחזור להיות מחובר",
+  "sidebar.updates.status.updated": "עודכן",
   "sidebar.updates.status.current": "מעודכן",
   "sidebar.updates.action.updateAll": "עדכון הכול",
   "sidebar.updates.action.update": "עדכון",

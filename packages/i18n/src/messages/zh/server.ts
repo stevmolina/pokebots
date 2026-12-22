@@ -677,6 +677,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "拒绝并继续",
   "server.update.dialog.restartWaiting": "正在等待{reasons}结束。",
   "server.update.dialog.restartSoon": "即将开始重启。",
+  "server.update.dialog.agentTime": "助手有 2 分钟时间完成工作。之后服务器会重启，助手会自动继续。",
   "server.update.dialog.restartRunning": "正在启动 Pokebots {version}…",
   "server.update.dialog.onlineStep": "恢复在线",
   "server.update.dialog.waitIdle": "等待助手空闲",

@@ -89,9 +89,9 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
     setBusy(true);
     void haptics.impact("light");
     try {
-      // Start server updates in idle-wait mode before reloading the phone app so the request lands.
+      // The server restarts after a short time, and its agents continue by themselves. Ask before reloading the phone app so the request lands.
       if (serverNeedsUpdate && serverId && access) {
-        const nextStatus = await startServerUpdate(serverId, access, "when-idle");
+        const nextStatus = await startServerUpdate(serverId, access, "timed");
         await show({ status: nextStatus });
       }
       if (appUpdate) {

@@ -380,6 +380,13 @@ const STREAMING_DELTA_METHODS: ReadonlySet<string> = new Set([
   "item/agentMessage/delta",
 ]);
 
+/** Whether a notification reports a turn that did not complete, as the clients send when their process stops. */
+export function reportsCutTurn(notification: AppServerNotification): boolean {
+  if (notification.method === "error") return true;
+  const status = getString(getRecord(notification.params, "turn"), "status");
+  return notification.method === "turn/completed" && status !== undefined && status !== "completed";
+}
+
 /** Whether `handleStreamingDelta` takes this notification, so the caller can run it with no fiber. */
 export function isStreamingDelta(method: string): boolean {
   return STREAMING_DELTA_METHODS.has(method);

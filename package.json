@@ -454,6 +454,8 @@
     "test:memory-review": "bun scripts/memory-review-e2e.ts",
     "test:skill-revision": "bun scripts/skill-revision-e2e.ts",
     "test:plan-continuation": "bun scripts/plan-continuation-e2e.ts",
+    "test:update-resume": "bun scripts/update-resume-e2e.ts",
+    "test:update-all-servers": "bun scripts/update-all-servers-e2e.ts",
     "test:messaging-pause-resume": "bun scripts/messaging-pause-resume-e2e.ts",
     "test:messaging-discord-access": "bun scripts/messaging-discord-access-e2e.ts",
     "test:messaging-discord-embeds": "bun scripts/messaging-discord-embeds-e2e.ts",

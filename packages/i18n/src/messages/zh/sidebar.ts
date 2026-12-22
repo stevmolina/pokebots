@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "更新失败",
   "sidebar.updates.status.retrying": "更新失败，即将重试",
   "sidebar.updates.status.updating": "正在更新",
+  "sidebar.updates.status.offline": "重新上线后更新",
+  "sidebar.updates.status.updated": "已更新",
   "sidebar.updates.status.current": "已是最新版",
   "sidebar.updates.action.updateAll": "全部更新",
   "sidebar.updates.action.update": "更新",

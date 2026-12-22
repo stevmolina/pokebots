@@ -730,6 +730,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "דחייה והמשך",
   "server.update.dialog.restartWaiting": "ממתין לסיום: {reasons}.",
   "server.update.dialog.restartSoon": "ההפעלה מחדש מתחילה בעוד רגע.",
+  "server.update.dialog.agentTime": "לסוכנים יש 2 דקות לסיים. לאחר מכן השרת יופעל מחדש והם ימשיכו מעצמם.",
   "server.update.dialog.restartRunning": "מפעיל את Pokebots {version}…",
   "server.update.dialog.onlineStep": "חזרה לפעולה",
   "server.update.dialog.waitIdle": "להמתין עד שהסוכנים לא פעילים",

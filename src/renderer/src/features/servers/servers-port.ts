@@ -43,6 +43,7 @@ export interface ServersPort {
   hostAdmin: Pick<
     OpenBotDesktopApi["hostAdmin"],
     | "cancelUpdate"
+    | "checkForUpdate"
     | "getBrainContext"
     | "getRoomsListening"
     | "getHomeAgentRules"

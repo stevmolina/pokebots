@@ -225,6 +225,7 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "./agent-resume-file";
 import { AgentTemplateService } from "./agent-template-service";
 import { HostAnalytics } from "./analytics";
 import { readAnalyticsInstallId } from "./analytics-install-id";
@@ -1723,6 +1724,7 @@ export async function createApplicationServices({
   const analyticsPreferenceFile = join(app.getPath("userData"), ANALYTICS_PREFERENCE_FILE);
   const updatePreferenceFile = join(app.getPath("userData"), UPDATE_PREFERENCE_FILE);
   const routineHoldFile = join(app.getPath("userData"), ROUTINE_HOLD_FILE);
+  const agentResumeFile = join(app.getPath("userData"), AGENT_RESUME_FILE);
   const logoColor = new LogoColorService({ path: join(app.getPath("userData"), LOGO_COLOR_PREFERENCE_FILE) });
   // Before the renderer loads, so the window background takes the saved colors.
   const appearance = new AppearanceService({
@@ -5386,6 +5388,7 @@ export async function createApplicationServices({
       // The providers start after the computer-use warm-up: it decides whether the MCP entry is
       // there, and a session made while it still probes would keep a command that it can stop.
       yield* service.initialize({
+        continueTurns: takeAgentResume(agentResumeFile, (message) => logger.warn(message)),
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
         rosterLoaded,
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
@@ -5448,6 +5451,16 @@ export async function createApplicationServices({
   requestedUpdate = new RequestedUpdate({
     updater,
     describeReadiness: describeRestartReadiness,
+    resumeAgentsAfterRestart: (resume) => {
+      service.continueTurnsAfterStop(resume);
+      try {
+        if (resume) writeAgentResume(agentResumeFile);
+        else clearAgentResume(agentResumeFile);
+      } catch (error) {
+        // The restart goes on: the turns that it stops then stay interrupted.
+        logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
+      }
+    },
     preference: updatePreference,
     savePreference: (change) =>
       writeUpdatePreference(updatePreferenceFile, change).pipe(

@@ -3,6 +3,7 @@ import { createSignal, flush, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_UPDATE_STATUS } from "../../app-defaults";
 import { createSimpleContext } from "../../simple-context";
+import { updateAllServersBeforeRestart } from "../servers/update-all-servers";
 import { createIdleRestartToast } from "./idle-restart-toast";
 import { createScheduledUpdateToast } from "./scheduled-update-toast";
 import { idleRestartTarget, updatesPort } from "./updates-port";
@@ -45,6 +46,8 @@ const Updates = createSimpleContext({
       if (current.managedByHost === true) return;
       const phase = current.phase;
       if (phase === "ready") {
+        // One click updates this app and the servers that the user administers.
+        await updateAllServersBeforeRestart();
         setStatus({ ...current, phase: "installing" });
         try {
           await updatesPort().update.install();
@@ -96,6 +99,7 @@ const Updates = createSimpleContext({
 
     /** Restarts OpenBot when no work runs. A downloaded update is installed by the same restart. */
     async function restartWhenIdle(): Promise<void> {
+      if (status().phase === "ready") await updateAllServersBeforeRestart();
       setStatus(await updatesPort().update.restartWhenIdle(idleRestartTarget(status())));
     }
 

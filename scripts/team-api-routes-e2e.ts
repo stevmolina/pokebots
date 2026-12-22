@@ -351,6 +351,11 @@ import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import {
+  HOST_UPDATE_TIMED_CAPABILITY,
+  HOST_UPDATE_TIMED_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-update-timed-v1";
+import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { INDEPENDENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/independent-threads-v1";
 import {
   INSTANCE_TRANSFER_CHUNK_BYTES,
@@ -3134,6 +3139,7 @@ async function runRouteChecks() {
       skillLearning,
       browsingMemory,
       providerUpdate: providerUpdates,
+      update: providerUpdates,
       // A stand-in for `HostService.rotateIdentityKey`; `host-key-rotation-e2e.ts` checks the real
       // signing. This checks the gate and that a refused request never reaches the host.
       hostKey: {
@@ -8011,6 +8017,42 @@ async function runRouteChecks() {
       [summary(refused), summary(stillReadable)],
     );
     await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: true }));
+  }
+
+  // ---- An update that gives running agents a short time (host-update-timed-v1) ----
+  {
+    const start = HOST_UPDATE_TIMED_ROUTES.start;
+    const capabilities = [HOST_UPDATE_CAPABILITY, HOST_UPDATE_TIMED_CAPABILITY];
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const unsupported = await call("POST", start, {
+      token: adaToken,
+      json: {},
+      capabilities: [HOST_UPDATE_CAPABILITY],
+    });
+    const member = await call("POST", start, { token: bobToken, json: {}, capabilities });
+    check(
+      "the host advertises host-update-timed-v1, and refuses a peer without it and a member",
+      list(field(compatibility.body, "capabilities")).includes(HOST_UPDATE_TIMED_CAPABILITY) &&
+        errorIs(unsupported, 400, sourceText("error.team.hostUpdateUnsupported")) &&
+        errorIs(member, 403, sourceText("error.team.adminRequired")) &&
+        providerUpdates.snapshot().restart === null,
+      [summary(compatibility), summary(unsupported), summary(member)],
+    );
+    const started = await call("POST", start, { token: adaToken, json: { restart: "now" }, capabilities });
+    const restart = field(started.body, "restart");
+    check(
+      "an admin starts it, a mode in the body is ignored, and the answer uses the frozen when-idle mode",
+      started.status === 200 &&
+        field(restart, "mode") === "when-idle" &&
+        typeof field(restart, "requestedBy") === "string",
+      summary(started),
+    );
+    const cancelled = await call("POST", HOST_UPDATE_ROUTES.cancel, { token: adaToken, json: {}, capabilities });
+    check(
+      "the released cancel route stops it (the reverse action)",
+      cancelled.status === 200 && field(cancelled.body, "restart") === null,
+      summary(cancelled),
+    );
   }
 
   // ---- Server key change (host-key-rotation-v1) ----

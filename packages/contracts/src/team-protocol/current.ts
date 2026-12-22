@@ -131,6 +131,7 @@ import { HOST_RELEASE_CAPABILITY } from "./host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "./host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CAPABILITY } from "./host-turn-limits-v1";
+import { HOST_UPDATE_TIMED_CAPABILITY } from "./host-update-timed-v1";
 import { HOST_UPDATE_CAPABILITY } from "./host-update-v1";
 import { HOSTED_SITES_CAPABILITY } from "./hosted-sites-v1";
 import { INDEPENDENT_THREADS_CAPABILITY } from "./independent-threads-v1";
@@ -911,6 +912,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [THREAD_SETTLEMENT_ARCHIVED_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_LINEAGE_CAPABILITY, POKEBOTS],
   [AGENT_TASK_ACTIVITY_CAPABILITY, V10],
+  [HOST_UPDATE_TIMED_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

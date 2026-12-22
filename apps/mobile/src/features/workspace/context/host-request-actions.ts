@@ -186,6 +186,7 @@ import { HOST_PROVIDER_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-timezone-v1";
+import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOST_UPDATE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_CAPABILITY } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
@@ -1290,7 +1291,14 @@ export function createHostRequestActions({
     checkServerUpdate: async (serverId, access) =>
       runTeamRequest(checkHostForUpdate(updateApi(serverId, access), access === "member")),
     startServerUpdate: async (serverId, access, restart) =>
-      runTeamRequest(startHostUpdate(updateApi(serverId, access), restart, access === "member")),
+      runTeamRequest(
+        startHostUpdate(
+          updateApi(serverId, access),
+          restart,
+          access === "member",
+          (capabilities.get(serverId) ?? []).includes(HOST_UPDATE_TIMED_CAPABILITY),
+        ),
+      ),
     cancelServerUpdate: async (serverId) => runTeamRequest(cancelHostUpdate(updateAdmin(serverId))),
     setServerUpdateSettings: async (settings, serverId) =>
       runTeamRequest(setHostUpdateSettings(updateAdmin(serverId), settings)),

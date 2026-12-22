@@ -46,6 +46,8 @@ export const messages = {
   "sidebar.updates.status.failed": "Échec de la mise à jour",
   "sidebar.updates.status.retrying": "Échec. Nouvel essai sous peu",
   "sidebar.updates.status.updating": "Mise à jour en cours",
+  "sidebar.updates.status.offline": "Mise à jour dès son retour en ligne",
+  "sidebar.updates.status.updated": "Mis à jour",
   "sidebar.updates.status.current": "À jour",
   "sidebar.updates.action.updateAll": "Tout mettre à jour",
   "sidebar.updates.action.update": "Mettre à jour",

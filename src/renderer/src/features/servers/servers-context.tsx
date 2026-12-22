@@ -5,7 +5,7 @@ import { WAKE_RECONNECT_STATES } from "@pokebots/team-client/hosted-server-wake"
 import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { FALLBACK_HOST_STATUS } from "../../app-defaults";
 import { createSimpleContext } from "../../simple-context";
@@ -16,8 +16,14 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./server-capabilities";
-import { checkServerUpdate, offerServerUpdate, type ServerUpdateTarget } from "./server-update-flow";
+import {
+  checkServerUpdate,
+  followsServerUpdate,
+  offerServerUpdate,
+  type ServerUpdateTarget,
+} from "./server-update-flow";
 import { serversPort } from "./servers-port";
+import { SERVER_UPDATE_RETRY_MS, setServerUpdateCandidates, settleServerUpdates } from "./update-all-servers";
 
 /** "true" while the user hides the server on this computer from the server list. */
 const LOCAL_SERVER_HIDDEN_STORAGE_KEY = "openbot:local-server-hidden";
@@ -186,14 +192,39 @@ const Servers = createSimpleContext({
         serverId: server.id,
         name: server.name,
         canManage: serverRoleCanAdminister(server),
+        timed: serverSupportsCapability(server, "host-update-timed-v1"),
         calls: serversPort().hostAdmin,
       };
     }
+
+    setServerUpdateCandidates(() =>
+      untrack(serversLoaded)
+        ? untrack(servers)
+            .filter((server) => server.kind === "remote")
+            .map((server) => ({
+              target: updateTarget(server),
+              online: server.state === "online",
+              accepts: remoteUpdateServer(server) !== undefined,
+            }))
+        : null,
+    );
+    // A connection can stay open for days, so its one read at the start gets old.
+    const updateTimer = setInterval(() => {
+      void settleServerUpdates();
+      for (const server of untrack(servers))
+        if (server.state === "online" && remoteUpdateServer(server) && !followsServerUpdate(server.id))
+          void checkServerUpdate(updateTarget(server));
+    }, SERVER_UPDATE_RETRY_MS);
+    onCleanup(() => {
+      clearInterval(updateTimer);
+      setServerUpdateCandidates(null);
+    });
 
     function applyServerSummaries(value: ServerSummary[]): void {
       setServersLoaded(true);
       setServersLoadFailed(false);
       const previous = new Map(servers().map((server) => [server.id, server]));
+      let newConnection = false;
       for (const server of value) {
         const sequence = server.connectionSequence ?? 0;
         const previousSequence = previous.get(server.id)?.connectionSequence ?? 0;
@@ -240,9 +271,15 @@ const Servers = createSimpleContext({
           // The entry offer reads the status of the server that the user enters.
           if (!server.active || (entry?.id === server.id && entry.offered))
             void checkServerUpdate(updateTarget(server));
+          newConnection = true;
         }
       }
       setServers(value);
+      // After the write, so a server that came back online gets the update that waited for it.
+      if (newConnection) {
+        flush();
+        void settleServerUpdates();
+      }
       // Without another server, the server on this computer is the only one. A server that the user
       // joins later must not hide it.
       if (!value.some((server) => server.kind === "remote") && untrack(localServerHidden)) setLocalServerHidden(false);

@@ -84,13 +84,18 @@ describe("ServerUpdateDialogHost auto-hide", () => {
       canManage: true,
       calls: {
         getUpdateStatus: calls.getUpdateStatus ?? vi.fn(async () => makeStatus()),
+        checkForUpdate: calls.checkForUpdate ?? vi.fn(async () => makeStatus()),
         startUpdate:
           calls.startUpdate ??
           vi.fn(async (mode) =>
             makeStatus({
               phase: mode === "now" ? "installing" : "ready",
               progress: 100,
-              restart: { requestedBy: "Steven", mode, waitingFor: mode === "now" ? [] : ["agent-turn"] },
+              restart: {
+                requestedBy: "Steven",
+                mode: mode === "now" ? "now" : "when-idle",
+                waitingFor: mode === "now" ? [] : ["agent-turn"],
+              },
             }),
           ),
         cancelUpdate:

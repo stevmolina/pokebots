@@ -15,6 +15,8 @@ import { useText } from "../../text";
  * - `failed`: the last try failed; the action tries again.
  * - `retrying`: the last try failed on the network and tries again on its own; the action tries now.
  * - `updating`: a server updates; the action shows its progress.
+ * - `offline`: the server is not connected and updates when it is back; no action.
+ * - `updated`: the server installed the update in this session; no action.
  * - `current`: up to date; no action.
  */
 export type SidebarUpdateState =
@@ -27,6 +29,8 @@ export type SidebarUpdateState =
   | "failed"
   | "retrying"
   | "updating"
+  | "offline"
+  | "updated"
   | "current";
 
 export interface SidebarUpdateItem {
@@ -49,12 +53,14 @@ export interface SidebarUpdatesModel {
   app: SidebarUpdateItem | null;
   servers: readonly SidebarUpdateItem[];
   /**
-   * Runs every actionable pending update at once (servers in idle-wait mode first, then this app).
+   * Runs every actionable pending update at once, and asks the servers of `updateAllNames`.
    * Absent when nothing can be started from Update all.
    */
   onUpdateAll?: ((button: HTMLButtonElement) => Promise<void> | void) | undefined;
   /** Number of pending targets that `onUpdateAll` starts. Defaults to the actionable items count. */
   actionableCount?: number | undefined;
+  /** The servers that `onUpdateAll` also asks for a new version, so the button names them before the click. */
+  updateAllNames?: readonly string[] | undefined;
 }
 
 const STATUS_KEY = {
@@ -67,6 +73,8 @@ const STATUS_KEY = {
   failed: "sidebar.updates.status.failed",
   retrying: "sidebar.updates.status.retrying",
   updating: "sidebar.updates.status.updating",
+  offline: "sidebar.updates.status.offline",
+  updated: "sidebar.updates.status.updated",
   current: "sidebar.updates.status.current",
 } as const satisfies Record<SidebarUpdateState, AppTextKey>;
 
@@ -91,7 +99,7 @@ export function isActionableUpdateState(state: SidebarUpdateState): boolean {
 
 /** True when the row asks for attention, so it counts in the badge. */
 function pending(item: SidebarUpdateItem): boolean {
-  return item.state !== "current";
+  return item.state !== "current" && item.state !== "updated";
 }
 
 function UpdateRow(props: { item: SidebarUpdateItem }) {
@@ -177,8 +185,9 @@ export function SidebarUpdates(
     ...props.servers.filter(pending),
   ]);
   const count = () => pendingItems().length;
-  const pendingServers = createMemo(() => props.servers.filter(pending));
-  const currentServers = createMemo(() => props.servers.length - pendingServers().length);
+  /** The servers with their own line. The others are up to date, and one line counts them. */
+  const listedServers = createMemo(() => props.servers.filter((server) => server.state !== "current"));
+  const currentServers = createMemo(() => props.servers.length - listedServers().length);
 
   const actionableItems = createMemo(() =>
     pendingItems().filter((item) => item.onAction && isActionableUpdateState(item.state)),
@@ -192,6 +201,7 @@ export function SidebarUpdates(
   const statusHeading = () => {
     const items = pendingItems();
     const first = items[0];
+    if (!first) return t("sidebar.updates.status.updated");
     if (updatingAll() || allRunning()) {
       if (items.length === 1 && first?.state === "preparing" && first.progress != null) {
         return t("sidebar.updates.status.downloading", {
@@ -201,6 +211,7 @@ export function SidebarUpdates(
       return t("sidebar.updates.status.updating");
     }
     if (allWaiting()) return t("status.update.waitingForWork");
+    if (items.every((item) => item.state === "offline")) return t("sidebar.updates.status.offline");
     if (allFailed()) {
       if (items.length === 1 && first?.state === "restartRequired") return t("error.update.restartRequired");
       if (items.length === 1 && first?.state === "retrying") return t("sidebar.updates.status.retrying");
@@ -210,11 +221,15 @@ export function SidebarUpdates(
     return t("sidebar.updates.availableCount", { count: count() });
   };
 
-  const summaryTargets = () => format.list(pendingItems().map((item) => item.name));
+  const summaryTargets = () => {
+    const names = pendingItems().map((item) => item.name);
+    const all = updatingAll() || allRunning() ? [] : (props.updateAllNames ?? []);
+    return format.list([...new Set([...names, ...all])]);
+  };
 
   const primaryActionKey = (): AppTextKey | null => {
     if (!props.onUpdateAll || actionableCount() <= 0) return null;
-    if (actionableCount() > 1) return "sidebar.updates.action.updateAll";
+    if (actionableCount() > 1 || props.updateAllNames?.length) return "sidebar.updates.action.updateAll";
     const single = actionableItems()[0];
     if (single?.state === "ready") return "sidebar.updates.action.restart";
     if (single && FAILURE_STATES.has(single.state)) return "sidebar.updates.action.retry";
@@ -229,6 +244,8 @@ export function SidebarUpdates(
   async function runUpdateAll(button: HTMLButtonElement): Promise<void> {
     if (updatingAll() || !props.onUpdateAll) return;
     setUpdatingAll(true);
+    // One line for each server shows what the click does there.
+    if (props.servers.length > 0) setDetails(true);
     try {
       await props.onUpdateAll(button);
     } finally {
@@ -237,7 +254,8 @@ export function SidebarUpdates(
   }
 
   return (
-    <Show when={count() > 0}>
+    // An open list stays when the last update ends, so the user sees how it ended.
+    <Show when={count() > 0 || open()}>
       <Popover.Root
         open={open()}
         onOpenChange={handleOpenChange}
@@ -260,7 +278,9 @@ export function SidebarUpdates(
           >
             <Show when={!(allRunning() || updatingAll())} fallback={<Spinner size="sm" aria-hidden="true" />}>
               <CircleFadingArrowUp aria-hidden="true" />
-              <span class="sidebar-footer-update-dot" aria-hidden="true" />
+              <Show when={count() > 0}>
+                <span class="sidebar-footer-update-dot" aria-hidden="true" />
+              </Show>
             </Show>
           </Popover.Trigger>
         </MotionTooltip>
@@ -344,7 +364,7 @@ export function SidebarUpdates(
               <Show when={props.servers.length > 0}>
                 <p class="sidebar-updates-group ui-group-label">{t("sidebar.updates.servers")}</p>
                 <ul class="sidebar-updates-list">
-                  <For each={pendingServers()} keyed={(server) => server.id}>
+                  <For each={listedServers()} keyed={(server) => server.id}>
                     {(server) => <UpdateRow item={server()} />}
                   </For>
                 </ul>

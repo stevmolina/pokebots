@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "更新に失敗しました",
   "sidebar.updates.status.retrying": "更新に失敗。まもなく再試行します",
   "sidebar.updates.status.updating": "更新中",
+  "sidebar.updates.status.offline": "オンラインに戻るとアップデートします",
+  "sidebar.updates.status.updated": "アップデート済み",
   "sidebar.updates.status.current": "最新です",
   "sidebar.updates.action.updateAll": "すべて更新",
   "sidebar.updates.action.update": "更新",

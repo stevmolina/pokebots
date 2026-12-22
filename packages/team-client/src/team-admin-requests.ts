@@ -320,7 +320,7 @@ import {
   type UpdateBrowserProfileInput,
   type UpdateCustomProviderInput,
   type UpdateHostIdentityInput,
-  type UpdateRestartMode,
+  type UpdateRestartRequest,
   type VaultHostImportResult,
   type VaultSaveInput,
   type VaultState,
@@ -371,6 +371,7 @@ import { EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@pokebots/contracts/team-protocol/github-skills-v1";
 import { HOST_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/host-admin-v1";
 import { HOST_PROVIDER_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-provider-update-v1";
+import { startUpdateRequest } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOST_UPDATE_ROUTES } from "@pokebots/contracts/team-protocol/host-update-v1";
 import { HOSTED_SITES_ROUTES } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { MCP_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/mcp-access-v1";
@@ -825,19 +826,21 @@ export function checkHostForUpdate(
   );
 }
 
-/** A second start replaces the restart mode of the first, which is how an admin skips the wait. */
+/**
+ * A second start replaces the restart mode of the first, which is how an admin skips the wait. `timed`:
+ * the host has `host-update-timed-v1`. A host without it, and a member, wait for idle agents.
+ */
 export function startHostUpdate(
   request: TeamApiRequest,
-  restart: UpdateRestartMode,
+  restart: UpdateRestartRequest,
   memberAccess = false,
+  timed = false,
 ): Effect.Effect<HostUpdateStatus, TeamAdminRequestError> {
+  const start = startUpdateRequest(restart, timed);
   return adminCall(() =>
-    request(
-      "POST",
-      memberAccess ? HOST_MEMBER_UPDATE_ROUTES.start : HOST_UPDATE_ROUTES.start,
-      decodeHostUpdateStatus,
-      memberAccess ? {} : { restart },
-    ),
+    memberAccess
+      ? request("POST", HOST_MEMBER_UPDATE_ROUTES.start, decodeHostUpdateStatus, {})
+      : request("POST", start.route, decodeHostUpdateStatus, start.body),
   );
 }
 
