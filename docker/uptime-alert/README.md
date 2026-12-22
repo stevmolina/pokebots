@@ -11,6 +11,8 @@ A timer runs a check script on Contabo every minute. It posts to Slack when a pa
 | Hit Workshop | Same read in container `openbot-hit-workshop` | Same |
 | Resorsi VPS | Same read over ssh | Same |
 
+It also reads the update record of Contabo (`installs.log` of `openbot-vps-update`). It posts one message for each new update that kept Personal VPS offline for more than 30 seconds. The updates of the other servers are not covered.
+
 The Resorsi VPS check is skipped, and does not alert, until the key file exists (see Install).
 The `onpaice-dev` server is not covered: Contabo has no access to it.
 
@@ -35,6 +37,6 @@ The `onpaice-dev` server is not covered: Contabo has no access to it.
 - `pokebots-uptime-alert --test` posts a test alert and a test recovery for a fake check.
 - `journalctl -u pokebots-uptime-alert -n 5` shows one line for each run.
 
-Settings go in `/etc/pokebots-uptime-alert/env` as `NAME=value` lines: `ACCOUNT_SERVICE_URL`, `SLACK_CHANNEL`, `SLACK_TOKEN_FILE`, `RESORSI_SSH_TARGET`, `RESORSI_SSH_KEY`.
+Settings go in `/etc/pokebots-uptime-alert/env` as `NAME=value` lines: `ACCOUNT_SERVICE_URL`, `SLACK_CHANNEL`, `SLACK_TOKEN_FILE`, `RESORSI_SSH_TARGET`, `RESORSI_SSH_KEY`, `INSTALLS_LOG`, `SLOW_UPDATE_SECONDS`.
 
 To turn it off: `systemctl disable --now pokebots-uptime-alert.timer`.
