@@ -69,19 +69,23 @@ function pokebotsConfig(config) {
   };
 }
 
+/** The share target without its iOS extension, which needs an App Group. @param {any[] | undefined} plugins */
+function withoutIosShareTarget(plugins) {
+  return plugins?.map((plugin) =>
+    Array.isArray(plugin) && plugin[0] === "./plugins/with-share-target"
+      ? [plugin[0], { ...plugin[1], ios: { ...plugin[1].ios, enabled: false } }]
+      : plugin,
+  );
+}
+
 /** @param {import('expo/config').ExpoConfig} config */
 function personalIosConfig(config) {
   const pokebots = (process.env[BRAND_NAME_ENV] ?? "Pokebots") === "Pokebots";
   const branded = pokebots ? pokebotsConfig(config) : config;
-  const plugins = (branded.plugins ?? [])
+  const plugins = (withoutIosShareTarget(branded.plugins) ?? [])
     .filter((plugin) => !PERSONAL_DROPPED_PLUGINS.has(Array.isArray(plugin) ? plugin[0] : plugin))
     // The other app icons are the OpenBot logo colors, so the Pokebots build has its one icon.
-    .filter((plugin) => !(pokebots && plugin === "./plugins/with-app-icons"))
-    .map((plugin) => {
-      if (Array.isArray(plugin) && plugin[0] === "./plugins/with-share-target")
-        return [plugin[0], { ...plugin[1], ios: { ...plugin[1].ios, enabled: false } }];
-      return plugin;
-    });
+    .filter((plugin) => !(pokebots && plugin === "./plugins/with-app-icons"));
   const { appleTeamId: _team, associatedDomains: _domains, ...ios } = branded.ios ?? {};
   return withoutPushEntitlement({
     ...branded,
@@ -126,7 +130,7 @@ function androidApkConfig(config) {
     extra: { router: {}, brand: "pokebots", personalBuild: false, androidApk: true },
     updates: { enabled: false },
     // The other app icons are the OpenBot logo colors, so this build has its one icon.
-    plugins: base.plugins?.filter(
+    plugins: withoutIosShareTarget(base.plugins)?.filter(
       (plugin) => plugin !== "./plugins/with-app-icons" && plugin !== "./plugins/with-update-channel",
     ),
   };
