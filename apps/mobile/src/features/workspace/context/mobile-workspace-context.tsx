@@ -2869,7 +2869,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   }, [visiblePreferences]);
   const hiddenChannelIdsByServer = useMemo(() => {
     const byServer: Record<string, readonly string[]> = {};
-    for (const [serverId, current] of Object.entries(preferences)) byServer[serverId] = current.hiddenChannels;
+    for (const [serverId, current] of Object.entries(preferences)) byServer[serverId] = current.hiddenChannels ?? NO_IDS;
     return byServer;
   }, [preferences]);
   const pinnedAgentIdsByServer = useMemo(() => {

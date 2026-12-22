@@ -236,7 +236,7 @@ export function AllMachinesList({
         </View>
       }
       ListEmptyComponent={
-        invitations.length + rooms.length > 0 ? null : (
+        invitations.length + rooms.length > 0 ? undefined : (
           <Typography style={[previewType.help, { color: colors.groupCaption, padding: 20, textAlign: "center" }]}>
             {t("mobile.agent.machines.empty")}
           </Typography>
