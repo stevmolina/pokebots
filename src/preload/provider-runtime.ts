@@ -45,7 +45,8 @@ function decodeProviderRuntimeStatus(status: unknown): ProviderRuntimeStatus {
     (status.progress !== null && !isNumber(status.progress)) ||
     (status.message !== null && !isString(status.message)) ||
     (status.version !== null && !isString(status.version)) ||
-    (status.availableVersion !== undefined && status.availableVersion !== null && !isString(status.availableVersion))
+    (status.availableVersion !== undefined && status.availableVersion !== null && !isString(status.availableVersion)) ||
+    (status.automaticFailure !== undefined && !isOneOf(["retrying", "lasting"] as const, status.automaticFailure))
   ) {
     throw new Error("Invalid provider runtime response.");
   }
@@ -55,5 +56,6 @@ function decodeProviderRuntimeStatus(status: unknown): ProviderRuntimeStatus {
     message: status.message,
     version: status.version,
     availableVersion: status.availableVersion ?? null,
+    ...(status.automaticFailure === undefined ? {} : { automaticFailure: status.automaticFailure }),
   };
 }

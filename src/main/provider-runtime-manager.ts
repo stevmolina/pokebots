@@ -60,6 +60,12 @@ import { sha256File } from "../backend/file-hash";
 import { type McpToolRuntimes, NO_MCP_TOOL_RUNTIMES } from "../backend/mcp-provider-shapes";
 import { measureTree } from "../backend/storage-usage";
 import type { HermesInstaller } from "./hermes-installer";
+import {
+  type AutomaticUpdateFailureStore,
+  type AutomaticUpdateFailures,
+  createAutomaticUpdateFailureStore,
+  recordAutomaticUpdateFailure,
+} from "./provider-automatic-update-failures";
 import { isSafeLinkTarget } from "./provider-runtime-archive";
 import {
   type ArchiveDigest,
@@ -163,6 +169,15 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
  * Provider CLIs release every few days at 100-600 MB a copy, so each copy kept longer adds up.
  */
 const AWAKE_RETENTION_CHECKS = 3;
+/** How many automatic updates download at once. All of them together can fill a slow connection. */
+const AUTOMATIC_DOWNLOADS = 2;
+/**
+ * How long a failed automatic update waits before each new try. After the last one, the hourly check
+ * tries again.
+ */
+const AUTOMATIC_RETRY_WAITS_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60_000];
+/** How long automatic updates of a CLI fail before the user hears of it. */
+const LASTING_FAILURE_MS = 24 * 60 * 60 * 1000;
 /** How long a first install waits for the release check before it takes the pinned version. */
 const RELEASE_CHECK_WAIT_MS = 10_000;
 
@@ -204,6 +219,10 @@ export interface ProviderRuntimeManagerOptions {
   fetchImpl?: Fetch;
   lock?: AgentRuntimeLock;
   availableDiskBytes?: () => Promise<number>;
+  /** The waits, in turn, before a failed automatic update tries again. Tests shorten them. */
+  automaticRetryWaitsMs?: readonly number[];
+  /** How long automatic updates fail before the failure counts as lasting. Tests shorten it. */
+  lastingFailureMs?: number;
   /** How long a commit waits for a stage that another program holds open. Tests shorten it. */
   heldStageWaitMs?: number;
   /**
@@ -310,6 +329,21 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   #stopping = false;
   /** Set by `startUpdateChecks` after an app upgrade; the first check spends it. */
   #updateInstalled = false;
+  readonly #automaticRetryWaitsMs: readonly number[];
+  readonly #lastingFailureMs: number;
+  readonly #automaticFailures: AutomaticUpdateFailureStore;
+  /** What `#automaticFailures` keeps, with the failures whose write still runs. */
+  #failingUpdates: AutomaticUpdateFailures = {};
+  /** The last write of them. The writes run in order, so it ends last. */
+  #failuresWrite: Fiber.Fiber<void> | null = null;
+  /** Automatic updates that wait for a download slot. Their CLIs show no offer meanwhile. */
+  readonly #automaticQueue = new Set<ManagedProviderId>();
+  /** Automatic updates that hold a download slot, until their bytes are here. */
+  readonly #automaticSlots = new Set<ManagedRuntimeId>();
+  /** Running updates that no user asked for. A user who asks for one of them takes it out. */
+  readonly #automatic = new Set<ManagedRuntimeId>();
+  /** Failed automatic tries of each CLI since the start of the app. */
+  readonly #automaticTries = new Map<ManagedRuntimeId, number>();
 
   constructor(options: ProviderRuntimeManagerOptions) {
     super();
@@ -329,6 +363,11 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       });
     this.#heldStageWaitMs = options.heldStageWaitMs ?? HELD_STAGE_WAIT_MS;
     this.#heldSourceWaitsMs = options.heldSourceWaitsMs ?? HELD_SOURCE_WAITS_MS;
+    this.#automaticRetryWaitsMs = options.automaticRetryWaitsMs ?? AUTOMATIC_RETRY_WAITS_MS;
+    this.#lastingFailureMs = options.lastingFailureMs ?? LASTING_FAILURE_MS;
+    this.#automaticFailures = createAutomaticUpdateFailureStore(
+      join(this.#downloads, "automatic-update-failures-v1.json"),
+    );
     this.#hermesInstaller = options.hermesInstaller ?? null;
     this.#hermesInstaller?.on("status", () => {
       this.#revision += 1;
@@ -355,6 +394,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   initialize(): Effect.Effect<ProviderRuntimeSnapshot, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<ProviderRuntimeSnapshot, ProviderRuntimeFailure> {
       yield* runtimeIO(async () => await mkdir(this.#root, { recursive: true }));
+      yield* this.#automaticFailures.load().pipe(Effect.ignore);
+      this.#failingUpdates = { ...this.#automaticFailures.get().failures };
       yield* this.#removeAbandonedStagingEffect();
       yield* Effect.forEach(RUNTIMES, (runtime) => this.#inspectEffect(runtime, true), {
         concurrency: "unbounded",
@@ -390,9 +431,12 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           missingCopy || (installed !== null && installed !== undefined && olderVersion(installed, version));
         // After an app upgrade the first check updates an installed CLI itself, so it is not offered
         // until that check has started its download. The same is true for each check while the
-        // "Update providers automatically" switch is on.
+        // "Update providers automatically" switch is on. A failed update keeps its offer for the Retry.
         const automatic =
-          (this.#updateInstalled || this.#autoUpdateProviders()) && this.#updatesInstalled(provider, this.#target);
+          this.#automaticQueue.has(provider) ||
+          ((this.#updateInstalled || this.#autoUpdateProviders()) &&
+            this.#statuses[provider].phase !== "download-error" &&
+            this.#updatesInstalled(provider, this.#target));
         // A provider that is off offers no update, as the automatic update leaves it alone.
         providers[provider].availableVersion =
           offer && !configuredCliPath(provider) && !automatic && this.#isProviderOn(provider) ? version : null;
@@ -622,6 +666,12 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         // announces no offer for them. A download reports its own failure in its status.
         yield* this.#startAutomaticUpdates(target);
         this.#updateInstalled = false;
+      } else {
+        // With the switch off, an update after an app upgrade that failed still gets its next try.
+        yield* this.#startAutomaticUpdates(
+          target,
+          (provider) => this.#statuses[provider].automaticFailure !== undefined,
+        );
       }
       // A copy that failed its check at start is downloaded again, once, unless the provider runs
       // nothing from the store here. The changed copy itself never runs (#10909).
@@ -660,15 +710,75 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
 
   /**
    * Starts the update of each provider CLI that `#updatesInstalled` accepts, with the download that
-   * the Update button starts. The swap to the new version waits for the provider's turns to end, in
-   * `updateRuntime`, so a running chat is not interrupted.
+   * the Update button starts, `AUTOMATIC_DOWNLOADS` at a time. The swap to the new version waits for
+   * the provider's turns to end, in `updateRuntime`, so a running chat is not interrupted.
    */
-  #startAutomaticUpdates(target: RuntimeTarget): Effect.Effect<void> {
-    return Effect.forEach(
-      this.#stopping ? [] : PROVIDERS.filter((provider) => this.#updatesInstalled(provider, target)),
-      (provider) => Effect.ignore(this.#startDownload(provider, target)),
-      { discard: true },
-    );
+  #startAutomaticUpdates(
+    target: RuntimeTarget,
+    accepts: (provider: ManagedProviderId) => boolean = () => true,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      for (const provider of PROVIDERS) {
+        if (accepts(provider) && this.#updatesInstalled(provider, target)) this.#automaticQueue.add(provider);
+      }
+      return this.#startQueuedUpdates(target);
+    });
+  }
+
+  /** Gives each free download slot to the next automatic update that waits for one. */
+  #startQueuedUpdates(target: RuntimeTarget): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      for (const provider of this.#automaticQueue) {
+        if (this.#stopping || this.#automaticSlots.size >= AUTOMATIC_DOWNLOADS) return;
+        this.#automaticQueue.delete(provider);
+        // The user can start the update, or turn the provider off, while it waits.
+        if (this.#tasks.has(provider) || !this.#updatesInstalled(provider, target)) continue;
+        this.#automaticSlots.add(provider);
+        this.#automatic.add(provider);
+        yield* Effect.ignore(this.#startDownload(provider, target));
+        if (this.#tasks.has(provider)) continue;
+        this.#automaticSlots.delete(provider);
+        this.#automatic.delete(provider);
+      }
+    });
+  }
+
+  /** The bytes of an automatic update are here, or it ended: the next one can download. */
+  #releaseAutomaticSlot(runtime: ManagedRuntimeId): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      if (!this.#automaticSlots.delete(runtime) || !this.#target) return Effect.void;
+      return this.#startQueuedUpdates(this.#target);
+    });
+  }
+
+  /**
+   * Plans the next try of an automatic update that failed, and answers whether its failures last.
+   * A short network failure is over before the last wait, so it never counts as lasting, also when
+   * the first failure was days ago and the computer was off since.
+   */
+  #automaticUpdateFailed(runtime: ManagedRuntimeId): Effect.Effect<"retrying" | "lasting"> {
+    return Effect.gen({ self: this }, function* () {
+      const target = this.#target;
+      const tries = this.#automaticTries.get(runtime) ?? 0;
+      this.#automaticTries.set(runtime, tries + 1);
+      const wait = this.#automaticRetryWaitsMs[tries];
+      if (wait !== undefined && target && !this.#stopping) {
+        const retry = Effect.suspend(() => this.#startAutomaticUpdates(target, (provider) => provider === runtime));
+        yield* Effect.forkIn(Effect.sleep(wait).pipe(Effect.andThen(retry)), this.#scope);
+      }
+      const now = Date.now();
+      const installed = this.#statuses[runtime].version;
+      const { since, changed } = recordAutomaticUpdateFailure(this.#failingUpdates, runtime, installed, now);
+      // Forked, so a new try cannot start between this failure and its status.
+      if (changed) {
+        const failures = { ...this.#failingUpdates };
+        this.#failuresWrite = yield* Effect.forkIn(
+          this.#automaticFailures.set({ failures }).pipe(Effect.ignore),
+          this.#scope,
+        );
+      }
+      return wait === undefined && now - since >= this.#lastingFailureMs ? "lasting" : "retrying";
+    });
   }
 
   /**
@@ -691,9 +801,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
    */
   #updatesInstalled(provider: ManagedProviderId, target: RuntimeTarget): boolean {
     const { phase, version } = this.#statuses[provider];
-    // A copy older than this build's pin reads as not downloaded, with its version.
+    // A copy older than this build's pin reads as not downloaded, with its version. A failed update is
+    // tried again.
     return (
-      (phase === "ready" || phase === "not-downloaded") &&
+      (phase === "ready" || phase === "not-downloaded" || phase === "download-error") &&
       version !== null &&
       olderVersion(version, this.#targetSpec(provider, target).version) &&
       !this.#systemVersions.has(provider) &&
@@ -855,6 +966,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       // Only a provider CLI has a path override; nothing points `OPENBOT_BUN_PATH` at a tool runtime.
       if (!isManagedToolRuntime(runtime) && configuredCliPath(runtime))
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cliOverride")) });
+      // The user asks for it now: it does not wait for a slot, and its failure is the user's to see.
+      if (!isManagedToolRuntime(runtime)) this.#automaticQueue.delete(runtime);
+      this.#automatic.delete(runtime);
       if (this.#tasks.has(runtime)) return this.getStatus();
       if (this.#check && !(isManagedToolRuntime(runtime) || this.#latest.has(runtime))) {
         yield* this.#awaitReleaseCheck(this.#check);
@@ -915,7 +1029,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
               this.#transfers.delete(runtime);
               this.#stages.delete(runtime);
               this.#cancelled.delete(runtime);
-            }),
+              this.#automatic.delete(runtime);
+            }).pipe(Effect.andThen(this.#releaseAutomaticSlot(runtime))),
           ),
         ),
         this.#scope,
@@ -1039,6 +1154,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (this.#hermesInstaller) yield* this.#hermesInstaller.stop();
       yield* Effect.forEach(this.#tasks.values(), Fiber.await, { concurrency: "unbounded", discard: true });
       yield* Effect.forEach(this.#removals.values(), Fiber.await, { concurrency: "unbounded", discard: true });
+      if (this.#failuresWrite) yield* Fiber.await(this.#failuresWrite);
       yield* Scope.close(this.#scope, Exit.void);
     });
   }
@@ -1237,6 +1353,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           // such as one that answers too late, is removed below, and a Retry installs it again from
           // the archive when it still verifies, without a second download (#11713).
           if (download) installed = yield* this.#runDownloadEffect(spec, signal);
+          // The wait for the provider's turns can be long, and uses no network.
+          yield* this.#releaseAutomaticSlot(spec.runtime);
           yield* this.#updateRuntime(
             spec.runtime,
             () =>
@@ -1273,6 +1391,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       // This instance runs the version now. Its stamp is also what lets `removeDownload` remove an
       // install it made itself: the install leaves the directory with a time no stamp recorded.
       yield* this.#stampInUseEffect(spec.runtime, this.#installRoot(spec));
+      this.#automaticTries.delete(spec.runtime);
       this.#setStatus(spec.runtime, readyStatus(spec.version));
       this.emit("ready", spec.runtime);
     });
@@ -1617,9 +1736,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
   #handleDownloadFailure(spec: RuntimeSpec, error: unknown): Effect.Effect<void, ProviderRuntimeFailure> {
     const runtime = spec.runtime;
-    return Effect.sync(() => {
+    return Effect.gen({ self: this }, function* () {
       if (this.#cancelled.has(runtime)) return;
       if (this.#stopping && isAbortError(error)) return;
+      const automaticFailure = this.#automatic.has(runtime) ? yield* this.#automaticUpdateFailed(runtime) : undefined;
       // The screen shows the reason only in the row, and a failed update removes what it installed.
       // A support report then has this line alone, in `logs/providers/providers.log`.
       if (!isAbortError(error))
@@ -1628,6 +1748,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           version: spec.version,
           installedVersion: this.#statuses[runtime].version,
           stage: this.#stages.get(runtime) ?? "prepare",
+          automatic: automaticFailure ?? null,
           cause: logCause(error),
         });
       // The row shows catalog text only. A system error names private paths; the log line keeps it.
@@ -1641,6 +1762,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         progress: null,
         message,
         version: this.#statuses[runtime].version,
+        ...(automaticFailure ? { automaticFailure } : {}),
       });
     });
   }

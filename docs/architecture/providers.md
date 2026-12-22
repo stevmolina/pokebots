@@ -576,7 +576,16 @@ builds of one version. A different or missing build calls `startUpdateChecks({ u
 Until the first check starts the downloads, `getStatus` does not offer the CLIs that it will update. That check then starts the
 download of each managed CLI that has a newer version, before it sends its status, so the renderer
 announces no offer. A CLI the user installed, an explicit path and an off provider keep the normal
-offer path. The renderer shows a notification for such an update only when it fails, with a Retry.
+offer path.
+
+Automatic updates download two at a time (`AUTOMATIC_DOWNLOADS`); the others wait with no offer. A
+failed one tries again after 1, 5 and 15 minutes, then at each hourly check. Its status has
+`automaticFailure: "retrying"`, and only the provider row shows it. When the tries of this start are
+used and the failures began a day ago or more, it is `"lasting"`: the renderer then shows one
+notification for all such providers, with Retry all. `automatic-update-failures-v1.json` in the
+download folder of the profile keeps when the failures began, for the installed version. A user who
+presses Update or Retry takes the update over, and its failure shows at once. `automaticFailure`
+stays on this computer; the Team API does not send it.
 
 `ProvidersProvider` starts the shared renderer runtime store for the active server. The store
 announces each provider that gains an offer as one notification, from an effect over both the

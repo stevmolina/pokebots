@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@pokebots/brand";
-import type { AgentProviderId } from "@pokebots/contracts/ipc";
+import { type AgentProviderId, agentProviderName } from "@pokebots/contracts/ipc";
 import { Button, Progress, TOAST_DURATION, toast } from "@pokebots/ui";
 import { createDigitRoll } from "@pokebots/ui/digit-roll";
 import {
@@ -418,4 +418,65 @@ export function showProviderAutoUpdatedToast(provider: AgentProviderId, title: s
     icon: runWithOwner(notificationsOwner, () => providerIcon(provider)),
     duration: TOAST_DURATION,
   });
+}
+
+const FAILED_UPDATES_TOAST = "provider-updates-failed";
+/** What the shared failure notification says now, or null while it is not on screen. */
+let failedUpdatesShown: string | null = null;
+/** The providers that the user closed it on. A provider that updates leaves the set. */
+const closedFailures = new Set<AgentProviderId>();
+
+/**
+ * The one notification for all automatic updates that keep failing. `retrying` holds the ones that
+ * its button runs now. The same content does not open it again, and closing it lasts until another
+ * provider fails too. A change replaces the toast: it happens on a press or at the end of a try, not
+ * on each percent of a download.
+ */
+export function syncFailedProviderUpdatesToast(
+  providers: AgentProviderId[],
+  retrying: AgentProviderId[],
+  onRetryAll: () => void,
+): void {
+  for (const provider of closedFailures) if (!providers.includes(provider)) closedFailures.delete(provider);
+  if (providers.length === 0 || providers.every((provider) => closedFailures.has(provider))) {
+    hideFailedProviderUpdatesToast();
+    return;
+  }
+  const content = JSON.stringify([providers, retrying]);
+  if (content === failedUpdatesShown) return;
+  failedUpdatesShown = content;
+  const busy = retrying.length > 0;
+  const names = currentText().format.list((busy ? retrying : providers).map(agentProviderName));
+  toast(
+    () =>
+      busy
+        ? currentText().t("update.provider.retryingAll", { count: retrying.length })
+        : currentText().t("update.provider.failedAll", { count: providers.length }),
+    {
+      id: FAILED_UPDATES_TOAST,
+      description: busy ? names : currentText().t("update.provider.failedAllDetail", { names }),
+      duration: PERSISTENT,
+      action: busy
+        ? undefined
+        : {
+            label: currentText().t("update.provider.retryAll"),
+            onClick: (event: MouseEvent) => {
+              event.preventDefault();
+              onRetryAll();
+            },
+          },
+      onDismiss: () => {
+        // Only the user closes it while it is shown: `hideFailedProviderUpdatesToast` clears that first.
+        if (failedUpdatesShown === null) return;
+        failedUpdatesShown = null;
+        for (const provider of providers) closedFailures.add(provider);
+      },
+    },
+  );
+}
+
+export function hideFailedProviderUpdatesToast(): void {
+  if (failedUpdatesShown === null) return;
+  failedUpdatesShown = null;
+  toast.dismiss(FAILED_UPDATES_TOAST);
 }

@@ -34,6 +34,10 @@ export const messages = {
   "update.provider.showDetails": "Ayrıntıları göster",
   "update.provider.hideDetails": "Ayrıntıları gizle",
   "update.provider.autoUpdated": "{name} {version} sürümüne güncellendi",
+  "update.provider.failedAll": { one: "{count} sağlayıcı güncellenemedi", other: "{count} sağlayıcı güncellenemedi" },
+  "update.provider.failedAllDetail": "{names}. Pokebots denemeye devam ediyor. Ajanlarınız yüklü sürümleri kullanıyor.",
+  "update.provider.retryAll": "Tümünü dene",
+  "update.provider.retryingAll": { one: "{count} sağlayıcı güncelleniyor", other: "{count} sağlayıcı güncelleniyor" },
 
   "update.scheduled.title": "{name} bir Pokebots güncellemesi zamanladı",
   "update.scheduled.automaticTitle": "Pokebots bir güncelleme yüklüyor",

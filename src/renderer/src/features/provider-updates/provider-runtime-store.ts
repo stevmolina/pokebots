@@ -5,6 +5,7 @@ import {
   isInstallerProvider,
   isManagedRuntimeProvider,
   MANAGED_RUNTIME_PROVIDERS,
+  type ManagedProviderId,
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type ProviderRuntimesDesktopApi,
@@ -22,11 +23,13 @@ import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
   dismissProviderUpdateToast,
+  hideFailedProviderUpdatesToast,
   hideProviderUpdateToast,
   providerUpdateOfferClosed,
   reportProviderUpdateToast,
   showProviderAutoUpdatedToast,
   showProviderUpdateToast,
+  syncFailedProviderUpdatesToast,
 } from "./provider-update-toast";
 
 const PROVIDERS = MANAGED_RUNTIME_PROVIDERS;
@@ -134,6 +137,10 @@ export function createProviderRuntimeStore(
    * to come from, so the notification says "download" where an update says "update".
    */
   const installing = new Set<AgentProviderId>();
+  /** Providers whose automatic updates have failed for a day. One notification names them all. */
+  const lasting = new Set<ManagedProviderId>();
+  /** The ones of them that its Retry all runs now. */
+  const retryingAll = new Set<ManagedProviderId>();
   /** What the user was last told about, so one offer is not announced twice. */
   let announced: ProviderUpdate[] = [];
   let disposed = false;
@@ -244,6 +251,42 @@ export function createProviderRuntimeStore(
     failed.add(provider);
   }
 
+  /** Keeps which updates fail for a day, for the effect below that shows them. */
+  function trackLastingFailures(current: ProviderRuntimeSnapshot, snapshot: ProviderRuntimeSnapshot): void {
+    for (const provider of MANAGED_RUNTIME_PROVIDERS) {
+      const status = snapshot.providers[provider];
+      // A new try is still the same failure until it ends.
+      if (downloadRuns(status)) continue;
+      if (status.phase !== "download-error") {
+        lasting.delete(provider);
+        retryingAll.delete(provider);
+      } else {
+        if (status.automaticFailure === "lasting") lasting.add(provider);
+        // Only the end of its download: a snapshot of another provider can arrive before it starts.
+        if (downloadRuns(current.providers[provider])) retryingAll.delete(provider);
+      }
+    }
+  }
+
+  /** Retry all: the same notification reports the end, not one for each provider. */
+  function retryLastingFailures(): void {
+    const source = api();
+    if (!source) return;
+    const providers = [...lasting];
+    for (const provider of providers) retryingAll.add(provider);
+    syncFailedProviderUpdatesToast(providers, [...retryingAll], retryLastingFailures);
+    for (const provider of providers) {
+      source
+        .download(provider)
+        .then((snapshot) => applyFrom(source, snapshot))
+        .catch(() => {
+          if (disposed || source !== api()) return;
+          retryingAll.delete(provider);
+          syncFailedProviderUpdatesToast([...lasting], [...retryingAll], retryLastingFailures);
+        });
+    }
+  }
+
   /** Revisioned, because the pushed event and the awaited call can land out of order. */
   function applyProviderRuntimeSnapshot(snapshot: ProviderRuntimeSnapshot): void {
     if (disposed) return;
@@ -287,18 +330,21 @@ export function createProviderRuntimeStore(
       });
     }
     setProviderRuntimeSnapshot(snapshot);
-    // Main updates the managed CLIs on its own after an app upgrade, with no notification. Only
-    // its failure is shown, with a Retry. A first install has no version and shows its own failure.
+    // Main updates the managed CLIs on its own, with no notification, and tries again after a
+    // failure. Those failures share one notification, and only once they last. Any other failure is
+    // shown with a Retry. A first install has no version and shows its own failure.
     // The crossing into the failure, not out of a download: an update that fails at once can fail
     // before the window gets its first snapshot.
     for (const provider of MANAGED_RUNTIME_PROVIDERS) {
       if (updating.has(provider) || !isLocalServer()) continue;
       const next = snapshot.providers[provider];
       if (next.phase !== "download-error" || next.version === null) continue;
+      if (next.automaticFailure || retryingAll.has(provider)) continue;
       if (current.providers[provider].phase === "download-error") continue;
       showProviderUpdateToast(providerUpdate(provider, snapshot), () => retryDownload(provider));
       failed.add(provider);
     }
+    trackLastingFailures(current, snapshot);
     // An update that the host made itself, with "Update providers automatically" on or after an app
     // upgrade, ends in a short notice. An update the user started reports in its own notification.
     for (const provider of MANAGED_RUNTIME_PROVIDERS) {
@@ -500,12 +546,24 @@ export function createProviderRuntimeStore(
     },
   );
 
+  // An effect, because the snapshot can arrive before the server on screen is known.
+  createEffect(
+    () => (isLocalServer() ? providerRuntimeSnapshot() : null),
+    (snapshot) => {
+      if (snapshot) syncFailedProviderUpdatesToast([...lasting], [...retryingAll], retryLastingFailures);
+      else hideFailedProviderUpdatesToast();
+    },
+  );
+
   createEffect(api, (source, previous) => {
     if (previous !== undefined) {
       // Another computer: its revisions count from its own start, and nothing shown so far is its.
       updating.clear();
       failed.clear();
       installing.clear();
+      lasting.clear();
+      retryingAll.clear();
+      hideFailedProviderUpdatesToast();
       for (const provider of DOWNLOADABLE_PROVIDERS) hideProviderUpdateToast(provider);
       setProviderRuntimeSnapshot(FALLBACK_PROVIDER_RUNTIMES);
     }
@@ -537,6 +595,7 @@ export function createProviderRuntimeStore(
     return () => {
       disposed = true;
       updating.clear();
+      hideFailedProviderUpdatesToast();
       // Hidden, not dismissed: the offer outlives the workspace this store was built for.
       for (const provider of DOWNLOADABLE_PROVIDERS) hideProviderUpdateToast(provider);
     };

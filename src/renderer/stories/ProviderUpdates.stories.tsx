@@ -14,6 +14,7 @@ import {
   showProviderAutoUpdatedToast,
   showProviderUpdateToast,
 } from "../src/features/provider-updates/provider-update-toast";
+import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 
 const PROVIDERS = [
   "codex",
@@ -389,4 +390,43 @@ export const LongFailureNarrow: Story = {
 /** "Update providers automatically" is on: Claude and ChatGPT updated by themselves. */
 export const AutoUpdated: Story = {
   render: () => <ProviderAutoUpdatedNotices />,
+};
+
+/** The real app while the automatic updates of three providers fail. */
+function FailedAutomaticUpdates(props: { failure: "retrying" | "lasting" }) {
+  const failed = (id: ManagedProviderId, availableVersion: string): ProviderRuntimeStatus => ({
+    phase: "download-error",
+    progress: null,
+    message: "Pokebots could not download https://github.com/example/release.tar.gz. Connect Timeout Error",
+    version: INSTALLED[id],
+    availableVersion,
+    automaticFailure: props.failure,
+  });
+  return (
+    <OpenBotPlayground
+      options={{
+        providerRuntimeFailure: true,
+        providerRuntimeSnapshot: {
+          revision: 0,
+          providers: {
+            ...readyRuntimes(),
+            codex: failed("codex", "0.179.0"),
+            pi: failed("pi", "1.11.0"),
+            antigravity: failed("antigravity", "1.6.2"),
+          },
+          toolRuntimes: { bun: { phase: "ready", progress: 100, message: null, version: "1.4.2" } },
+        },
+      }}
+    />
+  );
+}
+
+/** The updates failed and try again by themselves: the app shows no notification. */
+export const AutomaticUpdatesRetrying: Story = {
+  render: () => <FailedAutomaticUpdates failure="retrying" />,
+};
+
+/** The updates failed for a day: one notification. Retry all updates two of them, and one fails again. */
+export const AutomaticUpdatesFailing: Story = {
+  render: () => <FailedAutomaticUpdates failure="lasting" />,
 };
