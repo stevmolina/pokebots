@@ -191,10 +191,12 @@
 .channel-header-title.shared-header-people {
   display: inline-flex;
   min-width: 0;
-  align-items: center;
+  /* The names share the baseline of the room name. The icon has no baseline, so it is centred. */
+  align-items: baseline;
   gap: var(--openbot-space-1);
 }
 .shared-header-people > svg {
+  align-self: center;
   width: var(--openbot-icon-sm);
   height: var(--openbot-icon-sm);
   flex: none;
@@ -242,4 +244,48 @@
   flex-direction: column;
   gap: var(--openbot-space-3);
   margin-top: var(--settings-panel-section-gap);
+}
+
+/*
+ * Another person in a shared room stands on the left: initials, name, then the neutral bubble of a
+ * person. A bubble is a person and plain text is a bot.
+ */
+.message-entry-person-start .message-stack {
+  justify-items: start;
+}
+
+.message-entry-person-start .ui-bubble {
+  max-width: var(--message-narrow-bubble-width);
+}
+
+.message-entry-person-start .ui-bubble:has(.message-markdown-table-scroll) {
+  max-width: var(--message-wide-bubble-width);
+}
+
+.message-entry-person-start .ui-bubble-variant-secondary > .ui-bubble-content {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
+
+/* The face is a letter, not a drawing, so it needs no optical offset to stand by the bubble. */
+.message-entry-person-start .message-author-avatar {
+  display: grid;
+  place-items: center;
+}
+
+/* Where two bubbles of one run meet, their corners on the sender's side are small. */
+.virtual-chat-row[data-grouped="sender"]
+  > .message-entry-person-start:first-child
+  .message-stack
+  > .ui-bubble:first-child
+  > .ui-bubble-content {
+  border-start-start-radius: var(--openbot-radius-sm);
+}
+
+.virtual-chat-row:has(+ .virtual-chat-row[data-grouped="sender"] > .message-entry-person-start:first-child)
+  > .message-entry-person-start:last-child
+  .message-stack
+  > .ui-bubble:last-child
+  > .ui-bubble-content {
+  border-end-start-radius: var(--openbot-radius-sm);
 }

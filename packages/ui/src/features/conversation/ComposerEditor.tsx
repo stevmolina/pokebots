@@ -169,7 +169,7 @@ export interface ComposerEditorProps {
     | undefined;
   /** Offers `@everyone` in the mention picker, which a channel reads as a message to each member. */
   everyoneMention?: boolean | undefined;
-  /** Bots of other people in a shared room, listed after my own. */
+  /** Bots of other people in a shared room, listed after my own. Set only in a shared room. */
   guests?: readonly ComposerGuest[] | undefined;
   /**
    * The words heard so far while the user dictates. `final` is set while the recording turns into
@@ -429,9 +429,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
         id: "agents",
         title: "composer.picker.section.agents",
         options: [
-          ...matchingAgents().map((agent) => ({ type: "agent" as const, agent })),
+          ...matchingAgents().map((agent) => ({ type: "agent" as const, agent, mine: props.guests !== undefined })),
           ...matchingGuests().map((guest) => ({ type: "guest" as const, guest })),
-          ...(matchesEveryone() ? [{ type: "everyone" as const }] : []),
+          ...(matchesEveryone() ? [{ type: "everyone" as const, room: props.guests !== undefined }] : []),
         ],
       },
       {

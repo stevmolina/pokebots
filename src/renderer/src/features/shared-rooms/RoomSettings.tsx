@@ -229,9 +229,8 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
   );
 }
 
-/** What my bots may do in the room, the owner's pause, and leaving. */
+/** What my bots may do in the room, and the owner's pause. */
 export function RoomBotSettings(props: { channelId: string; room: SharedRoomView; hasBots: boolean }) {
-  const channels = useChannels();
   const { t } = useText();
   const request = createRoomRequest();
   const save = (settings: Partial<SharedRoomSettings>) =>
@@ -280,15 +279,23 @@ export function RoomBotSettings(props: { channelId: string; room: SharedRoomView
           label={t("sharedRooms.pauseAll")}
         />
       </Show>
-      <Button
-        variant="destructive-ghost"
-        size="sm"
-        type="button"
-        class="shared-quiet-action"
-        onClick={() => channels.sharedRooms.show({ kind: "leave", channelId: props.channelId })}
-      >
-        {t("sharedRooms.leave")}
-      </Button>
     </div>
+  );
+}
+
+/** The last thing in the settings of a room, after everything that changes it. */
+export function RoomLeave(props: { channelId: string }) {
+  const channels = useChannels();
+  const { t } = useText();
+  return (
+    <Button
+      variant="destructive-ghost"
+      size="sm"
+      type="button"
+      class="shared-quiet-action"
+      onClick={() => channels.sharedRooms.show({ kind: "leave", channelId: props.channelId })}
+    >
+      {t("sharedRooms.leave")}
+    </Button>
   );
 }

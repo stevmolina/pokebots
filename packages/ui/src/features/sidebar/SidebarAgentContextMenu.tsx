@@ -13,7 +13,6 @@ import {
   ContextMenu,
   Copy,
   Ellipsis,
-  Globe2,
   Link2,
   MessageCirclePlus,
   Moon,
@@ -22,6 +21,7 @@ import {
   RotateCcw,
   Settings,
   Star,
+  Users,
 } from "@pokebots/ui";
 import { Show } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -126,7 +126,7 @@ export function SidebarAgentContextMenu(menuProps: {
         <Show when={!props.allMachines && !menuProps.userHidden && props.sharedRooms}>
           {(rooms) => (
             <ContextMenu.Item onSelectAfterClose={() => rooms().onCreate(menuProps.agent.id)}>
-              <Globe2 class="agent-context-icon size-4" aria-hidden="true" />
+              <Users class="agent-context-icon size-4" aria-hidden="true" />
               <span>{t("sharedRooms.newWith", { name: menuProps.agent.name })}</span>
             </ContextMenu.Item>
           )}

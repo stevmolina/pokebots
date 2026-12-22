@@ -1,6 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { Channel, ChannelBrowser, ChannelDraft, ChannelIcon } from "@pokebots/contracts/ipc";
-import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
 import {
   Button,
   buttonVariants,
@@ -31,7 +30,7 @@ import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPict
 import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from "solid-js";
-import { RoomBotSettings, RoomPeople } from "../shared-rooms/RoomSettings";
+import { RoomBotSettings, RoomLeave, RoomPeople } from "../shared-rooms/RoomSettings";
 import { ChannelBridgeSection } from "./ChannelBridgeSection";
 import { useChannels } from "./channels-context";
 import { matchesAgentSearch, toggleChannelMember } from "./channels-draft";
@@ -324,6 +323,8 @@ export function ChannelEditor(props: ChannelEditorProps) {
   }
 
   const room = () => channel()?.room;
+  /** A room takes bots, and a channel takes members. */
+  const addLabel = () => (room() ? "sharedRooms.addBot" : "channel.members.add");
   /** The room name while its owner types it. */
   const [roomName, setRoomName] = createSignal<string>();
   function renameRoom(current: string, typed: string): void {
@@ -527,8 +528,9 @@ export function ChannelEditor(props: ChannelEditorProps) {
       >
         {(current) => <ChannelBridgeSection channel={current()} />}
       </Show>
-      <Show when={channels.sharedRooms.supported() && room() && channel()}>
-        {(current) => <RoomPeople channelId={current().id} room={room() as SharedRoomView} />}
+      {/* Keyed, so another room starts with its own people, invitations and errors. */}
+      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+        {(channelId) => <Show when={room()}>{(shared) => <RoomPeople channelId={channelId} room={shared()} />}</Show>}
       </Show>
       <section class="channel-members" aria-label={room() ? t("sharedRooms.yourBots") : t("channel.members.title")}>
         <h3 class="channel-members-title">{room() ? t("sharedRooms.yourBots") : t("channel.members.title")}</h3>
@@ -608,12 +610,12 @@ export function ChannelEditor(props: ChannelEditorProps) {
               disabled={!available().length}
             >
               <Plus aria-hidden="true" />
-              {t("channel.members.add")}
+              {t(addLabel())}
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content ref={(element) => (pickerPanel = element)} class="ui-action-menu channel-member-menu">
                 <ContentExitMotion panel={() => pickerPanel} />
-                <Popover.Title class="sr-only">{t("channel.members.add")}</Popover.Title>
+                <Popover.Title class="sr-only">{t(addLabel())}</Popover.Title>
                 <label class="search-field channel-member-search">
                   <Search class="channel-search-icon" aria-hidden="true" />
                   <Input
@@ -648,7 +650,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
                     }}
                     class={["channel-member-options", pickerFades.classes()]}
                     onScroll={pickerFades.measure}
-                    aria-label={t("channel.members.add")}
+                    aria-label={t(addLabel())}
                     options={matching()}
                     optionValue="id"
                     optionTextValue="name"
@@ -677,16 +679,19 @@ export function ChannelEditor(props: ChannelEditorProps) {
           <p class="channel-members-note">{t("channel.members.empty")}</p>
         </Show>
       </section>
-      <Show when={channels.sharedRooms.supported() && room() && channel()}>
-        {(current) => (
-          <RoomBotSettings
-            channelId={current().id}
-            room={room() as SharedRoomView}
-            hasBots={current().members.length > 0}
-          />
+      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+        {(channelId) => (
+          <Show when={room()}>
+            {(shared) => (
+              <RoomBotSettings channelId={channelId} room={shared()} hasBots={(channel()?.members.length ?? 0) > 0} />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={room()}>{links()}</Show>
+      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+        {(channelId) => <RoomLeave channelId={channelId} />}
+      </Show>
     </div>
   );
 }

@@ -717,7 +717,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           selected={selectedPane()}
           available={sidePanelPanes()}
           maximized={sidePanel().maximized}
-          settingsLabel={channel ? t("channel.settings.title") : undefined}
+          settingsLabel={
+            channel ? t(channel.sharedRoom?.() ? "sharedRooms.settings" : "channel.settings.title") : undefined
+          }
           onSelect={openSidePanelPane}
           onClose={closeSidePanelPane}
           threads={{
@@ -751,7 +753,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           {sidePanelResizer("side-panel-launcher")}
           <SidePanelLauncher
             available={sidePanelPanes()}
-            settingsLabel={channel ? t("channel.settings.title") : undefined}
+            settingsLabel={
+              channel ? t(channel.sharedRoom?.() ? "sharedRooms.settings" : "channel.settings.title") : undefined
+            }
             onOpen={openSidePanelPane}
             // On a phone the list covers the chat, and the chat header has no panel button.
             onClose={phoneWeb() ? toggleSidePanel : undefined}

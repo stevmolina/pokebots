@@ -86,6 +86,19 @@ export function ConversationView(props: ConversationProps) {
       if (open) setDropActive(false);
     },
   );
+  const noFiles = () => props.channel?.attachmentsHidden?.() === true;
+  // The desktop preload imports every pasted file on the window, so a chat that takes no files stops
+  // the paste before it gets there.
+  createEffect(noFiles, (refuses) => {
+    if (!refuses) return;
+    const stop = (event: ClipboardEvent) => {
+      if (!event.clipboardData?.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("paste", stop);
+    return () => document.removeEventListener("paste", stop);
+  });
   return (
     <ConversationViewScopeContext value={scope}>
       <main
@@ -108,16 +121,22 @@ export function ConversationView(props: ConversationProps) {
         ]}
         style={`--settings-panel-width: ${sidePanelWidth()}px; --browser-panel-width: ${sidePanelWidth()}px; --side-panel-width: ${sidePanelWidth()}px`}
         onDragEnter={(event) => {
-          if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) setDropActive(true);
+          if (!props.globalOverlayOpen && !noFiles() && event.dataTransfer?.types.includes("Files"))
+            setDropActive(true);
         }}
         onDragOver={(event) => {
-          if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+          if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) {
+            event.preventDefault();
+            if (noFiles()) event.dataTransfer.dropEffect = "none";
+          }
         }}
         onDragLeave={(event) => {
           if (isDragLeavingConversation(event.currentTarget, event.relatedTarget)) setDropActive(false);
         }}
         onDrop={(event) => {
           event.preventDefault();
+          // Stopped here, so the preload does not import it either.
+          if (noFiles()) return event.stopPropagation();
           // The desktop preload imports a dropped file; a client with its own runtime imports it here.
           if (props.runtime?.importFiles) void props.runtime.importFiles([...(event.dataTransfer?.files ?? [])]);
         }}

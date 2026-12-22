@@ -27,6 +27,7 @@ import {
   MotionTooltip,
   Plus,
   Search,
+  Users,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
@@ -167,7 +168,7 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
                 <Show when={props.sharedRooms}>
                   {(rooms) => (
                     <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
-                      <Globe2 aria-hidden="true" />
+                      <Users aria-hidden="true" />
                       {t("sharedRooms.new")}
                     </DropdownMenu.Item>
                   )}

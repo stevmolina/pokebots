@@ -25,11 +25,12 @@ export interface ComposerGuest {
 }
 
 export type PickerOption =
-  | { type: "agent"; agent: ComposerAgent }
+  /** `mine` marks one of my own bots in a shared room, where each bot shows whose it is. */
+  | { type: "agent"; agent: ComposerAgent; mine?: boolean }
   /** A bot of another person in a shared room. It inserts its mention as plain text. */
   | { type: "guest"; guest: ComposerGuest }
   /** Addresses every member of a channel. It inserts the text `@everyone`. */
-  | { type: "everyone" }
+  | { type: "everyone"; room?: boolean }
   /** `showSlug` is set when another listed skill has the same name: the slug tells them apart. */
   | { type: "skill"; skill: ComposerSkill; showSlug: boolean }
   | { type: "mcp"; server: ComposerMcpServer }
@@ -93,13 +94,15 @@ export function pickerOptionDescription(
   t: TextValue["t"],
   format: TextValue["format"],
 ): string | undefined {
-  if (option.type === "everyone") return t("composer.picker.everyoneDescription");
+  if (option.type === "everyone")
+    return t(option.room ? "sharedRooms.everyoneDescription" : "composer.picker.everyoneDescription");
   if (option.type === "guest") return option.guest.owner;
   if (option.type === "attachment") return format.fileSize(option.attachment.size);
   if (option.type === "skill") return skillDescription(option.skill);
   if (option.type === "mcp") return mcpServerDescription(option.server);
   if (option.type === "tab") return browserDisplayUrl(option.tab.url) || undefined;
   if (option.type === "thread") return option.snippet ?? threadDetail(option.thread);
+  if (option.mine) return t("sharedRooms.you");
   return option.agent.description.trim() || option.agent.title.trim() || undefined;
 }
 
@@ -166,7 +169,8 @@ export function pickerOptionBadge(
   if (option.type === "tab") return null;
   if (option.type === "thread") return { label: t(THREAD_STATE_LABELS[threadStateLabel(option.thread)]) };
   if (option.type === "agent") return { label: t("composer.picker.badge.agent"), icon: Bot };
-  if (option.type === "everyone") return { label: t("composer.picker.badge.channel"), icon: UsersRound };
+  if (option.type === "everyone")
+    return { label: t(option.room ? "sharedRooms.badge" : "composer.picker.badge.channel"), icon: UsersRound };
   if (option.type === "guest") return { label: t("composer.picker.badge.agent"), icon: Bot };
   if (option.type === "attachment") return { label: t("composer.picker.badge.file"), icon: File };
   if (option.type === "mcp") return { label: MCP_BADGE, icon: Plug };

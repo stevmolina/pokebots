@@ -15,6 +15,10 @@ import type {
   SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
 
+const HERO_PICTURE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#3b4252"/><rect x="40" y="60" width="240" height="24" rx="6" fill="#eceff4"/><rect x="40" y="100" width="320" height="12" rx="6" fill="#a3adc2"/><rect x="40" y="150" width="120" height="36" rx="8" fill="#88c0d0"/></svg>',
+)}`;
+
 const FEATURES: SharedRoomFeature[] = ["handles", "members", "bots", "files", "once"];
 
 const ANA = { id: "u_ana", name: "Ana", tag: "4f2a", handle: "ana" };
@@ -34,12 +38,20 @@ export interface MockSharedRoomsScenario {
   room?: Partial<Pick<SharedRoomView, "connection" | "paused" | "stopped" | "role" | "name">>;
   /** No other person yet, and no message. */
   alone?: boolean;
+  /** An invitation still waits, with `alone`. */
+  waiting?: boolean;
   /** How many invitations wait. One without it. */
   invitations?: number;
   /** Names of 40 unbroken characters. */
   longNames?: boolean;
   /** My own bots are paused in the room. */
   botsPaused?: boolean;
+  /** Messages of the room that the reader has not seen. */
+  unread?: number;
+  /** No Rooms account is connected. */
+  signedOut?: boolean;
+  /** What the Rooms service can do. An old one has none of this. */
+  features?: SharedRoomFeature[];
 }
 
 export function createMockSharedRooms(
@@ -52,6 +64,7 @@ export function createMockSharedRooms(
   const invitations: SharedRoomInvitation[] = [];
   const pending = new Map<string, SharedRoomPendingInvite[]>();
   const links = new Map<string, number>();
+  const features = scenario.features ?? FEATURES;
   let next = 0;
   const id = (prefix: string) => `${prefix}_preview_${++next}`;
   const now = () => new Date().toISOString();
@@ -134,7 +147,7 @@ export function createMockSharedRooms(
         paused: false,
         connection: "ok",
         stopped: false,
-        features: [...FEATURES],
+        features: [...features],
       },
     };
     host.channels.set(channel.id, channel);
@@ -240,7 +253,8 @@ export function createMockSharedRooms(
         superseded: false,
         message: {
           id: `room-message-${index + 1}`,
-          author: role,
+          // The host stores its own notes as system messages, which the chat draws as marker lines.
+          author: author.kind === "coordinator" ? "system" : role,
           text,
           createdAt: at(minutesAgo),
           status: "completed",
@@ -264,6 +278,19 @@ export function createMockSharedRooms(
           previewUrl: null,
         },
       ];
+    const question = seeded.find((entry) => entry.message.text.startsWith("Sure."));
+    if (question)
+      question.message.attachments = [
+        {
+          id: "att_launch_hero",
+          name: "hero.png",
+          size: 52_400,
+          kind: "image",
+          mimeType: "image/svg+xml",
+          previewKind: "image",
+          previewUrl: HERO_PICTURE,
+        },
+      ];
     const answer = seeded.at(-1);
     if (answer && review) answer.message.replyToMessageId = review.id;
     pending.set(room.id, [{ id: "inv_carla", person: CARLA, expiresAt: null }]);
@@ -285,7 +312,7 @@ export function createMockSharedRooms(
     if (scenario.alone) {
       people = people.filter((person) => person.you);
       host.messages.set(channelId, []);
-      pending.delete(channelId);
+      if (!scenario.waiting) pending.delete(channelId);
     }
     if (scenario.longNames) people = people.map((person) => (person.you ? person : { ...person, name: long }));
     const role = scenario.room?.role;
@@ -313,12 +340,13 @@ export function createMockSharedRooms(
   });
 
   async function execute(request: SharedRoomsRequest): Promise<SharedRoomsResult> {
+    if (scenario.signedOut) return { connected: false };
     switch (request.kind) {
       case "state":
         return {
           connected: true,
           me: { ...me },
-          features: [...FEATURES],
+          features: [...features],
           invitations: structuredClone(invitations),
           open: rooms().map((channel) => ({ roomId: channel.room?.roomId ?? "", channelId: channel.id })),
         };
@@ -433,5 +461,8 @@ export function createMockSharedRooms(
     }
   }
 
-  return { execute };
+  const unread = (channelId: string) =>
+    host.channels.get(channelId)?.room?.roomId === "r_launch_week" ? (scenario.unread ?? 0) : 0;
+
+  return { execute, unread };
 }

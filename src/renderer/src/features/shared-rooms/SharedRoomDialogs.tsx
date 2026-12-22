@@ -1,7 +1,7 @@
 import type { SharedRoomContact, SharedRoomGuests, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import { ConfirmDialog } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { ChannelBridgeSignIn } from "../channels/ChannelBridgeSignIn";
 import { useChannels } from "../channels/channels-context";
 import type { RoomBot } from "./RoomBotPicker";
@@ -76,14 +76,22 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
 
   const [contacts, setContacts] = createSignal<SharedRoomContact[]>([]);
   let query = "";
-  function search(next: string) {
-    query = next;
+  let pause: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(pause));
+  function ask(next: string) {
     void store.execute({ kind: "contacts", query: next }, serverId()).then(
       (result) => {
         if (query === next) setContacts(result.contacts ?? []);
       },
       () => undefined,
     );
+  }
+  /** One request after the person stops typing. An empty field asks at once, for the first list. */
+  function search(next: string) {
+    query = next;
+    clearTimeout(pause);
+    if (next === "") ask(next);
+    else pause = setTimeout(() => ask(next), 200);
   }
   createEffect(
     () => serverId(),
@@ -190,15 +198,13 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
       signIn={signIn()}
       onInvite={async (people) => {
         const result = await store.execute({ kind: "invite", channelId: dialog.channelId, people }, serverId());
-        if (!result.connected) {
-          setConnected(false);
-          throw new Error(t("sharedRooms.signedOut"));
-        }
+        if (!result.connected) return void setConnected(false);
         await channels.refresh();
         return result.failed ?? [];
       }}
       onLink={async () => {
         const result = await store.execute({ kind: "link", channelId: dialog.channelId }, serverId());
+        if (!result.connected) return void setConnected(false);
         if (!result.link) throw new Error(t("sharedRooms.failed"));
         return result.link;
       }}
