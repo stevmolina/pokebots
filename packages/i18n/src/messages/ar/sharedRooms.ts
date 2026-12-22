@@ -61,8 +61,6 @@ export const messages = {
   "sharedRooms.shared": "غرفة مشتركة",
   "sharedRooms.addPeople": "دعوة أشخاص",
   "sharedRooms.messageEveryone": "راسل الجميع في {name}",
-  "sharedRooms.messageLabel": "رسالة إلى الغرفة المشتركة",
-  "sharedRooms.stopped": "توقفت روبوتاتك عند حد الأدوار. أرسل رسالة لتتابع.",
   "sharedRooms.paused": "أوقف المالك كل الروبوتات مؤقتًا.",
   "sharedRooms.botsPaused": "روبوتاتك متوقفة مؤقتًا في هذه الغرفة.",
   "sharedRooms.connectionOffline": "تُرسل الرسائل عند عودة الاتصال.",
@@ -87,7 +85,6 @@ export const messages = {
   "sharedRooms.alias": "الاسم المستعار",
   "sharedRooms.aliasRule": "من 3 إلى 24 حرفًا: الأحرف من a إلى z أو أرقام أو _ أو -.",
   "sharedRooms.addBot": "إضافة روبوت",
-  "sharedRooms.removeBot": "إزالة {name}",
   "sharedRooms.together": "تعاون الروبوتات",
   "sharedRooms.turnLimit": "حد الأدوار",
   "sharedRooms.turns": {
