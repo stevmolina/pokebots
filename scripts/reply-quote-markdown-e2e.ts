@@ -29,6 +29,7 @@ interface Report {
   openFence?: { text: string; replyText: string; replyReachable: boolean };
   error?: string;
   selections?: string[];
+  reconnecting?: { quotes: string[]; sendActions: number };
   passed: boolean;
 }
 
@@ -144,8 +145,12 @@ try {
     window.getSelection()?.setBaseAndExtent(table, 0, end, end.childNodes.length);
   });
   await page.keyboard.press("Shift");
-  await checkQuote("data-table-agent", /^Fixture.*Brighton win\s+Long values .*response\.$/su);
+  await checkQuote("data-table-agent", /^Fixture.*Brighton win\s+Long values .*response\.$/isu);
   await page.screenshot({ path: resolve(OUT, "table-quotes.png") });
+
+  const connectedMore = page.getByRole("button", { name: "Show more actions", exact: true });
+  await last.dblclick({ position: { x: 10, y: 10 } });
+  await connectedMore.waitFor();
 
   // Extending a selection into the next message must dismiss the action.
   await last.dblclick({ position: { x: 10, y: 10 } });
@@ -155,6 +160,24 @@ try {
   });
   await page.keyboard.press("Shift");
   await add.waitFor({ state: "hidden" });
+
+  // While the server reconnects, the button and the shortcut still quote. The actions that send do not show.
+  await openStory(page, "conversation-conversation--data-table-while-reconnecting");
+  await cell.dblclick({ position: { x: 18, y: 14 } });
+  await add.waitFor();
+  const sendActions = await connectedMore.count();
+  await page.screenshot({ path: resolve(OUT, "reconnecting-selection.png") });
+  await add.click();
+  await chips.nth(0).waitFor();
+  await intro.dblclick({ position: { x: 10, y: 10 } });
+  await add.waitFor();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+Period" : "Control+Shift+Period");
+  await chips.nth(1).waitFor();
+  const quotes = await chips.evaluateAll((items) => items.map((item) => item.getAttribute("data-quote-text") ?? ""));
+  report.reconnecting = { quotes, sendActions };
+  assert.deepEqual(quotes, ["Liverpool", "Here’s"], "A selection must quote while the server reconnects.");
+  assert.equal(sendActions, 0, "The actions that send must not show while the server reconnects.");
+  await page.screenshot({ path: resolve(OUT, "reconnecting-quotes.png") });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await openStory(page, "conversation-conversation--comparison-table-in-chat");

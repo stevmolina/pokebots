@@ -27,6 +27,7 @@ export function ConversationView(props: ConversationProps) {
   const scope = createConversationViewScope(props);
   const {
     agentReady,
+    agentStarting,
     browserSidebarOpen,
     dropActive,
     filePreviewOpen,
@@ -123,7 +124,14 @@ export function ConversationView(props: ConversationProps) {
       >
         <MessageSelectionActions
           contextKey={conversationOwnerId(props)}
-          disabled={!conversationOwnerId(props) || props.channel?.readOnly() === true || !agentReady() || submitting()}
+          // As the message box: a quote waits in the draft while the agent starts or its server reconnects.
+          disabled={
+            !conversationOwnerId(props) ||
+            props.channel?.readOnly() === true ||
+            submitting() ||
+            !(agentReady() || agentStarting())
+          }
+          sendDisabled={!agentReady()}
           onSend={sendSelectionInstruction}
           onQuote={quoteSelection}
           quoteShortcut={deviceQuoteShortcut(props.platform)}

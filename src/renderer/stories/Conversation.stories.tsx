@@ -1677,6 +1677,12 @@ export const DataTableInChat: Story = {
   },
 };
 
+/** The server of the agent reconnects: a quote still goes to the draft, and the actions that send wait. */
+export const DataTableWhileReconnecting: Story = {
+  ...DataTableInChat,
+  args: { ...DataTableInChat.args, agentStatus: { ...STORY_AGENT_STATUS, phase: "starting" } },
+};
+
 export const CodeBlockInChat: Story = {
   name: "Code block in chat",
   args: {

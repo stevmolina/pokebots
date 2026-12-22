@@ -126,6 +126,8 @@ export function releaseSelectionAction(close: () => void): void {
 export function MessageSelectionActions(props: {
   contextKey: string | undefined;
   disabled: boolean;
+  /** The agent cannot take a message now, such as during a reconnect. Quote stays, because it needs no host. */
+  sendDisabled?: boolean;
   onSend: (messageId: string, body: string) => Promise<boolean>;
   /** Puts the selected text in the composer as a quote. Without it, the toolbar has no Quote action. */
   onQuote?: ((messageId: string, text: string) => void) | undefined;
@@ -139,6 +141,7 @@ export function MessageSelectionActions(props: {
   // the selection moves away, such as into the instruction field, so the two never paint together.
   const [documentHolds, setDocumentHolds] = createSignal(true);
   let lastContextKey: string | undefined;
+  const unavailable = () => props.disabled || (props.sendDisabled === true && !props.onQuote);
 
   const clearSelection = () => {
     // The highlight has one name for all actions, so only the actions that hold a selection clear it.
@@ -163,7 +166,7 @@ export function MessageSelectionActions(props: {
   };
 
   const captureSelection = () => {
-    if (props.disabled) {
+    if (unavailable()) {
       clearSelection();
       return;
     }
@@ -186,7 +189,7 @@ export function MessageSelectionActions(props: {
   );
 
   createEffect(
-    () => props.disabled && selection(),
+    () => unavailable() && selection(),
     (active) => {
       if (active) clearSelection();
     },
@@ -261,6 +264,7 @@ export function MessageSelectionActions(props: {
           selection={active()}
           fallbackHighlight={fallbackHighlight()}
           onDismiss={dismiss}
+          sendDisabled={props.sendDisabled}
           onSend={props.onSend}
           onQuote={props.onQuote ? quote : undefined}
           quoteShortcut={props.quoteShortcut}
@@ -274,6 +278,8 @@ export function SelectionActionsBar(props: {
   selection: MessageTextSelection;
   fallbackHighlight?: boolean;
   onDismiss: () => void;
+  /** Shows only Quote. The actions that send return when the agent can take a message again. */
+  sendDisabled?: boolean | undefined;
   onSend: (messageId: string, body: string) => Promise<boolean>;
   onQuote?: (() => void) | undefined;
   quoteShortcut?: QuoteShortcutModifier | undefined;
@@ -283,7 +289,7 @@ export function SelectionActionsBar(props: {
   const [expanded, setExpanded] = createSignal(false);
   // With a Quote action, the bar first shows only "Add to chat" and a More button that opens the rest.
   const [showAll, setShowAll] = createSignal(false);
-  const compact = () => Boolean(props.onQuote) && !showAll();
+  const compact = () => Boolean(props.onQuote) && (!showAll() || props.sendDisabled === true);
   const [mode, setMode] = createSignal<"idle" | "sending" | "error">("idle");
   const [lastInstruction, setLastInstruction] = createSignal("");
   const [position, setPosition] = createSignal<SelectionActionsPosition | null>(null);
@@ -338,7 +344,7 @@ export function SelectionActionsBar(props: {
   const updateWidth = () => {
     if (!content) return;
     const heldTypingWidth = typingWidth();
-    if (mode() === "idle" && hasPrompt() && heldTypingWidth !== null) {
+    if (mode() === "idle" && !compact() && hasPrompt() && heldTypingWidth !== null) {
       const nextWidth = Math.min(window.innerWidth - VIEWPORT_MARGIN * 2, heldTypingWidth);
       setBarWidth(Math.max(44, nextWidth));
       schedulePosition();
@@ -378,7 +384,7 @@ export function SelectionActionsBar(props: {
   );
 
   createEffect(
-    () => [prompt(), expanded(), showAll(), mode(), typingWidth()],
+    () => [prompt(), expanded(), compact(), mode(), typingWidth()],
     () => {
       queueMicrotask(updateWidth);
     },
@@ -414,7 +420,7 @@ export function SelectionActionsBar(props: {
 
   const submit = async (instruction: string) => {
     const normalized = instruction.trim();
-    if (!normalized || mode() === "sending") return;
+    if (!normalized || mode() === "sending" || props.sendDisabled) return;
     const body = selectionBody(normalized);
     if (body.length > INPUT_LIMITS.messageText) {
       setLastInstruction(normalized);
@@ -475,7 +481,7 @@ export function SelectionActionsBar(props: {
             class="selection-actions-content"
             style={{
               width:
-                mode() === "idle" && hasPrompt() && typingWidth() !== null
+                mode() === "idle" && !compact() && hasPrompt() && typingWidth() !== null
                   ? `${Math.max(1, (typingWidth() ?? 8) - 8)}px`
                   : undefined,
             }}
@@ -495,6 +501,7 @@ export function SelectionActionsBar(props: {
                 variant="ghost"
                 type="button"
                 class="selection-actions-control"
+                disabled={props.sendDisabled}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => void submit(lastInstruction())}
               >
@@ -518,19 +525,21 @@ export function SelectionActionsBar(props: {
               <Show when={props.onQuote}>
                 {(onQuote) => <QuoteSelectionButton quoteShortcut={props.quoteShortcut} onQuote={() => onQuote()()} />}
               </Show>
-              <span class="selection-actions-divider" aria-hidden="true" />
-              <Button
-                variant="ghost"
-                type="button"
-                class="selection-actions-icon-button"
-                aria-label={t("chat.selection.showMore")}
-                title={t("chat.selection.showMore")}
-                aria-expanded="false"
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => setShowAll(true)}
-              >
-                <MoreIcon />
-              </Button>
+              <Show when={!props.sendDisabled}>
+                <span class="selection-actions-divider" aria-hidden="true" />
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="selection-actions-icon-button"
+                  aria-label={t("chat.selection.showMore")}
+                  title={t("chat.selection.showMore")}
+                  aria-expanded="false"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => setShowAll(true)}
+                >
+                  <MoreIcon />
+                </Button>
+              </Show>
             </Show>
 
             <Show when={mode() === "idle" && !compact()}>
