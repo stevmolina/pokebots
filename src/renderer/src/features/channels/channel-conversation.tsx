@@ -26,7 +26,7 @@ import type {
   SendMessageResult,
 } from "../conversation/conversation-types";
 import { readerCanDeleteMessage } from "../conversation/message-delete-access";
-import { roomGuests } from "../shared-rooms/room-view";
+import { mentionedBots, roomGuests } from "../shared-rooms/room-view";
 import {
   ChannelAboveComposer,
   ChannelEmptyState,
@@ -261,6 +261,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     }
   }
 
+  /* The page changes with each streamed word, and a new list draws every mention again. */
+  const namedBots = createMemo(
+    () => {
+      const current = room();
+      return current ? mentionedBots(current, page()?.messages ?? []) : [];
+    },
+    { equals: (before, after) => JSON.stringify(before) === JSON.stringify(after) },
+  );
+
   const source: ConversationChannelSource = {
     id: channelId,
     name: () => room()?.name ?? page()?.channel.name ?? summary()?.name ?? "",
@@ -281,26 +290,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       );
     },
     sharedRoom: () => room() !== undefined,
-    mentionedGuests: () =>
-      (room()?.people ?? [])
-        .filter((person) => !person.you)
-        .flatMap((person) =>
-          person.agents.map((agent) => {
-            // The same face as beside its messages.
-            const face = sharedRoomFace(room()?.people ?? [], person.name, agent.name);
-            return {
-              id: `guest:${person.name}/${agent.name}`,
-              name: agent.name,
-              title: "",
-              description: "",
-              avatarSeed: face.seed,
-              avatarHue: face.hue,
-              avatarColor: face.color,
-              avatarUrl: null,
-              remote: true,
-            };
-          }),
-        ),
+    mentionedGuests: namedBots,
     HeaderActions: () => <ChannelHeaderActions channelId={channelId} />,
     attachmentsHidden: () => room()?.features.includes("files") === false,
     ownMessage: ownRow,
@@ -308,10 +298,10 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       const id = message.senderAgentId ?? "";
       if (room()) {
         const agent = channels.agents().find((candidate) => candidate.id === id);
-        const shared = page()?.messages.find((entry) => entry.author.id === id)?.author.shared;
+        const shared = page()?.messages.findLast((entry) => entry.author.id === id)?.author.shared;
         if (agent) return { kind: "agent", name: agent.name, agent, avatarSeed: id, owner: t("sharedRooms.you") };
         if (shared?.kind === "agent") {
-          const face = sharedRoomFace(room()?.people ?? [], shared.owner ?? "", shared.name);
+          const face = sharedRoomFace(room()?.people ?? [], shared.owner ?? "", shared.name, shared.look);
           return {
             kind: "agent",
             name: shared.name,

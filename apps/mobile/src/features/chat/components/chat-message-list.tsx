@@ -851,7 +851,7 @@ const MessageRow = memo(function MessageRow({
   // An agent that is not on this server: in a shared room its owner says how its picture is drawn.
   const roomFace =
     !speaker && sharedAuthor?.kind === "agent" && shared.roomPeople
-      ? sharedRoomFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name)
+      ? sharedRoomFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name, sharedAuthor.look)
       : null;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.

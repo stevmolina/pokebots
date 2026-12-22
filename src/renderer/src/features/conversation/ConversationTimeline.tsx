@@ -472,7 +472,8 @@ export function ConversationTimeline() {
     return {
       kind: "member",
       name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
-      avatarSeed: sender.id,
+      // The sender id of a shared room is of one room only: the name keeps one colour in each room.
+      avatarSeed: shared ? sender.name : sender.id,
       chatColor: member?.chatColor,
       ...(shared ? { side: "start" as const } : {}),
     };

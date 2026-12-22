@@ -288,8 +288,14 @@ export class SharedRoomsSync implements SharedRoomTransport {
       kind: verified.agent ? "a" : "p",
       sender: `${verified.agent ?? ""}|${message.author_id ?? verified.tag}|${verified.name}`,
     });
+    // Without system events from the service, a new person shows when they first write.
+    if (!room.people.some((person) => person.tag === verified.tag && person.name === verified.name))
+      yield* this.refreshPeople(channel.id).pipe(Effect.ignore);
+    const current = this.#read(channel.id)?.room ?? room;
+    const writer = current.people.find((person) => person.tag === verified.tag && person.name === verified.name);
+    const look = you ? undefined : writer?.agents.find((agent) => agent.name === verified.agent)?.look;
     // A person can take the name of another one: then the chat shows the tag of their account too.
-    const personName = (you ? verified.name : sharedPersonName(verified, room)).slice(0, 120);
+    const personName = (you ? verified.name : sharedPersonName(verified, current)).slice(0, 120);
     const author = {
       kind: base.kind,
       id: base.id,
@@ -299,12 +305,10 @@ export class SharedRoomsSync implements SharedRoomTransport {
         ...(verified.agent ? { owner: personName } : {}),
         kind,
         ...(you ? { you: true } : {}),
+        ...(look ? { look } : {}),
       },
     } as const;
     const text = footer ? parsed.text : message.body.trim();
-    // Without system events from the service, a new person shows when they first write.
-    if (!room.people.some((person) => person.tag === verified.tag && person.name === verified.name))
-      yield* this.refreshPeople(channel.id).pipe(Effect.ignore);
     if (verified.agent && !room.features.includes("bots")) yield* this.#seen(channel.id, verified);
     const messageId = randomUUID();
     const files = yield* this.#download(channel.id, messageId, bridge.roomId, message.files ?? []);

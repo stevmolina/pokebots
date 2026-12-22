@@ -369,7 +369,11 @@ export function sharedPersonName(person: { name: string; tag: string }, room: St
  * author holds a hash of the agent name, the Rooms account and the person name, so it tells which
  * of two people with one name wrote the message.
  */
-export function sharedSpeaker(author: ChannelMessage["author"], shared: ChannelSharedAuthor, room: StoredSharedRoom) {
+export function sharedSpeaker(
+  author: ChannelMessage["author"],
+  { look: _look, ...shared }: ChannelSharedAuthor,
+  room: StoredSharedRoom,
+) {
   const agent = shared.kind === "agent" ? shared.name : "";
   const personName = shared.kind === "agent" ? (shared.owner ?? "") : shared.name;
   const hash = (id: string) => id.slice(id.lastIndexOf(":") + 1);

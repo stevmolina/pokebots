@@ -21,7 +21,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { storedBridge } from "@pokebots/contracts/channel-bridge";
-import type { AgentSummary, ChannelMessage } from "@pokebots/contracts/ipc";
+import { type AgentSummary, type ChannelMessage, isChannelChangeMarker } from "@pokebots/contracts/ipc";
 import { type SharedRoomsRequest, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
@@ -457,6 +457,14 @@ async function fullService(service: RoomsUnderTest) {
       "The chat where the agents stopped says so",
       stoppedOn.some(([host, id]) => sharedRoomStopped(host.channels.store.messages(id, undefined, 30))),
     );
+    const notes = stoppedOn.flatMap(([host, id]) =>
+      host.messages(id).filter((entry) => entry.message.text === sourceText("status.host.sharedRoomStopped")),
+    );
+    check(
+      "The stop note is a quiet line, not a message of an agent",
+      notes.length > 0 && notes.every((entry) => isChannelChangeMarker(entry.message)),
+      notes,
+    );
     ben.asked.length = 0;
     ben.replies.set("ben-analyst", "Ready again.");
     await ana.send(a, "@Analyst are you there?");
@@ -639,6 +647,14 @@ async function fullService(service: RoomsUnderTest) {
     const bens = ben.messages(b).length;
     await ana.send(a, "After the removal.");
     await quiet();
+    const left = storedSharedRoom(ana.channels.store.get(a))?.people ?? [];
+    const written = ana.messages(a).findLast((entry) => entry.author.shared?.name === "Analyst")?.author.shared;
+    check(
+      "The messages of a removed person's bot keep its picture",
+      left.every((person) => person.name !== "Ben") &&
+        sharedRoomFace(left, "Ben", "Analyst", written?.look).seed === "ben-analyst",
+      { left, written },
+    );
     check(
       "A removed person cannot write, keeps the history and gets nothing more",
       ben.messages(b).length === bens && !ben.find(b, "After the removal."),

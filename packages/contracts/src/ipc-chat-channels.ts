@@ -166,6 +166,8 @@ export interface ChannelSharedAuthor {
   owner?: string;
   kind: "person" | "agent";
   you?: boolean;
+  /** How the picture of another person's agent was drawn then, for when that person is no longer in the room. */
+  look?: string;
 }
 
 export interface SetChannelImageInput {

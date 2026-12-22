@@ -5,7 +5,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { storedBridge } from "@pokebots/contracts/channel-bridge";
-import type { AgentSummary, Channel, ChannelMessage, ChannelSharedAuthor, ChannelTask } from "@pokebots/contracts/ipc";
+import {
+  type AgentSummary,
+  CHANNEL_CHANGE_ITEM_TYPE,
+  type Channel,
+  type ChannelMessage,
+  type ChannelSharedAuthor,
+  type ChannelTask,
+} from "@pokebots/contracts/ipc";
 import {
   isSharedSpeech,
   SHARED_ROOM_GUEST_PREFIX,
@@ -227,7 +234,7 @@ export class SharedRoomChannel {
       return;
     const note = this.port.message(channelId, null, { kind: "coordinator", id: "shared-room", name: "" }, text);
     note.id = `${prefix}${randomUUID()}`;
-    note.message = { ...note.message, id: note.id, source: "system" };
+    note.message = { ...note.message, id: note.id, source: "system", itemType: CHANNEL_CHANGE_ITEM_TYPE };
     this.port.store.update(this.port.store.get(channelId), { messages: [note] });
     this.port.publish(channelId);
   }

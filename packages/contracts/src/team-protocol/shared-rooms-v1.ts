@@ -144,7 +144,10 @@ export function sharedRoomsEvent(value: unknown): SharedRoomsEvent | null {
   return { type: "shared-rooms-changed" };
 }
 
-const author = fields({ name: string(120), kind: oneOf("person", "agent") }, { owner: string(120), you: boolean });
+const author = fields(
+  { name: string(120), kind: oneOf("person", "agent") },
+  { owner: string(120), you: boolean, look: string(120) },
+);
 
 function withRoom(projected: TeamProtocolV2Json, source: unknown): TeamProtocolV2Json {
   if (!isDynamicRecord(projected) || !isDynamicRecord(source) || source.room === undefined) return projected;

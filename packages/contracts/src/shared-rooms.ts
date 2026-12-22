@@ -67,12 +67,20 @@ export function readSharedRoomLook(look: string | undefined): SharedRoomFace | n
   return { seed, hue, color };
 }
 
-/** The picture of an agent of a room. An agent without a readable look gets one from "owner/name". */
-export function sharedRoomFace(people: readonly SharedRoomPerson[], owner: string, name: string): SharedRoomFace {
+/**
+ * The picture of an agent of a room. `look` is the one that a message of the agent keeps, for an agent
+ * that is no longer in the room. An agent without a readable look gets one from "owner/name".
+ */
+export function sharedRoomFace(
+  people: readonly SharedRoomPerson[],
+  owner: string,
+  name: string,
+  look?: string,
+): SharedRoomFace {
   const looks = people
     .filter((person) => person.name === owner)
     .flatMap((person) => person.agents.filter((agent) => agent.name === name));
-  return readSharedRoomLook(looks[0]?.look) ?? { seed: `${owner}/${name}`, hue: null, color: null };
+  return readSharedRoomLook(looks[0]?.look ?? look) ?? { seed: `${owner}/${name}`, hue: null, color: null };
 }
 
 export interface SharedRoomPerson {
