@@ -115,8 +115,15 @@
   border-radius: var(--ui-menu-item-radius);
   cursor: pointer;
 }
-.shared-suggestion.ui-button[aria-selected="true"] {
+/* Only the active row has the highlight. A resting pointer on another row must not add a second one. */
+.shared-suggestion.ui-button:hover:not([aria-selected="true"]) {
+  background: transparent;
+  color: var(--openbot-text-muted);
+}
+.shared-suggestion.ui-button[aria-selected="true"],
+.shared-suggestion.ui-button[aria-selected="true"]:hover {
   background: var(--ui-menu-item-hover);
+  color: var(--openbot-text-primary);
 }
 .shared-suggestion-name {
   min-width: 0;
