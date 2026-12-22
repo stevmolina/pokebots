@@ -1,6 +1,6 @@
 // The preview's shared rooms: an in-memory Rooms account of Ana, with Ben as a teammate, one waiting
 // invitation and one room chat. Every request changes this state, so the UI can be built against it.
-import type { AgentEvent, Channel, ChannelMessage } from "@pokebots/contracts/ipc";
+import { type AgentEvent, CHANNEL_CHANGE_ITEM_TYPE, type Channel, type ChannelMessage } from "@pokebots/contracts/ipc";
 import type {
   SharedRoomContact,
   SharedRoomFeature,
@@ -38,6 +38,8 @@ export interface MockSharedRoomsScenario {
   invitations?: number;
   /** Names of 40 unbroken characters. */
   longNames?: boolean;
+  /** My own bots are paused in the room. */
+  botsPaused?: boolean;
 }
 
 export function createMockSharedRooms(
@@ -176,7 +178,12 @@ export function createMockSharedRooms(
     });
     const mine = host.agentName(agentId);
     const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    /** A line of the room about a person, as the host writes it. */
+    const note: ChannelMessage["author"] = { kind: "coordinator", id: "shared-room", name: "" };
     const lines: [ChannelMessage["author"], "user" | "assistant", string, number][] = [
+      [note, "assistant", "Carla joined the room.", 41],
+      [note, "assistant", "Carla left the room.", 39],
+      [note, "assistant", "Ben joined the room.", 36],
       [
         {
           kind: "member",
@@ -238,9 +245,27 @@ export function createMockSharedRooms(
           createdAt: at(minutesAgo),
           status: "completed",
           replyToMessageId: null,
+          ...(author.kind === "coordinator" ? { itemType: CHANNEL_CHANGE_ITEM_TYPE, source: "system" as const } : {}),
         },
       })),
     );
+    // Ben's file, and my bot's answer quotes what it replies to.
+    const seeded = host.messages.get(room.id) ?? [];
+    const review = seeded.find((entry) => entry.message.text.startsWith("The headline"));
+    if (review)
+      review.message.attachments = [
+        {
+          id: "att_launch_review",
+          name: "launch-page-review.pdf",
+          size: 184_320,
+          kind: "file",
+          mimeType: "application/pdf",
+          previewKind: "pdf",
+          previewUrl: null,
+        },
+      ];
+    const answer = seeded.at(-1);
+    if (answer && review) answer.message.replyToMessageId = review.id;
     pending.set(room.id, [{ id: "inv_carla", person: CARLA, expiresAt: null }]);
     const long = "Konstantinopolitanischerdudelsackpfeifer";
     for (let index = 0; index < (scenario.invitations ?? 1); index += 1)
@@ -269,6 +294,7 @@ export function createMockSharedRooms(
     save(channel, {
       ...room,
       people,
+      ...(scenario.botsPaused ? { settings: { ...room.settings, paused: true } } : {}),
       ...scenario.room,
       ...(scenario.longNames ? { name: long } : {}),
     });
