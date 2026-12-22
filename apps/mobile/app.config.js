@@ -106,6 +106,32 @@ function unsignedDevConfig(config) {
   return { ...config, updates: { ...updates, enabled: false } };
 }
 
+// The APK that pokebots.xyz offers (`.github/workflows/pokebots-android-apk.yml`). It has its own ID, so
+// it installs next to the OpenBot app. The Firebase file belongs to the OpenBot ID, so this build gets no
+// push notifications. The update server sends the OpenBot app's code, so over-the-air updates are off.
+/** @param {import('expo/config').ExpoConfig} config */
+function androidApkConfig(config) {
+  const versionCode = Number(process.env.POKEBOTS_BUILD_NUMBER);
+  if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000)
+    throw new Error("Set POKEBOTS_BUILD_NUMBER to the Android build number");
+  if (process.env[PERSONAL_ENV] || process.env[BRAND_NAME_ENV]) throw new Error("Unexpected build overrides");
+  const { owner: _owner, ios: _ios, ...base } = pokebotsConfig(config);
+  return {
+    ...base,
+    slug: "pokebots",
+    // The account service returns the company sign-in to `openbot://`, so the app needs both.
+    scheme: ["pokebots", "openbot"],
+    platforms: ["android"],
+    android: { ...base.android, package: "xyz.pokebots.mobile", versionCode },
+    extra: { router: {}, brand: "pokebots", personalBuild: false, androidApk: true },
+    updates: { enabled: false },
+    // The other app icons are the OpenBot logo colors, so this build has its one icon.
+    plugins: base.plugins?.filter(
+      (plugin) => plugin !== "./plugins/with-app-icons" && plugin !== "./plugins/with-update-channel",
+    ),
+  };
+}
+
 /** @param {{ config: import('expo/config').ExpoConfig }} context */
 module.exports = ({ config }) => {
   const withFirebase = existsSync(join(__dirname, GOOGLE_SERVICES_FILE))
@@ -135,6 +161,7 @@ module.exports = ({ config }) => {
       }),
     };
   }
+  if (process.env.POKEBOTS_ANDROID_APK === "1") return androidApkConfig(config);
   if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
   const runtimeVersion = process.env.POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION;
   // Match the installed iOS dev client without calculating a fingerprint for each manifest request.
