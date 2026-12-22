@@ -741,6 +741,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("unreadCounts", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
@@ -1957,6 +1958,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           const next = reduceAgentActivity(previous, chatEvent);
           return next === previous ? current : { ...current, [serverId]: next };
         });
+      }
+      if (event.type === "runtime-snapshot") {
+        const work = (event.snapshot.backgroundWork ?? []).map(
+          (entry) => `${entry.agentId}\n${entry.taskId ?? "main"}`,
+        );
+        liveState.update("backgroundWorkByServer", (current) =>
+          (current[serverId] ?? []).join("\0") === work.join("\0") ? current : { ...current, [serverId]: work },
+        );
       }
       liveState.update("contextByServer", (current) => {
         const previous = current[serverId] ?? NO_CONTEXT_STATES;

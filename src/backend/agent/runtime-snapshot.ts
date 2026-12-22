@@ -1,4 +1,5 @@
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@pokebots/contracts/chat-visual";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_RUNTIME_PERMISSION_PATHS_LIMIT,
   AGENT_RUNTIME_QUESTION_DESCRIPTION_LIMIT,
@@ -143,6 +144,19 @@ function runtimeSnapshotBytes(snapshot: AgentRuntimeSnapshot): number {
   return Buffer.byteLength(JSON.stringify({ type: "runtime-snapshot", snapshot }));
 }
 
+/** Each chat once. Work that runs now comes before a chat that only waits, also when the list is full. */
+function withWaitingChats(
+  work: NonNullable<AgentRuntimeSnapshot["backgroundWork"]>,
+  waiting: NonNullable<AgentRuntimeSnapshot["backgroundWork"]>,
+): NonNullable<AgentRuntimeSnapshot["backgroundWork"]> {
+  const chats = new Map<string, (typeof work)[number]>();
+  for (const entry of [...work, ...waiting]) {
+    const key = JSON.stringify([entry.agentId, entry.taskId]);
+    if (!chats.has(key)) chats.set(key, entry);
+  }
+  return [...chats.values()].slice(0, INPUT_LIMITS.agents);
+}
+
 export interface RuntimeSnapshotSources {
   contextStates?: AgentRuntimeSnapshot["contextStates"];
   threadContextStates?: AgentRuntimeSnapshot["threadContextStates"];
@@ -152,6 +166,8 @@ export interface RuntimeSnapshotSources {
   mailbox: Pick<MailboxStore, "listRuntimeWork">;
   turn: Pick<TurnLifecycle, "failedTurns" | "subagentTurns" | "backgroundWork">;
   attention: Pick<AttentionRegistry, "runtimeAttention">;
+  /** The chats that wait for a routine run or have an unfinished plan. */
+  waitingChats: NonNullable<AgentRuntimeSnapshot["backgroundWork"]>;
   usageLimits: Pick<UsageLimitGate, "limitedAgents" | "limitedModels" | "failedModels">;
   /** Whether a held agent waits for its limit: no ready backup model or pool account takes its work. */
   waitsForLimit: (agentId: string) => boolean;
@@ -167,6 +183,7 @@ export function buildRuntimeSnapshot({
   mailbox,
   turn,
   attention,
+  waitingChats,
   usageLimits,
   waitsForLimit,
 }: RuntimeSnapshotSources): AgentRuntimeSnapshot {
@@ -232,7 +249,7 @@ export function buildRuntimeSnapshot({
     usageLimitedModels: usageLimits.limitedModels(),
     failedModels: usageLimits.failedModels(),
     subagentTurns: turn.subagentTurns(agentIds),
-    backgroundWork: turn.backgroundWork(agentIds),
+    backgroundWork: withWaitingChats(turn.backgroundWork(agentIds), waitingChats),
     ...(contextStates ? { contextStates } : {}),
     ...(threadContextStates ? { threadContextStates } : {}),
   });

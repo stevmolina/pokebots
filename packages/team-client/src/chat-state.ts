@@ -47,13 +47,15 @@ export function chatActivity(activity: string | null | undefined): ChatActivity 
  * - `needsYou`: it waits for an approval, an answer or a takeover, or its last turn failed or
  *   hit a usage limit and the member did not see that yet. A stopped turn (a Stop, a restart, or a
  *   parent agent that stopped its worker) asks nothing of the member, so it is `doneUnread`.
- * - `working`: a turn runs or waits to start, and nothing waits for the member.
+ * - `working`: a turn runs or waits to start, or the chat waits for work that comes later, such as a
+ *   routine run or another agent, and nothing waits for the member.
  * - `doneUnread`: the last turn finished after the member last opened the chat.
  * - `quiet`: read, at rest and not settled.
  * - `settled`: the member or the host settled it, or the task is closed (archived).
  *
  * Two facts stop a state from applying. A closed task is always `settled`. A settle of the member covers
- * the unread output and the failure that came before it, so only a wait or work comes before that settle.
+ * the output, the failure and the work that the agent goes on with, so only a wait comes before that
+ * settle. The host ends that settle when the member writes in the chat.
  */
 export type ChatState = "needsYou" | "working" | "doneUnread" | "quiet" | "settled";
 
@@ -106,10 +108,10 @@ export function chatState(input: ChatStateInput): ChatState {
   // An archived chat has no turn and no request, and its unread output does not bring it back.
   if (input.closed) return "settled";
   if (input.phase === "waiting") return "needsYou";
-  if (input.phase === "working") return "working";
-  // The member's own settle covers the output and the failure that came before it. The host wakes the
-  // chat when newer work comes, so a settle that stands is never older than them.
+  // The member's own settle covers the output, the failure and the work that goes on without the member.
+  // The host wakes the chat when the member writes in it.
   if (input.settled === "user") return "settled";
+  if (input.phase === "working") return "working";
   const ended = input.phase === "failed" || input.phase === "limited";
   if (ended && !(input.endedSeen ?? !input.unread)) return "needsYou";
   if (input.unread) return "doneUnread";
@@ -130,7 +132,7 @@ export function taskChatPhase(
   now: {
     /** An approval, a question or a browser takeover of this thread waits for the member. */
     waiting: boolean;
-    /** Work that the task does not show yet: a message on its way, or a subagent that runs on. */
+    /** Work that the task does not show: a message on its way, a subagent that runs on, or an open wait. */
     busy?: boolean | undefined;
   },
 ): ChatPhase {
