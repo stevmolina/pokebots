@@ -533,7 +533,8 @@ function GeneratedAvatar(props: {
             dye={props.color ?? (props.hue === null ? null : profile().color)}
             portrait={selected()}
             mood={props.mood}
-            animate={animated() && !reducedMotion()}
+            // An SVG animation off screen cannot run on the GPU, and it made the whole sidebar repaint.
+            animate={animated() && onScreen() && !reducedMotion()}
           />
         )}
       </Show>
