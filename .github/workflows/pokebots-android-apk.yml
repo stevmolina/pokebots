@@ -8,8 +8,6 @@ name: Pokebots Android APK
 
 on:
   workflow_dispatch:
-  push: # TEMP: test build on the branch
-    branches: [android-apk]
 
 permissions: {}
 

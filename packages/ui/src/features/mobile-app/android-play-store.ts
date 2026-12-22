@@ -1,2 +1,2 @@
-/** The Google Play listing of the Android app. */
-export const ANDROID_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=run.openbot.mobile";
+/** Opens the Android install steps on the Pokebots site. Pokebots is not on Google Play yet. */
+export const ANDROID_PLAY_STORE_URL = "https://pokebots.xyz/#android";
