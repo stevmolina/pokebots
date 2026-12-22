@@ -6,7 +6,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
-import { applyDevicePeerNotice } from "./device-peer-log";
+import { applyDevicePeerNotice, type DevicePeerCloseReason } from "./device-peer-log";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import {
   type BridgeMessage,
@@ -40,7 +40,7 @@ interface TeamWebRtcBridgeEvents {
     },
   ];
   connected: [peerId: string, binding?: { localFingerprint: string; remoteFingerprint: string }];
-  disconnected: [peerId: string];
+  disconnected: [peerId: string, reason?: DevicePeerCloseReason];
   /**
    * A host child peer stopped getting ICE consent answers, as when iOS suspends the phone app. The
    * peer stays open: the phone can come back on it. `pathRestored` follows when it does.
@@ -434,7 +434,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         localFingerprint: message.localFingerprint,
         remoteFingerprint: message.remoteFingerprint,
       });
-    else if (message.type === "peer-disconnected") this.emit("disconnected", message.peerId);
+    else if (message.type === "peer-disconnected") this.emit("disconnected", message.peerId, message.reason);
     else if (message.type === "peer-path-lost") this.emit("pathLost", message.peerId);
     else if (message.type === "peer-path-restored") this.emit("pathRestored", message.peerId);
     else if (message.type === "ice-path" && message.path)

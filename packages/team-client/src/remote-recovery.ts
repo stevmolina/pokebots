@@ -209,7 +209,8 @@ export interface RemoteConnectionDiagnostics {
   client: ConnectionClientKind;
   serverId: string;
   onRecord: (record: ConnectionLogRecord) => void;
-  trigger?: () => ConnectionTrigger;
+  /** Null when the caller does not know the cause: the error of the attempt then names it. */
+  trigger?: () => ConnectionTrigger | null;
   blocked?: () => boolean;
   cached?: () => boolean;
   iceCandidate?: () => ConnectionIceCandidate;
