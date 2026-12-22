@@ -415,6 +415,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { session, sessionScope } = useMobileSession();
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
+  // The shared room reads have no account in their keys, so they go with the account.
+  useEffect(() => () => queryClient.removeQueries({ queryKey: ["shared-rooms"] }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
   const [memberCountByServer, setMemberCountByServer] = useState<Readonly<Record<string, number>>>({});
   if (!session) throw new Error("MobileWorkspaceProvider requires a signed-in mobile session.");
@@ -2865,6 +2867,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.hidden;
     return byServer;
   }, [visiblePreferences]);
+  const hiddenChannelIdsByServer = useMemo(() => {
+    const byServer: Record<string, readonly string[]> = {};
+    for (const [serverId, current] of Object.entries(preferences))
+      byServer[serverId] = current.hiddenChannels ?? NO_IDS;
+    return byServer;
+  }, [preferences]);
   const pinnedAgentIdsByServer = useMemo(() => {
     const byServer: Record<string, readonly string[]> = {};
     for (const [serverId, current] of Object.entries(visiblePreferences)) byServer[serverId] = current.pinned;
@@ -3029,6 +3037,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       searchAgents,
       hiddenAgents,
       hiddenAgentIdsByServer,
+      hiddenChannelIdsByServer,
       pinnedAgentIdsByServer,
       pinnedAgentIds,
       pinnedChannelIds,
@@ -3066,6 +3075,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     searchAgents,
     hiddenAgents,
     hiddenAgentIdsByServer,
+    hiddenChannelIdsByServer,
     pinnedAgentIdsByServer,
     pinnedAgentIds,
     pinnedChannelIds,
