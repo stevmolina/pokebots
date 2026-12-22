@@ -438,14 +438,7 @@ function exceedsMaxJsonFrameBytes(value: string): boolean {
   // Each UTF-16 code unit encodes to at most 3 UTF-8 bytes (4 for surrogate pairs, which are 2 code units = 2 bytes/unit).
   if (value.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) return false;
   if (value.length > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) return true;
-  return byteLength(value) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES;
-}
-
-function byteLength(value: string): number {
-  if (typeof Buffer !== "undefined" && typeof Buffer.byteLength === "function") {
-    return Buffer.byteLength(value, "utf8");
-  }
-  return utf8Encoder.encode(value).byteLength;
+  return utf8Encoder.encode(value).byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES;
 }
 
 function invalid(name: string): Error {

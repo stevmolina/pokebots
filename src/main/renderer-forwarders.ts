@@ -247,7 +247,7 @@ export function createRendererForwarders({
    * not read: its baseline is dropped, and the next list sets a new one. A prompt reads its channel
    * on its own when the list has none.
    */
-  function channelReadGapMs(): number {
+  function channelReadGapMs() {
     return appFocused() ? CHANNEL_READ_FOCUSED_GAP_MS : CHANNEL_READ_GAP_MS;
   }
 
