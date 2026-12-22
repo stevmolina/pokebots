@@ -16,7 +16,7 @@ const agent = (
   provider: AgentSummary["provider"],
   model: string,
   providerAccountId?: string,
-): Parameters<typeof answerForGuest>[0] => ({ provider, model, providerAccountId });
+): Parameters<typeof answerForGuest>[0] => ({ provider, model, ...(providerAccountId ? { providerAccountId } : {}) });
 
 /** What each provider does: text, null for "cannot run without tools here", or a failure. */
 async function run(
