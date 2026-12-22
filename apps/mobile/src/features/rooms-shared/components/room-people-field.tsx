@@ -68,9 +68,8 @@ export function RoomPeopleField({
         appearance="soft"
         placeholder={t("mobile.channel.room.peoplePlaceholder")}
         autoCapitalize="none"
-        autoComplete="off"
         autoCorrect={false}
-        keyboardType="email-address"
+        inputMode="email"
         returnKeyType="done"
         submitBehavior="submit"
         editable={!disabled}
@@ -83,7 +82,6 @@ export function RoomPeopleField({
         }}
         onSubmitEditing={commit}
         onFocus={() => setFocused(true)}
-        onBlur={commit}
       />
       {chips.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">

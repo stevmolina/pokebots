@@ -178,7 +178,6 @@ function RoomInvite({ serverId, channelId, room }: { serverId: string; channelId
           appearance="soft"
           autoFocus
           autoCapitalize="none"
-          autoComplete="off"
           autoCorrect={false}
           returnKeyType="done"
           maxLength={SHARED_ROOM_ALIAS_LIMIT}

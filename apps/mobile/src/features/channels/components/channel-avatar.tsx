@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Folder from "lucide-react-native/icons/folder";
+import UsersRound from "lucide-react-native/icons/users-round";
 import { memo, type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
@@ -63,7 +64,8 @@ const LAYOUTS: Readonly<Record<number, readonly Cell[]>> = {
 /** A channel picture is a rounded square, as on the desktop, so a channel does not look like an agent. */
 const PICTURE_RADIUS = 0.3;
 
-type ChannelPictureSource = Pick<ChannelSummary, "members"> & Partial<Pick<ChannelSummary, "id" | "icon" | "imageUrl">>;
+type ChannelPictureSource = Pick<ChannelSummary, "members"> &
+  Partial<Pick<ChannelSummary, "id" | "icon" | "imageUrl" | "room">>;
 
 /**
  * The picture of a channel: its uploaded image, else its icon on a colour, else the member faces.
@@ -101,6 +103,24 @@ export const ChannelAvatar = memo(function ChannelAvatar({
     </ChannelImage>
   );
 });
+
+/**
+ * The picture of a shared room with no image, no icon and no agent of mine, as on the desktop. An
+ * invitation has nothing else to show, so its row draws this too.
+ */
+export function PeoplePicture({ size }: { size: number }) {
+  const muted = useThemeColor("muted");
+  return (
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+    >
+      <UsersRound color={String(muted)} size={size * 0.56} />
+    </View>
+  );
+}
 
 /** An icon on the channel colour. The picture editor draws its choices with it too. */
 export function ChannelIconTile({
@@ -200,7 +220,7 @@ const MemberFaces = memo(function MemberFaces({
   size,
   disconnected,
 }: {
-  channel: Pick<ChannelSummary, "members">;
+  channel: Pick<ChannelSummary, "members"> & Partial<Pick<ChannelSummary, "room">>;
   agents: ReadonlyMap<string, MobileAgent>;
   size: number;
   disconnected: boolean;
@@ -220,7 +240,11 @@ const MemberFaces = memo(function MemberFaces({
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
     >
-      {!total ? <Folder color={String(muted)} size={size * 0.56} /> : null}
+      {total ? null : channel.room ? (
+        <PeoplePicture size={size} />
+      ) : (
+        <Folder color={String(muted)} size={size * 0.56} />
+      )}
       {channel.members.slice(0, faceCount).map((member, index) => {
         const agent = agents.get(member.agentId);
         const [x, y] = cells[index] ?? [0, 0];

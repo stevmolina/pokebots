@@ -1,8 +1,7 @@
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { Pressable, View } from "react-native";
-import { ChannelIconTile } from "@/features/channels/components/channel-avatar";
-import { DEFAULT_CHANNEL_ICON_HUE } from "@/features/channels/model/channel-icons";
+import { PeoplePicture } from "@/features/channels/components/channel-avatar";
 import { useCalmRows } from "@/features/design-preview/model/calm-look";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { useCalmColors } from "@/shared/lib/calm-colors";
@@ -17,9 +16,7 @@ export function RoomInvitationRow({ invitation }: { invitation: WaitingInvitatio
   const calm = useCalmRows();
   const calmColors = useCalmColors();
   const line = t("mobile.channel.room.invites", { name: invitation.from.name });
-  const picture = (
-    <ChannelIconTile name="globe" hue={DEFAULT_CHANNEL_ICON_HUE} size={calm ? previewSize.rowAvatar : 54} />
-  );
+  const picture = <PeoplePicture size={calm ? previewSize.rowAvatar : 54} />;
   const dot = <View className="size-2.5 rounded-full bg-accent" />;
   return (
     <Pressable
