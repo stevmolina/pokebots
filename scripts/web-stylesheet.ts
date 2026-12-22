@@ -45,6 +45,7 @@ export const DESKTOP_ONLY_STYLES: readonly string[] = [
  *
  * `@pokebots/ui/features/settings/settings-modal.css` stays in the first sheet. The marketplace
  * navigation reuses `.settings-modal-nav-item`, and that rule must stay before the marketplace rule.
+ * Keep integration-layout.css in the first sheet too. Marketplace uses LogoTile before settings open.
  */
 export const DEFERRED_WEB_STYLES: readonly string[] = [
   "@pokebots/ui/features/billing/billing.css",
@@ -56,7 +57,6 @@ export const DEFERRED_WEB_STYLES: readonly string[] = [
   "@pokebots/ui/features/servers/server-roles.css",
   "@pokebots/ui/features/servers/server-audit-log.css",
   "@pokebots/ui/features/settings/profile.css",
-  "@pokebots/ui/features/settings/integration-layout.css",
   "@pokebots/ui/features/settings/provider-settings-page.css",
   "@pokebots/ui/features/settings/mcp-connect-dialog.css",
   "@pokebots/ui/features/settings/notification-matrix.css",

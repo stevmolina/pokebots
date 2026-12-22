@@ -8,7 +8,6 @@ import "@pokebots/ui/features/servers/hosted-pricing-page.css";
 import "@pokebots/ui/features/servers/install-server-dialog.css";
 import "@pokebots/ui/features/servers/server-audit-log.css";
 import "@pokebots/ui/features/servers/server-roles.css";
-import "@pokebots/ui/features/settings/integration-layout.css";
 import "@pokebots/ui/features/settings/mcp-connect-dialog.css";
 import "@pokebots/ui/features/settings/notification-matrix.css";
 import "@pokebots/ui/features/settings/plan-start.css";
