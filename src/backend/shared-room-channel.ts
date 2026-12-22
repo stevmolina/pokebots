@@ -67,6 +67,8 @@ interface GuestQueue {
   waiting: GuestRequest[];
   /** The note about the limit is in the chat once until a request is taken again. */
   refused: boolean;
+  /** How many times the owner paused the room. An answer from before a pause is not posted. */
+  pauses: number;
 }
 
 export class SharedRoomChannel {
@@ -274,7 +276,7 @@ export class SharedRoomChannel {
   #queue(channelId: string): GuestQueue {
     let queue = this.#queues.get(channelId);
     if (!queue) {
-      queue = { running: new Set(), waiting: [], refused: this.#noted(channelId) };
+      queue = { running: new Set(), waiting: [], refused: this.#noted(channelId), pauses: 0 };
       this.#queues.set(channelId, queue);
     }
     return queue;
@@ -324,6 +326,13 @@ export class SharedRoomChannel {
     this.#next(request.channelId);
   }
 
+  /** Drops the answers that wait or run: the owner paused all bots of the room. */
+  paused(channelId: string): void {
+    const queue = this.#queue(channelId);
+    queue.waiting.length = 0;
+    queue.pauses += 1;
+  }
+
   #next(channelId: string): void {
     const queue = this.#queue(channelId);
     for (let index = 0; index < queue.waiting.length; ) {
@@ -364,10 +373,12 @@ export class SharedRoomChannel {
     if (!open || !agent) return;
     const prompt = this.#prompt(open.channel, open.room, agent, request.requestId);
     if (prompt === null) return;
+    const queue = this.#queue(request.channelId);
+    const { pauses } = queue;
     const answer = this.port.answerWithoutTools ? yield* this.port.answerWithoutTools(agent, prompt) : null;
     const text = answer === null ? sourceText("status.host.sharedRoomNoToolFree") : answer.trim();
     const current = this.#open(request.channelId);
-    if (!current || !text) return;
+    if (!current || !text || queue.pauses !== pauses) return;
     const message = this.port.message(request.channelId, null, { kind: "agent", id: agent.id, name: agent.name }, text);
     message.id = `${SHARED_ROOM_GUEST_PREFIX}${randomUUID()}`;
     message.message = { ...message.message, id: message.id, author: "assistant", itemType: "final_answer" };

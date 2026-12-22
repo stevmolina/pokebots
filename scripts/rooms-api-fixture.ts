@@ -324,7 +324,11 @@ export function startRoomsApiFixture(options: {
       }
       if (full && (rest === "/pause" || rest === "/resume")) {
         if (!owner) return fail(403, "forbidden");
-        room.paused = rest === "/pause";
+        const paused = rest === "/pause";
+        if (room.paused !== paused) {
+          room.paused = paused;
+          event(room, paused ? "paused" : "resumed", person.id);
+        }
         wakeAll();
         return Response.json({ room: summary(room, person.id) });
       }

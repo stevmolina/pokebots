@@ -550,8 +550,26 @@ export class ChannelBridgeService {
       const task = entry.taskId ? (tasks.get(entry.taskId) ?? null) : null;
       const decision = outboundMessage(entry, task, streaming, shared !== null);
       if (decision === "skip" || decision === "wait") continue;
-      if (decision.kind === "a" && bridge.paused) continue;
       const receipt = `channel-bridge:${channelId}:${entry.id}`;
+      // An agent post waits while the room is paused. A shared room drops it: after the pause it
+      // would read as a new answer.
+      const held = () =>
+        store.database.dispatch(
+          receipt,
+          [
+            {
+              aggregateType: "channel-bridge",
+              aggregateId: channelId,
+              eventType: "channel.bridge-held",
+              payload: { messageId: entry.id },
+            },
+          ],
+          () => 0,
+        );
+      if (decision.kind === "a" && bridge.paused) {
+        if (shared && store.database.commandResult(receipt) === undefined) held();
+        continue;
+      }
       if (store.database.commandResult(receipt) !== undefined) continue;
       const sender = decision.senderId ? this.#personName(decision.senderId, decision.sender) : decision.sender;
       const post =
@@ -567,6 +585,7 @@ export class ChannelBridgeService {
         // An agent post to a paused room is refused with 400: show the pause and hold agent posts.
         if (status === 400 && decision.kind === "a") {
           yield* this.#setPaused(channelId, true);
+          if (shared) held();
           continue;
         }
         return yield* sent;
