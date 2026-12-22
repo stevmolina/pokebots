@@ -1379,7 +1379,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <AgentActivityIndicator
                 agent={props.agent}
                 label={activityLabel}
-                detail={running()?.progress}
+                detail={running()?.progress ?? null}
                 steps={running() ? props.activeSteps : undefined}
                 stepsOpenByDefault={props.stepsOpenByDefault}
               />

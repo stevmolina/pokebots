@@ -38,7 +38,7 @@ export interface StartingThread {
  * start in flight outlives a server switch, as its pending message does. A read gives the last write
  * at once. The list lives in memory only, as the pending messages do.
  */
-export function createStartingThreads() {
+function createStartingThreads() {
   const entries = new Map<string, StartingThread>();
   // The entries live in the map; the signal only tells readers that they changed.
   const [version, setVersion] = createSignal(0);

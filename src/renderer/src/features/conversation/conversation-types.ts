@@ -700,7 +700,7 @@ export interface ConversationThreads {
 }
 
 /** A new thread whose first message left the message box, before the host knows of the thread. */
-export interface StartingThreadView {
+interface StartingThreadView {
   /** The id of the thread until the host answers. No request to the host can name it. */
   id: string;
   title: string;
