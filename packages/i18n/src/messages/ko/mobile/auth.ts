@@ -30,7 +30,7 @@ export const messages = {
   "mobile.auth.signIn.subtitle": "컴퓨터의 Pokebots에 연결하세요.",
   "mobile.auth.signIn.helpTitle": "QR 코드는 어디에 있나요?",
   "mobile.auth.signIn.helpStep1": "1. Mac에서 Pokebots를 여세요.",
-  "mobile.auth.signIn.helpStep2": "2. 사이드바 하단에서 휴대전화 연결을 클릭하세요.",
+  "mobile.auth.signIn.helpStep2": "2. 사이드바 하단에서 프로필을 클릭한 다음 휴대전화 연결을 선택하세요.",
   "mobile.auth.signIn.helpStep3": "3. Mac에 표시된 코드를 스캔하세요.",
   "mobile.auth.signIn.emailButton": "이메일로 계속",
   "mobile.auth.done.title": "연결됨",

@@ -8,16 +8,7 @@
  * 2. Connect apps: a grid button that opens the Marketplace modal.
  */
 
-import {
-  ArrowLeft,
-  Button,
-  ChevronRight,
-  DropdownMenu,
-  LayoutGrid,
-  MotionTooltip,
-  Smartphone,
-  UserAvatar,
-} from "@pokebots/ui";
+import { ArrowLeft, Button, ChevronRight, DropdownMenu, LayoutGrid, MotionTooltip, UserAvatar } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AllMachinesMark } from "../servers/MachineIcon";
@@ -227,6 +218,13 @@ export function SidebarProfileMenu(props: {
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Sub>
+          <Show when={props.pages.onMobileApp}>
+            {(connect) => (
+              <DropdownMenu.Item onSelectAfterClose={() => connect()()}>
+                <span>{t("sidebar.mobileApp.title")}</span>
+              </DropdownMenu.Item>
+            )}
+          </Show>
           <DropdownMenu.Item onSelectAfterClose={openFromTrigger(props.pages.onSettings)}>
             <span>{t("app.rail.settings")}</span>
             <Show
@@ -322,14 +320,6 @@ export function SidebarFooter(props: { pages: SidebarPages }) {
     <div class="sidebar-footer" role="toolbar" aria-label={t("sidebar.footer.label")}>
       <SidebarProfileMenu pages={props.pages} />
       <div class="sidebar-footer-actions">
-        <Show when={props.pages.onMobileApp}>
-          {(connect) => (
-            <Button variant="ghost" size="sm" type="button" class="no-drag" onClick={() => connect()()}>
-              <Smartphone aria-hidden="true" />
-              {t("sidebar.mobileApp.title")}
-            </Button>
-          )}
-        </Show>
         <FooterUpdatesButton pages={props.pages} />
         <ConnectAppsButton pages={props.pages} />
       </div>
