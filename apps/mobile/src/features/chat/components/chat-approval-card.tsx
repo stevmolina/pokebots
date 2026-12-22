@@ -1,3 +1,4 @@
+import { sharedRoomApproval } from "@pokebots/contracts/shared-room-approvals";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -32,6 +33,9 @@ const SHELL_WRAPPER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh -l?c (?:'([^']*)'|"([^
 const HOME_FOLDER = /^(?:\/Users|\/home)\/[^/]+(?=\/|$)/u;
 
 export function approvalTitle(approval: PendingApproval, t: MobileText["t"]): string {
+  const room = sharedRoomApproval(approval);
+  if (room === "action") return t("mobile.chat.approval.room.actionTitle");
+  if (room === "result") return t("mobile.chat.approval.room.resultTitle");
   if (approval.kind === "command") return t("mobile.chat.approval.title.command");
   if (approval.kind === "file-change") return t("mobile.chat.approval.title.fileChange");
   return t("mobile.chat.approval.title.permissions");
@@ -91,6 +95,8 @@ export function ChatApprovalCard({
   const partial = approvalIsPartial(approval);
   const disabled = !canAnswer || pending !== null;
   const report = feedbackApproval(approval);
+  // What an agent wants to do for another person of a shared room, or its result.
+  const room = sharedRoomApproval(approval);
   const reading = partial && readsWhole && canAnswer;
   // What this phone adds to a report about the phone app, read one time for the card. Send sends this
   // same data, so the public issue has no line that the user did not see.
@@ -152,7 +158,7 @@ export function ChatApprovalCard({
         : wholeFailed
           ? t("mobile.chat.approval.loadFailed")
           : t("mobile.chat.approval.loading")
-    : report
+    : report || room
       ? null
       : approval.kind === "command"
         ? t("mobile.chat.approval.effect.command", names)
@@ -193,13 +199,21 @@ export function ChatApprovalCard({
       ? t("common.sending")
       : report
         ? t("mobile.chat.approval.report.send")
-        : t("mobile.chat.approval.allow");
+        : room === "action"
+          ? t("mobile.chat.approval.room.approve")
+          : room === "result"
+            ? t("mobile.chat.approval.room.share")
+            : t("mobile.chat.approval.allow");
   const declineLabel =
     pending === "decline"
       ? t("common.sending")
       : report
         ? t("mobile.chat.approval.report.dontSend")
-        : t("mobile.chat.approval.deny");
+        : room === "action"
+          ? t("mobile.chat.approval.room.decline")
+          : room === "result"
+            ? t("mobile.chat.approval.room.keep")
+            : t("mobile.chat.approval.deny");
 
   // A request that the phone has only in part offers no Allow and no Send.
   const acceptButton = () =>
@@ -307,7 +321,7 @@ export function ChatApprovalCard({
                 className="bg-transparent p-0"
                 style={{ color: foreground, fontSize: 13, lineHeight: 19 }}
               >
-                {commandText(approval.command)}
+                {room ? approval.command : commandText(approval.command)}
               </Typography.Code>
             ) : null}
             {approval.kind === "file-change" ? (

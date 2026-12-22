@@ -76,18 +76,43 @@ function pageUrl(value: string, base?: URL): URL | null {
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-/** The words of a page. Nothing runs and nothing else loads. */
+/** Elements whose content is not text for a reader. */
+const HIDDEN: ReadonlySet<string> = new Set(["script", "style", "noscript", "template", "svg", "iframe"]);
+const BLOCKS: ReadonlySet<string> = new Set(
+  "p div br li h1 h2 h3 h4 h5 h6 tr section article title header footer ul ol table".split(" "),
+);
+
+/**
+ * The words of a page. Nothing runs and nothing else loads. It reads the page once from start to end:
+ * a pattern with a search for each tag takes minutes on a page of open tags, and that stops the server.
+ */
 export function pageText(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?(?:-->|$)/gu, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe)\b[\s\S]*?(?:<\/\1\s*>|$)/giu, " ")
-    .replace(/<\/?(?:p|div|br|li|h[1-6]|tr|section|article|title|header|footer|ul|ol|table)\b[^>]*>/giu, "\n")
-    .replace(/<[^>]*>/gu, " ")
-    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/giu, (whole, decimal, hex, name) => {
-      if (name) return ENTITIES[String(name).toLowerCase()] ?? whole;
-      const code = decimal ? Number(decimal) : Number.parseInt(String(hex), 16);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
-    });
+  // Only A to Z: another letter can change its length, and then the positions do not fit.
+  const lower = html.replace(/[A-Z]+/gu, (letters) => letters.toLowerCase());
+  const parts: string[] = [];
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open < 0) break;
+    parts.push(html.slice(at, open));
+    if (html.startsWith("<!--", open)) {
+      const end = html.indexOf("-->", open + 4);
+      at = end < 0 ? html.length : end + 3;
+      continue;
+    }
+    const name = /^\/?([a-z][a-z\d]{0,15})/u.exec(lower.slice(open + 1, open + 20))?.[1] ?? "";
+    const hidden = HIDDEN.has(name) && lower[open + 1] !== "/";
+    const close = hidden ? lower.indexOf(`</${name}`, open) : open;
+    const end = close < 0 ? -1 : html.indexOf(">", close);
+    parts.push(BLOCKS.has(name) ? "\n" : " ");
+    at = end < 0 ? html.length : end + 1;
+  }
+  parts.push(html.slice(at));
+  return parts.join("").replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]{2,8}));/giu, (whole, decimal, hex, name) => {
+    if (name) return ENTITIES[String(name).toLowerCase()] ?? whole;
+    const code = decimal ? Number(decimal) : Number.parseInt(String(hex), 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : " ";
+  });
 }
 
 function tidy(text: string): string {
