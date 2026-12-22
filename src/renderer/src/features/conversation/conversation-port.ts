@@ -26,6 +26,7 @@ export interface ConversationPort {
     | "markConversationRead"
     | "markConversationUnread"
     | "readConversationPage"
+    | "readSavedConversationPage"
     | "releaseFilePreview"
     | "searchConversationMessages"
     | "sendMessage"

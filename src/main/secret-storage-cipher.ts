@@ -200,3 +200,16 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     madeKeyFile: () => madeKeyFile,
   };
 }
+
+/**
+ * The system keyring only, with no key file: for data that this computer can lose, such as the saved
+ * chats of joined servers. `basic_text` on Linux has a fixed key, so it is not a keyring.
+ */
+export const keyringOnlyCipher = {
+  available: () =>
+    app.isReady() &&
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text"),
+  encrypt: (value: string): Buffer => safeStorage.encryptString(value),
+  decrypt: (value: Buffer): string => safeStorage.decryptString(value),
+};

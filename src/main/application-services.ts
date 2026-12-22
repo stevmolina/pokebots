@@ -492,7 +492,7 @@ import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
 import { ScreenCapturer } from "./screen-capture";
-import type { SecretStorageCipher } from "./secret-storage-cipher";
+import { keyringOnlyCipher, type SecretStorageCipher } from "./secret-storage-cipher";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
 import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, ServerMemory } from "./server-memory";
 import { ServerMode, type ServerModeEnvironment } from "./server-mode";
@@ -4839,6 +4839,7 @@ export async function createApplicationServices({
       selfHostedApiOrigin: selfHostedApiOrigin(centralAuthApiUrl()),
       appVersion: app.getVersion(),
       connectTrace,
+      savedConversationCipher: keyringOnlyCipher,
       // The owner's levels on this computer's server, which the host also reads for the owner's phones.
       localNotificationLevels: {
         snapshot: () => agentNotificationLevels.snapshot(OWNER_NOTIFICATION_KEY),

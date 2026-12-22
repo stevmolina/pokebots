@@ -195,6 +195,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   const {
     activeMessages,
     conversations,
+    savedChat,
+    forgetSavedChat,
     sendMessage,
     markAgentMessagesRead,
     markAgentMessagesUnread,
@@ -244,6 +246,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     const hostAnswered = server.state === "online" && serverScope.loaded();
     return !hostAnswered || agentStatus().phase === "ready";
   };
+  /** The saved copy that the open chat shows until its live page comes. */
+  const activeSavedChat = () => savedChat(activeAgent()?.id ?? "");
   const usage = useUsage();
   const windowPage = useWindowPage();
   // The composer never asks for usage itself. It reads the dock's reading, which is scoped to the
@@ -317,7 +321,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     const agent = activeAgent();
     const server = activeServer();
     if (!agent || !server || !serverSupportsCapability(server, "context-reset-v1")) return undefined;
-    return () => turnsPort().agent.clearContext(agent.id, server.id);
+    return async () => {
+      await turnsPort().agent.clearContext(agent.id, server.id);
+      forgetSavedChat(agent.id);
+    };
   });
 
   /** This computer, an owner or admin, or a member with manage access to the agent. */
@@ -334,6 +341,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     if (!deletesAnyAgentMessage(agent.id)) return undefined;
     return async () => {
       await turnsPort().agent.deleteHistory(agent.id, server.id);
+      forgetSavedChat(agent.id);
       // A window around a search result keeps the messages that an empty snapshot does not name, so
       // the chat reads its latest page again.
       await loadLatestAgentMessages(agent.id);
@@ -760,21 +768,22 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         routines={activeRoutines()}
         modelOptions={modelOptions()}
         messages={activeMessages()}
-        messageReferences={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.references ?? {}) : {}}
-        missingMessageReferences={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.missingReferences : undefined}
+        messageReferences={(activeSavedChat() ?? conversations[activeAgent()?.id ?? ""])?.references ?? {}}
+        missingMessageReferences={(activeSavedChat() ?? conversations[activeAgent()?.id ?? ""])?.missingReferences}
         unreadCount={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.read?.unreadCount ?? 0) : 0}
         firstUnreadMessageId={
           activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.read?.firstUnreadMessageId ?? null) : null
         }
         historyLoadError={conversations[activeAgent()?.id ?? ""]?.loadError}
         onRetryHistory={props.onRetryHistory}
-        loaded={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.loaded === true : false}
+        loaded={activeSavedChat() !== undefined || conversations[activeAgent()?.id ?? ""]?.loaded === true}
+        savedCopy={activeSavedChat() !== undefined}
         hasOlder={
           activeServerSupportsCapability("conversation-pagination") && activeAgent()
-            ? (conversations[activeAgent()?.id ?? ""]?.page?.hasOlder ?? false)
+            ? ((activeSavedChat() ?? conversations[activeAgent()?.id ?? ""])?.page?.hasOlder ?? false)
             : false
         }
-        unloadedHistory={activeAgent() ? unloadedHistory(conversations[activeAgent()?.id ?? ""]?.page) : undefined}
+        unloadedHistory={unloadedHistory((activeSavedChat() ?? conversations[activeAgent()?.id ?? ""])?.page)}
         discontinuous={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.windowMode === "around" : false}
         loadingOlder={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.olderLoading === true : false}
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}

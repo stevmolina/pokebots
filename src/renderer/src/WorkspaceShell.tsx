@@ -143,7 +143,7 @@ export function WorkspaceShell(props: {
       });
     });
   });
-  const { conversations, retryConversation } = useConversation();
+  const { conversations, savedChat, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const { activeDirectMember } = useDirectMessages();
   /**
@@ -276,6 +276,11 @@ export function WorkspaceShell(props: {
       scope.retry();
     } else void retryServerConnection(server.id);
   };
+  /**
+   * The open chat shows the copy that this computer keeps, so the pane shows it before the server
+   * answers. The connection then shows as it does over a loaded workspace: a banner, or "Connecting...".
+   */
+  const savedChatShown = () => agentChatOpen() && savedChat(activeAgent()?.id ?? "") !== undefined;
   const connectionShown = () =>
     (!serversLoaded() || !scope.connection.synced || (remote() && !scope.loaded())) && !blockedRemoteServer();
   // Above `reconnectingServers`: that memo reads it at once, when the window opens on a saved workspace.
@@ -347,7 +352,7 @@ export function WorkspaceShell(props: {
       screen={screen}
       onLoadingNotice={cover && !screen ? props.onStartupNotice : undefined}
       name={activeServer()?.name ?? ""}
-      initial={cover || !scope.connection.synced}
+      initial={cover || (!scope.connection.synced && !savedChatShown())}
       ready={cover ? !fullWindowLoading() : undefined}
       onExited={cover ? () => setLoadingCover(false) : undefined}
       onMountViews={cover ? () => setCoverOpen(true) : undefined}
@@ -426,14 +431,14 @@ export function WorkspaceShell(props: {
           class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
           compact={layout.leftPanelCompact()}
           sidebarToggle={!chatWindow}
-          initialLoading={!serversLoaded() || !scope.connection.synced}
+          initialLoading={!serversLoaded() || (!scope.connection.synced && !savedChatShown())}
           connection={
             <>
               <Show when={connectionShown() && !fullWindowLoading() && !quietReconnect()}>{connectionNotice()}</Show>
               <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
                 <ConversationLoadNotice
                   name={activeAgent()?.name ?? ""}
-                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
+                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true && !savedChatShown()}
                   error={activeConversation()?.loadError ?? null}
                 />
               </Show>

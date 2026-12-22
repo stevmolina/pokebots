@@ -58,6 +58,7 @@ import {
   type ReadAgentTaskPageInput,
   type ReadConversationPageInput,
   type ReadPendingApprovalInput,
+  type ReadSavedConversationPageInput,
   type RenameAgentTaskInput,
   type ReorderQueueInput,
   type RespondToApprovalInput,
@@ -499,6 +500,13 @@ export function parseReadConversationPage(value: unknown): ReadConversationPageI
     ...(anchor === undefined ? {} : { anchor }),
     limit: parsePageLimit(value.limit),
   };
+}
+
+export function parseReadSavedConversationPage(value: unknown): ReadSavedConversationPageInput {
+  if (!isObject(value)) throw new Error("Invalid saved conversation request.");
+  const agentId = requireString(value.agentId, "agentId", INPUT_LIMITS.identifier);
+  if (value.taskId === undefined) return { agentId };
+  return { agentId, taskId: requireString(value.taskId, "taskId", INPUT_LIMITS.identifier) };
 }
 
 export function parseOpenMessageLink(value: unknown): OpenMessageLinkInput {

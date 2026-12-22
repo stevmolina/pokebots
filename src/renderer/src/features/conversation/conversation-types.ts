@@ -156,6 +156,11 @@ export interface ConversationProps {
   contextState?: AgentContextState | undefined;
   runtime?: ConversationRuntime | undefined;
   notice?: JSX.Element | undefined;
+  /**
+   * The messages are the copy that this computer keeps of a joined server's chat. The live page is on
+   * its way, so the chat does not load older messages or settle where it opens yet.
+   */
+  savedCopy?: boolean | undefined;
   /** A history refresh failure. The loaded messages stay visible. */
   historyLoadError?: string | null | undefined;
   onRetryHistory?: (() => void) | undefined;

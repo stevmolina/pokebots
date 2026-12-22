@@ -56,6 +56,12 @@ adding a module or moving ownership between workspaces.
   joined server (`src/main/remote-picture-cache.ts`,
   `src/renderer/src/features/web-client/web-agent-pictures.ts`), so the saved workspace shows the agent
   pictures while the host is offline. Sign-out, server removal and the end of access delete it.
+  The desktop app also keeps an encrypted copy of the newest page of each chat and side thread that it
+  loaded from a joined server (`src/main/remote-conversation-cache.ts`), so a chat shows at once and while
+  the host is offline. Without the encryption of the operating system, the copy stays in memory only.
+  Sign-out, session expiry, server removal and the end of access delete it. A delete of the messages, the
+  thread or the agent deletes that copy too; `src/main/remote-conversation-freshness.ts` finds the deletes
+  that another device made. The host stays the source of truth. The browser client keeps no chats.
 - Cloudflare holds accounts, avatars, host configuration, memberships, invitations, and logical
   sessions; it does not hold chats, files, or commands. It also holds the signed JavaScript bundles
   of mobile over-the-air updates (`apps/mobile-updates`), which are public code and have no user data.

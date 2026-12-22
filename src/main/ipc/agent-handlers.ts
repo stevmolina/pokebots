@@ -320,6 +320,7 @@ import {
   parseReadAgentTaskPage,
   parseReadConversationPage,
   parseReadPendingApprovalInput,
+  parseReadSavedConversationPage,
   parseRenameAgentTask,
   parseReorderQueue,
   parseRunQueuedMessageAsTask,
@@ -1265,6 +1266,12 @@ export function agentIpcHandlers({
           });
         },
       ),
+      readSavedConversationPage: scopedHandler(parseReadSavedConversationPage, {
+        // Local only: this computer reads its own chats from its database, so it keeps no copy of them.
+        local: async () => null,
+        remote: ({ agentId, taskId }, serverId) =>
+          runCauseEffect(remoteServers.readSavedConversationPage(agentId, taskId ?? null, serverId)),
+      }),
       openMessageLink: scopedHandler(parseOpenMessageLink, {
         local: async ({ url }) => {
           await openHttpLink(url, openExternal);

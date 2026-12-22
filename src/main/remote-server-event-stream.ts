@@ -146,6 +146,8 @@ export interface RemoteEventStreamOptions {
   onRemoteComputerCall: (serverId: string, event: RemoteComputerCallEvent) => void;
   onSessionRunnerCall: (serverId: string, event: SessionRunnerCallEvent) => void;
   onOffline: (serverId: string) => void;
+  /** The event socket of a server opened. */
+  onConnected: (serverId: string) => void;
   onChanged: () => void;
 }
 
@@ -169,6 +171,7 @@ export class RemoteEventStream {
   readonly #onRemoteComputerCall: RemoteEventStreamOptions["onRemoteComputerCall"];
   readonly #onSessionRunnerCall: RemoteEventStreamOptions["onSessionRunnerCall"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
+  readonly #onConnected: RemoteEventStreamOptions["onConnected"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #sockets = new Map<string, WebSocket>();
@@ -216,6 +219,7 @@ export class RemoteEventStream {
     this.#onRemoteComputerCall = options.onRemoteComputerCall;
     this.#onSessionRunnerCall = options.onSessionRunnerCall;
     this.#onOffline = options.onOffline;
+    this.#onConnected = options.onConnected;
     this.#onChanged = options.onChanged;
   }
 
@@ -740,6 +744,7 @@ export class RemoteEventStream {
             this.#connections.setCompatibility(serverId, compatibility);
             this.#authenticationPaused.delete(serverId);
             this.#onChanged();
+            this.#onConnected(serverId);
             if (this.#supportsRuntimeSnapshots(serverId, socket)) {
               agentEventsReady = true;
             } else {
