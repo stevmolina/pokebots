@@ -46,9 +46,7 @@ describe("machineRooms", () => {
       {
         serverId: "b",
         hiddenIds: [],
-        channels: [
-          channel("talked", "2026-11-01T00:00:00Z", { lastMessage: { at: "2026-12-05T00:00:00Z" } }),
-        ],
+        channels: [channel("talked", "2026-11-01T00:00:00Z", { lastMessage: { at: "2026-12-05T00:00:00Z" } })],
       },
     ]);
     expect(rooms.map((room) => `${room.serverId}:${room.channel.id}`)).toEqual(["b:talked", "a:old"]);
