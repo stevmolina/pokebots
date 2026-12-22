@@ -1,5 +1,10 @@
 /* Shared rooms: what the dialogs, the settings section and the chat add to the channel styles. */
 
+/* The menu renders on the document body, outside the room dialog. */
+.ui-select-content.shared-room-select {
+  z-index: calc(var(--openbot-layer-dialog) + 1);
+}
+
 /* A dialog body that can hold the people field, the bots and the server, and scrolls when it must. */
 .channel-create-form.shared-dialog-form {
   overflow-y: auto;

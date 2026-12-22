@@ -5,7 +5,7 @@ import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { Toaster } from "@pokebots/ui";
-import { onCleanup } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   CreateRoomDialogView,
@@ -182,18 +182,35 @@ export const NewRoomDialogRefused: Story = createWith(async () => {
 export const NewRoomDialogBusy: Story = createWith(() => new Promise<void>(() => undefined));
 export const NewRoomDialogLight: Story = { ...create, globals: light };
 
+function invitationServer() {
+  const [serverId, setServerId] = createSignal("local");
+  return {
+    servers: [
+      { id: "local", name: "Local" },
+      { id: "team", name: "Team" },
+    ],
+    get serverId() {
+      return serverId();
+    },
+    onChange: setServerId,
+  };
+}
+
 const invitation: Story = {
-  render: () => (
-    <JoinRoomDialogView
-      roomName="Pricing review"
-      from="Ben"
-      bots={bots}
-      server={server}
-      onJoin={async () => undefined}
-      onDecline={async () => undefined}
-      onClose={() => undefined}
-    />
-  ),
+  render: () => {
+    const choice = invitationServer();
+    return (
+      <JoinRoomDialogView
+        roomName="Pricing review"
+        from="Ben"
+        bots={bots}
+        server={choice}
+        onJoin={async () => undefined}
+        onDecline={async () => undefined}
+        onClose={() => undefined}
+      />
+    );
+  },
 };
 export const InvitationDialog: Story = invitation;
 export const InvitationDialogLight: Story = { ...invitation, globals: light };

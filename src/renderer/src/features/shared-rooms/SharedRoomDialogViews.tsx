@@ -152,7 +152,7 @@ function ServerField(props: RoomServerChoice) {
           <SelectTrigger size="sm" aria-labelledby={labelId}>
             <SelectValue<string>>{(state) => name(state.selectedOption() ?? "")}</SelectValue>
           </SelectTrigger>
-          <SelectContent />
+          <SelectContent class="shared-room-select" />
         </Select>
       </div>
     </Show>
