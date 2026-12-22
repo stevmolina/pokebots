@@ -391,7 +391,7 @@ function ChannelForm({
         </SettingsSection>
       ) : null}
       {/* The host refuses these for an archived channel. */}
-      {!create && channel && !channel.archived && contextActionsSupported ? (
+      {!create && channel && !channel.archived && !room && contextActionsSupported ? (
         <ChannelContextActions
           serverId={serverId}
           channelId={channelId}

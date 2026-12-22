@@ -225,7 +225,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "אין חיבור לחשבון Rooms. אפשר להתחבר בהגדרות החדר.",
   "mobile.channel.room.lineOffline": "ההודעות יישלחו כשהחיבור יחזור.",
   "mobile.channel.room.linePaused": "הבוטים מושהים בחדר הזה.",
-  "mobile.channel.room.lineStopped": "הבוטים נעצרו במגבלה. שלחו הודעה כדי להמשיך.",
   "mobile.channel.room.invitePeople": "הזמנת אנשים",
   "mobile.channel.room.personActions": "{name}, אפשרויות",
   "mobile.channel.room.removeTitle": "להסיר את {name}?",

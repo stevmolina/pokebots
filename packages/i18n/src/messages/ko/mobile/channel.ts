@@ -214,7 +214,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Rooms에서 로그아웃되었습니다. 방 설정에서 로그인하세요.",
   "mobile.channel.room.lineOffline": "연결이 돌아오면 메시지가 전송됩니다.",
   "mobile.channel.room.linePaused": "이 방의 봇이 일시 중지되었습니다.",
-  "mobile.channel.room.lineStopped": "봇이 한도에서 멈췄습니다. 메시지를 보내면 계속합니다.",
   "mobile.channel.room.invitePeople": "사람 초대",
   "mobile.channel.room.personActions": "{name}, 옵션",
   "mobile.channel.room.removeTitle": "{name}님을 제거할까요?",

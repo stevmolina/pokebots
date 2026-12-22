@@ -29,6 +29,7 @@ import {
   type GestureResponderEvent,
   Pressable,
   StyleSheet,
+  Text,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -1066,12 +1067,9 @@ const MessageRow = memo(function MessageRow({
             {personBubble ? <ProfileAvatar neutral name={speakerName} size={20} /> : null}
             <Typography.Paragraph type="body-xs" className="shrink text-muted" numberOfLines={1}>
               {message.superseded ? t("mobile.chat.speaker.superseded", { name: speakerName }) : speakerName}
+              {/* In the same line of text, so long names end in one ellipsis. */}
+              {speakerOwner ? <Text className="text-muted/70"> {speakerOwner}</Text> : null}
             </Typography.Paragraph>
-            {speakerOwner ? (
-              <Typography.Paragraph type="body-xs" className="shrink text-muted opacity-70" numberOfLines={1}>
-                {speakerOwner}
-              </Typography.Paragraph>
-            ) : null}
             {speakerOrigin ? (
               <View
                 className="shrink flex-row items-center gap-1"
