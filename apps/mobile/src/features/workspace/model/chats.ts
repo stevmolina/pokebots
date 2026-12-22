@@ -147,14 +147,15 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
  * not change the order of the chats.
  *
  * The time of the agent's own chat also moves for its side threads and its settings. So, when the member
- * read it, it stays in Done only after a visit on this phone. Else the agent shows in its folder.
+ * read it, it stays in Done only after a visit on this phone. Else the agent shows in its folder. An agent
+ * that the member opens from its folder stays there until it works.
  */
 export function visitedChats(chats: readonly PlainChat[], visits: ChatVisits, now: number): AgentChat[] {
   return chats.map((chat) => {
     const visit = visits.get(chat.key);
     const visited = visitedChat(chat, visit, now);
     const state = chatState(visited);
-    const unknownTime = chat.task === null && state === "quiet" && !visit;
+    const unknownTime = chat.task === null && state === "quiet" && (!visit || visit.openedState === "settled");
     return { ...visited, state, place: unknownTime ? "settled" : chatPlaceState(chat, visit, now) };
   });
 }
