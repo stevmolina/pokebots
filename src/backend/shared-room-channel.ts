@@ -274,10 +274,28 @@ export class SharedRoomChannel {
   #queue(channelId: string): GuestQueue {
     let queue = this.#queues.get(channelId);
     if (!queue) {
-      queue = { running: new Set(), waiting: [], refused: false };
+      queue = { running: new Set(), waiting: [], refused: this.#noted(channelId) };
       this.#queues.set(channelId, queue);
     }
     return queue;
+  }
+
+  /** Whether the chat already says that requests are not taken, so that a restart does not say it again. */
+  #noted(channelId: string): boolean {
+    const since = Date.now() - 60 * 60_000;
+    const note = this.port.store
+      .messages(channelId, undefined, ANSWER_WINDOW)
+      .findLast((entry) => entry.id.startsWith("shared-busy:"));
+    if (!note) return false;
+    const said = Date.parse(note.message.createdAt);
+    // A task that was taken after the note ends it.
+    return said > since && !this.port.store.tasks(channelId).some((task) => this.#guestTaskTime(task.id) > said);
+  }
+
+  /** When a guest task was taken, from its id. Zero for another task. */
+  #guestTaskTime(taskId: string): number {
+    if (!taskId.startsWith(SHARED_ROOM_GUEST_PREFIX)) return 0;
+    return Number(taskId.slice(SHARED_ROOM_GUEST_PREFIX.length).split(":", 1)[0]);
   }
 
   /** What other people started in the last hour, from the stored rows: answers and tasks. */
@@ -286,13 +304,7 @@ export class SharedRoomChannel {
     const answers = this.port.store
       .messages(channelId, undefined, ANSWER_WINDOW)
       .filter((entry) => entry.id.startsWith(SHARED_ROOM_GUEST_PREFIX) && Date.parse(entry.message.createdAt) > since);
-    const tasks = this.port.store
-      .tasks(channelId)
-      .filter(
-        (task) =>
-          task.id.startsWith(SHARED_ROOM_GUEST_PREFIX) &&
-          Number(task.id.slice(SHARED_ROOM_GUEST_PREFIX.length).split(":", 1)[0]) > since,
-      );
+    const tasks = this.port.store.tasks(channelId).filter((task) => this.#guestTaskTime(task.id) > since);
     const queue = this.#queue(channelId);
     return answers.length + tasks.length + queue.running.size + queue.waiting.length;
   }
