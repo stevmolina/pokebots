@@ -93,7 +93,6 @@ export const messages = {
   "error.remote.connectionCancelled": "Удалённое подключение отменено.",
   "error.remote.hostDisconnected":
     "Соединение с сервером прервано. Проверьте, выполнено ли действие, и повторите попытку.",
-  "error.remote.eventGap": "В последовательности событий хоста есть пропуск.",
   "error.remote.malformedKnownEvent": "Хост вернул искажённое известное событие.",
   "error.remote.fileTransportIsStopped": "Файловый транспорт WebRTC остановлен.",
   "error.remote.fileTooLarge": "Файл больше 100 МБ.",
